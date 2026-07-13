@@ -59,6 +59,15 @@ async def _ensure_compat_schema(conn) -> None:
             continue
         await _add_column_if_missing(conn, "game_logs", column_name, column_type)
 
+    session_columns = await conn.run_sync(_table_columns, "sessions")
+    missing_session_columns = {
+        "session_revision": "INTEGER NOT NULL DEFAULT 0",
+        "combat_revision": "INTEGER NOT NULL DEFAULT 0",
+    }
+    for column_name, column_type in missing_session_columns.items():
+        if column_name not in session_columns:
+            await _add_column_if_missing(conn, "sessions", column_name, column_type)
+
 
 def _table_columns(sync_conn, table_name: str) -> set[str]:
     inspector = inspect(sync_conn)

@@ -17,6 +17,8 @@ class Session(Base):
     session_history = Column(Text, default="")   # 压缩后的历史摘要
     game_state = Column(JSON, default=dict)       # 剧情进度flags、已触发事件等
     combat_active = Column(Boolean, default=False)
+    session_revision = Column(Integer, nullable=False, default=0, server_default="0")
+    combat_revision = Column(Integer, nullable=False, default=0, server_default="0")
 
     # 结构化跨session记忆（checkpoint时由AI生成）
     campaign_state = Column(JSON, nullable=True)

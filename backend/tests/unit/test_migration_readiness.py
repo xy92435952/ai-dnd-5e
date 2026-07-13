@@ -21,6 +21,29 @@ def _create_model_sqlite(path: Path) -> None:
     engine.dispose()
 
 
+def test_session_model_exposes_state_revision_columns():
+    columns = Base.metadata.tables["sessions"].c
+
+    assert columns.session_revision.nullable is False
+    assert columns.combat_revision.nullable is False
+    assert columns.session_revision.default.arg == 0
+    assert columns.combat_revision.default.arg == 0
+
+
+def test_state_revision_migration_is_the_single_alembic_head(tmp_path):
+    versions = BACKEND_DIR / "alembic" / "versions"
+    sqlite_path = tmp_path / "revision-ready.db"
+    _create_model_sqlite(sqlite_path)
+    report = check_sqlite_to_postgres_readiness(
+        sqlite_path=sqlite_path,
+        target_database_url=POSTGRES_URL,
+        metadata=Base.metadata,
+        alembic_versions_dir=versions,
+    )
+    head_issues = [issue for issue in report.issues if issue.code == "alembic_head_count"]
+    assert head_issues == []
+
+
 def test_complete_sqlite_schema_is_ready_for_postgres(tmp_path):
     sqlite_path = tmp_path / "ready.db"
     _create_model_sqlite(sqlite_path)
