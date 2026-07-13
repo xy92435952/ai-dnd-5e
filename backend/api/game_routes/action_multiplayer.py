@@ -6,6 +6,7 @@ from schemas.game_requests import PlayerActionRequest
 from services.game_multiplayer_service import (
     apply_multiplayer_room_decision,
     broadcast_multiplayer_table_message,
+    broadcast_multiplayer_room_state,
 )
 
 from api.game_routes.action_runtime import get_session_member
@@ -51,6 +52,7 @@ async def handle_multiplayer_table_only_result(
     req: PlayerActionRequest,
     user_id: str,
     multiplayer_decision,
+    before_commit=None,
 ) -> dict:
     table_message = multiplayer_decision.table_message or "等待队伍决定下一步。"
     db.add(GameLog(
@@ -68,22 +70,15 @@ async def handle_multiplayer_table_only_result(
         table_reason=multiplayer_decision.table_reason,
         table_decision=multiplayer_decision.table_decision,
     ))
-    await apply_multiplayer_room_decision(
+    room_state_changed = await apply_multiplayer_room_decision(
         db=db,
         session=session,
         actor_user_id=user_id,
         multiplayer_decision=multiplayer_decision,
+        commit=False,
+        broadcast=False,
     )
-    await db.commit()
-    await broadcast_multiplayer_table_message(
-        session=session,
-        actor_user_id=user_id,
-        table_message=table_message,
-        table_reason=multiplayer_decision.table_reason,
-        table_decision=multiplayer_decision.table_decision,
-        visibility=multiplayer_decision.visibility,
-    )
-    return {
+    response = {
         "type": "multiplayer_table",
         "narrative": table_message,
         "table_reason": multiplayer_decision.table_reason,
@@ -99,3 +94,17 @@ async def handle_multiplayer_table_only_result(
         "visibility": multiplayer_decision.visibility,
         "errors": [],
     }
+    if before_commit:
+        await before_commit(response)
+    await db.commit()
+    if room_state_changed:
+        await broadcast_multiplayer_room_state(db=db, session=session)
+    await broadcast_multiplayer_table_message(
+        session=session,
+        actor_user_id=user_id,
+        table_message=table_message,
+        table_reason=multiplayer_decision.table_reason,
+        table_decision=multiplayer_decision.table_decision,
+        visibility=multiplayer_decision.visibility,
+    )
+    return response

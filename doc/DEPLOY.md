@@ -1,23 +1,28 @@
 # 生产部署清单
 
-> 最后更新：2026-05-07
-> 适用状态：当前 FastAPI + Vite + nginx 静态文件部署，以及可选 Docker Compose 部署。
+> 最后更新：2026-07-13（代码基线：`c59e9d6`，2026-06-26）
+> 适用状态：FastAPI + Vite + nginx/systemd 部署，以及可选 Docker Compose 部署；发布晋级受 Stage 8 evidence manifest 约束。
 
 ## 1. 发布前本地确认
 
-在推送或服务器拉取前，建议先跑：
+在推送或服务器拉取前，先安装依赖并运行标准本地门禁：
 
 ```bash
-cd frontend
-npm test
-npm run build
-
-cd ..
-backend/.venv-codex/bin/pytest \
-  backend/tests/unit/test_action_parser.py \
-  backend/tests/integration/test_combat_endpoints.py \
-  backend/tests/smoke/test_imports.py -q
+scripts/check.sh
 ```
+
+该门禁包含后端 pytest、前端 Vitest 和 production build。CI 还会检查 OpenAPI 与前端生成类型是否同步，并单独验证 production-only 依赖构建。
+
+准备发布证据时再运行 Stage 8 gate；本地矩阵通过不等于公开发布完成：
+
+```bash
+node scripts/stage8_comprehensive_gate.mjs --json
+node scripts/stage8_comprehensive_gate.mjs --json \
+  --require-suite-evidence \
+  --evidence-manifest artifacts/stage8-evidence-YYYYMMDD-COMMIT.json
+```
+
+完整 evidence 要求见 [Stage 8 Comprehensive Test Matrix](../docs/stage8-comprehensive-test-matrix.md)。带 `--allow-blockers` 的结果仅供审计交接，不可作为上线批准。
 
 当前已知非阻塞 warning：
 
@@ -146,7 +151,7 @@ server {
 
 ## 5. Docker Compose 部署
 
-仓库内 [docker-compose.yml](/Users/qft/Desktop/ai-dnd-5e/docker-compose.yml) 提供 PostgreSQL + backend + frontend 三容器参考：
+仓库内 [docker-compose.yml](../docker-compose.yml) 提供 PostgreSQL + backend + frontend 三容器参考：
 
 ```bash
 cd /opt/ai-trpg/app
@@ -180,9 +185,20 @@ alembic current
 alembic upgrade head
 ```
 
-更完整说明见 [backend/alembic/README.md](/Users/qft/Desktop/ai-dnd-5e/backend/alembic/README.md)。
+更完整说明见 [backend/alembic/README.md](../backend/alembic/README.md)。
 
 ## 7. 部署后冒烟测试
+
+先执行机器可读健康检查并保留 artifact：
+
+```bash
+node scripts/stage7_postdeploy_healthcheck.mjs \
+  --url https://yourdomain.com/api/health \
+  --json \
+  --output artifacts/stage7-postdeploy-healthcheck-YYYYMMDD-COMMIT.json
+```
+
+随后使用 Stage 7.5 mutating smoke 和 Stage 8 public evidence smoke 验证公开环境。不要在共享长期存档上执行 mutating smoke；先用 `backend/seed_smoke_scenario.py --variant stage7-5` 重置专用测试会话。
 
 至少手动跑：
 

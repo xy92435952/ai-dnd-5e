@@ -192,6 +192,25 @@ async def test_slow_broadcast_connection_times_out_without_blocking_roommates():
 
 
 @pytest.mark.asyncio
+async def test_slow_direct_send_times_out_and_removes_connection():
+    manager = WSManager(send_timeout_seconds=0.01)
+    slow_ws = FakeWebSocket("slow-direct", send_delay=0.1)
+    await manager.connect("room-a", "slow-user", slow_ws)
+
+    sent = await manager.send_to_user(
+        "room-a",
+        "slow-user",
+        {"type": "private_notice"},
+    )
+    await asyncio.sleep(0.05)
+
+    assert sent is False
+    assert slow_ws.sent == []
+    assert slow_ws.closed == [{"code": 1000, "reason": None}]
+    assert await manager.online_users("room-a") == []
+
+
+@pytest.mark.asyncio
 async def test_disconnect_cleans_empty_room_and_preserves_newer_reconnect():
     manager = WSManager()
     old_ws = FakeWebSocket("old")

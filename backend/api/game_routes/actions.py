@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -18,14 +19,17 @@ from api.game_routes.action_runtime import (
     maybe_block_combat_input as _maybe_block_combat_input,
 )
 from database import get_db
-from models import Character, GameLog, Module
+from models import Character, GameLog, Module, Session
 from schemas.game_requests import PlayerActionRequest
 from schemas.game_responses import PlayerActionResponse
 from services.character_roster import CharacterRoster
 from services.game_action_source_service import normalize_action_source
 from services.game_combat_action_service import execute_natural_language_combat_action
 from services.game_exploration_service import execute_exploration_action
-from services.game_multiplayer_service import apply_multiplayer_room_decision
+from services.game_multiplayer_service import (
+    apply_multiplayer_room_decision,
+    broadcast_multiplayer_room_state,
+)
 from services.langgraph_client import langgraph_client
 from services.smoke_scenario_seed import (
     is_stage8_public_combat_sync_action,
@@ -33,12 +37,13 @@ from services.smoke_scenario_seed import (
     try_execute_stage8_public_combat_sync_action,
 )
 from services import room_service
-from services.dm_thinking_service import clear_dm_thinking, start_dm_thinking
+from services.dm_thinking_service import clear_dm_thinking, clear_dm_thinking_state, start_dm_thinking
 from services.game_action_idempotency_service import (
+    action_idempotency_lock,
     action_payload_fingerprint,
     clear_pending_record,
-    get_action_idempotency_lock,
     get_cached_action_response,
+    mark_action_completed,
     normalize_idempotency_key,
     persist_completed_record,
     persist_pending_record,
@@ -54,10 +59,41 @@ async def player_action(
     user_id: str = Depends(get_user_id),
 ):
     """玩家行动统一入口：战斗自然语言分支 + 探索 DM Agent 分支。"""
-    key = normalize_idempotency_key(req.idempotency_key)
-    if key:
-        return await _run_player_action_idempotently(req=req, db=db, user_id=user_id, key=key)
-    return await _run_player_action(req=req, db=db, user_id=user_id)
+    try:
+        key = normalize_idempotency_key(req.idempotency_key)
+        if key:
+            return await _run_player_action_idempotently(req=req, db=db, user_id=user_id, key=key)
+        return await _run_player_action(req=req, db=db, user_id=user_id)
+    except asyncio.CancelledError:
+        await asyncio.shield(_clear_failed_action_dm_thinking(db, req.session_id, user_id))
+        raise
+    except Exception:
+        await _clear_failed_action_dm_thinking(db, req.session_id, user_id)
+        raise
+
+
+async def _clear_failed_action_dm_thinking(
+    db: AsyncSession,
+    session_id: str,
+    actor_user_id: str,
+) -> None:
+    """Clear a separately committed thinking snapshot after any action failure."""
+    try:
+        await db.rollback()
+        session = await db.get(Session, session_id)
+        multiplayer = ((session.game_state or {}).get("multiplayer") or {}) if session else {}
+        current = multiplayer.get("dm_thinking")
+        if not current or current.get("by_user_id") not in {None, actor_user_id}:
+            return
+        await clear_dm_thinking(
+            db,
+            session,
+            actor_user_id=actor_user_id,
+            broadcast_room=True,
+        )
+    except Exception:
+        # Cleanup must not replace the original action error.
+        pass
 
 
 async def _run_player_action_idempotently(
@@ -78,19 +114,48 @@ async def _run_player_action_idempotently(
         action_source=action_source,
     )
 
-    lock = await get_action_idempotency_lock(session_id, user_id, key)
-    async with lock:
+    async with action_idempotency_lock(session_id, user_id, key):
         await db.refresh(session)
         cached = get_cached_action_response(session, key=key, fingerprint=fingerprint)
         if cached is not None:
             return cached
         await persist_pending_record(db, session, key=key, fingerprint=fingerprint, user_id=user_id)
+    completed_in_business_transaction = False
+
+    async def complete_in_business_transaction(response: dict) -> None:
+        nonlocal completed_in_business_transaction
+        normalized_response = PlayerActionResponse.model_validate(response).model_dump(mode="json")
+        target_session = await db.get(Session, session_id)
+        if target_session is None:
+            raise HTTPException(404, "Session not found while completing idempotent action")
+        mark_action_completed(
+            target_session,
+            key=key,
+            fingerprint=fingerprint,
+            response=normalized_response,
+        )
+        completed_in_business_transaction = True
+
     try:
-        result = await _run_player_action(req=req, db=db, user_id=user_id)
+        result = await _run_player_action(
+            req=req,
+            db=db,
+            user_id=user_id,
+            before_commit=complete_in_business_transaction,
+        )
         if result.get("retryable"):
             await clear_pending_record(db, session_id, key=key, fingerprint=fingerprint)
             return result
-        await persist_completed_record(db, session, key=key, fingerprint=fingerprint, response=result)
+        if completed_in_business_transaction:
+            return result
+        normalized_result = PlayerActionResponse.model_validate(result).model_dump(mode="json")
+        await persist_completed_record(
+            db,
+            session,
+            key=key,
+            fingerprint=fingerprint,
+            response=normalized_result,
+        )
         return result
     except Exception:
         await clear_pending_record(db, session_id, key=key, fingerprint=fingerprint)
@@ -102,6 +167,7 @@ async def _run_player_action(
     req: PlayerActionRequest,
     db: AsyncSession,
     user_id: str,
+    before_commit=None,
 ):
     session = await get_session_or_404(req.session_id, db)
     await assert_session_access(session, user_id, db)
@@ -109,6 +175,12 @@ async def _run_player_action(
     action_source = normalize_action_source(session, req.action_text, req.action_source)
     effective_action_text = req.action_text
     multiplayer_decision = None
+
+    async def prepare_action_commit(response: dict) -> None:
+        if session.is_multiplayer:
+            clear_dm_thinking_state(session, actor_user_id=user_id)
+        if before_commit:
+            await before_commit(response)
 
     if session.is_multiplayer:
         await room_service.update_heartbeat(db, session.id, user_id)
@@ -131,6 +203,7 @@ async def _run_player_action(
                         req=req,
                         user_id=user_id,
                         multiplayer_decision=multiplayer_decision,
+                        before_commit=prepare_action_commit,
                     )
                 effective_action_text = multiplayer_decision.effective_action_text or req.action_text
         dm_thinking = await start_dm_thinking(
@@ -169,6 +242,7 @@ async def _run_player_action(
             session_id=req.session_id,
             action_text=req.action_text,
             action_source=action_source,
+            before_commit=prepare_action_commit,
         )
         if blocked:
             await clear_dm_thinking(db, session, actor_user_id=user_id, broadcast_room=True)
@@ -184,6 +258,7 @@ async def _run_player_action(
                 player=player,
                 characters=characters,
                 action_text=req.action_text,
+                before_commit=prepare_action_commit,
             )
             await clear_dm_thinking(db, session, actor_user_id=user_id, broadcast_room=True)
             return result
@@ -193,13 +268,22 @@ async def _run_player_action(
             await clear_dm_thinking(db, fresh_session, actor_user_id=user_id, broadcast_room=True)
             raise
 
+    multiplayer_room_state_changed = False
+
     async def after_multiplayer_success():
-        await apply_multiplayer_room_decision(
+        nonlocal multiplayer_room_state_changed
+        multiplayer_room_state_changed = await apply_multiplayer_room_decision(
             db=db,
             session=session,
             actor_user_id=user_id,
             multiplayer_decision=multiplayer_decision,
+            commit=False,
+            broadcast=False,
         )
+
+    async def after_multiplayer_commit():
+        if multiplayer_room_state_changed:
+            await broadcast_multiplayer_room_state(db=db, session=session)
 
     after_multiplayer_success.multiplayer_visibility = (
         multiplayer_decision.visibility if multiplayer_decision else {}
@@ -219,6 +303,7 @@ async def _run_player_action(
         actor_user_id=user_id,
         action_text=effective_action_text,
         action_source=action_source,
+        before_commit=prepare_action_commit,
     )
     if stage7_5_result is not None:
         await clear_dm_thinking(db, session, actor_user_id=user_id, broadcast_room=True)
@@ -232,11 +317,9 @@ async def _run_player_action(
         actor_user_id=user_id,
         action_text=effective_action_text,
         action_source=action_source,
+        before_commit=prepare_action_commit,
     )
     if stage8_public_result is not None:
-        if multiplayer_decision:
-            await after_multiplayer_success()
-            await db.commit()
         await clear_dm_thinking(db, session, actor_user_id=user_id, broadcast_room=True)
         await _broadcast_deterministic_action_result(session, user_id, stage8_public_result)
         return stage8_public_result
@@ -252,6 +335,8 @@ async def _run_player_action(
         action_source=action_source,
         combat_state=combat_state,
         after_success=after_multiplayer_success if multiplayer_decision else None,
+        after_commit=after_multiplayer_commit if multiplayer_decision else None,
+        before_commit=prepare_action_commit,
     )
 
 

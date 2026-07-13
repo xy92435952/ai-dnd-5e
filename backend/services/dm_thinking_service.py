@@ -88,12 +88,11 @@ async def clear_dm_thinking(
     if not session.is_multiplayer:
         return False
     changed = clear_dm_thinking_state(session, actor_user_id=actor_user_id)
-    if not changed:
-        return False
-    await db.commit()
+    if changed:
+        await db.commit()
     if broadcast_room:
         await _broadcast_room_snapshot(db, session)
-    return True
+    return changed
 
 
 async def _broadcast_room_snapshot(db: AsyncSession, session: Session) -> None:

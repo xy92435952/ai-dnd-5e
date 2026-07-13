@@ -1962,7 +1962,9 @@ async def test_stage8_public_combat_sync_action_triggers_combat_without_agents(
     monkeypatch,
 ):
     """Stage 8 public smoke can verify combat sync without LLM variance."""
+    import api.game_routes.actions as action_routes
     import api.ws as ws_api
+    from models import Session
     import services.graphs.multiplayer_dm_agent as mp_agent
     import services.langgraph_client as lc
     from services.smoke_scenario_seed import STAGE8_PUBLIC_COMBAT_SYNC_ACTION_TEXT
@@ -1985,6 +1987,11 @@ async def test_stage8_public_combat_sync_action_triggers_combat_without_agents(
 
     monkeypatch.setattr(lc.langgraph_client, "call_dm_agent", fail_call_dm_agent)
     monkeypatch.setattr(mp_agent, "run_multiplayer_dm_agent", fail_multiplayer_dm_agent)
+
+    async def fail_late_completion(*args, **kwargs):
+        raise AssertionError("Stage 8 completion must share the combat-start commit")
+
+    monkeypatch.setattr(action_routes, "persist_completed_record", fail_late_completion)
 
     room_data = await _create_multiplayer_combat_room(
         client,
@@ -2019,6 +2026,10 @@ async def test_stage8_public_combat_sync_action_triggers_combat_without_agents(
         assert body["type"] == "stage8_public_combat_sync"
         assert body["combat_triggered"] is True
 
+        session = await db_session.get(Session, sid)
+        await db_session.refresh(session)
+        assert session.game_state["action_idempotency"]["stage8-public-combat-sync-test"]["status"] == "completed"
+
         dm_response = await _wait_for_event(guest_ws, "dm_responded", timeout=2)
         assert dm_response["by_user_id"] == host["user_id"]
         assert dm_response["action_type"] == "stage8_public_combat_sync"
@@ -2040,6 +2051,67 @@ async def test_stage8_public_combat_sync_action_triggers_combat_without_agents(
         ws_manager.rooms.clear()
         ws_manager.user_ws.clear()
         ws_manager.ws_meta.clear()
+
+
+async def test_stage8_failed_shared_commit_clears_dm_thinking_and_action_state(
+    client,
+    db_session,
+    sample_module,
+    monkeypatch,
+):
+    """A failed deterministic final commit must not leave thinking or combat behind."""
+    from models import Session
+    from sqlalchemy.ext.asyncio import AsyncSession
+    from services.smoke_scenario_seed import STAGE8_PUBLIC_COMBAT_SYNC_ACTION_TEXT
+
+    room_data = await _create_multiplayer_combat_room(
+        client,
+        db_session,
+        sample_module,
+        name_prefix="stage8_commit_fail",
+    )
+    host = room_data["host"]
+    sid = room_data["session_id"]
+    key = "stage8-failed-shared-commit"
+    original_commit = AsyncSession.commit
+    failed_shared_commit = False
+
+    async def fail_completed_action_commit(db):
+        nonlocal failed_shared_commit
+        has_completed_record = any(
+            isinstance(obj, Session)
+            and (
+                ((obj.game_state or {}).get("action_idempotency") or {})
+                .get(key, {})
+                .get("status")
+                == "completed"
+            )
+            for obj in db.dirty
+        )
+        if has_completed_record and not failed_shared_commit:
+            failed_shared_commit = True
+            raise RuntimeError("simulated Stage 8 shared commit failure")
+        await original_commit(db)
+
+    monkeypatch.setattr(AsyncSession, "commit", fail_completed_action_commit)
+
+    with pytest.raises(RuntimeError, match="simulated Stage 8 shared commit failure"):
+        await client.post("/game/action", headers=_h(host["token"]), json={
+            "session_id": sid,
+            "action_text": STAGE8_PUBLIC_COMBAT_SYNC_ACTION_TEXT,
+            "idempotency_key": key,
+        })
+
+    monkeypatch.setattr(AsyncSession, "commit", original_commit)
+    room = await client.get(f"/game/rooms/{sid}", headers=_h(host["token"]))
+    assert room.status_code == 200, room.text
+    assert room.json()["dm_thinking"] is None
+
+    session = await db_session.get(Session, sid)
+    await db_session.refresh(session)
+    assert session.combat_active is False
+    assert key not in (session.game_state.get("action_idempotency") or {})
+    assert not (session.game_state.get("stage8_public_combat_sync") or {}).get("triggered")
 
 
 async def test_multiplayer_damage_roll_broadcasts_combat_update(

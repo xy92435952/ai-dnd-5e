@@ -11,27 +11,35 @@ async def apply_multiplayer_room_decision(
     session: Session,
     actor_user_id: str,
     multiplayer_decision,
-) -> None:
+    commit: bool = True,
+    broadcast: bool = True,
+) -> bool:
     """Apply multiplayer table room updates and broadcast the fresh room snapshot."""
     if not multiplayer_decision:
-        return
+        return False
 
-    from services import room_service
-    from services.ws_manager import ws_manager
-    from schemas.ws_events import RoomStateUpdated
+    from services import room_group_service
 
-    room_info = None
+    room_state_changed = False
     for group_id in multiplayer_decision.clear_pending_group_ids:
-        room_info = await room_service.clear_group_actions(
+        await room_group_service.clear_group_actions(
             db,
             session_id=session.id,
             group_id=group_id,
             actor_user_id=actor_user_id,
+            commit=False,
         )
+        room_state_changed = True
 
     focus_group_id = multiplayer_decision.room_updates.get("active_group_id")
     next_ready_group_id = None
-    if room_info:
+    if room_state_changed:
+        mp = ((session.game_state or {}).get("multiplayer") or {})
+        room_info = {
+            "party_groups": list(mp.get("party_groups") or []),
+            "pending_actions_by_group": dict(mp.get("pending_actions_by_group") or {}),
+            "group_readiness": dict(mp.get("group_readiness") or {}),
+        }
         next_ready_group_id = find_next_ready_group_id(
             room_info,
             exclude_group_ids=set(multiplayer_decision.clear_pending_group_ids or []),
@@ -40,18 +48,33 @@ async def apply_multiplayer_room_decision(
         focus_group_id = next_ready_group_id
 
     if focus_group_id:
-        room_info = await room_service.set_active_group(
+        await room_group_service.set_active_group(
             db,
             session_id=session.id,
             group_id=focus_group_id,
             actor_user_id=actor_user_id,
+            commit=False,
         )
+        room_state_changed = True
 
-    if room_info:
-        try:
-            await ws_manager.broadcast(session.id, RoomStateUpdated(room=room_info))
-        except Exception:
-            pass
+    if room_state_changed and commit:
+        await db.commit()
+    if room_state_changed and broadcast:
+        await broadcast_multiplayer_room_state(db=db, session=session)
+    return room_state_changed
+
+
+async def broadcast_multiplayer_room_state(*, db: AsyncSession, session: Session) -> None:
+    """Broadcast the persisted room snapshot after its owning transaction commits."""
+    from schemas.ws_events import RoomStateUpdated
+    from services import room_service
+    from services.ws_manager import ws_manager
+
+    try:
+        room_info = await room_service.get_room_info(db, session.id)
+        await ws_manager.broadcast(session.id, RoomStateUpdated(room=room_info))
+    except Exception:
+        pass
 
 
 def find_next_ready_group_id(room_info: dict, exclude_group_ids: set[str] | None = None) -> Optional[str]:

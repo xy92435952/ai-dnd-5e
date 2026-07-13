@@ -1,5 +1,9 @@
 # Stage 8 Comprehensive Test Matrix
 
+> Last updated: 2026-07-13
+> Code baseline: `c59e9d6` (2026-06-26)
+> Status: gate and public evidence tooling implemented; release completion still requires a current, no-blocker evidence manifest for the commit being promoted.
+
 Stage 8 turns the Stage 7.5 public launch smoke into a broader regression
 system. The goal is to prove the current implemented product surface still
 works across account setup, module/character setup, exploration, combat, loot,
@@ -221,10 +225,11 @@ Manual/public evidence:
 `scripts/stage8_public_evidence_smoke.mjs` covers the first two items by
 logging in the smoke account, registering a disposable guest, creating a
 two-player room, opening two WebSocket clients, and advancing speak turn from
-host to guest. Combat sync remains a separate assertion: pass
-`--attempt-combat-sync` only when the deployed target has a deterministic
-multiplayer combat path, or record a documented blocker for
-`combat-sync-or-blocker`.
+host to guest. The current codebase also contains a deterministic Stage 8
+multiplayer combat-sync path. Pass `--attempt-combat-sync` after deploying and
+seeding a compatible current build; otherwise record a documented blocker for
+`combat-sync-or-blocker`. The presence of the deterministic path in source is
+not itself public release evidence.
 
 ### production-parity
 

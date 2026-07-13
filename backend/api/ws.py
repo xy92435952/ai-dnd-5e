@@ -150,12 +150,18 @@ async def ws_endpoint(
             await ws_manager.broadcast(session_id, RoomStateUpdated(room=room_info))
 
 
-async def _advance_speaker(db: AsyncSession, session_id: str, current_user_id: str) -> str | None:
+async def _advance_speaker(
+    db: AsyncSession,
+    session_id: str,
+    current_user_id: str,
+    *,
+    commit: bool = True,
+) -> str | None:
     session = await db.get(Session, session_id)
     if not session:
         return None
-    state = session.game_state or {}
-    mp = state.setdefault("multiplayer", {})
+    state = dict(session.game_state or {})
+    mp = dict(state.get("multiplayer") or {})
     current_speaker = mp.get("current_speaker_user_id")
     if current_speaker != current_user_id:
         return None
@@ -175,7 +181,9 @@ async def _advance_speaker(db: AsyncSession, session_id: str, current_user_id: s
     mp["current_speaker_user_id"] = next_user
     if next_index == 0:
         mp["speak_round"] = (mp.get("speak_round", 0) or 0) + 1
+    state["multiplayer"] = mp
     session.game_state = state
     flag_modified(session, "game_state")
-    await db.commit()
+    if commit:
+        await db.commit()
     return next_user

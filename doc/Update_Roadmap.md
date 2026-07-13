@@ -1,15 +1,56 @@
 # 更新路线图
 
 **项目：** AI 跑团平台（DnD 5e）
-**文档更新时间：** 2026-05-07
-**当前状态：** v0.11-dev，结构化拆分与 DM Agent 重构阶段。
+**文档更新时间：** 2026-07-13（代码基线：`c59e9d6`，2026-06-26）
+**当前状态：** v0.11-dev，Stage 8 服务器验证后的状态可靠性治理阶段。
 
 ## 当前路线图
 
 ```text
-v0.10                 v0.11-dev                         v1.0
-视觉重写 / 多人 MVP → 结构拆分 / DM 四层 / 测试补强 → 可公开测试版本
+v0.10                 v0.11-dev                   Stage 7/7.5/8                     v1.0
+视觉重写 / 多人 MVP → 结构拆分 / DM 四层 → 部署证据 / 公开体验 / 综合回归 → 可公开测试版本
 ```
+
+## 2026-06 至当前完成内容
+
+### 1. Stage 7 部署与反应链路门禁
+
+- 建立部署 preflight、GitHub Actions 汇总、post-deploy healthcheck 和证据 artifact 校验。
+- 补齐 Feather Fall / ReactionPrompt 的接受、拒绝、恢复、隐私和战斗日志回归。
+- 多人负载烟测可生成并验证 50 用户分房在线的机器可读证据。
+- 前端加入不安全 DOM、原生 browser dialog 和 CSS typography policy 回归守卫。
+
+### 2. Stage 7.5 公开启动体验
+
+- 提供可重置的服务器端 smoke seed，避免在长期公共存档上执行破坏性 QA。
+- 公开 mutating smoke 覆盖登录、Adventure 工具、确定性探索到战斗切换、攻击/伤害/结束回合、战利品领取与刷新恢复。
+- 证据通过 `verify_stage7_evidence.mjs` 统一验证并生成截图/JSON artifact。
+
+### 3. Stage 8 综合回归矩阵
+
+- 建立六个必需 suite：账号/模组/角色、探索、战斗、战利品/经济、多人、生产一致性。
+- `stage8_comprehensive_gate.mjs` 同时验证本地测试目标完整性和完整 evidence manifest。
+- `stage8_public_evidence_smoke.mjs` 覆盖新角色创建、商店经济、双客户端进房、WebSocket 发言权交接。
+- 最新基线加入确定性多人战斗同步烟测；公开环境仍需为当前提交生成 artifact 才能作为发布证据。
+- blocker manifest 仅用于审计，不等价于 release-ready。
+
+### 4. UI 与可访问性稳定化
+
+- 对 Adventure、Combat、CharacterCreate、CharacterSheet、Room、Home 和共享组件完成大规模视觉一致性整理。
+- 对弹窗、状态提示、战斗日志、HUD、生命值与法术/反应交互补充语义标签和回归测试。
+
+## 当前发布判断
+
+代码已经具备 Stage 8 门禁和证据生成能力，但“工具已具备”不等于“当前提交已完成发布认证”。晋级发布前必须为同一 commit 收集并验证：
+
+- GitHub Actions：`backend`、`frontend`、`frontend-prod-build`
+- 公开 `/api/health` 与部署 HEAD
+- Stage 7.5 mutating smoke artifact
+- Stage 8 public API/WebSocket artifact（包含多人战斗同步或明确 blocker）
+- PostgreSQL seed/reset 结果
+- 无 blocker 的完整 Stage 8 evidence manifest
+
+服务器测试和烟测已由项目维护者完成。后续开发主线转入 [State Reliability Roadmap](../docs/state-reliability-roadmap.md)：第一批已完成幂等 pending 租约判定、进程内锁回收和点对点 WebSocket 超时隔离；第二批已将探索、战斗、多人桌面裁决和确定性烟测的业务状态与幂等完成响应合并到同一事务，并同步收拢分队队列、DM thinking 和发言权推进。下一批进入 session/combat revision 与 WS 事件顺序治理。
 
 ## 2026-05 当前完成内容
 

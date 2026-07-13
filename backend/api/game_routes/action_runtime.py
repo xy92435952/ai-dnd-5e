@@ -66,6 +66,7 @@ async def maybe_block_combat_input(
     session_id: str,
     action_text: str,
     action_source: str,
+    before_commit=None,
 ) -> Optional[dict]:
     from services.input_guard import classify_player_input
 
@@ -79,8 +80,7 @@ async def maybe_block_combat_input(
         content=guard["refusal"],
         log_type="combat",
     ))
-    await db.commit()
-    return {
+    response = {
         "type": f"blocked_{guard['verdict']}",
         "narrative": guard["refusal"],
         "companion_reactions": "",
@@ -93,6 +93,10 @@ async def maybe_block_combat_input(
         "combat_update": None,
         "errors": [],
     }
+    if before_commit:
+        await before_commit(response)
+    await db.commit()
+    return response
 
 
 async def load_latest_combat_state(db: AsyncSession, session_id: str):

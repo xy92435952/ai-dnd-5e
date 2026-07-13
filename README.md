@@ -2,8 +2,8 @@
 
 基于 DnD 5e 规则的 AI 跑团平台。玩家上传模组、创建角色，AI 担任地下城主和队友；支持单人冒险、多人房间、网格战斗、自然语言战斗行动和本地规则结算。
 
-> 当前文档快照：2026-05-09
-> 当前重点：DM Agent 四层化（输入 / 规则 / 叙事 / 记忆）、Multiplayer DM 桌面裁决、Living Campaign State、Adventure / Combat 前后端拆分、自然语言战斗体验修复。
+> 当前文档快照：2026-07-13（代码基线：`c59e9d6`，2026-06-26）
+> 当前阶段：服务器测试与烟测完成后进入状态可靠性治理。幂等租约、锁/慢连接回收和 `/game/action` 原子完成已落地；下一步重点是状态 revision、WebSocket 事件顺序、刷新恢复和完整玩家循环。
 
 ## 当前能力
 
@@ -14,6 +14,18 @@
 - **自然语言战斗**：玩家可以输入“我靠近最近的骷髅并用长剑攻击”。解析器会先用本地规则处理常见意图，再回退 LLM；近战目标不可达时只移动，不伪造攻击。
 - **多人联机**：房间、成员、发言权、分队行动、分队确认状态、桌面焦点、可见时间线、WebSocket 广播、战斗回合归属校验；复杂分队/切镜头场景由 Multiplayer DM v2 做桌面裁决，简单同组行动仍走确定性聚合。
 - **前端拆分**：Adventure / Combat 已拆成页面、hooks、adventure components、combat components、utils 和测试。
+- **发布证据链**：Stage 7 覆盖部署、健康检查、ReactionPrompt 恢复和多人负载证据；Stage 7.5 提供可重置的公开探索到战斗烟测；Stage 8 用矩阵和 evidence manifest 汇总账号、探索、战斗、经济、多人及生产一致性。
+
+## 当前发布状态
+
+- 当前维护分支：`main`。
+- 当前代码基线：`c59e9d6 Add deterministic Stage 8 combat sync smoke`。
+- Stage 8 已具备本地矩阵完整性门禁、完整证据 manifest 校验和公开 API/WebSocket 烟测脚本。
+- 公开烟测已支持注册临时访客、双客户端进房、发言权交接，以及通过确定性种子尝试多人战斗同步。
+- **Stage 8 不能仅凭本地测试宣布完成**：发布晋级仍要求当前提交对应的 GitHub Actions、公开健康检查、Stage 7.5 mutating artifact、Stage 8 public artifact 和 PostgreSQL seed/reset 证据；有 blocker 的 manifest 只用于审计交接。
+
+详细规则见 [Stage 8 Comprehensive Test Matrix](docs/stage8-comprehensive-test-matrix.md)。
+状态治理计划见 [State Reliability Roadmap](docs/state-reliability-roadmap.md)。
 
 ## 快速启动
 
@@ -52,7 +64,7 @@ source .venv/bin/activate
 python -m uvicorn main:app --host 127.0.0.1 --port 8002
 ```
 
-本地开发使用 8002 是因为 [frontend/vite.config.js](/Users/qft/Desktop/ai-dnd-5e/frontend/vite.config.js) 的 `/api` 代理指向 `http://localhost:8002`。
+本地开发使用 8002 是因为 [frontend/vite.config.js](frontend/vite.config.js) 的 `/api` 代理指向 `http://localhost:8002`。
 
 ### 前端
 
@@ -86,7 +98,7 @@ npm run build
 
 纯前端改动构建完成后 nginx 通常不需要重启。后端代码同步部署后，需要按服务器当前方式重启后端服务。
 
-更完整的生产部署清单见 [doc/DEPLOY.md](/Users/qft/Desktop/ai-dnd-5e/doc/DEPLOY.md)。
+更完整的生产部署清单见 [doc/DEPLOY.md](doc/DEPLOY.md)。
 
 ## 项目结构
 
@@ -201,13 +213,14 @@ npm run build
 
 - `npm test` 应通过全部 Vitest 测试。
 - `npm run build` 应成功；3D 骰子库是按需加载的大异步 chunk，已在 Vite 配置中单独说明。
-- 当前本地门禁快照：后端 `315 passed`，前端 `32 files / 141 tests passed`，Vite build 通过。
+- 仓库当前约有 149 个后端测试文件、179 个前端测试文件；测试数量会持续增长，不在入口文档中固化易过期的 passed 数字。
 - `npm run lint` 仍会扫到 `public/design-preview-*` 和部分历史 React Compiler 风格规则噪声；发布以测试和构建为准。
+- 新检出环境需要先安装 Python 与 npm 依赖，再建立本机测试基线；README 中不把历史 CI 结果当作当前提交的发布证据。
 
 ## 重要约定
 
 - 不要提交 `backend/.env`、`frontend/dist/`、`.venv*`、`backend/.venv*`。
-- 修改 SQLAlchemy JSON 字段时遵守 [docs/json-field-convention.md](/Users/qft/Desktop/ai-dnd-5e/docs/json-field-convention.md)。
+- 修改 SQLAlchemy JSON 字段时遵守 [docs/json-field-convention.md](docs/json-field-convention.md)。
 - 改后端响应 schema 后，同步 OpenAPI 和前端类型：
 
 ```bash

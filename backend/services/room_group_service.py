@@ -24,6 +24,8 @@ READINESS_STATUSES = group_utils.READINESS_STATUSES
 async def ensure_multiplayer_state(
     db: AsyncSession,
     session_id: str,
+    *,
+    commit: bool = True,
 ) -> dict:
     """Normalize and return the multiplayer exploration group state."""
     session = await db.get(Session, session_id)
@@ -51,7 +53,8 @@ async def ensure_multiplayer_state(
     state["multiplayer"] = mp
     session.game_state = state
     flag_modified(session, "game_state")
-    await db.commit()
+    if commit:
+        await db.commit()
     return {
         "party_groups": groups,
         "active_group_id": active_group_id,
@@ -242,6 +245,8 @@ async def set_active_group(
     session_id: str,
     group_id: str,
     actor_user_id: Optional[str] = None,
+    *,
+    commit: bool = True,
 ) -> None:
     """Switch the active exploration focus group without moving members."""
     if actor_user_id is not None:
@@ -250,7 +255,7 @@ async def set_active_group(
             raise HTTPException(403, "你不在该房间中")
 
     clean_group_id = clean_group_id_value(group_id)
-    await ensure_multiplayer_state(db, session_id)
+    await ensure_multiplayer_state(db, session_id, commit=False)
 
     session = await db.get(Session, session_id)
     state = dict(session.game_state or {})
@@ -263,7 +268,8 @@ async def set_active_group(
     state["multiplayer"] = mp
     session.game_state = state
     flag_modified(session, "game_state")
-    await db.commit()
+    if commit:
+        await db.commit()
 
 
 async def clear_group_actions(
@@ -271,6 +277,8 @@ async def clear_group_actions(
     session_id: str,
     group_id: str,
     actor_user_id: Optional[str] = None,
+    *,
+    commit: bool = True,
 ) -> None:
     """Clear pending action intents for an exploration group."""
     if actor_user_id is not None:
@@ -279,7 +287,7 @@ async def clear_group_actions(
             raise HTTPException(403, "你不在该房间中")
 
     clean_group_id = clean_group_id_value(group_id)
-    await ensure_multiplayer_state(db, session_id)
+    await ensure_multiplayer_state(db, session_id, commit=False)
 
     session = await db.get(Session, session_id)
     state = dict(session.game_state or {})
@@ -294,7 +302,8 @@ async def clear_group_actions(
     state["multiplayer"] = mp
     session.game_state = state
     flag_modified(session, "game_state")
-    await db.commit()
+    if commit:
+        await db.commit()
 
 
 async def _get_member(

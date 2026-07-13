@@ -646,6 +646,7 @@ async def try_execute_stage8_public_combat_sync_action(
     actor_user_id: str,
     action_text: str,
     action_source: str,
+    before_commit=None,
 ) -> dict[str, Any] | None:
     """Deterministic multiplayer combat handoff for Stage 8 public API/WS evidence."""
     if not session.is_multiplayer:
@@ -693,8 +694,7 @@ async def try_execute_stage8_public_combat_sync_action(
         ),
         log_type="narrative",
     ))
-    await db.commit()
-    return {
+    response = {
         "type": "stage8_public_combat_sync",
         "narrative": (
             "The public sync drill starts. A clockwork sentry steps onto the "
@@ -714,6 +714,10 @@ async def try_execute_stage8_public_combat_sync_action(
         "exploration_reaction_prompt": None,
         "errors": [],
     }
+    if before_commit:
+        await before_commit(response)
+    await db.commit()
+    return response
 
 
 async def try_execute_stage7_5_seed_action(
@@ -725,6 +729,7 @@ async def try_execute_stage7_5_seed_action(
     actor_user_id: str,
     action_text: str,
     action_source: str,
+    before_commit=None,
 ) -> dict[str, Any] | None:
     """Deterministic /game/action path for the resettable Stage 7.5 smoke seed."""
     state = dict(session.game_state or {})
@@ -798,8 +803,7 @@ async def try_execute_stage7_5_seed_action(
         ),
         log_type="narrative",
     ))
-    await db.commit()
-    return {
+    response = {
         "type": "stage7_5_combat_trigger",
         "narrative": (
             "The gatehouse locks into training mode. The construct nearest you "
@@ -819,6 +823,10 @@ async def try_execute_stage7_5_seed_action(
         "exploration_reaction_prompt": None,
         "errors": [],
     }
+    if before_commit:
+        await before_commit(response)
+    await db.commit()
+    return response
 
 
 async def _delete_existing(db: AsyncSession, ids: "_SmokeIds") -> None:

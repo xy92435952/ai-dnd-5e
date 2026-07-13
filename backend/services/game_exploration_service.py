@@ -31,6 +31,8 @@ async def execute_exploration_action(
     is_takeover: bool = False,
     takeover_by_user_id: Optional[str] = None,
     after_success=None,
+    after_commit=None,
+    before_commit=None,
 ) -> dict:
     """Run the shared exploration DM flow used by /game/action and AI takeover."""
     builder = ContextBuilder(
@@ -109,23 +111,22 @@ async def execute_exploration_action(
             is_takeover=is_takeover,
             takeover_by_user_id=takeover_by_user_id,
         )
-        if session.is_multiplayer:
-            clear_dm_thinking_state(session, actor_user_id=actor_user_id)
-            thinking_cleared_for_success = True
-        await db.commit()
+        next_speaker_user_id = None
+        if (
+            session.is_multiplayer
+            and not session.combat_active
+            and not applied.combat_triggered
+            and not applied.exploration_reaction_prompt
+        ):
+            from api.ws import _advance_speaker
 
-        if session.is_multiplayer:
-            await _broadcast_exploration_result(
-                db=db,
-                session=session,
-                actor_user_id=actor_user_id,
-                applied=applied,
-                multiplayer_visibility=multiplayer_visibility,
-                multiplayer_table_reason=multiplayer_table_reason,
-                multiplayer_table_decision=multiplayer_table_decision,
+            next_speaker_user_id = await _advance_speaker(
+                db,
+                session.id,
+                actor_user_id,
+                commit=False,
             )
-
-        return {
+        response = {
             "type": applied.action_type,
             "narrative": applied.narrative,
             "companion_reactions": applied.companion_reactions,
@@ -146,6 +147,29 @@ async def execute_exploration_action(
             ),
             "errors": applied.errors,
         }
+        if session.is_multiplayer:
+            clear_dm_thinking_state(session, actor_user_id=actor_user_id)
+        if before_commit:
+            await before_commit(response)
+        await db.commit()
+        thinking_cleared_for_success = bool(session.is_multiplayer)
+
+        if after_commit:
+            await after_commit()
+
+        if session.is_multiplayer:
+            await _broadcast_exploration_result(
+                db=db,
+                session=session,
+                actor_user_id=actor_user_id,
+                applied=applied,
+                multiplayer_visibility=multiplayer_visibility,
+                multiplayer_table_reason=multiplayer_table_reason,
+                multiplayer_table_decision=multiplayer_table_decision,
+                next_speaker_user_id=next_speaker_user_id,
+            )
+
+        return response
     finally:
         if is_multiplayer and not thinking_cleared_for_success:
             try:
@@ -249,6 +273,7 @@ async def _broadcast_exploration_result(
     multiplayer_visibility: dict,
     multiplayer_table_reason: str,
     multiplayer_table_decision: dict,
+    next_speaker_user_id: Optional[str] = None,
 ) -> None:
     from schemas.ws_events import DMResponded, DMSpeakTurn, RoomStateUpdated
 
@@ -278,17 +303,16 @@ async def _broadcast_exploration_result(
             prompt=applied.exploration_reaction_prompt,
         )
 
-    if not session.combat_active and not applied.combat_triggered and not applied.exploration_reaction_prompt:
+    if next_speaker_user_id:
         try:
             from services.ws_manager import ws_manager
-            from api.ws import _advance_speaker
-
-            next_user = await _advance_speaker(db, session.id, actor_user_id)
-            if next_user:
-                await ws_manager.broadcast(session.id, DMSpeakTurn(user_id=next_user, auto=True))
-                from services import room_service
-                room_info = await room_service.get_room_info(db, session.id)
-                await ws_manager.broadcast(session.id, RoomStateUpdated(room=room_info))
+            await ws_manager.broadcast(
+                session.id,
+                DMSpeakTurn(user_id=next_speaker_user_id, auto=True),
+            )
+            from services import room_service
+            room_info = await room_service.get_room_info(db, session.id)
+            await ws_manager.broadcast(session.id, RoomStateUpdated(room=room_info))
         except Exception:
             pass
 

@@ -180,6 +180,75 @@ async def test_action_idempotency_key_replays_cached_response_without_duplicate_
     assert records["idem-open-gate"]["status"] == "completed"
 
 
+async def test_action_idempotency_completion_is_written_by_exploration_commit(
+    client, db_session, sample_session, sample_user, monkeypatch,
+):
+    """A mutating exploration action must not need a second completion commit."""
+    import api.game_routes.actions as action_routes
+
+    async def fail_late_completion(*args, **kwargs):
+        raise AssertionError("exploration completion must share the business commit")
+
+    monkeypatch.setattr(action_routes, "persist_completed_record", fail_late_completion)
+
+    headers = await _auth_headers(client, sample_user)
+    response = await client.post("/game/action", headers=headers, json={
+        "session_id": sample_session.id,
+        "action_text": "Open the transaction-safe gate",
+        "idempotency_key": "idem-atomic-exploration",
+    })
+
+    assert response.status_code == 200, response.text
+    await db_session.refresh(sample_session)
+    record = sample_session.game_state["action_idempotency"]["idem-atomic-exploration"]
+    assert record["status"] == "completed"
+    assert record["response"] == response.json()
+
+
+async def test_action_idempotency_business_commit_failure_rolls_back_completion_and_mutation(
+    client, db_session, sample_session, sample_user, monkeypatch,
+):
+    """A failed shared commit must leave neither story state nor a completed response."""
+    from models import GameLog
+    from sqlalchemy import select
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    headers = await _auth_headers(client, sample_user)
+    original_commit = AsyncSession.commit
+    commit_calls = 0
+
+    async def fail_business_commit_once(db):
+        nonlocal commit_calls
+        commit_calls += 1
+        if commit_calls == 2:
+            raise RuntimeError("simulated shared transaction failure")
+        await original_commit(db)
+
+    monkeypatch.setattr(AsyncSession, "commit", fail_business_commit_once)
+
+    with pytest.raises(RuntimeError, match="simulated shared transaction failure"):
+        await client.post("/game/action", headers=headers, json={
+            "session_id": sample_session.id,
+            "action_text": "Open the gate before the failed commit",
+            "idempotency_key": "idem-failed-shared-commit",
+        })
+
+    await db_session.refresh(sample_session)
+    records = sample_session.game_state.get("action_idempotency") or {}
+    assert "idem-failed-shared-commit" not in records
+    assert "last_turn" not in sample_session.game_state
+
+    logs = (
+        await db_session.execute(
+            select(GameLog).where(
+                GameLog.session_id == sample_session.id,
+                GameLog.content == "Open the gate before the failed commit",
+            )
+        )
+    ).scalars().all()
+    assert logs == []
+
+
 async def test_action_idempotency_key_rejects_different_payload(
     client, sample_session, sample_user,
 ):
@@ -252,6 +321,65 @@ async def test_action_idempotency_key_rejects_duplicate_while_pending(
         if not first_task.done():
             release_call.set()
             await asyncio.gather(first_task, return_exceptions=True)
+
+
+async def test_action_idempotency_key_blocks_stale_pending_with_unknown_outcome(
+    client, db_session, sample_session, sample_user, monkeypatch,
+):
+    """Do not replay when a crashed worker may have committed before losing its response."""
+    from datetime import datetime, timedelta, timezone
+    import services.langgraph_client as lc
+    from services.game_action_idempotency_service import (
+        ACTION_IDEMPOTENCY_PENDING_TTL_SECONDS,
+        action_payload_fingerprint,
+    )
+
+    action_text = "Resume the abandoned action"
+    key = "idem-stale-worker"
+    fingerprint = action_payload_fingerprint(
+        session_id=sample_session.id,
+        user_id=sample_user.id,
+        action_text=action_text,
+        action_source="human_input",
+    )
+    state = dict(sample_session.game_state or {})
+    state["action_idempotency"] = {
+        key: {
+            "status": "pending",
+            "fingerprint": fingerprint,
+            "user_id": sample_user.id,
+            "created_at": (
+                datetime.now(timezone.utc)
+                - timedelta(seconds=ACTION_IDEMPOTENCY_PENDING_TTL_SECONDS + 1)
+            ).isoformat(),
+        }
+    }
+    sample_session.game_state = state
+    await db_session.commit()
+
+    calls = 0
+
+    async def fake_recovered_dm_agent(**kwargs):
+        nonlocal calls
+        calls += 1
+        raise AssertionError("stale requests with unknown outcomes must not be replayed")
+
+    monkeypatch.setattr(lc.langgraph_client, "call_dm_agent", fake_recovered_dm_agent)
+
+    headers = await _auth_headers(client, sample_user)
+    response = await client.post("/game/action", headers=headers, json={
+        "session_id": sample_session.id,
+        "action_text": action_text,
+        "idempotency_key": key,
+    })
+
+    assert response.status_code == 409, response.text
+    assert "unknown outcome" in response.text
+    assert calls == 0
+
+    await db_session.refresh(sample_session)
+    record = sample_session.game_state["action_idempotency"][key]
+    assert record["status"] == "pending"
 
 
 async def test_llm_failure_returns_retryable_response_without_mutating_state(

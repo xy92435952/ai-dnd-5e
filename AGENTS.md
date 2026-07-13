@@ -1,9 +1,9 @@
 # AGENTS.md — AI 跑团平台项目档案
 
-> 最后更新：2026-05-30
-> 当前代码状态：Phase 12 完成后持续演进，P2 探索与经济体验推进中
-> 本次更新：同步多人联机、WS、combat 子模块拆分、DM/队友反应内部解耦，以及地图/遭遇模板/敌人检视/战利品分配切片
-> 项目路径：`C:\Users\Denny\Desktop\dnd\ai-dnd-5e`
+> 最后更新：2026-07-13（代码基线：`c59e9d6`，2026-06-26）
+> 当前代码状态：服务器烟测后的状态可靠性治理阶段
+> 本次更新：同步 Stage 7/7.5/8 门禁、确定性多人战斗同步烟测、幂等租约/锁回收、点对点 WS 超时、动作事务原子完成和当前测试基线
+> 项目路径：以当前 Git checkout 根目录为准，不依赖固定绝对路径
 
 ---
 
@@ -55,23 +55,19 @@
 
 - `module_parser` graph：模组解析 + RAG chunk 生成
 - `party_generator` graph：AI 队友生成
-- `dm_agent` graph：主 DM 叙事、规则裁定、战斗/探索分支
+- `dm_agent` graph：输入安全、预掷骰、规则上下文、记忆上下文、探索/战斗叙事和输出归一化
+- `multiplayer_dm_agent` graph：复杂分队、切镜头、等待和可见性等多人桌面裁决
 
 #### 当前 DM Agent 特点
 
-`backend/services/graphs/dm_agent.py` 中的探索链路已做内部拆分：
+`backend/services/graphs/dm_agent.py` 当前公开链路为：
 
-- 主探索节点负责：
-  - `narrative`
-  - `needs_check`
-  - `state_delta`
-  - `player_choices`
-- 队友反应节点负责：
-  - 基于主叙事生成 `companion_reactions`
-  - 保留 AI 队友人格
-  - 避免队友台词挤占主叙事 prompt 注意力
+- `input_layer` → `pre_roll_dice` → `rules_layer` → `memory_layer`
+- 按模式进入 `explore_dm` 或 `combat_dm`
+- `parse_validate` 负责输出归一化与降级修复
+- 有 AI 队友时再进入 `generate_companion_reactions`
 
-这个拆分是**内部实现变更**，不改变前后端接口字段。
+AI 负责叙事和意图组织；规则数学、状态写入、权限与可见性仍由本地后端负责。
 
 ---
 
@@ -365,7 +361,7 @@ ai-dnd-5e/
 ```bash
 cd backend
 pip install -r requirements.txt
-python -m uvicorn main:app --port 8000
+python -m uvicorn main:app --host 127.0.0.1 --port 8002
 ```
 
 ### 前端
@@ -379,7 +375,10 @@ npm run dev
 默认访问：
 
 - 前端：`http://localhost:3000` 或 Vite 当前端口
-- 后端文档：`http://localhost:8000/docs`
+- 后端健康检查：`http://127.0.0.1:8002/health`
+- 后端文档：`http://127.0.0.1:8002/docs`
+
+端口以实际 `.env`、Vite proxy、nginx 和 systemd 配置为准；当前本地 Vite 默认代理到 `8002`。
 
 ---
 
@@ -405,11 +404,27 @@ npm run dev
 5. **文档以代码为准**
    - 每次结构变化后同步这里，避免档案继续漂移
 
+6. **JSON 字段修改必须显式持久化**
+   - 修改 `game_state`、`campaign_state`、`turn_states`、`derived` 等 JSON 列时，遵守 `docs/json-field-convention.md`
+   - 浅拷贝、重新赋值，并在嵌套修改后调用 `flag_modified`
+
+7. **发布结论必须绑定证据**
+   - 本地门禁：后端 pytest、前端 Vitest、Vite build、OpenAPI/type 同步
+   - 发布门禁：Stage 8 evidence manifest、公开健康检查、公开烟测和 PostgreSQL seed/reset
+   - `--allow-blockers` 只表示审计可交接，不表示可以晋级发布
+
 ---
 
 ## 12. TODO / 已知问题
 
-当前没有已确认的 P0 点击路径遗留问题。
+当前没有从仓库文档中确认的开放 P0/P1；发布前仍须用当前提交对应的 Stage 8 evidence manifest 重新证明。
+
+当前维护重点：
+
+1. 生成并验证无 blocker 的 Stage 8 完整证据 manifest。
+2. 在公开部署上复验确定性多人战斗同步。
+3. 验证 PostgreSQL seed/reset 与部署脚本、nginx WebSocket proxy 一致。
+4. 清理 lint 历史噪声，并继续降低 CharacterCreate 等高状态密度页面的维护成本。
 
 已清理的旧问题：
 

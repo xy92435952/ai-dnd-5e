@@ -1,8 +1,8 @@
 # 技术架构文档
 
 **项目：** AI 跑团平台（DnD 5e）
-**文档更新时间：** 2026-05-09
-**当前状态：** Adventure / Combat / DM Agent 已进入结构化拆分阶段，多人联机已加入分队焦点和 Multiplayer DM 桌面裁决。
+**文档更新时间：** 2026-07-13（代码基线：`c59e9d6`，2026-06-26）
+**当前状态：** 服务器测试与烟测完成后进入状态可靠性治理；Adventure / Combat / DM Agent 已结构化拆分，多人联机具备桌面裁决、WebSocket 恢复和确定性战斗同步烟测。
 
 ## 1. 总览
 
@@ -317,7 +317,7 @@ frontend/src/pages/
 └── ClassGallery.jsx
 ```
 
-### 6.2 Adventure 拆分
+### 7.2 Adventure 拆分
 
 ```text
 components/adventure/
@@ -343,7 +343,7 @@ hooks/
 └── useSkillCheck.js
 ```
 
-### 6.3 Combat 拆分
+### 7.3 Combat 拆分
 
 ```text
 components/combat/
@@ -374,7 +374,7 @@ hooks/
 └── useCombatRoom.js
 ```
 
-## 7. 数据模型概览
+## 8. 数据模型概览
 
 主要 ORM：
 
@@ -399,9 +399,15 @@ hooks/
 - `Module.parsed_content`
 - `GameLog.dice_result`
 
-修改 JSON 字段必须遵守 [docs/json-field-convention.md](/Users/qft/Desktop/ai-dnd-5e/docs/json-field-convention.md)，必要时调用 `flag_modified`。
+修改 JSON 字段必须遵守 [JSON 字段修改约定](../docs/json-field-convention.md)，必要时调用 `flag_modified`。
 
-## 8. API 概览
+### 8.1 `/game/action` 原子完成边界
+
+带 `idempotency_key` 的动作先独立持久化 pending 租约；成功分支在提交剧情、战斗或多人房间变化前，将按 `PlayerActionResponse` 归一化的完成响应写入同一个 `Session.game_state` 事务。探索模式的分队队列清理、桌面焦点、DM thinking 清理和自动发言权推进也在该提交内完成，WS 只在提交成功后广播。
+
+若最终提交失败，事务回滚后会清除 pending 和已单独提交的 DM thinking，客户端可用同一键安全重试；若进程在历史/未知提交窗口崩溃并留下过期 pending，则返回明确的 `409 unknown outcome`，不会自动重放。完整响应只保留最近 20 条，旧完成键会转成轻量 tombstone，同键重试返回 `409` 而不是重新执行。多 worker 部署前仍应迁移到带唯一约束和明确保留策略的独立幂等表。
+
+## 9. API 概览
 
 | 模块 | 路径 |
 |------|------|
@@ -413,7 +419,7 @@ hooks/
 | 多人 | `/game/rooms/create`, `/join`, `/start`, `/claim-character`, `/fill-ai` |
 | WebSocket | `/ws/sessions/{session_id}?token=...` |
 
-## 9. 测试
+## 10. 测试与发布证据
 
 后端测试：
 
@@ -441,10 +447,18 @@ npm run build
 - `frontend/src/pages/__tests__/Combat.smoke.test.jsx`
 - `frontend/src/hooks/__tests__/useCombat*.test.js`
 
-## 10. 已知技术债
+发布验证分为两层：
+
+- **本地/CI 正确性**：pytest、Vitest、Vite production build、OpenAPI 与 `api.d.ts` 同步。
+- **公开环境证据**：Stage 7 部署健康与 ReactionPrompt、Stage 7.5 可重置 mutating smoke、Stage 8 六类 suite evidence manifest。
+
+Stage 8 的完整规则和命令见 [综合测试矩阵](../docs/stage8-comprehensive-test-matrix.md)。其中 `--allow-blockers` 仅允许生成审计交接结果，不能作为发布晋级结论。
+
+## 11. 已知技术债
 
 - `npm run lint` 会扫到 `frontend/public/design-preview-*` 旧设计稿和部分 React Compiler 风格规则报错；当前发布以 `npm test` 和 `npm run build` 为准。
 - 前端 chunk 较大，Dice / world 资源后续适合动态 import。
-- DM Agent prompt 和规则层还可以继续拆成更小的 prompt 模板和 policy 文件。
+- Stage 8 工具链已经落地，但公开环境证据必须按待发布 commit 重新生成，不能复用历史绿灯或 artifact。
+- 本地开发、nginx、systemd 和部分历史脚本仍可能出现 8000/8002 差异，需要在部署时统一核对。
 - 部分 5e 子职业/反应/召唤物等高级规则仍为近似实现。
 - 多人 WebSocket 仍是进程内管理，横向扩容需要 Redis pub/sub 或外部消息层。

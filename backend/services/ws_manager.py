@@ -195,8 +195,15 @@ class WSManager:
             return False
         event = self._event_for_user(event, user_id)
         try:
-            await ws.send_json(event)
+            await asyncio.wait_for(
+                ws.send_json(event),
+                timeout=self.send_timeout_seconds,
+            )
             return True
+        except asyncio.TimeoutError:
+            logger.warning("WS direct send timed out for one connection")
+            asyncio.create_task(self._silent_disconnect(ws))
+            return False
         except WebSocketDisconnect:
             await self.disconnect(ws)
             return False

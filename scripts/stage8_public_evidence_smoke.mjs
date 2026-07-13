@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import net from 'node:net';

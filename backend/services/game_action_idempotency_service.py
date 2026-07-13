@@ -1,7 +1,8 @@
 import asyncio
 import hashlib
 import json
-from datetime import datetime
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from fastapi import HTTPException
@@ -12,8 +13,10 @@ from models import Session
 
 MAX_ACTION_IDEMPOTENCY_RECORDS = 20
 ACTION_IDEMPOTENCY_STATE_KEY = "action_idempotency"
+ACTION_IDEMPOTENCY_PENDING_TTL_SECONDS = 300
 
 _locks: dict[tuple[str, str, str], asyncio.Lock] = {}
+_lock_users: dict[tuple[str, str, str], int] = {}
 _locks_guard = asyncio.Lock()
 
 
@@ -21,14 +24,33 @@ def normalize_idempotency_key(raw_key: Optional[str]) -> str:
     return (raw_key or "").strip()
 
 
-async def get_action_idempotency_lock(session_id: str, user_id: str, key: str) -> asyncio.Lock:
+@asynccontextmanager
+async def action_idempotency_lock(session_id: str, user_id: str, key: str):
+    """Serialize one idempotency key and reclaim its process-local lock safely."""
     lock_id = (session_id, user_id, key)
     async with _locks_guard:
         lock = _locks.get(lock_id)
         if lock is None:
             lock = asyncio.Lock()
             _locks[lock_id] = lock
-        return lock
+        _lock_users[lock_id] = _lock_users.get(lock_id, 0) + 1
+
+    acquired = False
+    try:
+        await lock.acquire()
+        acquired = True
+        yield
+    finally:
+        if acquired:
+            lock.release()
+        async with _locks_guard:
+            remaining = _lock_users.get(lock_id, 1) - 1
+            if remaining <= 0:
+                _lock_users.pop(lock_id, None)
+                if _locks.get(lock_id) is lock:
+                    _locks.pop(lock_id, None)
+            else:
+                _lock_users[lock_id] = remaining
 
 
 def action_payload_fingerprint(
@@ -58,9 +80,24 @@ def get_cached_action_response(
     if not record:
         return None
     _assert_same_fingerprint(record, fingerprint)
-    if record.get("status") == "completed" and isinstance(record.get("response"), dict):
-        return record["response"]
+    if record.get("status") == "completed":
+        if isinstance(record.get("response"), dict):
+            return record["response"]
+        raise HTTPException(
+            409,
+            "Completed action response is no longer cached; refresh session state and use a new idempotency key",
+        )
+    if record.get("status") == "completed_tombstone":
+        raise HTTPException(
+            409,
+            "Completed action response is no longer cached; refresh session state and use a new idempotency key",
+        )
     if record.get("status") == "pending":
+        if _is_pending_record_expired(record):
+            raise HTTPException(
+                409,
+                "Previous action lease expired with an unknown outcome; refresh session state before retrying with a new idempotency key",
+            )
         raise HTTPException(409, "Action is already in progress; retry with the same idempotency key after it completes")
     return None
 
@@ -77,13 +114,13 @@ def mark_action_pending(
     record = records.get(key)
     if record:
         _assert_same_fingerprint(record, fingerprint)
-        if record.get("status") == "completed":
+        if record.get("status") in {"completed", "completed_tombstone"}:
             return
     records[key] = {
         "status": "pending",
         "fingerprint": fingerprint,
         "user_id": user_id,
-        "created_at": datetime.utcnow().isoformat() + "Z",
+        "created_at": _utc_now_iso(),
     }
     state[ACTION_IDEMPOTENCY_STATE_KEY] = _prune_records(records)
     session.game_state = state
@@ -104,7 +141,7 @@ def mark_action_completed(
         "status": "completed",
         "fingerprint": fingerprint,
         "response": _json_safe_response(response),
-        "completed_at": datetime.utcnow().isoformat() + "Z",
+        "completed_at": _utc_now_iso(),
     }
     state[ACTION_IDEMPOTENCY_STATE_KEY] = _prune_records(records)
     session.game_state = state
@@ -161,16 +198,75 @@ def _assert_same_fingerprint(record: dict[str, Any], fingerprint: str) -> None:
         raise HTTPException(409, "Idempotency key already used for a different action")
 
 
+def _is_pending_record_expired(
+    record: dict[str, Any],
+    *,
+    now: datetime | None = None,
+    ttl_seconds: int = ACTION_IDEMPOTENCY_PENDING_TTL_SECONDS,
+) -> bool:
+    created_at = record.get("created_at")
+    if not isinstance(created_at, str) or not created_at.strip():
+        # Legacy/malformed pending records cannot prove that work is still
+        # active. Treat them as stale so a crashed request cannot block forever.
+        return True
+    try:
+        parsed = datetime.fromisoformat(created_at.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return True
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    current = now or datetime.now(timezone.utc)
+    if current.tzinfo is None:
+        current = current.replace(tzinfo=timezone.utc)
+    return current - parsed.astimezone(timezone.utc) >= timedelta(seconds=max(0, ttl_seconds))
+
+
+def _utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
 def _prune_records(records: dict[str, Any]) -> dict[str, Any]:
-    ordered = sorted(
-        records.items(),
+    """Bound full response payloads without forgetting that older keys completed."""
+    pruned = {
+        key: dict(record) if isinstance(record, dict) else record
+        for key, record in records.items()
+    }
+    completed_with_responses = sorted(
+        (
+            (key, record)
+            for key, record in pruned.items()
+            if isinstance(record, dict)
+            and record.get("status") == "completed"
+            and isinstance(record.get("response"), dict)
+        ),
         key=lambda item: (
             item[1].get("completed_at")
             or item[1].get("created_at")
             or "",
         ),
     )
-    return dict(ordered[-MAX_ACTION_IDEMPOTENCY_RECORDS:])
+    evicted = completed_with_responses[:-MAX_ACTION_IDEMPOTENCY_RECORDS]
+    for key, record in evicted:
+        pruned[key] = {
+            field: record[field]
+            for field in ("status", "fingerprint", "user_id", "created_at", "completed_at")
+            if field in record
+        }
+        pruned[key]["status"] = "completed_tombstone"
+
+    for key, record in list(pruned.items()):
+        if (
+            isinstance(record, dict)
+            and record.get("status") == "completed"
+            and not isinstance(record.get("response"), dict)
+        ):
+            pruned[key] = {
+                field: record[field]
+                for field in ("fingerprint", "user_id", "created_at", "completed_at")
+                if field in record
+            }
+            pruned[key]["status"] = "completed_tombstone"
+    return pruned
 
 
 def _json_safe_response(response: dict[str, Any]) -> dict[str, Any]:

@@ -26,6 +26,7 @@ async def execute_natural_language_combat_action(
     player,
     characters: list,
     action_text: str,
+    before_commit=None,
 ) -> dict[str, Any]:
     """Parse and execute the legacy natural-language combat branch from /game/action."""
     from api.combat import _ai_move_toward, _check_attack_range, _chebyshev_dist, _get_ts, _save_ts
@@ -101,8 +102,7 @@ async def execute_natural_language_combat_action(
     ))
     combat_update = build_combat_update(combat_state)
 
-    await db.commit()
-    return {
+    response = {
         "type": "combat_action",
         "narrative": narrative,
         "companion_reactions": "",
@@ -117,6 +117,10 @@ async def execute_natural_language_combat_action(
         "errors": execution.errors,
         "hazard_results": execution.hazard_results,
     }
+    if before_commit:
+        await before_commit(response)
+    await db.commit()
+    return response
 
 
 __all__ = [

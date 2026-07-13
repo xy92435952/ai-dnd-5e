@@ -1304,9 +1304,11 @@ async def test_multiplayer_player_action_aggregates_group_actions_on_backend(
     client, db_session, sample_module, monkeypatch,
 ):
     """多人探索行动应由后端聚合同分队 pending actions，并在成功后清空该分队队列。"""
+    import api.game_routes.actions as action_routes
     import json
     import uuid as _uuid
-    from models import Character
+    from models import Character, Session
+    from sqlalchemy.ext.asyncio import AsyncSession
     import services.langgraph_client as lc
 
     seen = {}
@@ -1329,6 +1331,11 @@ async def test_multiplayer_player_action_aggregates_group_actions_on_backend(
         }
 
     monkeypatch.setattr(lc.langgraph_client, "call_dm_agent", fake_call_dm_agent)
+
+    async def fail_late_completion(*args, **kwargs):
+        raise AssertionError("multiplayer exploration completion must share the story commit")
+
+    monkeypatch.setattr(action_routes, "persist_completed_record", fail_late_completion)
 
     host = await _register(client, "mp_actor")
     supporter = await _register(client, "mp_supporter", display_name="艾拉")
@@ -1383,10 +1390,51 @@ async def test_multiplayer_player_action_aggregates_group_actions_on_backend(
     await client.post(f"/game/rooms/{sid}/groups/readiness", headers=_h(tavern_player["token"]),
                       json={"group_id": "tavern", "status": "ready"})
 
-    response = await client.post("/game/action", headers=_h(host["token"]), json={
+    action_payload = {
         "session_id": sid,
         "action_text": "我撬开后门。",
-    })
+        "idempotency_key": "idem-atomic-multiplayer-exploration",
+    }
+
+    original_commit = AsyncSession.commit
+    failed_shared_commit = False
+
+    async def fail_shared_completion_commit(db):
+        nonlocal failed_shared_commit
+        has_completed_record = any(
+            isinstance(obj, Session)
+            and (
+                ((obj.game_state or {}).get("action_idempotency") or {})
+                .get("idem-atomic-multiplayer-exploration", {})
+                .get("status")
+                == "completed"
+            )
+            for obj in db.dirty
+        )
+        if has_completed_record and not failed_shared_commit:
+            failed_shared_commit = True
+            raise RuntimeError("simulated multiplayer shared commit failure")
+        await original_commit(db)
+
+    monkeypatch.setattr(AsyncSession, "commit", fail_shared_completion_commit)
+    with pytest.raises(RuntimeError, match="simulated multiplayer shared commit failure"):
+        await client.post("/game/action", headers=_h(host["token"]), json=action_payload)
+
+    room_after_failure = (await client.get(f"/game/rooms/{sid}", headers=_h(host["token"]))).json()
+    assert len(room_after_failure["pending_actions_by_group"]["alley"]) == 1
+    assert room_after_failure["group_readiness"]["alley"][host["user_id"]] == "ready"
+    assert room_after_failure["group_readiness"]["alley"][supporter["user_id"]] == "ready"
+    assert room_after_failure["active_group_id"] == "tavern"
+    assert room_after_failure["current_speaker_user_id"] == host["user_id"]
+
+    failed_session = await db_session.get(Session, sid)
+    await db_session.refresh(failed_session)
+    assert "idem-atomic-multiplayer-exploration" not in (
+        failed_session.game_state.get("action_idempotency") or {}
+    )
+
+    monkeypatch.setattr(AsyncSession, "commit", original_commit)
+    response = await client.post("/game/action", headers=_h(host["token"]), json=action_payload)
 
     assert response.status_code == 200, response.text
     assert "我撬开后门。" in seen["player_action"]
@@ -1403,14 +1451,19 @@ async def test_multiplayer_player_action_aggregates_group_actions_on_backend(
     assert "text" not in tavern_pending
     assert room["group_readiness"]["tavern"][tavern_player["user_id"]] == "ready"
     assert room["active_group_id"] == "tavern"
+    assert room["current_speaker_user_id"] == supporter["user_id"]
+    session = await db_session.get(Session, sid)
+    await db_session.refresh(session)
+    assert session.game_state["action_idempotency"]["idem-atomic-multiplayer-exploration"]["status"] == "completed"
 
 
 async def test_multiplayer_table_decision_updates_focus_without_base_dm(
     client, db_session, sample_module, monkeypatch,
 ):
     """v2 桌面裁决如果只切镜头，应返回 table message 并更新房间焦点。"""
+    import api.game_routes.actions as action_routes
     import uuid as _uuid
-    from models import Character
+    from models import Character, Session
     from services.graphs.multiplayer_dm_state import MultiplayerDMDecision
     import services.graphs.multiplayer_dm_agent as mp_agent
     import services.ws_manager as ws_module
@@ -1444,6 +1497,11 @@ async def test_multiplayer_table_decision_updates_focus_without_base_dm(
 
     monkeypatch.setattr(mp_agent, "run_multiplayer_dm_agent", fake_multiplayer_dm_agent)
     monkeypatch.setattr(ws_module.ws_manager, "broadcast", fake_broadcast)
+
+    async def fail_late_completion(*args, **kwargs):
+        raise AssertionError("table-only completion must share the table decision commit")
+
+    monkeypatch.setattr(action_routes, "persist_completed_record", fail_late_completion)
 
     host = await _register(client, "mp_table_actor")
     guest = await _register(client, "mp_table_guest")
@@ -1487,6 +1545,7 @@ async def test_multiplayer_table_decision_updates_focus_without_base_dm(
     response = await client.post("/game/action", headers=_h(host["token"]), json={
         "session_id": sid,
         "action_text": "先切到酒馆看看他们。",
+        "idempotency_key": "idem-atomic-table-focus",
     })
 
     assert response.status_code == 200, response.text
@@ -1500,6 +1559,9 @@ async def test_multiplayer_table_decision_updates_focus_without_base_dm(
 
     room = (await client.get(f"/game/rooms/{sid}", headers=_h(host["token"]))).json()
     assert room["active_group_id"] == "tavern"
+    session = await db_session.get(Session, sid)
+    await db_session.refresh(session)
+    assert session.game_state["action_idempotency"]["idem-atomic-table-focus"]["status"] == "completed"
     assert any(
         event["type"] == "room_state_updated" and event["room"]["active_group_id"] == "tavern"
         for event in broadcasts

@@ -34,6 +34,8 @@ def _first_live_enemy(combat_data: dict) -> tuple[str, dict]:
 
 
 async def test_stage7_5_seed_action_starts_combat_without_llm(client, db_session, monkeypatch):
+    import api.game_routes.actions as action_routes
+
     result = await seed_smoke_scenario(
         db_session,
         slug="stage7_5_launch",
@@ -53,6 +55,11 @@ async def test_stage7_5_seed_action_starts_combat_without_llm(client, db_session
         fail_if_llm_called,
     )
     monkeypatch.setattr("api.combat.attack_rolls.narrate_action", skip_combat_narration)
+
+    async def fail_late_completion(*args, **kwargs):
+        raise AssertionError("Stage 7.5 completion must share the combat-start commit")
+
+    monkeypatch.setattr(action_routes, "persist_completed_record", fail_late_completion)
 
     login = await client.post("/auth/login", json={
         "username": result.username,
@@ -79,6 +86,7 @@ async def test_stage7_5_seed_action_starts_combat_without_llm(client, db_session
             "session_id": result.session_id,
             "action_text": STAGE7_5_COMBAT_CHOICE_TEXT,
             "action_source": "ai_generated_choice",
+            "idempotency_key": "stage7-5-atomic-combat-start",
         },
     )
     assert action.status_code == 200, action.text
@@ -92,6 +100,7 @@ async def test_stage7_5_seed_action_starts_combat_without_llm(client, db_session
     assert session.combat_active is True
     assert session.game_state["stage7_5_progress"] == "combat_started"
     assert session.game_state["enemies"][0]["hp_current"] == 4
+    assert session.game_state["action_idempotency"]["stage7-5-atomic-combat-start"]["status"] == "completed"
 
     combat = (
         await db_session.execute(
