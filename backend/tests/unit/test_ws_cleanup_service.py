@@ -7,6 +7,7 @@ from sqlalchemy.orm.exc import StaleDataError
 from models import Character, GameLog, SessionMember, User
 from services import room_service
 from services import room_member_service
+from services import ws_cleanup_service
 from services.ws_cleanup_service import (
     cleanup_abandoned_waiting_rooms,
     cleanup_stale_ws_connections,
@@ -370,6 +371,187 @@ async def test_stale_cleanup_batches_room_presence_revision_before_broadcast(
     assert {event["session_revision"] for event in offline_events} == {session.session_revision}
     assert len(room_events) == 1
     assert room_events[0]["session_revision"] == session.session_revision
+
+
+@pytest.mark.asyncio
+async def test_stale_cleanup_revalidates_after_fresh_heartbeat(
+    db_session,
+    sample_module,
+    sample_user,
+    monkeypatch,
+):
+    session = await room_service.create_room(
+        db_session,
+        user_id=sample_user.id,
+        module_id=sample_module.id,
+        save_name="Stale selection heartbeat race",
+        max_players=4,
+    )
+    member = (await room_service._list_members_raw(db_session, session.id))[0]
+    member.last_seen_at = datetime.utcnow() - timedelta(seconds=120)
+    await db_session.commit()
+    await db_session.refresh(session)
+    before_revision = session.session_revision
+
+    socket = FakeWebSocket()
+    await ws_manager.connect(session.id, sample_user.id, socket)
+    original_list_stale_members = ws_cleanup_service.list_stale_members
+
+    async def select_then_refresh(db, *, stale_after_seconds):
+        selected = await original_list_stale_members(
+            db,
+            stale_after_seconds=stale_after_seconds,
+        )
+        await room_service.update_heartbeat(db, session.id, sample_user.id)
+        return selected
+
+    monkeypatch.setattr(
+        ws_cleanup_service,
+        "list_stale_members",
+        select_then_refresh,
+    )
+
+    removed = await cleanup_stale_ws_connections(db_session, stale_after_seconds=30)
+
+    await db_session.refresh(member)
+    await db_session.refresh(session)
+    assert removed == []
+    assert member.last_seen_at is not None
+    assert session.session_revision == before_revision + 1
+    assert socket.closed == []
+    assert socket.sent == []
+    assert ws_manager.user_ws[(session.id, sample_user.id)] is socket
+
+
+@pytest.mark.asyncio
+async def test_stale_cleanup_commits_different_rooms_independently(
+    db_session,
+    sample_module,
+    sample_user,
+):
+    first = await room_service.create_room(
+        db_session,
+        user_id=sample_user.id,
+        module_id=sample_module.id,
+        save_name="Independent stale room one",
+        max_players=4,
+    )
+    second = await room_service.create_room(
+        db_session,
+        user_id=sample_user.id,
+        module_id=sample_module.id,
+        save_name="Independent stale room two",
+        max_players=4,
+    )
+    guests = []
+    for index, room in enumerate((first, second)):
+        guest = User(username=f"independent_stale_guest_{index}", password_hash="x")
+        db_session.add(guest)
+        await db_session.flush()
+        await room_service.join_room(db_session, guest.id, room.room_code)
+        guests.append(guest)
+    extra_guest = User(username="independent_stale_extra", password_hash="x")
+    db_session.add(extra_guest)
+    await db_session.flush()
+    await room_service.join_room(db_session, extra_guest.id, second.room_code)
+
+    stale_at = datetime.utcnow() - timedelta(seconds=120)
+    for room, guest in zip((first, second), guests):
+        member = await room_member_service.get_member(db_session, room.id, guest.id)
+        member.last_seen_at = stale_at
+    await db_session.commit()
+    await db_session.refresh(first)
+    await db_session.refresh(second)
+    before = {first.id: first.session_revision, second.id: second.session_revision}
+
+    observers = {first.id: FakeWebSocket(), second.id: FakeWebSocket()}
+    for room in (first, second):
+        await ws_manager.connect(room.id, sample_user.id, observers[room.id])
+
+    removed = await cleanup_stale_ws_connections(db_session, stale_after_seconds=30)
+
+    assert set(removed) == {
+        (first.id, guests[0].id),
+        (second.id, guests[1].id),
+    }
+    await db_session.refresh(first)
+    await db_session.refresh(second)
+    assert first.session_revision == before[first.id] + 1
+    assert second.session_revision == before[second.id] + 1
+    assert first.session_revision != second.session_revision
+    for room in (first, second):
+        stamped = {
+            event["session_revision"]
+            for event in observers[room.id].sent
+            if event["type"] in {"member_offline", "room_state_updated"}
+        }
+        assert stamped == {room.session_revision}
+
+
+@pytest.mark.asyncio
+async def test_stale_cleanup_commit_failure_isolated_to_failed_room(
+    db_session,
+    sample_module,
+    sample_user,
+    monkeypatch,
+):
+    rooms = []
+    guests = []
+    for index in range(2):
+        room = await room_service.create_room(
+            db_session,
+            user_id=sample_user.id,
+            module_id=sample_module.id,
+            save_name=f"Stale failure isolation {index}",
+            max_players=4,
+        )
+        guest = User(username=f"stale_failure_guest_{index}", password_hash="x")
+        db_session.add(guest)
+        await db_session.flush()
+        await room_service.join_room(db_session, guest.id, room.room_code)
+        rooms.append(room)
+        guests.append(guest)
+
+    stale_at = datetime.utcnow() - timedelta(seconds=120)
+    for room, guest in zip(rooms, guests):
+        member = await room_member_service.get_member(db_session, room.id, guest.id)
+        member.last_seen_at = stale_at
+    await db_session.commit()
+    before = {}
+    observers = {}
+    for room in rooms:
+        await db_session.refresh(room)
+        before[room.id] = room.session_revision
+        observers[room.id] = FakeWebSocket()
+        await ws_manager.connect(room.id, sample_user.id, observers[room.id])
+
+    original_commit_revisioned = ws_cleanup_service.commit_revisioned
+    room_ids = [room.id for room in rooms]
+    guest_ids = [guest.id for guest in guests]
+
+    async def fail_first_room(db, session, **kwargs):
+        if session.id == room_ids[0]:
+            raise RuntimeError("injected per-room commit failure")
+        return await original_commit_revisioned(db, session, **kwargs)
+
+    monkeypatch.setattr(
+        ws_cleanup_service,
+        "commit_revisioned",
+        fail_first_room,
+    )
+
+    removed = await cleanup_stale_ws_connections(db_session, stale_after_seconds=30)
+
+    assert removed == [(room_ids[1], guest_ids[1])]
+    for room in rooms:
+        await db_session.refresh(room)
+    assert rooms[0].session_revision == before[rooms[0].id]
+    assert observers[rooms[0].id].sent == []
+    assert rooms[1].session_revision == before[rooms[1].id] + 1
+    assert {
+        event["session_revision"]
+        for event in observers[rooms[1].id].sent
+    } == {rooms[1].session_revision}
 
 
 @pytest.mark.asyncio

@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from typing import List, Optional
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 from sqlalchemy.orm.exc import StaleDataError
@@ -412,6 +412,32 @@ async def _stage_mark_offline(
     if session:
         _record_offline_for_user(session, user_id)
     return session, True
+
+
+async def _stage_mark_offline_if_stale(
+    db: AsyncSession,
+    session_id: str,
+    user_id: str,
+    *,
+    stale_before: datetime,
+) -> tuple[Session | None, bool]:
+    """Atomically stage offline only if the persisted heartbeat is still stale."""
+    result = await db.execute(
+        update(SessionMember)
+        .where(
+            SessionMember.session_id == session_id,
+            SessionMember.user_id == user_id,
+            SessionMember.last_seen_at.is_not(None),
+            SessionMember.last_seen_at < stale_before,
+        )
+        .values(last_seen_at=None)
+        .execution_options(synchronize_session="fetch")
+    )
+    session = await db.get(Session, session_id)
+    presence_changed = bool(result.rowcount)
+    if presence_changed and session:
+        _record_offline_for_user(session, user_id)
+    return session, presence_changed
 
 
 async def mark_offline(

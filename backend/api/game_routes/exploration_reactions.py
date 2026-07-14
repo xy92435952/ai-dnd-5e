@@ -190,8 +190,13 @@ async def _broadcast_exploration_reaction_result(
     if not next_user:
         return
     try:
-        await ws_manager.broadcast(session.id, DMSpeakTurn(user_id=next_user, auto=True))
         room_info = await room_service.get_room_info(db, session.id)
+        await ws_manager.broadcast(
+            session.id,
+            DMSpeakTurn(user_id=next_user, auto=True).with_revisions(
+                session_revision=room_info["session_revision"],
+            ),
+        )
         await ws_manager.broadcast(session.id, RoomStateUpdated(room=room_info))
     except Exception:
         pass

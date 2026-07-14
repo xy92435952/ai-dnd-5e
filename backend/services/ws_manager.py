@@ -28,6 +28,18 @@ class WSManager:
         self.ws_meta: dict[WebSocket, tuple[str, str]] = {}
         self.send_timeout_seconds = send_timeout_seconds
         self._lock = asyncio.Lock()
+        # Serialize short DB/socket presence transitions per room.  This is
+        # deliberately separate from ``_lock``: callers may broadcast while
+        # holding it, and broadcast itself takes ``_lock`` for a snapshot.
+        self._presence_locks: dict[str, asyncio.Lock] = {}
+
+    def presence_lock(self, session_id: str) -> asyncio.Lock:
+        """Return the shared short-lived presence transition lock for a room."""
+        lock = self._presence_locks.get(session_id)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._presence_locks[session_id] = lock
+        return lock
 
     async def connect(self, session_id: str, user_id: str, ws: WebSocket) -> None:
         """注册一个新连接。如果同一 user 在同一房间已有旧连接，旧连接会被踢掉。"""

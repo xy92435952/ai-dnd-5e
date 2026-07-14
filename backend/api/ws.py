@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from datetime import datetime
 
@@ -29,15 +28,6 @@ from schemas.ws_events import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["ws"])
-_CONNECT_LOCKS: dict[str, asyncio.Lock] = {}
-
-
-def _ws_connect_lock(session_id: str) -> asyncio.Lock:
-    lock = _CONNECT_LOCKS.get(session_id)
-    if lock is None:
-        lock = asyncio.Lock()
-        _CONNECT_LOCKS[session_id] = lock
-    return lock
 
 
 @router.websocket("/ws/sessions/{session_id}")
@@ -64,15 +54,21 @@ async def ws_endpoint(
         if member is None:
             await websocket.close(code=4403, reason="Not a room member")
             return
-        presence_stamp = await room_service.update_heartbeat(db, session_id, user_id)
-        online_members = await room_service.list_members(db, session_id)
 
     connected = False
     try:
-        async with _ws_connect_lock(session_id):
+        async with ws_manager.presence_lock(session_id):
             await websocket.accept()
             await ws_manager.connect(session_id, user_id, websocket)
             connected = True
+
+            async with AsyncSessionLocal() as db:
+                presence_stamp = await room_service.update_heartbeat(
+                    db,
+                    session_id,
+                    user_id,
+                )
+                online_members = await room_service.list_members(db, session_id)
 
             online_event = MemberOnline(user_id=user_id, members=online_members)
             if presence_stamp:
@@ -98,8 +94,15 @@ async def ws_endpoint(
             msg_type = data.get("type")
 
             if msg_type in {"pong", "ping"}:
-                async with AsyncSessionLocal() as db:
-                    await room_service.update_heartbeat(db, session_id, user_id)
+                async with ws_manager.presence_lock(session_id):
+                    if not await ws_manager.is_current_connection(
+                        session_id,
+                        user_id,
+                        websocket,
+                    ):
+                        return
+                    async with AsyncSessionLocal() as db:
+                        await room_service.update_heartbeat(db, session_id, user_id)
                 if msg_type == "ping":
                     await websocket.send_json({"type": "pong", "ts": datetime.utcnow().isoformat()})
 
@@ -142,19 +145,21 @@ async def ws_endpoint(
     except Exception as exc:
         logger.warning("WS error session=%s user=%s: %s", session_id, user_id, exc)
     finally:
-        disconnected = await ws_manager.disconnect(websocket) if connected else None
-        if disconnected:
-            async with AsyncSessionLocal() as db:
-                offline_stamp = await room_service.mark_offline(db, session_id, user_id)
-                offline_members = await room_service.list_members(db, session_id)
-                room_info = await room_service.get_room_info(db, session_id)
-            offline_event = MemberOffline(user_id=user_id, members=offline_members)
-            if offline_stamp:
-                offline_event = offline_event.with_revisions(
-                    session_revision=offline_stamp.session_revision,
-                )
-            await ws_manager.broadcast(session_id, offline_event)
-            await ws_manager.broadcast(session_id, RoomStateUpdated(room=room_info))
+        if connected:
+            async with ws_manager.presence_lock(session_id):
+                disconnected = await ws_manager.disconnect(websocket)
+                if disconnected:
+                    async with AsyncSessionLocal() as db:
+                        offline_stamp = await room_service.mark_offline(db, session_id, user_id)
+                        offline_members = await room_service.list_members(db, session_id)
+                        room_info = await room_service.get_room_info(db, session_id)
+                    offline_event = MemberOffline(user_id=user_id, members=offline_members)
+                    if offline_stamp:
+                        offline_event = offline_event.with_revisions(
+                            session_revision=offline_stamp.session_revision,
+                        )
+                    await ws_manager.broadcast(session_id, offline_event)
+                    await ws_manager.broadcast(session_id, RoomStateUpdated(room=room_info))
 
 
 async def _advance_speaker(

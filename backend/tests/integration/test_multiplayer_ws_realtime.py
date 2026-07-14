@@ -117,6 +117,7 @@ class QueueWebSocket:
         self.incoming = asyncio.Queue()
         self.sent = []
         self.accepted = asyncio.Event()
+        self.disconnect_received = asyncio.Event()
         self.closed = None
 
     async def accept(self):
@@ -125,6 +126,7 @@ class QueueWebSocket:
     async def receive_json(self):
         item = await self.incoming.get()
         if isinstance(item, BaseException):
+            self.disconnect_received.set()
             raise item
         return item
 
@@ -2086,6 +2088,201 @@ async def test_stage8_public_combat_sync_action_triggers_combat_without_agents(
         await host_ws.disconnect()
         await guest_ws.disconnect()
         await asyncio.gather(host_task, guest_task, return_exceptions=True)
+        ws_manager.rooms.clear()
+        ws_manager.user_ws.clear()
+        ws_manager.ws_meta.clear()
+
+
+async def test_ws_replacement_handshake_cannot_be_overwritten_by_old_disconnect(
+    client,
+    db_session,
+    engine,
+    sample_module,
+    monkeypatch,
+):
+    import api.ws as ws_api
+    from models import Session, SessionMember
+    from services.ws_manager import ws_manager
+    from sqlalchemy import select
+
+    ws_manager.rooms.clear()
+    ws_manager.user_ws.clear()
+    ws_manager.ws_meta.clear()
+    monkeypatch.setattr(
+        ws_api,
+        "AsyncSessionLocal",
+        async_sessionmaker(engine, expire_on_commit=False),
+    )
+
+    host = await _register(client, "ws_replace_race_host")
+    guest = await _register(client, "ws_replace_race_guest")
+    created = (await client.post("/game/rooms/create", headers=_h(host["token"]), json={
+        "module_id": sample_module.id,
+        "save_name": "WS replacement race room",
+        "max_players": 4,
+    })).json()
+    sid = created["session_id"]
+    await client.post("/game/rooms/join", headers=_h(guest["token"]), json={
+        "room_code": created["room_code"],
+    })
+
+    observer = QueueWebSocket()
+    await ws_manager.connect(sid, host["user_id"], observer)
+    old_ws = QueueWebSocket()
+    old_task = asyncio.create_task(ws_api.ws_endpoint(old_ws, sid, token=guest["token"]))
+    replacement_ws = QueueWebSocket()
+    replacement_task = None
+    release_heartbeat = asyncio.Event()
+    replacement_heartbeat_persisted = asyncio.Event()
+
+    try:
+        await asyncio.wait_for(old_ws.accepted.wait(), timeout=1)
+        await _wait_for_event(old_ws, "room_state_updated")
+        session = await db_session.get(Session, sid)
+        await db_session.refresh(session)
+        before_revision = session.session_revision
+        before_events = len(observer.sent)
+
+        original_update_heartbeat = ws_api.room_service.update_heartbeat
+
+        async def gated_update_heartbeat(db, session_id, user_id):
+            stamp = await original_update_heartbeat(db, session_id, user_id)
+            if user_id == guest["user_id"]:
+                replacement_heartbeat_persisted.set()
+                await asyncio.wait_for(release_heartbeat.wait(), timeout=2)
+            return stamp
+
+        monkeypatch.setattr(
+            ws_api.room_service,
+            "update_heartbeat",
+            gated_update_heartbeat,
+        )
+
+        replacement_task = asyncio.create_task(
+            ws_api.ws_endpoint(replacement_ws, sid, token=guest["token"])
+        )
+        await asyncio.wait_for(replacement_heartbeat_persisted.wait(), timeout=2)
+
+        await old_ws.disconnect()
+        await asyncio.wait_for(old_ws.disconnect_received.wait(), timeout=1)
+        await asyncio.sleep(0)
+        release_heartbeat.set()
+
+        await asyncio.wait_for(replacement_ws.accepted.wait(), timeout=2)
+        await _wait_for_event(replacement_ws, "room_state_updated", timeout=2)
+        await asyncio.wait_for(asyncio.shield(old_task), timeout=2)
+
+        member = (
+            await db_session.execute(
+                select(SessionMember).where(
+                    SessionMember.session_id == sid,
+                    SessionMember.user_id == guest["user_id"],
+                )
+            )
+        ).scalar_one()
+        await db_session.refresh(member)
+        await db_session.refresh(session)
+        assert member.last_seen_at is not None
+        assert session.session_revision == before_revision
+        assert ws_manager.user_ws[(sid, guest["user_id"])] is replacement_ws
+        assert not any(
+            event.get("type") == "member_offline"
+            for event in observer.sent[before_events:]
+        )
+    finally:
+        release_heartbeat.set()
+        await old_ws.disconnect()
+        await replacement_ws.disconnect()
+        tasks = [old_task]
+        if replacement_task:
+            tasks.append(replacement_task)
+        await asyncio.gather(*tasks, return_exceptions=True)
+        ws_manager.rooms.clear()
+        ws_manager.user_ws.clear()
+        ws_manager.ws_meta.clear()
+
+
+async def test_simultaneous_offline_handshakes_advance_presence_once(
+    client,
+    db_session,
+    engine,
+    sample_module,
+    monkeypatch,
+):
+    import api.ws as ws_api
+    from models import Session, SessionMember
+    from services import room_service
+    from services.ws_manager import ws_manager
+    from sqlalchemy import select
+
+    ws_manager.rooms.clear()
+    ws_manager.user_ws.clear()
+    ws_manager.ws_meta.clear()
+    monkeypatch.setattr(
+        ws_api,
+        "AsyncSessionLocal",
+        async_sessionmaker(engine, expire_on_commit=False),
+    )
+
+    host = await _register(client, "ws_offline_dual_host")
+    guest = await _register(client, "ws_offline_dual_guest")
+    created = (await client.post("/game/rooms/create", headers=_h(host["token"]), json={
+        "module_id": sample_module.id,
+        "save_name": "WS simultaneous offline handshakes",
+        "max_players": 4,
+    })).json()
+    sid = created["session_id"]
+    await client.post("/game/rooms/join", headers=_h(guest["token"]), json={
+        "room_code": created["room_code"],
+    })
+    await room_service.mark_offline(db_session, sid, guest["user_id"])
+    session = await db_session.get(Session, sid)
+    await db_session.refresh(session)
+    before_revision = session.session_revision
+
+    observer = QueueWebSocket()
+    await ws_manager.connect(sid, host["user_id"], observer)
+    first_ws = QueueWebSocket()
+    second_ws = QueueWebSocket()
+    before_events = len(observer.sent)
+    first_task = asyncio.create_task(ws_api.ws_endpoint(first_ws, sid, token=guest["token"]))
+    second_task = asyncio.create_task(ws_api.ws_endpoint(second_ws, sid, token=guest["token"]))
+
+    try:
+        await asyncio.wait_for(first_ws.accepted.wait(), timeout=2)
+        await asyncio.wait_for(second_ws.accepted.wait(), timeout=2)
+        await _wait_for_event(first_ws, "member_online", timeout=2)
+        await _wait_for_event(second_ws, "member_online", timeout=2)
+
+        member = (
+            await db_session.execute(
+                select(SessionMember).where(
+                    SessionMember.session_id == sid,
+                    SessionMember.user_id == guest["user_id"],
+                )
+            )
+        ).scalar_one()
+        await db_session.refresh(member)
+        await db_session.refresh(session)
+        assert member.last_seen_at is not None
+        assert session.session_revision == before_revision + 1
+        online_events = [
+            event for event in observer.sent[before_events:]
+            if event.get("type") == "member_online"
+        ]
+        assert len(online_events) == 2
+        assert {event["session_revision"] for event in online_events} == {
+            session.session_revision,
+        }
+        assert not any(
+            event.get("type") == "member_offline"
+            for event in observer.sent[before_events:]
+        )
+        assert ws_manager.user_ws[(sid, guest["user_id"])] in {first_ws, second_ws}
+    finally:
+        await first_ws.disconnect()
+        await second_ws.disconnect()
+        await asyncio.gather(first_task, second_task, return_exceptions=True)
         ws_manager.rooms.clear()
         ws_manager.user_ws.clear()
         ws_manager.ws_meta.clear()
