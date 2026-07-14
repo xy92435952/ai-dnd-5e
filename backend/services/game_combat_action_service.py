@@ -16,6 +16,7 @@ from services.game_combat_action_executor import (
     choose_narration_action_type as _choose_narration_action_type,
     execute_parsed_combat_actions,
 )
+from services.state_revision_service import commit_revisioned
 
 
 async def execute_natural_language_combat_action(
@@ -119,7 +120,12 @@ async def execute_natural_language_combat_action(
     }
     if before_commit:
         await before_commit(response)
-    await db.commit()
+    await commit_revisioned(
+        db,
+        session,
+        session_changed=True,
+        combat_changed=True,
+    )
     return response
 
 

@@ -21,6 +21,7 @@ from services.dnd_rules import (
     roll_initiative,
 )
 from services.exploration_reaction_service import maybe_create_feather_fall_prompt
+from services.state_revision_service import commit_revisioned
 
 
 SMOKE_USER_PASSWORD = "smoke-password"
@@ -654,7 +655,6 @@ async def try_execute_stage8_public_combat_sync_action(
     if not is_stage8_public_combat_sync_action(action_text):
         return None
 
-    from models import GameLog
     from services.game_combat_setup_service import init_combat
 
     state = dict(session.game_state or {})
@@ -716,7 +716,12 @@ async def try_execute_stage8_public_combat_sync_action(
     }
     if before_commit:
         await before_commit(response)
-    await db.commit()
+    await commit_revisioned(
+        db,
+        session,
+        session_changed=True,
+        combat_changed=True,
+    )
     return response
 
 
@@ -743,7 +748,7 @@ async def try_execute_stage7_5_seed_action(
 
     normalized = " ".join(str(action_text or "").split()).lower()
     if normalized != STAGE7_5_COMBAT_CHOICE_TEXT.lower():
-        return {
+        response = {
             "type": "stage7_5_review",
             "narrative": (
                 "Stage 7.5 smoke review: the map, journal, and loot tools are available. "
@@ -763,8 +768,36 @@ async def try_execute_stage7_5_seed_action(
             "exploration_reaction_prompt": None,
             "errors": [],
         }
+        choices = build_stage7_5_exploration_choices()
+        state.update({
+            "stage7_5_progress": "exploration_reviewed",
+            "player_choices": choices,
+            "last_turn": {
+                "player_choices": choices,
+                "needs_check": None,
+                "last_actor_user_id": actor_user_id,
+                "action_type": "stage7_5_review",
+                "source": action_source,
+            },
+        })
+        session.game_state = state
+        flag_modified(session, "game_state")
+        db.add(GameLog(
+            session_id=session.id,
+            role="dm",
+            content=response["narrative"],
+            log_type="narrative",
+        ))
+        if before_commit:
+            await before_commit(response)
+        await commit_revisioned(
+            db,
+            session,
+            session_changed=True,
+            combat_changed=False,
+        )
+        return response
 
-    from models import GameLog
     from services.game_combat_setup_service import init_combat
 
     state = _ensure_stage7_5_loot_state(state)
@@ -825,7 +858,12 @@ async def try_execute_stage7_5_seed_action(
     }
     if before_commit:
         await before_commit(response)
-    await db.commit()
+    await commit_revisioned(
+        db,
+        session,
+        session_changed=True,
+        combat_changed=True,
+    )
     return response
 
 

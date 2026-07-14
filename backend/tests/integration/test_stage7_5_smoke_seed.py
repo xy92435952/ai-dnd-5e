@@ -33,6 +33,59 @@ def _first_live_enemy(combat_data: dict) -> tuple[str, dict]:
     return enemies[0]
 
 
+async def test_stage7_5_review_action_completes_once_with_session_revision(
+    client,
+    db_session,
+):
+    result = await seed_smoke_scenario(
+        db_session,
+        slug="stage7_5_launch",
+        variant="stage7-5",
+        username="test_stage7_5_review",
+        password="123456",
+    )
+    login = await client.post("/auth/login", json={
+        "username": result.username,
+        "password": result.password,
+    })
+    assert login.status_code == 200, login.text
+    headers = _h(login.json()["token"])
+    session = await db_session.get(Session, result.session_id)
+    await db_session.refresh(session)
+    before_revisions = (session.session_revision, session.combat_revision)
+    payload = {
+        "session_id": result.session_id,
+        "action_text": "Review the launch tools",
+        "idempotency_key": "stage7-5-atomic-review",
+    }
+
+    first = await client.post("/game/action", headers=headers, json=payload)
+    assert first.status_code == 200, first.text
+    assert first.json()["type"] == "stage7_5_review"
+    await db_session.refresh(session)
+    assert session.session_revision == before_revisions[0] + 1
+    assert session.combat_revision == before_revisions[1]
+    assert session.game_state["last_turn"]["action_type"] == "stage7_5_review"
+    assert session.game_state["action_idempotency"]["stage7-5-atomic-review"]["status"] == "completed"
+    committed_revisions = (session.session_revision, session.combat_revision)
+
+    second = await client.post("/game/action", headers=headers, json=payload)
+    assert second.status_code == 200, second.text
+    assert second.json() == first.json()
+    await db_session.refresh(session)
+    assert (session.session_revision, session.combat_revision) == committed_revisions
+
+    review_logs = (
+        await db_session.execute(
+            select(GameLog).where(
+                GameLog.session_id == result.session_id,
+                GameLog.content == first.json()["narrative"],
+            )
+        )
+    ).scalars().all()
+    assert len(review_logs) == 1
+
+
 async def test_stage7_5_seed_action_starts_combat_without_llm(client, db_session, monkeypatch):
     import api.game_routes.actions as action_routes
 
@@ -73,6 +126,10 @@ async def test_stage7_5_seed_action_starts_combat_without_llm(client, db_session
     restored_data = restored.json()
     assert restored_data["combat_active"] is False
     assert restored_data["game_state"]["last_turn"]["player_choices"][0]["text"] == STAGE7_5_COMBAT_CHOICE_TEXT
+    before_revisions = (
+        restored_data["session_revision"],
+        restored_data["combat_revision"],
+    )
 
     loot = await client.get(f"/game/sessions/{result.session_id}/loot", headers=headers)
     assert loot.status_code == 200, loot.text
@@ -97,6 +154,8 @@ async def test_stage7_5_seed_action_starts_combat_without_llm(client, db_session
 
     session = await db_session.get(Session, result.session_id)
     await db_session.refresh(session)
+    assert session.session_revision == before_revisions[0] + 1
+    assert session.combat_revision == before_revisions[1] + 1
     assert session.combat_active is True
     assert session.game_state["stage7_5_progress"] == "combat_started"
     assert session.game_state["enemies"][0]["hp_current"] == 4

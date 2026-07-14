@@ -119,10 +119,11 @@ async def test_authoritative_snapshots_expose_revision_counters(
     session_payload = session_response.json()
     room_payload = room_response.json()
     combat_payload = combat_response.json()
-    assert session_payload["session_revision"] == 0
-    assert session_payload["combat_revision"] == 0
-    assert room_payload["session_revision"] == 0
-    assert combat_payload["combat_revision"] == 0
+    await db_session.refresh(sample_session)
+    assert session_payload["session_revision"] == sample_session.session_revision
+    assert session_payload["combat_revision"] == sample_session.combat_revision
+    assert room_payload["session_revision"] == sample_session.session_revision
+    assert combat_payload["combat_revision"] == sample_session.combat_revision
 
 
 # ─── needs_check 持久化（玩家刷新后该看到检定按钮） ──
@@ -209,14 +210,29 @@ async def test_action_idempotency_key_replays_cached_response_without_duplicate_
         "action_text": "Open the gate",
         "idempotency_key": "idem-open-gate",
     }
+    before_session_revision = sample_session.session_revision
+    before_combat_revision = sample_session.combat_revision
 
     first = await client.post("/game/action", headers=headers, json=payload)
     assert first.status_code == 200, first.text
+    await db_session.refresh(sample_session)
+    assert sample_session.session_revision == before_session_revision + 1
+    assert sample_session.combat_revision == before_combat_revision
+    committed_revisions = (
+        sample_session.session_revision,
+        sample_session.combat_revision,
+    )
+
     second = await client.post("/game/action", headers=headers, json=payload)
     assert second.status_code == 200, second.text
+    await db_session.refresh(sample_session)
 
     assert first.json() == second.json()
     assert call_count == 1
+    assert (
+        sample_session.session_revision,
+        sample_session.combat_revision,
+    ) == committed_revisions
 
     logs = (
         await db_session.execute(
@@ -268,6 +284,10 @@ async def test_action_idempotency_business_commit_failure_rolls_back_completion_
     from sqlalchemy.ext.asyncio import AsyncSession
 
     headers = await _auth_headers(client, sample_user)
+    before_revisions = (
+        sample_session.session_revision,
+        sample_session.combat_revision,
+    )
     original_commit = AsyncSession.commit
     commit_calls = 0
 
@@ -288,6 +308,10 @@ async def test_action_idempotency_business_commit_failure_rolls_back_completion_
         })
 
     await db_session.refresh(sample_session)
+    assert (
+        sample_session.session_revision,
+        sample_session.combat_revision,
+    ) == before_revisions
     records = sample_session.game_state.get("action_idempotency") or {}
     assert "idem-failed-shared-commit" not in records
     assert "last_turn" not in sample_session.game_state

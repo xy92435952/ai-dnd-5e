@@ -15,6 +15,7 @@ from services.game_multiplayer_service import send_dm_responded_with_visibility
 from services.langgraph_client import langgraph_client
 from services.exploration_reaction_service import project_exploration_reaction_prompt
 from services.state_applicator import StateApplicator
+from services.state_revision_service import commit_revisioned
 
 
 async def execute_exploration_action(
@@ -151,7 +152,12 @@ async def execute_exploration_action(
             clear_dm_thinking_state(session, actor_user_id=actor_user_id)
         if before_commit:
             await before_commit(response)
-        await db.commit()
+        await commit_revisioned(
+            db,
+            session,
+            session_changed=True,
+            combat_changed=bool(applied.combat_triggered or applied.combat_ended),
+        )
         thinking_cleared_for_success = bool(session.is_multiplayer)
 
         if after_commit:
@@ -308,11 +314,18 @@ async def _broadcast_exploration_result(
             from services.ws_manager import ws_manager
             await ws_manager.broadcast(
                 session.id,
-                DMSpeakTurn(user_id=next_speaker_user_id, auto=True),
+                DMSpeakTurn(user_id=next_speaker_user_id, auto=True).with_revisions(
+                    session_revision=session.session_revision,
+                ),
             )
             from services import room_service
             room_info = await room_service.get_room_info(db, session.id)
-            await ws_manager.broadcast(session.id, RoomStateUpdated(room=room_info))
+            await ws_manager.broadcast(
+                session.id,
+                RoomStateUpdated(room=room_info).with_revisions(
+                    session_revision=session.session_revision,
+                ),
+            )
         except Exception:
             pass
 
@@ -330,7 +343,9 @@ async def _send_exploration_reaction_prompt(*, session: Session, prompt: dict | 
         return await ws_manager.send_to_user(
             session.id,
             str(reactor_user_id),
-            ExplorationReactionPrompt(prompt=prompt),
+            ExplorationReactionPrompt(prompt=prompt).with_revisions(
+                session_revision=session.session_revision,
+            ),
         )
     except Exception:
         return False

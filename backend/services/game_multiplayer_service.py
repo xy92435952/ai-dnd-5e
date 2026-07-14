@@ -3,6 +3,7 @@ from typing import Optional
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models import Session
+from services.state_revision_service import commit_revisioned
 
 
 async def apply_multiplayer_room_decision(
@@ -58,7 +59,12 @@ async def apply_multiplayer_room_decision(
         room_state_changed = True
 
     if room_state_changed and commit:
-        await db.commit()
+        await commit_revisioned(
+            db,
+            session,
+            session_changed=True,
+            combat_changed=False,
+        )
     if room_state_changed and broadcast:
         await broadcast_multiplayer_room_state(db=db, session=session)
     return room_state_changed
@@ -72,7 +78,12 @@ async def broadcast_multiplayer_room_state(*, db: AsyncSession, session: Session
 
     try:
         room_info = await room_service.get_room_info(db, session.id)
-        await ws_manager.broadcast(session.id, RoomStateUpdated(room=room_info))
+        await ws_manager.broadcast(
+            session.id,
+            RoomStateUpdated(room=room_info).with_revisions(
+                session_revision=session.session_revision,
+            ),
+        )
     except Exception:
         pass
 
@@ -144,6 +155,7 @@ async def send_dm_responded_with_visibility(
     from services.ws_manager import ws_manager
 
     visibility = visibility or {}
+    event = event.with_revisions(session_revision=session.session_revision)
     visible_to = list(visibility.get("visible_to_user_ids") or [])
     scope = visibility.get("scope") or "party"
     if session.is_multiplayer and scope in {"group", "private"} and visible_to:

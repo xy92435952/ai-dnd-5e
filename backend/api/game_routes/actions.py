@@ -239,7 +239,7 @@ async def _run_player_action(
     if session.combat_active:
         blocked = await _maybe_block_combat_input(
             db=db,
-            session_id=req.session_id,
+            session=session,
             action_text=req.action_text,
             action_source=action_source,
             before_commit=prepare_action_commit,
@@ -321,7 +321,12 @@ async def _run_player_action(
     )
     if stage8_public_result is not None:
         await clear_dm_thinking(db, session, actor_user_id=user_id, broadcast_room=True)
-        await _broadcast_deterministic_action_result(session, user_id, stage8_public_result)
+        await _broadcast_deterministic_action_result(
+            db,
+            session,
+            user_id,
+            stage8_public_result,
+        )
         return stage8_public_result
 
     return await execute_exploration_action(
@@ -423,7 +428,12 @@ async def ai_takeover_action(
     )
 
 
-async def _broadcast_deterministic_action_result(session, actor_user_id: str, result: dict) -> None:
+async def _broadcast_deterministic_action_result(
+    db: AsyncSession,
+    session: Session,
+    actor_user_id: str,
+    result: dict,
+) -> None:
     if not session.is_multiplayer:
         return
     try:
@@ -446,6 +456,25 @@ async def _broadcast_deterministic_action_result(session, actor_user_id: str, re
                 table_reason=result.get("table_reason") or "",
                 table_decision=result.get("table_decision") or {},
             ),
+        )
+
+        from api.combat._shared import _broadcast_combat
+        from schemas.ws_events import CombatUpdate
+
+        combat_state = await _load_latest_combat_state(db, session.id)
+        await _broadcast_combat(
+            session,
+            combat_state,
+            CombatUpdate(
+                combat=result.get("combat_update"),
+                combat_over=bool(result.get("combat_ended")),
+                outcome=result.get("combat_end_result"),
+                narration=result.get("narrative") or "",
+                action=result.get("type") or "deterministic_action",
+            ).with_revisions(
+                combat_revision=session.combat_revision,
+            ),
+            db=db,
         )
     except Exception:
         pass

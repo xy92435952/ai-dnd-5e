@@ -8,6 +8,7 @@ from services.game_multiplayer_service import (
     broadcast_multiplayer_table_message,
     broadcast_multiplayer_room_state,
 )
+from services.state_revision_service import commit_revisioned
 
 from api.game_routes.action_runtime import get_session_member
 
@@ -96,7 +97,12 @@ async def handle_multiplayer_table_only_result(
     }
     if before_commit:
         await before_commit(response)
-    await db.commit()
+    await commit_revisioned(
+        db,
+        session,
+        session_changed=True,
+        combat_changed=False,
+    )
     if room_state_changed:
         await broadcast_multiplayer_room_state(db=db, session=session)
     await broadcast_multiplayer_table_message(

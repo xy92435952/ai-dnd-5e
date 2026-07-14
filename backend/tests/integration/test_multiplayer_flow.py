@@ -1720,7 +1720,7 @@ async def test_multiplayer_player_action_aggregates_group_actions_on_backend(
                 .get("status")
                 == "completed"
             )
-            for obj in db.dirty
+            for obj in db.identity_map.values()
         )
         if has_completed_record and not failed_shared_commit:
             failed_shared_commit = True
@@ -1852,6 +1852,10 @@ async def test_multiplayer_table_decision_updates_focus_without_base_dm(
     )
     assert focused_before.status_code == 200, focused_before.text
     assert focused_before.json()["active_group_id"] == "alley"
+    session = await db_session.get(Session, sid)
+    await db_session.refresh(session)
+    before_action_revision = session.session_revision
+    broadcasts.clear()
 
     response = await client.post("/game/action", headers=_h(host["token"]), json={
         "session_id": sid,
@@ -1870,8 +1874,16 @@ async def test_multiplayer_table_decision_updates_focus_without_base_dm(
 
     room = (await client.get(f"/game/rooms/{sid}", headers=_h(host["token"]))).json()
     assert room["active_group_id"] == "tavern"
-    session = await db_session.get(Session, sid)
     await db_session.refresh(session)
+    assert session.session_revision == before_action_revision + 1
+    result_events = [
+        event for event in broadcasts
+        if event["type"] in {"dm_responded", "room_state_updated"}
+    ]
+    assert {event["session_revision"] for event in result_events} == {
+        session.session_revision,
+    }
+    assert len({event["event_id"] for event in result_events}) == len(result_events)
     assert session.game_state["action_idempotency"]["idem-atomic-table-focus"]["status"] == "completed"
     assert any(
         event["type"] == "room_state_updated" and event["room"]["active_group_id"] == "tavern"

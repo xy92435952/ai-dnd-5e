@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from models import Session
+from services.state_revision_service import commit_revisioned
 
 
 def set_dm_thinking_state(
@@ -74,8 +75,13 @@ async def start_dm_thinking(
         action_text=action_text,
         group_id=group_id,
     )
-    await db.commit()
-    return snapshot
+    stamp = await commit_revisioned(
+        db,
+        session,
+        session_changed=True,
+        combat_changed=False,
+    )
+    return {**snapshot, "session_revision": stamp.session_revision}
 
 
 async def clear_dm_thinking(
@@ -89,7 +95,12 @@ async def clear_dm_thinking(
         return False
     changed = clear_dm_thinking_state(session, actor_user_id=actor_user_id)
     if changed:
-        await db.commit()
+        await commit_revisioned(
+            db,
+            session,
+            session_changed=True,
+            combat_changed=False,
+        )
     if broadcast_room:
         await _broadcast_room_snapshot(db, session)
     return changed
@@ -102,7 +113,12 @@ async def _broadcast_room_snapshot(db: AsyncSession, session: Session) -> None:
         from services.ws_manager import ws_manager
 
         room_info = await room_service.get_room_info(db, session.id)
-        await ws_manager.broadcast(session.id, RoomStateUpdated(room=room_info))
+        await ws_manager.broadcast(
+            session.id,
+            RoomStateUpdated(room=room_info).with_revisions(
+                session_revision=session.session_revision,
+            ),
+        )
     except Exception:
         pass
 
