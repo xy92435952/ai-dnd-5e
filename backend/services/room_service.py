@@ -71,9 +71,11 @@ async def set_member_group(
     group_id: str,
     group_name: Optional[str] = None,
     location: Optional[str] = None,
-) -> dict:
+    *,
+    return_commit_status: bool = False,
+) -> dict | tuple[dict, bool]:
     """把当前用户移动到指定探索分队；分队不存在时创建。"""
-    await room_group_service.set_member_group(
+    committed = await room_group_service.set_member_group(
         db,
         session_id=session_id,
         user_id=user_id,
@@ -81,7 +83,10 @@ async def set_member_group(
         group_name=group_name,
         location=location,
     )
-    return await get_room_info(db, session_id)
+    room = await get_room_info(db, session_id)
+    if return_commit_status:
+        return room, committed
+    return room
 
 
 async def submit_group_action(
@@ -108,16 +113,21 @@ async def set_group_readiness(
     user_id: str,
     group_id: str,
     status: str,
-) -> dict:
+    *,
+    return_commit_status: bool = False,
+) -> dict | tuple[dict, bool]:
     """标记当前用户在分队内的桌面准备状态。"""
-    await room_group_service.set_group_readiness(
+    committed = await room_group_service.set_group_readiness(
         db,
         session_id=session_id,
         user_id=user_id,
         group_id=group_id,
         status=status,
     )
-    return await get_room_info(db, session_id)
+    room = await get_room_info(db, session_id)
+    if return_commit_status:
+        return room, committed
+    return room
 
 
 async def set_active_group(
@@ -125,15 +135,20 @@ async def set_active_group(
     session_id: str,
     group_id: str,
     actor_user_id: Optional[str] = None,
-) -> dict:
+    *,
+    return_commit_status: bool = False,
+) -> dict | tuple[dict, bool]:
     """切换当前探索焦点分队，不移动任何成员。"""
-    await room_group_service.set_active_group(
+    committed = await room_group_service.set_active_group(
         db,
         session_id=session_id,
         group_id=group_id,
         actor_user_id=actor_user_id,
     )
-    return await get_room_info(db, session_id)
+    room = await get_room_info(db, session_id)
+    if return_commit_status:
+        return room, committed
+    return room
 
 
 async def clear_group_actions(
@@ -141,15 +156,20 @@ async def clear_group_actions(
     session_id: str,
     group_id: str,
     actor_user_id: Optional[str] = None,
-) -> dict:
+    *,
+    return_commit_status: bool = False,
+) -> dict | tuple[dict, bool]:
     """清空某个探索分队的待处理行动。"""
-    await room_group_service.clear_group_actions(
+    committed = await room_group_service.clear_group_actions(
         db,
         session_id=session_id,
         group_id=group_id,
         actor_user_id=actor_user_id,
     )
-    return await get_room_info(db, session_id)
+    room = await get_room_info(db, session_id)
+    if return_commit_status:
+        return room, committed
+    return room
 
 
 def _is_game_started(session) -> bool:

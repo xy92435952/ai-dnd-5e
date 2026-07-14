@@ -194,11 +194,13 @@ async def clear_votes_for_user(
     db: AsyncSession,
     session_id: str,
     user_id: str,
-) -> None:
+    *,
+    commit: bool = True,
+) -> bool:
     """Remove stale governance votes that involve a user who just left."""
     session = await db.get(Session, session_id)
     if not session or not session.is_multiplayer:
-        return
+        return False
 
     state = dict(session.game_state or {})
     mp = dict(state.get("multiplayer") or {})
@@ -210,13 +212,16 @@ async def clear_votes_for_user(
     ]
     normalized_mp = dict(mp)
     normalized_mp["room_votes"] = votes
-    if normalized_mp != mp:
+    changed = normalized_mp != mp
+    if changed:
         state["multiplayer"] = normalized_mp
         session.game_state = state
         flag_modified(session, "game_state")
-        await commit_revisioned(
-            db,
-            session,
-            session_changed=True,
-            combat_changed=False,
-        )
+        if commit:
+            await commit_revisioned(
+                db,
+                session,
+                session_changed=True,
+                combat_changed=False,
+            )
+    return changed

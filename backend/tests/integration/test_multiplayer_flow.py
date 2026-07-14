@@ -1326,6 +1326,218 @@ async def test_room_transitions_increment_revision_and_stamp_events(
     assert room_events[-1]["session_revision"] == readiness_room["session_revision"]
 
 
+async def test_noop_room_routes_do_not_broadcast(
+    client, sample_module, monkeypatch,
+):
+    import services.ws_manager as ws_module
+
+    broadcasts = []
+
+    async def fake_broadcast(session_id, event, exclude_user_id=None):
+        payload = event.model_dump(mode="json") if hasattr(event, "model_dump") else event
+        broadcasts.append(payload)
+        return 1
+
+    monkeypatch.setattr(ws_module.ws_manager, "broadcast", fake_broadcast)
+
+    host = await _register(client, "noop_broadcast_host")
+    create = (await client.post("/game/rooms/create", headers=_h(host["token"]), json={
+        "module_id": sample_module.id, "save_name": "No-op broadcasts", "max_players": 2,
+    })).json()
+    sid = create["session_id"]
+    no_op_broadcast_counts = {}
+
+    first_group_join = await client.post(
+        f"/game/rooms/{sid}/groups/join",
+        headers=_h(host["token"]),
+        json={"group_id": "main"},
+    )
+    assert first_group_join.status_code == 200, first_group_join.text
+    broadcasts.clear()
+    repeated_group_join = await client.post(
+        f"/game/rooms/{sid}/groups/join",
+        headers=_h(host["token"]),
+        json={"group_id": "main"},
+    )
+    assert repeated_group_join.status_code == 200, repeated_group_join.text
+    no_op_broadcast_counts["same_group_join"] = len(broadcasts)
+
+    broadcasts.clear()
+    first_clear = await client.post(
+        f"/game/rooms/{sid}/groups/actions/clear",
+        headers=_h(host["token"]),
+        json={"group_id": "main"},
+    )
+    assert first_clear.status_code == 200, first_clear.text
+    broadcasts.clear()
+    repeated_clear = await client.post(
+        f"/game/rooms/{sid}/groups/actions/clear",
+        headers=_h(host["token"]),
+        json={"group_id": "main"},
+    )
+    assert repeated_clear.status_code == 200, repeated_clear.text
+    no_op_broadcast_counts["already_empty_clear"] = len(broadcasts)
+
+    broadcasts.clear()
+    first_readiness = await client.post(
+        f"/game/rooms/{sid}/groups/readiness",
+        headers=_h(host["token"]),
+        json={"group_id": "main", "status": "ready"},
+    )
+    assert first_readiness.status_code == 200, first_readiness.text
+    broadcasts.clear()
+    repeated_readiness = await client.post(
+        f"/game/rooms/{sid}/groups/readiness",
+        headers=_h(host["token"]),
+        json={"group_id": "main", "status": "ready"},
+    )
+    assert repeated_readiness.status_code == 200, repeated_readiness.text
+    no_op_broadcast_counts["repeated_group_readiness"] = len(broadcasts)
+
+    broadcasts.clear()
+    already_active = await client.post(
+        f"/game/rooms/{sid}/groups/focus",
+        headers=_h(host["token"]),
+        json={"group_id": "main"},
+    )
+    assert already_active.status_code == 200, already_active.text
+    no_op_broadcast_counts["already_active_focus"] = len(broadcasts)
+
+    host_char = await _create_character(
+        client, host["token"], sample_module.id, "No-op ready reference",
+    )
+    claimed = await client.post(
+        f"/game/rooms/{sid}/claim-character",
+        headers=_h(host["token"]),
+        json={"character_id": host_char["id"]},
+    )
+    assert claimed.status_code == 200, claimed.text
+    first_start_ready = await client.post(
+        f"/game/rooms/{sid}/start-ready",
+        headers=_h(host["token"]),
+        json={"ready": True},
+    )
+    assert first_start_ready.status_code == 200, first_start_ready.text
+    broadcasts.clear()
+    repeated_start_ready = await client.post(
+        f"/game/rooms/{sid}/start-ready",
+        headers=_h(host["token"]),
+        json={"ready": True},
+    )
+    assert repeated_start_ready.status_code == 200, repeated_start_ready.text
+    no_op_broadcast_counts["repeated_start_readiness"] = len(broadcasts)
+
+    full_guest = await _register(client, "noop_full_room_guest")
+    full_joined = await client.post(
+        "/game/rooms/join",
+        headers=_h(full_guest["token"]),
+        json={"room_code": create["room_code"]},
+    )
+    assert full_joined.status_code == 200, full_joined.text
+    broadcasts.clear()
+    full_fill = await client.post(
+        f"/game/rooms/{sid}/fill-ai", headers=_h(host["token"]),
+    )
+    assert full_fill.status_code == 200, full_fill.text
+    assert full_fill.json()["already_full"] is True
+    no_op_broadcast_counts["full_party_ai_fill"] = len(broadcasts)
+
+    empty_host = await _register(client, "noop_empty_ai_host")
+    empty_create = (await client.post("/game/rooms/create", headers=_h(empty_host["token"]), json={
+        "module_id": sample_module.id, "save_name": "Empty AI no-op", "max_players": 4,
+    })).json()
+    empty_sid = empty_create["session_id"]
+    empty_char = await _create_character(
+        client, empty_host["token"], sample_module.id, "Empty AI reference",
+    )
+    empty_claimed = await client.post(
+        f"/game/rooms/{empty_sid}/claim-character",
+        headers=_h(empty_host["token"]),
+        json={"character_id": empty_char["id"]},
+    )
+    assert empty_claimed.status_code == 200, empty_claimed.text
+
+    async def fake_generate_party(**kwargs):
+        return []
+
+    from services.langgraph_client import langgraph_client
+    monkeypatch.setattr(langgraph_client, "generate_party", fake_generate_party)
+    broadcasts.clear()
+    empty_fill = await client.post(
+        f"/game/rooms/{empty_sid}/fill-ai", headers=_h(empty_host["token"]),
+    )
+    assert empty_fill.status_code == 200, empty_fill.text
+    assert empty_fill.json()["generated"] == 0
+    no_op_broadcast_counts["empty_generator_ai_fill"] = len(broadcasts)
+
+    assert no_op_broadcast_counts == {
+        "same_group_join": 0,
+        "already_empty_clear": 0,
+        "repeated_group_readiness": 0,
+        "already_active_focus": 0,
+        "repeated_start_readiness": 0,
+        "full_party_ai_fill": 0,
+        "empty_generator_ai_fill": 0,
+    }
+
+
+async def test_leave_atomically_removes_open_vote_with_one_revision(
+    client, db_session, sample_module,
+):
+    from models import Session, SessionMember
+    from sqlalchemy import select
+
+    host = await _register(client, "leave_vote_host")
+    voter = await _register(client, "leave_vote_voter")
+    leaver = await _register(client, "leave_vote_target")
+    create = (await client.post("/game/rooms/create", headers=_h(host["token"]), json={
+        "module_id": sample_module.id, "save_name": "Leave vote cleanup", "max_players": 4,
+    })).json()
+    sid = create["session_id"]
+    for user in (voter, leaver):
+        joined = await client.post("/game/rooms/join", headers=_h(user["token"]), json={
+            "room_code": create["room_code"],
+        })
+        assert joined.status_code == 200, joined.text
+
+    pending_vote = await client.post(
+        f"/game/rooms/{sid}/kick",
+        headers=_h(voter["token"]),
+        json={"user_id": leaver["user_id"]},
+    )
+    assert pending_vote.status_code == 200, pending_vote.text
+    assert pending_vote.json()["vote_pending"] is True
+    before = (await client.get(
+        f"/game/rooms/{sid}", headers=_h(host["token"]),
+    )).json()
+    assert len(before["room_votes"]) == 1
+
+    left = await client.post(
+        f"/game/rooms/{sid}/leave", headers=_h(leaver["token"]),
+    )
+    assert left.status_code == 200, left.text
+
+    db_session.expire_all()
+    persisted_session = await db_session.get(Session, sid)
+    remaining = await db_session.execute(
+        select(SessionMember).where(SessionMember.session_id == sid)
+    )
+    remaining_user_ids = {member.user_id for member in remaining.scalars().all()}
+    persisted_votes = (
+        (persisted_session.game_state or {}).get("multiplayer", {}).get("room_votes")
+    )
+
+    assert leaver["user_id"] not in remaining_user_ids
+    assert persisted_votes == []
+    assert persisted_session.session_revision == before["session_revision"] + 1
+
+    after = (await client.get(
+        f"/game/rooms/{sid}", headers=_h(host["token"]),
+    )).json()
+    assert after["room_votes"] == []
+    assert after["session_revision"] == persisted_session.session_revision
+
+
 async def test_party_group_endpoints_update_room_snapshot(client, sample_module):
     host = await _register(client, "host_groups")
     guest = await _register(client, "guest_groups")

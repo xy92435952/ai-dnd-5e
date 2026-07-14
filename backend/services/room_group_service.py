@@ -80,7 +80,7 @@ async def set_member_group(
     group_id: str,
     group_name: Optional[str] = None,
     location: Optional[str] = None,
-) -> None:
+) -> bool:
     """Move a member into an exploration group, creating the group if needed."""
     member = await _get_member(db, session_id, user_id)
     if not member:
@@ -147,7 +147,8 @@ async def set_member_group(
     mp["group_readiness"][clean_group_id][user_id] = "drafting"
     mp["active_group_id"] = clean_group_id
     state["multiplayer"] = mp
-    if state != original_state:
+    changed = state != original_state
+    if changed:
         session.game_state = state
         flag_modified(session, "game_state")
         await commit_revisioned(
@@ -156,6 +157,7 @@ async def set_member_group(
             session_changed=True,
             combat_changed=False,
         )
+    return changed
 
 
 async def submit_group_action(
@@ -164,7 +166,7 @@ async def submit_group_action(
     user_id: str,
     group_id: str,
     action_text: str,
-) -> None:
+) -> bool:
     """Append an exploration action intent to the user's current group."""
     text = (action_text or "").strip()
     if not text:
@@ -219,6 +221,7 @@ async def submit_group_action(
         session_changed=True,
         combat_changed=False,
     )
+    return True
 
 
 async def set_group_readiness(
@@ -227,7 +230,7 @@ async def set_group_readiness(
     user_id: str,
     group_id: str,
     status: str,
-) -> None:
+) -> bool:
     """Set a member's readiness marker inside a group."""
     clean_status = (status or "").strip().lower()
     if clean_status not in READINESS_STATUSES:
@@ -258,7 +261,8 @@ async def set_group_readiness(
 
     mp["group_readiness"] = readiness
     state["multiplayer"] = mp
-    if state != original_state:
+    changed = state != original_state
+    if changed:
         session.game_state = state
         flag_modified(session, "game_state")
         await commit_revisioned(
@@ -267,6 +271,7 @@ async def set_group_readiness(
             session_changed=True,
             combat_changed=False,
         )
+    return changed
 
 
 async def set_active_group(
@@ -276,7 +281,7 @@ async def set_active_group(
     actor_user_id: Optional[str] = None,
     *,
     commit: bool = True,
-) -> None:
+) -> bool:
     """Switch the active exploration focus group without moving members."""
     if actor_user_id is not None:
         member = await _get_member(db, session_id, actor_user_id)
@@ -296,7 +301,8 @@ async def set_active_group(
 
     mp["active_group_id"] = clean_group_id
     state["multiplayer"] = mp
-    if state != original_state:
+    changed = state != original_state
+    if changed:
         session.game_state = state
         flag_modified(session, "game_state")
         if commit:
@@ -306,6 +312,7 @@ async def set_active_group(
                 session_changed=True,
                 combat_changed=False,
             )
+    return changed
 
 
 async def clear_group_actions(
@@ -315,7 +322,7 @@ async def clear_group_actions(
     actor_user_id: Optional[str] = None,
     *,
     commit: bool = True,
-) -> None:
+) -> bool:
     """Clear pending action intents for an exploration group."""
     if actor_user_id is not None:
         member = await _get_member(db, session_id, actor_user_id)
@@ -337,7 +344,8 @@ async def clear_group_actions(
     mp["pending_actions_by_group"] = pending
     mp["group_readiness"] = readiness
     state["multiplayer"] = mp
-    if state != original_state:
+    changed = state != original_state
+    if changed:
         session.game_state = state
         flag_modified(session, "game_state")
         if commit:
@@ -347,6 +355,7 @@ async def clear_group_actions(
                 session_changed=True,
                 combat_changed=False,
             )
+    return changed
 
 
 async def _get_member(

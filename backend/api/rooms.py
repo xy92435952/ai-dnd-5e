@@ -134,14 +134,15 @@ async def set_start_ready(
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
 ):
-    await room_service.set_start_ready(
+    transition = await room_service.set_start_ready(
         db,
         actor_user_id=user_id,
         session_id=session_id,
         ready=req.ready,
     )
     room = await room_service.get_room_info(db, session_id)
-    await ws_manager.broadcast(session_id, RoomStateUpdated(room=room))
+    if transition["committed"]:
+        await ws_manager.broadcast(session_id, RoomStateUpdated(room=room))
     return RoomInfo(**room_service.project_room_info_for_viewer(room, viewer_user_id=user_id))
 
 
@@ -157,13 +158,14 @@ async def fill_ai_companions(
     )
     room = await room_service.get_room_info(db, session_id)
     # 广播：AI 队友已生成（客户端刷新房间信息）
-    await ws_manager.broadcast(
-        session_id,
-        AiCompanionsFilled(
-            generated=result["generated"],
-            ai_companions=result["companions"],
-        ).with_revisions(session_revision=room["session_revision"]),
-    )
+    if result["generated"] > 0:
+        await ws_manager.broadcast(
+            session_id,
+            AiCompanionsFilled(
+                generated=result["generated"],
+                ai_companions=result["companions"],
+            ).with_revisions(session_revision=room["session_revision"]),
+        )
     return result
 
 
@@ -267,15 +269,17 @@ async def join_group(
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
 ):
-    room = await room_service.set_member_group(
+    room, committed = await room_service.set_member_group(
         db,
         session_id=session_id,
         user_id=user_id,
         group_id=req.group_id,
         group_name=req.group_name,
         location=req.location,
+        return_commit_status=True,
     )
-    await ws_manager.broadcast(session_id, RoomStateUpdated(room=room))
+    if committed:
+        await ws_manager.broadcast(session_id, RoomStateUpdated(room=room))
     return RoomInfo(**room_service.project_room_info_for_viewer(room, viewer_user_id=user_id))
 
 
@@ -304,13 +308,15 @@ async def clear_group_actions(
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
 ):
-    room = await room_service.clear_group_actions(
+    room, committed = await room_service.clear_group_actions(
         db,
         session_id=session_id,
         group_id=req.group_id,
         actor_user_id=user_id,
+        return_commit_status=True,
     )
-    await ws_manager.broadcast(session_id, RoomStateUpdated(room=room))
+    if committed:
+        await ws_manager.broadcast(session_id, RoomStateUpdated(room=room))
     return RoomInfo(**room_service.project_room_info_for_viewer(room, viewer_user_id=user_id))
 
 
@@ -321,14 +327,16 @@ async def set_group_readiness(
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
 ):
-    room = await room_service.set_group_readiness(
+    room, committed = await room_service.set_group_readiness(
         db,
         session_id=session_id,
         user_id=user_id,
         group_id=req.group_id,
         status=req.status,
+        return_commit_status=True,
     )
-    await ws_manager.broadcast(session_id, RoomStateUpdated(room=room))
+    if committed:
+        await ws_manager.broadcast(session_id, RoomStateUpdated(room=room))
     return RoomInfo(**room_service.project_room_info_for_viewer(room, viewer_user_id=user_id))
 
 
@@ -339,13 +347,15 @@ async def focus_group(
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
 ):
-    room = await room_service.set_active_group(
+    room, committed = await room_service.set_active_group(
         db,
         session_id=session_id,
         group_id=req.group_id,
         actor_user_id=user_id,
+        return_commit_status=True,
     )
-    await ws_manager.broadcast(session_id, RoomStateUpdated(room=room))
+    if committed:
+        await ws_manager.broadcast(session_id, RoomStateUpdated(room=room))
     return RoomInfo(**room_service.project_room_info_for_viewer(room, viewer_user_id=user_id))
 
 

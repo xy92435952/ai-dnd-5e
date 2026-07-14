@@ -183,6 +183,13 @@ async def leave_room(
 
     remaining_members = await _list_remaining_members(db, session.id)
     remaining_user_ids = [item.user_id for item in remaining_members]
+    from services import room_vote_service
+    await room_vote_service.clear_votes_for_user(
+        db,
+        session.id,
+        user_id,
+        commit=False,
+    )
 
     if is_host:
         new_host = remaining_members[0] if remaining_members else None

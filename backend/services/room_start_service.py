@@ -50,7 +50,8 @@ async def set_start_ready(
     else:
         ready_ids = [user_id for user_id in ready_ids if user_id != actor_user_id]
 
-    if ready_ids != original_ready_ids:
+    committed = ready_ids != original_ready_ids
+    if committed:
         mp["start_ready_user_ids"] = ready_ids
         state["multiplayer"] = mp
         session.game_state = state
@@ -61,7 +62,11 @@ async def set_start_ready(
             session_changed=True,
             combat_changed=False,
         )
-    return {"ready": ready, "start_ready_user_ids": ready_ids}
+    return {
+        "ready": ready,
+        "start_ready_user_ids": ready_ids,
+        "committed": committed,
+    }
 
 
 async def start_game(
