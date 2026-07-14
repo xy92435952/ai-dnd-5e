@@ -13,6 +13,12 @@
 
 // ─── 房间成员 ───────────────────────────────────────────
 
+export interface WSEventEnvelope {
+  event_id?: string
+  session_revision?: number
+  combat_revision?: number
+}
+
 export interface Member {
   user_id: string
   username?: string
@@ -26,48 +32,48 @@ export interface Member {
 
 // ─── 房间管理 ───────────────────────────────────────────
 
-export interface MemberJoined {
+export interface MemberJoined extends WSEventEnvelope {
   type: 'member_joined'
   user_id: string
   members: Member[]
 }
 
-export interface MemberLeft {
+export interface MemberLeft extends WSEventEnvelope {
   type: 'member_left'
   user_id: string
   host_transferred_to: string | null
   members: Member[]
 }
 
-export interface RoomDissolved {
+export interface RoomDissolved extends WSEventEnvelope {
   type: 'room_dissolved'
   by_user_id: string
 }
 
-export interface GameStarted {
+export interface GameStarted extends WSEventEnvelope {
   type: 'game_started'
   current_speaker_user_id: string | null
 }
 
-export interface AiCompanionsFilled {
+export interface AiCompanionsFilled extends WSEventEnvelope {
   type: 'ai_companions_filled'
   generated: number
   ai_companions: unknown[]
 }
 
-export interface MemberKicked {
+export interface MemberKicked extends WSEventEnvelope {
   type: 'member_kicked'
   user_id: string
   by_user_id: string
   members: Member[]
 }
 
-export interface HostTransferred {
+export interface HostTransferred extends WSEventEnvelope {
   type: 'host_transferred'
   new_host_user_id: string
 }
 
-export interface CharacterClaimed {
+export interface CharacterClaimed extends WSEventEnvelope {
   type: 'character_claimed'
   user_id: string
   character_id: string
@@ -76,23 +82,23 @@ export interface CharacterClaimed {
 
 // ─── 在线 / 打字 ─────────────────────────────────────────
 
-export interface MemberOnline {
+export interface MemberOnline extends WSEventEnvelope {
   type: 'member_online'
   user_id: string
 }
 
-export interface MemberOffline {
+export interface MemberOffline extends WSEventEnvelope {
   type: 'member_offline'
   user_id: string
 }
 
-export interface Typing {
+export interface Typing extends WSEventEnvelope {
   type: 'typing'
   user_id: string
   is_typing: boolean
 }
 
-export interface WSError {
+export interface WSError extends WSEventEnvelope {
   type: 'error'
   code: string
   message: string
@@ -100,7 +106,7 @@ export interface WSError {
 
 // ─── DM 流程 ─────────────────────────────────────────────
 
-export interface DMThinkingStart {
+export interface DMThinkingStart extends WSEventEnvelope {
   type: 'dm_thinking_start'
   by_user_id: string
   action_text: string
@@ -110,7 +116,7 @@ export interface DMThinkingStart {
   started_at?: string
 }
 
-export interface DMResponded {
+export interface DMResponded extends WSEventEnvelope {
   type: 'dm_responded'
   by_user_id: string
   action_type: string
@@ -136,25 +142,25 @@ export interface DMResponded {
   }
 }
 
-export interface DMSpeakTurn {
+export interface DMSpeakTurn extends WSEventEnvelope {
   type: 'dm_speak_turn'
   user_id: string
   auto: boolean
 }
 
-export interface RoomStateUpdated {
+export interface RoomStateUpdated extends WSEventEnvelope {
   type: 'room_state_updated'
   room: unknown
 }
 
-export interface ExplorationReactionPrompt {
+export interface ExplorationReactionPrompt extends WSEventEnvelope {
   type: 'exploration_reaction_prompt'
   prompt: Record<string, unknown>
 }
 
 // ─── 战斗 ────────────────────────────────────────────────
 
-export interface CombatUpdate {
+export interface CombatUpdate extends WSEventEnvelope {
   type: 'combat_update'
   combat: unknown | null
   current_entity_id: string | null
@@ -236,7 +242,7 @@ export interface CombatUpdate {
   turn_start_hazard_log?: string | null
 }
 
-export interface TurnChanged {
+export interface TurnChanged extends WSEventEnvelope {
   type: 'turn_changed'
   combat: unknown | null
   current_entity_id: string | null
@@ -250,7 +256,7 @@ export interface TurnChanged {
   delayed_turn?: Record<string, unknown> | null
 }
 
-export interface EntityMoved {
+export interface EntityMoved extends WSEventEnvelope {
   type: 'entity_moved'
   combat: unknown | null
   current_entity_id: string | null
