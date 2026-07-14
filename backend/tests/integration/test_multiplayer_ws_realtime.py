@@ -1604,6 +1604,8 @@ async def test_multiplayer_dm_thinking_clears_after_failed_dm_call(
 ):
     """A failed DM call should not leave teammates stuck in a thinking state."""
     import api.ws as ws_api
+    from models import Session
+    from services.dm_thinking_service import clear_dm_thinking
     import services.langgraph_client as lc
     from services.ws_manager import ws_manager
 
@@ -1644,6 +1646,10 @@ async def test_multiplayer_dm_thinking_clears_after_failed_dm_call(
         await asyncio.wait_for(guest_ws.accepted.wait(), timeout=1)
         await _wait_for_event(guest_ws, "member_online")
         await _wait_for_event(guest_ws, "room_state_updated")
+        session = await db_session.get(Session, sid)
+        await db_session.refresh(session)
+        before_session_revision = session.session_revision
+        before_combat_revision = session.combat_revision
 
         action_task = asyncio.create_task(client.post("/game/action", headers=_h(host["token"]), json={
             "session_id": sid,
@@ -1653,11 +1659,13 @@ async def test_multiplayer_dm_thinking_clears_after_failed_dm_call(
         await asyncio.wait_for(dm_call_started.wait(), timeout=2)
         thinking = await _wait_for_event(guest_ws, "dm_thinking_start", timeout=2)
         assert thinking["by_user_id"] == host["user_id"]
+        assert thinking["session_revision"] == before_session_revision + 1
         after_thinking = len(guest_ws.sent)
 
         refreshed = await client.get(f"/game/rooms/{sid}", headers=_h(guest["token"]))
         assert refreshed.status_code == 200, refreshed.text
         assert refreshed.json()["dm_thinking"]["by_user_id"] == host["user_id"]
+        assert refreshed.json()["session_revision"] == thinking["session_revision"]
 
         release_dm_call.set()
         response = await asyncio.wait_for(action_task, timeout=3)
@@ -1669,6 +1677,7 @@ async def test_multiplayer_dm_thinking_clears_after_failed_dm_call(
         final_room = await client.get(f"/game/rooms/{sid}", headers=_h(guest["token"]))
         assert final_room.status_code == 200, final_room.text
         assert final_room.json()["dm_thinking"] is None
+        assert final_room.json()["session_revision"] == before_session_revision + 2
 
         room_update = await _wait_for_event(
             guest_ws,
@@ -1677,6 +1686,23 @@ async def test_multiplayer_dm_thinking_clears_after_failed_dm_call(
             start_index=after_thinking,
         )
         assert room_update["room"]["dm_thinking"] is None
+        assert room_update["session_revision"] == final_room.json()["session_revision"]
+        assert room_update["room"]["session_revision"] == final_room.json()["session_revision"]
+
+        await db_session.refresh(session)
+        assert session.session_revision == before_session_revision + 2
+        assert session.combat_revision == before_combat_revision
+        no_op_revision = session.session_revision
+        changed = await clear_dm_thinking(
+            db_session,
+            session,
+            actor_user_id=host["user_id"],
+            broadcast_room=False,
+        )
+        await db_session.refresh(session)
+        assert changed is False
+        assert session.session_revision == no_op_revision
+        assert session.combat_revision == before_combat_revision
     finally:
         if action_task and not action_task.done():
             release_dm_call.set()
@@ -1893,6 +1919,7 @@ async def test_http_multiplayer_combat_trigger_notifies_room_websocket_clients(
     """When exploration triggers combat, realtime clients should see the combat transition signal."""
     import json
     import api.ws as ws_api
+    from models import Session
     import services.langgraph_client as lc
     from services.ws_manager import ws_manager
 
@@ -1956,6 +1983,10 @@ async def test_http_multiplayer_combat_trigger_notifies_room_websocket_clients(
         await asyncio.wait_for(host_ws.accepted.wait(), timeout=1)
         await asyncio.wait_for(guest_ws.accepted.wait(), timeout=1)
         await _wait_for_event(host_ws, "member_online")
+        session = await db_session.get(Session, sid)
+        await db_session.refresh(session)
+        before_session_revision = session.session_revision
+        before_combat_revision = session.combat_revision
 
         response = await client.post("/game/action", headers=_h(host["token"]), json={
             "session_id": sid,
@@ -1965,6 +1996,8 @@ async def test_http_multiplayer_combat_trigger_notifies_room_websocket_clients(
         assert response.status_code == 200, response.text
         assert response.json()["combat_triggered"] is True
 
+        thinking = await _wait_for_event(guest_ws, "dm_thinking_start", timeout=2)
+        assert thinking["session_revision"] == before_session_revision + 1
         dm_response = await _wait_for_event(guest_ws, "dm_responded", timeout=2)
         assert dm_response["by_user_id"] == host["user_id"]
         assert dm_response["action_type"] == "combat_start"
@@ -1972,10 +2005,17 @@ async def test_http_multiplayer_combat_trigger_notifies_room_websocket_clients(
         assert dm_response["narrative"] == "Two clockwork sentries unfold from the gate and attack."
 
         session_payload = (await client.get(f"/game/sessions/{sid}", headers=_h(host["token"]))).json()
+        await db_session.refresh(session)
+        assert session.session_revision == thinking["session_revision"] + 1
+        assert session.combat_revision == before_combat_revision + 1
+        assert dm_response["session_revision"] == session.session_revision
+        assert session_payload["session_revision"] == session.session_revision
+        assert session_payload["combat_revision"] == session.combat_revision
         assert session_payload["combat_active"] is True
         assert session_payload["game_state"]["enemies"][0]["name"] == "Clockwork Sentry"
 
         combat_payload = (await client.get(f"/game/combat/{sid}", headers=_h(host["token"]))).json()
+        assert combat_payload["combat_revision"] == session.combat_revision
         assert host_char.id in combat_payload["entities"]
         assert guest_char.id in combat_payload["entities"]
         assert any(turn["character_id"] == host_char.id for turn in combat_payload["turn_order"])
@@ -2054,6 +2094,10 @@ async def test_stage8_public_combat_sync_action_triggers_combat_without_agents(
         await asyncio.wait_for(host_ws.accepted.wait(), timeout=1)
         await asyncio.wait_for(guest_ws.accepted.wait(), timeout=1)
         await _wait_for_event(host_ws, "member_online")
+        session = await db_session.get(Session, sid)
+        await db_session.refresh(session)
+        before_session_revision = session.session_revision
+        before_combat_revision = session.combat_revision
 
         response = await client.post("/game/action", headers=_h(host["token"]), json={
             "session_id": sid,
@@ -2066,17 +2110,34 @@ async def test_stage8_public_combat_sync_action_triggers_combat_without_agents(
         assert body["type"] == "stage8_public_combat_sync"
         assert body["combat_triggered"] is True
 
-        session = await db_session.get(Session, sid)
         await db_session.refresh(session)
+        thinking = await _wait_for_event(guest_ws, "dm_thinking_start", timeout=2)
+        assert thinking["session_revision"] == before_session_revision + 1
+        assert session.session_revision == thinking["session_revision"] + 1
+        assert session.combat_revision == before_combat_revision + 1
         assert session.game_state["action_idempotency"]["stage8-public-combat-sync-test"]["status"] == "completed"
 
         dm_response = await _wait_for_event(guest_ws, "dm_responded", timeout=2)
         assert dm_response["by_user_id"] == host["user_id"]
         assert dm_response["action_type"] == "stage8_public_combat_sync"
         assert dm_response["combat_triggered"] is True
+        assert dm_response["session_revision"] == session.session_revision
+
+        combat_update = await _wait_for_event(
+            guest_ws,
+            "combat_update",
+            timeout=2,
+            predicate=lambda event: event.get("action") == "stage8_public_combat_sync",
+        )
+        assert combat_update["combat_revision"] == session.combat_revision
+        assert dm_response["event_id"]
+        assert combat_update["event_id"]
+        assert dm_response["event_id"] != combat_update["event_id"]
 
         host_combat = (await client.get(f"/game/combat/{sid}", headers=_h(host["token"]))).json()
         guest_combat = (await client.get(f"/game/combat/{sid}", headers=_h(guest["token"]))).json()
+        assert host_combat["combat_revision"] == session.combat_revision
+        assert guest_combat["combat_revision"] == session.combat_revision
         assert host_combat["entities"].keys() == guest_combat["entities"].keys()
         assert host_char.id in host_combat["entities"]
         assert guest_char.id in host_combat["entities"]
@@ -2350,10 +2411,16 @@ async def test_stage8_failed_shared_commit_clears_dm_thinking_and_action_state(
     sample_module,
     monkeypatch,
 ):
-    """A failed deterministic final commit must not leave thinking or combat behind."""
+    """A failed final commit emits no result and a retry commits both domains once."""
     from models import Session
     from sqlalchemy.ext.asyncio import AsyncSession
+    import services.smoke_scenario_seed as smoke_seed
     from services.smoke_scenario_seed import STAGE8_PUBLIC_COMBAT_SYNC_ACTION_TEXT
+    from services.ws_manager import ws_manager
+
+    ws_manager.rooms.clear()
+    ws_manager.user_ws.clear()
+    ws_manager.ws_meta.clear()
 
     room_data = await _create_multiplayer_combat_room(
         client,
@@ -2362,29 +2429,69 @@ async def test_stage8_failed_shared_commit_clears_dm_thinking_and_action_state(
         name_prefix="stage8_commit_fail",
     )
     host = room_data["host"]
+    guest = room_data["guest"]
     sid = room_data["session_id"]
     key = "stage8-failed-shared-commit"
     original_commit = AsyncSession.commit
+    original_stage8_commit = smoke_seed.commit_revisioned
     failed_shared_commit = False
+    pre_final_stamp = None
+    attempted_final_stamp = None
+    rolled_back_stamp = None
+    failed_transaction_events = None
+    observer = QueueWebSocket()
+    await ws_manager.connect(sid, guest["user_id"], observer)
+
+    session = await db_session.get(Session, sid)
+    await db_session.refresh(session)
+    before_request_stamp = (
+        session.session_revision,
+        session.combat_revision,
+    )
 
     async def fail_completed_action_commit(db):
-        nonlocal failed_shared_commit
-        has_completed_record = any(
-            isinstance(obj, Session)
+        nonlocal attempted_final_stamp, failed_shared_commit
+        completed_session = next((
+            obj
+            for obj in db.identity_map.values()
+            if isinstance(obj, Session)
             and (
                 ((obj.game_state or {}).get("action_idempotency") or {})
                 .get(key, {})
                 .get("status")
                 == "completed"
             )
-            for obj in db.dirty
-        )
-        if has_completed_record and not failed_shared_commit:
+        ), None)
+        if completed_session is not None and not failed_shared_commit:
             failed_shared_commit = True
+            attempted_final_stamp = (
+                completed_session.session_revision,
+                completed_session.combat_revision,
+            )
             raise RuntimeError("simulated Stage 8 shared commit failure")
         await original_commit(db)
 
+    async def capture_stage8_commit(db, target_session, **kwargs):
+        nonlocal failed_transaction_events, pre_final_stamp, rolled_back_stamp
+        pre_final_stamp = (
+            target_session.session_revision,
+            target_session.combat_revision,
+        )
+        event_start = len(observer.sent)
+        try:
+            return await original_stage8_commit(db, target_session, **kwargs)
+        except RuntimeError:
+            await db.refresh(target_session)
+            rolled_back_stamp = (
+                target_session.session_revision,
+                target_session.combat_revision,
+            )
+            failed_transaction_events = list(observer.sent[event_start:])
+            raise
+
     monkeypatch.setattr(AsyncSession, "commit", fail_completed_action_commit)
+    monkeypatch.setattr(smoke_seed, "commit_revisioned", capture_stage8_commit)
+    failed_event_start = len(observer.sent)
 
     with pytest.raises(RuntimeError, match="simulated Stage 8 shared commit failure"):
         await client.post("/game/action", headers=_h(host["token"]), json={
@@ -2393,16 +2500,117 @@ async def test_stage8_failed_shared_commit_clears_dm_thinking_and_action_state(
             "idempotency_key": key,
         })
 
+    assert failed_shared_commit is True
+    assert pre_final_stamp == (
+        before_request_stamp[0] + 1,
+        before_request_stamp[1],
+    )
+    assert attempted_final_stamp == (
+        pre_final_stamp[0] + 1,
+        pre_final_stamp[1] + 1,
+    )
+    assert rolled_back_stamp == pre_final_stamp
+    assert failed_transaction_events == []
+
     monkeypatch.setattr(AsyncSession, "commit", original_commit)
+    monkeypatch.setattr(smoke_seed, "commit_revisioned", original_stage8_commit)
     room = await client.get(f"/game/rooms/{sid}", headers=_h(host["token"]))
     assert room.status_code == 200, room.text
     assert room.json()["dm_thinking"] is None
 
-    session = await db_session.get(Session, sid)
     await db_session.refresh(session)
+    assert session.session_revision == pre_final_stamp[0] + 1
+    assert session.combat_revision == pre_final_stamp[1]
     assert session.combat_active is False
     assert key not in (session.game_state.get("action_idempotency") or {})
     assert not (session.game_state.get("stage8_public_combat_sync") or {}).get("triggered")
+
+    failed_events = observer.sent[failed_event_start:]
+    assert [
+        event
+        for event in failed_events
+        if event.get("type") in {"dm_responded", "combat_update"}
+    ] == []
+    cleanup_updates = [
+        event for event in failed_events
+        if event.get("type") == "room_state_updated"
+    ]
+    assert cleanup_updates
+    assert cleanup_updates[-1]["session_revision"] == session.session_revision
+    assert cleanup_updates[-1]["room"]["dm_thinking"] is None
+
+    retry_before_stamp = (
+        session.session_revision,
+        session.combat_revision,
+    )
+    retry_event_start = len(observer.sent)
+    retry = await client.post("/game/action", headers=_h(host["token"]), json={
+        "session_id": sid,
+        "action_text": STAGE8_PUBLIC_COMBAT_SYNC_ACTION_TEXT,
+        "idempotency_key": key,
+    })
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["type"] == "stage8_public_combat_sync"
+
+    retry_thinking = await _wait_for_event(
+        observer,
+        "dm_thinking_start",
+        timeout=2,
+        start_index=retry_event_start,
+    )
+    retry_dm = await _wait_for_event(
+        observer,
+        "dm_responded",
+        timeout=2,
+        start_index=retry_event_start,
+    )
+    retry_combat = await _wait_for_event(
+        observer,
+        "combat_update",
+        timeout=2,
+        start_index=retry_event_start,
+        predicate=lambda event: event.get("action") == "stage8_public_combat_sync",
+    )
+    await db_session.refresh(session)
+    assert retry_thinking["session_revision"] == retry_before_stamp[0] + 1
+    assert session.session_revision == retry_thinking["session_revision"] + 1
+    assert session.combat_revision == retry_before_stamp[1] + 1
+    assert retry_dm["session_revision"] == session.session_revision
+    assert retry_combat["combat_revision"] == session.combat_revision
+    assert retry_dm["event_id"] != retry_combat["event_id"]
+
+    committed_retry_stamp = (
+        session.session_revision,
+        session.combat_revision,
+    )
+    replay_event_start = len(observer.sent)
+    replay = await client.post("/game/action", headers=_h(host["token"]), json={
+        "session_id": sid,
+        "action_text": STAGE8_PUBLIC_COMBAT_SYNC_ACTION_TEXT,
+        "idempotency_key": key,
+    })
+    assert replay.status_code == 200, replay.text
+    assert replay.json() == retry.json()
+    await db_session.refresh(session)
+    assert (
+        session.session_revision,
+        session.combat_revision,
+    ) == committed_retry_stamp
+    assert [
+        event
+        for event in observer.sent[replay_event_start:]
+        if event.get("type") in {
+            "dm_thinking_start",
+            "dm_responded",
+            "room_state_updated",
+            "combat_update",
+        }
+    ] == []
+
+    await ws_manager.disconnect(observer)
+    ws_manager.rooms.clear()
+    ws_manager.user_ws.clear()
+    ws_manager.ws_meta.clear()
 
 
 async def test_multiplayer_damage_roll_broadcasts_combat_update(
