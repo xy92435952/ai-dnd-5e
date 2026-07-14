@@ -2245,10 +2245,62 @@ async def test_simultaneous_offline_handshakes_advance_presence_once(
     first_ws = QueueWebSocket()
     second_ws = QueueWebSocket()
     before_events = len(observer.sent)
-    first_task = asyncio.create_task(ws_api.ws_endpoint(first_ws, sid, token=guest["token"]))
-    second_task = asyncio.create_task(ws_api.ws_endpoint(second_ws, sid, token=guest["token"]))
+    first_heartbeat_entered = asyncio.Event()
+    release_first_heartbeat = asyncio.Event()
+    second_lock_attempted = asyncio.Event()
+    second_heartbeat_entered = asyncio.Event()
+    original_update_heartbeat = ws_api.room_service.update_heartbeat
+
+    async def gated_update_heartbeat(db, session_id, user_id):
+        task_name = asyncio.current_task().get_name()
+        if task_name == "first-offline-handshake":
+            first_heartbeat_entered.set()
+            await asyncio.wait_for(release_first_heartbeat.wait(), timeout=2)
+        elif task_name == "second-offline-handshake":
+            second_heartbeat_entered.set()
+        return await original_update_heartbeat(db, session_id, user_id)
+
+    monkeypatch.setattr(ws_api.room_service, "update_heartbeat", gated_update_heartbeat)
+
+    original_presence_lock = ws_manager.presence_lock
+    room_presence_lock = original_presence_lock(sid)
+
+    class TrackedRoomPresenceLock:
+        async def __aenter__(self):
+            if asyncio.current_task().get_name() == "second-offline-handshake":
+                second_lock_attempted.set()
+            await room_presence_lock.acquire()
+            return self
+
+        async def __aexit__(self, _exc_type, _exc, _tb):
+            room_presence_lock.release()
+
+    tracked_room_lock = TrackedRoomPresenceLock()
+
+    def tracked_presence_lock(session_id):
+        if session_id == sid:
+            return tracked_room_lock
+        return original_presence_lock(session_id)
+
+    monkeypatch.setattr(ws_manager, "presence_lock", tracked_presence_lock)
+
+    first_task = asyncio.create_task(
+        ws_api.ws_endpoint(first_ws, sid, token=guest["token"]),
+        name="first-offline-handshake",
+    )
+    second_task = None
 
     try:
+        await asyncio.wait_for(first_heartbeat_entered.wait(), timeout=2)
+        second_task = asyncio.create_task(
+            ws_api.ws_endpoint(second_ws, sid, token=guest["token"]),
+            name="second-offline-handshake",
+        )
+        await asyncio.wait_for(second_lock_attempted.wait(), timeout=2)
+        assert not second_heartbeat_entered.is_set()
+        assert not second_ws.accepted.is_set()
+
+        release_first_heartbeat.set()
         await asyncio.wait_for(first_ws.accepted.wait(), timeout=2)
         await asyncio.wait_for(second_ws.accepted.wait(), timeout=2)
         await _wait_for_event(first_ws, "member_online", timeout=2)
@@ -2280,9 +2332,13 @@ async def test_simultaneous_offline_handshakes_advance_presence_once(
         )
         assert ws_manager.user_ws[(sid, guest["user_id"])] in {first_ws, second_ws}
     finally:
+        release_first_heartbeat.set()
         await first_ws.disconnect()
         await second_ws.disconnect()
-        await asyncio.gather(first_task, second_task, return_exceptions=True)
+        tasks = [first_task]
+        if second_task:
+            tasks.append(second_task)
+        await asyncio.gather(*tasks, return_exceptions=True)
         ws_manager.rooms.clear()
         ws_manager.user_ws.clear()
         ws_manager.ws_meta.clear()

@@ -50,6 +50,7 @@ async def cleanup_stale_ws_connections(
     transitioned_members: list[tuple[str, str]] = []
     for session_id, user_ids in stale_user_ids_by_session.items():
         async with ws_manager.presence_lock(session_id):
+            commit_completed = False
             try:
                 session = await db.get(Session, session_id)
                 if session is None:
@@ -76,32 +77,37 @@ async def cleanup_stale_ws_connections(
                     session_changed=True,
                     combat_changed=False,
                 )
+                commit_completed = True
+
+                changed_members = [
+                    (session_id, user_id)
+                    for user_id in changed_user_ids
+                ]
+                transitioned_members.extend(changed_members)
+                await ws_manager.prune_stale_connections(changed_members)
+
+                offline_members = await list_members(db, session_id)
+                room_info = await get_room_info(db, session_id)
+                for user_id in changed_user_ids:
+                    await ws_manager.broadcast(
+                        session_id,
+                        MemberOffline(
+                            user_id=user_id,
+                            members=offline_members,
+                        ).with_revisions(session_revision=stamp.session_revision),
+                    )
+                await ws_manager.broadcast(
+                    session_id,
+                    RoomStateUpdated(room=room_info),
+                )
             except Exception:
-                await db.rollback()
+                if not commit_completed:
+                    await db.rollback()
                 logger.exception(
-                    "Failed to commit stale websocket cleanup for session=%s",
+                    "Failed to complete stale websocket cleanup for session=%s",
                     session_id,
                 )
                 continue
-
-            changed_members = [
-                (session_id, user_id)
-                for user_id in changed_user_ids
-            ]
-            transitioned_members.extend(changed_members)
-            await ws_manager.prune_stale_connections(changed_members)
-
-            offline_members = await list_members(db, session_id)
-            room_info = await get_room_info(db, session_id)
-            for user_id in changed_user_ids:
-                await ws_manager.broadcast(
-                    session_id,
-                    MemberOffline(
-                        user_id=user_id,
-                        members=offline_members,
-                    ).with_revisions(session_revision=stamp.session_revision),
-                )
-            await ws_manager.broadcast(session_id, RoomStateUpdated(room=room_info))
 
     return transitioned_members
 

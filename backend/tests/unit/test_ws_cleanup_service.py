@@ -519,11 +519,16 @@ async def test_stale_cleanup_commit_failure_isolated_to_failed_room(
     await db_session.commit()
     before = {}
     observers = {}
+    stale_sockets = []
     for room in rooms:
         await db_session.refresh(room)
         before[room.id] = room.session_revision
         observers[room.id] = FakeWebSocket()
         await ws_manager.connect(room.id, sample_user.id, observers[room.id])
+    for room, guest in zip(rooms, guests):
+        socket = FakeWebSocket()
+        stale_sockets.append(socket)
+        await ws_manager.connect(room.id, guest.id, socket)
 
     original_commit_revisioned = ws_cleanup_service.commit_revisioned
     room_ids = [room.id for room in rooms]
@@ -547,10 +552,136 @@ async def test_stale_cleanup_commit_failure_isolated_to_failed_room(
         await db_session.refresh(room)
     assert rooms[0].session_revision == before[rooms[0].id]
     assert observers[rooms[0].id].sent == []
+    assert stale_sockets[0].closed == []
+    assert ws_manager.user_ws[(room_ids[0], guest_ids[0])] is stale_sockets[0]
     assert rooms[1].session_revision == before[rooms[1].id] + 1
+    assert stale_sockets[1].closed == [{
+        "code": 4001,
+        "reason": "Stale websocket connection",
+    }]
+    assert (room_ids[1], guest_ids[1]) not in ws_manager.user_ws
     assert {
         event["session_revision"]
         for event in observers[rooms[1].id].sent
+    } == {rooms[1].session_revision}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure_stage", ["prune", "snapshot", "broadcast"])
+async def test_stale_cleanup_post_commit_failure_does_not_block_later_room(
+    db_session,
+    sample_module,
+    sample_user,
+    monkeypatch,
+    failure_stage,
+):
+    rooms = []
+    guests = []
+    for index in range(2):
+        room = await room_service.create_room(
+            db_session,
+            user_id=sample_user.id,
+            module_id=sample_module.id,
+            save_name=f"Post-commit cleanup isolation {failure_stage} {index}",
+            max_players=4,
+        )
+        guest = User(
+            username=f"post_commit_cleanup_{failure_stage}_{index}",
+            password_hash="x",
+        )
+        db_session.add(guest)
+        await db_session.flush()
+        await room_service.join_room(db_session, guest.id, room.room_code)
+        rooms.append(room)
+        guests.append(guest)
+
+    stale_at = datetime.utcnow() - timedelta(seconds=120)
+    for room, guest in zip(rooms, guests):
+        member = await room_member_service.get_member(db_session, room.id, guest.id)
+        member.last_seen_at = stale_at
+    await db_session.commit()
+
+    room_ids = [room.id for room in rooms]
+    guest_ids = [guest.id for guest in guests]
+    before = {}
+    observers = {}
+    stale_sockets = []
+    for room, guest in zip(rooms, guests):
+        await db_session.refresh(room)
+        before[room.id] = room.session_revision
+        observer = FakeWebSocket()
+        observers[room.id] = observer
+        await ws_manager.connect(room.id, sample_user.id, observer)
+        socket = FakeWebSocket()
+        stale_sockets.append(socket)
+        await ws_manager.connect(room.id, guest.id, socket)
+
+    if failure_stage == "prune":
+        original_prune = ws_manager.prune_stale_connections
+
+        async def fail_first_room_prune(stale_members, **kwargs):
+            members = list(stale_members)
+            if members and members[0][0] == room_ids[0]:
+                raise RuntimeError("injected post-commit prune failure")
+            return await original_prune(members, **kwargs)
+
+        monkeypatch.setattr(
+            ws_manager,
+            "prune_stale_connections",
+            fail_first_room_prune,
+        )
+    elif failure_stage == "snapshot":
+        original_get_room_info = ws_cleanup_service.get_room_info
+
+        async def fail_first_room_snapshot(db, session_id):
+            if session_id == room_ids[0]:
+                raise RuntimeError("injected post-commit snapshot failure")
+            return await original_get_room_info(db, session_id)
+
+        monkeypatch.setattr(
+            ws_cleanup_service,
+            "get_room_info",
+            fail_first_room_snapshot,
+        )
+    else:
+        original_broadcast = ws_manager.broadcast
+
+        async def fail_first_room_broadcast(session_id, event, **kwargs):
+            if session_id == room_ids[0]:
+                raise RuntimeError("injected post-commit broadcast failure")
+            return await original_broadcast(session_id, event, **kwargs)
+
+        monkeypatch.setattr(ws_manager, "broadcast", fail_first_room_broadcast)
+
+    removed = await cleanup_stale_ws_connections(db_session, stale_after_seconds=30)
+
+    assert set(removed) == {
+        (room_ids[0], guest_ids[0]),
+        (room_ids[1], guest_ids[1]),
+    }
+    for room in rooms:
+        await db_session.refresh(room)
+        assert room.session_revision == before[room.id] + 1
+
+    if failure_stage == "prune":
+        assert stale_sockets[0].closed == []
+        assert ws_manager.user_ws[(room_ids[0], guest_ids[0])] is stale_sockets[0]
+    else:
+        assert stale_sockets[0].closed == [{
+            "code": 4001,
+            "reason": "Stale websocket connection",
+        }]
+        assert (room_ids[0], guest_ids[0]) not in ws_manager.user_ws
+    assert observers[room_ids[0]].sent == []
+
+    assert stale_sockets[1].closed == [{
+        "code": 4001,
+        "reason": "Stale websocket connection",
+    }]
+    assert (room_ids[1], guest_ids[1]) not in ws_manager.user_ws
+    assert {
+        event["session_revision"]
+        for event in observers[room_ids[1]].sent
     } == {rooms[1].session_revision}
 
 
