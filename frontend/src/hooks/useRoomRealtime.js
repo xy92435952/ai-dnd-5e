@@ -29,6 +29,7 @@ export function mergeRealtimeRoomEvent(prev, event) {
 export function useRoomRealtime(sessionId, myUserId = null, options = {}) {
   const { enabled = true, revisionSync } = options
   const beginSnapshot = revisionSync?.beginSnapshot
+  const cancelSnapshot = revisionSync?.cancelSnapshot
   const acceptSnapshot = revisionSync?.acceptSnapshot
   const [room, setRoom] = useState(null)
   const [error, setError] = useState('')
@@ -51,7 +52,10 @@ export function useRoomRealtime(sessionId, myUserId = null, options = {}) {
     const requestToken = beginSnapshot?.('room')
     try {
       const data = await roomsApi.get(sessionId)
-      if (lifecycle !== lifecycleRef.current) return null
+      if (lifecycle !== lifecycleRef.current) {
+        cancelSnapshot?.(requestToken)
+        return null
+      }
       const accepted = acceptSnapshot?.({
         domain: 'session',
         resource: 'room',
@@ -65,6 +69,7 @@ export function useRoomRealtime(sessionId, myUserId = null, options = {}) {
       setError('')
       return normalized
     } catch (e) {
+      cancelSnapshot?.(requestToken)
       if (lifecycle !== lifecycleRef.current) return null
       if (!preserveOnError) {
         setRoom(null)
@@ -73,7 +78,7 @@ export function useRoomRealtime(sessionId, myUserId = null, options = {}) {
       if (throwOnError) throw e
       return null
     }
-  }, [acceptSnapshot, beginSnapshot, enabled, sessionId])
+  }, [acceptSnapshot, beginSnapshot, cancelSnapshot, enabled, sessionId])
 
   useEffect(() => {
     if (!enabled) {

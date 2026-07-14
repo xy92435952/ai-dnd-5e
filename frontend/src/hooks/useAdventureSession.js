@@ -28,6 +28,7 @@ export function useAdventureSession({ sessionId, onLoaded, onError, revisionSync
   const navigate = useNavigate()
   const setCombatActive = useGameStore(s => s.setCombatActive)
   const beginSnapshot = revisionSync?.beginSnapshot
+  const cancelSnapshot = revisionSync?.cancelSnapshot
   const acceptSnapshot = revisionSync?.acceptSnapshot
 
   const [session,    setSession]    = useState(null)
@@ -50,7 +51,10 @@ export function useAdventureSession({ sessionId, onLoaded, onError, revisionSync
     const requestToken = beginSnapshot?.('session')
     try {
       const data = await gameApi.getSession(sessionId)
-      if (lifecycle !== lifecycleRef.current) return null
+      if (lifecycle !== lifecycleRef.current) {
+        cancelSnapshot?.(requestToken)
+        return null
+      }
       const accepted = acceptSnapshot?.({
         domain: 'session',
         resource: 'session',
@@ -71,12 +75,13 @@ export function useAdventureSession({ sessionId, onLoaded, onError, revisionSync
       onLoadedRef.current?.(data)
       return data
     } catch (e) {
+      cancelSnapshot?.(requestToken)
       if (lifecycle !== lifecycleRef.current) return null
       onErrorRef.current?.(e)
       if (throwOnError) throw e
       return null
     }
-  }, [acceptSnapshot, beginSnapshot, sessionId, navigate, setCombatActive])
+  }, [acceptSnapshot, beginSnapshot, cancelSnapshot, sessionId, navigate, setCombatActive])
 
   // mount 时自动加载一次
   useEffect(() => {

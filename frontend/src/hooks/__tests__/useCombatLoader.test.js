@@ -96,9 +96,14 @@ describe('useCombatLoader', () => {
 
   it('does not apply combat state or schedule AI work after unmount', async () => {
     const combatResponse = deferred()
+    const revisionSync = {
+      beginSnapshot: vi.fn(resource => resource === 'combat' ? 33 : 34),
+      acceptSnapshotBatch: vi.fn(),
+      cancelSnapshot: vi.fn(),
+    }
     getCombatMock.mockReturnValue(combatResponse.promise)
     getSessionMock.mockResolvedValue({ player: { id: 'char-1' }, logs: [] })
-    const { deps, unmount, aiTimer } = renderLoader()
+    const { deps, unmount, aiTimer } = renderLoader({ revisionSync })
     expect(getCombatMock).toHaveBeenCalledWith('sess-1')
 
     unmount()
@@ -116,6 +121,8 @@ describe('useCombatLoader', () => {
     expect(deps.setSession).not.toHaveBeenCalled()
     expect(aiTimer.current).toBeNull()
     expect(deps.triggerAiTurn).not.toHaveBeenCalled()
+    expect(revisionSync.cancelSnapshot).toHaveBeenCalledWith(33)
+    expect(revisionSync.cancelSnapshot).toHaveBeenCalledWith(34)
   })
 
 
@@ -396,5 +403,22 @@ describe('useCombatLoader', () => {
     })
 
     expect(deps.setError).toHaveBeenCalledWith('combat recovery failed')
+  })
+
+  it('cancels both snapshot tokens when combat loading fails before the pair is accepted', async () => {
+    const revisionSync = {
+      beginSnapshot: vi.fn(resource => resource === 'combat' ? 61 : 62),
+      acceptSnapshotBatch: vi.fn(),
+      cancelSnapshot: vi.fn(),
+    }
+    getCombatMock.mockRejectedValue(new Error('offline'))
+    const { deps } = renderLoader({ revisionSync })
+
+    await act(async () => { await Promise.resolve() })
+
+    expect(deps.setError).toHaveBeenCalledWith('offline')
+    expect(revisionSync.cancelSnapshot).toHaveBeenCalledWith(61)
+    expect(revisionSync.cancelSnapshot).toHaveBeenCalledWith(62)
+    expect(revisionSync.acceptSnapshotBatch).not.toHaveBeenCalled()
   })
 })

@@ -102,9 +102,14 @@ describe('useAdventureSession', () => {
     const response = deferred()
     const onLoaded = vi.fn()
     const onError = vi.fn()
+    const revisionSync = {
+      beginSnapshot: vi.fn(() => 31),
+      acceptSnapshot: vi.fn(),
+      cancelSnapshot: vi.fn(),
+    }
     gameApi.getSession.mockReturnValue(response.promise)
     const { unmount } = renderHook(() => useAdventureSession({
-      sessionId: 'unmounted-session', onLoaded, onError,
+      sessionId: 'unmounted-session', onLoaded, onError, revisionSync,
     }), { wrapper: routerWrapper })
     await waitFor(() => expect(gameApi.getSession).toHaveBeenCalled())
 
@@ -122,6 +127,7 @@ describe('useAdventureSession', () => {
 
     expect(onLoaded).not.toHaveBeenCalled()
     expect(onError).not.toHaveBeenCalled()
+    expect(revisionSync.cancelSnapshot).toHaveBeenCalledWith(31)
   })
 
   it('loads legacy snapshots before a baseline but rejects them after versioned rollout', async () => {
@@ -261,6 +267,24 @@ describe('useAdventureSession', () => {
 
     await waitFor(() => expect(onError).toHaveBeenCalled())
     expect(onError.mock.calls[0][0]).toBeInstanceOf(Error)
+  })
+
+  it('cancels its snapshot token when the session request fails', async () => {
+    const onError = vi.fn()
+    const revisionSync = {
+      beginSnapshot: vi.fn(() => 41),
+      acceptSnapshot: vi.fn(),
+      cancelSnapshot: vi.fn(),
+    }
+    gameApi.getSession.mockRejectedValue(new Error('offline'))
+
+    renderHook(() => useAdventureSession({
+      sessionId: 'failed-session', onError, revisionSync,
+    }), { wrapper: routerWrapper })
+
+    await waitFor(() => expect(onError).toHaveBeenCalled())
+    expect(revisionSync.cancelSnapshot).toHaveBeenCalledWith(41)
+    expect(revisionSync.acceptSnapshot).not.toHaveBeenCalled()
   })
 
   it('暴露的 loadSession 可以手动重新加载', async () => {

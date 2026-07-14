@@ -190,6 +190,7 @@ describe('useRevisionedSync', () => {
   })
 
   it('unblocks an errored domain after a successful reconnect snapshot', async () => {
+    const applied = []
     const { result } = renderHook(() => useRevisionedSync('session-1'))
     act(() => result.current.acceptSnapshot({
       domain: 'session', resource: 'session', revision: 1, requestToken: 1,
@@ -197,7 +198,10 @@ describe('useRevisionedSync', () => {
     act(() => {
       result.current.dispatchEvent(
         { type: 'dm_responded', event_id: 'session-3', session_revision: 3 },
-        { apply: vi.fn(), refresh: vi.fn().mockRejectedValue(new Error('offline')) },
+        {
+          apply: event => applied.push(event.event_id),
+          refresh: vi.fn().mockRejectedValue(new Error('offline')),
+        },
       )
     })
     await waitFor(() => expect(result.current.syncStatus.session.state).toBe('error'))
@@ -210,6 +214,49 @@ describe('useRevisionedSync', () => {
 
     await waitFor(() => expect(result.current.syncStatus.session.state).toBe('ready'))
     expect(result.current.isDomainBlocked('session')).toBe(false)
+    expect(applied).toEqual(['session-3'])
+
+    act(() => {
+      result.current.dispatchEvent(
+        { type: 'dm_responded', event_id: 'session-3', session_revision: 3 },
+        { apply: event => applied.push(event.event_id) },
+      )
+    })
+    expect(applied).toEqual(['session-3'])
+  })
+
+  it('settles repeated canceled requests without accepting their delayed responses', () => {
+    const { result } = renderHook(() => useRevisionedSync('session-1'))
+    const canceledTokens = []
+
+    act(() => {
+      for (let index = 0; index < 300; index += 1) {
+        const token = result.current.beginSnapshot('session')
+        canceledTokens.push(token)
+        result.current.cancelSnapshot(token)
+      }
+    })
+
+    let delayed
+    act(() => {
+      delayed = result.current.acceptSnapshot({
+        domain: 'session',
+        resource: 'session',
+        revision: 99,
+        requestToken: canceledTokens[0],
+      })
+    })
+    expect(delayed).toMatchObject({ accepted: false })
+
+    let freshToken
+    act(() => { freshToken = result.current.beginSnapshot('session') })
+    let fresh
+    act(() => {
+      fresh = result.current.acceptSnapshot({
+        domain: 'session', resource: 'session', revision: 2, requestToken: freshToken,
+      })
+    })
+    expect(fresh).toMatchObject({ accepted: true, revision: 2 })
   })
 
   it('unblocks an errored domain after a successful manual retry', async () => {

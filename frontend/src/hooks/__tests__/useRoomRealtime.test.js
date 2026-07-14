@@ -105,9 +105,14 @@ describe('useRoomRealtime', () => {
 
   it('does not apply an in-flight room response after realtime loading is disabled', async () => {
     const response = deferred()
+    const revisionSync = {
+      beginSnapshot: vi.fn(() => 32),
+      acceptSnapshot: vi.fn(),
+      cancelSnapshot: vi.fn(),
+    }
     roomsGetMock.mockReturnValue(response.promise)
     const { result, rerender } = renderHook(
-      ({ enabled }) => useRoomRealtime('sess-1', 'u1', { enabled }),
+      ({ enabled }) => useRoomRealtime('sess-1', 'u1', { enabled, revisionSync }),
       { initialProps: { enabled: true } },
     )
     await waitFor(() => expect(roomsGetMock).toHaveBeenCalled())
@@ -124,6 +129,7 @@ describe('useRoomRealtime', () => {
 
     expect(result.current.room).toBeNull()
     expect(result.current.error).toBe('')
+    expect(revisionSync.cancelSnapshot).toHaveBeenCalledWith(32)
   })
 
 
@@ -177,6 +183,21 @@ describe('useRoomRealtime', () => {
     await waitFor(() => expect(roomsGetMock).toHaveBeenCalledWith('solo-1'))
     expect(result.current.room).toBeNull()
     await waitFor(() => expect(result.current.error).toBe('not found'))
+  })
+
+  it('cancels its snapshot token when room lookup fails', async () => {
+    const revisionSync = {
+      beginSnapshot: vi.fn(() => 51),
+      acceptSnapshot: vi.fn(),
+      cancelSnapshot: vi.fn(),
+    }
+    roomsGetMock.mockRejectedValue(new Error('offline'))
+
+    const { result } = renderHook(() => useRoomRealtime('sess-1', 'u1', { revisionSync }))
+
+    await waitFor(() => expect(result.current.error).toBe('offline'))
+    expect(revisionSync.cancelSnapshot).toHaveBeenCalledWith(51)
+    expect(revisionSync.acceptSnapshot).not.toHaveBeenCalled()
   })
 
   it('does not probe room endpoint while realtime room loading is disabled', async () => {

@@ -33,6 +33,7 @@ export function useCombatLoader({
   revisionSync,
 }) {
   const beginSnapshot = revisionSync?.beginSnapshot
+  const cancelSnapshot = revisionSync?.cancelSnapshot
   const acceptSnapshotBatch = revisionSync?.acceptSnapshotBatch
   const lifecycleRef = useRef(0)
 
@@ -43,7 +44,11 @@ export function useCombatLoader({
     try {
       const data = await gameApi.getCombat(sessionId)
       const sessionData = await gameApi.getSession(sessionId)
-      if (lifecycle !== lifecycleRef.current) return null
+      if (lifecycle !== lifecycleRef.current) {
+        cancelSnapshot?.(combatToken)
+        cancelSnapshot?.(sessionToken)
+        return null
+      }
       const accepted = acceptSnapshotBatch?.([
         {
           domain: 'combat',
@@ -110,6 +115,8 @@ export function useCombatLoader({
       }
       return { combat: data, session: sessionData }
     } catch (e) {
+      cancelSnapshot?.(combatToken)
+      cancelSnapshot?.(sessionToken)
       if (lifecycle !== lifecycleRef.current) return null
       if (isCombatEndedError(e)) {
         if (aiTimer.current) {
@@ -127,6 +134,7 @@ export function useCombatLoader({
     acceptSnapshotBatch,
     aiTimer,
     beginSnapshot,
+    cancelSnapshot,
     canDriveAiTurns,
     initiativeShown,
     isPlayerTurn,
