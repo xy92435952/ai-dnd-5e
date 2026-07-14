@@ -7364,7 +7364,8 @@ async def test_multiplayer_move_broadcasts_structured_movement_payload(
 ):
     """EntityMoved should carry the same movement payload as the acting HTTP response."""
     import uuid as _uuid
-    from models import CombatState, Session
+    from models import CombatState, GameLog, Session
+    from sqlalchemy import func, select
     from services.ws_manager import ws_manager
     from sqlalchemy.orm.attributes import flag_modified
 
@@ -7466,7 +7467,464 @@ async def test_multiplayer_move_broadcasts_structured_movement_payload(
         assert host_update["event_id"] == guest_update["event_id"]
         snapshot = (await client.get(f"/game/combat/{sid}", headers=_h(host["token"]))).json()
         assert snapshot["combat_revision"] == before_combat_revision + 1
+
+        await db_session.refresh(session)
+        noop_before_revision = session.combat_revision
+        noop_before_host = len(host_ws.sent)
+        noop_before_guest = len(guest_ws.sent)
+        noop_before_logs = await db_session.scalar(
+            select(func.count(GameLog.id)).where(GameLog.session_id == sid)
+        )
+        noop = await client.post(
+            f"/game/combat/{sid}/move",
+            headers=_h(host["token"]),
+            json={
+                "entity_id": host_char.id,
+                "to_x": 6,
+                "to_y": 5,
+                "expected_turn_token": f"1:0:{host_char.id}",
+            },
+        )
+        assert noop.status_code == 200, noop.text
+        await db_session.refresh(session)
+        assert session.combat_revision == noop_before_revision
+        assert await db_session.scalar(
+            select(func.count(GameLog.id)).where(GameLog.session_id == sid)
+        ) == noop_before_logs
+        _assert_no_event_types(host_ws, noop_before_host, {"entity_moved", "combat_update"})
+        _assert_no_event_types(guest_ws, noop_before_guest, {"entity_moved", "combat_update"})
     finally:
+        ws_manager.rooms.clear()
+        ws_manager.user_ws.clear()
+        ws_manager.ws_meta.clear()
+
+
+async def test_multiplayer_terminal_movement_is_authoritative_and_repeated_end_is_noop(
+    client,
+    db_session,
+    sample_module,
+    monkeypatch,
+):
+    """A lethal movement hazard must own cleanup, terminal revisions, and the only event."""
+    import uuid as _uuid
+    from api.combat import movement as movement_api
+    from models import CombatState, GameLog, Session
+    from services.combat_turn_state_service import DEFAULT_TURN_STATE
+    from services.ws_manager import ws_manager
+    from sqlalchemy import func, select
+    from sqlalchemy.orm.attributes import flag_modified
+
+    monkeypatch.setattr(
+        movement_api,
+        "roll_dice",
+        lambda expr: {"notation": expr, "rolls": [2], "bonus": 0, "total": 2},
+    )
+    monkeypatch.setattr(
+        movement_api.svc,
+        "check_combat_over",
+        lambda enemies, player_hp: (True, "defeat"),
+    )
+    from services import combat_hazard_service
+    monkeypatch.setattr(
+        combat_hazard_service,
+        "roll_dice",
+        lambda expr: {"notation": expr, "rolls": [2], "bonus": 0, "total": 2},
+    )
+
+    room_data = await _create_multiplayer_combat_room(
+        client,
+        db_session,
+        sample_module,
+        name_prefix="mp_terminal_move",
+    )
+    sid = room_data["session_id"]
+    host = room_data["host"]
+    guest = room_data["guest"]
+    host_char = room_data["host_char"]
+    guest_char = room_data["guest_char"]
+    enemy_id = "terminal-move-guard"
+
+    session = await db_session.get(Session, sid)
+    session.combat_active = True
+    session.player_character_id = host_char.id
+    host_char.hp_current = 1
+    state = dict(session.game_state or {})
+    state["enemies"] = [{
+        "id": enemy_id,
+        "name": "Terminal Move Guard",
+        "hp_current": 10,
+        "hp_max": 10,
+        "ac": 13,
+        "conditions": [],
+        "derived": {"hp_max": 10, "ac": 13, "ability_modifiers": {"dex": 1}},
+    }]
+    session.game_state = state
+    flag_modified(session, "game_state")
+    combat = CombatState(
+        id=str(_uuid.uuid4()),
+        session_id=sid,
+        grid_data={
+            "_encounter_template": {"hazards": ["sparking conduit"]},
+            "6_5": "hazard",
+        },
+        entity_positions={
+            host_char.id: {"x": 5, "y": 5},
+            guest_char.id: {"x": 9, "y": 5},
+            enemy_id: {"x": 10, "y": 5},
+        },
+        turn_order=[
+            {"character_id": host_char.id, "name": host_char.name, "initiative": 18, "is_player": True, "is_enemy": False},
+            {"character_id": guest_char.id, "name": guest_char.name, "initiative": 14, "is_player": True, "is_enemy": False},
+            {"character_id": enemy_id, "name": "Terminal Move Guard", "initiative": 10, "is_player": False, "is_enemy": True},
+        ],
+        current_turn_index=0,
+        round_number=1,
+        combat_log=[],
+        turn_states={
+            host_char.id: dict(DEFAULT_TURN_STATE),
+            guest_char.id: dict(DEFAULT_TURN_STATE),
+            enemy_id: dict(DEFAULT_TURN_STATE),
+        },
+    )
+    db_session.add(combat)
+    await db_session.commit()
+
+    host_ws = QueueWebSocket()
+    guest_ws = QueueWebSocket()
+    await ws_manager.connect(sid, host["user_id"], host_ws)
+    await ws_manager.connect(sid, guest["user_id"], guest_ws)
+    try:
+        before_session_revision = session.session_revision
+        before_combat_revision = session.combat_revision
+        host_before = len(host_ws.sent)
+        guest_before = len(guest_ws.sent)
+        move = await client.post(
+            f"/game/combat/{sid}/move",
+            headers=_h(host["token"]),
+            json={
+                "entity_id": host_char.id,
+                "to_x": 6,
+                "to_y": 5,
+                "expected_turn_token": f"1:0:{host_char.id}",
+            },
+        )
+        assert move.status_code == 200, move.text
+        body = move.json()
+        assert body["combat_over"] is True
+        assert body["outcome"] == "defeat"
+        assert body["combat"] is None
+
+        host_update = await _wait_for_event(host_ws, "combat_update", start_index=host_before)
+        guest_update = await _wait_for_event(guest_ws, "combat_update", start_index=guest_before)
+        for update in (host_update, guest_update):
+            assert update["combat"] is None
+            assert update["combat_over"] is True
+            assert update["outcome"] == "defeat"
+            assert update["session_revision"] == before_session_revision + 1
+            assert update["combat_revision"] == before_combat_revision + 1
+        assert host_update["event_id"] == guest_update["event_id"]
+        _assert_no_event_types(host_ws, host_before, {"entity_moved"})
+        _assert_no_event_types(guest_ws, guest_before, {"entity_moved"})
+
+        await db_session.refresh(session)
+        assert session.combat_active is False
+        assert session.session_revision == before_session_revision + 1
+        assert session.combat_revision == before_combat_revision + 1
+        assert await db_session.scalar(
+            select(func.count(CombatState.id)).where(CombatState.session_id == sid)
+        ) == 0
+
+        committed_revisions = (session.session_revision, session.combat_revision)
+        logs_after_move = await db_session.scalar(
+            select(func.count(GameLog.id)).where(GameLog.session_id == sid)
+        )
+        host_before_repeat = len(host_ws.sent)
+        guest_before_repeat = len(guest_ws.sent)
+        repeated_end = await client.post(f"/game/combat/{sid}/end", headers=_h(host["token"]))
+        assert repeated_end.status_code == 200, repeated_end.text
+        await db_session.refresh(session)
+        assert (session.session_revision, session.combat_revision) == committed_revisions
+        assert await db_session.scalar(
+            select(func.count(GameLog.id)).where(GameLog.session_id == sid)
+        ) == logs_after_move
+        _assert_no_event_types(host_ws, host_before_repeat, {"combat_update", "entity_moved"})
+        _assert_no_event_types(guest_ws, guest_before_repeat, {"combat_update", "entity_moved"})
+    finally:
+        await ws_manager.disconnect(host_ws)
+        await ws_manager.disconnect(guest_ws)
+        ws_manager.rooms.clear()
+        ws_manager.user_ws.clear()
+        ws_manager.ws_meta.clear()
+
+
+async def test_multiplayer_reaction_decline_advances_and_broadcasts_once(
+    client,
+    db_session,
+    sample_module,
+):
+    """Clearing a pending attack reaction is a revisioned public combat transition."""
+    import uuid as _uuid
+    from models import CombatState, Session
+    from services.combat_turn_state_service import DEFAULT_TURN_STATE
+    from services.ws_manager import ws_manager
+    from sqlalchemy.orm.attributes import flag_modified
+
+    room_data = await _create_multiplayer_combat_room(
+        client,
+        db_session,
+        sample_module,
+        name_prefix="mp_decline_revision",
+    )
+    sid = room_data["session_id"]
+    host = room_data["host"]
+    guest = room_data["guest"]
+    host_char = room_data["host_char"]
+    guest_char = room_data["guest_char"]
+    enemy_id = "decline-revision-guard"
+
+    session = await db_session.get(Session, sid)
+    session.combat_active = True
+    state = dict(session.game_state or {})
+    state["enemies"] = [{
+        "id": enemy_id,
+        "name": "Decline Revision Guard",
+        "hp_current": 10,
+        "hp_max": 10,
+        "ac": 13,
+        "conditions": [],
+        "derived": {"hp_max": 10, "ac": 13},
+    }]
+    session.game_state = state
+    flag_modified(session, "game_state")
+    guest_turn_state = dict(DEFAULT_TURN_STATE)
+    guest_turn_state["pending_attack_reaction"] = {
+        "trigger": "incoming_attack",
+        "attacker_id": enemy_id,
+        "target_hp_before_damage": guest_char.hp_current,
+        "target_conditions_before_damage": [],
+    }
+    combat = CombatState(
+        id=str(_uuid.uuid4()),
+        session_id=sid,
+        grid_data={},
+        entity_positions={
+            host_char.id: {"x": 5, "y": 5},
+            guest_char.id: {"x": 6, "y": 5},
+            enemy_id: {"x": 7, "y": 5},
+        },
+        turn_order=[
+            {"character_id": enemy_id, "name": "Decline Revision Guard", "initiative": 18, "is_player": False, "is_enemy": True},
+            {"character_id": guest_char.id, "name": guest_char.name, "initiative": 14, "is_player": True, "is_enemy": False},
+            {"character_id": host_char.id, "name": host_char.name, "initiative": 10, "is_player": True, "is_enemy": False},
+        ],
+        current_turn_index=0,
+        round_number=1,
+        combat_log=[],
+        turn_states={
+            host_char.id: dict(DEFAULT_TURN_STATE),
+            guest_char.id: guest_turn_state,
+            enemy_id: dict(DEFAULT_TURN_STATE),
+        },
+    )
+    db_session.add(combat)
+    await db_session.commit()
+
+    host_ws = QueueWebSocket()
+    guest_ws = QueueWebSocket()
+    await ws_manager.connect(sid, host["user_id"], host_ws)
+    await ws_manager.connect(sid, guest["user_id"], guest_ws)
+    try:
+        before_revision = session.combat_revision
+        host_before = len(host_ws.sent)
+        guest_before = len(guest_ws.sent)
+        decline = await client.post(
+            f"/game/combat/{sid}/reaction",
+            headers=_h(guest["token"]),
+            json={
+                "reaction_type": "decline",
+                "target_id": enemy_id,
+                "character_id": guest_char.id,
+            },
+        )
+        assert decline.status_code == 200, decline.text
+        assert decline.json()["action"] == "reaction_declined"
+
+        host_update = await _wait_for_event(host_ws, "combat_update", start_index=host_before)
+        guest_update = await _wait_for_event(guest_ws, "combat_update", start_index=guest_before)
+        for update in (host_update, guest_update):
+            assert update["action"] == "reaction_declined"
+            assert update["reaction_type"] == "decline"
+            assert update["combat_revision"] == before_revision + 1
+        assert host_update["event_id"] == guest_update["event_id"]
+        assert "pending_attack_reaction" not in guest_update["combat"]["turn_states"][guest_char.id]
+        await db_session.refresh(session)
+        assert session.combat_revision == before_revision + 1
+
+        repeated_before_revision = session.combat_revision
+        host_before_repeat = len(host_ws.sent)
+        guest_before_repeat = len(guest_ws.sent)
+        repeated = await client.post(
+            f"/game/combat/{sid}/reaction",
+            headers=_h(guest["token"]),
+            json={
+                "reaction_type": "decline",
+                "target_id": enemy_id,
+                "character_id": guest_char.id,
+            },
+        )
+        assert repeated.status_code == 200, repeated.text
+        assert repeated.json()["action"] == "reaction_already_resolved"
+        await db_session.refresh(session)
+        assert session.combat_revision == repeated_before_revision
+        _assert_no_event_types(host_ws, host_before_repeat, {"combat_update"})
+        _assert_no_event_types(guest_ws, guest_before_repeat, {"combat_update"})
+    finally:
+        await ws_manager.disconnect(host_ws)
+        await ws_manager.disconnect(guest_ws)
+        ws_manager.rooms.clear()
+        ws_manager.user_ws.clear()
+        ws_manager.ws_meta.clear()
+
+
+@pytest.mark.parametrize(
+    "noop_case",
+    [
+        "no_concentration",
+        "immune_condition",
+        "absent_condition",
+        "repeated_condition",
+        "lair_skip_without_prompt",
+        "legendary_skip_without_prompt",
+    ],
+)
+async def test_multiplayer_combat_noop_endpoints_do_not_advance_log_or_broadcast(
+    client,
+    db_session,
+    sample_module,
+    noop_case,
+):
+    """Idempotent combat responses must not create state, logs, revisions, or events."""
+    import uuid as _uuid
+    from models import CombatState, GameLog, Session
+    from services.combat_turn_state_service import DEFAULT_TURN_STATE
+    from services.ws_manager import ws_manager
+    from sqlalchemy import func, select
+    from sqlalchemy.orm.attributes import flag_modified
+
+    short_case = {
+        "no_concentration": "conc",
+        "immune_condition": "immune",
+        "absent_condition": "absent",
+        "repeated_condition": "repeat",
+        "lair_skip_without_prompt": "lair",
+        "legendary_skip_without_prompt": "legend",
+    }[noop_case]
+    room_data = await _create_multiplayer_combat_room(
+        client,
+        db_session,
+        sample_module,
+        name_prefix=f"mp_noop_{short_case}",
+    )
+    sid = room_data["session_id"]
+    host = room_data["host"]
+    guest = room_data["guest"]
+    host_char = room_data["host_char"]
+    guest_char = room_data["guest_char"]
+    enemy_id = f"noop-guard-{noop_case}"
+
+    session = await db_session.get(Session, sid)
+    session.combat_active = True
+    session.player_character_id = host_char.id
+    state = dict(session.game_state or {})
+    state["enemies"] = [{
+        "id": enemy_id,
+        "name": "No-op Guard",
+        "hp_current": 10,
+        "hp_max": 10,
+        "ac": 13,
+        "conditions": ["frightened"],
+        "condition_durations": {"frightened": 2},
+        "condition_immunities": ["poisoned"],
+        "derived": {"hp_max": 10, "ac": 13},
+    }]
+    session.game_state = state
+    flag_modified(session, "game_state")
+    guest_char.concentration = None
+    combat = CombatState(
+        id=str(_uuid.uuid4()),
+        session_id=sid,
+        grid_data={},
+        entity_positions={
+            host_char.id: {"x": 5, "y": 5},
+            guest_char.id: {"x": 6, "y": 5},
+            enemy_id: {"x": 7, "y": 5},
+        },
+        turn_order=[
+            {"character_id": host_char.id, "name": host_char.name, "initiative": 18, "is_player": True, "is_enemy": False},
+            {"character_id": guest_char.id, "name": guest_char.name, "initiative": 14, "is_player": True, "is_enemy": False},
+            {"character_id": enemy_id, "name": "No-op Guard", "initiative": 10, "is_player": False, "is_enemy": True},
+        ],
+        current_turn_index=0,
+        round_number=1,
+        combat_log=[],
+        turn_states={
+            host_char.id: dict(DEFAULT_TURN_STATE),
+            guest_char.id: dict(DEFAULT_TURN_STATE),
+            enemy_id: dict(DEFAULT_TURN_STATE),
+        },
+    )
+    db_session.add(combat)
+    await db_session.commit()
+
+    if noop_case == "no_concentration":
+        token = guest["token"]
+        url = f"/game/combat/{sid}/concentration/end"
+        payload = {"character_id": guest_char.id}
+    elif noop_case == "immune_condition":
+        token = host["token"]
+        url = f"/game/combat/{sid}/condition/add"
+        payload = {"entity_id": enemy_id, "condition": "poisoned", "is_enemy": True}
+    elif noop_case == "absent_condition":
+        token = host["token"]
+        url = f"/game/combat/{sid}/condition/remove"
+        payload = {"entity_id": enemy_id, "condition": "blinded", "is_enemy": True}
+    elif noop_case == "repeated_condition":
+        token = host["token"]
+        url = f"/game/combat/{sid}/condition/add"
+        payload = {"entity_id": enemy_id, "condition": "frightened", "is_enemy": True, "rounds": 2}
+    elif noop_case == "lair_skip_without_prompt":
+        token = host["token"]
+        url = f"/game/combat/{sid}/lair-action/skip"
+        payload = None
+    else:
+        token = host["token"]
+        url = f"/game/combat/{sid}/legendary-action/skip"
+        payload = None
+
+    host_ws = QueueWebSocket()
+    guest_ws = QueueWebSocket()
+    await ws_manager.connect(sid, host["user_id"], host_ws)
+    await ws_manager.connect(sid, guest["user_id"], guest_ws)
+    try:
+        before_revisions = (session.session_revision, session.combat_revision)
+        before_logs = await db_session.scalar(
+            select(func.count(GameLog.id)).where(GameLog.session_id == sid)
+        )
+        host_before = len(host_ws.sent)
+        guest_before = len(guest_ws.sent)
+        response = await client.post(url, headers=_h(token), json=payload)
+        assert response.status_code == 200, response.text
+
+        await db_session.refresh(session)
+        assert (session.session_revision, session.combat_revision) == before_revisions
+        assert await db_session.scalar(
+            select(func.count(GameLog.id)).where(GameLog.session_id == sid)
+        ) == before_logs
+        _assert_no_event_types(host_ws, host_before, {"combat_update", "entity_moved", "turn_changed"})
+        _assert_no_event_types(guest_ws, guest_before, {"combat_update", "entity_moved", "turn_changed"})
+    finally:
+        await ws_manager.disconnect(host_ws)
+        await ws_manager.disconnect(guest_ws)
         ws_manager.rooms.clear()
         ws_manager.user_ws.clear()
         ws_manager.ws_meta.clear()

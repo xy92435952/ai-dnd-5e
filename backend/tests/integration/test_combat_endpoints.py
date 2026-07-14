@@ -9401,7 +9401,7 @@ async def test_declining_attack_reaction_clears_pending_reaction(
     assert sample_character.hp_current == 3
     assert sample_character.spell_slots == {"1st": 1}
     assert "pending_attack_reaction" not in ai_turn_combat.turn_states[sample_character.id]
-    assert sample_session.combat_revision == revision_before_decline
+    assert sample_session.combat_revision == revision_before_decline + 1
 
 
 async def test_absorb_elements_can_trigger_even_if_attack_drops_character_to_zero(
@@ -11967,58 +11967,39 @@ async def test_second_encounter_continues_combat_revision(
     db_session,
     sample_user,
     sample_character,
+    sample_module,
 ):
     """A later encounter must continue the session-owned combat revision clock."""
+    from services.game_combat_setup_service import init_combat
+
     headers = await _auth_headers(client, sample_user)
     first_end = await client.post(f"/game/combat/{sample_session.id}/end", headers=headers)
     assert first_end.status_code == 200, first_end.text
     await db_session.refresh(sample_session)
     revision_after_first_encounter = sample_session.combat_revision
 
-    enemy_id = "goblin-second-encounter"
-    sample_session.combat_active = True
-    sample_session.game_state = {
-        **(sample_session.game_state or {}),
-        "enemies": [{
-            "id": enemy_id,
+    await init_combat(
+        session=sample_session,
+        initial_enemies=[{
             "name": "Second Goblin",
             "hp_current": 7,
-            "max_hp": 7,
+            "hp": 7,
+            "ac": 13,
             "speed": 30,
-            "conditions": [],
-            "derived": {"hp_max": 7, "ac": 13, "ability_modifiers": {"dex": 2}},
         }],
-    }
-    second_combat = CombatState(
-        id=str(_uuid.uuid4()),
-        session_id=sample_session.id,
-        grid_data={},
-        entity_positions={
-            sample_character.id: {"x": 5, "y": 5},
-            enemy_id: {"x": 8, "y": 5},
-        },
-        turn_order=[
-            {
-                "character_id": sample_character.id,
-                "name": sample_character.name,
-                "initiative": 18,
-                "is_player": True,
-                "is_enemy": False,
-            },
-            {
-                "character_id": enemy_id,
-                "name": "Second Goblin",
-                "initiative": 12,
-                "is_player": False,
-                "is_enemy": True,
-            },
-        ],
-        current_turn_index=0,
-        round_number=1,
-        combat_log=[],
-        turn_states={},
+        characters=[sample_character],
+        module=sample_module,
+        db=db_session,
     )
-    db_session.add(second_combat)
+    second_combat = (await db_session.execute(
+        select(CombatState).where(CombatState.session_id == sample_session.id)
+    )).scalar_one()
+    player_turn_index = next(
+        index
+        for index, item in enumerate(second_combat.turn_order or [])
+        if str(item.get("character_id")) == str(sample_character.id)
+    )
+    second_combat.current_turn_index = player_turn_index
     await db_session.commit()
 
     seeded_snapshot = (await client.get(
@@ -12026,15 +12007,19 @@ async def test_second_encounter_continues_combat_revision(
         headers=headers,
     )).json()
     assert seeded_snapshot["combat_revision"] == revision_after_first_encounter
+    assert seeded_snapshot["combat_revision"] == sample_session.combat_revision
+
+    start = second_combat.entity_positions[sample_character.id]
+    destination_x = start["x"] + 1 if start["x"] < 19 else start["x"] - 1
 
     moved = await client.post(
         f"/game/combat/{sample_session.id}/move",
         headers=headers,
         json={
             "entity_id": sample_character.id,
-            "to_x": 6,
-            "to_y": 5,
-            "expected_turn_token": f"1:0:{sample_character.id}",
+            "to_x": destination_x,
+            "to_y": start["y"],
+            "expected_turn_token": f"1:{player_turn_index}:{sample_character.id}",
         },
     )
     assert moved.status_code == 200, moved.text

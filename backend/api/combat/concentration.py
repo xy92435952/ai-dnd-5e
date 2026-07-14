@@ -72,6 +72,10 @@ async def end_concentration(
         "special_action": dice_result,
     }
 
+    if not result.ended:
+        await db.rollback()
+        return response_payload
+
     db.add(GameLog(
         session_id=session_id,
         role="system",
@@ -79,10 +83,7 @@ async def end_concentration(
         log_type="combat",
         dice_result=dice_result,
     ))
-    if result.ended:
-        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
-    else:
-        await db.commit()
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
 
     combat_result = await db.execute(
         select(CombatState)

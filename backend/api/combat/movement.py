@@ -42,6 +42,7 @@ from services.combat_ready_action_service import (
     matching_ready_action_actor_ids_for_movement,
     resolve_ready_actions_for_movement,
 )
+from services.combat_outcome_service import check_and_cleanup_combat_outcome
 from services.state_revision_service import commit_revisioned
 
 from api.combat._shared import (
@@ -241,12 +242,13 @@ async def combat_move(
     if opp_results or hazard_result or ready_action_results:
         opp_state   = session.game_state or {}
         opp_enemies = list(opp_state.get("enemies", []))
-        player_opp  = await db.get(Character, session.player_character_id)
-        opp_combat_over, opp_outcome = svc.check_combat_over(
-            opp_enemies, player_opp.hp_current if player_opp else 0
+        opp_combat_over, opp_outcome = await check_and_cleanup_combat_outcome(
+            db,
+            session=session,
+            session_id=session_id,
+            enemies=opp_enemies,
+            check_combat_over=svc.check_combat_over,
         )
-        if opp_combat_over:
-            session.combat_active = False
 
     movement_payload = _build_movement_payload(
         entity_id=str(req.entity_id),
@@ -289,39 +291,75 @@ async def combat_move(
             combat_changed=True,
         )
     else:
-        await db.commit()
-    combat_snapshot = await _build_combat_snapshot(
-        db,
-        session,
-        combat,
-        viewer_character_id=str(req.entity_id),
-    )
+        # JSON helpers may assign normalized values even for an exact same-cell
+        # request. Discard those transient assignments before any later query
+        # can autoflush them.
+        await db.rollback()
+        await db.refresh(session)
+        await db.refresh(combat)
+        positions = dict(combat.entity_positions or {})
+        destination = dict(positions.get(str(req.entity_id)) or destination)
+        ts = _get_ts(combat, req.entity_id)
+
+    combat_snapshot = None
+    if not opp_combat_over:
+        combat_snapshot = await _build_combat_snapshot(
+            db,
+            session,
+            combat,
+            viewer_character_id=str(req.entity_id),
+        )
+
+    opportunity_attacks = [
+        {"attacker": o["attacker"], "target": o["target"], **o["result"]}
+        for o in opp_results
+    ]
     # 多人联机：广播位置变更
-    from schemas.ws_events import EntityMoved
-    await _broadcast_combat(session, combat, EntityMoved(
-        entity_id=req.entity_id,
-        position=destination,
-        narration=movement_narration,
-        movement=movement_payload,
-        dice_result=movement_payload,
-        special_action=movement_payload,
-        hazard_result=hazard_result,
-        ready_action_results=ready_action_results,
-        opportunity_attacks=[
-            {"attacker": o["attacker"], "target": o["target"], **o["result"]}
-            for o in opp_results
-        ],
-        combat_over=opp_combat_over,
-        outcome=opp_outcome,
-    ), db=db)
-    for dragged in (grapple_drag or {}).get("targets") or []:
-        if not dragged.get("applied"):
-            continue
+    from schemas.ws_events import CombatUpdate, EntityMoved
+    if opp_combat_over:
+        await _broadcast_combat(
+            session,
+            combat,
+            CombatUpdate(
+                combat=None,
+                actor_id=str(req.entity_id),
+                actor_name=entity_name,
+                action="movement",
+                narration=movement_narration,
+                entity_positions=positions,
+                movement=movement_payload,
+                dice_result=movement_payload,
+                special_action=movement_payload,
+                hazard_result=hazard_result,
+                ready_action_results=ready_action_results,
+                opportunity_attacks=opportunity_attacks,
+                combat_over=True,
+                outcome=opp_outcome,
+            ),
+            db=db,
+        )
+    elif combat_changed:
         await _broadcast_combat(session, combat, EntityMoved(
-            entity_id=dragged["target_id"],
-            position=dict(dragged["to"]),
-            hazard_result=None,
+            entity_id=req.entity_id,
+            position=destination,
+            narration=movement_narration,
+            movement=movement_payload,
+            dice_result=movement_payload,
+            special_action=movement_payload,
+            hazard_result=hazard_result,
+            ready_action_results=ready_action_results,
+            opportunity_attacks=opportunity_attacks,
+            combat_over=False,
+            outcome=None,
         ), db=db)
+        for dragged in (grapple_drag or {}).get("targets") or []:
+            if not dragged.get("applied"):
+                continue
+            await _broadcast_combat(session, combat, EntityMoved(
+                entity_id=dragged["target_id"],
+                position=dict(dragged["to"]),
+                hazard_result=None,
+            ), db=db)
     return {
         "entity_id":               req.entity_id,
         "x":                       destination["x"],
@@ -349,10 +387,7 @@ async def combat_move(
         "ignores_difficult_terrain": (movement_cost_breakdown or {}).get("ignores_difficult_terrain", False),
         "grapple_drag":            grapple_drag,
         "ready_action_results":    ready_action_results,
-        "opportunity_attacks":     [
-            {"attacker": o["attacker"], "target": o["target"], **o["result"]}
-            for o in opp_results
-        ],
+        "opportunity_attacks":     opportunity_attacks,
         "combat_over":             opp_combat_over,
         "outcome":                 opp_outcome,
     }

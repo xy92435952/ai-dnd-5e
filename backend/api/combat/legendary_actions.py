@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from api.combat._shared import (
+    _active_ai_control_prompt_payload,
     _assert_ai_combat_driver,
     _broadcast_combat,
     _build_combat_snapshot,
@@ -247,6 +248,17 @@ async def skip_legendary_action(
     combat = combat_result.scalars().first()
     if not combat:
         raise HTTPException(404, "Combat state not found")
+
+    active_prompts = _active_ai_control_prompt_payload(session)
+    if active_prompts.get("legendary_action_prompt") is None:
+        combat_snapshot = await _build_combat_snapshot(db, session, combat)
+        return {
+            "success": True,
+            "action": "legendary_action_skip",
+            "narration": "No active Legendary Action to skip.",
+            "combat": combat_snapshot,
+            **active_prompts,
+        }
 
     _clear_active_ai_control_prompt(session)
     await commit_revisioned(db, session, session_changed=False, combat_changed=True)

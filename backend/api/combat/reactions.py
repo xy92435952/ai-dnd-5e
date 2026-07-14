@@ -436,6 +436,8 @@ async def use_reaction(
         )
 
     if req.reaction_type == "decline":
+        if not pending_reaction and not pending_spell_reaction:
+            return _reaction_already_resolved(req, ts)
         if pending_reaction:
             lair_action_prompt = await build_deferred_lair_action_prompt(
                 combat,
@@ -451,23 +453,21 @@ async def use_reaction(
             ts.pop("pending_spell_reaction", None)
         ts.pop("pending_attack_reaction", None)
         _save_ts(combat, player_id, ts)
-        if lair_action_prompt:
-            await commit_revisioned(db, session, session_changed=False, combat_changed=True)
-            await _broadcast_combat(
-                session,
-                combat,
-                CombatUpdate(
-                    actor_id=str(player_id),
-                    actor_name=player.name,
-                    reaction_type=req.reaction_type,
-                    target_id=req.target_id,
-                    lair_action_prompt=lair_action_prompt,
-                    legendary_action_prompt=legendary_action_prompt,
-                ),
-                db=db,
-            )
-        else:
-            await db.commit()
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+        await _broadcast_combat(
+            session,
+            combat,
+            CombatUpdate(
+                actor_id=str(player_id),
+                actor_name=player.name,
+                action="reaction_declined",
+                reaction_type=req.reaction_type,
+                target_id=req.target_id,
+                lair_action_prompt=lair_action_prompt,
+                legendary_action_prompt=legendary_action_prompt,
+            ),
+            db=db,
+        )
         return await _project_ai_control_prompts_for_user(db, session, user_id, {
             "action": "reaction_declined",
             "reaction_type": req.reaction_type,

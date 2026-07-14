@@ -44,6 +44,7 @@ async def add_condition(
 
     char = None
     enemy = None
+    changed = False
     if req.is_enemy:
         enemies = list(state.get("enemies", []) or [])
         enemy = next((item for item in enemies if str(item.get("id")) == str(req.entity_id)), None)
@@ -57,14 +58,19 @@ async def add_condition(
         if applied:
             if req.condition not in conditions:
                 conditions.append(req.condition)
-            enemy["conditions"] = conditions
+                changed = True
             if req.rounds is not None:
                 durations = dict(enemy.get("condition_durations") or {})
-                durations[req.condition] = req.rounds
-                enemy["condition_durations"] = durations
-            state["enemies"] = enemies
-            session.game_state = dict(state)
-            flag_modified(session, "game_state")
+                if durations.get(req.condition) != req.rounds:
+                    durations[req.condition] = req.rounds
+                    changed = True
+            if changed:
+                enemy["conditions"] = conditions
+                if req.rounds is not None:
+                    enemy["condition_durations"] = durations
+                state["enemies"] = enemies
+                session.game_state = dict(state)
+                flag_modified(session, "game_state")
         target_state = _enemy_condition_target_state(enemy, target_id)
     else:
         char = await db.get(Character, req.entity_id)
@@ -79,13 +85,19 @@ async def add_condition(
         if applied:
             if req.condition not in conditions:
                 conditions.append(req.condition)
-            char.conditions = conditions
+                changed = True
             if req.rounds is not None:
                 durations = dict(char.condition_durations or {})
-                durations[req.condition] = req.rounds
-                char.condition_durations = durations
+                if durations.get(req.condition) != req.rounds:
+                    durations[req.condition] = req.rounds
+                    changed = True
+            if changed:
+                char.conditions = conditions
+                if req.rounds is not None:
+                    char.condition_durations = durations
             concentration_log = break_concentration_if_incapacitated(char, session_id)
             if concentration_log:
+                changed = True
                 await clear_concentration_effects_for_caster(
                     db,
                     session,
@@ -120,36 +132,6 @@ async def add_condition(
         immune=immune,
     )
 
-    db.add(GameLog(
-        session_id=session_id,
-        role="system",
-        content=narration,
-        log_type="system",
-        dice_result=dice_result,
-    ))
-    combat = await _latest_combat(db, session_id)
-    if applied:
-        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
-    else:
-        await db.commit()
-    if combat:
-        await _broadcast_condition_update(
-            session=session,
-            combat=combat,
-            db=db,
-            actor_id=target_id,
-            actor_name=target_name,
-            narration=narration,
-            action="condition_add",
-            condition=req.condition,
-            condition_action="add",
-            condition_result=condition_result,
-            target_id=target_id,
-            target_name=target_name,
-            target_state=target_state,
-            dice_result=dice_result,
-        )
-
     response = _condition_response(
         entity_id=str(req.entity_id),
         conditions=conditions,
@@ -168,6 +150,37 @@ async def add_condition(
     )
     if char is not None:
         response["concentration"] = char.concentration
+    if not changed:
+        await db.rollback()
+        return response
+
+    db.add(GameLog(
+        session_id=session_id,
+        role="system",
+        content=narration,
+        log_type="system",
+        dice_result=dice_result,
+    ))
+    combat = await _latest_combat(db, session_id)
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+    if combat:
+        await _broadcast_condition_update(
+            session=session,
+            combat=combat,
+            db=db,
+            actor_id=target_id,
+            actor_name=target_name,
+            narration=narration,
+            action="condition_add",
+            condition=req.condition,
+            condition_action="add",
+            condition_result=condition_result,
+            target_id=target_id,
+            target_name=target_name,
+            target_state=target_state,
+            dice_result=dice_result,
+        )
+
     return response
 
 
@@ -194,11 +207,13 @@ async def remove_condition(
         before = list(enemy.get("conditions") or [])
         conditions = [condition for condition in before if condition != req.condition]
         removed = len(conditions) != len(before)
-        enemy["conditions"] = conditions
+        if removed:
+            enemy["conditions"] = conditions
         source_metadata_removed = discard_condition_sources(enemy, req.condition)
-        state["enemies"] = enemies
-        session.game_state = dict(state)
-        flag_modified(session, "game_state")
+        if removed or source_metadata_removed:
+            state["enemies"] = enemies
+            session.game_state = dict(state)
+            flag_modified(session, "game_state")
         target_state = _enemy_condition_target_state(enemy, target_id)
     else:
         char = await db.get(Character, req.entity_id)
@@ -210,7 +225,8 @@ async def remove_condition(
         before = list(char.conditions or [])
         conditions = [condition for condition in before if condition != req.condition]
         removed = len(conditions) != len(before)
-        char.conditions = conditions
+        if removed:
+            char.conditions = conditions
         source_metadata_removed = discard_condition_sources(char, req.condition)
         target_state = _character_condition_target_state(char)
 
@@ -237,36 +253,6 @@ async def remove_condition(
         action="remove",
     )
 
-    db.add(GameLog(
-        session_id=session_id,
-        role="system",
-        content=narration,
-        log_type="system",
-        dice_result=dice_result,
-    ))
-    combat = await _latest_combat(db, session_id)
-    if removed or source_metadata_removed:
-        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
-    else:
-        await db.commit()
-    if combat:
-        await _broadcast_condition_update(
-            session=session,
-            combat=combat,
-            db=db,
-            actor_id=target_id,
-            actor_name=target_name,
-            narration=narration,
-            action="condition_remove",
-            condition=req.condition,
-            condition_action="remove",
-            condition_result=condition_result,
-            target_id=target_id,
-            target_name=target_name,
-            target_state=target_state,
-            dice_result=dice_result,
-        )
-
     response = _condition_response(
         entity_id=str(req.entity_id),
         conditions=conditions,
@@ -285,6 +271,37 @@ async def remove_condition(
     )
     if char is not None:
         response["concentration"] = char.concentration
+    if not (removed or source_metadata_removed):
+        await db.rollback()
+        return response
+
+    db.add(GameLog(
+        session_id=session_id,
+        role="system",
+        content=narration,
+        log_type="system",
+        dice_result=dice_result,
+    ))
+    combat = await _latest_combat(db, session_id)
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+    if combat:
+        await _broadcast_condition_update(
+            session=session,
+            combat=combat,
+            db=db,
+            actor_id=target_id,
+            actor_name=target_name,
+            narration=narration,
+            action="condition_remove",
+            condition=req.condition,
+            condition_action="remove",
+            condition_result=condition_result,
+            target_id=target_id,
+            target_name=target_name,
+            target_state=target_state,
+            dice_result=dice_result,
+        )
+
     return response
 
 
