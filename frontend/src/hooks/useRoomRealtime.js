@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { roomsApi } from '../api/client'
 
 export function normalizeRealtimeRoom(room) {
@@ -32,11 +32,17 @@ export function useRoomRealtime(sessionId, myUserId = null, options = {}) {
   const acceptSnapshot = revisionSync?.acceptSnapshot
   const [room, setRoom] = useState(null)
   const [error, setError] = useState('')
+  const lifecycleRef = useRef(0)
+
+  useEffect(() => () => {
+    lifecycleRef.current += 1
+  }, [enabled, sessionId])
 
   const refreshRoom = useCallback(async ({
     preserveOnError = false,
     throwOnError = false,
   } = {}) => {
+    const lifecycle = lifecycleRef.current
     if (!sessionId || !enabled) {
       if (!preserveOnError) setRoom(null)
       setError('')
@@ -45,6 +51,7 @@ export function useRoomRealtime(sessionId, myUserId = null, options = {}) {
     const requestToken = beginSnapshot?.('room')
     try {
       const data = await roomsApi.get(sessionId)
+      if (lifecycle !== lifecycleRef.current) return null
       const accepted = acceptSnapshot?.({
         domain: 'session',
         resource: 'room',
@@ -58,6 +65,7 @@ export function useRoomRealtime(sessionId, myUserId = null, options = {}) {
       setError('')
       return normalized
     } catch (e) {
+      if (lifecycle !== lifecycleRef.current) return null
       if (!preserveOnError) {
         setRoom(null)
       }

@@ -126,6 +126,120 @@ describe('useRevisionedSync', () => {
     expect(accepted.results).toHaveLength(2)
   })
 
+  it('rejects delayed snapshot tokens from an earlier session generation', () => {
+    const applied = vi.fn()
+    const { result, rerender } = renderHook(
+      ({ sessionId }) => useRevisionedSync(sessionId),
+      { initialProps: { sessionId: 'session-1' } },
+    )
+    let oldToken
+    act(() => { oldToken = result.current.beginSnapshot('session') })
+
+    rerender({ sessionId: 'session-2' })
+
+    let newToken
+    act(() => { newToken = result.current.beginSnapshot('session') })
+    act(() => result.current.acceptSnapshot({
+      domain: 'session', resource: 'session', revision: 2, requestToken: newToken,
+    }))
+    let delayed
+    act(() => {
+      delayed = result.current.acceptSnapshot({
+        domain: 'session', resource: 'session', revision: 99, requestToken: oldToken,
+      })
+    })
+    act(() => {
+      result.current.dispatchEvent(
+        { type: 'dm_responded', event_id: 'session-3', session_revision: 3 },
+        { apply: applied },
+      )
+    })
+
+    expect(delayed).toMatchObject({ accepted: false, reason: 'stale_generation' })
+    expect(applied).toHaveBeenCalledTimes(1)
+  })
+
+  it('unblocks an errored domain when normal events close the buffered gap', async () => {
+    const applied = []
+    const { result } = renderHook(() => useRevisionedSync('session-1'))
+    act(() => result.current.acceptSnapshot({
+      domain: 'combat', resource: 'combat', revision: 1, requestToken: 1,
+    }))
+    act(() => {
+      result.current.dispatchEvent(
+        { type: 'combat_update', event_id: 'combat-3', combat_revision: 3 },
+        { apply: event => applied.push(event.event_id), refresh: vi.fn().mockRejectedValue(new Error('offline')) },
+      )
+    })
+    await waitFor(() => expect(result.current.syncStatus.combat.state).toBe('error'))
+
+    act(() => {
+      result.current.dispatchEvent(
+        { type: 'combat_update', event_id: 'combat-2', combat_revision: 2 },
+        { apply: event => applied.push(event.event_id) },
+      )
+      result.current.dispatchEvent(
+        { type: 'combat_update', event_id: 'combat-3', combat_revision: 3 },
+        { apply: event => applied.push(event.event_id) },
+      )
+    })
+
+    await waitFor(() => expect(result.current.syncStatus.combat.state).toBe('ready'))
+    expect(result.current.isDomainBlocked('combat')).toBe(false)
+    expect(applied).toEqual(['combat-2', 'combat-3'])
+  })
+
+  it('unblocks an errored domain after a successful reconnect snapshot', async () => {
+    const { result } = renderHook(() => useRevisionedSync('session-1'))
+    act(() => result.current.acceptSnapshot({
+      domain: 'session', resource: 'session', revision: 1, requestToken: 1,
+    }))
+    act(() => {
+      result.current.dispatchEvent(
+        { type: 'dm_responded', event_id: 'session-3', session_revision: 3 },
+        { apply: vi.fn(), refresh: vi.fn().mockRejectedValue(new Error('offline')) },
+      )
+    })
+    await waitFor(() => expect(result.current.syncStatus.session.state).toBe('error'))
+
+    let reconnectToken
+    act(() => { reconnectToken = result.current.beginSnapshot('session') })
+    act(() => result.current.acceptSnapshot({
+      domain: 'session', resource: 'session', revision: 3, requestToken: reconnectToken,
+    }))
+
+    await waitFor(() => expect(result.current.syncStatus.session.state).toBe('ready'))
+    expect(result.current.isDomainBlocked('session')).toBe(false)
+  })
+
+  it('unblocks an errored domain after a successful manual retry', async () => {
+    const applied = []
+    const { result } = renderHook(() => useRevisionedSync('session-1'))
+    act(() => result.current.acceptSnapshot({
+      domain: 'combat', resource: 'combat', revision: 1, requestToken: 1,
+    }))
+    const gapEvent = { type: 'combat_update', event_id: 'combat-3', combat_revision: 3 }
+    act(() => {
+      result.current.dispatchEvent(gapEvent, {
+        apply: event => applied.push(event.event_id),
+        refresh: vi.fn().mockRejectedValue(new Error('offline')),
+      })
+    })
+    await waitFor(() => expect(result.current.syncStatus.combat.state).toBe('error'))
+
+    const retry = vi.fn().mockResolvedValue({ combat_revision: 3 })
+    act(() => {
+      result.current.dispatchEvent(gapEvent, {
+        apply: event => applied.push(event.event_id),
+        refresh: retry,
+      })
+    })
+
+    await waitFor(() => expect(retry).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(result.current.syncStatus.combat.state).toBe('ready'))
+    expect(applied).toEqual(['combat-3'])
+  })
+
   it('resets ordering and visible errors when the session changes', async () => {
     const { result, rerender } = renderHook(
       ({ sessionId }) => useRevisionedSync(sessionId),

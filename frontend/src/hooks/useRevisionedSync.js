@@ -47,6 +47,8 @@ export function useRevisionedSync(sessionId) {
   const orderingRef = useRef(createRevisionOrdering())
   const inflightRef = useRef({ session: null, combat: null })
   const generationRef = useRef(0)
+  const requestSequenceRef = useRef(0)
+  const requestRecordsRef = useRef(new Map())
   const [syncStatus, setSyncStatus] = useState(initialStatus)
 
   useEffect(() => {
@@ -71,29 +73,99 @@ export function useRevisionedSync(sessionId) {
     })
   }, [])
 
-  const beginSnapshot = useCallback(resource => (
-    orderingRef.current.beginRequest(resource)
-  ), [])
+  const beginSnapshot = useCallback(resource => {
+    requestSequenceRef.current += 1
+    const requestToken = requestSequenceRef.current
+    requestRecordsRef.current.set(requestToken, {
+      engineToken: orderingRef.current.beginRequest(resource),
+      generation: generationRef.current,
+      resource,
+    })
+    return requestToken
+  }, [])
 
-  const acceptSnapshot = useCallback(snapshot => (
-    orderingRef.current.acceptSnapshot(snapshot)
-  ), [])
+  const prepareSnapshot = useCallback(snapshot => {
+    const record = requestRecordsRef.current.get(snapshot?.requestToken)
+    if (!record) return { accepted: true, snapshot }
+    if (
+      record.generation !== generationRef.current
+      || record.resource !== snapshot?.resource
+    ) {
+      return {
+        accepted: false,
+        result: {
+          accepted: false,
+          domain: DOMAINS.includes(snapshot?.domain) ? snapshot.domain : null,
+          reason: 'stale_generation',
+        },
+      }
+    }
+    return {
+      accepted: true,
+      snapshot: { ...snapshot, requestToken: record.engineToken },
+    }
+  }, [])
+
+  const settleAcceptedSnapshot = useCallback(domain => {
+    if (!DOMAINS.includes(domain) || inflightRef.current[domain]) return
+    orderingRef.current.reconcileBuffered(domain)
+    if (!orderingRef.current.hasBufferedAhead(domain)) {
+      updateDomainStatus(domain, { ...READY })
+    }
+  }, [updateDomainStatus])
+
+  const acceptSnapshot = useCallback(snapshot => {
+    const prepared = prepareSnapshot(snapshot)
+    requestRecordsRef.current.delete(snapshot?.requestToken)
+    if (!prepared.accepted) return prepared.result
+
+    const result = orderingRef.current.acceptSnapshot(prepared.snapshot)
+    if (result.accepted) settleAcceptedSnapshot(result.domain)
+    return result
+  }, [prepareSnapshot, settleAcceptedSnapshot])
 
   const acceptSnapshotBatch = useCallback(snapshots => {
     if (!Array.isArray(snapshots)) {
       return { accepted: false, results: [], reason: 'invalid_snapshot_batch' }
     }
-    const results = snapshots.map(snapshot => orderingRef.current.acceptSnapshot(snapshot))
-    return {
-      accepted: results.every(result => result.accepted),
-      results,
+    const prepared = snapshots.map(prepareSnapshot)
+    for (const snapshot of snapshots) {
+      requestRecordsRef.current.delete(snapshot?.requestToken)
     }
-  }, [])
+    if (prepared.some(item => !item.accepted)) {
+      return {
+        accepted: false,
+        results: prepared.map(item => item.accepted
+          ? { accepted: true, domain: item.snapshot?.domain, revision: item.snapshot?.revision ?? null }
+          : item.result),
+      }
+    }
+
+    const result = orderingRef.current.acceptSnapshotBatch(
+      prepared.map(item => item.snapshot),
+    )
+    if (result.accepted) {
+      for (const domain of new Set(result.results.map(item => item.domain))) {
+        settleAcceptedSnapshot(domain)
+      }
+    }
+    return result
+  }, [prepareSnapshot, settleAcceptedSnapshot])
 
   const dispatchEvent = useCallback((event, { apply, refresh } = {}) => {
     const classification = orderingRef.current.classifyEvent(event)
     if (classification.kind === 'apply') {
       apply?.(event)
+      if (DOMAINS.includes(classification.domain)) {
+        const reconciled = orderingRef.current.reconcileBuffered(classification.domain)
+        for (const bufferedEvent of reconciled.apply) apply?.(bufferedEvent)
+        if (
+          !inflightRef.current[classification.domain]
+          && !orderingRef.current.hasBufferedAhead(classification.domain)
+        ) {
+          updateDomainStatus(classification.domain, { ...READY })
+        }
+      }
       return classification
     }
     if (classification.kind === 'drop') return classification
@@ -117,7 +189,7 @@ export function useRevisionedSync(sessionId) {
       try {
         for (let attempt = 0; attempt < 2; attempt += 1) {
           const resource = `recovery:${domain}`
-          const requestToken = orderingRef.current.beginRequest(resource)
+          const requestToken = beginSnapshot(resource)
           const snapshot = await refresh()
           if (generation !== generationRef.current) {
             return { accepted: false, reason: 'session_changed' }
@@ -125,7 +197,7 @@ export function useRevisionedSync(sessionId) {
 
           const revision = findRevision(snapshot, domain)
           if (revision !== null) {
-            orderingRef.current.acceptSnapshot({
+            acceptSnapshot({
               domain,
               resource,
               revision,
@@ -158,7 +230,7 @@ export function useRevisionedSync(sessionId) {
     })
     inflightRef.current[domain] = recoveryPromise
     return recoveryPromise
-  }, [updateDomainStatus])
+  }, [acceptSnapshot, beginSnapshot, updateDomainStatus])
 
   const isDomainBlocked = useCallback(domain => (
     DOMAINS.includes(domain) && syncStatus[domain].state !== 'ready'

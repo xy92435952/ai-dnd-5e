@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { gameApi } from '../api/client'
 import { applyCombatSessionSnapshot } from '../utils/combatSession'
 import { isCombatEndedError } from '../utils/combatEnded'
@@ -34,13 +34,16 @@ export function useCombatLoader({
 }) {
   const beginSnapshot = revisionSync?.beginSnapshot
   const acceptSnapshotBatch = revisionSync?.acceptSnapshotBatch
+  const lifecycleRef = useRef(0)
 
   const loadCombat = useCallback(async ({ throwOnError = false } = {}) => {
+    const lifecycle = lifecycleRef.current
     const combatToken = beginSnapshot?.('combat')
     const sessionToken = beginSnapshot?.('session')
     try {
       const data = await gameApi.getCombat(sessionId)
       const sessionData = await gameApi.getSession(sessionId)
+      if (lifecycle !== lifecycleRef.current) return null
       const accepted = acceptSnapshotBatch?.([
         {
           domain: 'combat',
@@ -107,6 +110,7 @@ export function useCombatLoader({
       }
       return { combat: data, session: sessionData }
     } catch (e) {
+      if (lifecycle !== lifecycleRef.current) return null
       if (isCombatEndedError(e)) {
         if (aiTimer.current) {
           clearTimeout(aiTimer.current)
@@ -149,6 +153,10 @@ export function useCombatLoader({
     showDice,
     triggerAiTurn,
   ])
+
+  useEffect(() => () => {
+    lifecycleRef.current += 1
+  }, [sessionId])
 
   useEffect(() => {
     loadCombat()

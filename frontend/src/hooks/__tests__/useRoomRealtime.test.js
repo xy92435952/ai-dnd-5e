@@ -13,6 +13,12 @@ vi.mock('../../api/client', () => ({
 
 import { mergeRealtimeRoomEvent, normalizeRealtimeRoom, useRoomRealtime } from '../useRoomRealtime'
 
+function deferred() {
+  let resolve
+  const promise = new Promise(resolvePromise => { resolve = resolvePromise })
+  return { promise, resolve }
+}
+
 describe('normalizeRealtimeRoom', () => {
   it('normalizes multiplayer current speaker for shared UI usage', () => {
     expect(normalizeRealtimeRoom({
@@ -96,6 +102,30 @@ describe('useRoomRealtime', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
+
+  it('does not apply an in-flight room response after realtime loading is disabled', async () => {
+    const response = deferred()
+    roomsGetMock.mockReturnValue(response.promise)
+    const { result, rerender } = renderHook(
+      ({ enabled }) => useRoomRealtime('sess-1', 'u1', { enabled }),
+      { initialProps: { enabled: true } },
+    )
+    await waitFor(() => expect(roomsGetMock).toHaveBeenCalled())
+
+    rerender({ enabled: false })
+    await act(async () => {
+      response.resolve({
+        is_multiplayer: true,
+        current_speaker_user_id: 'stale-speaker',
+        members: [],
+      })
+      await response.promise
+    })
+
+    expect(result.current.room).toBeNull()
+    expect(result.current.error).toBe('')
+  })
+
 
   it('does not overwrite room state with a rejected snapshot', async () => {
     const revisionSync = {

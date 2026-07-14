@@ -282,6 +282,53 @@ describe('createRevisionOrdering gap buffering', () => {
 })
 
 describe('createRevisionOrdering snapshots and bounds', () => {
+  it('accepts legacy snapshots only before a versioned baseline exists', () => {
+    const ordering = createRevisionOrdering()
+
+    expect(ordering.acceptSnapshot({
+      domain: 'session',
+      revision: undefined,
+      resource: 'session',
+      requestToken: ordering.beginRequest('session'),
+    })).toMatchObject({ accepted: true, domain: 'session', revision: null })
+    expect(ordering.currentRevision('session')).toBeNull()
+
+    ordering.acceptSnapshot({
+      domain: 'session',
+      revision: 5,
+      resource: 'session',
+      requestToken: ordering.beginRequest('session'),
+    })
+    expect(ordering.acceptSnapshot({
+      domain: 'session',
+      revision: undefined,
+      resource: 'session',
+      requestToken: ordering.beginRequest('session'),
+    })).toMatchObject({ accepted: false, reason: 'unversioned_after_baseline' })
+    expect(ordering.currentRevision('session')).toBe(5)
+  })
+
+  it('rejects an entire snapshot batch without mutating an earlier accepted domain', () => {
+    const ordering = createRevisionOrdering()
+    ordering.acceptSnapshot({
+      domain: 'combat', revision: 2, resource: 'combat', requestToken: 1,
+    })
+    ordering.acceptSnapshot({
+      domain: 'session', revision: 5, resource: 'session', requestToken: 1,
+    })
+
+    const result = ordering.acceptSnapshotBatch([
+      { domain: 'combat', revision: 3, resource: 'combat', requestToken: 2 },
+      { domain: 'session', revision: 4, resource: 'session', requestToken: 2 },
+    ])
+
+    expect(result.accepted).toBe(false)
+    expect(result.results.map(item => item.accepted)).toEqual([true, false])
+    expect(ordering.currentRevision('combat')).toBe(2)
+    expect(ordering.currentRevision('session')).toBe(5)
+    expect(ordering.beginRequest('combat')).toBe(2)
+  })
+
   it('rejects an older equal-revision request token', () => {
     const ordering = createRevisionOrdering()
     const first = ordering.beginRequest('room')

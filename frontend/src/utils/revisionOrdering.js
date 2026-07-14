@@ -77,22 +77,37 @@ export function createRevisionOrdering({
     return token
   }
 
-  function acceptSnapshot({ domain, revision, resource, requestToken } = {}) {
+  function acceptSnapshotAgainst(
+    { domain, revision, resource, requestToken } = {},
+    targetRevisions,
+    targetRequestTokens,
+  ) {
     if (
       !isDomain(domain)
-      || !isRevision(revision)
       || !Number.isInteger(requestToken)
       || requestToken < 0
     ) {
       return { accepted: false, domain: isDomain(domain) ? domain : null, reason: 'invalid_snapshot' }
     }
 
-    const latestRequestToken = requestTokens.get(resource) ?? 0
+    const latestRequestToken = targetRequestTokens.get(resource) ?? 0
     if (requestToken > latestRequestToken) {
-      requestTokens.set(resource, requestToken)
+      targetRequestTokens.set(resource, requestToken)
     }
 
-    const current = revisions[domain]
+    const current = targetRevisions[domain]
+    if (revision === undefined || revision === null) {
+      if (current !== null) {
+        return { accepted: false, domain, reason: 'unversioned_after_baseline' }
+      }
+      if (requestToken < latestRequestToken) {
+        return { accepted: false, domain, reason: 'superseded_request' }
+      }
+      return { accepted: true, domain, revision: null }
+    }
+    if (!isRevision(revision)) {
+      return { accepted: false, domain, reason: 'invalid_snapshot' }
+    }
     if (current !== null && revision < current) {
       return { accepted: false, domain, reason: 'stale_revision' }
     }
@@ -101,9 +116,36 @@ export function createRevisionOrdering({
     }
 
     if (current === null || revision > current) {
-      revisions[domain] = revision
+      targetRevisions[domain] = revision
     }
     return { accepted: true, domain, revision }
+  }
+
+  function acceptSnapshot(snapshot) {
+    return acceptSnapshotAgainst(snapshot, revisions, requestTokens)
+  }
+
+  function acceptSnapshotBatch(snapshots) {
+    if (!Array.isArray(snapshots)) {
+      return { accepted: false, results: [], reason: 'invalid_snapshot_batch' }
+    }
+
+    const stagedRevisions = { ...revisions }
+    const stagedRequestTokens = new Map(requestTokens)
+    const results = snapshots.map(snapshot => acceptSnapshotAgainst(
+      snapshot,
+      stagedRevisions,
+      stagedRequestTokens,
+    ))
+    const accepted = results.every(result => result.accepted)
+    if (accepted) {
+      for (const domain of DOMAINS) revisions[domain] = stagedRevisions[domain]
+      requestTokens.clear()
+      for (const [resource, token] of stagedRequestTokens) {
+        requestTokens.set(resource, token)
+      }
+    }
+    return { accepted, results }
   }
 
   function rememberSeen(domain, event) {
@@ -205,6 +247,7 @@ export function createRevisionOrdering({
     reset,
     beginRequest,
     acceptSnapshot,
+    acceptSnapshotBatch,
     classifyEvent,
     reconcileBuffered,
     currentRevision,

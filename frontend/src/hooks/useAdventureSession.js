@@ -38,13 +38,19 @@ export function useAdventureSession({ sessionId, onLoaded, onError, revisionSync
   // 同时调用时拿到的总是最新 callback（闭包陈旧问题不会发生）
   const onLoadedRef = useRef(onLoaded)
   const onErrorRef  = useRef(onError)
+  const lifecycleRef = useRef(0)
   useEffect(() => { onLoadedRef.current = onLoaded })
   useEffect(() => { onErrorRef.current  = onError })
+  useEffect(() => () => {
+    lifecycleRef.current += 1
+  }, [sessionId])
 
   const loadSession = useCallback(async ({ throwOnError = false } = {}) => {
+    const lifecycle = lifecycleRef.current
     const requestToken = beginSnapshot?.('session')
     try {
       const data = await gameApi.getSession(sessionId)
+      if (lifecycle !== lifecycleRef.current) return null
       const accepted = acceptSnapshot?.({
         domain: 'session',
         resource: 'session',
@@ -65,6 +71,7 @@ export function useAdventureSession({ sessionId, onLoaded, onError, revisionSync
       onLoadedRef.current?.(data)
       return data
     } catch (e) {
+      if (lifecycle !== lifecycleRef.current) return null
       onErrorRef.current?.(e)
       if (throwOnError) throw e
       return null

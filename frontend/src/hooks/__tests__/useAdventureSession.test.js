@@ -16,8 +16,19 @@ vi.mock('../../api/client', () => ({
 
 import { gameApi } from '../../api/client'
 import { useAdventureSession } from '../useAdventureSession'
+import { useRevisionedSync } from '../useRevisionedSync'
 
 let currentPath = '/'
+
+function deferred() {
+  let resolve
+  let reject
+  const promise = new Promise((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise
+    reject = rejectPromise
+  })
+  return { promise, resolve, reject }
+}
 
 function LocationProbe() {
   const { pathname } = useLocation()
@@ -43,6 +54,110 @@ beforeEach(() => {
 
 
 describe('useAdventureSession', () => {
+  it('ignores a delayed response after switching to another session', async () => {
+    const oldResponse = deferred()
+    const onLoaded = vi.fn()
+    gameApi.getSession.mockImplementation(sessionId => (
+      sessionId === 'old-session'
+        ? oldResponse.promise
+        : Promise.resolve({
+          session_id: 'new-session',
+          session_revision: 2,
+          combat_active: false,
+          player: { id: 'new-player' },
+          companions: [],
+          logs: [],
+        })
+    ))
+
+    const { result, rerender } = renderHook(({ sessionId }) => {
+      const revisionSync = useRevisionedSync(sessionId)
+      return useAdventureSession({ sessionId, onLoaded, revisionSync })
+    }, {
+      initialProps: { sessionId: 'old-session' },
+      wrapper: routerWrapper,
+    })
+    await waitFor(() => expect(gameApi.getSession).toHaveBeenCalledWith('old-session'))
+
+    rerender({ sessionId: 'new-session' })
+    await waitFor(() => expect(result.current.session?.session_id).toBe('new-session'))
+    await act(async () => {
+      oldResponse.resolve({
+        session_id: 'old-session',
+        session_revision: 99,
+        combat_active: false,
+        player: { id: 'old-player' },
+        companions: [],
+        logs: [],
+      })
+      await oldResponse.promise
+    })
+
+    expect(result.current.session?.session_id).toBe('new-session')
+    expect(onLoaded).toHaveBeenCalledTimes(1)
+    expect(onLoaded).toHaveBeenCalledWith(expect.objectContaining({ session_id: 'new-session' }))
+  })
+
+  it('does not publish loader side effects after unmount', async () => {
+    const response = deferred()
+    const onLoaded = vi.fn()
+    const onError = vi.fn()
+    gameApi.getSession.mockReturnValue(response.promise)
+    const { unmount } = renderHook(() => useAdventureSession({
+      sessionId: 'unmounted-session', onLoaded, onError,
+    }), { wrapper: routerWrapper })
+    await waitFor(() => expect(gameApi.getSession).toHaveBeenCalled())
+
+    unmount()
+    await act(async () => {
+      response.resolve({
+        session_id: 'unmounted-session',
+        combat_active: false,
+        player: null,
+        companions: [],
+        logs: [],
+      })
+      await response.promise
+    })
+
+    expect(onLoaded).not.toHaveBeenCalled()
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('loads legacy snapshots before a baseline but rejects them after versioned rollout', async () => {
+    const legacy = {
+      session_id: 'rollout-session',
+      combat_active: false,
+      player: { id: 'legacy-player' },
+      companions: [],
+      logs: [],
+    }
+    gameApi.getSession.mockResolvedValue(legacy)
+    const { result } = renderHook(() => {
+      const revisionSync = useRevisionedSync('rollout-session')
+      return useAdventureSession({ sessionId: 'rollout-session', revisionSync })
+    }, { wrapper: routerWrapper })
+    await waitFor(() => expect(result.current.player?.id).toBe('legacy-player'))
+
+    gameApi.getSession.mockResolvedValueOnce({
+      ...legacy,
+      session_revision: 5,
+      player: { id: 'versioned-player' },
+    })
+    await act(async () => { await result.current.loadSession() })
+    expect(result.current.player?.id).toBe('versioned-player')
+
+    gameApi.getSession.mockResolvedValueOnce({
+      ...legacy,
+      player: { id: 'stale-legacy-player' },
+    })
+    let staleResult
+    await act(async () => { staleResult = await result.current.loadSession() })
+
+    expect(staleResult).toBeNull()
+    expect(result.current.player?.id).toBe('versioned-player')
+  })
+
   it('does not apply or publish a snapshot rejected by revision ordering', async () => {
     const onLoaded = vi.fn()
     const revisionSync = {

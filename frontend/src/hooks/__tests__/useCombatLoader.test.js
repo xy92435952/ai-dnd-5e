@@ -15,6 +15,12 @@ vi.mock('../../api/client', () => ({
 
 import { useCombatLoader } from '../useCombatLoader'
 
+function deferred() {
+  let resolve
+  const promise = new Promise(resolvePromise => { resolve = resolvePromise })
+  return { promise, resolve }
+}
+
 describe('useCombatLoader', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -87,6 +93,31 @@ describe('useCombatLoader', () => {
     expect(deps.setCombat).not.toHaveBeenCalled()
     expect(deps.setSession).not.toHaveBeenCalled()
   })
+
+  it('does not apply combat state or schedule AI work after unmount', async () => {
+    const combatResponse = deferred()
+    getCombatMock.mockReturnValue(combatResponse.promise)
+    getSessionMock.mockResolvedValue({ player: { id: 'char-1' }, logs: [] })
+    const { deps, unmount, aiTimer } = renderLoader()
+    expect(getCombatMock).toHaveBeenCalledWith('sess-1')
+
+    unmount()
+    await act(async () => {
+      combatResponse.resolve({
+        round_number: 2,
+        current_turn_index: 0,
+        turn_order: [{ character_id: 'enemy-1', is_player: false }],
+      })
+      await combatResponse.promise
+      await Promise.resolve()
+    })
+
+    expect(deps.setCombat).not.toHaveBeenCalled()
+    expect(deps.setSession).not.toHaveBeenCalled()
+    expect(aiTimer.current).toBeNull()
+    expect(deps.triggerAiTurn).not.toHaveBeenCalled()
+  })
+
 
   it('loads combat/session data and shows the settled first-round initiative result', async () => {
     getCombatMock.mockResolvedValue({
