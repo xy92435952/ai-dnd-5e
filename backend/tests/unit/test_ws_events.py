@@ -30,6 +30,24 @@ ALL_CLASSES = [
 ]
 
 
+def test_state_events_get_unique_ids_and_can_be_stamped():
+    first = RoomStateUpdated(room={"session_id": "s", "session_revision": 4})
+    second = RoomStateUpdated(room={"session_id": "s", "session_revision": 4})
+
+    assert first.event_id
+    assert second.event_id
+    assert first.event_id != second.event_id
+    assert first.session_revision == 4
+
+
+def test_combat_event_stamp_preserves_event_id():
+    event = CombatUpdate(action="attack")
+    stamped = event.with_revisions(combat_revision=9)
+
+    assert stamped.event_id == event.event_id
+    assert stamped.combat_revision == 9
+
+
 class DummyCombat:
     turn_order = []
 

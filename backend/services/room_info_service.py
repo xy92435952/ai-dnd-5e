@@ -31,6 +31,7 @@ async def get_room_info(
     mp = (session.game_state or {}).get("multiplayer", {})
     room = {
         "session_id": session.id,
+        "session_revision": int(session.session_revision or 0),
         "room_code": session.room_code,
         "module_id": session.module_id,
         "save_name": session.save_name,

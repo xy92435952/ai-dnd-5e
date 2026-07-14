@@ -19,14 +19,32 @@ WebSocket 事件 schema — 所有 /ws/sessions/{id} 广播的事件在这里**�
 """
 from __future__ import annotations
 
-from typing import Any, Literal, Optional, Union
+from typing import Any, Literal, Optional, Self, Union
+from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class _BaseEvent(BaseModel):
     """所有 WS 事件的公共父类。"""
     model_config = ConfigDict(extra="allow")
+
+    event_id: str = Field(default_factory=lambda: str(uuid4()))
+    session_revision: Optional[int] = None
+    combat_revision: Optional[int] = None
+
+    def with_revisions(
+        self,
+        *,
+        session_revision: Optional[int] = None,
+        combat_revision: Optional[int] = None,
+    ) -> Self:
+        updates = {}
+        if session_revision is not None:
+            updates["session_revision"] = int(session_revision)
+        if combat_revision is not None:
+            updates["combat_revision"] = int(combat_revision)
+        return self.model_copy(update=updates)
 
 
 # ─── 房间管理 ────────────────────────────────────────────────
@@ -147,6 +165,14 @@ class RoomStateUpdated(_BaseEvent):
     """房间协作状态快照更新。前端收到后可直接替换 room realtime state。"""
     type: Literal["room_state_updated"] = "room_state_updated"
     room: dict
+
+    @model_validator(mode="after")
+    def inherit_room_revision(self) -> Self:
+        if self.session_revision is None and isinstance(self.room, dict):
+            value = self.room.get("session_revision")
+            if isinstance(value, int):
+                self.session_revision = value
+        return self
 
 
 class ExplorationReactionPrompt(_BaseEvent):

@@ -190,6 +190,7 @@ async def _build_combat_snapshot(
 
     return {
         **serialize_combat(combat),
+        "combat_revision": int(session.combat_revision or 0),
         "entities": entities,
         "turn_states": _project_turn_states_for_viewer(
             combat.turn_states or {},

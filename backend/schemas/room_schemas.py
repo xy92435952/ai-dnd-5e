@@ -89,6 +89,7 @@ class AiCompanionInfo(BaseModel):
 
 class RoomInfo(BaseModel):
     session_id: str
+    session_revision: int = 0
     room_code: Optional[str]
     module_id: str
     save_name: Optional[str]

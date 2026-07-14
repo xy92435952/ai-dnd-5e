@@ -92,6 +92,8 @@ class SessionDetail(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     session_id: str
+    session_revision: int = 0
+    combat_revision: int = 0
     save_name: Optional[str] = None
     module_id: Optional[str] = None
     module_name: Optional[str] = None
@@ -217,6 +219,7 @@ class CombatStateResponse(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     session_id: str
+    combat_revision: int = 0
     turn_order: list[Any] = []
     current_turn_index: int = 0
     round_number: int = 1

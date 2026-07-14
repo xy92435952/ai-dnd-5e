@@ -161,6 +161,8 @@ async def get_session(
     )
     return {
         "session_id": session.id,
+        "session_revision": int(session.session_revision or 0),
+        "combat_revision": int(session.combat_revision or 0),
         "save_name": session.save_name,
         "module_id": session.module_id,
         "module_name": module.name if module else None,

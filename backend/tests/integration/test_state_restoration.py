@@ -71,6 +71,60 @@ async def test_get_session_returns_last_turn(
     assert data["game_state"]["last_turn"]["last_actor_user_id"] == sample_user.id
 
 
+async def test_authoritative_snapshots_expose_revision_counters(
+    client, db_session, sample_session, sample_user, sample_character,
+):
+    from models import CombatState, SessionMember
+
+    sample_session.is_multiplayer = True
+    sample_session.room_code = "REV001"
+    sample_session.host_user_id = sample_user.id
+    sample_session.combat_active = True
+    db_session.add(SessionMember(
+        session_id=sample_session.id,
+        user_id=sample_user.id,
+        character_id=sample_character.id,
+        role="host",
+    ))
+    db_session.add(CombatState(
+        session_id=sample_session.id,
+        grid_data={},
+        entity_positions={},
+        turn_order=[],
+        current_turn_index=0,
+        round_number=1,
+        combat_log=[],
+        turn_states={},
+    ))
+    await db_session.commit()
+
+    headers = await _auth_headers(client, sample_user)
+    session_response = await client.get(
+        f"/game/sessions/{sample_session.id}",
+        headers=headers,
+    )
+    room_response = await client.get(
+        f"/game/rooms/{sample_session.id}",
+        headers=headers,
+    )
+    combat_response = await client.get(
+        f"/game/combat/{sample_session.id}",
+        headers=headers,
+    )
+
+    assert session_response.status_code == 200, session_response.text
+    assert room_response.status_code == 200, room_response.text
+    assert combat_response.status_code == 200, combat_response.text
+
+    session_payload = session_response.json()
+    room_payload = room_response.json()
+    combat_payload = combat_response.json()
+    assert session_payload["session_revision"] == 0
+    assert session_payload["combat_revision"] == 0
+    assert room_payload["session_revision"] == 0
+    assert combat_payload["combat_revision"] == 0
+
+
 # ─── needs_check 持久化（玩家刷新后该看到检定按钮） ──
 
 async def test_needs_check_required_persisted_to_last_turn(
