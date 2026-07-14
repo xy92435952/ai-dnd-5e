@@ -54,6 +54,40 @@ describe('useCombatLoader', () => {
     return { deps, aiTimer, ...renderHook(() => useCombatLoader(deps)) }
   }
 
+  it('accepts combat and session snapshots as one batch before applying either', async () => {
+    const revisionSync = {
+      beginSnapshot: vi.fn(resource => resource === 'combat' ? 11 : 12),
+      acceptSnapshotBatch: vi.fn(() => ({ accepted: false, reason: 'stale_revision' })),
+    }
+    getCombatMock.mockResolvedValue({
+      combat_revision: 8,
+      round_number: 2,
+      current_turn_index: 0,
+      turn_order: [{ character_id: 'char-1', is_player: true }],
+    })
+    getSessionMock.mockResolvedValue({
+      session_revision: 5,
+      player: { id: 'char-1' },
+      logs: [],
+    })
+    const { result, deps } = renderLoader({ revisionSync })
+
+    let loaded
+    await act(async () => {
+      loaded = await result.current.loadCombat()
+    })
+
+    expect(revisionSync.beginSnapshot).toHaveBeenCalledWith('combat')
+    expect(revisionSync.beginSnapshot).toHaveBeenCalledWith('session')
+    expect(revisionSync.acceptSnapshotBatch).toHaveBeenCalledWith([
+      { domain: 'combat', resource: 'combat', revision: 8, requestToken: 11 },
+      { domain: 'session', resource: 'session', revision: 5, requestToken: 12 },
+    ])
+    expect(loaded).toBeNull()
+    expect(deps.setCombat).not.toHaveBeenCalled()
+    expect(deps.setSession).not.toHaveBeenCalled()
+  })
+
   it('loads combat/session data and shows the settled first-round initiative result', async () => {
     getCombatMock.mockResolvedValue({
       round_number: 1,
@@ -318,5 +352,18 @@ describe('useCombatLoader', () => {
     expect(deps.onCombatEnded).toHaveBeenCalledWith()
     expect(deps.setError).not.toHaveBeenCalled()
     expect(getSessionMock).not.toHaveBeenCalled()
+  })
+
+  it('rethrows non-terminal recovery failures after reporting the existing error', async () => {
+    getCombatMock.mockRejectedValue(new Error('combat recovery failed'))
+    const { result, deps } = renderLoader()
+
+    await act(async () => {
+      await expect(result.current.loadCombat({ throwOnError: true })).rejects.toThrow(
+        'combat recovery failed',
+      )
+    })
+
+    expect(deps.setError).toHaveBeenCalledWith('combat recovery failed')
   })
 })

@@ -27,18 +27,32 @@ export function mergeRealtimeRoomEvent(prev, event) {
 }
 
 export function useRoomRealtime(sessionId, myUserId = null, options = {}) {
-  const { enabled = true } = options
+  const { enabled = true, revisionSync } = options
+  const beginSnapshot = revisionSync?.beginSnapshot
+  const acceptSnapshot = revisionSync?.acceptSnapshot
   const [room, setRoom] = useState(null)
   const [error, setError] = useState('')
 
-  const refreshRoom = useCallback(async ({ preserveOnError = false } = {}) => {
+  const refreshRoom = useCallback(async ({
+    preserveOnError = false,
+    throwOnError = false,
+  } = {}) => {
     if (!sessionId || !enabled) {
       if (!preserveOnError) setRoom(null)
       setError('')
       return null
     }
+    const requestToken = beginSnapshot?.('room')
     try {
       const data = await roomsApi.get(sessionId)
+      const accepted = acceptSnapshot?.({
+        domain: 'session',
+        resource: 'room',
+        revision: data.session_revision,
+        requestToken,
+      }) ?? { accepted: true }
+      if (!accepted.accepted) return null
+
       const normalized = normalizeRealtimeRoom(data)
       setRoom(normalized)
       setError('')
@@ -48,9 +62,10 @@ export function useRoomRealtime(sessionId, myUserId = null, options = {}) {
         setRoom(null)
       }
       setError(e.message || '')
+      if (throwOnError) throw e
       return null
     }
-  }, [enabled, sessionId])
+  }, [acceptSnapshot, beginSnapshot, enabled, sessionId])
 
   useEffect(() => {
     if (!enabled) {
@@ -58,13 +73,8 @@ export function useRoomRealtime(sessionId, myUserId = null, options = {}) {
       setError('')
       return undefined
     }
-    let mounted = true
-    ;(async () => {
-      const data = await refreshRoom()
-      if (!mounted) return
-      setRoom(data)
-    })()
-    return () => { mounted = false }
+    refreshRoom()
+    return undefined
   }, [enabled, refreshRoom])
 
   const myMember = useMemo(() => (

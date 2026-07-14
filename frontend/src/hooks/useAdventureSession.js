@@ -24,9 +24,11 @@ import { useNavigate } from 'react-router-dom'
 import { gameApi } from '../api/client'
 import { useGameStore } from '../store/gameStore'
 
-export function useAdventureSession({ sessionId, onLoaded, onError }) {
+export function useAdventureSession({ sessionId, onLoaded, onError, revisionSync }) {
   const navigate = useNavigate()
   const setCombatActive = useGameStore(s => s.setCombatActive)
+  const beginSnapshot = revisionSync?.beginSnapshot
+  const acceptSnapshot = revisionSync?.acceptSnapshot
 
   const [session,    setSession]    = useState(null)
   const [player,     setPlayer]     = useState(null)
@@ -39,23 +41,35 @@ export function useAdventureSession({ sessionId, onLoaded, onError }) {
   useEffect(() => { onLoadedRef.current = onLoaded })
   useEffect(() => { onErrorRef.current  = onError })
 
-  const loadSession = useCallback(async () => {
+  const loadSession = useCallback(async ({ throwOnError = false } = {}) => {
+    const requestToken = beginSnapshot?.('session')
     try {
       const data = await gameApi.getSession(sessionId)
+      const accepted = acceptSnapshot?.({
+        domain: 'session',
+        resource: 'session',
+        revision: data.session_revision,
+        requestToken,
+      }) ?? { accepted: true }
+      if (!accepted.accepted) return null
+
       setSession(data)
       setPlayer(data.player)
       setCompanions(data.companions || [])
       setCombatActive(false)
       if (data.combat_active) {
         navigate(`/combat/${sessionId}`)
-        return
+        return data
       }
       // logs 和其他下游副作用交给 Adventure 的 onLoaded 处理
       onLoadedRef.current?.(data)
+      return data
     } catch (e) {
       onErrorRef.current?.(e)
+      if (throwOnError) throw e
+      return null
     }
-  }, [sessionId, navigate, setCombatActive])
+  }, [acceptSnapshot, beginSnapshot, sessionId, navigate, setCombatActive])
 
   // mount 时自动加载一次
   useEffect(() => {

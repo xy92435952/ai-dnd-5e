@@ -97,6 +97,30 @@ describe('useRoomRealtime', () => {
     vi.clearAllMocks()
   })
 
+  it('does not overwrite room state with a rejected snapshot', async () => {
+    const revisionSync = {
+      beginSnapshot: vi.fn(() => 5),
+      acceptSnapshot: vi.fn(() => ({ accepted: false, reason: 'stale_revision' })),
+    }
+    roomsGetMock.mockResolvedValue({
+      is_multiplayer: true,
+      session_revision: 3,
+      current_speaker_user_id: 'stale-speaker',
+      members: [],
+    })
+
+    const { result } = renderHook(() => useRoomRealtime('sess-1', 'u1', { revisionSync }))
+
+    await waitFor(() => expect(revisionSync.acceptSnapshot).toHaveBeenCalledWith({
+      domain: 'session',
+      resource: 'room',
+      revision: 3,
+      requestToken: 5,
+    }))
+    expect(result.current.room).toBeNull()
+    expect(result.current.error).toBe('')
+  })
+
   it('loads room, exposes my member and controlled character id', async () => {
     roomsGetMock.mockResolvedValue({
       is_multiplayer: true,
@@ -154,5 +178,26 @@ describe('useRoomRealtime', () => {
 
     expect(result.current.room?._currentSpeaker).toBe('u1')
     await waitFor(() => expect(result.current.error).toBe('network blip'))
+  })
+
+  it('rethrows recovery errors after preserving the previous room and recording error state', async () => {
+    roomsGetMock.mockResolvedValueOnce({
+      is_multiplayer: true,
+      current_speaker_user_id: 'u1',
+      members: [],
+    })
+    const { result } = renderHook(() => useRoomRealtime('sess-1', 'u1'))
+    await waitFor(() => expect(result.current.room?._currentSpeaker).toBe('u1'))
+
+    roomsGetMock.mockRejectedValueOnce(new Error('room recovery failed'))
+    await act(async () => {
+      await expect(result.current.refreshRoom({
+        preserveOnError: true,
+        throwOnError: true,
+      })).rejects.toThrow('room recovery failed')
+    })
+
+    expect(result.current.room?._currentSpeaker).toBe('u1')
+    expect(result.current.error).toBe('room recovery failed')
   })
 })

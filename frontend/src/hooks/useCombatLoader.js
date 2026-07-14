@@ -30,11 +30,33 @@ export function useCombatLoader({
   triggerAiTurn,
   isPlayerTurn,
   canDriveAiTurns = true,
+  revisionSync,
 }) {
-  const loadCombat = useCallback(async () => {
+  const beginSnapshot = revisionSync?.beginSnapshot
+  const acceptSnapshotBatch = revisionSync?.acceptSnapshotBatch
+
+  const loadCombat = useCallback(async ({ throwOnError = false } = {}) => {
+    const combatToken = beginSnapshot?.('combat')
+    const sessionToken = beginSnapshot?.('session')
     try {
       const data = await gameApi.getCombat(sessionId)
       const sessionData = await gameApi.getSession(sessionId)
+      const accepted = acceptSnapshotBatch?.([
+        {
+          domain: 'combat',
+          resource: 'combat',
+          revision: data.combat_revision,
+          requestToken: combatToken,
+        },
+        {
+          domain: 'session',
+          resource: 'session',
+          revision: sessionData.session_revision,
+          requestToken: sessionToken,
+        },
+      ]) ?? { accepted: true }
+      if (!accepted.accepted) return null
+
       const {
         playerId: pid,
         playerEntry,
@@ -83,6 +105,7 @@ export function useCombatLoader({
           triggerAiTurn()
         }, 1000)
       }
+      return { combat: data, session: sessionData }
     } catch (e) {
       if (isCombatEndedError(e)) {
         if (aiTimer.current) {
@@ -90,12 +113,16 @@ export function useCombatLoader({
           aiTimer.current = null
         }
         onCombatEnded?.()
-        return
+        return null
       }
       setError(e.message)
+      if (throwOnError) throw e
+      return null
     }
   }, [
+    acceptSnapshotBatch,
     aiTimer,
+    beginSnapshot,
     canDriveAiTurns,
     initiativeShown,
     isPlayerTurn,

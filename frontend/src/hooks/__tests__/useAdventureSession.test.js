@@ -4,8 +4,8 @@
  * mock：gameApi.getSession / react-router 的 useNavigate / Zustand store。
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { renderHook, waitFor } from '@testing-library/react'
-import { createElement } from 'react'
+import { act, renderHook, waitFor } from '@testing-library/react'
+import { createElement, useEffect } from 'react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 
 vi.mock('../../api/client', () => ({
@@ -20,7 +20,10 @@ import { useAdventureSession } from '../useAdventureSession'
 let currentPath = '/'
 
 function LocationProbe() {
-  currentPath = useLocation().pathname
+  const { pathname } = useLocation()
+  useEffect(() => {
+    currentPath = pathname
+  }, [pathname])
   return null
 }
 
@@ -40,6 +43,38 @@ beforeEach(() => {
 
 
 describe('useAdventureSession', () => {
+  it('does not apply or publish a snapshot rejected by revision ordering', async () => {
+    const onLoaded = vi.fn()
+    const revisionSync = {
+      beginSnapshot: vi.fn(() => 3),
+      acceptSnapshot: vi.fn(() => ({ accepted: false, reason: 'superseded_request' })),
+    }
+    gameApi.getSession.mockResolvedValue({
+      session_id: 'stale',
+      session_revision: 4,
+      combat_active: true,
+      player: { id: 'stale-player' },
+      companions: [],
+      logs: [],
+    })
+
+    const { result } = renderHook(() => useAdventureSession({
+      sessionId: 's-stale',
+      onLoaded,
+      revisionSync,
+    }), { wrapper: routerWrapper })
+
+    await waitFor(() => expect(revisionSync.acceptSnapshot).toHaveBeenCalledWith({
+      domain: 'session',
+      resource: 'session',
+      revision: 4,
+      requestToken: 3,
+    }))
+    expect(result.current.session).toBeNull()
+    expect(onLoaded).not.toHaveBeenCalled()
+    expect(currentPath).toBe('/adventure/s1')
+  })
+
   it('mount 时自动加载，写入 session/player/companions', async () => {
     gameApi.getSession.mockResolvedValue({
       session_id: 's1',
@@ -126,5 +161,32 @@ describe('useAdventureSession', () => {
     expect(gameApi.getSession).toHaveBeenCalledTimes(1)
     await result.current.loadSession()
     expect(gameApi.getSession).toHaveBeenCalledTimes(2)
+  })
+
+  it('returns accepted data and rethrows recovery errors after onError', async () => {
+    const onError = vi.fn()
+    const accepted = {
+      session_id: 's7',
+      session_revision: 7,
+      combat_active: false,
+      player: null,
+      companions: [],
+      logs: [],
+    }
+    gameApi.getSession.mockResolvedValue(accepted)
+
+    const { result } = renderHook(() => useAdventureSession({ sessionId: 's7', onError }), {
+      wrapper: routerWrapper,
+    })
+    await waitFor(() => expect(result.current.session).toEqual(accepted))
+
+    gameApi.getSession.mockRejectedValueOnce(new Error('recovery failed'))
+    await act(async () => {
+      await expect(result.current.loadSession({ throwOnError: true })).rejects.toThrow(
+        'recovery failed',
+      )
+    })
+
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: 'recovery failed' }))
   })
 })
