@@ -9,6 +9,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from models import Session
 from services.room_member_service import list_members_raw
+from services.state_revision_service import commit_revisioned
 
 
 VOTE_TYPES = {"kick"}
@@ -62,7 +63,12 @@ def _clean_room_votes(raw_votes, member_ids: set[str]) -> list[dict]:
     return cleaned
 
 
-async def ensure_room_votes(db: AsyncSession, session_id: str) -> list[dict]:
+async def ensure_room_votes(
+    db: AsyncSession,
+    session_id: str,
+    *,
+    commit: bool = True,
+) -> list[dict]:
     """Normalize open governance votes and return them."""
     session = await db.get(Session, session_id)
     if not session or not session.is_multiplayer:
@@ -74,11 +80,20 @@ async def ensure_room_votes(db: AsyncSession, session_id: str) -> list[dict]:
     state = dict(session.game_state or {})
     mp = dict(state.get("multiplayer") or {})
     votes = _clean_room_votes(mp.get("room_votes"), member_ids)
-    mp["room_votes"] = votes
-    state["multiplayer"] = mp
-    session.game_state = state
-    flag_modified(session, "game_state")
-    await db.commit()
+    normalized_mp = dict(mp)
+    normalized_mp["room_votes"] = votes
+    changed = normalized_mp != mp
+    if changed:
+        state["multiplayer"] = normalized_mp
+        session.game_state = state
+        flag_modified(session, "game_state")
+    if commit and changed:
+        await commit_revisioned(
+            db,
+            session,
+            session_changed=True,
+            combat_changed=False,
+        )
     return votes
 
 
@@ -115,7 +130,7 @@ async def vote_to_kick_member(
         raise HTTPException(409, "至少需要 3 名成员才可发起移出投票")
     threshold = max(2, (len(eligible_voters) // 2) + 1)
 
-    await ensure_room_votes(db, session_id)
+    await ensure_room_votes(db, session_id, commit=False)
     session = await db.get(Session, session_id)
     state = dict(session.game_state or {})
     mp = dict(state.get("multiplayer") or {})
@@ -166,8 +181,6 @@ async def vote_to_kick_member(
     state["multiplayer"] = mp
     session.game_state = state
     flag_modified(session, "game_state")
-    await db.commit()
-
     return {
         "passed": passed,
         "vote": vote,
@@ -195,8 +208,15 @@ async def clear_votes_for_user(
         and vote.get("created_by_user_id") != user_id
         and user_id not in (vote.get("eligible_voter_user_ids") or [])
     ]
-    mp["room_votes"] = votes
-    state["multiplayer"] = mp
-    session.game_state = state
-    flag_modified(session, "game_state")
-    await db.commit()
+    normalized_mp = dict(mp)
+    normalized_mp["room_votes"] = votes
+    if normalized_mp != mp:
+        state["multiplayer"] = normalized_mp
+        session.game_state = state
+        flag_modified(session, "game_state")
+        await commit_revisioned(
+            db,
+            session,
+            session_changed=True,
+            combat_changed=False,
+        )

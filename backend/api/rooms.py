@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from api.deps import get_user_id
+from models import Session
 from services import room_service
 from services.ws_manager import ws_manager
 from schemas.room_schemas import (
@@ -59,11 +60,15 @@ async def join_room(
     session, member = await room_service.join_room(
         db, user_id=user_id, room_code=req.room_code,
     )
-    members = await room_service.list_members(db, session.id)
+    room = await room_service.get_room_info(db, session.id)
+    members = room["members"]
     # 广播：新成员加入
-    await ws_manager.broadcast(session.id, MemberJoined(
-        user_id=user_id, members=members,
-    ))
+    await ws_manager.broadcast(
+        session.id,
+        MemberJoined(user_id=user_id, members=members).with_revisions(
+            session_revision=room["session_revision"],
+        ),
+    )
     return JoinRoomResponse(
         session_id=session.id,
         room_code=session.room_code,
@@ -79,17 +84,26 @@ async def leave_room(
     user_id: str = Depends(get_user_id),
 ):
     result = await room_service.leave_room(db, user_id=user_id, session_id=session_id)
-    members = await room_service.list_members(db, session_id)
     # 广播：成员离开 / 房主转移 / 房间解散
     if result["room_dissolved"]:
-        await ws_manager.broadcast(session_id, RoomDissolved(by_user_id=user_id))
+        session = await db.get(Session, session_id)
+        await ws_manager.broadcast(
+            session_id,
+            RoomDissolved(by_user_id=user_id).with_revisions(
+                session_revision=int(session.session_revision or 0),
+            ),
+        )
         await ws_manager.disconnect_room(session_id, code=4002, reason="Room dissolved")
     else:
-        await ws_manager.broadcast(session_id, MemberLeft(
-            user_id=user_id,
-            host_transferred_to=result["host_transferred_to"],
-            members=members,
-        ))
+        room = await room_service.get_room_info(db, session_id)
+        await ws_manager.broadcast(
+            session_id,
+            MemberLeft(
+                user_id=user_id,
+                host_transferred_to=result["host_transferred_to"],
+                members=room["members"],
+            ).with_revisions(session_revision=room["session_revision"]),
+        )
         await ws_manager.disconnect_user(session_id, user_id, code=4001, reason="Left room")
     return result
 
@@ -103,9 +117,13 @@ async def start_game(
     user_id: str = Depends(get_user_id),
 ):
     session = await room_service.start_game(db, actor_user_id=user_id, session_id=session_id)
-    await ws_manager.broadcast(session_id, GameStarted(
-        current_speaker_user_id=session.game_state.get("multiplayer", {}).get("current_speaker_user_id"),
-    ))
+    room = await room_service.get_room_info(db, session_id)
+    await ws_manager.broadcast(
+        session_id,
+        GameStarted(
+            current_speaker_user_id=session.game_state.get("multiplayer", {}).get("current_speaker_user_id"),
+        ).with_revisions(session_revision=room["session_revision"]),
+    )
     return {"started": True, "session_id": session.id}
 
 
@@ -137,11 +155,15 @@ async def fill_ai_companions(
     result = await room_service.fill_with_ai_companions(
         db, actor_user_id=user_id, session_id=session_id,
     )
+    room = await room_service.get_room_info(db, session_id)
     # 广播：AI 队友已生成（客户端刷新房间信息）
-    await ws_manager.broadcast(session_id, AiCompanionsFilled(
-        generated=result["generated"],
-        ai_companions=result["companions"],
-    ))
+    await ws_manager.broadcast(
+        session_id,
+        AiCompanionsFilled(
+            generated=result["generated"],
+            ai_companions=result["companions"],
+        ).with_revisions(session_revision=room["session_revision"]),
+    )
     return result
 
 
@@ -157,21 +179,33 @@ async def kick_member(
         session_id=session_id, target_user_id=req.user_id,
     )
     if result.get("room_dissolved"):
-        await ws_manager.broadcast(session_id, RoomDissolved(by_user_id=user_id))
+        session = await db.get(Session, session_id)
+        await ws_manager.broadcast(
+            session_id,
+            RoomDissolved(by_user_id=user_id).with_revisions(
+                session_revision=int(session.session_revision or 0),
+            ),
+        )
         await ws_manager.disconnect_room(session_id, code=4002, reason="Room dissolved")
         return result
 
     room = await room_service.get_room_info(db, session_id)
     if result.get("kicked"):
-        await ws_manager.broadcast(session_id, MemberKicked(
-            user_id=req.user_id,
-            by_user_id=user_id,
-            members=room["members"],
-        ))
+        await ws_manager.broadcast(
+            session_id,
+            MemberKicked(
+                user_id=req.user_id,
+                by_user_id=user_id,
+                members=room["members"],
+            ).with_revisions(session_revision=room["session_revision"]),
+        )
         if result.get("host_transferred_to"):
-            await ws_manager.broadcast(session_id, HostTransferred(
-                new_host_user_id=result["host_transferred_to"],
-            ))
+            await ws_manager.broadcast(
+                session_id,
+                HostTransferred(
+                    new_host_user_id=result["host_transferred_to"],
+                ).with_revisions(session_revision=room["session_revision"]),
+            )
     await ws_manager.broadcast(session_id, RoomStateUpdated(room=room))
     if result.get("kicked"):
         await ws_manager.disconnect_user(session_id, req.user_id, code=4003, reason="Kicked from room")
@@ -189,9 +223,13 @@ async def transfer_host(
         db, actor_user_id=user_id,
         session_id=session_id, new_host_user_id=req.new_host_user_id,
     )
-    await ws_manager.broadcast(session_id, HostTransferred(
-        new_host_user_id=req.new_host_user_id,
-    ))
+    room = await room_service.get_room_info(db, session_id)
+    await ws_manager.broadcast(
+        session_id,
+        HostTransferred(
+            new_host_user_id=req.new_host_user_id,
+        ).with_revisions(session_revision=room["session_revision"]),
+    )
     return result
 
 
@@ -208,12 +246,15 @@ async def claim_character(
         db, user_id=user_id,
         session_id=session_id, character_id=req.character_id,
     )
-    members = await room_service.list_members(db, session_id)
-    await ws_manager.broadcast(session_id, CharacterClaimed(
-        user_id=user_id,
-        character_id=req.character_id,
-        members=members,
-    ))
+    room = await room_service.get_room_info(db, session_id)
+    await ws_manager.broadcast(
+        session_id,
+        CharacterClaimed(
+            user_id=user_id,
+            character_id=req.character_id,
+            members=room["members"],
+        ).with_revisions(session_revision=room["session_revision"]),
+    )
     return {"claimed": True, "member_id": member.id, "character_id": req.character_id}
 
 

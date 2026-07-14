@@ -546,6 +546,10 @@ async def test_kick_vote_transfers_host_when_host_is_removed(client, sample_modu
         "room_state_updated",
     ]
     assert broadcasts[1]["new_host_user_id"] == p2["user_id"]
+    committed_revisions = {event["session_revision"] for event in broadcasts}
+    assert len(committed_revisions) == 1
+    assert next(iter(committed_revisions)) > 0
+    assert len({event["event_id"] for event in broadcasts}) == len(broadcasts)
 
     room_after_pass = (await client.get(
         f"/game/rooms/{create['session_id']}",
@@ -1211,6 +1215,47 @@ async def test_fill_ai_reserves_slots_for_unclaimed_room_members(client, sample_
     assert filled.json()["generated"] == 2
 
 
+async def test_empty_ai_fill_does_not_advance_room_revision(
+    client, sample_module, monkeypatch,
+):
+    host = await _register(client, "host_empty_ai_fill")
+    create = (await client.post("/game/rooms/create", headers=_h(host["token"]), json={
+        "module_id": sample_module.id, "save_name": "T", "max_players": 4,
+    })).json()
+    sid = create["session_id"]
+
+    host_char = await _create_character(
+        client, host["token"], sample_module.id, "Empty fill reference",
+    )
+    claimed = await client.post(
+        f"/game/rooms/{sid}/claim-character",
+        headers=_h(host["token"]),
+        json={"character_id": host_char["id"]},
+    )
+    assert claimed.status_code == 200, claimed.text
+    before = (await client.get(
+        f"/game/rooms/{sid}", headers=_h(host["token"]),
+    )).json()
+
+    async def fake_generate_party(**kwargs):
+        return []
+
+    from services.langgraph_client import langgraph_client
+    monkeypatch.setattr(langgraph_client, "generate_party", fake_generate_party)
+
+    filled = await client.post(
+        f"/game/rooms/{sid}/fill-ai", headers=_h(host["token"]),
+    )
+    assert filled.status_code == 200, filled.text
+    assert filled.json()["generated"] == 0
+    assert filled.json()["already_full"] is False
+
+    after = (await client.get(
+        f"/game/rooms/{sid}", headers=_h(host["token"]),
+    )).json()
+    assert after["session_revision"] == before["session_revision"]
+
+
 async def test_get_room_returns_full_info(client, sample_module):
     host = await _register(client, "host_info")
     create = (await client.post("/game/rooms/create", headers=_h(host["token"]), json={
@@ -1225,6 +1270,60 @@ async def test_get_room_returns_full_info(client, sample_module):
     assert info["active_group_id"] == "main"
     assert info["pending_actions_by_group"] == {"main": []}
     assert info["group_readiness"] == {"main": {}}
+
+
+async def test_room_transitions_increment_revision_and_stamp_events(
+    client, sample_module, monkeypatch,
+):
+    import services.ws_manager as ws_module
+
+    broadcasts = []
+
+    async def fake_broadcast(session_id, event, exclude_user_id=None):
+        payload = event.model_dump(mode="json") if hasattr(event, "model_dump") else event
+        broadcasts.append(payload)
+        return 1
+
+    monkeypatch.setattr(ws_module.ws_manager, "broadcast", fake_broadcast)
+
+    host = await _register(client, "revision_room_host")
+    guest = await _register(client, "revision_room_guest")
+    create = (await client.post("/game/rooms/create", headers=_h(host["token"]), json={
+        "module_id": sample_module.id, "save_name": "Revision room", "max_players": 4,
+    })).json()
+    sid = create["session_id"]
+
+    initial_room = (await client.get(
+        f"/game/rooms/{sid}", headers=_h(host["token"]),
+    )).json()
+    assert initial_room["session_revision"] == 0
+
+    joined = await client.post("/game/rooms/join", headers=_h(guest["token"]), json={
+        "room_code": create["room_code"],
+    })
+    assert joined.status_code == 200, joined.text
+    joined_room = (await client.get(
+        f"/game/rooms/{sid}", headers=_h(host["token"]),
+    )).json()
+    join_revision = joined_room["session_revision"]
+    assert join_revision == 1
+    joined_events = [event for event in broadcasts if event["type"] == "member_joined"]
+    assert joined_events[-1]["session_revision"] == join_revision
+
+    readiness_response = await client.post(
+        f"/game/rooms/{sid}/groups/readiness",
+        headers=_h(host["token"]),
+        json={"group_id": "main", "status": "ready"},
+    )
+    assert readiness_response.status_code == 200, readiness_response.text
+    readiness_room = readiness_response.json()
+    assert readiness_room["session_revision"] == join_revision + 1
+
+    room_events = [
+        event for event in broadcasts
+        if event["type"] == "room_state_updated"
+    ]
+    assert room_events[-1]["session_revision"] == readiness_room["session_revision"]
 
 
 async def test_party_group_endpoints_update_room_snapshot(client, sample_module):

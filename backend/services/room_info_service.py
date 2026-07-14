@@ -24,8 +24,8 @@ async def get_room_info(
     session = await db.get(Session, session_id)
     if not session or not session.is_multiplayer:
         raise HTTPException(404, "房间不存在")
-    mp_state = await ensure_multiplayer_state(db, session_id)
-    room_votes = await ensure_room_votes(db, session_id)
+    mp_state = await ensure_multiplayer_state(db, session_id, commit=False)
+    room_votes = await ensure_room_votes(db, session_id, commit=False)
     members = await list_members(db, session_id)
     ai_companions = await list_ai_companions(db, session_id)
     mp = (session.game_state or {}).get("multiplayer", {})

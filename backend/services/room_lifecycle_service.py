@@ -19,6 +19,7 @@ from services.loot_service import build_loot_pool_from_module
 from services.module_content import get_module_content
 from services.room_audit_service import add_room_audit_log
 from services.room_member_service import count_members, get_member
+from services.state_revision_service import commit_revisioned
 
 
 ROOM_CODE_CHARS = "23456789"
@@ -118,7 +119,12 @@ async def join_room(
     member = await get_member(db, session.id, user_id)
     if member:
         member.last_seen_at = datetime.utcnow()
-        await db.commit()
+        await commit_revisioned(
+            db,
+            session,
+            session_changed=True,
+            combat_changed=False,
+        )
         await db.refresh(member)
         return session, member
 
@@ -135,7 +141,18 @@ async def join_room(
         role="player",
     )
     db.add(member)
-    await db.commit()
+    await db.flush()
+    await room_group_service.ensure_multiplayer_state(
+        db,
+        session.id,
+        commit=False,
+    )
+    await commit_revisioned(
+        db,
+        session,
+        session_changed=True,
+        combat_changed=False,
+    )
     await db.refresh(member)
     return session, member
 
@@ -199,7 +216,12 @@ async def leave_room(
             remaining_user_ids=remaining_user_ids,
             preferred_speaker_user_id=transfer_to,
         )
-        await db.commit()
+        await commit_revisioned(
+            db,
+            session,
+            session_changed=True,
+            combat_changed=False,
+        )
         return {"left": user_id, "host_transferred_to": transfer_to,
                 "room_dissolved": transfer_to is None}
 
@@ -208,7 +230,12 @@ async def leave_room(
         removed_user_id=user_id,
         remaining_user_ids=remaining_user_ids,
     )
-    await db.commit()
+    await commit_revisioned(
+        db,
+        session,
+        session_changed=True,
+        combat_changed=False,
+    )
     return {"left": user_id, "host_transferred_to": None, "room_dissolved": False}
 
 async def _list_remaining_members(db: AsyncSession, session_id: str) -> list[SessionMember]:

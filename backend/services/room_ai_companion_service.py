@@ -11,6 +11,7 @@ from services.dnd_rules import get_effective_hp_base, get_effective_hp_max
 from services.module_content import get_module_content
 from services.room_lifecycle_service import is_game_started
 from services.room_member_service import list_members_raw
+from services.state_revision_service import commit_revisioned
 
 
 async def list_ai_companions(
@@ -140,6 +141,12 @@ async def fill_with_ai_companions(
         await db.flush()
         new_ids.append(companion.id)
 
-    await db.commit()
+    if new_ids:
+        await commit_revisioned(
+            db,
+            session,
+            session_changed=True,
+            combat_changed=False,
+        )
     companions = await list_ai_companions(db, session_id)
     return {"generated": len(new_ids), "companions": companions, "already_full": False}

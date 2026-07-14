@@ -30,6 +30,35 @@ async def test_create_room_initializes_default_party_group(db_session, sample_mo
 
 
 @pytest.mark.asyncio
+async def test_get_room_info_does_not_commit_or_advance_revision(
+    db_session, sample_module, sample_user, monkeypatch,
+):
+    session = await room_service.create_room(
+        db_session,
+        user_id=sample_user.id,
+        module_id=sample_module.id,
+        save_name="Read-only room info",
+        max_players=4,
+    )
+    original_commit = db_session.commit
+    commit_count = 0
+
+    async def tracked_commit():
+        nonlocal commit_count
+        commit_count += 1
+        await original_commit()
+
+    monkeypatch.setattr(db_session, "commit", tracked_commit)
+
+    first = await room_service.get_room_info(db_session, session.id)
+    second = await room_service.get_room_info(db_session, session.id)
+
+    assert first["session_revision"] == 0
+    assert second["session_revision"] == 0
+    assert commit_count == 0
+
+
+@pytest.mark.asyncio
 async def test_joining_custom_group_moves_member_out_of_other_groups(db_session, sample_module, sample_user):
     session = await room_service.create_room(
         db_session,

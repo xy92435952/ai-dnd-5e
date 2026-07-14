@@ -8,6 +8,7 @@ from models import GameLog, Module, Session
 from services.module_content import get_first_scene_description, get_module_content
 from services.room_lifecycle_service import is_game_started
 from services.room_member_service import list_members_raw
+from services.state_revision_service import commit_revisioned
 
 
 def get_start_ready_user_ids(session: Session, members) -> list[str]:
@@ -43,16 +44,23 @@ async def set_start_ready(
     state = dict(session.game_state or {})
     mp = dict(state.get("multiplayer") or {})
     ready_ids = get_start_ready_user_ids(session, members)
+    original_ready_ids = list(ready_ids)
     if ready:
         ready_ids = [*ready_ids, actor_user_id] if actor_user_id not in ready_ids else ready_ids
     else:
         ready_ids = [user_id for user_id in ready_ids if user_id != actor_user_id]
 
-    mp["start_ready_user_ids"] = ready_ids
-    state["multiplayer"] = mp
-    session.game_state = state
-    flag_modified(session, "game_state")
-    await db.commit()
+    if ready_ids != original_ready_ids:
+        mp["start_ready_user_ids"] = ready_ids
+        state["multiplayer"] = mp
+        session.game_state = state
+        flag_modified(session, "game_state")
+        await commit_revisioned(
+            db,
+            session,
+            session_changed=True,
+            combat_changed=False,
+        )
     return {"ready": ready, "start_ready_user_ids": ready_ids}
 
 
@@ -102,16 +110,22 @@ async def start_game(
             log_type="narrative",
         ))
 
-    state = session.game_state or {}
-    mp = state.setdefault("multiplayer", {})
+    state = dict(session.game_state or {})
+    mp = dict(state.get("multiplayer") or {})
     mp["game_started"] = True
     mp["online_user_ids"] = [m.user_id for m in members]
     mp["current_speaker_user_id"] = claimed[0].user_id
     mp["speak_round"] = 1
     mp["pending_actions"] = []
+    state["multiplayer"] = mp
     session.game_state = state
     flag_modified(session, "game_state")
 
-    await db.commit()
+    await commit_revisioned(
+        db,
+        session,
+        session_changed=True,
+        combat_changed=False,
+    )
     await db.refresh(session)
     return session

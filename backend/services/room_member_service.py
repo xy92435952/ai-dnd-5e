@@ -12,6 +12,7 @@ from sqlalchemy.orm.exc import StaleDataError
 from models import Character, Session, SessionMember, User
 from services import room_group_state_utils
 from services.room_audit_service import add_room_audit_log
+from services.state_revision_service import commit_revisioned
 
 
 OFFLINE_THRESHOLD_SECONDS = 30
@@ -117,7 +118,12 @@ async def claim_character(
         target_user_id=user_id,
         details={"character_id": character_id},
     )
-    await db.commit()
+    await commit_revisioned(
+        db,
+        session,
+        session_changed=True,
+        combat_changed=False,
+    )
     await db.refresh(member)
     return member
 
@@ -160,7 +166,12 @@ async def kick_member(
                 "threshold": vote_result.get("threshold"),
             },
         )
-        await db.commit()
+        await commit_revisioned(
+            db,
+            session,
+            session_changed=True,
+            combat_changed=False,
+        )
         return {
             "kicked": None,
             "vote_pending": True,
@@ -169,6 +180,12 @@ async def kick_member(
 
     target = await get_member(db, session_id, target_user_id)
     if not target:
+        await commit_revisioned(
+            db,
+            session,
+            session_changed=True,
+            combat_changed=False,
+        )
         return {
             "kicked": target_user_id,
             "vote_pending": False,
@@ -251,8 +268,13 @@ async def kick_member(
         details={"host_transferred_to": host_transferred_to},
     )
 
-    await db.commit()
-    await room_vote_service.ensure_room_votes(db, session_id)
+    await room_vote_service.ensure_room_votes(db, session_id, commit=False)
+    await commit_revisioned(
+        db,
+        session,
+        session_changed=True,
+        combat_changed=False,
+    )
     return {
         "kicked": target_user_id,
         "vote_pending": False,
@@ -293,7 +315,12 @@ async def transfer_host(
         target_user_id=new_host_user_id,
         details={"reason": "manual_transfer", "previous_host_user_id": actor_user_id},
     )
-    await db.commit()
+    await commit_revisioned(
+        db,
+        session,
+        session_changed=True,
+        combat_changed=False,
+    )
     return {"new_host_user_id": new_host_user_id}
 
 
