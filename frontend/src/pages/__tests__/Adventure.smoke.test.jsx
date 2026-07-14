@@ -353,6 +353,91 @@ describe('Adventure render smoke', () => {
     cleanup()
   })
 
+  it('applies a duplicated revisioned dm_responded event only once', async () => {
+    const roomSnapshot = {
+      session_id: 'sess-1',
+      session_revision: 7,
+      is_multiplayer: true,
+      room_code: '234567',
+      current_speaker_user_id: 'me',
+      members: [
+        { user_id: 'me', display_name: 'Me', character_id: 'char-1', is_online: true },
+        { user_id: 'u2', display_name: 'Ally', character_id: 'char-2', is_online: true },
+      ],
+      party_groups: [{ id: 'main', member_user_ids: ['me', 'u2'] }],
+      pending_actions_by_group: { main: [] },
+      group_readiness: { main: {} },
+    }
+    const multiplayerSession = {
+      ...sessionFixture,
+      session_revision: 7,
+      is_multiplayer: true,
+      player: {
+        id: 'char-1',
+        name: 'Mara Quickstep',
+        char_class: 'Wizard',
+        hp_current: 10,
+        derived: { hp_max: 10, proficiency_bonus: 2, ability_modifiers: { int: 3 } },
+        proficient_skills: [],
+      },
+      companions: [],
+    }
+    getSessionMock
+      .mockResolvedValueOnce(multiplayerSession)
+      .mockResolvedValue({ ...multiplayerSession, session_revision: 8 })
+    roomsGetMock.mockResolvedValue(roomSnapshot)
+    wsConnectedMock.mockReturnValue(true)
+
+    render(
+      <MemoryRouter initialEntries={['/adventure/sess-1']}>
+        <Routes>
+          <Route path="/adventure/:sessionId" element={<Adventure />} />
+        </Routes>
+      </MemoryRouter>
+    )
+
+    await waitFor(() => expect(wsEventHandlerRef.current).toEqual(expect.any(Function)))
+    await waitFor(() => expect(getSessionMock).toHaveBeenCalledTimes(1))
+
+    const event = {
+      type: 'dm_responded',
+      event_id: 'dm-response-8',
+      session_revision: 8,
+      by_user_id: 'u2',
+      action_type: 'exploration',
+      narrative: 'One committed answer reaches the table.',
+      companion_reactions: '',
+      dice_display: [],
+      combat_triggered: false,
+      combat_ended: false,
+    }
+    await act(async () => {
+      wsEventHandlerRef.current(event)
+      await Promise.resolve()
+    })
+
+    await waitFor(() => expect(getSessionMock).toHaveBeenCalledTimes(2))
+    const theatre = await screen.findByRole('button', { name: /DM剧场对白/ })
+    fireEvent.click(theatre)
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /DM剧场对白/ })).toHaveAccessibleName(/点击继续/)
+    })
+    fireEvent.click(screen.getByRole('button', { name: /DM剧场对白/ }))
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /DM剧场对白/ })).not.toBeInTheDocument()
+    })
+
+    await act(async () => {
+      wsEventHandlerRef.current(event)
+      await Promise.resolve()
+    })
+
+    expect(screen.queryByRole('button', { name: /DM剧场对白/ })).not.toBeInTheDocument()
+    expect(getSessionMock).toHaveBeenCalledTimes(2)
+
+    cleanup()
+  })
+
   it('点击带 skill_check 的选项时进入前端检定流程', async () => {
     getSessionMock.mockResolvedValue({
       ...sessionFixture,

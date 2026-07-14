@@ -6,6 +6,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { roomsApi } from '../api/client'
 import { useWebSocket } from '../hooks/useWebSocket'
+import { useRevisionedSync } from '../hooks/useRevisionedSync'
 import { useUser } from '../hooks/useUser'
 import { mergeRealtimeRoomEvent, normalizeRealtimeRoom } from '../hooks/useRoomRealtime'
 import { useRoomReconnectRefresh } from '../hooks/useRoomReconnectRefresh'
@@ -24,14 +25,34 @@ export default function Room() {
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
   const [roomConfirmAction, setRoomConfirmAction] = useState(null)
+  const revisionSync = useRevisionedSync(sessionId)
+  const {
+    beginSnapshot,
+    cancelSnapshot,
+    acceptSnapshot,
+  } = revisionSync
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async ({ throwOnError = false } = {}) => {
+    const requestToken = beginSnapshot('room')
     try {
       const r = await roomsApi.get(sessionId)
+      const accepted = acceptSnapshot({
+        domain: 'session',
+        resource: 'room',
+        revision: r.session_revision,
+        requestToken,
+      })
+      if (!accepted.accepted) return null
       setRoom(r)
       if (r.game_started) nav(`/adventure/${sessionId}`)
-    } catch (e) { setError(e.message) }
-  }, [sessionId, nav])
+      return r
+    } catch (e) {
+      cancelSnapshot(requestToken)
+      setError(e.message)
+      if (throwOnError) throw e
+      return null
+    }
+  }, [acceptSnapshot, beginSnapshot, cancelSnapshot, sessionId, nav])
 
   useEffect(() => { refresh() }, [refresh])
 
@@ -77,7 +98,12 @@ export default function Room() {
     }
   }, [refresh, nav, sessionId])
 
-  const { connected: wsConnected, status: wsStatus } = useWebSocket(sessionId, onEvent)
+  const onRevisionedEvent = useCallback((event) => revisionSync.dispatchEvent(event, {
+    apply: onEvent,
+    refresh: () => refresh({ throwOnError: true }),
+  }), [onEvent, refresh, revisionSync])
+
+  const { connected: wsConnected, status: wsStatus } = useWebSocket(sessionId, onRevisionedEvent)
   useRoomReconnectRefresh({
     room,
     wsConnected,
@@ -86,8 +112,21 @@ export default function Room() {
 
   const isHost = room?.host_user_id === myUserId
   const myMember = (room?.members || []).find(m => m.user_id === myUserId)
-  const roomSyncBlocked = !!room && !wsConnected
-  const roomSyncBlockedReason = '房间正在重新同步，请恢复连接后再调整准备、分组或启动冒险。'
+  const roomRevisionStatus = revisionSync.syncStatus.session
+  const roomRevisionBlocked = revisionSync.isDomainBlocked('session')
+  const roomSyncBlocked = !!room && (!wsConnected || roomRevisionBlocked)
+  const roomSyncBlockedReason = !wsConnected
+    ? '房间正在重新同步，请恢复连接后再调整准备、分组或启动冒险。'
+    : roomRevisionStatus.state === 'error'
+      ? roomRevisionStatus.message || '房间状态同步失败，请稍后重试。'
+      : '正在同步最新房间状态，请稍候。'
+  const visibleWsStatus = wsConnected && roomRevisionBlocked
+    ? {
+        state: 'unavailable',
+        label: roomRevisionStatus.state === 'error' ? '同步失败' : '同步中',
+        detail: roomSyncBlockedReason,
+      }
+    : wsStatus
 
   const copyCode = () => {
     if (!room?.room_code) return
@@ -288,7 +327,7 @@ export default function Room() {
         memberCount={memberCount}
         busy={busy}
         wsConnected={wsConnected}
-        wsStatus={wsStatus}
+        wsStatus={visibleWsStatus}
         syncBlocked={roomSyncBlocked}
         syncBlockedReason={roomSyncBlockedReason}
         onFocusGroup={onFocusGroup}

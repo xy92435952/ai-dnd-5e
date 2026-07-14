@@ -186,6 +186,43 @@ describe('Room multiplayer lobby', () => {
     cleanup()
   })
 
+  it('does not let a stale room_state_updated event regress a newer room snapshot', async () => {
+    roomsGetMock.mockResolvedValue({
+      ...roomFixture,
+      session_revision: 8,
+      save_name: 'Revision Eight Room',
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/room/sess-1']}>
+        <Routes>
+          <Route path="/room/:sessionId" element={<Room />} />
+        </Routes>
+      </MemoryRouter>
+    )
+
+    expect(await screen.findByText('Revision Eight Room')).toBeInTheDocument()
+    await waitFor(() => expect(wsHandlers.current).toEqual(expect.any(Function)))
+
+    act(() => {
+      wsHandlers.current({
+        type: 'room_state_updated',
+        event_id: 'room-7',
+        session_revision: 7,
+        room: {
+          ...roomFixture,
+          session_revision: 7,
+          save_name: 'Stale Revision Seven Room',
+        },
+      })
+    })
+
+    expect(screen.getByText('Revision Eight Room')).toBeInTheDocument()
+    expect(screen.queryByText('Stale Revision Seven Room')).not.toBeInTheDocument()
+
+    cleanup()
+  })
+
   it('applies member presence websocket snapshots without refetching the room', async () => {
     render(
       <MemoryRouter initialEntries={['/room/sess-1']}>

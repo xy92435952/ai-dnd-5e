@@ -281,6 +281,89 @@ describe('Combat render smoke', () => {
     })
   })
 
+  it('does not mount a stale initial room snapshot below the combat session revision', async () => {
+    wsConnectedMock.mockReturnValue(true)
+    getCombatMock.mockResolvedValue({ ...combatFixture, combat_revision: 2 })
+    getSessionMock.mockResolvedValue({
+      ...sessionFixture,
+      session_revision: 5,
+      is_multiplayer: true,
+    })
+    roomsGetMock.mockResolvedValue({
+      is_multiplayer: true,
+      session_id: 'sess-1',
+      session_revision: 4,
+      room_code: 'stale-room',
+      members: [
+        { user_id: 'stale-user', display_name: 'Stale User', character_id: 'char-1', is_online: true },
+      ],
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/combat/sess-1']}>
+        <Routes>
+          <Route path="/combat/:sessionId" element={<Combat />} />
+        </Routes>
+      </MemoryRouter>
+    )
+
+    await screen.findByText(/结束回合/)
+    await waitFor(() => expect(roomsGetMock).toHaveBeenCalledWith('sess-1'))
+    expect(screen.queryByText('stale-room')).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '多人战斗回合状态' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the accepted room when reconnect returns an older room revision', async () => {
+    wsConnectedMock.mockReturnValue(false)
+    getCombatMock.mockResolvedValue({ ...combatFixture, combat_revision: 2 })
+    getSessionMock.mockResolvedValue({
+      ...sessionFixture,
+      session_revision: 5,
+      is_multiplayer: true,
+    })
+    roomsGetMock
+      .mockResolvedValueOnce({
+        is_multiplayer: true,
+        session_id: 'sess-1',
+        session_revision: 5,
+        room_code: 'current-room',
+        members: [
+          { user_id: 'me', display_name: 'Me', character_id: 'char-1', is_online: true },
+        ],
+      })
+      .mockResolvedValue({
+        is_multiplayer: true,
+        session_id: 'sess-1',
+        session_revision: 4,
+        room_code: 'stale-reconnect-room',
+        members: [
+          { user_id: 'stale-user', display_name: 'Stale User', character_id: 'char-1', is_online: true },
+        ],
+      })
+
+    const view = render(
+      <MemoryRouter initialEntries={['/combat/sess-1']}>
+        <Routes>
+          <Route path="/combat/:sessionId" element={<Combat />} />
+        </Routes>
+      </MemoryRouter>
+    )
+
+    expect(await screen.findByText(/current-room/)).toBeInTheDocument()
+    wsConnectedMock.mockReturnValue(true)
+    view.rerender(
+      <MemoryRouter initialEntries={['/combat/sess-1']}>
+        <Routes>
+          <Route path="/combat/:sessionId" element={<Combat />} />
+        </Routes>
+      </MemoryRouter>
+    )
+
+    await waitFor(() => expect(roomsGetMock).toHaveBeenCalledTimes(2))
+    expect(screen.getByText(/current-room/)).toBeInTheDocument()
+    expect(screen.queryByText(/stale-reconnect-room/)).not.toBeInTheDocument()
+  })
+
   it('returns to Adventure when combat has already ended before refresh completes', async () => {
     getCombatMock.mockRejectedValue(new Error('当前没有进行中的战斗'))
 
@@ -465,6 +548,121 @@ describe('Combat render smoke', () => {
     fireEvent.click(syncButton)
 
     expect(attackRollMock).not.toHaveBeenCalled()
+    expect(endTurnMock).not.toHaveBeenCalled()
+  })
+
+  it('applies a duplicated revisioned combat_update log only once', async () => {
+    getCombatMock.mockResolvedValue({ ...combatFixture, combat_revision: 7 })
+    getSessionMock.mockResolvedValue({ ...sessionFixture, session_revision: 4 })
+
+    render(
+      <MemoryRouter initialEntries={['/combat/sess-1']}>
+        <Routes>
+          <Route path="/combat/:sessionId" element={<Combat />} />
+        </Routes>
+      </MemoryRouter>
+    )
+
+    await screen.findByText(/结束回合/)
+    await waitFor(() => expect(wsEvents.current).toEqual(expect.any(Function)))
+    const event = {
+      type: 'combat_update',
+      event_id: 'combat-8',
+      combat_revision: 8,
+      action: 'attack',
+      narration: 'One committed attack',
+      combat: { ...combatFixture, combat_revision: 8 },
+    }
+
+    await act(async () => {
+      wsEvents.current(event)
+      await Promise.resolve()
+    })
+
+    expect(await screen.findAllByText('One committed attack')).toHaveLength(1)
+    await waitFor(() => expect(getCombatMock.mock.calls.length).toBeGreaterThan(1))
+    const callsAfterFirstDelivery = getCombatMock.mock.calls.length
+
+    await act(async () => {
+      wsEvents.current(event)
+      await Promise.resolve()
+    })
+
+    expect(screen.getAllByText('One committed attack')).toHaveLength(1)
+    expect(getCombatMock).toHaveBeenCalledTimes(callsAfterFirstDelivery)
+  })
+
+  it('blocks combat mutations and exposes the error when revision-gap recovery fails', async () => {
+    wsConnectedMock.mockReturnValue(true)
+    const ownerCombat = {
+      ...combatFixture,
+      combat_revision: 3,
+      current_turn_index: 0,
+      turn_order: [
+        { character_id: 'guest-char', name: 'Guest Hero', is_player: true, initiative: 16 },
+        { character_id: 'enemy-1', name: '训练假人', is_enemy: true, initiative: 8 },
+      ],
+      entities: {
+        ...combatFixture.entities,
+        'guest-char': {
+          ...combatFixture.entities['char-1'],
+          id: 'guest-char',
+          name: 'Guest Hero',
+        },
+      },
+      turn_states: {
+        'guest-char': { action_used: false, movement_used: 0, movement_max: 6 },
+      },
+    }
+    const ownerSession = {
+      ...sessionFixture,
+      session_revision: 3,
+      is_multiplayer: true,
+      player: { ...sessionFixture.player, id: 'guest-char', name: 'Guest Hero' },
+    }
+    const room = {
+      is_multiplayer: true,
+      session_id: 'sess-1',
+      session_revision: 3,
+      room_code: '234567',
+      members: [
+        { user_id: 'guest-user', display_name: 'Guest', character_id: 'guest-char', is_online: true },
+      ],
+    }
+
+    localStorage.setItem('user', JSON.stringify({ user_id: 'guest-user', display_name: 'Guest' }))
+    window.dispatchEvent(new Event('user-changed'))
+    roomsGetMock.mockResolvedValue(room)
+    getCombatMock.mockResolvedValueOnce(ownerCombat)
+    getSessionMock.mockResolvedValue(ownerSession)
+
+    render(
+      <MemoryRouter initialEntries={['/combat/sess-1']}>
+        <Routes>
+          <Route path="/combat/:sessionId" element={<Combat />} />
+        </Routes>
+      </MemoryRouter>
+    )
+
+    const endTurnButton = await screen.findByRole('button', { name: /结束回合/ })
+    await waitFor(() => expect(endTurnButton).not.toBeDisabled())
+    getCombatMock.mockRejectedValue(new Error('combat refresh failed'))
+
+    await act(async () => {
+      wsEvents.current({
+        type: 'combat_update',
+        event_id: 'combat-5',
+        combat_revision: 5,
+        action: 'attack',
+        narration: 'Missed revision four',
+        combat: { ...ownerCombat, combat_revision: 5 },
+      })
+      await Promise.resolve()
+    })
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /同步中/ })).toBeDisabled())
+    expect(await screen.findByTitle('combat refresh failed')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /同步中/ }))
     expect(endTurnMock).not.toHaveBeenCalled()
   })
 

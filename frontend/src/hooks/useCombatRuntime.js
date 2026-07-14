@@ -9,6 +9,7 @@ import { useCombatPageActions } from './useCombatPageActions'
 import { useCombatReconnectRefresh } from './useCombatReconnectRefresh'
 import { COMBAT_GRID } from '../utils/combatPage'
 import { canDriveAiCombatTurns } from '../utils/combat'
+import { eventRevisionDomain } from '../utils/revisionOrdering'
 
 export function useCombatRuntime({
   sessionId,
@@ -22,6 +23,7 @@ export function useCombatRuntime({
   page,
   targeting,
   log,
+  revisionSync,
 }) {
   const {
     combat,
@@ -176,6 +178,7 @@ export function useCombatRuntime({
     canDriveAiTurns,
     prediction,
     onCombatEnded: handleCombatEnded,
+    revisionSync,
   })
 
   const {
@@ -230,10 +233,41 @@ export function useCombatRuntime({
     showDice,
     combat,
   })
+  const loadCombat = flow.loadCombat
 
-  const { connected: wsConnected, status: wsStatus } = useWebSocket(room ? sessionId : null, onWsEvent)
-  const combatSyncBlocked = !!room && !wsConnected
-  const combatSyncBlockedReason = combatSyncBlocked ? '战斗房间正在重新同步，请恢复连接后再行动。' : ''
+  const onRevisionedEvent = useCallback((event) => {
+    const domain = eventRevisionDomain(event)
+    return revisionSync.dispatchEvent(event, {
+      apply: onWsEvent,
+      refresh: () => domain === 'combat'
+        ? loadCombat({ throwOnError: true })
+        : refreshRoom({ preserveOnError: true, throwOnError: true }),
+    })
+  }, [loadCombat, onWsEvent, refreshRoom, revisionSync])
+
+  const { connected: wsConnected, status: wsStatus } = useWebSocket(room ? sessionId : null, onRevisionedEvent)
+  const combatRevisionBlocked = revisionSync.isDomainBlocked('combat')
+  const sessionRevisionBlocked = revisionSync.isDomainBlocked('session')
+  const combatSyncBlocked = !!room && (
+    !wsConnected || combatRevisionBlocked || sessionRevisionBlocked
+  )
+  const blockedDomainStatus = combatRevisionBlocked
+    ? revisionSync.syncStatus.combat
+    : revisionSync.syncStatus.session
+  const combatSyncBlockedReason = !combatSyncBlocked
+    ? ''
+    : !wsConnected
+      ? '战斗房间正在重新同步，请恢复连接后再行动。'
+      : blockedDomainStatus.state === 'error'
+        ? blockedDomainStatus.message || '战斗状态同步失败，请稍后重试。'
+        : '正在同步最新战斗状态，请稍候。'
+  const visibleWsStatus = wsConnected && (combatRevisionBlocked || sessionRevisionBlocked)
+    ? {
+        state: 'unavailable',
+        label: blockedDomainStatus.state === 'error' ? '同步失败' : '同步中',
+        detail: combatSyncBlockedReason,
+      }
+    : wsStatus
 
   useCombatReconnectRefresh({
     room,
@@ -288,7 +322,7 @@ export function useCombatRuntime({
     logsEndRef,
     derived,
     wsConnected,
-    wsStatus,
+    wsStatus: visibleWsStatus,
     combatSyncBlocked,
     combatSyncBlockedReason,
     canDriveAiTurns,

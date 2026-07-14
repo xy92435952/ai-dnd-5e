@@ -17,7 +17,7 @@
  */
 import { useEffect, useRef, useCallback, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { gameApi, roomsApi } from '../api/client'
+import { gameApi } from '../api/client'
 import { useGameStore } from '../store/gameStore'
 import { useWebSocket } from '../hooks/useWebSocket'
 import DiceRollerOverlay from '../components/DiceRollerOverlay'
@@ -31,6 +31,7 @@ import { useAdventureMultiplayer } from '../hooks/useAdventureMultiplayer'
 import { useAdventureRoom } from '../hooks/useAdventureRoom'
 import { useAdventureDerivedState, useAdventureUiState } from '../hooks/useAdventureUiState'
 import { useDialogueWsSync } from '../hooks/useDialogueWsSync'
+import { useRevisionedSync } from '../hooks/useRevisionedSync'
 import RestModal from '../components/adventure/RestModal'
 import JournalModal from '../components/adventure/JournalModal'
 import CheckpointModal from '../components/adventure/CheckpointModal'
@@ -85,6 +86,7 @@ export default function Adventure() {
   const [encounterSelectingId, setEncounterSelectingId] = useState('')
 
   const { userId: myUserId } = useUser()
+  const revisionSync = useRevisionedSync(sessionId)
 
   // ════════════════════════════════════════════════════════
   // hooks 顺序约定（必须严格按依赖链声明，否则 useCallback / useEffect
@@ -147,6 +149,7 @@ export default function Adventure() {
     sessionId,
     onLoaded: handleSessionLoaded,
     onError: (e) => setError(e.message),
+    revisionSync,
   })
   const handleLuckySpent = useCallback((remaining) => {
     setPlayer(prev => updateLuckyPointsRemaining(prev, remaining))
@@ -166,6 +169,7 @@ export default function Adventure() {
   // 5. 多人 room 状态（只在 session 明确为多人时加载，单人 Demo 不产生 403 噪音）
   const { room, setRoom, refreshRoom } = useAdventureRoom(sessionId, {
     enabled: session?.is_multiplayer === true,
+    revisionSync,
   })
 
   // 6. 技能检定（依赖 player.id）
@@ -187,13 +191,42 @@ export default function Adventure() {
   const onWsEvent = useDialogueWsSync({
     sessionId, myUserId, room, companions,
     buildDialogueQueue, enterDialogueStage, loadSession,
-    setIsLoading, setRoom, setPendingExplorationReaction,
+    refreshRoom, setIsLoading, setRoom, setPendingExplorationReaction,
   })
 
-  const { connected: wsConnected, status: wsStatus, send: wsSend } = useWebSocket(room ? sessionId : null, onWsEvent)
-  const multiplayerSyncBlocked = !!room && !wsConnected
-  const actionBlockedReason = multiplayerSyncBlocked ? '房间正在重新同步，请恢复连接后再发言。' : ''
-  const encounterSelectBlockedReason = multiplayerSyncBlocked ? '房间正在重新同步，请恢复连接后再选择遭遇。' : ''
+  const onRevisionedEvent = useCallback((event) => revisionSync.dispatchEvent(event, {
+    apply: onWsEvent,
+    refresh: () => Promise.all([
+      loadSession({ throwOnError: true }),
+      refreshRoom({ preserveOnError: true, throwOnError: true }),
+    ]),
+  }), [loadSession, onWsEvent, refreshRoom, revisionSync])
+
+  const { connected: wsConnected, status: wsStatus, send: wsSend } = useWebSocket(room ? sessionId : null, onRevisionedEvent)
+  const sessionRevisionStatus = revisionSync.syncStatus.session
+  const sessionRevisionBlocked = revisionSync.isDomainBlocked('session')
+  const multiplayerSyncBlocked = !!room && (!wsConnected || sessionRevisionBlocked)
+  const actionBlockedReason = !multiplayerSyncBlocked
+    ? ''
+    : !wsConnected
+      ? '房间正在重新同步，请恢复连接后再发言。'
+      : sessionRevisionStatus.state === 'error'
+        ? sessionRevisionStatus.message || '房间状态同步失败，请稍后重试。'
+        : '正在同步最新房间状态，请稍候再发言。'
+  const encounterSelectBlockedReason = !multiplayerSyncBlocked
+    ? ''
+    : !wsConnected
+      ? '房间正在重新同步，请恢复连接后再选择遭遇。'
+      : sessionRevisionStatus.state === 'error'
+        ? sessionRevisionStatus.message || '房间状态同步失败，请稍后重试。'
+        : '正在同步最新房间状态，请稍候再选择遭遇。'
+  const visibleWsStatus = wsConnected && sessionRevisionBlocked
+    ? {
+        state: 'unavailable',
+        label: sessionRevisionStatus.state === 'error' ? '同步失败' : '同步中',
+        detail: actionBlockedReason,
+      }
+    : wsStatus
   const showReconnectSynced = useCallback(() => {
     setSyncNotice('房间状态已重新同步')
     if (syncNoticeTimerRef.current) clearTimeout(syncNoticeTimerRef.current)
@@ -391,8 +424,8 @@ export default function Adventure() {
 
       <MultiplayerSpeakBar
         room={room}
-        wsConnected={wsConnected}
-        wsStatus={wsStatus}
+        wsConnected={wsConnected && !sessionRevisionBlocked}
+        wsStatus={visibleWsStatus}
         syncNotice={syncNotice}
         myUserId={myUserId}
         player={player}
@@ -421,8 +454,7 @@ export default function Adventure() {
               await loadSession()
             }
             try {
-              const updated = await roomsApi.get(sessionId)
-              setRoom(updated?.is_multiplayer ? { ...updated, _currentSpeaker: updated.current_speaker_user_id } : updated)
+              await refreshRoom({ preserveOnError: true })
             } catch {
               // Room refresh is best-effort; WS or the next session load can repair it.
             }

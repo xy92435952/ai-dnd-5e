@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const { captures } = vi.hoisted(() => ({
   captures: {
     pageActionsArgs: null,
+    flowArgs: null,
   },
 }))
 
@@ -29,7 +30,9 @@ vi.mock('../useCombatDerivedState', () => ({
 }))
 
 vi.mock('../useCombatFlowHandlers', () => ({
-  useCombatFlowHandlers: () => ({
+  useCombatFlowHandlers: (args) => {
+    captures.flowArgs = args
+    return ({
     loadCombat: vi.fn(),
     handleEndTurn: vi.fn(),
     handleDelayTurn: vi.fn(),
@@ -50,7 +53,8 @@ vi.mock('../useCombatFlowHandlers', () => ({
     handleDodge: vi.fn(),
     handleDash: vi.fn(),
     handleDisengage: vi.fn(),
-  }),
+    })
+  },
 }))
 
 vi.mock('../useCombatPrediction', () => ({
@@ -80,6 +84,7 @@ import { useCombatRuntime } from '../useCombatRuntime'
 describe('useCombatRuntime', () => {
   beforeEach(() => {
     captures.pageActionsArgs = null
+    captures.flowArgs = null
   })
 
   function renderRuntime(overrides = {}) {
@@ -159,11 +164,20 @@ describe('useCombatRuntime', () => {
       addLog: vi.fn(),
       ...overrides.log,
     }
+    const revisionSync = {
+      dispatchEvent: vi.fn((event, options) => options?.apply?.(event)),
+      syncStatus: {
+        session: { state: 'ready', message: '' },
+        combat: { state: 'ready', message: '' },
+      },
+      isDomainBlocked: vi.fn(() => false),
+    }
 
     return {
       page,
       targeting,
       log,
+      revisionSync,
       ...renderHook(() => useCombatRuntime({
         sessionId: 'sess-1',
         room: null,
@@ -176,6 +190,7 @@ describe('useCombatRuntime', () => {
         targeting,
         log,
         navigate: vi.fn(),
+        revisionSync,
       })),
     }
   }
@@ -188,5 +203,11 @@ describe('useCombatRuntime', () => {
       setLairActionPrompt: page.setLairActionPrompt,
       setLegendaryActionPrompt: page.setLegendaryActionPrompt,
     })
+  })
+
+  it('shares the provided revision coordinator with combat loaders', () => {
+    const { revisionSync } = renderRuntime()
+
+    expect(captures.flowArgs.revisionSync).toBe(revisionSync)
   })
 })

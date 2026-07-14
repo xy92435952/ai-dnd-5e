@@ -9,6 +9,7 @@ import { useCombatTargeting } from '../hooks/useCombatTargeting'
 import { useCombatNavigationActions } from '../hooks/useCombatNavigationActions'
 import { useCombatPageState } from '../hooks/useCombatPageState'
 import { useCombatRuntime } from '../hooks/useCombatRuntime'
+import { useRevisionedSync } from '../hooks/useRevisionedSync'
 import DiceRollerOverlay from '../components/DiceRollerOverlay'
 import { JuiceAudio } from '../juice'
 import MultiplayerTurnBar from '../components/combat/MultiplayerTurnBar'
@@ -33,8 +34,10 @@ export default function Combat() {
   // ── 多人联机相关 ──
   const { userId: myUserId } = useUser()
   const page = useCombatPageState()
+  const revisionSync = useRevisionedSync(sessionId)
   const { room, setRoom, refreshRoom, myCharacterId } = useCombatRoom(sessionId, myUserId, {
     enabled: page.session?.is_multiplayer === true,
+    revisionSync,
   })
   const {
     error,
@@ -70,6 +73,7 @@ export default function Combat() {
     targeting,
     log,
     navigate,
+    revisionSync,
   })
   const {
     session,

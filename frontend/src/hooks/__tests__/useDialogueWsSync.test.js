@@ -284,6 +284,20 @@ describe('useDialogueWsSync', () => {
     expect(roomsApi.get).toHaveBeenCalledWith('sess-1')
   })
 
+  it('member_online without members uses the guarded room loader when provided', async () => {
+    const refreshRoom = vi.fn().mockResolvedValue({ is_multiplayer: true })
+    const deps = makeDeps({ refreshRoom })
+    const { result } = renderHook(() => useDialogueWsSync(deps))
+
+    await act(async () => {
+      result.current({ type: 'member_online', user_id: 'other' })
+      await Promise.resolve()
+    })
+
+    expect(refreshRoom).toHaveBeenCalledWith({ preserveOnError: true })
+    expect(roomsApi.get).not.toHaveBeenCalled()
+  })
+
   it('member_online: 事件自带 members 时直接更新房间，避免额外刷新', async () => {
     const deps = makeDeps()
     const { result } = renderHook(() => useDialogueWsSync(deps))

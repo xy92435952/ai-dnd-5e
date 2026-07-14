@@ -24,6 +24,7 @@ export function useCombatFlowHandlers({
   canDriveAiTurns = true,
   prediction = null,
   onCombatEnded,
+  revisionSync,
 }) {
   const {
     combat,
@@ -152,6 +153,7 @@ export function useCombatFlowHandlers({
     triggerAiTurn,
     isPlayerTurn,
     canDriveAiTurns,
+    revisionSync,
   })
 
   const { handleEndTurn, handleDelayTurn } = useCombatTurnControls({

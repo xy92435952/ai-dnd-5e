@@ -18,6 +18,7 @@
  * @property {(narrative: string, companionReactions: string, companions: Array) => Array} buildDialogueQueue
  * @property {(queue: Array) => void} enterDialogueStage
  * @property {() => Promise<void>} loadSession
+ * @property {(options?: object) => Promise<object|null>} [refreshRoom]
  * @property {(loading: boolean) => void} setIsLoading
  * @property {(updater: any) => void} setRoom
  * @property {(prompt: object|null) => void} setPendingExplorationReaction
@@ -45,6 +46,7 @@ export function useDialogueWsSync({
   buildDialogueQueue,
   enterDialogueStage,
   loadSession,
+  refreshRoom,
   setIsLoading,
   setRoom,
   setPendingExplorationReaction,
@@ -114,9 +116,13 @@ export function useDialogueWsSync({
           break
         }
         // 成员事件：拉一次最新房间信息（包含 is_online / character_id 等）
-        roomsApi.get(sessionId)
-          .then(r => r?.is_multiplayer && setRoom({ ...r, _currentSpeaker: r.current_speaker_user_id }))
-          .catch(() => {})
+        if (refreshRoom) {
+          void refreshRoom({ preserveOnError: true })
+        } else {
+          roomsApi.get(sessionId)
+            .then(r => r?.is_multiplayer && setRoom({ ...r, _currentSpeaker: r.current_speaker_user_id }))
+            .catch(() => {})
+        }
         break
 
       default: break
@@ -129,6 +135,7 @@ export function useDialogueWsSync({
     buildDialogueQueue,
     enterDialogueStage,
     loadSession,
+    refreshRoom,
     setIsLoading,
     setRoom,
     setPendingExplorationReaction,
