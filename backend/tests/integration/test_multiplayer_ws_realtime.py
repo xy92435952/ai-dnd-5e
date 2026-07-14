@@ -378,6 +378,7 @@ async def test_ws_connect_sends_online_snapshot_to_connecting_member(
         assert self_member["is_online"] is True
         snapshot = await _wait_for_event(host_ws, "room_state_updated")
         assert snapshot["room"]["session_id"] == created["session_id"]
+        assert online["session_revision"] == snapshot["session_revision"]
         assert snapshot["room"]["members"][0]["is_online"] is True
         assert set(snapshot["room"]["party_groups"][0]["member_user_ids"]) == {
             host["user_id"],
@@ -436,6 +437,7 @@ async def test_ws_connect_broadcasts_room_state_snapshot_to_existing_members(
         online = await _wait_for_event(host_ws, "member_online", start_index=before_guest_connect)
         assert online["user_id"] == guest["user_id"]
         update = await _wait_for_event(host_ws, "room_state_updated", start_index=before_guest_connect)
+        assert online["session_revision"] == update["session_revision"]
         assert update["room"]["session_id"] == created["session_id"]
         guest_member = next(item for item in update["room"]["members"] if item["user_id"] == guest["user_id"])
         assert guest_member["is_online"] is True
@@ -678,7 +680,7 @@ async def test_ws_disconnect_marks_member_offline_in_realtime_snapshot(
                 break
             await asyncio.sleep(0.01)
         assert len([event for event in host_ws.sent if event.get("type") == "member_online"]) >= 2
-        await _wait_for_event(
+        online_update = await _wait_for_event(
             host_ws,
             "room_state_updated",
             predicate=lambda event: _room_member_online(event, guest["user_id"], True),
@@ -698,6 +700,8 @@ async def test_ws_disconnect_marks_member_offline_in_realtime_snapshot(
         )
         update_guest = next(item for item in update["room"]["members"] if item["user_id"] == guest["user_id"])
         assert update_guest["is_online"] is False
+        assert offline["session_revision"] == update["session_revision"]
+        assert update["session_revision"] == online_update["session_revision"] + 1
     finally:
         await host_ws.disconnect()
         await guest_ws.disconnect()
@@ -717,7 +721,7 @@ async def test_ws_stale_cleanup_disconnects_inactive_member_and_broadcasts_offli
     """Stale heartbeats should be cleaned up and reflected in the room snapshot."""
     import api.ws as ws_api
     from datetime import datetime, timedelta
-    from models import SessionMember
+    from models import Session, SessionMember
     from services.ws_cleanup_service import cleanup_stale_ws_connections
     from services.ws_manager import ws_manager
     from sqlalchemy import select
@@ -752,9 +756,15 @@ async def test_ws_stale_cleanup_disconnects_inactive_member_and_broadcasts_offli
         await asyncio.wait_for(host_ws.accepted.wait(), timeout=1)
         await asyncio.wait_for(guest_ws.accepted.wait(), timeout=1)
         await _wait_for_event(host_ws, "member_online")
-        await _wait_for_event(
+        online_update = await _wait_for_event(
             host_ws,
             "room_state_updated",
+            predicate=lambda event: _room_member_online(event, guest["user_id"], True),
+        )
+        online_update = await _wait_for_event(
+            host_ws,
+            "room_state_updated",
+            start_index=host_ws.sent.index(online_update) + 1,
             predicate=lambda event: _room_member_online(event, guest["user_id"], True),
         )
 
@@ -784,11 +794,25 @@ async def test_ws_stale_cleanup_disconnects_inactive_member_and_broadcasts_offli
         )
         update_guest = next(item for item in update["room"]["members"] if item["user_id"] == guest["user_id"])
         assert update_guest["is_online"] is False
+        assert offline["session_revision"] == update["session_revision"]
+        assert update["session_revision"] == online_update["session_revision"] + 1
         assert guest_ws.closed == {"code": 4001, "reason": "Stale websocket connection"}
         assert await ws_manager.online_users(sid) == [host["user_id"]]
 
         await db_session.refresh(guest_member)
         assert guest_member.last_seen_at is None
+
+        before_noop_cleanup = len(host_ws.sent)
+        cleanup_revision = update["session_revision"]
+        assert await cleanup_stale_ws_connections(db_session, stale_after_seconds=30) == []
+        cleanup_session = await db_session.get(Session, sid)
+        await db_session.refresh(cleanup_session)
+        assert cleanup_session.session_revision == cleanup_revision
+        _assert_no_event_types(
+            host_ws,
+            before_noop_cleanup,
+            {"member_offline", "room_state_updated"},
+        )
     finally:
         await host_ws.disconnect()
         await guest_ws.disconnect()
@@ -849,6 +873,12 @@ async def test_ws_typing_and_speak_done_drive_table_realtime_events(
         await asyncio.wait_for(host_ws.accepted.wait(), timeout=1)
         await asyncio.wait_for(guest_ws.accepted.wait(), timeout=1)
         await _wait_for_event(host_ws, "member_online")
+        initial_room = await _wait_for_event(host_ws, "room_state_updated")
+        initial_room = await _wait_for_event(
+            host_ws,
+            "room_state_updated",
+            start_index=host_ws.sent.index(initial_room) + 1,
+        )
 
         await host_ws.push({"type": "typing", "is_typing": True})
         typing = await _wait_for_event(guest_ws, "typing")
@@ -870,6 +900,12 @@ async def test_ws_typing_and_speak_done_drive_table_realtime_events(
             event.get("type") == "dm_speak_turn"
             for event in guest_ws.sent[guest_before_invalid:]
         )
+        assert not any(
+            event.get("type") == "room_state_updated"
+            for event in host_ws.sent[host_before_invalid:]
+        )
+        await db_session.refresh(session)
+        assert session.session_revision == initial_room["session_revision"]
 
         host_before_valid = len(host_ws.sent)
         guest_before_valid = len(guest_ws.sent)
@@ -883,6 +919,8 @@ async def test_ws_typing_and_speak_done_drive_table_realtime_events(
         guest_room = await _wait_for_event(guest_ws, "room_state_updated", start_index=guest_before_valid)
         assert host_room["room"]["current_speaker_user_id"] == guest["user_id"]
         assert guest_room["room"]["current_speaker_user_id"] == guest["user_id"]
+        assert host_turn["session_revision"] == host_room["session_revision"]
+        assert host_room["session_revision"] == initial_room["session_revision"] + 1
     finally:
         await host_ws.disconnect()
         await guest_ws.disconnect()

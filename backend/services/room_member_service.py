@@ -12,7 +12,11 @@ from sqlalchemy.orm.exc import StaleDataError
 from models import Character, Session, SessionMember, User
 from services import room_group_state_utils
 from services.room_audit_service import add_room_audit_log
-from services.state_revision_service import commit_revisioned
+from services.state_revision_service import (
+    RevisionStamp,
+    commit_revisioned,
+    current_revision_stamp,
+)
 
 
 OFFLINE_THRESHOLD_SECONDS = 30
@@ -361,40 +365,83 @@ async def update_heartbeat(
     db: AsyncSession,
     session_id: str,
     user_id: str,
-) -> None:
+) -> RevisionStamp | None:
     """更新成员的 last_seen_at（由 WebSocket 心跳调用）"""
     member = await get_member(db, session_id, user_id)
     if member:
         try:
             session = await db.get(Session, session_id)
-            member.last_seen_at = datetime.utcnow()
+            now = datetime.utcnow()
+            was_offline = (
+                member.last_seen_at is None
+                or member.last_seen_at < now - timedelta(seconds=OFFLINE_THRESHOLD_SECONDS)
+            )
+            member.last_seen_at = now
             if session:
                 _clear_offline_for_user(session, user_id)
+                if was_offline:
+                    return await commit_revisioned(
+                        db,
+                        session,
+                        session_changed=True,
+                        combat_changed=False,
+                    )
+                stamp = current_revision_stamp(session)
+                await db.commit()
+                return stamp
             await db.commit()
         except StaleDataError:
             # Room leave/cleanup can delete the member while a WS heartbeat is
             # committing its final presence update.
             await db.rollback()
+    return None
+
+
+async def _stage_mark_offline(
+    db: AsyncSession,
+    session_id: str,
+    user_id: str,
+) -> tuple[Session | None, bool]:
+    """Stage an offline transition without committing it."""
+    member = await get_member(db, session_id, user_id)
+    session = await db.get(Session, session_id)
+    if member is None or member.last_seen_at is None:
+        return session, False
+
+    member.last_seen_at = None
+    if session:
+        _record_offline_for_user(session, user_id)
+    return session, True
 
 
 async def mark_offline(
     db: AsyncSession,
     session_id: str,
     user_id: str,
-) -> None:
+) -> RevisionStamp | None:
     """显式断开连接时立即把成员标记为离线。"""
-    member = await get_member(db, session_id, user_id)
-    if member:
-        try:
-            session = await db.get(Session, session_id)
-            member.last_seen_at = None
-            if session:
-                _record_offline_for_user(session, user_id)
+    try:
+        session, presence_changed = await _stage_mark_offline(
+            db,
+            session_id,
+            user_id,
+        )
+        if session:
+            if presence_changed:
+                return await commit_revisioned(
+                    db,
+                    session,
+                    session_changed=True,
+                    combat_changed=False,
+                )
+            return current_revision_stamp(session)
+        if presence_changed:
             await db.commit()
-        except StaleDataError:
-            # Room leave/cleanup can delete the member while a WS disconnect is
-            # committing its final presence update.
-            await db.rollback()
+    except StaleDataError:
+        # Room leave/cleanup can delete the member while a WS disconnect is
+        # committing its final presence update.
+        await db.rollback()
+    return None
 
 
 async def list_stale_members(

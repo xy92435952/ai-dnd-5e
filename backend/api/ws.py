@@ -15,6 +15,7 @@ from database import AsyncSessionLocal
 from models import Session, SessionMember
 from api.auth import decode_token
 from services import room_service
+from services.state_revision_service import commit_revisioned
 from services.ws_manager import ws_manager
 from schemas.ws_events import (
     DMSpeakTurn,
@@ -63,7 +64,7 @@ async def ws_endpoint(
         if member is None:
             await websocket.close(code=4403, reason="Not a room member")
             return
-        await room_service.update_heartbeat(db, session_id, user_id)
+        presence_stamp = await room_service.update_heartbeat(db, session_id, user_id)
         online_members = await room_service.list_members(db, session_id)
 
     connected = False
@@ -73,10 +74,12 @@ async def ws_endpoint(
             await ws_manager.connect(session_id, user_id, websocket)
             connected = True
 
-            await ws_manager.broadcast(
-                session_id,
-                MemberOnline(user_id=user_id, members=online_members),
-            )
+            online_event = MemberOnline(user_id=user_id, members=online_members)
+            if presence_stamp:
+                online_event = online_event.with_revisions(
+                    session_revision=presence_stamp.session_revision,
+                )
+            await ws_manager.broadcast(session_id, online_event)
             if not await ws_manager.is_current_connection(session_id, user_id, websocket):
                 return
 
@@ -107,7 +110,9 @@ async def ws_endpoint(
                 if next_user:
                     await ws_manager.broadcast(
                         session_id,
-                        DMSpeakTurn(user_id=next_user, auto=False),
+                        DMSpeakTurn(user_id=next_user, auto=False).with_revisions(
+                            session_revision=room_info["session_revision"],
+                        ),
                     )
                     if room_info:
                         await ws_manager.broadcast(
@@ -140,13 +145,15 @@ async def ws_endpoint(
         disconnected = await ws_manager.disconnect(websocket) if connected else None
         if disconnected:
             async with AsyncSessionLocal() as db:
-                await room_service.mark_offline(db, session_id, user_id)
+                offline_stamp = await room_service.mark_offline(db, session_id, user_id)
                 offline_members = await room_service.list_members(db, session_id)
                 room_info = await room_service.get_room_info(db, session_id)
-            await ws_manager.broadcast(
-                session_id,
-                MemberOffline(user_id=user_id, members=offline_members),
-            )
+            offline_event = MemberOffline(user_id=user_id, members=offline_members)
+            if offline_stamp:
+                offline_event = offline_event.with_revisions(
+                    session_revision=offline_stamp.session_revision,
+                )
+            await ws_manager.broadcast(session_id, offline_event)
             await ws_manager.broadcast(session_id, RoomStateUpdated(room=room_info))
 
 
@@ -185,5 +192,10 @@ async def _advance_speaker(
     session.game_state = state
     flag_modified(session, "game_state")
     if commit:
-        await db.commit()
+        await commit_revisioned(
+            db,
+            session,
+            session_changed=True,
+            combat_changed=False,
+        )
     return next_user

@@ -10,7 +10,12 @@ from services import room_group_state_utils
 from services.room_audit_service import add_room_audit_log
 from services.room_lifecycle_service import is_game_started
 from services.room_info_service import get_room_info
-from services.room_member_service import list_members, list_stale_members, mark_offline
+from services.room_member_service import (
+    _stage_mark_offline,
+    list_members,
+    list_stale_members,
+)
+from services.state_revision_service import commit_revisioned
 from services.ws_manager import ws_manager
 
 
@@ -35,14 +40,43 @@ async def cleanup_stale_ws_connections(
 
     await ws_manager.prune_stale_connections(unique_stale_members)
 
+    stale_user_ids_by_session: dict[str, list[str]] = {}
     for session_id, user_id in unique_stale_members:
-        await mark_offline(db, session_id, user_id)
+        stale_user_ids_by_session.setdefault(session_id, []).append(user_id)
+
+    for session_id, user_ids in stale_user_ids_by_session.items():
+        session = await db.get(Session, session_id)
+        if session is None:
+            continue
+
+        changed_user_ids = []
+        for user_id in user_ids:
+            _session, presence_changed = await _stage_mark_offline(
+                db,
+                session_id,
+                user_id,
+            )
+            if presence_changed:
+                changed_user_ids.append(user_id)
+        if not changed_user_ids:
+            continue
+
+        stamp = await commit_revisioned(
+            db,
+            session,
+            session_changed=True,
+            combat_changed=False,
+        )
         offline_members = await list_members(db, session_id)
         room_info = await get_room_info(db, session_id)
-        await ws_manager.broadcast(
-            session_id,
-            MemberOffline(user_id=user_id, members=offline_members),
-        )
+        for user_id in changed_user_ids:
+            await ws_manager.broadcast(
+                session_id,
+                MemberOffline(
+                    user_id=user_id,
+                    members=offline_members,
+                ).with_revisions(session_revision=stamp.session_revision),
+            )
         await ws_manager.broadcast(session_id, RoomStateUpdated(room=room_info))
 
     return unique_stale_members

@@ -7,7 +7,10 @@ from sqlalchemy.orm.exc import StaleDataError
 from models import Character, GameLog, SessionMember, User
 from services import room_service
 from services import room_member_service
-from services.ws_cleanup_service import cleanup_abandoned_waiting_rooms
+from services.ws_cleanup_service import (
+    cleanup_abandoned_waiting_rooms,
+    cleanup_stale_ws_connections,
+)
 from services.ws_manager import ws_manager
 
 
@@ -25,6 +28,10 @@ def _clear_ws_manager():
 class FakeWebSocket:
     def __init__(self):
         self.closed = []
+        self.sent = []
+
+    async def send_json(self, event):
+        self.sent.append(event)
 
     async def close(self, code=1000, reason=None):
         self.closed.append({"code": code, "reason": reason})
@@ -51,7 +58,7 @@ class FakeAutoflushPresenceDb(FakePresenceDb):
 
 class FakePresenceMember:
     def __init__(self):
-        self.last_seen_at = object()
+        self.last_seen_at = datetime.utcnow()
 
 
 @pytest.mark.asyncio
@@ -259,6 +266,110 @@ async def test_mark_offline_cooldown_prevents_immediate_waiting_room_cleanup(
     await room_service.update_heartbeat(db_session, session.id, sample_user.id)
     await db_session.refresh(session)
     assert "last_offline_at_by_user_id" not in session.game_state["multiplayer"]
+
+
+@pytest.mark.asyncio
+async def test_presence_transitions_advance_once_but_online_heartbeat_does_not(
+    db_session,
+    sample_module,
+    sample_user,
+):
+    session = await room_service.create_room(
+        db_session,
+        user_id=sample_user.id,
+        module_id=sample_module.id,
+        save_name="Presence revision room",
+        max_players=4,
+    )
+    initial_revision = session.session_revision
+
+    offline_stamp = await room_service.mark_offline(
+        db_session,
+        session.id,
+        sample_user.id,
+    )
+    await db_session.refresh(session)
+    assert offline_stamp.session_revision == session.session_revision == initial_revision + 1
+
+    repeated_offline_stamp = await room_service.mark_offline(
+        db_session,
+        session.id,
+        sample_user.id,
+    )
+    await db_session.refresh(session)
+    assert repeated_offline_stamp.session_revision == session.session_revision == initial_revision + 1
+
+    online_stamp = await room_service.update_heartbeat(
+        db_session,
+        session.id,
+        sample_user.id,
+    )
+    await db_session.refresh(session)
+    assert online_stamp.session_revision == session.session_revision == initial_revision + 2
+
+    second_heartbeat_stamp = await room_service.update_heartbeat(
+        db_session,
+        session.id,
+        sample_user.id,
+    )
+    await db_session.refresh(session)
+    assert second_heartbeat_stamp.session_revision == session.session_revision == initial_revision + 2
+
+
+@pytest.mark.asyncio
+async def test_stale_cleanup_batches_room_presence_revision_before_broadcast(
+    db_session,
+    sample_module,
+    sample_user,
+):
+    session = await room_service.create_room(
+        db_session,
+        user_id=sample_user.id,
+        module_id=sample_module.id,
+        save_name="Batched stale presence room",
+        max_players=4,
+    )
+    guests = [
+        User(username=f"stale_batch_guest_{index}", password_hash="x")
+        for index in range(2)
+    ]
+    db_session.add_all(guests)
+    await db_session.flush()
+    stale_at = datetime.utcnow() - timedelta(seconds=120)
+    for guest in guests:
+        db_session.add(SessionMember(
+            session_id=session.id,
+            user_id=guest.id,
+            role="player",
+            last_seen_at=stale_at,
+        ))
+    await db_session.commit()
+    await db_session.refresh(session)
+    before_revision = session.session_revision
+
+    observer = FakeWebSocket()
+    await ws_manager.connect(session.id, sample_user.id, observer)
+
+    removed = await cleanup_stale_ws_connections(
+        db_session,
+        stale_after_seconds=30,
+    )
+
+    assert set(removed) == {(session.id, guest.id) for guest in guests}
+    await db_session.refresh(session)
+    assert session.session_revision == before_revision + 1
+    offline_events = [
+        event for event in observer.sent
+        if event["type"] == "member_offline"
+    ]
+    room_events = [
+        event for event in observer.sent
+        if event["type"] == "room_state_updated"
+    ]
+    assert {event["user_id"] for event in offline_events} == {guest.id for guest in guests}
+    assert {event["session_revision"] for event in offline_events} == {session.session_revision}
+    assert len(room_events) == 1
+    assert room_events[0]["session_revision"] == session.session_revision
 
 
 @pytest.mark.asyncio
