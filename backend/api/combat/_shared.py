@@ -224,6 +224,19 @@ async def _broadcast_combat(
         return
 
     payload = event.model_dump(mode="json")
+    payload["session_revision"] = int(session.session_revision or 0)
+    payload["combat_revision"] = int(session.combat_revision or 0)
+
+    # Outcome cleanup deletes CombatState before callers broadcast. Never let a
+    # stale ORM reference resurrect that deleted row as a per-viewer snapshot.
+    if combat is not None and db is not None and payload.get("combat_over") is True:
+        persisted_combat_id = await db.scalar(
+            select(CombatState.id).where(CombatState.id == combat.id)
+        )
+        if persisted_combat_id is None:
+            combat = None
+            payload["combat"] = None
+            payload["current_entity_id"] = None
 
     # 自动注入通用字段
     if combat is not None:

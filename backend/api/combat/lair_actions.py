@@ -23,6 +23,7 @@ from models import CombatState, GameLog
 from schemas.combat_responses import CombatActionResult
 from schemas.ws_events import CombatUpdate
 from services.combat_legendary_action_service import find_lair_action
+from services.state_revision_service import commit_revisioned
 
 router = APIRouter(prefix="/game", tags=["combat"])
 
@@ -134,7 +135,7 @@ async def use_lair_action(
         if concentration_log and concentration_log is not effect.get("concentration_log"):
             db.add(concentration_log)
 
-    await db.commit()
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
     await db.refresh(session)
 
     combat_snapshot = await _build_combat_snapshot(db, session, combat)
@@ -219,7 +220,7 @@ async def skip_lair_action(
         raise HTTPException(404, "Combat state not found")
 
     _clear_active_ai_control_prompt(session)
-    await db.commit()
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
     await db.refresh(session)
     combat_snapshot = await _build_combat_snapshot(db, session, combat)
     await _broadcast_combat(

@@ -18,6 +18,7 @@ from api.combat.schemas import SpellRequest
 from schemas.combat_responses import CombatActionResult
 from schemas.ws_events import CombatUpdate
 from services.combat_direct_spell_service import CombatDirectSpellError, cast_direct_spell
+from services.state_revision_service import commit_revisioned
 
 router = APIRouter(prefix="/game", tags=["combat"])
 
@@ -92,7 +93,12 @@ async def cast_spell(
     for concentration_log in result.concentration_logs:
         db.add(concentration_log)
 
-    await db.commit()
+    await commit_revisioned(
+        db,
+        session,
+        session_changed=bool(result.combat_over),
+        combat_changed=True,
+    )
     response = result.to_response()
     await _broadcast_combat(
         session,

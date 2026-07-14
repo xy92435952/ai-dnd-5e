@@ -35,6 +35,7 @@ from services.combat_thrown_recovery_service import (
     public_thrown_recovery_pool,
     record_recoverable_thrown_weapon,
 )
+from services.state_revision_service import commit_revisioned
 from schemas.combat_responses import CombatActionResult
 from schemas.ws_events import CombatUpdate
 
@@ -184,7 +185,7 @@ async def attack_roll(
         dice_result=attack_prepare_result,
     ))
 
-    await db.commit()
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
     await _broadcast_combat(
         session,
         combat,
@@ -433,7 +434,12 @@ async def damage_roll(
         ts.pop("pending_smite", None)
     _save_ts(combat, attacker_entity_id, ts)
 
-    await db.commit()
+    await commit_revisioned(
+        db,
+        session,
+        session_changed=bool(combat_over),
+        combat_changed=True,
+    )
 
     await _broadcast_combat(
         session,

@@ -34,6 +34,7 @@ from services.combat_bardic_spell_save_reaction_service import (
 from services.combat_narrator import narrate_action
 from services.combat_outcome_service import check_and_cleanup_combat_outcome
 from services.spell_service import spell_service
+from services.state_revision_service import commit_revisioned
 from schemas.combat_responses import CombatActionResult
 from schemas.ws_events import CombatUpdate
 
@@ -140,7 +141,7 @@ async def spell_roll(
         log_type="combat",
         dice_result=spell_prepare_result,
     ))
-    await db.commit()
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
 
     await _broadcast_combat(
         session,
@@ -257,7 +258,7 @@ async def spell_confirm(
                 f"Waiting for {prompt.get('target_name') or 'the target'} to choose whether "
                 f"to spend Bardic Inspiration on {spell_name}."
             )
-            await db.commit()
+            await commit_revisioned(db, session, session_changed=False, combat_changed=True)
             await _broadcast_combat(
                 session,
                 combat_obj,
@@ -372,7 +373,12 @@ async def spell_confirm(
         "wild_magic_check": confirmed.wild_magic_check,
     }
 
-    await db.commit()
+    await commit_revisioned(
+        db,
+        session,
+        session_changed=bool(confirmed.combat_over),
+        combat_changed=True,
+    )
     await _broadcast_combat(
         session,
         combat_obj,

@@ -15,6 +15,7 @@ from services.combat_action_rules_service import CombatActionRuleError, validate
 from services.combat_offhand_attack_service import resolve_offhand_attack
 from services.combat_turn_state_service import record_mobile_dash_difficult_terrain_ignore
 from services.session_access_service import assert_character_in_session
+from services.state_revision_service import commit_revisioned
 
 
 async def maybe_handle_pre_attack_action(
@@ -51,7 +52,7 @@ async def maybe_handle_pre_attack_action(
             content=f"{player_name} 使用「冲刺」行动，本回合移动力翻倍！",
             log_type="combat",
         ))
-        await db.commit()
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
         return {
             "action": "dash", "narration": f"{player_name} 使用「冲刺」，移动力翻倍！",
             "turn_state": ts, "combat_over": False, "outcome": None,
@@ -70,7 +71,7 @@ async def maybe_handle_pre_attack_action(
             content=f"{player_name} 「脱离接战」，本回合移动不会触发借机攻击。",
             log_type="combat",
         ))
-        await db.commit()
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
         return {
             "action": "disengage", "narration": f"{player_name} 脱离接战。",
             "turn_state": ts, "combat_over": False, "outcome": None,
@@ -112,7 +113,7 @@ async def maybe_handle_pre_attack_action(
             content=f"{player_name} 「协助」{helped_name}，对方下次攻击具有优势！",
             log_type="combat",
         ))
-        await db.commit()
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
         return {
             "action": "help", "narration": f"{player_name} 协助 {helped_name}。",
             "turn_state": ts, "combat_over": False, "outcome": None,
@@ -129,7 +130,7 @@ async def maybe_handle_pre_attack_action(
         _save_ts(combat, player_id, ts)
         narration = f"{player_name} 采取了闪避姿态，专注于躲避攻击。"
         db.add(GameLog(session_id=session_id, role="player", content=narration, log_type="combat"))
-        await db.commit()
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
         return {
             "action": "dodge", "narration": narration,
             "turn_state": ts, "combat_over": False, "outcome": None,
@@ -171,7 +172,12 @@ async def maybe_handle_pre_attack_action(
         if offhand.concentration_log:
             db.add(offhand.concentration_log)
 
-        await db.commit()
+        await commit_revisioned(
+            db,
+            session,
+            session_changed=bool(offhand.combat_over),
+            combat_changed=True,
+        )
         return {
             "action": "offhand_attack",
             "narration": offhand.narration,

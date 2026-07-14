@@ -23,6 +23,7 @@ from services.combat_class_feature_service import (
 )
 from services.combat_narrator import narrate_action
 from services.dnd_rules import roll_dice
+from services.state_revision_service import commit_revisioned
 from schemas.combat_responses import CombatActionResult
 from schemas.ws_events import CombatUpdate
 
@@ -142,7 +143,7 @@ async def use_class_feature(
         log_type="combat",
         dice_result=class_feature_payload,
     ))
-    await db.commit()
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
     await _broadcast_combat(
         session,
         combat,

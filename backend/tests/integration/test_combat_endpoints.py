@@ -2397,12 +2397,59 @@ async def test_combat_state_404_when_no_combat(client, sample_user):
     assert r.status_code == 404
 
 
-async def test_end_turn_advances_round(client, sample_session, combat_state, sample_user):
+async def test_end_turn_advances_combat_revision(client, sample_session, combat_state, sample_user):
     """POST /game/combat/{id}/end-turn — turns.py 模块。"""
     headers = await _auth_headers(client, sample_user)
+    before = (await client.get(
+        f"/game/combat/{sample_session.id}",
+        headers=headers,
+    )).json()["combat_revision"]
     r = await client.post(f"/game/combat/{sample_session.id}/end-turn", headers=headers)
     # end-turn 可能返回 200 也可能是 401（权限），只断言不是 500
-    assert r.status_code != 500, r.text
+    assert r.status_code == 200, r.text
+    snapshot = (await client.get(
+        f"/game/combat/{sample_session.id}",
+        headers=headers,
+    )).json()
+    assert snapshot["combat_revision"] == before + 1
+
+
+async def test_end_turn_combat_completion_advances_both_revisions(
+    client,
+    db_session,
+    sample_session,
+    combat_state,
+    sample_user,
+):
+    """A turn transition that deletes combat state is one atomic cross-domain change."""
+    from sqlalchemy.orm.attributes import flag_modified
+
+    state = dict(sample_session.game_state or {})
+    enemies = [dict(enemy) for enemy in state.get("enemies", [])]
+    enemies[0]["hp_current"] = 0
+    state["enemies"] = enemies
+    sample_session.game_state = state
+    flag_modified(sample_session, "game_state")
+    await db_session.commit()
+
+    before_session_revision = int(sample_session.session_revision or 0)
+    before_combat_revision = int(sample_session.combat_revision or 0)
+    headers = await _auth_headers(client, sample_user)
+    response = await client.post(
+        f"/game/combat/{sample_session.id}/end-turn",
+        headers=headers,
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["combat_over"] is True
+    assert response.json()["outcome"] == "victory"
+    await db_session.refresh(sample_session)
+    assert sample_session.session_revision == before_session_revision + 1
+    assert sample_session.combat_revision == before_combat_revision + 1
+    deleted = await db_session.execute(
+        select(CombatState).where(CombatState.id == combat_state.id)
+    )
+    assert deleted.scalar_one_or_none() is None
 
 
 async def test_end_turn_rejects_stale_expected_turn_token(
@@ -9333,6 +9380,8 @@ async def test_declining_attack_reaction_clears_pending_reaction(
     prompt_response = await client.post(f"/game/combat/{sample_session.id}/ai-turn", headers=headers)
     assert prompt_response.status_code == 200, prompt_response.text
     assert prompt_response.json()["reaction_prompt"]["available_reactions"][0]["type"] == "absorb_elements"
+    await db_session.refresh(sample_session)
+    revision_before_decline = sample_session.combat_revision
 
     decline = await client.post(
         f"/game/combat/{sample_session.id}/reaction",
@@ -9348,9 +9397,11 @@ async def test_declining_attack_reaction_clears_pending_reaction(
 
     await db_session.refresh(sample_character)
     await db_session.refresh(ai_turn_combat)
+    await db_session.refresh(sample_session)
     assert sample_character.hp_current == 3
     assert sample_character.spell_slots == {"1st": 1}
     assert "pending_attack_reaction" not in ai_turn_combat.turn_states[sample_character.id]
+    assert sample_session.combat_revision == revision_before_decline
 
 
 async def test_absorb_elements_can_trigger_even_if_attack_drops_character_to_zero(
@@ -11792,6 +11843,51 @@ async def test_condition_add_and_remove(client, db_session, sample_session, comb
     assert data["special_action"] == data["dice_result"]
 
 
+async def test_condition_remove_advances_revision_when_only_stale_source_metadata_changes(
+    client,
+    db_session,
+    sample_session,
+    combat_state,
+    sample_user,
+):
+    """Source cleanup is a combat mutation even when the condition list is already clean."""
+    from sqlalchemy.orm.attributes import flag_modified
+
+    state = dict(sample_session.game_state or {})
+    enemies = [dict(enemy) for enemy in state.get("enemies", [])]
+    enemy = enemies[0]
+    enemy["conditions"] = []
+    enemy["condition_sources"] = {
+        "paralyzed": [{
+            "source_type": "concentration",
+            "caster_id": "stale-caster",
+            "spell_name": "Hold Person",
+        }],
+    }
+    state["enemies"] = enemies
+    sample_session.game_state = state
+    flag_modified(sample_session, "game_state")
+    await db_session.commit()
+
+    before_combat_revision = int(sample_session.combat_revision or 0)
+    headers = await _auth_headers(client, sample_user)
+    response = await client.post(
+        f"/game/combat/{sample_session.id}/condition/remove",
+        headers=headers,
+        json={
+            "entity_id": enemy["id"],
+            "condition": "paralyzed",
+            "is_enemy": True,
+        },
+    )
+
+    assert response.status_code == 200, response.text
+    assert response.json()["removed"] is False
+    await db_session.refresh(sample_session)
+    assert "condition_sources" not in sample_session.game_state["enemies"][0]
+    assert sample_session.combat_revision == before_combat_revision + 1
+
+
 async def test_condition_add_respects_enemy_condition_immunity(client, db_session, sample_session, combat_state, sample_user):
     headers = await _auth_headers(client, sample_user)
     state = dict(sample_session.game_state or {})
@@ -11835,10 +11931,14 @@ async def test_condition_add_respects_enemy_condition_immunity(client, db_sessio
 async def test_end_combat_clears_flag(client, sample_session, combat_state, db_session, sample_user):
     """POST /game/combat/{id}/end — ai_turn.py 模块里定义的结束战斗端点。"""
     headers = await _auth_headers(client, sample_user)
+    before_session_revision = sample_session.session_revision
+    before_combat_revision = sample_session.combat_revision
     r = await client.post(f"/game/combat/{sample_session.id}/end", headers=headers)
     assert r.status_code == 200, r.text
     await db_session.refresh(sample_session)
     assert sample_session.combat_active is False
+    assert sample_session.session_revision == before_session_revision + 1
+    assert sample_session.combat_revision == before_combat_revision + 1
     deleted = await db_session.execute(
         select(CombatState).where(CombatState.id == combat_state.id)
     )
@@ -11846,6 +11946,103 @@ async def test_end_combat_clears_flag(client, sample_session, combat_state, db_s
 
     followup = await client.get(f"/game/combat/{sample_session.id}", headers=headers)
     assert followup.status_code == 404
+
+    committed_revisions = (
+        sample_session.session_revision,
+        sample_session.combat_revision,
+    )
+    repeated = await client.post(f"/game/combat/{sample_session.id}/end", headers=headers)
+    assert repeated.status_code == 200, repeated.text
+    await db_session.refresh(sample_session)
+    assert (
+        sample_session.session_revision,
+        sample_session.combat_revision,
+    ) == committed_revisions
+
+
+async def test_second_encounter_continues_combat_revision(
+    client,
+    sample_session,
+    combat_state,
+    db_session,
+    sample_user,
+    sample_character,
+):
+    """A later encounter must continue the session-owned combat revision clock."""
+    headers = await _auth_headers(client, sample_user)
+    first_end = await client.post(f"/game/combat/{sample_session.id}/end", headers=headers)
+    assert first_end.status_code == 200, first_end.text
+    await db_session.refresh(sample_session)
+    revision_after_first_encounter = sample_session.combat_revision
+
+    enemy_id = "goblin-second-encounter"
+    sample_session.combat_active = True
+    sample_session.game_state = {
+        **(sample_session.game_state or {}),
+        "enemies": [{
+            "id": enemy_id,
+            "name": "Second Goblin",
+            "hp_current": 7,
+            "max_hp": 7,
+            "speed": 30,
+            "conditions": [],
+            "derived": {"hp_max": 7, "ac": 13, "ability_modifiers": {"dex": 2}},
+        }],
+    }
+    second_combat = CombatState(
+        id=str(_uuid.uuid4()),
+        session_id=sample_session.id,
+        grid_data={},
+        entity_positions={
+            sample_character.id: {"x": 5, "y": 5},
+            enemy_id: {"x": 8, "y": 5},
+        },
+        turn_order=[
+            {
+                "character_id": sample_character.id,
+                "name": sample_character.name,
+                "initiative": 18,
+                "is_player": True,
+                "is_enemy": False,
+            },
+            {
+                "character_id": enemy_id,
+                "name": "Second Goblin",
+                "initiative": 12,
+                "is_player": False,
+                "is_enemy": True,
+            },
+        ],
+        current_turn_index=0,
+        round_number=1,
+        combat_log=[],
+        turn_states={},
+    )
+    db_session.add(second_combat)
+    await db_session.commit()
+
+    seeded_snapshot = (await client.get(
+        f"/game/combat/{sample_session.id}",
+        headers=headers,
+    )).json()
+    assert seeded_snapshot["combat_revision"] == revision_after_first_encounter
+
+    moved = await client.post(
+        f"/game/combat/{sample_session.id}/move",
+        headers=headers,
+        json={
+            "entity_id": sample_character.id,
+            "to_x": 6,
+            "to_y": 5,
+            "expected_turn_token": f"1:0:{sample_character.id}",
+        },
+    )
+    assert moved.status_code == 200, moved.text
+    second_snapshot = (await client.get(
+        f"/game/combat/{sample_session.id}",
+        headers=headers,
+    )).json()
+    assert second_snapshot["combat_revision"] == revision_after_first_encounter + 1
 
 
 async def test_recover_thrown_weapons_restores_post_combat_inventory(

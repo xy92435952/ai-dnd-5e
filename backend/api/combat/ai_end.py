@@ -7,10 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from models import CombatState, GameLog
-from api.deps import assert_session_access, broadcast_to_session, get_session_or_404, get_user_id
-from api.combat._shared import _assert_ai_combat_driver, _release_turn_advance_lock
+from api.deps import assert_session_access, get_session_or_404, get_user_id
+from api.combat._shared import _assert_ai_combat_driver, _broadcast_combat, _release_turn_advance_lock
 from schemas.combat_responses import EndTurnResult
 from schemas.ws_events import CombatUpdate
+from services.state_revision_service import commit_revisioned
 
 router = APIRouter(prefix="/game", tags=["combat"])
 
@@ -24,17 +25,23 @@ async def end_combat(
     session = await get_session_or_404(session_id, db)
     await assert_session_access(session, user_id, db)
     await _assert_ai_combat_driver(db, session, user_id)
-    session.combat_active = False
+    was_combat_active = bool(session.combat_active)
     combat_result = await db.execute(select(CombatState).where(CombatState.session_id == session_id))
     combat = combat_result.scalars().first()
+    if not was_combat_active and combat is None:
+        return {"ok": True}
+
+    session.combat_active = False
     if combat:
         await db.delete(combat)
     db.add(GameLog(session_id=session_id, role="system",
                    content="⚔️ 战斗结束，队伍继续前进。", log_type="system"))
-    await db.commit()
+    await commit_revisioned(db, session, session_changed=True, combat_changed=True)
     _release_turn_advance_lock(session_id)
-    await broadcast_to_session(
+    await _broadcast_combat(
         session,
+        None,
         CombatUpdate(combat=None, combat_over=True, outcome="ended"),
+        db=db,
     )
     return {"ok": True}

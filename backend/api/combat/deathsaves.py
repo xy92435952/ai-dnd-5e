@@ -24,6 +24,7 @@ from services.dnd_rules import (
     get_life_state,
     is_dead,
 )
+from services.state_revision_service import commit_revisioned
 
 router = APIRouter(prefix="/game", tags=["combat"])
 
@@ -186,7 +187,7 @@ async def death_saving_throw(
         log_type="dice",
         dice_result=dice_result,
     ))
-    await db.commit()
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
 
     combat_result = await db.execute(select(CombatState).where(CombatState.session_id == session_id))
     combat = combat_result.scalars().first()

@@ -27,6 +27,7 @@ from services.combat_reaction_service import (
 )
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.dnd_rules import get_life_state, roll_skill_check
+from services.state_revision_service import commit_revisioned
 
 router = APIRouter(prefix="/game", tags=["combat"])
 
@@ -80,7 +81,7 @@ async def grapple_shove(
         log_type="combat",
         dice_result=result.log_dice_result,
     ))
-    await db.commit()
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
     await _broadcast_combat(
         session,
         combat,
@@ -266,7 +267,7 @@ async def grapple_escape(
         log_type="combat",
         dice_result=dice_result,
     ))
-    await db.commit()
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
     await _broadcast_combat(
         session,
         combat,

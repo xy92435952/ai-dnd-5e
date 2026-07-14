@@ -42,6 +42,7 @@ from services.combat_ready_action_service import (
     matching_ready_action_actor_ids_for_movement,
     resolve_ready_actions_for_movement,
 )
+from services.state_revision_service import commit_revisioned
 
 from api.combat._shared import (
     _assert_expected_turn_token,
@@ -270,7 +271,25 @@ async def combat_move(
             dice_result=movement_payload,
         ))
 
-    await db.commit()
+    combat_changed = bool(
+        cur is None
+        or destination != cur
+        or stand_result.stood_up
+        or movement_stop
+        or grapple_drag
+        or opp_results
+        or ready_action_results
+        or hazard_result
+    )
+    if combat_changed:
+        await commit_revisioned(
+            db,
+            session,
+            session_changed=bool(opp_combat_over),
+            combat_changed=True,
+        )
+    else:
+        await db.commit()
     combat_snapshot = await _build_combat_snapshot(
         db,
         session,

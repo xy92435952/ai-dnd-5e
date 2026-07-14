@@ -17,6 +17,7 @@ from database import get_db
 from models import Character, CombatState, GameLog
 from schemas.ws_events import CombatUpdate
 from services.combat_concentration_end_service import end_concentration_for_character
+from services.state_revision_service import commit_revisioned
 
 router = APIRouter(prefix="/game", tags=["combat"])
 
@@ -78,7 +79,10 @@ async def end_concentration(
         log_type="combat",
         dice_result=dice_result,
     ))
-    await db.commit()
+    if result.ended:
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+    else:
+        await db.commit()
 
     combat_result = await db.execute(
         select(CombatState)

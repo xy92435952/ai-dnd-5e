@@ -25,6 +25,7 @@ from services.combat_concentration_effect_service import (
 from services.combat_concentration_service import break_concentration_if_incapacitated
 from services.combat_condition_immunity_service import is_condition_immune
 from services.dnd_rules import get_life_state
+from services.state_revision_service import commit_revisioned
 
 router = APIRouter(prefix="/game", tags=["combat"])
 
@@ -127,7 +128,10 @@ async def add_condition(
         dice_result=dice_result,
     ))
     combat = await _latest_combat(db, session_id)
-    await db.commit()
+    if applied:
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+    else:
+        await db.commit()
     if combat:
         await _broadcast_condition_update(
             session=session,
@@ -191,7 +195,7 @@ async def remove_condition(
         conditions = [condition for condition in before if condition != req.condition]
         removed = len(conditions) != len(before)
         enemy["conditions"] = conditions
-        discard_condition_sources(enemy, req.condition)
+        source_metadata_removed = discard_condition_sources(enemy, req.condition)
         state["enemies"] = enemies
         session.game_state = dict(state)
         flag_modified(session, "game_state")
@@ -207,7 +211,7 @@ async def remove_condition(
         conditions = [condition for condition in before if condition != req.condition]
         removed = len(conditions) != len(before)
         char.conditions = conditions
-        discard_condition_sources(char, req.condition)
+        source_metadata_removed = discard_condition_sources(char, req.condition)
         target_state = _character_condition_target_state(char)
 
     condition_result = _condition_result(
@@ -241,7 +245,10 @@ async def remove_condition(
         dice_result=dice_result,
     ))
     combat = await _latest_combat(db, session_id)
-    await db.commit()
+    if removed or source_metadata_removed:
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+    else:
+        await db.commit()
     if combat:
         await _broadcast_condition_update(
             session=session,

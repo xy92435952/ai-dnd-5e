@@ -200,13 +200,14 @@ def clear_concentration_sources_from_target(
     return removed_conditions
 
 
-def discard_condition_sources(target: Any, condition: str) -> None:
+def discard_condition_sources(target: Any, condition: str) -> bool:
     """Remove source metadata when a condition is manually or temporally removed."""
     sources = _source_map(target)
     if not sources or condition not in sources:
-        return
+        return False
     sources.pop(condition, None)
     _set_source_map(target, sources)
+    return True
 
 
 def _concentration_effect_update(target: Any, removed_conditions: list[str], *, is_enemy: bool) -> dict[str, Any]:

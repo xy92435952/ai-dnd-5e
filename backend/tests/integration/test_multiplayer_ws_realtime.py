@@ -2926,7 +2926,7 @@ async def test_multiplayer_direct_attack_broadcasts_action_details(
             for index, turn in enumerate(combat_payload["turn_order"])
             if turn["character_id"] == host_char.id
         )
-        from models import CombatState
+        from models import CombatState, Session
         from sqlalchemy import select
 
         combat_row = (
@@ -2939,6 +2939,7 @@ async def test_multiplayer_direct_attack_broadcasts_action_details(
         combat_row.entity_positions = positions
         await db_session.commit()
 
+        before_combat_revision = combat_payload["combat_revision"]
         before_count = len(guest_ws.sent)
         action = await client.post(
             f"/game/combat/{sid}/action",
@@ -2977,6 +2978,54 @@ async def test_multiplayer_direct_attack_broadcasts_action_details(
         updated_enemy = update["combat"]["entities"][enemy["id"]]
         assert updated_enemy["hp_current"] == body["target_new_hp"]
         assert updated_enemy["hp_current"] < enemy["hp_current"]
+        snapshot = (await client.get(f"/game/combat/{sid}", headers=_h(host["token"]))).json()
+        assert snapshot["combat_revision"] == before_combat_revision + 1
+        assert update["combat_revision"] == snapshot["combat_revision"]
+
+        await db_session.refresh(combat_row)
+        turn_states = dict(combat_row.turn_states or {})
+        host_turn_state = dict(turn_states[host_char.id])
+        host_turn_state["action_used"] = False
+        host_turn_state["attacks_made"] = 0
+        turn_states[host_char.id] = host_turn_state
+        combat_row.turn_states = turn_states
+        await db_session.commit()
+
+        session = await db_session.get(Session, sid)
+        await db_session.refresh(session)
+        terminal_before_session_revision = session.session_revision
+        terminal_before_combat_revision = session.combat_revision
+        terminal_before_count = len(guest_ws.sent)
+        terminal_action = await client.post(
+            f"/game/combat/{sid}/action",
+            headers=_h(host["token"]),
+            json={
+                "action_text": "Finish the damaged sentry.",
+                "target_id": enemy["id"],
+                "is_ranged": False,
+            },
+        )
+        assert terminal_action.status_code == 200, terminal_action.text
+        assert terminal_action.json()["combat_over"] is True
+
+        terminal_update = await _wait_for_event(
+            guest_ws,
+            "combat_update",
+            timeout=2,
+            start_index=terminal_before_count,
+        )
+        assert terminal_update["combat"] is None
+        assert terminal_update["combat_over"] is True
+        assert terminal_update["outcome"] == "victory"
+        assert terminal_update["session_revision"] == terminal_before_session_revision + 1
+        assert terminal_update["combat_revision"] == terminal_before_combat_revision + 1
+        await db_session.refresh(session)
+        assert session.session_revision == terminal_update["session_revision"]
+        assert session.combat_revision == terminal_update["combat_revision"]
+        deleted = await db_session.execute(
+            select(CombatState).where(CombatState.id == combat_row.id)
+        )
+        assert deleted.scalar_one_or_none() is None
     finally:
         await host_ws.disconnect()
         await guest_ws.disconnect()
@@ -5878,6 +5927,8 @@ async def test_multiplayer_manual_end_combat_is_ai_driver_only_and_broadcasts(
     await ws_manager.connect(sid, guest["user_id"], guest_ws)
 
     try:
+        before_session_revision = session.session_revision
+        before_combat_revision = session.combat_revision
         host_before = len(host_ws.sent)
         guest_before = len(guest_ws.sent)
         guest_response = await client.post(
@@ -5888,6 +5939,8 @@ async def test_multiplayer_manual_end_combat_is_ai_driver_only_and_broadcasts(
         await db_session.refresh(session)
         await db_session.refresh(combat)
         assert session.combat_active is True
+        assert session.session_revision == before_session_revision
+        assert session.combat_revision == before_combat_revision
         still_exists = await db_session.execute(
             select(CombatState).where(CombatState.id == combat.id)
         )
@@ -5909,13 +5962,37 @@ async def test_multiplayer_manual_end_combat_is_ai_driver_only_and_broadcasts(
             assert update["combat"] is None
             assert update["combat_over"] is True
             assert update["outcome"] == "ended"
+            assert update["session_revision"] == before_session_revision + 1
+            assert update["combat_revision"] == before_combat_revision + 1
+        assert host_update["event_id"] == guest_update["event_id"]
 
         await db_session.refresh(session)
         assert session.combat_active is False
+        assert session.session_revision == before_session_revision + 1
+        assert session.combat_revision == before_combat_revision + 1
         deleted = await db_session.execute(
             select(CombatState).where(CombatState.id == combat.id)
         )
         assert deleted.scalar_one_or_none() is None
+
+        committed_revisions = (
+            session.session_revision,
+            session.combat_revision,
+        )
+        host_before = len(host_ws.sent)
+        guest_before = len(guest_ws.sent)
+        repeated = await client.post(
+            f"/game/combat/{sid}/end",
+            headers=_h(host["token"]),
+        )
+        assert repeated.status_code == 200, repeated.text
+        await db_session.refresh(session)
+        assert (
+            session.session_revision,
+            session.combat_revision,
+        ) == committed_revisions
+        _assert_no_event_types(host_ws, host_before, {"combat_update"})
+        _assert_no_event_types(guest_ws, guest_before, {"combat_update"})
     finally:
         await ws_manager.disconnect(host_ws)
         await ws_manager.disconnect(guest_ws)
@@ -7355,6 +7432,7 @@ async def test_multiplayer_move_broadcasts_structured_movement_payload(
         await ws_manager.connect(sid, host["user_id"], host_ws)
         await ws_manager.connect(sid, guest["user_id"], guest_ws)
 
+        before_combat_revision = session.combat_revision
         response = await client.post(
             f"/game/combat/{sid}/move",
             headers=_h(host["token"]),
@@ -7383,6 +7461,11 @@ async def test_multiplayer_move_broadcasts_structured_movement_payload(
             assert event["movement"]["difficult_terrain_cells"] == body["difficult_terrain_cells"]
             assert "turn_state" not in event
             assert event["combat"]["turn_states"][host_char.id]["movement_used"] == 2
+            assert event["combat_revision"] == before_combat_revision + 1
+            assert event["combat"]["combat_revision"] == event["combat_revision"]
+        assert host_update["event_id"] == guest_update["event_id"]
+        snapshot = (await client.get(f"/game/combat/{sid}", headers=_h(host["token"]))).json()
+        assert snapshot["combat_revision"] == before_combat_revision + 1
     finally:
         ws_manager.rooms.clear()
         ws_manager.user_ws.clear()

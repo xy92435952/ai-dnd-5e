@@ -13,6 +13,7 @@ from services.combat_narrator import narrate_action
 from services.combat_service import CombatService
 from services.dnd_rules import _normalize_class
 from services.spell_service import spell_service
+from services.state_revision_service import commit_revisioned
 
 svc = CombatService()
 
@@ -226,7 +227,7 @@ async def handle_ai_spell_action(
                     content=narration,
                     log_type="combat",
                 ))
-                await db.commit()
+                await commit_revisioned(db, session, session_changed=False, combat_changed=True)
                 return {
                     "actor_name": actor_name,
                     "actor_id": actor_id,
@@ -329,7 +330,12 @@ async def handle_ai_spell_action(
             await db.delete(old_combat)
 
     flag_modified(session, "game_state")
-    await db.commit()
+    await commit_revisioned(
+        db,
+        session,
+        session_changed=bool(combat_over),
+        combat_changed=True,
+    )
     return {
         "actor_name": actor_name,
         "actor_id": actor_id,

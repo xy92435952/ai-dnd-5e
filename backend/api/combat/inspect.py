@@ -23,6 +23,7 @@ from services.enemy_inspect_service import (
     default_enemy_inspect_dc,
     normalize_inspect_skill,
 )
+from services.state_revision_service import commit_revisioned
 
 router = APIRouter(prefix="/game", tags=["combat"])
 
@@ -116,7 +117,7 @@ async def inspect_enemy(
         dice_result=inspect_result,
     ))
 
-    await db.commit()
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
     await db.refresh(session)
     await _broadcast_combat(
         session,

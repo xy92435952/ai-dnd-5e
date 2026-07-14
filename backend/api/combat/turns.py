@@ -52,6 +52,7 @@ from services.combat_ready_action_service import (
     build_ready_action_expiry_log,
     clear_expired_ready_spell_concentration_hold,
 )
+from services.state_revision_service import commit_revisioned
 
 from api.combat._shared import (
     _DEFAULT_TS, svc,
@@ -404,9 +405,14 @@ async def _end_player_turn_locked(
 
     for tl in [*tick_logs, *turn_start_logs]:
         db.add(tl)
-    await db.commit()
+    await commit_revisioned(
+        db,
+        session,
+        session_changed=bool(combat_over),
+        combat_changed=True,
+    )
     # 多人联机：广播回合切换 + 最新战斗状态
-    from schemas.ws_events import TurnChanged
+    from schemas.ws_events import CombatUpdate, TurnChanged
     turn_changed_payload = {
         "round_number": combat.round_number,
         "next_turn_index": next_index,
@@ -416,7 +422,21 @@ async def _end_player_turn_locked(
     if delayed_turn:
         turn_changed_payload["turn_order_delayed"] = bool(delayed_turn.get("moved"))
         turn_changed_payload["delayed_turn"] = delayed_turn
-    await _broadcast_combat(session, combat, TurnChanged(**turn_changed_payload), db=db)
+    if combat_over:
+        await _broadcast_combat(
+            session,
+            combat,
+            CombatUpdate(
+                combat=None,
+                combat_over=True,
+                outcome=outcome,
+                round_number=combat.round_number,
+                next_turn_index=next_index,
+            ),
+            db=db,
+        )
+    else:
+        await _broadcast_combat(session, combat, TurnChanged(**turn_changed_payload), db=db)
 
     response_payload = {
         "next_turn_index":    next_index,

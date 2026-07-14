@@ -48,6 +48,7 @@ from services.combat_temporary_hp_service import (
     build_character_target_state,
     get_armor_of_agathys_retaliation_damage,
 )
+from services.state_revision_service import commit_revisioned
 from services.dnd_rules import (
     roll_dice,
     _normalize_class,
@@ -287,7 +288,7 @@ async def handle_ai_attack_action(
             flag_modified(session, "game_state")
             flag_modified(combat, "entity_positions")
             flag_modified(combat, "turn_states")
-            await db.commit()
+            await commit_revisioned(db, session, session_changed=False, combat_changed=True)
             return {
                 "actor_name": actor_name,
                 "actor_id": actor_id,
@@ -721,7 +722,12 @@ async def handle_ai_attack_action(
             player_ts["pending_attack_reaction"] = pending_reaction
             _save_ts(combat, target_player.id, player_ts)
 
-    await db.commit()
+    await commit_revisioned(
+        db,
+        session,
+        session_changed=bool(combat_over),
+        combat_changed=True,
+    )
     return {
         "actor_name": actor_name,
         "actor_id": actor_id,

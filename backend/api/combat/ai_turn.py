@@ -42,6 +42,7 @@ from services.combat_confusion_service import (
 )
 from services.dnd_rules import get_incapacitating_reasons, is_incapacitated
 from services.module_content import get_module_content
+from services.state_revision_service import commit_revisioned
 
 router = APIRouter(prefix="/game", tags=["combat"])
 
@@ -197,7 +198,7 @@ async def _ai_combat_turn_locked(
     if actor_hp <= 0:
         next_index = (combat.current_turn_index + 1) % max(len(turn_order), 1)
         advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index)
-        await db.commit()
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
         return await _broadcast_ai_turn_result(session, combat, db, {
             "actor_name": actor_name, "narration": f"{actor_name} 已倒下，跳过回合。",
             "actor_id": actor_id,
@@ -228,7 +229,7 @@ async def _ai_combat_turn_locked(
     if is_incapacitated(actor_rule_state):
         skipped_reasons = get_incapacitating_reasons(actor_rule_state)
         advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index)
-        await db.commit()
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
         return await _broadcast_ai_turn_result(session, combat, db, {
             "actor_name": actor_name,
             "narration": f"{actor_name} cannot act ({', '.join(skipped_reasons)}), skipping turn.",
@@ -291,7 +292,7 @@ async def _ai_combat_turn_locked(
         for log in tick_logs:
             db.add(log)
         advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index)
-        await db.commit()
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
         return await _broadcast_ai_turn_result(session, combat, db, {
             "actor_name": actor_name,
             "narration": build_confusion_turn_log(actor_name, confusion_turn),

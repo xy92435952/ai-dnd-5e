@@ -28,6 +28,7 @@ from services.combat_direct_attack_service import (
 )
 from services.combat_smite_target_service import target_gets_divine_smite_extra_damage
 from services.combat_turn_state_service import record_mobile_opportunity_safe_target
+from services.state_revision_service import commit_revisioned
 
 from api.combat._shared import (
     _assert_expected_turn_token,
@@ -257,7 +258,12 @@ async def combat_action(
         ts.pop("pending_smite", None)
         _save_ts(combat, player_id, ts)
 
-    await db.commit()
+    await commit_revisioned(
+        db,
+        session,
+        session_changed=bool(combat_over),
+        combat_changed=True,
+    )
     damage_type = prepared.player_derived.get("damage_type") or "weapon"
     await _broadcast_combat(
         session,

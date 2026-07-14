@@ -19,6 +19,7 @@ from services.combat_recharge_service import choose_recharge_ability, mark_recha
 from services.combat_resistance_service import apply_character_damage_resistance
 from services.combat_temporary_hp_service import build_character_target_state
 from services.dnd_rules import apply_character_damage, get_life_state, roll_dice, roll_saving_throw
+from services.state_revision_service import commit_revisioned
 
 
 async def handle_ai_special_action(
@@ -154,7 +155,12 @@ async def handle_ai_special_action(
         if old_combat:
             await db.delete(old_combat)
 
-    await db.commit()
+    await commit_revisioned(
+        db,
+        session,
+        session_changed=bool(combat_over),
+        combat_changed=True,
+    )
     concentration_check = next(
         (
             result.get("concentration_check")

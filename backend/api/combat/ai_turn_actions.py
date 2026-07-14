@@ -10,6 +10,7 @@ from services.combat_movement_rules_service import (
     validate_displacement_allowed,
     validate_frightened_movement,
 )
+from services.state_revision_service import commit_revisioned
 
 
 async def handle_ai_simple_action(
@@ -53,7 +54,7 @@ async def handle_ai_simple_action(
         for log in tick_logs:
             db.add(log)
         advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index) or {}
-        await db.commit()
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
         return {
             "actor_name": actor_name,
             "actor_id": actor_id,
@@ -153,7 +154,7 @@ async def handle_ai_simple_action(
         for log in tick_logs:
             db.add(log)
         advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index) or {}
-        await db.commit()
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
         return {
             "actor_name": actor_name,
             "actor_id": actor_id,
@@ -193,7 +194,7 @@ async def handle_ai_simple_action(
         for log in tick_logs:
             db.add(log)
         advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index) or {}
-        await db.commit()
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
         return {
             "actor_name": actor_name,
             "actor_id": actor_id,

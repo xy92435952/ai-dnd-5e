@@ -57,6 +57,7 @@ from services.combat_ai_spell_service import consume_ai_spell_slot, consume_name
 from services.combat_action_rules_service import CombatActionRuleError, validate_can_take_reaction
 from services.combat_outcome_service import check_and_cleanup_combat_outcome
 from services.character_roster import CharacterRoster
+from services.state_revision_service import commit_revisioned
 
 from api.combat._shared import (
     _DEFAULT_TS, svc,
@@ -279,7 +280,12 @@ async def _resolve_bardic_spell_save_reaction(
         "wild_magic_check": confirmed.wild_magic_check,
     }
 
-    await db.commit()
+    await commit_revisioned(
+        db,
+        session,
+        session_changed=bool(confirmed.combat_over),
+        combat_changed=True,
+    )
     await _broadcast_combat(
         session,
         combat,
@@ -445,8 +451,8 @@ async def use_reaction(
             ts.pop("pending_spell_reaction", None)
         ts.pop("pending_attack_reaction", None)
         _save_ts(combat, player_id, ts)
-        await db.commit()
         if lair_action_prompt:
+            await commit_revisioned(db, session, session_changed=False, combat_changed=True)
             await _broadcast_combat(
                 session,
                 combat,
@@ -460,6 +466,8 @@ async def use_reaction(
                 ),
                 db=db,
             )
+        else:
+            await db.commit()
         return await _project_ai_control_prompts_for_user(db, session, user_id, {
             "action": "reaction_declined",
             "reaction_type": req.reaction_type,
@@ -857,7 +865,7 @@ async def use_reaction(
     ))
     target_state = build_character_target_state(player)
     target_state["target_name"] = player.name
-    await db.commit()
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
     await _broadcast_combat(
         session,
         combat,

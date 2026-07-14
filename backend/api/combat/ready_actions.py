@@ -33,6 +33,7 @@ from services.combat_ready_action_service import (
     validate_ready_spell,
 )
 from services.spell_service import spell_service
+from services.state_revision_service import commit_revisioned
 
 router = APIRouter(prefix="/game", tags=["combat"])
 
@@ -202,7 +203,7 @@ async def ready_action(
         log_type="combat",
         dice_result=dice_result,
     ))
-    await db.commit()
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
     await _broadcast_combat(
         session,
         combat,

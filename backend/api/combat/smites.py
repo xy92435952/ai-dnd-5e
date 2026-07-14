@@ -13,6 +13,7 @@ from api.combat.schemas import SmiteRequest
 from services.combat_narrator import narrate_action
 from services.combat_outcome_service import check_and_cleanup_combat_outcome
 from services.combat_smite_target_service import target_gets_divine_smite_extra_damage
+from services.state_revision_service import commit_revisioned
 from services.dnd_rules import _normalize_class
 from schemas.combat_responses import CombatActionResult
 from schemas.ws_events import CombatUpdate
@@ -175,7 +176,12 @@ async def divine_smite(
         check_combat_over=svc.check_combat_over,
     )
 
-    await db.commit()
+    await commit_revisioned(
+        db,
+        session,
+        session_changed=bool(combat_over),
+        combat_changed=True,
+    )
     await _broadcast_combat(
         session,
         combat,

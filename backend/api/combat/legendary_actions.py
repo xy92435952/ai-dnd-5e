@@ -44,6 +44,7 @@ from services.dnd_rules import (
     roll_saving_throw,
 )
 from services.session_access_service import assert_character_in_session
+from services.state_revision_service import commit_revisioned
 
 svc = CombatService()
 
@@ -164,7 +165,7 @@ async def use_legendary_action(
     for concentration_log in effect.get("concentration_logs") or []:
         if concentration_log and concentration_log is not effect.get("concentration_log"):
             db.add(concentration_log)
-    await db.commit()
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
     await db.refresh(session)
 
     combat_snapshot = await _build_combat_snapshot(db, session, combat)
@@ -248,7 +249,7 @@ async def skip_legendary_action(
         raise HTTPException(404, "Combat state not found")
 
     _clear_active_ai_control_prompt(session)
-    await db.commit()
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
     await db.refresh(session)
     combat_snapshot = await _build_combat_snapshot(db, session, combat)
     await _broadcast_combat(

@@ -13,6 +13,7 @@ from api.combat.schemas import ManeuverRequest
 from schemas.combat_responses import CombatActionResult
 from schemas.ws_events import CombatUpdate
 from services.combat_maneuver_service import CombatManeuverError, resolve_maneuver
+from services.state_revision_service import commit_revisioned
 
 router = APIRouter(prefix="/game", tags=["combat"])
 
@@ -58,7 +59,7 @@ async def use_maneuver(
         log_type="combat",
         dice_result=result.log_dice_result,
     ))
-    await db.commit()
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
     await _broadcast_combat(
         session,
         combat,
