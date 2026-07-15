@@ -18,6 +18,7 @@ from services.exploration_reaction_service import (
     user_can_answer_exploration_reaction,
 )
 from services.state_applicator import StateApplicator
+from services.state_revision_service import commit_revisioned
 
 
 router = APIRouter(prefix="/game", tags=["game"])
@@ -97,14 +98,32 @@ async def use_exploration_reaction(
         log_type="narrative",
         dice_result=dice_display or None,
     ))
-    await db.commit()
+
+    next_user = None
+    if session.is_multiplayer:
+        from api.ws import _advance_speaker
+
+        next_user = await _advance_speaker(
+            db,
+            session.id,
+            str(pending.get("trigger_actor_user_id") or user_id),
+            commit=False,
+        )
+
+    revision = await commit_revisioned(
+        db,
+        session,
+        session_changed=True,
+        combat_changed=False,
+    )
 
     if session.is_multiplayer:
         await _broadcast_exploration_reaction_result(
             db=db,
             session=session,
             actor_user_id=user_id,
-            trigger_actor_user_id=pending.get("trigger_actor_user_id"),
+            next_user=next_user,
+            session_revision=revision.session_revision,
             narrative=narrative,
             dice_display=dice_display,
         )
@@ -157,11 +176,11 @@ async def _broadcast_exploration_reaction_result(
     db: AsyncSession,
     session,
     actor_user_id: str,
-    trigger_actor_user_id: str | None,
+    next_user: str | None,
+    session_revision: int,
     narrative: str,
     dice_display: list,
 ) -> None:
-    from api.ws import _advance_speaker
     from schemas.ws_events import DMResponded, DMSpeakTurn, RoomStateUpdated
     from services import room_service
     from services.ws_manager import ws_manager
@@ -177,16 +196,11 @@ async def _broadcast_exploration_reaction_result(
                 dice_display=dice_display or [],
                 combat_triggered=False,
                 combat_ended=False,
-            ),
+            ).with_revisions(session_revision=session_revision),
         )
     except Exception:
         pass
 
-    next_user = await _advance_speaker(
-        db,
-        session.id,
-        str(trigger_actor_user_id or actor_user_id),
-    )
     if not next_user:
         return
     try:
@@ -194,7 +208,7 @@ async def _broadcast_exploration_reaction_result(
         await ws_manager.broadcast(
             session.id,
             DMSpeakTurn(user_id=next_user, auto=True).with_revisions(
-                session_revision=room_info["session_revision"],
+                session_revision=session_revision,
             ),
         )
         await ws_manager.broadcast(session.id, RoomStateUpdated(room=room_info))

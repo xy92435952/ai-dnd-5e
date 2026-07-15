@@ -106,7 +106,7 @@ async def join_room(
     db: AsyncSession,
     user_id: str,
     room_code: str,
-) -> Tuple[Session, SessionMember]:
+) -> Tuple[Session, SessionMember, bool]:
     """通过房间码加入房间。游戏未开始 + 房间未满 才允许加入。"""
     result = await db.execute(
         select(Session).where(Session.room_code == room_code)
@@ -119,14 +119,9 @@ async def join_room(
     member = await get_member(db, session.id, user_id)
     if member:
         member.last_seen_at = datetime.utcnow()
-        await commit_revisioned(
-            db,
-            session,
-            session_changed=True,
-            combat_changed=False,
-        )
+        await db.commit()
         await db.refresh(member)
-        return session, member
+        return session, member, False
 
     if is_game_started(session):
         raise HTTPException(409, "游戏已经开始，无法加入")
@@ -154,7 +149,7 @@ async def join_room(
         combat_changed=False,
     )
     await db.refresh(member)
-    return session, member
+    return session, member, True
 
 
 async def leave_room(

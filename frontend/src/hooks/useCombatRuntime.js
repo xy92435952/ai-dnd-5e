@@ -356,7 +356,7 @@ export function useCombatRuntime({
       handleHelpTarget: guardCombatAction(handleHelpTarget),
       handleInspectTarget: guardCombatAction(handleInspectTarget),
       handleSpellHover,
-      confirmCuttingWordsCheck,
+      confirmCuttingWordsCheck: guardCombatAction(confirmCuttingWordsCheck),
       cancelCuttingWordsCheck,
       handleEndTurn: guardCombatAction(flow.handleEndTurn),
       handleDelayTurn: guardCombatAction(flow.handleDelayTurn),

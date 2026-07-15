@@ -1,8 +1,15 @@
 import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { captures, loadCombatMock } = vi.hoisted(() => ({
+const {
+  captures,
+  confirmCuttingWordsCheckMock,
+  loadCombatMock,
+  staleCuttingWordsApiMock,
+} = vi.hoisted(() => ({
   loadCombatMock: vi.fn(),
+  staleCuttingWordsApiMock: vi.fn(),
+  confirmCuttingWordsCheckMock: vi.fn(),
   captures: {
     pageActionsArgs: null,
     flowArgs: null,
@@ -66,6 +73,7 @@ vi.mock('../useCombatPrediction', () => ({
 vi.mock('../useCombatPageActions', () => ({
   useCombatPageActions: (args) => {
     captures.pageActionsArgs = args
+    confirmCuttingWordsCheckMock.mockImplementation(() => staleCuttingWordsApiMock())
     return {
       onWsEvent: vi.fn(),
       onSkillClick: vi.fn(),
@@ -73,6 +81,9 @@ vi.mock('../useCombatPageActions', () => ({
       handleHelpTarget: vi.fn(),
       handleInspectTarget: vi.fn(),
       handleSpellHover: vi.fn(),
+      cuttingWordsConfirm: { actionType: 'grapple' },
+      confirmCuttingWordsCheck: confirmCuttingWordsCheckMock,
+      cancelCuttingWordsCheck: vi.fn(),
     }
   },
 }))
@@ -167,7 +178,7 @@ describe('useCombatRuntime', () => {
       addLog: vi.fn(),
       ...overrides.log,
     }
-    const revisionSync = {
+    const revisionSync = overrides.revisionSync || {
       dispatchEvent: vi.fn((event, options) => options?.apply?.(event)),
       syncStatus: {
         session: { state: 'ready', message: '' },
@@ -225,6 +236,34 @@ describe('useCombatRuntime', () => {
     expect(result.current.combatSyncBlocked).toBe(true)
     expect(result.current.combatSyncBlockedReason).toContain('房间状态')
     expect(captures.flowArgs.isSyncBlocked()).toBe(true)
+  })
+
+  it('does not resume a ready Cutting Words action after revision sync becomes blocked', () => {
+    let blocked = false
+    const revisionSync = {
+      dispatchEvent: vi.fn((event, options) => options?.apply?.(event)),
+      syncStatus: {
+        session: { state: 'ready', message: '' },
+        combat: { state: 'ready', message: '' },
+      },
+      isDomainBlocked: vi.fn(() => blocked),
+    }
+    const { page, result, rerender } = renderRuntime({
+      page: { session: { is_multiplayer: true } },
+      room: { session_id: 'sess-1', members: [] },
+      revisionSync,
+    })
+
+    expect(result.current.cuttingWordsConfirm).toEqual({ actionType: 'grapple' })
+    blocked = true
+    revisionSync.syncStatus.combat = { state: 'syncing', message: 'Refreshing combat' }
+    rerender()
+
+    result.current.actions.confirmCuttingWordsCheck()
+
+    expect(confirmCuttingWordsCheckMock).not.toHaveBeenCalled()
+    expect(staleCuttingWordsApiMock).not.toHaveBeenCalled()
+    expect(page.setError).toHaveBeenCalledWith(result.current.combatSyncBlockedReason)
   })
 
   it('exposes current AI driver authority across host transfers', () => {

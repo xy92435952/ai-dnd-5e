@@ -60,6 +60,7 @@ export function createRevisionOrdering({
   const revisions = { session: null, combat: null }
   const seenIds = { session: new Map(), combat: new Map() }
   const buffers = { session: [], combat: [] }
+  const bufferSequence = { session: 0, combat: 0 }
   const requestTokens = new Map()
 
   function reset() {
@@ -67,6 +68,7 @@ export function createRevisionOrdering({
       revisions[domain] = null
       seenIds[domain].clear()
       buffers[domain] = []
+      bufferSequence[domain] = 0
     }
     requestTokens.clear()
   }
@@ -161,9 +163,28 @@ export function createRevisionOrdering({
   function bufferEvent(domain, event) {
     if (maximumBuffered === 0) return
 
-    buffers[domain].push({ ...event })
+    const id = eventId(event)
+    if (
+      id !== null
+      && buffers[domain].some(entry => eventId(entry.event) === id)
+    ) {
+      return
+    }
+
+    buffers[domain].push({
+      event: { ...event },
+      sequence: bufferSequence[domain],
+    })
+    bufferSequence[domain] += 1
     if (buffers[domain].length > maximumBuffered) {
-      buffers[domain].splice(0, buffers[domain].length - maximumBuffered)
+      const revisionField = REVISION_FIELDS[domain]
+      buffers[domain] = buffers[domain]
+        .sort((left, right) => (
+          right.event[revisionField] - left.event[revisionField]
+          || right.sequence - left.sequence
+        ))
+        .slice(0, maximumBuffered)
+        .sort((left, right) => left.sequence - right.sequence)
     }
   }
 
@@ -216,11 +237,12 @@ export function createRevisionOrdering({
     const current = revisions[domain]
     const apply = []
     const retained = []
-    for (const event of buffers[domain]) {
+    for (const entry of buffers[domain]) {
+      const event = entry.event
       const revision = event[REVISION_FIELDS[domain]]
       if (revision < current) continue
       if (revision > current) {
-        retained.push(event)
+        retained.push(entry)
         continue
       }
 
@@ -240,7 +262,9 @@ export function createRevisionOrdering({
   function hasBufferedAhead(domain) {
     if (!isDomain(domain) || revisions[domain] === null) return false
     const current = revisions[domain]
-    return buffers[domain].some(event => event[REVISION_FIELDS[domain]] > current)
+    return buffers[domain].some(
+      entry => entry.event[REVISION_FIELDS[domain]] > current,
+    )
   }
 
   return {

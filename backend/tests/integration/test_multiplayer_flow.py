@@ -1273,8 +1273,12 @@ async def test_get_room_returns_full_info(client, sample_module):
 
 
 async def test_room_transitions_increment_revision_and_stamp_events(
-    client, sample_module, monkeypatch,
+    client, db_session, sample_module, monkeypatch,
 ):
+    from datetime import datetime, timedelta
+
+    from models import SessionMember
+    from sqlalchemy import select
     import services.ws_manager as ws_module
 
     broadcasts = []
@@ -1309,6 +1313,35 @@ async def test_room_transitions_increment_revision_and_stamp_events(
     assert join_revision == 1
     joined_events = [event for event in broadcasts if event["type"] == "member_joined"]
     assert joined_events[-1]["session_revision"] == join_revision
+
+    guest_member = (
+        await db_session.execute(
+            select(SessionMember).where(
+                SessionMember.session_id == sid,
+                SessionMember.user_id == guest["user_id"],
+            )
+        )
+    ).scalar_one()
+    stale_seen_at = datetime.utcnow() - timedelta(minutes=5)
+    guest_member.last_seen_at = stale_seen_at
+    await db_session.commit()
+    joined_event_count = len(joined_events)
+
+    duplicate_join = await client.post(
+        "/game/rooms/join",
+        headers=_h(guest["token"]),
+        json={"room_code": create["room_code"]},
+    )
+    assert duplicate_join.status_code == 200, duplicate_join.text
+    await db_session.refresh(guest_member)
+    duplicate_room = (await client.get(
+        f"/game/rooms/{sid}", headers=_h(host["token"]),
+    )).json()
+    assert guest_member.last_seen_at > stale_seen_at
+    assert duplicate_room["session_revision"] == join_revision
+    assert len([
+        event for event in broadcasts if event["type"] == "member_joined"
+    ]) == joined_event_count
 
     readiness_response = await client.post(
         f"/game/rooms/{sid}/groups/readiness",

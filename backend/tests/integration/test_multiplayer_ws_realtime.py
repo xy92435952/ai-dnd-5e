@@ -1306,6 +1306,12 @@ async def test_multiplayer_exploration_feather_fall_prompt_is_private_across_ws_
             if expect_accept
             else max(0, host_hp_before - expected_damage)
         )
+        from models import Session
+
+        reaction_session = await db_session.get(Session, sid)
+        await db_session.refresh(reaction_session)
+        before_reaction_revision = reaction_session.session_revision
+        reaction_event_start = len(guest_ws.sent)
         resolve = await client.post(
             f"/game/sessions/{sid}/exploration-reaction",
             headers=_h(guest["token"]),
@@ -1321,6 +1327,32 @@ async def test_multiplayer_exploration_feather_fall_prompt_is_private_across_ws_
             assert "lets the Feather Fall window pass" in resolved["narrative"]
         assert resolved["target_state"]["hp_current"] == expected_hp_after
 
+        dm_response = await _wait_for_event(
+            guest_ws,
+            "dm_responded",
+            timeout=2,
+            start_index=reaction_event_start,
+        )
+        speak_turn = await _wait_for_event(
+            guest_ws,
+            "dm_speak_turn",
+            timeout=2,
+            start_index=reaction_event_start,
+        )
+        room_update = await _wait_for_event(
+            guest_ws,
+            "room_state_updated",
+            timeout=2,
+            start_index=reaction_event_start,
+        )
+        await db_session.refresh(reaction_session)
+        assert reaction_session.session_revision == before_reaction_revision + 1
+        assert {
+            dm_response["session_revision"],
+            speak_turn["session_revision"],
+            room_update["session_revision"],
+        } == {reaction_session.session_revision}
+
         await db_session.refresh(host_char)
         await db_session.refresh(guest_char)
         assert host_char.hp_current == expected_hp_after
@@ -1335,6 +1367,22 @@ async def test_multiplayer_exploration_feather_fall_prompt_is_private_across_ws_
         assert "pending_exploration_reaction" not in host_after_data["game_state"]
         assert "pending_exploration_reaction" not in guest_after_data["game_state"]
         assert host_after_data["player"]["hp_current"] == expected_hp_after
+
+        no_op_revision = reaction_session.session_revision
+        no_op_event_start = len(guest_ws.sent)
+        repeated_resolve = await client.post(
+            f"/game/sessions/{sid}/exploration-reaction",
+            headers=_h(guest["token"]),
+            json={"reaction_type": reaction_type, "character_id": guest_char.id},
+        )
+        assert repeated_resolve.status_code == 409, repeated_resolve.text
+        await db_session.refresh(reaction_session)
+        assert reaction_session.session_revision == no_op_revision
+        _assert_no_event_types(
+            guest_ws,
+            no_op_event_start,
+            {"dm_responded", "dm_speak_turn", "room_state_updated"},
+        )
     finally:
         await host_ws.disconnect()
         await guest_ws.disconnect()

@@ -230,7 +230,7 @@ describe('createRevisionOrdering gap buffering', () => {
     expect(ordering.hasBufferedAhead('combat')).toBe(false)
   })
 
-  it('caps the buffer by newest insertion order and stores mutation-safe event copies', () => {
+  it('caps the buffer by highest revision and stores mutation-safe event copies', () => {
     const ordering = createRevisionOrdering({ bufferLimit: 2 })
     ordering.acceptSnapshot({
       domain: 'session',
@@ -240,16 +240,16 @@ describe('createRevisionOrdering gap buffering', () => {
     })
     const retainedEvent = {
       type: 'dm_responded',
-      event_id: 'revision-3',
-      session_revision: 3,
+      event_id: 'revision-4',
+      session_revision: 4,
     }
 
+    ordering.classifyEvent(retainedEvent)
     ordering.classifyEvent({
       type: 'dm_responded',
-      event_id: 'evicted-revision-4',
-      session_revision: 4,
+      event_id: 'evicted-revision-3',
+      session_revision: 3,
     })
-    ordering.classifyEvent(retainedEvent)
     ordering.classifyEvent({
       type: 'room_state_updated',
       event_id: 'revision-5',
@@ -265,7 +265,17 @@ describe('createRevisionOrdering gap buffering', () => {
       requestToken: 2,
     })
     expect(ordering.reconcileBuffered('session').apply.map(event => event.event_id)).toEqual([
-      'revision-3',
+    ])
+    expect(ordering.hasBufferedAhead('session')).toBe(true)
+
+    ordering.acceptSnapshot({
+      domain: 'session',
+      revision: 4,
+      resource: 'room',
+      requestToken: 3,
+    })
+    expect(ordering.reconcileBuffered('session').apply.map(event => event.event_id)).toEqual([
+      'revision-4',
     ])
     expect(ordering.hasBufferedAhead('session')).toBe(true)
 
@@ -273,11 +283,74 @@ describe('createRevisionOrdering gap buffering', () => {
       domain: 'session',
       revision: 5,
       resource: 'room',
-      requestToken: 3,
+      requestToken: 4,
     })
     expect(ordering.reconcileBuffered('session').apply.map(event => event.event_id)).toEqual([
       'revision-5',
     ])
+  })
+
+  it('retains the highest buffered revisions when a lower revision arrives late', () => {
+    const ordering = createRevisionOrdering({ bufferLimit: 2 })
+    ordering.acceptSnapshot({
+      domain: 'combat',
+      revision: 1,
+      resource: 'combat',
+      requestToken: 1,
+    })
+
+    for (const [eventId, revision] of [
+      ['combat-100', 100],
+      ['combat-101', 101],
+      ['late-combat-3', 3],
+    ]) {
+      ordering.classifyEvent({
+        type: 'combat_update',
+        event_id: eventId,
+        combat_revision: revision,
+      })
+    }
+
+    ordering.acceptSnapshot({
+      domain: 'combat', revision: 3, resource: 'combat', requestToken: 2,
+    })
+    expect(ordering.reconcileBuffered('combat').apply).toEqual([])
+    ordering.acceptSnapshot({
+      domain: 'combat', revision: 100, resource: 'combat', requestToken: 3,
+    })
+    expect(ordering.reconcileBuffered('combat').apply.map(event => event.event_id)).toEqual([
+      'combat-100',
+    ])
+    ordering.acceptSnapshot({
+      domain: 'combat', revision: 101, resource: 'combat', requestToken: 4,
+    })
+    expect(ordering.reconcileBuffered('combat').apply.map(event => event.event_id)).toEqual([
+      'combat-101',
+    ])
+  })
+
+  it('retains newest distinct events deterministically at the same high revision', () => {
+    const ordering = createRevisionOrdering({ bufferLimit: 2 })
+    ordering.acceptSnapshot({
+      domain: 'session', revision: 1, resource: 'room', requestToken: 1,
+    })
+
+    for (const eventId of ['revision-5-a', 'revision-5-b', 'revision-5-c', 'revision-5-c']) {
+      ordering.classifyEvent({
+        type: 'dm_responded',
+        event_id: eventId,
+        session_revision: 5,
+      })
+    }
+
+    ordering.acceptSnapshot({
+      domain: 'session', revision: 5, resource: 'room', requestToken: 2,
+    })
+    expect(ordering.reconcileBuffered('session').apply.map(event => event.event_id)).toEqual([
+      'revision-5-b',
+      'revision-5-c',
+    ])
+    expect(ordering.reconcileBuffered('session').apply).toEqual([])
   })
 })
 

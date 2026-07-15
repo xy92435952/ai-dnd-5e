@@ -57,18 +57,19 @@ async def join_room(
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
 ):
-    session, member = await room_service.join_room(
+    session, member, created = await room_service.join_room(
         db, user_id=user_id, room_code=req.room_code,
     )
     room = await room_service.get_room_info(db, session.id)
     members = room["members"]
     # 广播：新成员加入
-    await ws_manager.broadcast(
-        session.id,
-        MemberJoined(user_id=user_id, members=members).with_revisions(
-            session_revision=room["session_revision"],
-        ),
-    )
+    if created:
+        await ws_manager.broadcast(
+            session.id,
+            MemberJoined(user_id=user_id, members=members).with_revisions(
+                session_revision=room["session_revision"],
+            ),
+        )
     return JoinRoomResponse(
         session_id=session.id,
         room_code=session.room_code,
