@@ -24,6 +24,7 @@ function makeHandler(overrides = {}) {
     gameApi: api,
     sessionId: 'sess-1',
     setCombat: vi.fn(),
+    loadCombatSnapshot: vi.fn(),
     setTurnState: vi.fn(),
     setClassResources: vi.fn(),
     addLog: vi.fn(),
@@ -128,7 +129,9 @@ describe('createCombatSkillClickHandler', () => {
     expect(api.grappleShove).toHaveBeenNthCalledWith(1, 'sess-1', 'shove', 'enemy-1', 'prone', {})
     expect(api.grappleShove).toHaveBeenNthCalledWith(2, 'sess-1', 'grapple', 'enemy-1', 'prone', {})
     expect(api.combatAction).not.toHaveBeenCalled()
-    expect(api.getCombat).toHaveBeenCalledTimes(2)
+    expect(fns.loadCombatSnapshot).toHaveBeenCalledTimes(2)
+    expect(fns.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(api.getCombat).not.toHaveBeenCalled()
     expect(fns.setTurnState).toHaveBeenCalledWith({ action_used: true })
     expect(fns.addLog).toHaveBeenCalledWith({
       role: 'player',
@@ -136,7 +139,7 @@ describe('createCombatSkillClickHandler', () => {
       log_type: 'combat',
       state_changes: ['动作已用'],
     })
-    expect(fns.setCombat).toHaveBeenCalledWith({ current_turn_index: 0 })
+    expect(fns.setCombat).not.toHaveBeenCalled()
   })
 
   it('can spend Cutting Words on a grapple contested check', async () => {
@@ -221,7 +224,8 @@ describe('createCombatSkillClickHandler', () => {
     expect(api.grappleShove).not.toHaveBeenCalled()
     expect(api.combatAction).not.toHaveBeenCalled()
     expect(fns.setClassResources).toHaveBeenCalledWith({ bardic_inspiration_remaining: 1 })
-    expect(api.getCombat).toHaveBeenCalledWith('sess-1')
+    expect(fns.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(api.getCombat).not.toHaveBeenCalled()
   })
 
   it('detects Cutting Words ability-check availability from a Lore Bard actor', () => {
@@ -264,8 +268,9 @@ describe('createCombatSkillClickHandler', () => {
       log_type: 'combat',
       state_changes: ['动作已用，附赠动作已用'],
     })
-    expect(api.getCombat).toHaveBeenCalledWith('sess-1')
-    expect(fns.setCombat).toHaveBeenCalledWith({ current_turn_index: 0 })
+    expect(fns.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(api.getCombat).not.toHaveBeenCalled()
+    expect(fns.setCombat).not.toHaveBeenCalled()
   })
 
   it('requires a selected target before shove or grapple', async () => {

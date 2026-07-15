@@ -16,6 +16,27 @@ beforeEach(() => {
 })
 
 describe('useCombatNavigationActions', () => {
+  it('blocks direct and confirmed combat termination while realtime synchronization is unavailable', async () => {
+    const navigate = vi.fn()
+    const onBlocked = vi.fn()
+    const isSyncBlocked = vi.fn(() => true)
+    const { result } = renderHook(() => useCombatNavigationActions({
+      sessionId: 's1',
+      navigate,
+      isSyncBlocked,
+      onBlocked,
+    }))
+
+    await act(async () => result.current.endCombatAndReturn())
+    act(() => result.current.forceEndCombat())
+    await act(async () => result.current.confirmForceEndCombat())
+
+    expect(result.current.forceEndConfirmOpen).toBe(false)
+    expect(onBlocked).toHaveBeenCalledTimes(3)
+    expect(gameApi.endCombat).not.toHaveBeenCalled()
+    expect(navigate).not.toHaveBeenCalled()
+  })
+
   it('returns to the adventure route without ending combat', () => {
     const navigate = vi.fn()
     const { result } = renderHook(() => useCombatNavigationActions({ sessionId: 's1', navigate }))

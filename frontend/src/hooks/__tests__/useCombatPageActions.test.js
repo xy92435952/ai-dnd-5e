@@ -14,6 +14,7 @@ vi.mock('../../api/client', () => ({
     grappleShove: vi.fn(),
     move: vi.fn(),
     readyAction: vi.fn(),
+    inspectEnemy: vi.fn(),
   },
   roomsApi: {
     get: roomsGetMock,
@@ -1971,7 +1972,8 @@ describe('useCombatPageActions websocket sync', () => {
     })
 
     expect(gameApi.move).toHaveBeenCalledWith('sess-1', 'guest-char', 4, 5, '1:0:guest-char')
-    expect(deps.setCombat).toHaveBeenCalledWith(combatSnapshot)
+    expect(deps.onLoadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(deps.setCombat).not.toHaveBeenCalledWith(combatSnapshot)
     expect(deps.setTurnState).toHaveBeenCalledWith({ movement_used: 1, movement_max: 6 })
     expect(addLog).toHaveBeenCalledWith(expect.objectContaining({
       role: 'system',
@@ -2063,7 +2065,8 @@ describe('useCombatPageActions websocket sync', () => {
       await result.current.handleMoveTo(4, 5)
     })
 
-    expect(deps.setCombat).toHaveBeenCalledWith(combatSnapshot)
+    expect(deps.onLoadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(deps.setCombat).not.toHaveBeenCalledWith(combatSnapshot)
     expect(addLog).toHaveBeenCalledWith(expect.objectContaining({
       role: 'system',
       log_type: 'combat',
@@ -2154,7 +2157,8 @@ describe('useCombatPageActions websocket sync', () => {
       await result.current.handleMoveTo(4, 5)
     })
 
-    expect(deps.setCombat).toHaveBeenCalledWith(combatSnapshot)
+    expect(deps.onLoadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(deps.setCombat).not.toHaveBeenCalledWith(combatSnapshot)
     expect(addLog).toHaveBeenCalledWith(expect.objectContaining({
       role: 'system',
       log_type: 'combat',
@@ -2274,7 +2278,8 @@ describe('useCombatPageActions websocket sync', () => {
       await result.current.handleMoveTo(8, 5)
     })
 
-    expect(deps.setCombat).toHaveBeenCalledWith(combatSnapshot)
+    expect(deps.onLoadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(deps.setCombat).not.toHaveBeenCalledWith(combatSnapshot)
     expect(deps.setTurnState).toHaveBeenCalledWith({ movement_used: 3, movement_max: 6 })
     expect(addLog).toHaveBeenCalledWith(expect.objectContaining({
       role: 'system',
@@ -2379,7 +2384,8 @@ describe('useCombatPageActions websocket sync', () => {
       conditionText: '当 Goblin 冲过桥头时移动',
       expectedTurnToken: '1:0:guest-char',
     })
-    expect(deps.setCombat).toHaveBeenCalledWith(combatSnapshot)
+    expect(deps.onLoadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(deps.setCombat).not.toHaveBeenCalledWith(combatSnapshot)
     expect(deps.setTurnState).toHaveBeenCalledWith({ action_used: true, ready_action: { action_type: 'move' } })
     expect(addLog).toHaveBeenCalledWith(expect.objectContaining({
       role: 'player',
@@ -2700,7 +2706,8 @@ describe('useCombatPageActions websocket sync', () => {
       content: 'Lore Bard grapples with Cutting Words.',
       log_type: 'combat',
     }))
-    expect(deps.setCombat).toHaveBeenCalledWith(expect.objectContaining({ current_turn_index: 0 }))
+    expect(deps.onLoadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(deps.setCombat).not.toHaveBeenCalled()
   })
 
   it('skips the Cutting Words roll when the in-app contested-check confirmation is canceled', async () => {
@@ -3041,13 +3048,14 @@ describe('useCombatPageActions websocket sync', () => {
       action: 'help',
       turn_state: { action_used: true },
     })
-    gameApi.getCombat.mockResolvedValue({
+    const onLoadCombat = vi.fn().mockResolvedValue({ combat: {
       turn_states: {
         'ally-1': { being_helped: true },
       },
-    })
+    } })
     const { result, deps } = renderActions({
       helpMode: true,
+      onLoadCombat,
       entities: {
         'ally-1': { id: 'ally-1', is_enemy: false, name: 'Ally' },
       },
@@ -3060,13 +3068,10 @@ describe('useCombatPageActions websocket sync', () => {
 
     expect(ok).toBe(true)
     expect(gameApi.combatAction).toHaveBeenCalledWith('sess-1', '协助', 'ally-1', false, false, '1:0:guest-char')
-    expect(gameApi.getCombat).toHaveBeenCalledWith('sess-1')
+    expect(deps.onLoadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(gameApi.getCombat).not.toHaveBeenCalled()
     expect(deps.setTurnState).toHaveBeenCalledWith({ action_used: true })
-    expect(deps.setCombat).toHaveBeenCalledWith({
-      turn_states: {
-        'ally-1': { being_helped: true },
-      },
-    })
+    expect(deps.setCombat).not.toHaveBeenCalled()
     expect(deps.setHelpMode).toHaveBeenCalledWith(false)
     expect(deps.setError).not.toHaveBeenCalled()
   })
@@ -3086,5 +3091,29 @@ describe('useCombatPageActions websocket sync', () => {
 
     expect(gameApi.combatAction).not.toHaveBeenCalled()
     expect(deps.setError).toHaveBeenCalledWith('请选择一名队友作为协助目标')
+  })
+
+  it('refreshes enemy inspection full snapshots through the guarded loader', async () => {
+    const combatSnapshot = { combat_revision: 9, turn_states: { 'guest-char': { action_used: true } } }
+    gameApi.inspectEnemy.mockResolvedValue({
+      combat: combatSnapshot,
+      turn_state: { action_used: true },
+      check: { total: 18 },
+      dc: 12,
+      success: true,
+    })
+    const { result, deps } = renderActions({
+      entities: {
+        'enemy-1': { id: 'enemy-1', is_enemy: true, name: 'Enemy Scout' },
+      },
+    })
+
+    await act(async () => {
+      await result.current.handleInspectTarget('investigation')
+    })
+
+    expect(deps.onLoadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(deps.setCombat).not.toHaveBeenCalledWith(combatSnapshot)
+    expect(deps.setTurnState).toHaveBeenCalledWith({ action_used: true })
   })
 })

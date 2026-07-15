@@ -15,7 +15,6 @@
 import { useCallback } from 'react'
 import { gameApi, charactersApi } from '../api/client'
 import { formatAdventureDiceLog } from '../utils/adventureDiceLog'
-import { getRestoredExplorationReactionPrompt } from '../utils/adventureSessionLoaded'
 
 function createActionIdempotencyKey(sessionId) {
   const random = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -93,8 +92,7 @@ export function useAdventureActions({
   setPlayer,
   setPrepareOpen,
   setRestOpen,
-  setSession,
-  setCompanions,
+  loadSession,
   buildDialogueQueue,
   enterDialogueStage,
   rollPending,
@@ -102,15 +100,12 @@ export function useAdventureActions({
 }) {
   const refreshCharacters = useCallback(async () => {
     try {
-      const data = await gameApi.getSession(sessionId)
-      setSession(data)
-      setPlayer(data.player)
-      setCompanions(data.companions || [])
-      setPendingExplorationReaction?.(getRestoredExplorationReactionPrompt(data))
+      return await loadSession?.()
     } catch {
       // Keep the current character snapshot if refresh fails.
+      return null
     }
-  }, [sessionId, setSession, setPlayer, setCompanions, setPendingExplorationReaction])
+  }, [loadSession])
 
   const handleAction = useCallback(async (overrideText, options = {}) => {
     const text = (overrideText ?? input).trim()

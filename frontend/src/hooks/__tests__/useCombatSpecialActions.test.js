@@ -76,6 +76,7 @@ describe('useCombatSpecialActions', () => {
       setReactionPrompt: vi.fn(),
       setCombatOver: vi.fn(),
       triggerAiTurn: vi.fn(),
+      loadCombatSnapshot: vi.fn(async () => ({ combat: await getCombatMock() })),
       showDice: vi.fn(),
       addLog: vi.fn(),
       ...overrides,
@@ -376,8 +377,8 @@ describe('useCombatSpecialActions', () => {
     })
 
     expect(useReactionMock).toHaveBeenCalledWith('sess-1', 'shield', 'enemy-1', 'char-2')
-    expect(getCombatMock).toHaveBeenCalledWith('sess-1')
-    expect(deps.setCombat).toHaveBeenCalledWith(freshCombat)
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(deps.setCombat).not.toHaveBeenCalledWith(freshCombat)
     expect(deps.setTurnState).toHaveBeenCalledWith(freshCombat.turn_states['char-2'])
     expect(deps.setReactionPrompt).toHaveBeenLastCalledWith({
       ...pendingReaction,
@@ -448,7 +449,7 @@ describe('useCombatSpecialActions', () => {
     })
 
     expect(useReactionMock).toHaveBeenCalledWith('sess-1', 'decline', 'enemy-1', 'char-2')
-    expect(getCombatMock).toHaveBeenCalledWith('sess-1')
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
     expect(deps.setReactionPrompt).toHaveBeenLastCalledWith({
       ...pendingReaction,
       reactor_character_id: 'char-2',

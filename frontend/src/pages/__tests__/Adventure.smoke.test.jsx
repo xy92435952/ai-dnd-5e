@@ -103,6 +103,12 @@ vi.mock('../../juice', () => ({
 
 import Adventure from '../Adventure'
 
+function deferred() {
+  let resolve
+  const promise = new Promise(resolvePromise => { resolve = resolvePromise })
+  return { promise, resolve }
+}
+
 
 describe('Adventure render smoke', () => {
   beforeEach(() => {
@@ -913,6 +919,72 @@ describe('Adventure render smoke', () => {
     cleanup()
   })
 
+  it('reloads multiplayer group mutation responses through the guarded room loader', async () => {
+    wsConnectedMock.mockReturnValue(true)
+    const roomBase = {
+      session_id: 'sess-1',
+      is_multiplayer: true,
+      room_code: '234567',
+      current_speaker_user_id: 'me',
+      active_group_id: 'alley',
+      members: [
+        { user_id: 'me', display_name: 'Me', character_id: 'char-1', is_online: true },
+        { user_id: 'u2', display_name: 'Ally', character_id: 'char-2', is_online: true },
+      ],
+      pending_actions_by_group: { alley: [] },
+      group_readiness: { alley: { me: 'drafting', u2: 'ready' } },
+    }
+    roomsGetMock
+      .mockResolvedValueOnce({
+        ...roomBase,
+        session_revision: 8,
+        party_groups: [{ id: 'alley', name: 'Current Group', location: 'Hall', member_user_ids: ['me', 'u2'] }],
+      })
+      .mockResolvedValueOnce({
+        ...roomBase,
+        session_revision: 9,
+        party_groups: [{ id: 'alley', name: 'Refreshed Group', location: 'Hall', member_user_ids: ['me', 'u2'] }],
+        group_readiness: { alley: { me: 'ready', u2: 'ready' } },
+      })
+    setGroupReadinessMock.mockResolvedValue({
+      ...roomBase,
+      session_revision: 7,
+      party_groups: [{ id: 'alley', name: 'Stale Mutation Group', location: 'Hall', member_user_ids: ['me', 'u2'] }],
+      group_readiness: { alley: { me: 'ready', u2: 'ready' } },
+    })
+    getSessionMock.mockResolvedValue({
+      ...sessionFixture,
+      session_revision: 8,
+      is_multiplayer: true,
+      player: {
+        id: 'char-1',
+        name: 'Tester',
+        char_class: 'Wizard',
+        hp_current: 10,
+        derived: { hp_max: 10, proficiency_bonus: 2, ability_modifiers: { int: 3 } },
+        proficient_skills: [],
+      },
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/adventure/sess-1']}>
+        <Routes>
+          <Route path="/adventure/:sessionId" element={<Adventure />} />
+        </Routes>
+      </MemoryRouter>
+    )
+
+    expect(await screen.findAllByText('Current Group')).not.toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: '我已确认' }))
+
+    await waitFor(() => expect(setGroupReadinessMock).toHaveBeenCalledWith('sess-1', 'alley', 'ready'))
+    expect(await screen.findAllByText('Refreshed Group')).not.toHaveLength(0)
+    expect(screen.queryByText('Stale Mutation Group')).not.toBeInTheDocument()
+    expect(roomsGetMock).toHaveBeenCalledTimes(2)
+
+    cleanup()
+  })
+
   it('triggers AI takeover for an offline multiplayer speaker and refreshes room state', async () => {
     wsConnectedMock.mockReturnValue(true)
     aiTakeoverMock.mockResolvedValue({
@@ -1188,5 +1260,55 @@ describe('Adventure render smoke', () => {
     expect(wsSendMock).not.toHaveBeenCalled()
 
     cleanup()
+  })
+
+  it('blocks multiplayer actions while the authoritative room snapshot is still loading', async () => {
+    const roomResponse = deferred()
+    wsConnectedMock.mockReturnValue(true)
+    roomsGetMock.mockReturnValue(roomResponse.promise)
+    getSessionMock.mockResolvedValue({
+      ...sessionFixture,
+      session_revision: 4,
+      is_multiplayer: true,
+      game_state: {
+        last_turn: {
+          last_actor_user_id: null,
+          player_choices: [{ text: 'Open the sealed door', tags: [] }],
+        },
+      },
+      player: {
+        id: 'char-1',
+        name: 'Tester',
+        char_class: 'Wizard',
+        hp_current: 10,
+        derived: { hp_max: 10, proficiency_bonus: 2, ability_modifiers: { int: 3 } },
+        proficient_skills: [],
+      },
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/adventure/sess-1']}>
+        <Routes>
+          <Route path="/adventure/:sessionId" element={<Adventure />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByRole('button', { name: /Open the sealed door/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /发送/ })).toBeDisabled()
+    expect(actionMock).not.toHaveBeenCalled()
+
+    await act(async () => {
+      roomResponse.resolve({
+        session_id: 'sess-1',
+        session_revision: 4,
+        is_multiplayer: true,
+        room_code: '234567',
+        current_speaker_user_id: 'me',
+        members: [{ user_id: 'me', character_id: 'char-1', is_online: true }],
+        party_groups: [],
+      })
+      await roomResponse.promise
+    })
   })
 })

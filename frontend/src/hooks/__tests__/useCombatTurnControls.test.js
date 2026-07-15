@@ -48,6 +48,8 @@ describe('useCombatTurnControls', () => {
       setCombatOver: vi.fn(),
       addLog: vi.fn(),
       triggerAiTurn: vi.fn(),
+      loadCombat: vi.fn(async () => ({ combat: await getCombatMock('sess-1') })),
+      isSyncBlocked: vi.fn(() => false),
       ...overrides,
     }
     return { deps, processingRef, aiTimer, ...renderHook(() => useCombatTurnControls(deps)) }
@@ -82,12 +84,38 @@ describe('useCombatTurnControls', () => {
     expect(deps.setMoveMode).toHaveBeenCalledWith(false)
     expect(deps.setHelpMode).toHaveBeenCalledWith(false)
     expect(getCombatMock).toHaveBeenCalledWith('sess-1')
+    expect(deps.loadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
     expect(aiTimer.current).not.toBeNull()
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(600)
     })
     expect(deps.triggerAiTurn).toHaveBeenCalled()
+  })
+
+  it('rechecks realtime synchronization before the queued next-turn AI callback', async () => {
+    let syncBlocked = false
+    endTurnMock.mockResolvedValue({ next_turn_index: 1, round_number: 2 })
+    getCombatMock.mockResolvedValue({
+      current_turn_index: 1,
+      turn_order: [
+        { character_id: 'char-1', is_player: true },
+        { character_id: 'enemy-1', is_player: false },
+      ],
+    })
+    const { result, deps } = renderControls({
+      isSyncBlocked: vi.fn(() => syncBlocked),
+    })
+
+    await act(async () => {
+      await result.current.handleEndTurn()
+    })
+    syncBlocked = true
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600)
+    })
+
+    expect(deps.triggerAiTurn).not.toHaveBeenCalled()
   })
 
   it('submits Bardic Inspiration for an end-of-turn condition save', async () => {
@@ -512,7 +540,8 @@ describe('useCombatTurnControls', () => {
 
     expect(endTurnMock).toHaveBeenCalledWith('sess-1', '1:0:char-1')
     expect(getCombatMock).toHaveBeenCalledWith('sess-1')
-    expect(deps.setCombat).toHaveBeenCalledWith(freshCombat)
+    expect(deps.loadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(deps.setCombat).not.toHaveBeenCalledWith(freshCombat)
     expect(deps.setError).toHaveBeenCalledWith('')
     expect(deps.setError).not.toHaveBeenCalledWith(expect.stringContaining('stale'))
     expect(processingRef.current).toBe(false)

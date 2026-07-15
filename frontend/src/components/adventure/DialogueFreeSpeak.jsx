@@ -8,7 +8,7 @@ export default function DialogueFreeSpeak({
   isMySpeakTurn,
   multiplayerSyncBlocked = false,
 }) {
-  const disabled = isLoading || (room && (!isMySpeakTurn || multiplayerSyncBlocked))
+  const disabled = isLoading || multiplayerSyncBlocked || (room && !isMySpeakTurn)
   const trimmedInput = input.trim()
   const placeholder = isLoading
     ? '✦ 地下城主正在编织命运… ✦'

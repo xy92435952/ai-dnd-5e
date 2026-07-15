@@ -34,10 +34,24 @@ describe('useCombatAiTurns', () => {
       setCombatOver: vi.fn(),
       addLog: vi.fn(),
       showDice: vi.fn(),
+      loadCombatSnapshot: vi.fn(async () => ({ combat: await getCombatMock() })),
+      isSyncBlocked: vi.fn(() => false),
       ...overrides,
     }
     return { deps, processingRef, ...renderHook(() => useCombatAiTurns(deps)) }
   }
+
+  it('does not fetch or submit AI turns while realtime synchronization is blocked', async () => {
+    const { result, deps } = renderAiTurns({ isSyncBlocked: vi.fn(() => true) })
+
+    await act(async () => {
+      await result.current.triggerAiTurn()
+    })
+
+    expect(deps.loadCombatSnapshot).not.toHaveBeenCalled()
+    expect(getCombatMock).not.toHaveBeenCalled()
+    expect(aiTurnMock).not.toHaveBeenCalled()
+  })
 
   it('applies an ai result, waits, then stops when the next fresh combat is a player turn', async () => {
     getCombatMock

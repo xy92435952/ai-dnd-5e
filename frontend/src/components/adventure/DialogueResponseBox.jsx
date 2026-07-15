@@ -22,7 +22,7 @@ export default function DialogueResponseBox({
   isMySpeakTurn,
   multiplayerSyncBlocked = false,
 }) {
-  const disabled = isLoading || (room && (!isMySpeakTurn || multiplayerSyncBlocked))
+  const disabled = isLoading || multiplayerSyncBlocked || (room && !isMySpeakTurn)
 
   if (pendingCheck) {
     return (
@@ -42,7 +42,7 @@ export default function DialogueResponseBox({
     return (
       <ExplorationReactionPrompt
         prompt={pendingExplorationReaction}
-        disabled={isLoading || (room && multiplayerSyncBlocked)}
+        disabled={isLoading || multiplayerSyncBlocked}
         onResolve={onExplorationReaction}
       />
     )

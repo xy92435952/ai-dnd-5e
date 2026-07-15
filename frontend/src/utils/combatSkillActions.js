@@ -45,7 +45,7 @@ export function createCombatSkillClickHandler({
   setSpellQuickPick,
   gameApi,
   sessionId,
-  setCombat,
+  loadCombatSnapshot,
   setTurnState,
   setClassResources,
   addLog,
@@ -146,7 +146,7 @@ export function createCombatSkillClickHandler({
               state_changes: buildCombatStateChangeSummary(result, { targetName: targetId }),
             })
           }
-          setCombat(await gameApi.getCombat(sessionId))
+          await loadCombatSnapshot?.({ throwOnError: true, scheduleAi: false })
           break
         case 'grapple':
           if (!getSelectedTarget()) { setError('请先选择目标'); return }
@@ -163,7 +163,7 @@ export function createCombatSkillClickHandler({
               state_changes: buildCombatStateChangeSummary(result, { targetName: targetId }),
             })
           }
-          setCombat(await gameApi.getCombat(sessionId))
+          await loadCombatSnapshot?.({ throwOnError: true, scheduleAi: false })
           break
         case 'grapple_escape':
           {
@@ -180,7 +180,7 @@ export function createCombatSkillClickHandler({
               }),
             })
           }
-          setCombat(await gameApi.getCombat(sessionId))
+          await loadCombatSnapshot?.({ throwOnError: true, scheduleAi: false })
           break
         case 'off_attack':
           if (!getSelectedTarget()) { setError('请先选择目标'); return }
@@ -194,7 +194,7 @@ export function createCombatSkillClickHandler({
               state_changes: buildCombatStateChangeSummary(result, { targetName: getSelectedTarget() }),
             })
           }
-          setCombat(await gameApi.getCombat(sessionId))
+          await loadCombatSnapshot?.({ throwOnError: true, scheduleAi: false })
           break
         case 'help':
           setHelpMode(true)

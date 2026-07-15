@@ -43,6 +43,8 @@ export function useCombatTurnControls({
   useBardicEndSave = false,
   setUseBardicEndSave = null,
   setClassResources = null,
+  loadCombat,
+  isSyncBlocked = () => false,
 }) {
   const handleTurnAdvance = useCallback(async (options = {}) => {
     const delay = typeof options === 'boolean' ? options : Boolean(options.delay)
@@ -145,14 +147,17 @@ export function useCombatTurnControls({
       setIsProcessing(false)
 
       try {
-        const fresh = await gameApi.getCombat(sessionId)
+        const refreshed = await loadCombat?.({ throwOnError: true, scheduleAi: false })
+        const fresh = refreshed?.combat || null
         if (fresh) {
-          setCombat(fresh)
           const nextEntry = fresh.turn_order?.[fresh.current_turn_index]
           if (lairPrompt || legendaryPrompt) {
             if (nextEntry?.is_player) setTurnState(getPlayerTurnState(fresh, nextEntry.character_id))
-          } else if (canDriveAiTurns && nextEntry && !nextEntry.is_player) {
-            aiTimer.current = setTimeout(() => triggerAiTurn(), 600)
+          } else if (canDriveAiTurns && !isSyncBlocked() && nextEntry && !nextEntry.is_player) {
+            aiTimer.current = setTimeout(() => {
+              aiTimer.current = null
+              if (!isSyncBlocked()) triggerAiTurn()
+            }, 600)
           } else if (nextEntry?.is_player) {
             setTurnState(getPlayerTurnState(fresh, nextEntry.character_id))
           }
@@ -163,8 +168,7 @@ export function useCombatTurnControls({
     } catch (e) {
       if ((e.message || '').includes('token is stale')) {
         try {
-          const fresh = await gameApi.getCombat(sessionId)
-          if (fresh) setCombat(fresh)
+          await loadCombat?.({ throwOnError: true, scheduleAi: false })
         } catch {
           // Leave the current view in place when refresh also fails.
         }
@@ -185,6 +189,8 @@ export function useCombatTurnControls({
     canActThisTurn,
     isPlayerTurn,
     isProcessing,
+    isSyncBlocked,
+    loadCombat,
     processingRef,
     sessionId,
     setClassResources,

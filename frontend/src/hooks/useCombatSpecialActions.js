@@ -50,15 +50,16 @@ export function useCombatSpecialActions({
   setLegendaryActionPrompt,
   setCombatOver,
   triggerAiTurn,
+  loadCombatSnapshot,
   showDice,
   addLog,
 }) {
   const refreshReactionSnapshot = useCallback(async (characterId = null) => {
     if (!characterId) return false
     try {
-      const fresh = await gameApi.getCombat(sessionId)
+      const refreshed = await loadCombatSnapshot?.({ throwOnError: true, scheduleAi: false })
+      const fresh = refreshed?.combat || null
       if (!fresh) return false
-      setCombat(fresh)
       const freshTurnState = getPlayerTurnState(fresh, characterId)
       if (freshTurnState) setTurnState(freshTurnState)
       const restoredPrompt = resolveCombatReactionPrompt({
@@ -72,7 +73,7 @@ export function useCombatSpecialActions({
     } catch {
       return false
     }
-  }, [sessionId, setCombat, setReactionPrompt, setTurnState])
+  }, [loadCombatSnapshot, setReactionPrompt, setTurnState])
 
   const handleSmite = useCallback(async (slotLevel) => {
     if (!canActThisTurn || isProcessing) return
@@ -286,6 +287,7 @@ export function useCombatSpecialActions({
     setReactionPrompt,
     setTurnState,
     triggerAiTurn,
+    refreshReactionSnapshot,
   ])
 
   const handleManeuver = useCallback(async (maneuverName) => {

@@ -22,6 +22,8 @@ const {
   combatActionMock,
   useReactionMock,
   endTurnMock,
+  endCombatMock,
+  recoverThrownWeaponsMock,
   useItemMock,
   rollDice3DMock,
   wsConnectedMock,
@@ -106,6 +108,8 @@ const {
   combatActionMock: vi.fn(),
   useReactionMock: vi.fn(),
   endTurnMock: vi.fn(),
+  endCombatMock: vi.fn(),
+  recoverThrownWeaponsMock: vi.fn(),
   useItemMock: vi.fn(),
   rollDice3DMock: vi.fn(),
   wsConnectedMock: vi.fn(),
@@ -120,7 +124,8 @@ vi.mock('../../api/client', () => ({
     getSpells: getSpellsMock,
     getSkillBar: getSkillBarMock,
     predict: vi.fn().mockResolvedValue(null),
-    endCombat: vi.fn().mockResolvedValue({}),
+    endCombat: endCombatMock,
+    recoverThrownWeapons: recoverThrownWeaponsMock,
     endTurn: endTurnMock,
     attackRoll: attackRollMock,
     damageRoll: damageRollMock,
@@ -176,6 +181,8 @@ describe('Combat render smoke', () => {
     getSkillBarMock.mockResolvedValue({ bar: [] })
     roomsGetMock.mockRejectedValue(new Error('not multiplayer'))
     endTurnMock.mockResolvedValue({})
+    endCombatMock.mockResolvedValue({})
+    recoverThrownWeaponsMock.mockResolvedValue({ recovered: [] })
     useReactionMock.mockResolvedValue({})
     rollDice3DMock.mockResolvedValue({ total: 10, rolls: [10] })
     attackRollMock.mockResolvedValue({
@@ -307,7 +314,7 @@ describe('Combat render smoke', () => {
       </MemoryRouter>
     )
 
-    await screen.findByText(/结束回合/)
+    await waitFor(() => expect(document.querySelector('.end-turn-mega')).toBeDisabled())
     await waitFor(() => expect(roomsGetMock).toHaveBeenCalledWith('sess-1'))
     expect(screen.queryByText('stale-room')).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: '多人战斗回合状态' })).not.toBeInTheDocument()
@@ -636,7 +643,7 @@ describe('Combat render smoke', () => {
     getCombatMock.mockResolvedValueOnce(ownerCombat)
     getSessionMock.mockResolvedValue(ownerSession)
 
-    render(
+    const { container } = render(
       <MemoryRouter initialEntries={['/combat/sess-1']}>
         <Routes>
           <Route path="/combat/:sessionId" element={<Combat />} />
@@ -664,6 +671,130 @@ describe('Combat render smoke', () => {
     expect(await screen.findByTitle('combat refresh failed')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /同步中/ }))
     expect(endTurnMock).not.toHaveBeenCalled()
+
+    fireEvent.click(container.querySelector('.combat-turn-danger-action'))
+    expect(screen.queryByRole('dialog', { name: '强制结束战斗' })).not.toBeInTheDocument()
+    expect(endCombatMock).not.toHaveBeenCalled()
+  })
+
+  it('rejects a stale standalone session snapshot after combat ends', async () => {
+    getCombatMock.mockResolvedValue({ ...combatFixture, combat_revision: 3 })
+    getSessionMock.mockResolvedValueOnce({ ...sessionFixture, session_revision: 5 })
+    getSessionMock.mockResolvedValue({
+      ...sessionFixture,
+      session_revision: 4,
+      game_state: {
+        thrown_weapon_recovery_pool: {
+          items: [{
+            id: 'stale-javelin',
+            character_id: 'char-1',
+            status: 'available',
+            weapon: 'Stale Javelin',
+            quantity: 1,
+          }],
+        },
+      },
+    })
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/combat/sess-1']}>
+        <Routes>
+          <Route path="/combat/:sessionId" element={<Combat />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => expect(container.querySelector('.combat-page-shell')).toBeTruthy())
+    await act(async () => {
+      wsEvents.current?.({
+        type: 'combat_update',
+        event_id: 'combat-4-terminal',
+        combat_revision: 4,
+        combat: { ...combatFixture, combat_revision: 4 },
+        combat_over: true,
+        outcome: 'victory',
+        lair_action_prompt: { source_id: 'lair-1', options: [] },
+      })
+      await Promise.resolve()
+    })
+
+    await waitFor(() => expect(container.querySelector('.combat-outcome-overlay')).toBeTruthy())
+    await waitFor(() => expect(getSessionMock.mock.calls.length).toBeGreaterThanOrEqual(2))
+    expect(container.querySelector('.thrown-recovery-panel')).toBeNull()
+  })
+
+  it('programmatically blocks thrown-weapon recovery during failed revision synchronization', async () => {
+    wsConnectedMock.mockReturnValue(true)
+    const ownerCombat = { ...combatFixture, combat_revision: 3 }
+    const ownerSession = {
+      ...sessionFixture,
+      session_revision: 5,
+      is_multiplayer: true,
+      game_state: {
+        thrown_weapon_recovery_pool: {
+          items: [{
+            id: 'javelin-1',
+            character_id: 'char-1',
+            status: 'available',
+            weapon: 'Javelin',
+            quantity: 1,
+          }],
+        },
+      },
+    }
+    roomsGetMock.mockResolvedValue({
+      is_multiplayer: true,
+      session_id: 'sess-1',
+      session_revision: 5,
+      room_code: '234567',
+      members: [{ user_id: 'guest-user', character_id: 'char-1', is_online: true }],
+    })
+    localStorage.setItem('user', JSON.stringify({ user_id: 'guest-user', display_name: 'Guest' }))
+    window.dispatchEvent(new Event('user-changed'))
+    getCombatMock.mockResolvedValue(ownerCombat)
+    getSessionMock.mockResolvedValue(ownerSession)
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/combat/sess-1']}>
+        <Routes>
+          <Route path="/combat/:sessionId" element={<Combat />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    await waitFor(() => expect(container.querySelector('.combat-page-shell')).toBeTruthy())
+    await act(async () => {
+      wsEvents.current?.({
+        type: 'combat_update',
+        event_id: 'combat-4-terminal',
+        combat_revision: 4,
+        combat: { ...ownerCombat, combat_revision: 4 },
+        combat_over: true,
+        outcome: 'victory',
+        lair_action_prompt: { source_id: 'lair-1', options: [] },
+      })
+      await Promise.resolve()
+    })
+    let recoverButton
+    await waitFor(() => {
+      recoverButton = container.querySelector('.thrown-recovery-panel button')
+      expect(recoverButton).toBeTruthy()
+    })
+
+    getCombatMock.mockRejectedValue(new Error('combat recovery failed'))
+    await act(async () => {
+      wsEvents.current?.({
+        type: 'combat_update',
+        event_id: 'combat-6-gap',
+        combat_revision: 6,
+        combat: { ...ownerCombat, combat_revision: 6 },
+      })
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(screen.getByTitle('combat recovery failed')).toBeInTheDocument())
+    fireEvent.click(recoverButton)
+
+    expect(recoverThrownWeaponsMock).not.toHaveBeenCalled()
   })
 
   it('restores multiplayer combat turn, battlefield state, hp, and pending reaction after refresh', async () => {

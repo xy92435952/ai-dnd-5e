@@ -32,6 +32,19 @@ export default function Room() {
     acceptSnapshot,
   } = revisionSync
 
+  const applyRoomSnapshot = useCallback((data, requestToken, resource) => {
+    const accepted = acceptSnapshot({
+      domain: 'session',
+      resource,
+      revision: data?.session_revision,
+      requestToken,
+    })
+    if (!accepted.accepted) return null
+    const normalized = normalizeRealtimeRoom(data)
+    setRoom(normalized)
+    return normalized
+  }, [acceptSnapshot])
+
   const refresh = useCallback(async ({ throwOnError = false } = {}) => {
     const requestToken = beginSnapshot('room')
     try {
@@ -238,10 +251,15 @@ export default function Room() {
   const onToggleStartReady = async (ready) => {
     if (roomSyncBlocked) { setError(roomSyncBlockedReason); return }
     setBusy(true); setError('')
+    const resource = 'room:start-ready'
+    const requestToken = beginSnapshot(resource)
     try {
       const updated = await roomsApi.setStartReady(sessionId, ready)
-      setRoom(normalizeRealtimeRoom(updated))
-    } catch (e) { setError(e.message) }
+      applyRoomSnapshot(updated, requestToken, resource)
+    } catch (e) {
+      cancelSnapshot(requestToken)
+      setError(e.message)
+    }
     finally { setBusy(false) }
   }
 
@@ -249,10 +267,15 @@ export default function Room() {
     if (!groupId) return
     if (roomSyncBlocked) { setError(roomSyncBlockedReason); return }
     setBusy(true); setError('')
+    const resource = 'room:focus-group'
+    const requestToken = beginSnapshot(resource)
     try {
       const updated = await roomsApi.focusGroup(sessionId, groupId)
-      setRoom(normalizeRealtimeRoom(updated))
-    } catch (e) { setError(e.message) }
+      applyRoomSnapshot(updated, requestToken, resource)
+    } catch (e) {
+      cancelSnapshot(requestToken)
+      setError(e.message)
+    }
     finally { setBusy(false) }
   }
 

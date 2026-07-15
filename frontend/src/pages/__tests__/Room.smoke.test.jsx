@@ -223,6 +223,70 @@ describe('Room multiplayer lobby', () => {
     cleanup()
   })
 
+  it('routes readiness mutation snapshots through the shared revision coordinator', async () => {
+    const initialRoom = {
+      ...roomFixture,
+      session_revision: 8,
+      save_name: 'Revision Eight Room',
+    }
+    roomsGetMock.mockResolvedValueOnce(initialRoom)
+    setStartReadyMock.mockResolvedValue({
+      ...roomFixture,
+      session_revision: 7,
+      save_name: 'Stale Mutation Room',
+      start_ready_user_ids: ['me'],
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/room/sess-1']}>
+        <Routes>
+          <Route path="/room/:sessionId" element={<Room />} />
+        </Routes>
+      </MemoryRouter>
+    )
+
+    expect(await screen.findByText('Revision Eight Room')).toBeInTheDocument()
+    fireEvent.click(screen.getByTitle('确认准备'))
+
+    await waitFor(() => expect(setStartReadyMock).toHaveBeenCalledWith('sess-1', true))
+    expect(screen.getByText('Revision Eight Room')).toBeInTheDocument()
+    expect(screen.queryByText('Stale Mutation Room')).not.toBeInTheDocument()
+    expect(roomsGetMock).toHaveBeenCalledTimes(1)
+
+    cleanup()
+  })
+
+  it('routes focus mutation snapshots through the shared revision coordinator', async () => {
+    roomsGetMock.mockResolvedValueOnce({
+      ...roomFixture,
+      session_revision: 8,
+      save_name: 'Revision Eight Room',
+    })
+    focusGroupMock.mockResolvedValueOnce({
+      ...roomFixture,
+      session_revision: 7,
+      save_name: 'Stale Focus Room',
+      active_group_id: 'alley',
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/room/sess-1']}>
+        <Routes>
+          <Route path="/room/:sessionId" element={<Room />} />
+        </Routes>
+      </MemoryRouter>
+    )
+
+    expect(await screen.findByText('Revision Eight Room')).toBeInTheDocument()
+    fireEvent.click(screen.getByTitle('设为当前焦点分队'))
+
+    await waitFor(() => expect(focusGroupMock).toHaveBeenCalledWith('sess-1', 'alley'))
+    expect(screen.getByText('Revision Eight Room')).toBeInTheDocument()
+    expect(screen.queryByText('Stale Focus Room')).not.toBeInTheDocument()
+
+    cleanup()
+  })
+
   it('applies member presence websocket snapshots without refetching the room', async () => {
     render(
       <MemoryRouter initialEntries={['/room/sess-1']}>

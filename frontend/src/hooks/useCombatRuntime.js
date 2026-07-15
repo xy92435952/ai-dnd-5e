@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { useWebSocket } from './useWebSocket'
 import { useCombatSkillBar } from './useCombatSkillBar'
 import { useCombatSpells } from './useCombatSpells'
@@ -92,6 +92,8 @@ export function useCombatRuntime({
     clearAoePreview,
   } = targeting
   const { logs, logsEndRef, addLog } = log
+  const syncBlockedRef = useRef(false)
+  const isSyncBlocked = useCallback(() => syncBlockedRef.current, [])
   const controlledPlayerId = room && myCharacterId ? myCharacterId : playerId
   const canDriveAiTurns = canDriveAiCombatTurns({ room, myUserId })
   const handleCombatEnded = useCallback((outcome = 'ended') => {
@@ -179,6 +181,7 @@ export function useCombatRuntime({
     prediction,
     onCombatEnded: handleCombatEnded,
     revisionSync,
+    isSyncBlocked,
   })
 
   const {
@@ -245,18 +248,25 @@ export function useCombatRuntime({
     })
   }, [loadCombat, onWsEvent, refreshRoom, revisionSync])
 
-  const { connected: wsConnected, status: wsStatus } = useWebSocket(room ? sessionId : null, onRevisionedEvent)
+  const isMultiplayerSession = session?.is_multiplayer === true
+  const { connected: wsConnected, status: wsStatus } = useWebSocket(
+    isMultiplayerSession ? sessionId : null,
+    onRevisionedEvent,
+  )
   const combatRevisionBlocked = revisionSync.isDomainBlocked('combat')
   const sessionRevisionBlocked = revisionSync.isDomainBlocked('session')
-  const combatSyncBlocked = !!room && (
-    !wsConnected || combatRevisionBlocked || sessionRevisionBlocked
+  const combatSyncBlocked = isMultiplayerSession && (
+    !room || !wsConnected || combatRevisionBlocked || sessionRevisionBlocked
   )
+  syncBlockedRef.current = combatSyncBlocked
   const blockedDomainStatus = combatRevisionBlocked
     ? revisionSync.syncStatus.combat
     : revisionSync.syncStatus.session
   const combatSyncBlockedReason = !combatSyncBlocked
     ? ''
-    : !wsConnected
+    : !room
+      ? '正在加载最新战斗房间状态，请稍候再行动。'
+      : !wsConnected
       ? '战斗房间正在重新同步，请恢复连接后再行动。'
       : blockedDomainStatus.state === 'error'
         ? blockedDomainStatus.message || '战斗状态同步失败，请稍后重试。'
@@ -326,6 +336,7 @@ export function useCombatRuntime({
     combatSyncBlocked,
     combatSyncBlockedReason,
     canDriveAiTurns,
+    loadSessionSnapshot: flow.loadSessionSnapshot,
     actions: {
       onSkillClick: guardCombatAction(onSkillClick),
       handleMoveTo: guardCombatAction(handleMoveTo),

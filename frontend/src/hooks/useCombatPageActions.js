@@ -5,7 +5,7 @@
  * 但单个子组件不该知道”的动作收拢在一起，Combat.jsx 只保留布局和状态拼装。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { gameApi, roomsApi } from '../api/client'
+import { gameApi } from '../api/client'
 import { rollDice3D } from '../components/DiceRollerOverlay'
 import { buildSpellAoePreview, getAoePreviewCenterKey, getCombatTurnToken, getSkillUnavailableReason } from '../utils/combat'
 import { buildAiTurnDiceResult } from '../utils/combatAiTurnLogs'
@@ -492,7 +492,6 @@ export function useCombatPageActions({
         break
     }
   }, [
-    sessionId,
     setRoom,
     setCombat,
     setCombatOver,
@@ -534,7 +533,7 @@ export function useCombatPageActions({
     setSpellQuickPick,
     gameApi,
     sessionId,
-    setCombat,
+    loadCombatSnapshot: onLoadCombat,
     setTurnState,
     setClassResources,
     addLog,
@@ -658,7 +657,7 @@ export function useCombatPageActions({
         : await gameApi.move(sessionId, entityId, x, y, getCombatTurnToken(combat))
       if (result) {
         if (result.combat) {
-          setCombat(result.combat)
+          await onLoadCombat?.({ throwOnError: true, scheduleAi: false })
         } else {
           setCombat(prev => prev ? { ...prev, entity_positions: result.entity_positions || prev.entity_positions } : prev)
         }
@@ -771,7 +770,7 @@ export function useCombatPageActions({
     } catch (e) {
       setError(formatCombatError(e))
     }
-  }, [actor, actorId, addLog, canActThisTurn, combat, entityPositions, isProcessing, moveMode, playerPos, readyMoveDraft, sessionId, setCombat, setError, setMoveMode, setTurnState])
+  }, [actor, actorId, addLog, canActThisTurn, combat, entities, entityPositions, isProcessing, moveMode, onLoadCombat, playerPos, readyMoveDraft, sessionId, setCombat, setError, setMoveMode, setTurnState])
 
   const handleHelpTarget = useCallback(async (entityId) => {
     if (!helpMode || !canActThisTurn || isProcessing) return false
@@ -783,8 +782,7 @@ export function useCombatPageActions({
     try {
       const result = await gameApi.combatAction(sessionId, '协助', entityId, false, false, getCombatTurnToken(combat))
       if (result?.turn_state) setTurnState(result.turn_state)
-      const fresh = await gameApi.getCombat(sessionId)
-      if (fresh) setCombat(fresh)
+      await onLoadCombat?.({ throwOnError: true, scheduleAi: false })
       setHelpMode(false)
       return true
     } catch (e) {
@@ -798,9 +796,9 @@ export function useCombatPageActions({
     helpMode,
     isProcessing,
     myCharacterId,
+    onLoadCombat,
     playerId,
     sessionId,
-    setCombat,
     setError,
     setHelpMode,
     setTurnState,
@@ -825,7 +823,7 @@ export function useCombatPageActions({
         skill,
         expected_turn_token: getCombatTurnToken(combat),
       })
-      if (result?.combat) setCombat(result.combat)
+      if (result?.combat) await onLoadCombat?.({ throwOnError: true, scheduleAi: false })
       if (result?.turn_state) setTurnState(result.turn_state)
       const total = result?.check?.total
       const dc = result?.dc
@@ -844,10 +842,10 @@ export function useCombatPageActions({
     combat,
     entities,
     isProcessing,
+    onLoadCombat,
     playerId,
     selectedTarget,
     sessionId,
-    setCombat,
     setError,
     setIsProcessing,
     setTurnState,

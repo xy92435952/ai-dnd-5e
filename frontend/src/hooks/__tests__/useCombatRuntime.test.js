@@ -34,6 +34,7 @@ vi.mock('../useCombatFlowHandlers', () => ({
     captures.flowArgs = args
     return ({
     loadCombat: vi.fn(),
+    loadSessionSnapshot: vi.fn(),
     handleEndTurn: vi.fn(),
     handleDelayTurn: vi.fn(),
     handleAttack: vi.fn(),
@@ -206,8 +207,19 @@ describe('useCombatRuntime', () => {
   })
 
   it('shares the provided revision coordinator with combat loaders', () => {
-    const { revisionSync } = renderRuntime()
+    const { result, revisionSync } = renderRuntime()
 
     expect(captures.flowArgs.revisionSync).toBe(revisionSync)
+    expect(result.current.loadSessionSnapshot).toEqual(expect.any(Function))
+  })
+
+  it('blocks multiplayer combat while the authoritative room snapshot is pending', () => {
+    const { result } = renderRuntime({
+      page: { session: { is_multiplayer: true } },
+    })
+
+    expect(result.current.combatSyncBlocked).toBe(true)
+    expect(result.current.combatSyncBlockedReason).toContain('房间状态')
+    expect(captures.flowArgs.isSyncBlocked()).toBe(true)
   })
 })

@@ -112,7 +112,9 @@ export default function Combat() {
     wsConnected,
     wsStatus,
     combatSyncBlocked,
+    combatSyncBlockedReason,
     canDriveAiTurns,
+    loadSessionSnapshot,
     actions,
   } = runtime
   const {
@@ -178,24 +180,22 @@ export default function Combat() {
       return undefined
     }
     if (!hasCombatSnapshot) return undefined
-    let cancelled = false
-    gameApi.getSession(sessionId)
-      .then(data => {
-        if (!cancelled) setSession(data)
-      })
-      .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [combatOver, hasCombatSnapshot, sessionId, setSession])
+    void loadSessionSnapshot?.()
+    return undefined
+  }, [combatOver, hasCombatSnapshot, loadSessionSnapshot])
 
   const handleRecoverThrownWeapons = useCallback(async () => {
     if (!recoveryCharacterId || isRecoveringThrownWeapons) return
+    if (combatSyncBlocked) {
+      page.setError(combatSyncBlockedReason)
+      return
+    }
     setIsRecoveringThrownWeapons(true)
     setThrownRecoveryError('')
     try {
       const result = await gameApi.recoverThrownWeapons(sessionId, recoveryCharacterId)
       setSession(prev => mergeThrownRecoveryResultIntoSession(prev, result))
+      await loadSessionSnapshot?.({ throwOnError: true })
       const recovered = result?.recovered || []
       setLastRecoveredThrownWeapons(recovered)
       const summary = formatThrownRecoverySummary(recovered)
@@ -214,7 +214,11 @@ export default function Combat() {
     }
   }, [
     addLog,
+    combatSyncBlocked,
+    combatSyncBlockedReason,
     isRecoveringThrownWeapons,
+    loadSessionSnapshot,
+    page,
     recoveryCharacterId,
     sessionId,
     setSession,
@@ -260,6 +264,8 @@ export default function Combat() {
   } = useCombatNavigationActions({
     sessionId,
     navigate,
+    isSyncBlocked: () => combatSyncBlocked,
+    onBlocked: () => page.setError(combatSyncBlockedReason),
   })
   const tacticalContext = buildCombatTacticalContext({ combat, session })
 

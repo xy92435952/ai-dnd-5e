@@ -42,6 +42,7 @@ function makeDeps(overrides = {}) {
     setRestOpen: vi.fn(),
     setSession: vi.fn(),
     setCompanions: vi.fn(),
+    loadSession: vi.fn().mockResolvedValue({ player: null, companions: [] }),
     buildDialogueQueue: vi.fn().mockReturnValue([{ role: 'dm', text: '后巷门锁弹开。' }]),
     enterDialogueStage: vi.fn(),
     rollPending: vi.fn(),
@@ -56,6 +57,28 @@ beforeEach(() => {
 
 
 describe('useAdventureActions', () => {
+  it('refreshes full session snapshots through the injected guarded loader', async () => {
+    gameApi.action.mockResolvedValue({
+      type: 'exploration',
+      narrative: 'The guarded refresh follows.',
+      companion_reactions: '',
+      dice_display: [],
+      player_choices: [],
+      needs_check: { required: false },
+      combat_triggered: false,
+      combat_ended: false,
+    })
+    const deps = makeDeps()
+    const { result } = renderHook(() => useAdventureActions(deps))
+
+    await act(async () => {
+      await result.current.handleAction()
+    })
+
+    expect(deps.loadSession).toHaveBeenCalledTimes(1)
+    expect(gameApi.getSession).not.toHaveBeenCalled()
+  })
+
   it('attaches HTTP action visibility to DM theatre segments', async () => {
     const visibility = { scope: 'group', group_id: 'alley', visible_to_user_ids: ['me'] }
     gameApi.action.mockResolvedValue({
@@ -267,7 +290,8 @@ describe('useAdventureActions', () => {
     expect(deps.enterDialogueStage).toHaveBeenCalledWith([
       expect.objectContaining({ role: 'dm' }),
     ])
-    expect(gameApi.getSession).toHaveBeenCalledWith('sess-1')
+    expect(deps.loadSession).toHaveBeenCalledTimes(1)
+    expect(gameApi.getSession).not.toHaveBeenCalled()
   })
 
   it('submits declined exploration Feather Fall reactions and logs saved trap dice', async () => {
@@ -305,17 +329,19 @@ describe('useAdventureActions', () => {
     expect(deps.enterDialogueStage).toHaveBeenCalledWith([
       expect.objectContaining({ role: 'dm' }),
     ])
-    expect(gameApi.getSession).toHaveBeenCalledWith('sess-1')
+    expect(deps.loadSession).toHaveBeenCalledTimes(1)
+    expect(gameApi.getSession).not.toHaveBeenCalled()
   })
 
-  it('refreshes and clears stale exploration prompts after a failed reaction submit', async () => {
+  it('refreshes stale exploration prompts through the guarded loader after a failed reaction submit', async () => {
     gameApi.useExplorationReaction.mockRejectedValue(new Error('No pending exploration reaction'))
-    gameApi.getSession.mockResolvedValue({
-      player: { id: 'char-1', hp_current: 22 },
-      companions: [],
-      game_state: {},
+    const deps = makeDeps({
+      loadSession: vi.fn().mockResolvedValue({
+        player: { id: 'char-1', hp_current: 22 },
+        companions: [],
+        game_state: {},
+      }),
     })
-    const deps = makeDeps()
     const { result } = renderHook(() => useAdventureActions(deps))
     const prompt = { reactor_character_id: 'bard-1' }
 
@@ -324,10 +350,9 @@ describe('useAdventureActions', () => {
     })
 
     expect(gameApi.useExplorationReaction).toHaveBeenCalledWith('sess-1', 'decline', 'bard-1')
-    expect(gameApi.getSession).toHaveBeenCalledWith('sess-1')
-    expect(deps.setSession).toHaveBeenCalledWith(expect.objectContaining({ game_state: {} }))
-    expect(deps.setPlayer).toHaveBeenCalledWith(expect.objectContaining({ hp_current: 22 }))
-    expect(deps.setPendingExplorationReaction).toHaveBeenCalledWith(null)
+    expect(deps.loadSession).toHaveBeenCalledTimes(1)
+    expect(gameApi.getSession).not.toHaveBeenCalled()
+    expect(deps.setPendingExplorationReaction).not.toHaveBeenCalled()
     expect(deps.setError).toHaveBeenCalledWith('No pending exploration reaction')
     expect(deps.addLog).toHaveBeenCalledWith(
       'system',

@@ -9,6 +9,8 @@ const {
   skipLairActionMock,
   getCombatMock,
   triggerAiTurnMock,
+  loadCombatMock,
+  captures,
 } = vi.hoisted(() => ({
   endConcentrationMock: vi.fn(),
   useLegendaryActionMock: vi.fn(),
@@ -17,6 +19,8 @@ const {
   skipLairActionMock: vi.fn(),
   getCombatMock: vi.fn(),
   triggerAiTurnMock: vi.fn(),
+  loadCombatMock: vi.fn(),
+  captures: { aiArgs: null, loaderArgs: null },
 }))
 
 vi.mock('../../api/client', () => ({
@@ -31,11 +35,17 @@ vi.mock('../../api/client', () => ({
 }))
 
 vi.mock('../useCombatAiTurns', () => ({
-  useCombatAiTurns: () => ({ triggerAiTurn: triggerAiTurnMock }),
+  useCombatAiTurns: (args) => {
+    captures.aiArgs = args
+    return { triggerAiTurn: triggerAiTurnMock }
+  },
 }))
 
 vi.mock('../useCombatLoader', () => ({
-  useCombatLoader: () => ({ loadCombat: vi.fn() }),
+  useCombatLoader: (args) => {
+    captures.loaderArgs = args
+    return { loadCombat: loadCombatMock }
+  },
 }))
 
 vi.mock('../useCombatTurnControls', () => ({
@@ -77,7 +87,10 @@ import { useCombatFlowHandlers } from '../useCombatFlowHandlers'
 
 describe('useCombatFlowHandlers', () => {
   beforeEach(() => {
+    vi.useRealTimers()
     vi.clearAllMocks()
+    captures.aiArgs = null
+    captures.loaderArgs = null
   })
 
   function renderHandlers(overrides = {}) {
@@ -146,10 +159,22 @@ describe('useCombatFlowHandlers', () => {
         page,
         targeting,
         log,
-        canDriveAiTurns: false,
+        canDriveAiTurns: overrides.canDriveAiTurns ?? false,
+        isSyncBlocked: overrides.isSyncBlocked,
       })),
     }
   }
+
+  it('shares the guarded loader and realtime block predicate with the AI loop', async () => {
+    const isSyncBlocked = vi.fn(() => false)
+    renderHandlers({ isSyncBlocked })
+
+    expect(captures.aiArgs.isSyncBlocked).toBe(isSyncBlocked)
+    expect(captures.loaderArgs.isSyncBlocked).toBe(isSyncBlocked)
+
+    await captures.aiArgs.loadCombatSnapshot({ throwOnError: true, scheduleAi: false })
+    expect(loadCombatMock).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+  })
 
   it('ends active concentration through the combat endpoint and logs the update', async () => {
     endConcentrationMock.mockResolvedValue({
@@ -207,7 +232,9 @@ describe('useCombatFlowHandlers', () => {
         legendary_action_uses_remaining: 1,
       },
     })
-    getCombatMock.mockResolvedValue({ current_turn_index: 1, turn_order: [{ character_id: 'hero-2', is_player: true }] })
+    loadCombatMock.mockResolvedValue({
+      combat: { current_turn_index: 1, turn_order: [{ character_id: 'hero-2', is_player: true }] },
+    })
     const { result, log } = renderHandlers()
 
     await act(async () => {
@@ -220,6 +247,8 @@ describe('useCombatFlowHandlers', () => {
       ],
     }))
     expect(log.addLog.mock.calls[0][0].state_changes).not.toContain('Open Spark Decoy HP 20 -> 12')
+    expect(loadCombatMock).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(getCombatMock).not.toHaveBeenCalled()
   })
 
   it('pauses after a legendary action when an incoming-attack reaction is available', async () => {
@@ -266,6 +295,7 @@ describe('useCombatFlowHandlers', () => {
         hp_current: 12,
       },
     })
+    loadCombatMock.mockResolvedValue({ combat: combatSnapshot })
     const { result, page } = renderHandlers()
 
     await act(async () => {
@@ -279,7 +309,8 @@ describe('useCombatFlowHandlers', () => {
       available_reactions: [{ type: 'shield', name: 'Shield', damage_prevented: 8 }],
       reactor_character_id: 'hero-1',
     })
-    expect(page.setCombat).toHaveBeenCalledWith(combatSnapshot)
+    expect(loadCombatMock).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(page.setCombat).not.toHaveBeenCalledWith(combatSnapshot)
     expect(getCombatMock).not.toHaveBeenCalled()
     expect(triggerAiTurnMock).not.toHaveBeenCalled()
   })
@@ -329,13 +360,15 @@ describe('useCombatFlowHandlers', () => {
         hp_current: 12,
       },
     })
+    loadCombatMock.mockResolvedValue({ combat: combatSnapshot })
     const { result, page } = renderHandlers()
 
     await act(async () => {
       await result.current.handleLegendaryAction('enemy-1', 'tail', 'hero-1')
     })
 
-    expect(page.setCombat).toHaveBeenCalledWith(combatSnapshot)
+    expect(loadCombatMock).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(page.setCombat).not.toHaveBeenCalledWith(combatSnapshot)
     expect(page.setTurnState).toHaveBeenCalledWith({
       reaction_used: false,
       pending_attack_reaction: pendingReaction,
@@ -359,6 +392,7 @@ describe('useCombatFlowHandlers', () => {
       action: 'legendary_action_skip',
       combat: freshCombat,
     })
+    loadCombatMock.mockResolvedValue({ combat: freshCombat })
     const { result, page } = renderHandlers()
 
     await act(async () => {
@@ -367,8 +401,34 @@ describe('useCombatFlowHandlers', () => {
 
     expect(page.setLegendaryActionPrompt).toHaveBeenCalledWith(null)
     expect(skipLegendaryActionMock).toHaveBeenCalledWith('sess-1')
-    expect(page.setCombat).toHaveBeenCalledWith(freshCombat)
+    expect(loadCombatMock).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(page.setCombat).not.toHaveBeenCalledWith(freshCombat)
     expect(page.setTurnState).toHaveBeenCalledWith({ action_used: false })
+  })
+
+  it('rechecks realtime synchronization before a boss-window AI timer fires', async () => {
+    vi.useFakeTimers()
+    let syncBlocked = false
+    const enemyTurn = {
+      current_turn_index: 0,
+      turn_order: [{ character_id: 'enemy-2', is_player: false }],
+    }
+    skipLegendaryActionMock.mockResolvedValue({ action: 'legendary_action_skip', combat: enemyTurn })
+    loadCombatMock.mockResolvedValue({ combat: enemyTurn })
+    const { result } = renderHandlers({
+      canDriveAiTurns: true,
+      isSyncBlocked: vi.fn(() => syncBlocked),
+    })
+
+    await act(async () => {
+      await result.current.handleSkipLegendaryAction()
+    })
+    syncBlocked = true
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600)
+    })
+
+    expect(triggerAiTurnMock).not.toHaveBeenCalled()
   })
 
   it('keeps a legendary-action window visible when skip confirmation fails', async () => {
@@ -411,7 +471,7 @@ describe('useCombatFlowHandlers', () => {
       turn_order: [{ character_id: 'hero-2', is_player: true }],
       turn_states: { 'hero-2': { action_used: false } },
     }
-    getCombatMock.mockResolvedValue(freshCombat)
+    loadCombatMock.mockResolvedValue({ combat: freshCombat })
     const { result, page, log } = renderHandlers()
 
     await act(async () => {
@@ -424,7 +484,8 @@ describe('useCombatFlowHandlers', () => {
       content: 'Cracked Shrine uses Lair Action: Seismic Pulse.',
       dice_result: expect.objectContaining({ type: 'lair_action' }),
     }))
-    expect(page.setCombat).toHaveBeenCalledWith(freshCombat)
+    expect(loadCombatMock).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(getCombatMock).not.toHaveBeenCalled()
     expect(page.setTurnState).toHaveBeenCalledWith({ action_used: false })
   })
 
@@ -472,13 +533,15 @@ describe('useCombatFlowHandlers', () => {
         hp_current: 12,
       },
     })
+    loadCombatMock.mockResolvedValue({ combat: combatSnapshot })
     const { result, page } = renderHandlers()
 
     await act(async () => {
       await result.current.handleLairAction('lair-1', 'lash', 'hero-1')
     })
 
-    expect(page.setCombat).toHaveBeenCalledWith(combatSnapshot)
+    expect(loadCombatMock).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(page.setCombat).not.toHaveBeenCalledWith(combatSnapshot)
     expect(page.setTurnState).toHaveBeenCalledWith({
       reaction_used: false,
       pending_attack_reaction: pendingReaction,
@@ -502,6 +565,7 @@ describe('useCombatFlowHandlers', () => {
       action: 'lair_action_skip',
       combat: freshCombat,
     })
+    loadCombatMock.mockResolvedValue({ combat: freshCombat })
     const { result, page } = renderHandlers()
 
     await act(async () => {
@@ -510,7 +574,8 @@ describe('useCombatFlowHandlers', () => {
 
     expect(page.setLairActionPrompt).toHaveBeenCalledWith(null)
     expect(skipLairActionMock).toHaveBeenCalledWith('sess-1')
-    expect(page.setCombat).toHaveBeenCalledWith(freshCombat)
+    expect(loadCombatMock).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(page.setCombat).not.toHaveBeenCalledWith(freshCombat)
     expect(page.setTurnState).toHaveBeenCalledWith({ action_used: false })
   })
 

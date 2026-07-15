@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { useCombatAiTurns } from './useCombatAiTurns'
 import { useCombatAttackFlow } from './useCombatAttackFlow'
 import { useCombatLoader } from './useCombatLoader'
@@ -25,6 +25,7 @@ export function useCombatFlowHandlers({
   prediction = null,
   onCombatEnded,
   revisionSync,
+  isSyncBlocked = () => false,
 }) {
   const {
     combat,
@@ -81,6 +82,11 @@ export function useCombatFlowHandlers({
   } = targeting
   const { setLogs, addLog } = log
   const actorId = controlledPlayerId || playerId
+  const loadCombatRef = useRef(null)
+  const loadCombatSnapshot = useCallback(
+    options => loadCombatRef.current?.(options),
+    [],
+  )
 
   const isPlayerTurn = useCallback((combatState) => isPlayerCombatTurn(combatState), [])
 
@@ -97,36 +103,37 @@ export function useCombatFlowHandlers({
     setCombatOver,
     addLog,
     showDice,
+    loadCombatSnapshot,
+    isSyncBlocked,
   })
 
   const continueAfterLegendaryWindow = useCallback((combatState = combat) => {
     const nextEntry = combatState?.turn_order?.[combatState.current_turn_index]
-    if (canDriveAiTurns && nextEntry && !nextEntry.is_player) {
-      aiTimer.current = setTimeout(() => triggerAiTurn(), 600)
+    if (canDriveAiTurns && !isSyncBlocked() && nextEntry && !nextEntry.is_player) {
+      aiTimer.current = setTimeout(() => {
+        aiTimer.current = null
+        if (!isSyncBlocked()) triggerAiTurn()
+      }, 600)
     } else if (nextEntry?.is_player) {
       setTurnState(getPlayerTurnState(combatState, nextEntry.character_id))
     }
-  }, [aiTimer, canDriveAiTurns, combat, setTurnState, triggerAiTurn])
+  }, [aiTimer, canDriveAiTurns, combat, isSyncBlocked, setTurnState, triggerAiTurn])
 
-  const restoreReactionPromptFromResult = useCallback((result) => {
-    const combatSnapshot = result?.combat || null
+  const restoreReactionPromptFromSnapshot = useCallback((combatSnapshot) => {
     const playerTurnState = combatSnapshot && actorId ? getPlayerTurnState(combatSnapshot, actorId) : null
     const reactionPrompt = resolveCombatReactionPrompt({
       turnState: playerTurnState,
       playerId: actorId,
-      reactionPrompt: result?.reaction_prompt,
-      playerCanReact: result?.player_can_react,
+      reactionPrompt: combatSnapshot?.reaction_prompt,
+      playerCanReact: combatSnapshot?.player_can_react,
     })
     if (!reactionPrompt) return false
-    if (combatSnapshot) {
-      setCombat(combatSnapshot)
-      if (actorId) setTurnState(playerTurnState)
-    }
+    if (actorId) setTurnState(playerTurnState)
     setReactionPrompt(reactionPrompt)
     return true
-  }, [actorId, setCombat, setReactionPrompt, setTurnState])
+  }, [actorId, setReactionPrompt, setTurnState])
 
-  const { loadCombat } = useCombatLoader({
+  const { loadCombat, loadSessionSnapshot } = useCombatLoader({
     sessionId,
     initiativeShown,
     aiTimer,
@@ -154,7 +161,9 @@ export function useCombatFlowHandlers({
     isPlayerTurn,
     canDriveAiTurns,
     revisionSync,
+    isSyncBlocked,
   })
+  loadCombatRef.current = loadCombat
 
   const { handleEndTurn, handleDelayTurn } = useCombatTurnControls({
     sessionId,
@@ -181,6 +190,8 @@ export function useCombatFlowHandlers({
     useBardicEndSave,
     setUseBardicEndSave,
     setClassResources,
+    loadCombat,
+    isSyncBlocked,
   })
 
   const handleAttack = useCombatAttackFlow({
@@ -286,16 +297,12 @@ export function useCombatFlowHandlers({
         state_changes: buildCombatStateChangeSummary(result),
       })
       setCombat(prev => applyActionResultEntityStates(prev, result))
-      if (restoreReactionPromptFromResult(result)) return
-      try {
-        const fresh = await gameApi.getCombat(sessionId)
-        if (fresh) {
-          setCombat(fresh)
-          continueAfterLegendaryWindow(fresh)
-        } else {
-          continueAfterLegendaryWindow()
-        }
-      } catch {
+      const refreshed = await loadCombat({ throwOnError: true, scheduleAi: false })
+      const fresh = refreshed?.combat || null
+      if (restoreReactionPromptFromSnapshot(fresh)) return
+      if (fresh) {
+        continueAfterLegendaryWindow(fresh)
+      } else {
         continueAfterLegendaryWindow()
       }
     } catch (e) {
@@ -308,8 +315,9 @@ export function useCombatFlowHandlers({
     addLog,
     continueAfterLegendaryWindow,
     isProcessing,
+    loadCombat,
     processingRef,
-    restoreReactionPromptFromResult,
+    restoreReactionPromptFromSnapshot,
     sessionId,
     setCombat,
     setError,
@@ -323,14 +331,10 @@ export function useCombatFlowHandlers({
     setIsProcessing(true)
     setError('')
     try {
-      const result = await gameApi.skipLegendaryAction(sessionId)
+      await gameApi.skipLegendaryAction(sessionId)
       setLegendaryActionPrompt(null)
-      if (result?.combat) {
-        setCombat(result.combat)
-        continueAfterLegendaryWindow(result.combat)
-      } else {
-        continueAfterLegendaryWindow()
-      }
+      const refreshed = await loadCombat({ throwOnError: true, scheduleAi: false })
+      continueAfterLegendaryWindow(refreshed?.combat || combat)
     } catch (e) {
       setError(formatCombatError(e))
     } finally {
@@ -340,9 +344,10 @@ export function useCombatFlowHandlers({
   }, [
     continueAfterLegendaryWindow,
     isProcessing,
+    loadCombat,
     processingRef,
+    combat,
     sessionId,
-    setCombat,
     setError,
     setIsProcessing,
     setLegendaryActionPrompt,
@@ -364,16 +369,12 @@ export function useCombatFlowHandlers({
         state_changes: buildCombatStateChangeSummary(result),
       })
       setCombat(prev => applyActionResultEntityStates(prev, result))
-      if (restoreReactionPromptFromResult(result)) return
-      try {
-        const fresh = await gameApi.getCombat(sessionId)
-        if (fresh) {
-          setCombat(fresh)
-          continueAfterLegendaryWindow(fresh)
-        } else {
-          continueAfterLegendaryWindow()
-        }
-      } catch {
+      const refreshed = await loadCombat({ throwOnError: true, scheduleAi: false })
+      const fresh = refreshed?.combat || null
+      if (restoreReactionPromptFromSnapshot(fresh)) return
+      if (fresh) {
+        continueAfterLegendaryWindow(fresh)
+      } else {
         continueAfterLegendaryWindow()
       }
     } catch (e) {
@@ -386,8 +387,9 @@ export function useCombatFlowHandlers({
     addLog,
     continueAfterLegendaryWindow,
     isProcessing,
+    loadCombat,
     processingRef,
-    restoreReactionPromptFromResult,
+    restoreReactionPromptFromSnapshot,
     sessionId,
     setCombat,
     setError,
@@ -401,14 +403,10 @@ export function useCombatFlowHandlers({
     setIsProcessing(true)
     setError('')
     try {
-      const result = await gameApi.skipLairAction(sessionId)
+      await gameApi.skipLairAction(sessionId)
       setLairActionPrompt(null)
-      if (result?.combat) {
-        setCombat(result.combat)
-        continueAfterLegendaryWindow(result.combat)
-      } else {
-        continueAfterLegendaryWindow()
-      }
+      const refreshed = await loadCombat({ throwOnError: true, scheduleAi: false })
+      continueAfterLegendaryWindow(refreshed?.combat || combat)
     } catch (e) {
       setError(formatCombatError(e))
     } finally {
@@ -418,9 +416,10 @@ export function useCombatFlowHandlers({
   }, [
     continueAfterLegendaryWindow,
     isProcessing,
+    loadCombat,
     processingRef,
+    combat,
     sessionId,
-    setCombat,
     setError,
     setIsProcessing,
     setLairActionPrompt,
@@ -494,6 +493,7 @@ export function useCombatFlowHandlers({
     setLegendaryActionPrompt,
     setCombatOver,
     triggerAiTurn,
+    loadCombatSnapshot: loadCombat,
     showDice,
     addLog,
   })
@@ -501,6 +501,7 @@ export function useCombatFlowHandlers({
   return {
     isPlayerTurn,
     loadCombat,
+    loadSessionSnapshot,
     handleEndTurn,
     handleDelayTurn,
     handleAttack,

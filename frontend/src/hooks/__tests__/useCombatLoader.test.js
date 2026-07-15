@@ -60,6 +60,36 @@ describe('useCombatLoader', () => {
     return { deps, aiTimer, ...renderHook(() => useCombatLoader(deps)) }
   }
 
+  it('routes a standalone post-combat session snapshot through revision acceptance', async () => {
+    const combatResponse = deferred()
+    const sessionSnapshot = { session_revision: 9, player: { id: 'char-1' }, game_state: {} }
+    const revisionSync = {
+      beginSnapshot: vi.fn(resource => resource === 'post-combat-session' ? 73 : 71),
+      acceptSnapshot: vi.fn(() => ({ accepted: false, reason: 'stale_revision' })),
+      acceptSnapshotBatch: vi.fn(),
+      cancelSnapshot: vi.fn(),
+    }
+    getCombatMock.mockReturnValue(combatResponse.promise)
+    getSessionMock.mockResolvedValue(sessionSnapshot)
+    const { result, deps, unmount } = renderLoader({ revisionSync })
+
+    let loaded
+    await act(async () => {
+      loaded = await result.current.loadSessionSnapshot()
+    })
+
+    expect(revisionSync.beginSnapshot).toHaveBeenCalledWith('post-combat-session')
+    expect(revisionSync.acceptSnapshot).toHaveBeenCalledWith({
+      domain: 'session',
+      resource: 'post-combat-session',
+      revision: 9,
+      requestToken: 73,
+    })
+    expect(loaded).toBeNull()
+    expect(deps.setSession).not.toHaveBeenCalled()
+    unmount()
+  })
+
   it('accepts combat and session snapshots as one batch before applying either', async () => {
     const revisionSync = {
       beginSnapshot: vi.fn(resource => resource === 'combat' ? 11 : 12),
@@ -374,6 +404,29 @@ describe('useCombatLoader', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000)
     })
+    expect(deps.triggerAiTurn).not.toHaveBeenCalled()
+  })
+
+  it('rechecks realtime synchronization before a queued AI timer fires', async () => {
+    let syncBlocked = false
+    getCombatMock.mockResolvedValue({
+      round_number: 2,
+      current_turn_index: 0,
+      turn_order: [{ character_id: 'enemy-1', is_player: false }],
+    })
+    getSessionMock.mockResolvedValue({ player: { id: 'char-1' }, logs: [] })
+    const { result, deps } = renderLoader({
+      isSyncBlocked: vi.fn(() => syncBlocked),
+    })
+
+    await act(async () => {
+      await result.current.loadCombat()
+    })
+    syncBlocked = true
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+
     expect(deps.triggerAiTurn).not.toHaveBeenCalled()
   })
 

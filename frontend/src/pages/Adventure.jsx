@@ -143,7 +143,7 @@ export default function Adventure() {
   const {
     session, setSession,
     player, setPlayer,
-    companions, setCompanions,
+    companions,
     loadSession,
   } = useAdventureSession({
     sessionId,
@@ -202,20 +202,30 @@ export default function Adventure() {
     ]),
   }), [loadSession, onWsEvent, refreshRoom, revisionSync])
 
-  const { connected: wsConnected, status: wsStatus, send: wsSend } = useWebSocket(room ? sessionId : null, onRevisionedEvent)
+  const isMultiplayerSession = session?.is_multiplayer === true
+  const { connected: wsConnected, status: wsStatus, send: wsSend } = useWebSocket(
+    isMultiplayerSession ? sessionId : null,
+    onRevisionedEvent,
+  )
   const sessionRevisionStatus = revisionSync.syncStatus.session
   const sessionRevisionBlocked = revisionSync.isDomainBlocked('session')
-  const multiplayerSyncBlocked = !!room && (!wsConnected || sessionRevisionBlocked)
+  const multiplayerSyncBlocked = isMultiplayerSession && (
+    !room || !wsConnected || sessionRevisionBlocked
+  )
   const actionBlockedReason = !multiplayerSyncBlocked
     ? ''
-    : !wsConnected
+    : !room
+      ? '正在加载最新房间状态，请稍候再发言。'
+      : !wsConnected
       ? '房间正在重新同步，请恢复连接后再发言。'
       : sessionRevisionStatus.state === 'error'
         ? sessionRevisionStatus.message || '房间状态同步失败，请稍后重试。'
         : '正在同步最新房间状态，请稍候再发言。'
   const encounterSelectBlockedReason = !multiplayerSyncBlocked
     ? ''
-    : !wsConnected
+    : !room
+      ? '正在加载最新房间状态，请稍候再选择遭遇。'
+      : !wsConnected
       ? '房间正在重新同步，请恢复连接后再选择遭遇。'
       : sessionRevisionStatus.state === 'error'
         ? sessionRevisionStatus.message || '房间状态同步失败，请稍后重试。'
@@ -288,8 +298,7 @@ export default function Adventure() {
     setPlayer,
     setPrepareOpen,
     setRestOpen,
-    setSession,
-    setCompanions,
+    loadSession,
     buildDialogueQueue,
     enterDialogueStage,
     rollPending,
@@ -545,8 +554,8 @@ export default function Adventure() {
           isLoading={isLoading}
           syncBlocked={multiplayerSyncBlocked}
           syncBlockedReason={actionBlockedReason}
-          onRoomUpdated={(updated) => {
-            setRoom(updated?.is_multiplayer ? { ...updated, _currentSpeaker: updated.current_speaker_user_id } : updated)
+          onRoomUpdated={() => {
+            void refreshRoom({ preserveOnError: true })
           }}
           onError={setError}
         />

@@ -31,13 +31,44 @@ export function useCombatLoader({
   isPlayerTurn,
   canDriveAiTurns = true,
   revisionSync,
+  isSyncBlocked = () => false,
 }) {
   const beginSnapshot = revisionSync?.beginSnapshot
   const cancelSnapshot = revisionSync?.cancelSnapshot
+  const acceptSnapshot = revisionSync?.acceptSnapshot
   const acceptSnapshotBatch = revisionSync?.acceptSnapshotBatch
   const lifecycleRef = useRef(0)
 
-  const loadCombat = useCallback(async ({ throwOnError = false } = {}) => {
+  const loadSessionSnapshot = useCallback(async ({ throwOnError = false } = {}) => {
+    const lifecycle = lifecycleRef.current
+    const resource = 'post-combat-session'
+    const requestToken = beginSnapshot?.(resource)
+    try {
+      const data = await gameApi.getSession(sessionId)
+      if (lifecycle !== lifecycleRef.current) {
+        cancelSnapshot?.(requestToken)
+        return null
+      }
+      const accepted = acceptSnapshot?.({
+        domain: 'session',
+        resource,
+        revision: data?.session_revision,
+        requestToken,
+      }) ?? { accepted: true }
+      if (!accepted.accepted) return null
+      setSession(data)
+      return data
+    } catch (error) {
+      cancelSnapshot?.(requestToken)
+      if (throwOnError) throw error
+      return null
+    }
+  }, [acceptSnapshot, beginSnapshot, cancelSnapshot, sessionId, setSession])
+
+  const loadCombat = useCallback(async ({
+    throwOnError = false,
+    scheduleAi = true,
+  } = {}) => {
     const lifecycle = lifecycleRef.current
     const combatToken = beginSnapshot?.('combat')
     const sessionToken = beginSnapshot?.('session')
@@ -107,10 +138,17 @@ export function useCombatLoader({
       }
 
       const pendingBossPrompt = lairActionPrompt || legendaryActionPrompt
-      if (canDriveAiTurns && !pendingReaction && !pendingBossPrompt && !isPlayerTurn(data)) {
+      if (
+        scheduleAi
+        && canDriveAiTurns
+        && !isSyncBlocked()
+        && !pendingReaction
+        && !pendingBossPrompt
+        && !isPlayerTurn(data)
+      ) {
         aiTimer.current = setTimeout(() => {
           aiTimer.current = null
-          triggerAiTurn()
+          if (!isSyncBlocked()) triggerAiTurn()
         }, 1000)
       }
       return { combat: data, session: sessionData }
@@ -137,6 +175,7 @@ export function useCombatLoader({
     cancelSnapshot,
     canDriveAiTurns,
     initiativeShown,
+    isSyncBlocked,
     isPlayerTurn,
     sessionId,
     setClassResources,
@@ -174,5 +213,5 @@ export function useCombatLoader({
     }
   }, [loadCombat, aiTimer])
 
-  return { loadCombat }
+  return { loadCombat, loadSessionSnapshot }
 }
