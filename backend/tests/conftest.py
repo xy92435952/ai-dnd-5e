@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import asyncio
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch, AsyncMock
 
 # ── 测试环境变量：必须在 import backend 模块前设置 ────────────────
@@ -172,10 +173,13 @@ async def db_session(engine):
 
 @pytest.fixture
 def patch_revisioned_commit_for_fake_db(monkeypatch):
-    """Adapt lightweight unit-test DB doubles to the revision commit contract."""
+    """Patch legacy FakeDb tests without modeling production DB atomicity."""
     from services.state_revision_service import RevisionStamp
 
     def apply(target_module):
+        spy = SimpleNamespace(calls=[], expected_domain=None)
+        missing = object()
+
         async def fake_commit_revisioned(
             db,
             session,
@@ -183,22 +187,69 @@ def patch_revisioned_commit_for_fake_db(monkeypatch):
             session_changed: bool,
             combat_changed: bool,
         ) -> RevisionStamp:
-            session_revision = int(getattr(session, "session_revision", 0) or 0)
-            combat_revision = int(getattr(session, "combat_revision", 0) or 0)
+            domain = (
+                "both" if session_changed and combat_changed
+                else "session" if session_changed
+                else "combat" if combat_changed
+                else "none"
+            )
+            call = {
+                "advance_session": session_changed,
+                "advance_combat": combat_changed,
+                "domain": domain,
+                "committed": False,
+                "rolled_back": False,
+            }
+            spy.calls.append(call)
+            if spy.expected_domain is not None and domain != spy.expected_domain:
+                raise AssertionError(
+                    f"expected {spy.expected_domain} revision domain, got {domain}"
+                )
+
+            original_session_revision = getattr(session, "session_revision", missing)
+            original_combat_revision = getattr(session, "combat_revision", missing)
+            session_revision = int(
+                0 if original_session_revision is missing else original_session_revision or 0
+            )
+            combat_revision = int(
+                0 if original_combat_revision is missing else original_combat_revision or 0
+            )
+            next_session_revision = session_revision + int(session_changed)
+            next_combat_revision = combat_revision + int(combat_changed)
+
+            try:
+                await db.commit()
+            except BaseException:
+                try:
+                    await db.rollback()
+                    call["rolled_back"] = True
+                except BaseException as rollback_error:
+                    call["rollback_error"] = repr(rollback_error)
+                finally:
+                    if original_session_revision is missing:
+                        if hasattr(session, "session_revision"):
+                            delattr(session, "session_revision")
+                    else:
+                        session.session_revision = original_session_revision
+                    if original_combat_revision is missing:
+                        if hasattr(session, "combat_revision"):
+                            delattr(session, "combat_revision")
+                    else:
+                        session.combat_revision = original_combat_revision
+                raise
+
             if session_changed:
-                session_revision += 1
-                session.session_revision = session_revision
+                session.session_revision = next_session_revision
             if combat_changed:
-                combat_revision += 1
-                session.combat_revision = combat_revision
-            await db.commit()
+                session.combat_revision = next_combat_revision
+            call["committed"] = True
             return RevisionStamp(
-                session_revision=session_revision,
-                combat_revision=combat_revision,
+                session_revision=next_session_revision,
+                combat_revision=next_combat_revision,
             )
 
         monkeypatch.setattr(target_module, "commit_revisioned", fake_commit_revisioned)
-        return fake_commit_revisioned
+        return spy
 
     return apply
 

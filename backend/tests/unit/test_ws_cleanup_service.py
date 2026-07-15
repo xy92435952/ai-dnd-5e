@@ -1,10 +1,13 @@
+import asyncio
 from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.orm.attributes import flag_modified
 from sqlalchemy.orm.exc import StaleDataError
 
-from models import Character, GameLog, SessionMember, User
+from models import Character, GameLog, Session, SessionMember, User
 from services import room_service
 from services import room_member_service
 from services import ws_cleanup_service
@@ -239,7 +242,7 @@ async def test_cleanup_abandoned_waiting_room_skips_active_websocket(
 
 
 @pytest.mark.asyncio
-async def test_mark_offline_cooldown_prevents_immediate_waiting_room_cleanup(
+async def test_online_presence_ignores_preserved_offline_marker_and_next_disconnect_overwrites(
     db_session,
     sample_module,
     sample_user,
@@ -262,11 +265,99 @@ async def test_mark_offline_cooldown_prevents_immediate_waiting_room_cleanup(
     assert dissolved == []
     await db_session.refresh(session)
     assert session.room_code is not None
-    assert session.game_state["multiplayer"]["last_offline_at_by_user_id"][sample_user.id]
+    state = dict(session.game_state or {})
+    multiplayer = dict(state.get("multiplayer") or {})
+    offline_at = dict(multiplayer.get("last_offline_at_by_user_id") or {})
+    offline_at[sample_user.id] = (
+        datetime.utcnow() - timedelta(seconds=300)
+    ).isoformat() + "Z"
+    multiplayer["last_offline_at_by_user_id"] = offline_at
+    state["multiplayer"] = multiplayer
+    session.game_state = state
+    flag_modified(session, "game_state")
+    await db_session.commit()
+    first_offline_at = session.game_state["multiplayer"]["last_offline_at_by_user_id"][sample_user.id]
 
     await room_service.update_heartbeat(db_session, session.id, sample_user.id)
     await db_session.refresh(session)
-    assert "last_offline_at_by_user_id" not in session.game_state["multiplayer"]
+    assert session.game_state["multiplayer"]["last_offline_at_by_user_id"][sample_user.id] == first_offline_at
+
+    dissolved = await cleanup_abandoned_waiting_rooms(
+        db_session,
+        abandoned_after_seconds=120,
+    )
+    assert dissolved == []
+
+    await room_service.mark_offline(db_session, session.id, sample_user.id)
+    await db_session.refresh(session)
+    next_offline_at = session.game_state["multiplayer"]["last_offline_at_by_user_id"][sample_user.id]
+    assert next_offline_at != first_offline_at
+
+
+@pytest.mark.asyncio
+async def test_reconnecting_heartbeat_does_not_overwrite_concurrent_game_state(
+    engine,
+    db_session,
+    sample_module,
+    sample_user,
+    monkeypatch,
+):
+    session = await room_service.create_room(
+        db_session,
+        user_id=sample_user.id,
+        module_id=sample_module.id,
+        save_name="Heartbeat JSON isolation room",
+        max_players=4,
+    )
+    await room_service.mark_offline(db_session, session.id, sample_user.id)
+    await db_session.refresh(session)
+    assert session.game_state["multiplayer"]["last_offline_at_by_user_id"][sample_user.id]
+
+    heartbeat_loaded = asyncio.Event()
+    allow_heartbeat_commit = asyncio.Event()
+    original_commit_revisioned = room_member_service.commit_revisioned
+
+    async def gated_commit_revisioned(db, loaded_session, **kwargs):
+        heartbeat_loaded.set()
+        await allow_heartbeat_commit.wait()
+        return await original_commit_revisioned(db, loaded_session, **kwargs)
+
+    monkeypatch.setattr(
+        room_member_service,
+        "commit_revisioned",
+        gated_commit_revisioned,
+    )
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def reconnect():
+        async with session_factory() as heartbeat_db:
+            return await room_service.update_heartbeat(
+                heartbeat_db,
+                session.id,
+                sample_user.id,
+            )
+
+    heartbeat_task = asyncio.create_task(reconnect())
+    await asyncio.wait_for(heartbeat_loaded.wait(), timeout=1)
+
+    async with session_factory() as action_db:
+        action_session = await action_db.get(Session, session.id)
+        action_state = dict(action_session.game_state or {})
+        action_state["enemy_knowledge"] = {
+            "private-stalker": {"revealed_stats": ["actions"]},
+        }
+        action_session.game_state = action_state
+        flag_modified(action_session, "game_state")
+        await action_db.commit()
+
+    allow_heartbeat_commit.set()
+    await asyncio.wait_for(heartbeat_task, timeout=1)
+
+    async with session_factory() as verify_db:
+        persisted = await verify_db.get(Session, session.id)
+        assert persisted.game_state["enemy_knowledge"] == {
+            "private-stalker": {"revealed_stats": ["actions"]},
+        }
 
 
 @pytest.mark.asyncio

@@ -7375,6 +7375,8 @@ async def test_multiplayer_enemy_inspect_combat_update_is_private_to_viewer(
         await asyncio.wait_for(host_ws.accepted.wait(), timeout=1)
         await asyncio.wait_for(guest_ws.accepted.wait(), timeout=1)
         await _wait_for_event(host_ws, "member_online")
+        await _wait_for_event(host_ws, "room_state_updated")
+        await _wait_for_event(guest_ws, "room_state_updated")
 
         host_before = len(host_ws.sent)
         guest_before = len(guest_ws.sent)

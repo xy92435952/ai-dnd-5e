@@ -450,17 +450,17 @@ utils/
 后端测试：
 
 ```bash
-cd backend
-python -m pytest tests/ -q
+python -m pytest backend/tests -q
 ```
 
 前端测试：
 
 ```bash
-cd frontend
-npm test
-npm run build
+npm --prefix frontend test
+npm --prefix frontend run build
 ```
+
+以上命令均以仓库根目录为起点；Windows 使用 `py` 作为启动器时，可将 `python -m pytest` 替换为 `py -m pytest`。
 
 当前重点测试覆盖：
 
@@ -473,7 +473,7 @@ npm run build
 - `frontend/src/pages/__tests__/Combat.smoke.test.jsx`
 - `frontend/src/hooks/__tests__/useCombat*.test.js`
 
-2026-07-15 Task 12 本地证据：focused backend `373 passed`；full backend `1700 passed`；focused frontend `10 files / 235 tests`；full frontend `181 files / 1243 tests`；Vite build 成功（`287 modules transformed`，保留既有 `vendor-dice` 大 chunk warning）；显式 current-schema SQLite migration readiness 为 `READY`；Stage 8 local matrix 与三份部署 WS proxy 检查通过。
+2026-07-15 Task 12 本地证据：focused backend `374 passed`；full backend `1707 passed`；focused frontend `10 files / 235 tests`；full frontend `181 files / 1243 tests`；Vite build 成功（`287 modules transformed`，保留既有 `vendor-dice` 大 chunk warning）；migration readiness 仅在一个由当前 `Base.metadata` 创建、未跟踪且为空的 current-schema SQLite 上返回 `READY`，不等价于真实数据迁移验证；Stage 8 local matrix 与三份部署 WS proxy 检查通过。上线 heartbeat 只提交成员 presence 与 revision，不再为了清理离线时间标记而整列回写 `Session.game_state`；并发回归覆盖了旧 JSON snapshot 覆盖动作状态的场景。
 
 发布验证分为两层：
 
@@ -484,9 +484,9 @@ Stage 8 的完整规则和命令见 [综合测试矩阵](../docs/stage8-comprehe
 
 ## 11. 已知技术债
 
-- `npm run lint` 会扫到 `frontend/public/design-preview-*` 旧设计稿和部分 React Compiler 风格规则报错；当前发布以 `npm test` 和 `npm run build` 为准。
+- `npm --prefix frontend run lint` 当前仍为红灯（`16 errors / 13 warnings`）：错误来自 `featherFallBrowserSmoke` 与 Stage 7/8 测试中的 `process` 未定义、`CharacterCreateStepFeats` 测试的 React purity 规则和 `CombatHudSkillBar` 测试的未使用 `container`；warning 来自既有 fast-refresh 与 hook dependencies 规则。
 - 前端 chunk 较大，Dice / world 资源后续适合动态 import。
-- Stage 8 工具链已经落地，但公开环境证据必须按待发布 commit 重新生成，不能复用历史绿灯或 artifact。
+- Stage 8 工具链已经落地，但本地测试/build 不是发布替代品；公开环境证据必须按待发布 commit 重新生成，并包含 Stage 7.5 mutating artifact、Stage 8 suite evidence manifest、公开健康/烟测和 PostgreSQL seed/reset，不能复用历史绿灯或 artifact。
 - 本地开发、nginx、systemd 和部分历史脚本仍可能出现 8000/8002 差异，需要在部署时统一核对。
 - 部分 5e 子职业/反应/召唤物等高级规则仍为近似实现。
 - 多人 WebSocket 仍是进程内管理，横向扩容需要 Redis pub/sub 或外部消息层。

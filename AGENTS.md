@@ -364,18 +364,19 @@ ai-dnd-5e/
    - 状态型 WS 事件携带稳定 `event_id` 和对应已提交 revision；广播发生在事务提交之后
    - 前端拒绝 stale/duplicate 事件与 stale HTTP 响应，检测到 revision gap 时 single-flight 刷新权威 snapshot，并在恢复失败时阻断相关多人 mutation
    - WS 发送失败不会回滚已经成功的 HTTP 动作；后续 revision gap 驱动客户端恢复
+   - 上线 heartbeat 只更新 `SessionMember.last_seen_at` 与 presence revision，不再清理并整列回写 `Session.game_state`；旧离线时间标记不会让在线成员被清理，下一次离线会覆盖该标记
 
 ### 9.1 Batch 3 本地证据（2026-07-15）
 
-- focused backend：`373 passed`
+- focused backend：`374 passed`
 - focused frontend：`10 files / 235 tests passed`
-- full backend：`1700 passed`
+- full backend：`1707 passed`
 - full frontend：`181 files / 1243 tests passed`
 - Vite build：成功，`287 modules transformed`；既有 `vendor-dice` 体积 warning 仍存在
-- migration readiness：对显式 current-schema SQLite 路径返回 `READY`；默认 `backend/ai_trpg.db` 在当前 checkout 中不存在
+- migration readiness：仅对一个由当前 `Base.metadata` 创建、未跟踪且为空的 current-schema SQLite 返回 `READY`；默认 `backend/ai_trpg.db` 在当前 checkout 中不存在，这不是对真实数据迁移的验证
 - Stage 8 local：`matrix_ok=true`、`deployment_ws_proxy_ok=true`
 - 本次 Stage 8 未要求 Stage 7.5 artifact、未加载 suite evidence manifest，因此不能据此宣称公开环境或发布门禁完成
-- 全仓 `npm run lint` 仍有既有 `16 errors / 13 warnings`，均不在 Task 12 修改的前端契约文件；不要写成 lint 已通过
+- 全仓 `npm run lint` 仍有既有 `16 errors / 13 warnings`：错误来自 `featherFallBrowserSmoke` 与 Stage 7/8 测试中的 `process` 未定义、`CharacterCreateStepFeats` 测试的 React purity 规则和 `CombatHudSkillBar` 测试的未使用 `container`；warning 来自既有 fast-refresh 与 hook dependencies 规则。不要写成 lint 已通过
 
 ---
 

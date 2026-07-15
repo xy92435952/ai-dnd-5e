@@ -75,20 +75,21 @@ Status: implemented locally; complete local regression passed.
 - State-bearing WebSocket events carry a stable `event_id` plus the relevant committed revision; multi-event transactions share a revision while logical events retain distinct IDs.
 - Room, Adventure, and Combat clients reject stale/duplicate events and stale HTTP responses. A revision gap single-flights an authoritative HTTP refresh, replays matching buffered UI effects once, and blocks unsafe multiplayer mutations while recovery is unresolved.
 - A post-commit WebSocket delivery failure does not roll back a successful HTTP mutation. The next delivered revision exposes the gap and the client recovers from HTTP.
+- Online heartbeats update member presence and its session revision without rewriting the full `Session.game_state` JSON. A deterministic concurrency regression proves a heartbeat holding an old snapshot cannot erase state committed by a concurrent action; a preserved offline timestamp is ignored while `last_seen_at` is fresh and is replaced on the next offline transition.
 
 Verification on 2026-07-15, from Task 11 base `321b695` plus the scoped Task 12 contract/test/documentation changes:
 
-- focused backend Batch 3 suite: `373 passed`
+- focused backend Batch 3 suite: `374 passed`
 - focused frontend ordering/page suite: `10 files / 235 tests passed`
-- backend full suite: `1700 passed`
+- backend full suite: `1707 passed`
 - frontend full suite: `181 files / 1243 tests passed`
 - Vite production build: passed, `287 modules transformed`; the existing `vendor-dice` chunk warning remains (`4,337.17 kB` exceeds the `3,000 kB` warning threshold)
 - OpenAPI/TypeScript regeneration: synchronized; the generated diff adds the four expected snapshot fields (`CombatStateResponse.combat_revision`, `RoomInfo.session_revision`, and both revisions on `SessionDetail`)
-- SQLite-to-PostgreSQL readiness: `READY` with no issues when passed an explicit ignored SQLite database created from current ORM metadata; the default `backend/ai_trpg.db` was not present in this checkout
+- SQLite-to-PostgreSQL readiness: `READY` with no issues only when passed an explicit ignored, empty SQLite database created from current `Base.metadata`; the default `backend/ai_trpg.db` was not present in this checkout, so this is not real-data migration evidence
 - Stage 8 local gate: `ok=true`, `matrix_ok=true`, and `deployment_ws_proxy_ok=true` for all six local suites and all three proxy files
 - syntax and whitespace checks: passed
 
-Release boundary: this Stage 8 invocation did not require a Stage 7.5 artifact or load a suite evidence manifest (`stage7_5_evidence_ok` and `suite_evidence_ok` were both `null`). It therefore proves local matrix/proxy integrity only, not public deployment or release eligibility. `npm run lint` also remains red on existing repository debt (`16 errors / 13 warnings`, all outside the Task 12 changed frontend contract file); it is recorded rather than represented as a passing gate.
+Release boundary: this Stage 8 invocation did not require a Stage 7.5 artifact or load a suite evidence manifest (`stage7_5_evidence_ok` and `suite_evidence_ok` were both `null`). It therefore proves local matrix/proxy integrity only, not public deployment or release eligibility. Release still requires current-commit Stage 7.5/Stage 8 public evidence, public health/smoke, and PostgreSQL seed/reset. `npm run lint` also remains red with `16 errors / 13 warnings`: errors are the `featherFallBrowserSmoke` and Stage 7/8 test `process` globals, React purity in `CharacterCreateStepFeats`, and unused `container` variables in `CombatHudSkillBar`; warnings are existing fast-refresh and hook-dependency findings.
 
 ## Batch 4 — JSON State Mutation Boundary
 

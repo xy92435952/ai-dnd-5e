@@ -7,7 +7,9 @@ import pytest
 def _patch_revision_commit(patch_revisioned_commit_for_fake_db):
     import api.combat.ai_turn_attack as attack
 
-    patch_revisioned_commit_for_fake_db(attack)
+    spy = patch_revisioned_commit_for_fake_db(attack)
+    spy.expected_domain = "combat"
+    return spy
 
 
 class FakeCombat:

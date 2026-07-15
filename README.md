@@ -13,7 +13,7 @@
 - **Living Campaign State**：DM 每轮可输出 `campaign_delta`，后端会归一化并合并任务、NPC 关系、关键决定、世界 flag、线索和场景氛围，Adventure HUD 会显示最近记忆摘要。
 - **自然语言战斗**：玩家可以输入“我靠近最近的骷髅并用长剑攻击”。解析器会先用本地规则处理常见意图，再回退 LLM；近战目标不可达时只移动，不伪造攻击。
 - **多人联机**：房间、成员、发言权、分队行动、分队确认状态、桌面焦点、可见时间线、WebSocket 广播、战斗回合归属校验；复杂分队/切镜头场景由 Multiplayer DM v2 做桌面裁决，简单同组行动仍走确定性聚合。
-- **实时状态顺序与恢复**：`Session` 持有单调递增的 `session_revision` / `combat_revision`；状态型 WS 事件携带 `event_id` 和对应已提交 revision。Room、Adventure、Combat 会拒绝旧事件与旧 HTTP 响应，并在发现 revision 缺口时通过权威 HTTP snapshot 恢复。
+- **实时状态顺序与恢复**：`Session` 持有单调递增的 `session_revision` / `combat_revision`；状态型 WS 事件携带 `event_id` 和对应已提交 revision。Room、Adventure、Combat 会拒绝旧事件与旧 HTTP 响应，并在发现 revision 缺口时通过权威 HTTP snapshot 恢复。上线心跳只更新成员 presence 与 revision，不再为清理历史离线标记而整列回写 `game_state`。
 - **前端拆分**：Adventure / Combat 已拆成页面、hooks、adventure components、combat components、utils 和测试。
 - **发布证据链**：Stage 7 覆盖部署、健康检查、ReactionPrompt 恢复和多人负载证据；Stage 7.5 提供可重置的公开探索到战斗烟测；Stage 8 用矩阵和 evidence manifest 汇总账号、探索、战斗、经济、多人及生产一致性。
 
@@ -176,10 +176,10 @@ ai-dnd-5e/
 
 ## 测试与发布前检查
 
-推荐一键检查：
+在 Unix-compatible shell 中可从仓库根目录运行一键检查：
 
 ```bash
-scripts/check.sh
+bash scripts/check.sh
 ```
 
 该脚本会依次运行：
@@ -188,37 +188,37 @@ scripts/check.sh
 - 前端 Vitest
 - 前端生产构建
 
-后端单独运行：
+以下命令均可从仓库根目录独立运行：
 
 ```bash
-cd backend
-python -m pytest tests/ -q
+python -m pytest backend/tests -q
 ```
 
 常用定向回归：
 
 ```bash
-cd ..
-backend/.venv-codex/bin/pytest \
+python -m pytest \
   backend/tests/unit/test_action_parser.py \
   backend/tests/integration/test_combat_endpoints.py \
   backend/tests/smoke/test_imports.py -q
 ```
 
-前端：
+前端测试与构建：
 
 ```bash
-cd frontend
-npm test
-npm run build
+npm --prefix frontend test
+npm --prefix frontend run build
 ```
+
+Windows 如果 Python 启动器名为 `py`，将上述 `python -m pytest` 换成 `py -m pytest`；也可以先激活自己的虚拟环境，命令仍保持环境无关。
 
 当前已知情况：
 
 - `npm test` 应通过全部 Vitest 测试。
 - `npm run build` 应成功；3D 骰子库是按需加载的大异步 chunk，已在 Vite 配置中单独说明。
-- 仓库当前约有 149 个后端测试文件、179 个前端测试文件；测试数量会持续增长，不在入口文档中固化易过期的 passed 数字。
-- `npm run lint` 仍会扫到 `public/design-preview-*` 和部分历史 React Compiler 风格规则噪声；发布以测试和构建为准。
+- 测试文件和用例数量会持续增长；以当前 runner 汇总为准，不在入口文档中固化易过期的文件计数。
+- `npm --prefix frontend run lint` 当前仍为红灯：`16 errors / 13 warnings`。错误来自 `featherFallBrowserSmoke` 与 Stage 7/8 测试中的 `process` 未定义、`CharacterCreateStepFeats` 测试的 React purity 规则，以及 `CombatHudSkillBar` 测试的未使用 `container`；warning 来自既有 fast-refresh 与 hook dependencies 规则。它不是通过的发布门禁。
+- 本地 pytest、Vitest 和 build 通过仍不足以发布；必须补齐当前提交对应的 Stage 7.5/Stage 8 公开证据、公开健康与烟测，以及 PostgreSQL seed/reset 证据。
 - 新检出环境需要先安装 Python 与 npm 依赖，再建立本机测试基线；README 中不把历史 CI 结果当作当前提交的发布证据。
 
 ## 重要约定
@@ -228,11 +228,8 @@ npm run build
 - 改后端响应 schema 后，同步 OpenAPI 和前端类型：
 
 ```bash
-cd backend
-python scripts/export_openapi.py
-
-cd ../frontend
-npm run types:api
+python backend/scripts/export_openapi.py
+npm --prefix frontend run types:api
 ```
 
 ## 许可

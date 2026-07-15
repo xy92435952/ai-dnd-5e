@@ -47,22 +47,6 @@ def _record_offline_for_user(session: Session, user_id: str) -> None:
     flag_modified(session, "game_state")
 
 
-def _clear_offline_for_user(session: Session, user_id: str) -> None:
-    state = dict(session.game_state or {})
-    mp = dict(state.get("multiplayer") or {})
-    offline_at = dict(mp.get("last_offline_at_by_user_id") or {})
-    if user_id not in offline_at:
-        return
-    offline_at.pop(user_id, None)
-    if offline_at:
-        mp["last_offline_at_by_user_id"] = offline_at
-    else:
-        mp.pop("last_offline_at_by_user_id", None)
-    state["multiplayer"] = mp
-    session.game_state = state
-    flag_modified(session, "game_state")
-
-
 async def claim_character(
     db: AsyncSession,
     user_id: str,
@@ -378,7 +362,11 @@ async def update_heartbeat(
             )
             member.last_seen_at = now
             if session:
-                _clear_offline_for_user(session, user_id)
+                # ``last_seen_at`` is the authoritative online signal.  Do not
+                # clear the historical offline marker by rewriting game_state
+                # here: this Session may hold an old JSON snapshot while a game
+                # action commits newer state.  The next offline transition
+                # replaces the marker with its current timestamp.
                 if was_offline:
                     return await commit_revisioned(
                         db,
