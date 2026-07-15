@@ -150,6 +150,19 @@ class DisconnectOnInitialSnapshotWebSocket(QueueWebSocket):
         await super().send_json(payload)
 
 
+class FailFirstMatchingSendWebSocket(QueueWebSocket):
+    def __init__(self, predicate):
+        super().__init__()
+        self.predicate = predicate
+        self.failed_payload = None
+
+    async def send_json(self, payload):
+        if self.failed_payload is None and self.predicate(payload):
+            self.failed_payload = dict(payload)
+            raise RuntimeError("simulated websocket delivery failure")
+        await super().send_json(payload)
+
+
 async def _wait_for_event(
     ws: QueueWebSocket,
     event_type: str,
@@ -2902,8 +2915,13 @@ async def test_multiplayer_direct_attack_broadcasts_action_details(
     sid = room_data["session_id"]
     host_char = room_data["host_char"]
 
-    host_ws = QueueWebSocket()
+    host_ws = FailFirstMatchingSendWebSocket(
+        lambda event: event.get("type") == "combat_update"
+        and event.get("action") == "attack"
+        and event.get("combat_over") is False,
+    )
     guest_ws = QueueWebSocket()
+    replacement_host_ws = None
     host_task = asyncio.create_task(ws_api.ws_endpoint(host_ws, sid, token=host["token"]))
     guest_task = asyncio.create_task(ws_api.ws_endpoint(guest_ws, sid, token=guest["token"]))
 
@@ -2981,6 +2999,26 @@ async def test_multiplayer_direct_attack_broadcasts_action_details(
         snapshot = (await client.get(f"/game/combat/{sid}", headers=_h(host["token"]))).json()
         assert snapshot["combat_revision"] == before_combat_revision + 1
         assert update["combat_revision"] == snapshot["combat_revision"]
+        session = await db_session.get(Session, sid)
+        await db_session.refresh(session)
+        assert session.combat_revision == before_combat_revision + 1
+        committed_enemy = next(
+            item for item in session.game_state["enemies"]
+            if item["id"] == enemy["id"]
+        )
+        assert committed_enemy["hp_current"] == body["target_new_hp"]
+        assert host_ws.failed_payload is not None
+        assert host_ws.failed_payload["combat_revision"] == snapshot["combat_revision"]
+
+        for _ in range(100):
+            if host["user_id"] not in await ws_manager.online_users(sid):
+                break
+            await asyncio.sleep(0.01)
+        assert host["user_id"] not in await ws_manager.online_users(sid)
+
+        replacement_host_ws = QueueWebSocket()
+        await ws_manager.connect(sid, host["user_id"], replacement_host_ws)
+        replacement_start = len(replacement_host_ws.sent)
 
         await db_session.refresh(combat_row)
         turn_states = dict(combat_row.turn_states or {})
@@ -2991,7 +3029,6 @@ async def test_multiplayer_direct_attack_broadcasts_action_details(
         combat_row.turn_states = turn_states
         await db_session.commit()
 
-        session = await db_session.get(Session, sid)
         await db_session.refresh(session)
         terminal_before_session_revision = session.session_revision
         terminal_before_combat_revision = session.combat_revision
@@ -3019,6 +3056,18 @@ async def test_multiplayer_direct_attack_broadcasts_action_details(
         assert terminal_update["outcome"] == "victory"
         assert terminal_update["session_revision"] == terminal_before_session_revision + 1
         assert terminal_update["combat_revision"] == terminal_before_combat_revision + 1
+        recovered_update = await _wait_for_event(
+            replacement_host_ws,
+            "combat_update",
+            timeout=2,
+            start_index=replacement_start,
+        )
+        assert recovered_update["combat_revision"] == host_ws.failed_payload["combat_revision"] + 1
+        assert recovered_update["event_id"] != host_ws.failed_payload["event_id"]
+        assert all(
+            event.get("event_id") != host_ws.failed_payload["event_id"]
+            for event in replacement_host_ws.sent[replacement_start:]
+        )
         await db_session.refresh(session)
         assert session.session_revision == terminal_update["session_revision"]
         assert session.combat_revision == terminal_update["combat_revision"]
@@ -3029,6 +3078,8 @@ async def test_multiplayer_direct_attack_broadcasts_action_details(
     finally:
         await host_ws.disconnect()
         await guest_ws.disconnect()
+        if replacement_host_ws is not None:
+            await ws_manager.disconnect(replacement_host_ws)
         await asyncio.gather(host_task, guest_task, return_exceptions=True)
         ws_manager.rooms.clear()
         ws_manager.user_ws.clear()

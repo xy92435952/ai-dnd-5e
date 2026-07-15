@@ -45,6 +45,39 @@ describe('useRevisionedSync', () => {
     expect(result.current.isDomainBlocked('combat')).toBe(false)
   })
 
+  it('recovers a missed committed event from revision 3 to 5 exactly once', async () => {
+    const appliedEvents = []
+    const refresh = vi.fn(async () => ({ combat_revision: 5 }))
+    const { result } = renderHook(() => useRevisionedSync('session-1'))
+
+    act(() => result.current.acceptSnapshot({
+      domain: 'combat', resource: 'combat', revision: 3, requestToken: 1,
+    }))
+    const missedEvent = {
+      type: 'combat_update', event_id: 'combat-5', combat_revision: 5,
+    }
+    act(() => {
+      result.current.dispatchEvent(missedEvent, {
+        apply: event => appliedEvents.push(event.event_id),
+        refresh,
+      })
+    })
+
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(appliedEvents).toEqual(['combat-5']))
+    expect(result.current.syncStatus.combat.state).toBe('ready')
+    expect(result.current.isDomainBlocked('combat')).toBe(false)
+
+    act(() => {
+      result.current.dispatchEvent(missedEvent, {
+        apply: event => appliedEvents.push(event.event_id),
+        refresh,
+      })
+    })
+    expect(appliedEvents).toEqual(['combat-5'])
+    expect(refresh).toHaveBeenCalledTimes(1)
+  })
+
   it('retries once when the first snapshot still has a buffered event ahead', async () => {
     const applied = []
     const refresh = vi.fn()
@@ -157,6 +190,80 @@ describe('useRevisionedSync', () => {
 
     expect(delayed).toMatchObject({ accepted: false, reason: 'stale_generation' })
     expect(applied).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects a delayed equal-revision HTTP response in the active session', () => {
+    const { result } = renderHook(() => useRevisionedSync('session-1'))
+    let olderToken
+    let newerToken
+    act(() => {
+      olderToken = result.current.beginSnapshot('combat')
+      newerToken = result.current.beginSnapshot('combat')
+    })
+
+    let newer
+    act(() => {
+      newer = result.current.acceptSnapshot({
+        domain: 'combat', resource: 'combat', revision: 3, requestToken: newerToken,
+      })
+    })
+    let delayed
+    act(() => {
+      delayed = result.current.acceptSnapshot({
+        domain: 'combat', resource: 'combat', revision: 3, requestToken: olderToken,
+      })
+    })
+
+    expect(newer).toMatchObject({ accepted: true, revision: 3 })
+    expect(delayed).toMatchObject({ accepted: false, reason: 'superseded_request' })
+    expect(result.current.syncStatus.combat.state).toBe('ready')
+  })
+
+  it('keeps host-transfer session authority live while combat recovery is blocked', async () => {
+    const applied = []
+    const { result } = renderHook(() => useRevisionedSync('session-1'))
+    act(() => {
+      result.current.acceptSnapshot({
+        domain: 'session', resource: 'room', revision: 4, requestToken: 1,
+      })
+      result.current.acceptSnapshot({
+        domain: 'combat', resource: 'combat', revision: 3, requestToken: 1,
+      })
+      result.current.dispatchEvent(
+        { type: 'combat_update', event_id: 'combat-5', combat_revision: 5 },
+        {
+          apply: event => applied.push(event.event_id),
+          refresh: vi.fn().mockRejectedValue(new Error('combat delivery gap')),
+        },
+      )
+    })
+    await waitFor(() => expect(result.current.syncStatus.combat.state).toBe('error'))
+
+    act(() => {
+      result.current.dispatchEvent(
+        {
+          type: 'host_transferred',
+          event_id: 'host-transfer-5',
+          session_revision: 5,
+          new_host_user_id: 'user-2',
+        },
+        { apply: event => applied.push(event.event_id) },
+      )
+    })
+
+    expect(applied).toEqual(['host-transfer-5'])
+    expect(result.current.isDomainBlocked('session')).toBe(false)
+    expect(result.current.isDomainBlocked('combat')).toBe(true)
+
+    let reconnectToken
+    act(() => { reconnectToken = result.current.beginSnapshot('combat') })
+    act(() => result.current.acceptSnapshot({
+      domain: 'combat', resource: 'combat', revision: 5, requestToken: reconnectToken,
+    }))
+
+    await waitFor(() => expect(result.current.syncStatus.combat.state).toBe('ready'))
+    expect(result.current.isDomainBlocked('combat')).toBe(false)
+    expect(applied).toEqual(['host-transfer-5', 'combat-5'])
   })
 
   it('unblocks an errored domain when normal events close the buffered gap', async () => {

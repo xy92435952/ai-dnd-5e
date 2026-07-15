@@ -173,6 +173,40 @@ async def test_failed_broadcast_connection_is_removed_without_affecting_roommate
 
 
 @pytest.mark.asyncio
+async def test_failed_revision_delivery_recovers_on_reconnect_at_the_next_revision():
+    manager = WSManager()
+    missed_ws = FakeWebSocket("missed", fail_send=True)
+    roommate_ws = FakeWebSocket("roommate")
+
+    await manager.connect("room-a", "recovering-user", missed_ws)
+    await manager.connect("room-a", "roommate-user", roommate_ws)
+
+    first_sent = await manager.broadcast(
+        "room-a",
+        {"type": "combat_update", "event_id": "combat-4", "combat_revision": 4},
+    )
+    await asyncio.sleep(0.02)
+
+    replacement_ws = FakeWebSocket("replacement")
+    await manager.connect("room-a", "recovering-user", replacement_ws)
+    second_sent = await manager.broadcast(
+        "room-a",
+        {"type": "combat_update", "event_id": "combat-5", "combat_revision": 5},
+    )
+
+    assert first_sent == 1
+    assert second_sent == 2
+    assert missed_ws.sent == []
+    assert replacement_ws.sent == [
+        {"type": "combat_update", "event_id": "combat-5", "combat_revision": 5},
+    ]
+    assert roommate_ws.sent == [
+        {"type": "combat_update", "event_id": "combat-4", "combat_revision": 4},
+        {"type": "combat_update", "event_id": "combat-5", "combat_revision": 5},
+    ]
+
+
+@pytest.mark.asyncio
 async def test_slow_broadcast_connection_times_out_without_blocking_roommates():
     manager = WSManager(send_timeout_seconds=0.01)
     slow_ws = FakeWebSocket("slow", send_delay=0.1)
