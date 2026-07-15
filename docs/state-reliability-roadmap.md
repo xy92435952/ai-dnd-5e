@@ -68,13 +68,27 @@ Deferred design item:
 
 ## Batch 3 — State Revision And Event Ordering
 
-Priority: next.
+Status: implemented locally; complete local regression passed.
 
-- add a monotonic session/combat revision to committed snapshots
-- include the revision in state-bearing WebSocket events
-- ignore older revisions on the frontend
-- refresh through HTTP when a revision gap is detected
-- verify duplicate, delayed, and out-of-order event handling
+- `Session` owns independent monotonic `session_revision` and `combat_revision` counters. Covered business state and selected revisions advance in the same transaction, and combat revisions continue across encounters.
+- Authoritative Room, Adventure session, and Combat HTTP snapshots expose the relevant committed revision.
+- State-bearing WebSocket events carry a stable `event_id` plus the relevant committed revision; multi-event transactions share a revision while logical events retain distinct IDs.
+- Room, Adventure, and Combat clients reject stale/duplicate events and stale HTTP responses. A revision gap single-flights an authoritative HTTP refresh, replays matching buffered UI effects once, and blocks unsafe multiplayer mutations while recovery is unresolved.
+- A post-commit WebSocket delivery failure does not roll back a successful HTTP mutation. The next delivered revision exposes the gap and the client recovers from HTTP.
+
+Verification on 2026-07-15, from Task 11 base `321b695` plus the scoped Task 12 contract/test/documentation changes:
+
+- focused backend Batch 3 suite: `373 passed`
+- focused frontend ordering/page suite: `10 files / 235 tests passed`
+- backend full suite: `1700 passed`
+- frontend full suite: `181 files / 1243 tests passed`
+- Vite production build: passed, `287 modules transformed`; the existing `vendor-dice` chunk warning remains (`4,337.17 kB` exceeds the `3,000 kB` warning threshold)
+- OpenAPI/TypeScript regeneration: synchronized; the generated diff adds the four expected snapshot fields (`CombatStateResponse.combat_revision`, `RoomInfo.session_revision`, and both revisions on `SessionDetail`)
+- SQLite-to-PostgreSQL readiness: `READY` with no issues when passed an explicit ignored SQLite database created from current ORM metadata; the default `backend/ai_trpg.db` was not present in this checkout
+- Stage 8 local gate: `ok=true`, `matrix_ok=true`, and `deployment_ws_proxy_ok=true` for all six local suites and all three proxy files
+- syntax and whitespace checks: passed
+
+Release boundary: this Stage 8 invocation did not require a Stage 7.5 artifact or load a suite evidence manifest (`stage7_5_evidence_ok` and `suite_evidence_ok` were both `null`). It therefore proves local matrix/proxy integrity only, not public deployment or release eligibility. `npm run lint` also remains red on existing repository debt (`16 errors / 13 warnings`, all outside the Task 12 changed frontend contract file); it is recorded rather than represented as a passing gate.
 
 ## Batch 4 — JSON State Mutation Boundary
 

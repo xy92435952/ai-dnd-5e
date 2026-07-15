@@ -1,8 +1,8 @@
 # AGENTS.md — AI 跑团平台项目档案
 
-> 最后更新：2026-07-13（代码基线：`c59e9d6`，2026-06-26）
-> 当前代码状态：服务器烟测后的状态可靠性治理阶段
-> 本次更新：同步 Stage 7/7.5/8 门禁、确定性多人战斗同步烟测、幂等租约/锁回收、点对点 WS 超时、动作事务原子完成和当前测试基线
+> 最后更新：2026-07-15（Task 12 验证基线：`321b695`）
+> 当前代码状态：状态可靠性 Batch 3 已通过本地门禁，公开发布证据待当前发布提交重新生成
+> 本次更新：同步 session/combat revision、WS event ordering、HTTP snapshot 缺口恢复、生成契约和当前本地测试基线
 > 项目路径：以当前 Git checkout 根目录为准，不依赖固定绝对路径
 
 ---
@@ -205,6 +205,10 @@ ai-dnd-5e/
 - `room_code`
 - `host_user_id`
 - `max_players`
+- `session_revision`
+- `combat_revision`
+
+两个 revision 都由 `Session` 持有并单调递增：`session_revision` 覆盖房间、成员、发言权和探索/叙事协作状态，`combat_revision` 覆盖战斗初始化、动作、移动、反应、回合和结束。业务状态与选中的 revision 在同一事务中提交。
 
 ### Character
 
@@ -262,6 +266,8 @@ ai-dnd-5e/
 - 但已经拆出不少 hooks / components / utils
 - WS 连接逻辑集中在 `src/hooks/useWebSocket.js`
 - API 调用集中在 `src/api/client.js`
+- revision 顺序、去重和 gap buffer 的纯逻辑集中在 `src/utils/revisionOrdering.js`
+- Room / Adventure / Combat 的 snapshot 接受、缺口恢复和同步阻断由 `src/hooks/useRevisionedSync.js` 协调
 
 ### 设计方向
 
@@ -287,6 +293,8 @@ ai-dnd-5e/
 - 发言权轮转
 - DM 思考中广播
 - 联机战斗状态刷新
+- 带 `event_id` 和已提交 revision 的状态型事件
+- 旧事件/旧 HTTP 响应拒绝与 revision gap 的 HTTP snapshot 恢复
 
 相关文件：
 
@@ -351,6 +359,23 @@ ai-dnd-5e/
    - `frontend/src/components/adventure/LootModal.jsx` 已提供 Claim / Split / Share / Roll 入口
    - 商店价格和可售库存会根据角色所在 session 的地点上下文浮动；`/characters/shop/inventory?character_id=...` 会返回当前 pricing，实际 buy/sell 也使用同一套后端定价与库存校验
    - DM 输入会包含 `reward_context`，提示 DM 把金币即时变化写入 `state_delta.gold_changes`，把非金币或有争议奖励交给 Loot UI / `/loot/claim` 流程
+7. State Reliability Batch 3 已在本地落地：
+   - `Session` 持有独立、单调的 `session_revision` / `combat_revision`，新战斗不会重置 combat counter
+   - 状态型 WS 事件携带稳定 `event_id` 和对应已提交 revision；广播发生在事务提交之后
+   - 前端拒绝 stale/duplicate 事件与 stale HTTP 响应，检测到 revision gap 时 single-flight 刷新权威 snapshot，并在恢复失败时阻断相关多人 mutation
+   - WS 发送失败不会回滚已经成功的 HTTP 动作；后续 revision gap 驱动客户端恢复
+
+### 9.1 Batch 3 本地证据（2026-07-15）
+
+- focused backend：`373 passed`
+- focused frontend：`10 files / 235 tests passed`
+- full backend：`1700 passed`
+- full frontend：`181 files / 1243 tests passed`
+- Vite build：成功，`287 modules transformed`；既有 `vendor-dice` 体积 warning 仍存在
+- migration readiness：对显式 current-schema SQLite 路径返回 `READY`；默认 `backend/ai_trpg.db` 在当前 checkout 中不存在
+- Stage 8 local：`matrix_ok=true`、`deployment_ws_proxy_ok=true`
+- 本次 Stage 8 未要求 Stage 7.5 artifact、未加载 suite evidence manifest，因此不能据此宣称公开环境或发布门禁完成
+- 全仓 `npm run lint` 仍有既有 `16 errors / 13 warnings`，均不在 Task 12 修改的前端契约文件；不要写成 lint 已通过
 
 ---
 

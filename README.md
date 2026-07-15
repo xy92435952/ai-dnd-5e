@@ -2,8 +2,8 @@
 
 基于 DnD 5e 规则的 AI 跑团平台。玩家上传模组、创建角色，AI 担任地下城主和队友；支持单人冒险、多人房间、网格战斗、自然语言战斗行动和本地规则结算。
 
-> 当前文档快照：2026-07-13（代码基线：`c59e9d6`，2026-06-26）
-> 当前阶段：服务器测试与烟测完成后进入状态可靠性治理。幂等租约、锁/慢连接回收和 `/game/action` 原子完成已落地；下一步重点是状态 revision、WebSocket 事件顺序、刷新恢复和完整玩家循环。
+> 当前文档快照：2026-07-15（Task 12 验证基线：`321b695`）
+> 当前阶段：状态可靠性 Batch 1–3 已在本地落地。幂等租约、锁/慢连接回收、`/game/action` 原子完成，以及状态 revision、WebSocket 事件顺序与 HTTP 刷新恢复均已有回归覆盖；公开发布仍取决于待发布提交对应的 Stage 8 完整证据链。
 
 ## 当前能力
 
@@ -13,13 +13,14 @@
 - **Living Campaign State**：DM 每轮可输出 `campaign_delta`，后端会归一化并合并任务、NPC 关系、关键决定、世界 flag、线索和场景氛围，Adventure HUD 会显示最近记忆摘要。
 - **自然语言战斗**：玩家可以输入“我靠近最近的骷髅并用长剑攻击”。解析器会先用本地规则处理常见意图，再回退 LLM；近战目标不可达时只移动，不伪造攻击。
 - **多人联机**：房间、成员、发言权、分队行动、分队确认状态、桌面焦点、可见时间线、WebSocket 广播、战斗回合归属校验；复杂分队/切镜头场景由 Multiplayer DM v2 做桌面裁决，简单同组行动仍走确定性聚合。
+- **实时状态顺序与恢复**：`Session` 持有单调递增的 `session_revision` / `combat_revision`；状态型 WS 事件携带 `event_id` 和对应已提交 revision。Room、Adventure、Combat 会拒绝旧事件与旧 HTTP 响应，并在发现 revision 缺口时通过权威 HTTP snapshot 恢复。
 - **前端拆分**：Adventure / Combat 已拆成页面、hooks、adventure components、combat components、utils 和测试。
 - **发布证据链**：Stage 7 覆盖部署、健康检查、ReactionPrompt 恢复和多人负载证据；Stage 7.5 提供可重置的公开探索到战斗烟测；Stage 8 用矩阵和 evidence manifest 汇总账号、探索、战斗、经济、多人及生产一致性。
 
 ## 当前发布状态
 
-- 当前维护分支：`main`。
-- 当前代码基线：`c59e9d6 Add deterministic Stage 8 combat sync smoke`。
+- Task 12 本地验证建立在 `321b695 test: harden websocket recovery evidence` 上，并覆盖本轮生成契约、测试适配和文档差异。
+- State Reliability Batch 3 已通过本地全量 pytest、Vitest、Vite build、OpenAPI/type 同步、迁移 readiness 和 Stage 8 本地矩阵/WS proxy 检查。
 - Stage 8 已具备本地矩阵完整性门禁、完整证据 manifest 校验和公开 API/WebSocket 烟测脚本。
 - 公开烟测已支持注册临时访客、双客户端进房、发言权交接，以及通过确定性种子尝试多人战斗同步。
 - **Stage 8 不能仅凭本地测试宣布完成**：发布晋级仍要求当前提交对应的 GitHub Actions、公开健康检查、Stage 7.5 mutating artifact、Stage 8 public artifact 和 PostgreSQL seed/reset 证据；有 blocker 的 manifest 只用于审计交接。
@@ -140,6 +141,7 @@ ai-dnd-5e/
 │   │   ├── dnd_rules.py                5e 规则纯函数
 │   │   ├── context_builder.py          DM 输入上下文
 │   │   ├── state_applicator.py         DM 输出写回数据库
+│   │   ├── state_revision_service.py   session/combat revision 原子递增与提交边界
 │   │   └── local_rag_service.py        ChromaDB 检索
 │   ├── models/                         SQLAlchemy ORM
 │   ├── schemas/                        HTTP / WS / 游戏响应 schema
@@ -153,10 +155,12 @@ ai-dnd-5e/
 │       │   ├── useAdventureRoom.js     Adventure 多人房间查询
 │       │   ├── useAdventureUiState.js  Adventure 页面 UI 状态和派生数据
 │       │   ├── useCombatRuntime.js     Combat 页面流程接线
+│       │   ├── useRevisionedSync.js    revision gap 协调、snapshot 接受与同步阻断
 │       │   └── useCombatPageState.js   Combat 页面状态容器
 │       ├── utils/                      combat、skillCheck、dialogue 等纯工具
 │       │   ├── adventureSessionLoaded.js  Adventure session 恢复/开场剧场逻辑
 │       │   ├── multiplayerTimeline.js     多人可见时间线分类
+│       │   ├── revisionOrdering.js         stale/duplicate/gap 纯顺序引擎
 │       │   └── combatPage.js              Combat 页面常量和可选副作用工具
 │       ├── api/client.js               axios API 客户端
 │       └── store/gameStore.js          Zustand 全局状态

@@ -1,6 +1,13 @@
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _patch_revision_commit(patch_revisioned_commit_for_fake_db):
+    import api.combat.ai_turn_special as special
+
+    patch_revisioned_commit_for_fake_db(special)
+
+
 class FakeCharacter:
     id = "hero-1"
     name = "Hero"

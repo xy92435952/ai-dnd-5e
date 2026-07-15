@@ -3,6 +3,13 @@ from types import SimpleNamespace
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _patch_revision_commit(patch_revisioned_commit_for_fake_db):
+    import api.combat.attack_actions as attack_actions
+
+    patch_revisioned_commit_for_fake_db(attack_actions)
+
+
 class FakeDb:
     def __init__(self):
         self.added = []

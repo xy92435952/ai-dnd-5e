@@ -170,6 +170,39 @@ async def db_session(engine):
         yield s
 
 
+@pytest.fixture
+def patch_revisioned_commit_for_fake_db(monkeypatch):
+    """Adapt lightweight unit-test DB doubles to the revision commit contract."""
+    from services.state_revision_service import RevisionStamp
+
+    def apply(target_module):
+        async def fake_commit_revisioned(
+            db,
+            session,
+            *,
+            session_changed: bool,
+            combat_changed: bool,
+        ) -> RevisionStamp:
+            session_revision = int(getattr(session, "session_revision", 0) or 0)
+            combat_revision = int(getattr(session, "combat_revision", 0) or 0)
+            if session_changed:
+                session_revision += 1
+                session.session_revision = session_revision
+            if combat_changed:
+                combat_revision += 1
+                session.combat_revision = combat_revision
+            await db.commit()
+            return RevisionStamp(
+                session_revision=session_revision,
+                combat_revision=combat_revision,
+            )
+
+        monkeypatch.setattr(target_module, "commit_revisioned", fake_commit_revisioned)
+        return fake_commit_revisioned
+
+    return apply
+
+
 # ── FastAPI app / client fixtures ────────────────────────────────
 
 @pytest_asyncio.fixture(scope="function")

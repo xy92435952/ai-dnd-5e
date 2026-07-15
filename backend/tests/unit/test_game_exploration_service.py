@@ -1,5 +1,6 @@
 import pytest
 from types import SimpleNamespace
+from uuid import UUID
 
 from models.session import Session
 from services.game_exploration_service import (
@@ -23,7 +24,13 @@ async def test_send_exploration_reaction_prompt_targets_reactor_user(monkeypatch
 
     fake_ws = FakeWsManager()
     monkeypatch.setattr(ws_manager_module, "ws_manager", fake_ws)
-    session = Session(id="session-1", module_id="module-1", is_multiplayer=True)
+    session = Session(
+        id="session-1",
+        module_id="module-1",
+        is_multiplayer=True,
+        session_revision=7,
+        combat_revision=11,
+    )
     prompt = {
         "type": "feather_fall",
         "reactor_character_id": "bard-1",
@@ -38,10 +45,15 @@ async def test_send_exploration_reaction_prompt_targets_reactor_user(monkeypatch
     session_id, user_id, event = fake_ws.sent[0]
     assert session_id == "session-1"
     assert user_id == "user-2"
-    assert event.model_dump(mode="json") == {
+    payload = event.model_dump(mode="json")
+    assert payload == {
         "type": "exploration_reaction_prompt",
+        "event_id": payload["event_id"],
+        "session_revision": 7,
+        "combat_revision": None,
         "prompt": prompt,
     }
+    assert str(UUID(payload["event_id"])) == payload["event_id"]
 
 
 @pytest.mark.asyncio

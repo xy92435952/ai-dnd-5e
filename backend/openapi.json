@@ -1387,6 +1387,11 @@
         "additionalProperties": true,
         "description": "对应 api.combat.info.get_combat_state 的返回。",
         "properties": {
+          "combat_revision": {
+            "default": 0,
+            "title": "Combat Revision",
+            "type": "integer"
+          },
           "current_turn_index": {
             "default": 0,
             "title": "Current Turn Index",
@@ -4042,6 +4047,11 @@
             "title": "Session Id",
             "type": "string"
           },
+          "session_revision": {
+            "default": 0,
+            "title": "Session Revision",
+            "type": "integer"
+          },
           "speak_round": {
             "default": 0,
             "title": "Speak Round",
@@ -4119,6 +4129,11 @@
             "default": false,
             "title": "Combat Active",
             "type": "boolean"
+          },
+          "combat_revision": {
+            "default": 0,
+            "title": "Combat Revision",
+            "type": "integer"
           },
           "companions": {
             "default": [],
@@ -4215,6 +4230,11 @@
           "session_id": {
             "title": "Session Id",
             "type": "string"
+          },
+          "session_revision": {
+            "default": 0,
+            "title": "Session Revision",
+            "type": "integer"
           }
         },
         "required": [

@@ -1,8 +1,8 @@
 # 技术架构文档
 
 **项目：** AI 跑团平台（DnD 5e）
-**文档更新时间：** 2026-07-13（代码基线：`c59e9d6`，2026-06-26）
-**当前状态：** 服务器测试与烟测完成后进入状态可靠性治理；Adventure / Combat / DM Agent 已结构化拆分，多人联机具备桌面裁决、WebSocket 恢复和确定性战斗同步烟测。
+**文档更新时间：** 2026-07-15（Task 12 验证基线：`321b695`）
+**当前状态：** 状态可靠性 Batch 3 已通过本地门禁；Adventure / Combat / DM Agent 已结构化拆分，多人联机具备持久化 revision、事件去重/顺序保护、HTTP snapshot 缺口恢复和确定性战斗同步烟测。公开发布证据仍须绑定待发布提交重新生成。
 
 ## 1. 总览
 
@@ -27,6 +27,7 @@ FastAPI + SQLAlchemy 2.0
 - **DM Agent 拆成输入 / 规则 / 叙事 / 记忆四层。** 这样后续改 prompt 或规则校验时不必碰整条链路。
 - **多人和单人共用主业务入口。** `/game/action` 根据 `session.combat_active` 和多人发言权分流。
 - **多人桌面秩序先于叙事。** 复杂分队、切镜头、秘密行动和同时行动先由 Multiplayer DM v2 裁决是否进入基础 DM；简单同组行动继续走确定性聚合，避免每次多人输入都增加 LLM 延迟。
+- **已提交 revision 是实时状态顺序权威。** `Session` 持有 session/combat 两个单调 counter；状态型 WS 事件只在提交后携带 `event_id` 和对应 revision。客户端不能用旧事件或旧 HTTP response 覆盖新状态，检测到缺口时回到权威 snapshot。
 
 ## 2. 技术栈
 
@@ -123,6 +124,7 @@ backend/services/
 ├── ai_combat_agent.py          敌人/队友 AI 战斗决策
 ├── context_builder.py          构建 DM 输入上下文
 ├── state_applicator.py         DM 输出 state_delta 写库
+├── state_revision_service.py   session/combat revision 原子递增与提交边界
 ├── langgraph_client.py         AI graph 统一客户端
 ├── llm.py                      LLM 工厂
 ├── local_rag_service.py        ChromaDB 检索
@@ -340,6 +342,7 @@ hooks/
 ├── useAdventureMultiplayer.js
 ├── useDialogueFlow.js
 ├── useDialogueWsSync.js
+├── useRevisionedSync.js
 └── useSkillCheck.js
 ```
 
@@ -372,6 +375,9 @@ hooks/
 ├── useCombatSkillBar.js
 ├── useCombatPrediction.js
 └── useCombatRoom.js
+
+utils/
+└── revisionOrdering.js         session/combat 独立 baseline、event ID 去重、gap buffer、request token
 ```
 
 ## 8. 数据模型概览
@@ -385,6 +391,13 @@ hooks/
 - `CombatState`
 - `GameLog`
 - `SessionMember`
+
+`Session` 还持有两个非空、默认 `0` 的持久化顺序 counter：
+
+- `session_revision`：房间、成员、发言权、探索和叙事协作状态
+- `combat_revision`：战斗初始化、动作、移动、反应、回合与结束
+
+两个 counter 都通过 `services.state_revision_service` 使用数据库侧 `revision + 1` 和 `RETURNING` 推进。影响两个 domain 的事务一次性推进两者；`combat_revision` 不随 `CombatState` 删除或新建而重置。
 
 重要 JSON 字段：
 
@@ -406,6 +419,19 @@ hooks/
 带 `idempotency_key` 的动作先独立持久化 pending 租约；成功分支在提交剧情、战斗或多人房间变化前，将按 `PlayerActionResponse` 归一化的完成响应写入同一个 `Session.game_state` 事务。探索模式的分队队列清理、桌面焦点、DM thinking 清理和自动发言权推进也在该提交内完成，WS 只在提交成功后广播。
 
 若最终提交失败，事务回滚后会清除 pending 和已单独提交的 DM thinking，客户端可用同一键安全重试；若进程在历史/未知提交窗口崩溃并留下过期 pending，则返回明确的 `409 unknown outcome`，不会自动重放。完整响应只保留最近 20 条，旧完成键会转成轻量 tombstone，同键重试返回 `409` 而不是重新执行。多 worker 部署前仍应迁移到带唯一约束和明确保留策略的独立幂等表。
+
+### 8.2 Revision 事务、事件与客户端恢复
+
+状态变更的事务 owner 显式选择 `session_changed` / `combat_changed`。业务 flush、revision 增量和最终 commit 属于同一事务；同一 session/domain 在一次事务中最多递增一次。成功 commit 之后才构造或投递状态事件，因此 commit 失败不会产生结果事件，WS 发送失败也不会撤销已经成功的 HTTP 动作。
+
+权威恢复 contract：
+
+- `RoomInfo.session_revision`
+- `SessionDetail.session_revision` / `SessionDetail.combat_revision`
+- `CombatStateResponse.combat_revision`
+- 状态型 WS envelope 的 `event_id`、`session_revision`、`combat_revision`
+
+`frontend/src/utils/revisionOrdering.js` 维护 session/combat 独立 baseline、最多 256 个已处理 event ID 和最多 32 个 gap events。`useRevisionedSync` 使 Room、Adventure、Combat 的 WS/HTTP 都经过同一顺序协调器：stale/duplicate 数据被丢弃，revision gap single-flight 刷新权威 snapshot，exact-revision buffered event 只重放一次；刷新失败时相关多人动作保持阻断。旧后端 rollout 期间，在看到 versioned baseline 之前仍可接受无 revision 事件，建立 baseline 后则不再允许无版本状态覆盖。
 
 ## 9. API 概览
 
@@ -447,12 +473,14 @@ npm run build
 - `frontend/src/pages/__tests__/Combat.smoke.test.jsx`
 - `frontend/src/hooks/__tests__/useCombat*.test.js`
 
+2026-07-15 Task 12 本地证据：focused backend `373 passed`；full backend `1700 passed`；focused frontend `10 files / 235 tests`；full frontend `181 files / 1243 tests`；Vite build 成功（`287 modules transformed`，保留既有 `vendor-dice` 大 chunk warning）；显式 current-schema SQLite migration readiness 为 `READY`；Stage 8 local matrix 与三份部署 WS proxy 检查通过。
+
 发布验证分为两层：
 
 - **本地/CI 正确性**：pytest、Vitest、Vite production build、OpenAPI 与 `api.d.ts` 同步。
 - **公开环境证据**：Stage 7 部署健康与 ReactionPrompt、Stage 7.5 可重置 mutating smoke、Stage 8 六类 suite evidence manifest。
 
-Stage 8 的完整规则和命令见 [综合测试矩阵](../docs/stage8-comprehensive-test-matrix.md)。其中 `--allow-blockers` 仅允许生成审计交接结果，不能作为发布晋级结论。
+Stage 8 的完整规则和命令见 [综合测试矩阵](../docs/stage8-comprehensive-test-matrix.md)。其中 `--allow-blockers` 仅允许生成审计交接结果，不能作为发布晋级结论。本次 Task 12 的 `node scripts/stage8_comprehensive_gate.mjs --json` 未要求 Stage 7.5 artifact，也未加载 suite evidence manifest；通过结果只证明本地 matrix/proxy 完整性。
 
 ## 11. 已知技术债
 

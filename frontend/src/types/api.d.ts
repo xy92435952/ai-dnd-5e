@@ -2265,6 +2265,11 @@ export interface components {
          */
         CombatStateResponse: {
             /**
+             * Combat Revision
+             * @default 0
+             */
+            combat_revision: number;
+            /**
              * Current Turn Index
              * @default 0
              */
@@ -3397,6 +3402,11 @@ export interface components {
             /** Session Id */
             session_id: string;
             /**
+             * Session Revision
+             * @default 0
+             */
+            session_revision: number;
+            /**
              * Speak Round
              * @default 0
              */
@@ -3442,6 +3452,11 @@ export interface components {
              */
             combat_active: boolean;
             /**
+             * Combat Revision
+             * @default 0
+             */
+            combat_revision: number;
+            /**
              * Companions
              * @default []
              */
@@ -3476,6 +3491,11 @@ export interface components {
             save_name?: string | null;
             /** Session Id */
             session_id: string;
+            /**
+             * Session Revision
+             * @default 0
+             */
+            session_revision: number;
         } & {
             [key: string]: unknown;
         };
