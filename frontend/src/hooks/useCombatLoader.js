@@ -3,6 +3,50 @@ import { gameApi } from '../api/client'
 import { applyCombatSessionSnapshot } from '../utils/combatSession'
 import { isCombatEndedError } from '../utils/combatEnded'
 
+const inFlightCombatSnapshots = new Map()
+
+function acquireCombatSnapshot(sessionId) {
+  let entry = inFlightCombatSnapshots.get(sessionId)
+  if (!entry) {
+    entry = { consumers: 0, promise: null }
+    entry.promise = (async () => {
+      try {
+        const combat = await gameApi.getCombat(sessionId)
+        const session = await gameApi.getSession(sessionId)
+        return { combat, session }
+      } finally {
+        if (inFlightCombatSnapshots.get(sessionId) === entry) {
+          inFlightCombatSnapshots.delete(sessionId)
+        }
+      }
+    })()
+    inFlightCombatSnapshots.set(sessionId, entry)
+  }
+
+  entry.consumers += 1
+  let released = false
+  return {
+    promise: entry.promise,
+    release() {
+      if (released) return
+      released = true
+      entry.consumers -= 1
+      if (entry.consumers !== 0) return
+
+      // StrictMode immediately re-runs the effect after cleanup. Defer expiry by
+      // one microtask so that live mount can acquire the same in-flight request.
+      Promise.resolve().then(() => {
+        if (
+          entry.consumers === 0
+          && inFlightCombatSnapshots.get(sessionId) === entry
+        ) {
+          inFlightCombatSnapshots.delete(sessionId)
+        }
+      })
+    },
+  }
+}
+
 export function useCombatLoader({
   sessionId,
   initiativeShown,
@@ -39,6 +83,7 @@ export function useCombatLoader({
   const acceptSnapshot = revisionSync?.acceptSnapshot
   const acceptSnapshotBatch = revisionSync?.acceptSnapshotBatch
   const lifecycleRef = useRef(0)
+  const activeRequestReleasesRef = useRef(new Set())
 
   const loadSessionSnapshot = useCallback(async ({ throwOnError = false } = {}) => {
     const lifecycle = lifecycleRef.current
@@ -73,9 +118,10 @@ export function useCombatLoader({
     const lifecycle = lifecycleRef.current
     const combatToken = beginSnapshot?.('combat')
     const sessionToken = beginSnapshot?.('session')
+    const request = acquireCombatSnapshot(sessionId)
+    activeRequestReleasesRef.current.add(request.release)
     try {
-      const data = await gameApi.getCombat(sessionId)
-      const sessionData = await gameApi.getSession(sessionId)
+      const { combat: data, session: sessionData } = await request.promise
       if (lifecycle !== lifecycleRef.current) {
         cancelSnapshot?.(combatToken)
         cancelSnapshot?.(sessionToken)
@@ -168,6 +214,9 @@ export function useCombatLoader({
       setError(e.message)
       if (throwOnError) throw e
       return null
+    } finally {
+      activeRequestReleasesRef.current.delete(request.release)
+      request.release()
     }
   }, [
     acceptSnapshotBatch,
@@ -204,6 +253,8 @@ export function useCombatLoader({
 
   useEffect(() => () => {
     lifecycleRef.current += 1
+    for (const release of activeRequestReleasesRef.current) release()
+    activeRequestReleasesRef.current.clear()
   }, [sessionId])
 
   const latestLoadCombatRef = useRef(loadCombat)

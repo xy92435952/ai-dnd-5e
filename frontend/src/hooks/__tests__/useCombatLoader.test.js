@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -59,6 +60,178 @@ describe('useCombatLoader', () => {
     }
     return { deps, aiTimer, ...renderHook(() => useCombatLoader(deps)) }
   }
+
+  function renderStrictLoader(overrides = {}) {
+    const aiTimer = { current: null }
+    const deps = {
+      sessionId: 'sess-1',
+      initiativeShown: true,
+      aiTimer,
+      setCombat: vi.fn(),
+      setSession: vi.fn(),
+      setPlayerId: vi.fn(),
+      setPlayerSpellSlots: vi.fn(),
+      setPlayerKnownSpells: vi.fn(),
+      setPlayerCantrips: vi.fn(),
+      setPlayerClass: vi.fn(),
+      setPlayerLevel: vi.fn(),
+      setClassResources: vi.fn(),
+      setPlayerSubclass: vi.fn(),
+      setPlayerSubclassEffects: vi.fn(),
+      setTurnState: vi.fn(),
+      setReactionPrompt: vi.fn(),
+      setLairActionPrompt: vi.fn(),
+      setLegendaryActionPrompt: vi.fn(),
+      setLogs: vi.fn(),
+      setInitiativeShown: vi.fn(),
+      setError: vi.fn(),
+      onCombatEnded: vi.fn(),
+      showDice: vi.fn(),
+      triggerAiTurn: vi.fn(),
+      isPlayerTurn: vi.fn(c => c?.turn_order?.[c.current_turn_index]?.is_player === true),
+      ...overrides,
+    }
+    return {
+      deps,
+      aiTimer,
+      ...renderHook(() => useCombatLoader(deps), { wrapper: StrictMode }),
+    }
+  }
+
+  it('shares one initial request pair across the StrictMode lifecycle and applies it from the live mount', async () => {
+    const combatResponse = deferred()
+    const sessionResponse = deferred()
+    getCombatMock.mockReturnValue(combatResponse.promise)
+    getSessionMock.mockReturnValue(sessionResponse.promise)
+    const { deps, aiTimer } = renderStrictLoader()
+
+    expect(getCombatMock).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      combatResponse.resolve({
+        round_number: 2,
+        current_turn_index: 0,
+        turn_order: [{ character_id: 'enemy-1', is_player: false }],
+      })
+      await combatResponse.promise
+      await Promise.resolve()
+    })
+    expect(getSessionMock).toHaveBeenCalledTimes(1)
+
+    await act(async () => {
+      sessionResponse.resolve({ player: { id: 'char-1' }, logs: [] })
+      await sessionResponse.promise
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(getCombatMock).toHaveBeenCalledTimes(1)
+    expect(getSessionMock).toHaveBeenCalledTimes(1)
+    expect(deps.setCombat).toHaveBeenCalledTimes(1)
+    expect(deps.setSession).toHaveBeenCalledTimes(1)
+    expect(deps.setPlayerId).toHaveBeenCalledWith('char-1')
+    expect(aiTimer.current).not.toBeNull()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+    expect(deps.triggerAiTurn).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts one StrictMode request pair for each session id', async () => {
+    getCombatMock.mockResolvedValue({
+      round_number: 2,
+      current_turn_index: 0,
+      turn_order: [{ character_id: 'char-1', is_player: true }],
+    })
+    getSessionMock.mockResolvedValue({ player: { id: 'char-1' }, logs: [] })
+    const { deps, rerender } = renderStrictLoader()
+
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    deps.sessionId = 'sess-2'
+    rerender()
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(getCombatMock.mock.calls).toEqual([['sess-1'], ['sess-2']])
+    expect(getSessionMock.mock.calls).toEqual([['sess-1'], ['sess-2']])
+  })
+
+  it('removes a failed StrictMode request so the same session can retry', async () => {
+    getCombatMock
+      .mockRejectedValueOnce(new Error('temporary outage'))
+      .mockResolvedValueOnce({
+        round_number: 2,
+        current_turn_index: 0,
+        turn_order: [{ character_id: 'char-1', is_player: true }],
+      })
+    getSessionMock.mockResolvedValue({ player: { id: 'char-1' }, logs: [] })
+    const { result, deps } = renderStrictLoader()
+
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(getCombatMock).toHaveBeenCalledTimes(1)
+    expect(deps.setError).toHaveBeenCalledWith('temporary outage')
+
+    await act(async () => {
+      await result.current.loadCombat({ throwOnError: true })
+    })
+
+    expect(getCombatMock).toHaveBeenCalledTimes(2)
+    expect(getSessionMock).toHaveBeenCalledTimes(1)
+    expect(deps.setCombat).toHaveBeenCalledTimes(1)
+  })
+
+  it('expires an abandoned pending request without poisoning a later mount', async () => {
+    const abandonedCombat = deferred()
+    const liveCombat = deferred()
+    getCombatMock
+      .mockReturnValueOnce(abandonedCombat.promise)
+      .mockReturnValue(liveCombat.promise)
+    getSessionMock.mockResolvedValue({ player: { id: 'char-1' }, logs: [] })
+    const first = renderStrictLoader()
+
+    expect(getCombatMock).toHaveBeenCalledTimes(1)
+    first.unmount()
+    await act(async () => {
+      await Promise.resolve()
+    })
+
+    const second = renderStrictLoader()
+    expect(getCombatMock).toHaveBeenCalledTimes(2)
+
+    await act(async () => {
+      abandonedCombat.resolve({
+        round_number: 2,
+        current_turn_index: 0,
+        turn_order: [{ character_id: 'enemy-old', is_player: false }],
+      })
+      liveCombat.resolve({
+        round_number: 2,
+        current_turn_index: 0,
+        turn_order: [{ character_id: 'char-1', is_player: true }],
+      })
+      await abandonedCombat.promise
+      await liveCombat.promise
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(second.deps.setCombat).toHaveBeenCalledTimes(1)
+    expect(second.deps.setCombat).toHaveBeenCalledWith(expect.objectContaining({
+      turn_order: [expect.objectContaining({ character_id: 'char-1' })],
+    }))
+  })
 
   it('routes a standalone post-combat session snapshot through revision acceptance', async () => {
     const combatResponse = deferred()
