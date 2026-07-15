@@ -74,6 +74,7 @@ describe('useCombatPageActions websocket sync', () => {
       setAoeLockedCenter: vi.fn(),
       clearAoePreview: vi.fn(),
       onLoadCombat: vi.fn(),
+      onLoadRoom: vi.fn(),
       setCombatOver: vi.fn(),
       onCombatEnded: vi.fn(),
       showDice: vi.fn(),
@@ -3091,6 +3092,58 @@ describe('useCombatPageActions websocket sync', () => {
 
     expect(gameApi.combatAction).not.toHaveBeenCalled()
     expect(deps.setError).toHaveBeenCalledWith('请选择一名队友作为协助目标')
+  })
+
+  it('updates host authority and refreshes the guarded room snapshot for membership events', () => {
+    const { result, deps } = renderActions()
+
+    act(() => {
+      result.current.onWsEvent({
+        type: 'member_left',
+        user_id: 'old-host',
+        host_transferred_to: 'guest-user',
+        members: [
+          { user_id: 'guest-user', role: 'host', is_online: true },
+          { user_id: 'ally-user', role: 'player', is_online: true },
+        ],
+      })
+    })
+
+    let updater = deps.setRoom.mock.calls[0][0]
+    expect(updater({
+      host_user_id: 'old-host',
+      members: [{ user_id: 'old-host', role: 'host' }],
+    })).toMatchObject({
+      host_user_id: 'guest-user',
+      members: [
+        { user_id: 'guest-user', role: 'host', is_online: true },
+        { user_id: 'ally-user', role: 'player', is_online: true },
+      ],
+    })
+    expect(deps.onLoadRoom).toHaveBeenCalledWith({ preserveOnError: true })
+
+    act(() => {
+      result.current.onWsEvent({
+        type: 'host_transferred',
+        new_host_user_id: 'ally-user',
+      })
+    })
+
+    updater = deps.setRoom.mock.calls[1][0]
+    expect(updater({
+      host_user_id: 'guest-user',
+      members: [
+        { user_id: 'guest-user', role: 'host' },
+        { user_id: 'ally-user', role: 'player' },
+      ],
+    })).toMatchObject({
+      host_user_id: 'ally-user',
+      members: [
+        { user_id: 'guest-user', role: 'player' },
+        { user_id: 'ally-user', role: 'host' },
+      ],
+    })
+    expect(deps.onLoadRoom).toHaveBeenCalledTimes(2)
   })
 
   it('refreshes enemy inspection full snapshots through the guarded loader', async () => {

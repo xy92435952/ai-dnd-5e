@@ -303,6 +303,7 @@ export function useCombatPageActions({
   setAoeLockedCenter,
   clearAoePreview,
   onLoadCombat,
+  onLoadRoom,
   setCombatOver,
   onCombatEnded,
   showDice,
@@ -481,6 +482,11 @@ export function useCombatPageActions({
       case 'room_state_updated':
         setRoom(prev => mergeRealtimeRoomEvent(prev, event))
         break
+      case 'member_left':
+      case 'host_transferred':
+        setRoom(prev => mergeRealtimeRoomEvent(prev, event))
+        void onLoadRoom?.({ preserveOnError: true })
+        break
       case 'member_offline':
       case 'member_online':
         if (Array.isArray(event.members)) {
@@ -501,6 +507,7 @@ export function useCombatPageActions({
     setTurnState,
     addLog,
     onLoadCombat,
+    onLoadRoom,
     onCombatEnded,
     actorId,
   ])

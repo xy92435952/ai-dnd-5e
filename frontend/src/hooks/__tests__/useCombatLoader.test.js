@@ -90,6 +90,36 @@ describe('useCombatLoader', () => {
     unmount()
   })
 
+  it('issues only one initial snapshot request pair when initiative state and callbacks change', async () => {
+    getCombatMock.mockResolvedValue({
+      round_number: 1,
+      current_turn_index: 0,
+      turn_order: [{ character_id: 'char-1', is_player: true, initiative: 14, d20: 12 }],
+    })
+    getSessionMock.mockResolvedValue({ player: { id: 'char-1' }, logs: [] })
+    const { deps, rerender } = renderLoader()
+
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(getCombatMock).toHaveBeenCalledTimes(1)
+    expect(getSessionMock).toHaveBeenCalledTimes(1)
+
+    deps.initiativeShown = true
+    deps.triggerAiTurn = vi.fn()
+    rerender()
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    expect(getCombatMock).toHaveBeenCalledTimes(1)
+    expect(getSessionMock).toHaveBeenCalledTimes(1)
+  })
+
   it('accepts combat and session snapshots as one batch before applying either', async () => {
     const revisionSync = {
       beginSnapshot: vi.fn(resource => resource === 'combat' ? 11 : 12),
@@ -423,6 +453,29 @@ describe('useCombatLoader', () => {
       await result.current.loadCombat()
     })
     syncBlocked = true
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000)
+    })
+
+    expect(deps.triggerAiTurn).not.toHaveBeenCalled()
+  })
+
+  it('rechecks current driver authority before a queued AI timer fires', async () => {
+    let hasAuthority = true
+    getCombatMock.mockResolvedValue({
+      round_number: 2,
+      current_turn_index: 0,
+      turn_order: [{ character_id: 'enemy-1', is_player: false }],
+    })
+    getSessionMock.mockResolvedValue({ player: { id: 'char-1' }, logs: [] })
+    const { result, deps } = renderLoader({
+      canDriveAiTurnsNow: vi.fn(() => hasAuthority),
+    })
+
+    await act(async () => {
+      await result.current.loadCombat()
+    })
+    hasAuthority = false
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000)
     })

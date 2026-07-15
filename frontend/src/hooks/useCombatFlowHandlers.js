@@ -26,6 +26,7 @@ export function useCombatFlowHandlers({
   onCombatEnded,
   revisionSync,
   isSyncBlocked = () => false,
+  canDriveAiTurnsNow = () => canDriveAiTurns,
 }) {
   const {
     combat,
@@ -105,19 +106,20 @@ export function useCombatFlowHandlers({
     showDice,
     loadCombatSnapshot,
     isSyncBlocked,
+    canDriveAiTurnsNow,
   })
 
   const continueAfterLegendaryWindow = useCallback((combatState = combat) => {
     const nextEntry = combatState?.turn_order?.[combatState.current_turn_index]
-    if (canDriveAiTurns && !isSyncBlocked() && nextEntry && !nextEntry.is_player) {
+    if (canDriveAiTurnsNow() && !isSyncBlocked() && nextEntry && !nextEntry.is_player) {
       aiTimer.current = setTimeout(() => {
         aiTimer.current = null
-        if (!isSyncBlocked()) triggerAiTurn()
+        if (!isSyncBlocked() && canDriveAiTurnsNow()) triggerAiTurn()
       }, 600)
     } else if (nextEntry?.is_player) {
       setTurnState(getPlayerTurnState(combatState, nextEntry.character_id))
     }
-  }, [aiTimer, canDriveAiTurns, combat, isSyncBlocked, setTurnState, triggerAiTurn])
+  }, [aiTimer, canDriveAiTurnsNow, combat, isSyncBlocked, setTurnState, triggerAiTurn])
 
   const restoreReactionPromptFromSnapshot = useCallback((combatSnapshot) => {
     const playerTurnState = combatSnapshot && actorId ? getPlayerTurnState(combatSnapshot, actorId) : null
@@ -162,6 +164,7 @@ export function useCombatFlowHandlers({
     canDriveAiTurns,
     revisionSync,
     isSyncBlocked,
+    canDriveAiTurnsNow,
   })
   loadCombatRef.current = loadCombat
 
@@ -192,6 +195,7 @@ export function useCombatFlowHandlers({
     setClassResources,
     loadCombat,
     isSyncBlocked,
+    canDriveAiTurnsNow,
   })
 
   const handleAttack = useCombatAttackFlow({

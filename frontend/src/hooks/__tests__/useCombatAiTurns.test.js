@@ -36,6 +36,7 @@ describe('useCombatAiTurns', () => {
       showDice: vi.fn(),
       loadCombatSnapshot: vi.fn(async () => ({ combat: await getCombatMock() })),
       isSyncBlocked: vi.fn(() => false),
+      canDriveAiTurnsNow: vi.fn(() => true),
       ...overrides,
     }
     return { deps, processingRef, ...renderHook(() => useCombatAiTurns(deps)) }
@@ -50,6 +51,17 @@ describe('useCombatAiTurns', () => {
 
     expect(deps.loadCombatSnapshot).not.toHaveBeenCalled()
     expect(getCombatMock).not.toHaveBeenCalled()
+    expect(aiTurnMock).not.toHaveBeenCalled()
+  })
+
+  it('does not fetch or submit AI turns after losing the current driver authority', async () => {
+    const { result, deps } = renderAiTurns({ canDriveAiTurnsNow: vi.fn(() => false) })
+
+    await act(async () => {
+      await result.current.triggerAiTurn()
+    })
+
+    expect(deps.loadCombatSnapshot).not.toHaveBeenCalled()
     expect(aiTurnMock).not.toHaveBeenCalled()
   })
 

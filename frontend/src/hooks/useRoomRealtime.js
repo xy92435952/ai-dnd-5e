@@ -16,12 +16,32 @@ export function mergeRealtimeRoomEvent(prev, event) {
   if (event.type === 'room_state_updated' && event.room) {
     return normalizeRealtimeRoom(event.room)
   }
+  const transferredHostId = event.host_transferred_to || event.new_host_user_id || null
   if (Array.isArray(event.members)) {
-    return prev ? {
+    const merged = prev ? {
       ...prev,
       members: event.members,
       _currentSpeaker: event.current_speaker_user_id || prev._currentSpeaker,
     } : prev
+    if (!merged || !transferredHostId) return merged
+    return {
+      ...merged,
+      host_user_id: transferredHostId,
+      members: (merged.members || []).map(member => ({
+        ...member,
+        role: member.user_id === transferredHostId ? 'host' : 'player',
+      })),
+    }
+  }
+  if (transferredHostId && prev) {
+    return {
+      ...prev,
+      host_user_id: transferredHostId,
+      members: (prev.members || []).map(member => ({
+        ...member,
+        role: member.user_id === transferredHostId ? 'host' : 'player',
+      })),
+    }
   }
   return prev
 }

@@ -45,12 +45,13 @@ export function useCombatTurnControls({
   setClassResources = null,
   loadCombat,
   isSyncBlocked = () => false,
+  canDriveAiTurnsNow = () => canDriveAiTurns,
 }) {
   const handleTurnAdvance = useCallback(async (options = {}) => {
     const delay = typeof options === 'boolean' ? options : Boolean(options.delay)
     const afterEntityId = typeof options === 'object' ? options.afterEntityId || null : null
     const currentEntry = combat?.turn_order?.[combat?.current_turn_index ?? 0]
-    const canDelayAiTurn = delay && canDriveAiTurns && currentEntry && currentEntry.is_player !== true
+    const canDelayAiTurn = delay && canDriveAiTurnsNow() && currentEntry && currentEntry.is_player !== true
     if (delay && hasSpentDelayResources(combat, currentEntry)) return
     if (isProcessing || (!canDelayAiTurn && (!canActThisTurn || !isPlayerTurn(combat)))) return
     processingRef.current = true
@@ -153,10 +154,15 @@ export function useCombatTurnControls({
           const nextEntry = fresh.turn_order?.[fresh.current_turn_index]
           if (lairPrompt || legendaryPrompt) {
             if (nextEntry?.is_player) setTurnState(getPlayerTurnState(fresh, nextEntry.character_id))
-          } else if (canDriveAiTurns && !isSyncBlocked() && nextEntry && !nextEntry.is_player) {
+          } else if (
+            canDriveAiTurnsNow()
+            && !isSyncBlocked()
+            && nextEntry
+            && !nextEntry.is_player
+          ) {
             aiTimer.current = setTimeout(() => {
               aiTimer.current = null
-              if (!isSyncBlocked()) triggerAiTurn()
+              if (!isSyncBlocked() && canDriveAiTurnsNow()) triggerAiTurn()
             }, 600)
           } else if (nextEntry?.is_player) {
             setTurnState(getPlayerTurnState(fresh, nextEntry.character_id))
@@ -183,7 +189,7 @@ export function useCombatTurnControls({
   }, [
     addLog,
     aiTimer,
-    canDriveAiTurns,
+    canDriveAiTurnsNow,
     classResources,
     combat,
     canActThisTurn,

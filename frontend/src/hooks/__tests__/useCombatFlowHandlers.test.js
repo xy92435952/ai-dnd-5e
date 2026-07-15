@@ -160,6 +160,7 @@ describe('useCombatFlowHandlers', () => {
         targeting,
         log,
         canDriveAiTurns: overrides.canDriveAiTurns ?? false,
+        canDriveAiTurnsNow: overrides.canDriveAiTurnsNow,
         isSyncBlocked: overrides.isSyncBlocked,
       })),
     }
@@ -424,6 +425,31 @@ describe('useCombatFlowHandlers', () => {
       await result.current.handleSkipLegendaryAction()
     })
     syncBlocked = true
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600)
+    })
+
+    expect(triggerAiTurnMock).not.toHaveBeenCalled()
+  })
+
+  it('rechecks current driver authority before a boss-window AI timer fires', async () => {
+    vi.useFakeTimers()
+    let hasAuthority = true
+    const enemyTurn = {
+      current_turn_index: 0,
+      turn_order: [{ character_id: 'enemy-2', is_player: false }],
+    }
+    skipLegendaryActionMock.mockResolvedValue({ action: 'legendary_action_skip', combat: enemyTurn })
+    loadCombatMock.mockResolvedValue({ combat: enemyTurn })
+    const { result } = renderHandlers({
+      canDriveAiTurns: true,
+      canDriveAiTurnsNow: vi.fn(() => hasAuthority),
+    })
+
+    await act(async () => {
+      await result.current.handleSkipLegendaryAction()
+    })
+    hasAuthority = false
     await act(async () => {
       await vi.advanceTimersByTimeAsync(600)
     })

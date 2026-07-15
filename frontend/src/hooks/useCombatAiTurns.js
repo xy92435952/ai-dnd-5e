@@ -21,9 +21,10 @@ export function useCombatAiTurns({
   showDice,
   loadCombatSnapshot,
   isSyncBlocked = () => false,
+  canDriveAiTurnsNow = () => true,
 }) {
   const triggerAiTurn = useCallback(async () => {
-    if (processingRef.current || isSyncBlocked()) return
+    if (processingRef.current || isSyncBlocked() || !canDriveAiTurnsNow()) return
     processingRef.current = true
     setIsProcessing(true)
 
@@ -34,7 +35,7 @@ export function useCombatAiTurns({
       while (aiTurnCount < AI_TURN_LIMIT) {
         aiTurnCount++
 
-        if (isSyncBlocked()) break
+        if (isSyncBlocked() || !canDriveAiTurnsNow()) break
 
         let fresh
         try {
@@ -47,7 +48,7 @@ export function useCombatAiTurns({
           break
         }
 
-        if (!fresh || isSyncBlocked()) break
+        if (!fresh || isSyncBlocked() || !canDriveAiTurnsNow()) break
 
         const playerTurnState = getPlayerTurnState(fresh, playerId)
         const pendingReaction = resolveCombatReactionPrompt({
@@ -79,7 +80,7 @@ export function useCombatAiTurns({
 
         let result
         try {
-          if (isSyncBlocked()) break
+          if (isSyncBlocked() || !canDriveAiTurnsNow()) break
           const turnToken = getCombatTurnToken(fresh)
           result = await gameApi.aiTurn(sessionId, turnToken)
         } catch (e) {
@@ -157,6 +158,7 @@ export function useCombatAiTurns({
     }
   }, [
     addLog,
+    canDriveAiTurnsNow,
     isSyncBlocked,
     loadCombatSnapshot,
     processingRef,

@@ -109,13 +109,24 @@ export function useDialogueWsSync({
       case 'member_online':
       case 'member_offline':
       case 'member_joined':
-      case 'member_left':
       case 'character_claimed':
         if (Array.isArray(event.members)) {
           setRoom(prev => mergeRealtimeRoomEvent(prev, event))
           break
         }
         // 成员事件：拉一次最新房间信息（包含 is_online / character_id 等）
+        if (refreshRoom) {
+          void refreshRoom({ preserveOnError: true })
+        } else {
+          roomsApi.get(sessionId)
+            .then(r => r?.is_multiplayer && setRoom({ ...r, _currentSpeaker: r.current_speaker_user_id }))
+            .catch(() => {})
+        }
+        break
+
+      case 'member_left':
+      case 'host_transferred':
+        setRoom(prev => mergeRealtimeRoomEvent(prev, event))
         if (refreshRoom) {
           void refreshRoom({ preserveOnError: true })
         } else {

@@ -319,6 +319,57 @@ describe('useDialogueWsSync', () => {
     })
   })
 
+  it('updates Adventure host authority and guarded room state on leave and transfer events', () => {
+    const refreshRoom = vi.fn().mockResolvedValue({ is_multiplayer: true })
+    const deps = makeDeps({ refreshRoom })
+    const { result } = renderHook(() => useDialogueWsSync(deps))
+
+    act(() => {
+      result.current({
+        type: 'member_left',
+        user_id: 'old-host',
+        host_transferred_to: 'me',
+        members: [
+          { user_id: 'me', role: 'host', is_online: true },
+          { user_id: 'other', role: 'player', is_online: true },
+        ],
+      })
+    })
+
+    let updater = deps.setRoom.mock.calls[0][0]
+    expect(updater({
+      host_user_id: 'old-host',
+      members: [{ user_id: 'old-host', role: 'host' }],
+    })).toMatchObject({
+      host_user_id: 'me',
+      members: [
+        { user_id: 'me', role: 'host', is_online: true },
+        { user_id: 'other', role: 'player', is_online: true },
+      ],
+    })
+
+    act(() => {
+      result.current({ type: 'host_transferred', new_host_user_id: 'other' })
+    })
+
+    updater = deps.setRoom.mock.calls[1][0]
+    expect(updater({
+      host_user_id: 'me',
+      members: [
+        { user_id: 'me', role: 'host' },
+        { user_id: 'other', role: 'player' },
+      ],
+    })).toMatchObject({
+      host_user_id: 'other',
+      members: [
+        { user_id: 'me', role: 'player' },
+        { user_id: 'other', role: 'host' },
+      ],
+    })
+    expect(refreshRoom).toHaveBeenCalledTimes(2)
+    expect(refreshRoom).toHaveBeenCalledWith({ preserveOnError: true })
+  })
+
   it('room_state_updated: 直接用完整房间快照更新 realtime room', async () => {
     const deps = makeDeps()
     const { result } = renderHook(() => useDialogueWsSync(deps))

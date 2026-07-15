@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useWebSocket } from './useWebSocket'
 import { useCombatSkillBar } from './useCombatSkillBar'
 import { useCombatSpells } from './useCombatSpells'
@@ -96,6 +96,9 @@ export function useCombatRuntime({
   const isSyncBlocked = useCallback(() => syncBlockedRef.current, [])
   const controlledPlayerId = room && myCharacterId ? myCharacterId : playerId
   const canDriveAiTurns = canDriveAiCombatTurns({ room, myUserId })
+  const aiAuthorityRef = useRef(canDriveAiTurns)
+  aiAuthorityRef.current = canDriveAiTurns
+  const canDriveAiTurnsNow = useCallback(() => aiAuthorityRef.current, [])
   const handleCombatEnded = useCallback((outcome = 'ended') => {
     if (aiTimer.current) {
       clearTimeout(aiTimer.current)
@@ -178,11 +181,13 @@ export function useCombatRuntime({
     controlledPlayerId,
     canActThisTurn: derived.canActThisTurn,
     canDriveAiTurns,
+    canDriveAiTurnsNow,
     prediction,
     onCombatEnded: handleCombatEnded,
     revisionSync,
     isSyncBlocked,
   })
+  const loadCombat = flow.loadCombat
 
   const {
     onWsEvent,
@@ -230,13 +235,21 @@ export function useCombatRuntime({
     setAoeHover,
     setAoeLockedCenter,
     clearAoePreview,
-    onLoadCombat: flow.loadCombat,
+    onLoadCombat: loadCombat,
+    onLoadRoom: refreshRoom,
     setCombatOver: page.setCombatOver,
     onCombatEnded: handleCombatEnded,
     showDice,
     combat,
   })
-  const loadCombat = flow.loadCombat
+  const previousAiAuthorityRef = useRef(canDriveAiTurns)
+  useEffect(() => {
+    const gainedAuthority = canDriveAiTurns && !previousAiAuthorityRef.current
+    previousAiAuthorityRef.current = canDriveAiTurns
+    if (gainedAuthority && !isSyncBlocked()) {
+      void loadCombat({ scheduleAi: true })
+    }
+  }, [canDriveAiTurns, isSyncBlocked, loadCombat])
 
   const onRevisionedEvent = useCallback((event) => {
     const domain = eventRevisionDomain(event)

@@ -118,6 +118,31 @@ describe('useCombatTurnControls', () => {
     expect(deps.triggerAiTurn).not.toHaveBeenCalled()
   })
 
+  it('rechecks current driver authority before the queued next-turn AI callback', async () => {
+    let hasAuthority = true
+    endTurnMock.mockResolvedValue({ next_turn_index: 1, round_number: 2 })
+    getCombatMock.mockResolvedValue({
+      current_turn_index: 1,
+      turn_order: [
+        { character_id: 'char-1', is_player: true },
+        { character_id: 'enemy-1', is_player: false },
+      ],
+    })
+    const { result, deps } = renderControls({
+      canDriveAiTurnsNow: vi.fn(() => hasAuthority),
+    })
+
+    await act(async () => {
+      await result.current.handleEndTurn()
+    })
+    hasAuthority = false
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(600)
+    })
+
+    expect(deps.triggerAiTurn).not.toHaveBeenCalled()
+  })
+
   it('submits Bardic Inspiration for an end-of-turn condition save', async () => {
     endTurnMock.mockResolvedValue({
       next_turn_index: 1,

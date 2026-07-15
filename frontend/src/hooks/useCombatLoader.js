@@ -32,6 +32,7 @@ export function useCombatLoader({
   canDriveAiTurns = true,
   revisionSync,
   isSyncBlocked = () => false,
+  canDriveAiTurnsNow = () => canDriveAiTurns,
 }) {
   const beginSnapshot = revisionSync?.beginSnapshot
   const cancelSnapshot = revisionSync?.cancelSnapshot
@@ -140,7 +141,7 @@ export function useCombatLoader({
       const pendingBossPrompt = lairActionPrompt || legendaryActionPrompt
       if (
         scheduleAi
-        && canDriveAiTurns
+        && canDriveAiTurnsNow()
         && !isSyncBlocked()
         && !pendingReaction
         && !pendingBossPrompt
@@ -148,7 +149,7 @@ export function useCombatLoader({
       ) {
         aiTimer.current = setTimeout(() => {
           aiTimer.current = null
-          if (!isSyncBlocked()) triggerAiTurn()
+          if (!isSyncBlocked() && canDriveAiTurnsNow()) triggerAiTurn()
         }, 1000)
       }
       return { combat: data, session: sessionData }
@@ -173,7 +174,7 @@ export function useCombatLoader({
     aiTimer,
     beginSnapshot,
     cancelSnapshot,
-    canDriveAiTurns,
+    canDriveAiTurnsNow,
     initiativeShown,
     isSyncBlocked,
     isPlayerTurn,
@@ -205,13 +206,16 @@ export function useCombatLoader({
     lifecycleRef.current += 1
   }, [sessionId])
 
+  const latestLoadCombatRef = useRef(loadCombat)
+  latestLoadCombatRef.current = loadCombat
+
   useEffect(() => {
-    loadCombat()
+    latestLoadCombatRef.current()
     return () => {
       clearTimeout(aiTimer.current)
       aiTimer.current = null
     }
-  }, [loadCombat, aiTimer])
+  }, [sessionId, aiTimer])
 
   return { loadCombat, loadSessionSnapshot }
 }

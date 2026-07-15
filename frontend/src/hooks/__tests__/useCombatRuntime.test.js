@@ -1,7 +1,8 @@
 import { renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { captures } = vi.hoisted(() => ({
+const { captures, loadCombatMock } = vi.hoisted(() => ({
+  loadCombatMock: vi.fn(),
   captures: {
     pageActionsArgs: null,
     flowArgs: null,
@@ -33,7 +34,7 @@ vi.mock('../useCombatFlowHandlers', () => ({
   useCombatFlowHandlers: (args) => {
     captures.flowArgs = args
     return ({
-    loadCombat: vi.fn(),
+    loadCombat: loadCombatMock,
     loadSessionSnapshot: vi.fn(),
     handleEndTurn: vi.fn(),
     handleDelayTurn: vi.fn(),
@@ -84,6 +85,7 @@ import { useCombatRuntime } from '../useCombatRuntime'
 
 describe('useCombatRuntime', () => {
   beforeEach(() => {
+    vi.clearAllMocks()
     captures.pageActionsArgs = null
     captures.flowArgs = null
   })
@@ -173,17 +175,19 @@ describe('useCombatRuntime', () => {
       },
       isDomainBlocked: vi.fn(() => false),
     }
+    const refreshRoom = overrides.refreshRoom || vi.fn()
 
     return {
       page,
       targeting,
       log,
       revisionSync,
+      refreshRoom,
       ...renderHook(() => useCombatRuntime({
         sessionId: 'sess-1',
-        room: null,
+        room: overrides.room || null,
         setRoom: vi.fn(),
-        refreshRoom: vi.fn(),
+        refreshRoom,
         myUserId: 'user-1',
         myCharacterId: null,
         showDice: vi.fn(),
@@ -221,5 +225,31 @@ describe('useCombatRuntime', () => {
     expect(result.current.combatSyncBlocked).toBe(true)
     expect(result.current.combatSyncBlockedReason).toContain('房间状态')
     expect(captures.flowArgs.isSyncBlocked()).toBe(true)
+  })
+
+  it('exposes current AI driver authority across host transfers', () => {
+    const room = {
+      host_user_id: 'other-user',
+      members: [
+        { user_id: 'other-user', is_online: true },
+        { user_id: 'user-1', is_online: true },
+      ],
+    }
+    const { result, rerender } = renderRuntime({ room })
+    const canDriveAiTurnsNow = captures.flowArgs.canDriveAiTurnsNow
+
+    expect(result.current.canDriveAiTurns).toBe(false)
+    expect(canDriveAiTurnsNow()).toBe(false)
+
+    room.host_user_id = 'user-1'
+    rerender()
+    expect(result.current.canDriveAiTurns).toBe(true)
+    expect(canDriveAiTurnsNow()).toBe(true)
+    expect(loadCombatMock).toHaveBeenCalledWith({ scheduleAi: true })
+
+    room.host_user_id = 'other-user'
+    rerender()
+    expect(result.current.canDriveAiTurns).toBe(false)
+    expect(canDriveAiTurnsNow()).toBe(false)
   })
 })
