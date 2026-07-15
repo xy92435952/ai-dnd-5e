@@ -185,7 +185,15 @@ async def test_failed_revision_delivery_recovers_on_reconnect_at_the_next_revisi
         "room-a",
         {"type": "combat_update", "event_id": "combat-4", "combat_revision": 4},
     )
-    await asyncio.sleep(0.02)
+
+    async def wait_until_failed_connection_is_removed():
+        while manager.user_ws.get(("room-a", "recovering-user")) is missed_ws:
+            await asyncio.sleep(0)
+
+    await asyncio.wait_for(wait_until_failed_connection_is_removed(), timeout=1)
+    assert missed_ws not in manager.rooms["room-a"]
+    assert missed_ws not in manager.ws_meta
+    assert ("room-a", "recovering-user") not in manager.user_ws
 
     replacement_ws = FakeWebSocket("replacement")
     await manager.connect("room-a", "recovering-user", replacement_ws)

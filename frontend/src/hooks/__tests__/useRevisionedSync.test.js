@@ -106,6 +106,7 @@ describe('useRevisionedSync', () => {
 
   it('enters an error state when two snapshots remain behind the buffer', async () => {
     const refresh = vi.fn(async () => ({ combat_revision: 2 }))
+    const apply = vi.fn()
     const { result } = renderHook(() => useRevisionedSync('session-1'))
 
     act(() => result.current.acceptSnapshot({
@@ -114,13 +115,14 @@ describe('useRevisionedSync', () => {
     act(() => {
       result.current.dispatchEvent(
         { type: 'combat_update', event_id: 'gap-5', combat_revision: 5 },
-        { apply: vi.fn(), refresh },
+        { apply, refresh },
       )
     })
 
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(result.current.syncStatus.combat.state).toBe('error'))
     expect(result.current.isDomainBlocked('combat')).toBe(true)
+    expect(apply).not.toHaveBeenCalled()
   })
 
   it('blocks the failed domain when a refresh rejects', async () => {
@@ -263,6 +265,8 @@ describe('useRevisionedSync', () => {
 
     await waitFor(() => expect(result.current.syncStatus.combat.state).toBe('ready'))
     expect(result.current.isDomainBlocked('combat')).toBe(false)
+    expect(result.current.syncStatus.session.state).toBe('ready')
+    expect(result.current.isDomainBlocked('session')).toBe(false)
     expect(applied).toEqual(['host-transfer-5', 'combat-5'])
   })
 

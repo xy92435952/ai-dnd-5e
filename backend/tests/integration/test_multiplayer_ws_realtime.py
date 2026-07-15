@@ -151,14 +151,17 @@ class DisconnectOnInitialSnapshotWebSocket(QueueWebSocket):
 
 
 class FailFirstMatchingSendWebSocket(QueueWebSocket):
-    def __init__(self, predicate):
+    def __init__(self, predicate, on_failure=None):
         super().__init__()
         self.predicate = predicate
+        self.on_failure = on_failure
         self.failed_payload = None
 
     async def send_json(self, payload):
         if self.failed_payload is None and self.predicate(payload):
             self.failed_payload = dict(payload)
+            if self.on_failure is not None:
+                await self.on_failure(self.failed_payload)
             raise RuntimeError("simulated websocket delivery failure")
         await super().send_json(payload)
 
@@ -2945,6 +2948,7 @@ async def test_multiplayer_direct_attack_broadcasts_action_details(
             if turn["character_id"] == host_char.id
         )
         from models import CombatState, Session
+        from api.combat._shared import _build_combat_snapshot
         from sqlalchemy import select
 
         combat_row = (
@@ -2958,6 +2962,32 @@ async def test_multiplayer_direct_attack_broadcasts_action_details(
         await db_session.commit()
 
         before_combat_revision = combat_payload["combat_revision"]
+        delivery_db_observation = {}
+
+        async def observe_committed_delivery(payload):
+            observation_factory = async_sessionmaker(engine, expire_on_commit=False)
+            async with observation_factory() as observation_db:
+                observed_session = await observation_db.get(Session, sid)
+                observed_combat = (
+                    await observation_db.execute(
+                        select(CombatState).where(CombatState.session_id == sid)
+                    )
+                ).scalars().first()
+                observed_snapshot = await _build_combat_snapshot(
+                    observation_db,
+                    observed_session,
+                    observed_combat,
+                )
+                delivery_db_observation.update({
+                    "payload_revision": payload["combat_revision"],
+                    "session_combat_revision": observed_session.combat_revision,
+                    "combat_state_id": observed_combat.id,
+                    "combat_snapshot_enemy_hp": (
+                        observed_snapshot["entities"][enemy["id"]]["hp_current"]
+                    ),
+                })
+
+        host_ws.on_failure = observe_committed_delivery
         before_count = len(guest_ws.sent)
         action = await client.post(
             f"/game/combat/{sid}/action",
@@ -2971,6 +3001,12 @@ async def test_multiplayer_direct_attack_broadcasts_action_details(
         assert action.status_code == 200, action.text
         body = action.json()
         assert body["attack_result"]["hit"] is True
+        assert delivery_db_observation == {
+            "payload_revision": before_combat_revision + 1,
+            "session_combat_revision": before_combat_revision + 1,
+            "combat_state_id": combat_row.id,
+            "combat_snapshot_enemy_hp": body["target_new_hp"],
+        }
 
         update = await _wait_for_event(guest_ws, "combat_update", timeout=2, start_index=before_count)
         assert update["current_entity_id"] == host_char.id
