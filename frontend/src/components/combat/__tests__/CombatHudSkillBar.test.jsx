@@ -6,7 +6,7 @@ describe('CombatHudSkillBar', () => {
   it('labels action and item skills by their real action economy kind', () => {
     const onSkillClick = vi.fn()
 
-    const { container } = render(
+    render(
       <CombatHudSkillBar
         skillBar={[
           { k: 'help', label: '协助', glyph: '☉', cost: '动作', key: '4', kind: 'action', available: true },
@@ -41,7 +41,7 @@ describe('CombatHudSkillBar', () => {
   it('shows why a skill is unavailable and blocks the click', () => {
     const onSkillClick = vi.fn()
 
-    const { container } = render(
+    render(
       <CombatHudSkillBar
         skillBar={[
           { k: 'atk', label: '攻击', glyph: 'A', cost: '动作', key: '1', kind: 'attack', available: true },
@@ -73,7 +73,7 @@ describe('CombatHudSkillBar', () => {
   it('blocks metadata target-required skills before submit', () => {
     const onSkillClick = vi.fn()
 
-    const { container } = render(
+    render(
       <CombatHudSkillBar
         skillBar={[
           {
@@ -118,7 +118,7 @@ describe('CombatHudSkillBar', () => {
       target_type: 'enemy',
     }
 
-    const { container } = render(
+    render(
       <CombatHudSkillBar
         skillBar={[skillEntry]}
         session={{ player: { derived: {} } }}
@@ -144,7 +144,7 @@ describe('CombatHudSkillBar', () => {
   it('uses turn economy to explain spent actions', () => {
     const onSkillClick = vi.fn()
 
-    const { container } = render(
+    render(
       <CombatHudSkillBar
         skillBar={[
           { k: 'dodge', label: '闪避', glyph: 'D', cost: '动作', key: '7', kind: 'action', available: true },

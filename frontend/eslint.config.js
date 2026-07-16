@@ -37,4 +37,15 @@ export default defineConfig([
       'react-refresh/only-export-components': 'warn',
     },
   },
+  {
+    files: [
+      'src/__tests__/featherFallBrowserSmoke.test.js',
+      'src/__tests__/stage7EvidenceVerifier.test.js',
+      'src/__tests__/stage7PostdeployHealthcheck.test.js',
+      'src/__tests__/stage8ComprehensiveGate.test.js',
+    ],
+    languageOptions: {
+      globals: globals.node,
+    },
+  },
 ])

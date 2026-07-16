@@ -37,10 +37,16 @@ function makeCtx(chosenFeats, setChosenFeats, optionOverrides = {}) {
   }
 }
 
+function ChosenFeatsProbe({ value }) {
+  return <output data-testid="chosen-feats-probe">{JSON.stringify(value)}</output>
+}
+
+function readChosenFeats() {
+  return JSON.parse(screen.getByTestId('chosen-feats-probe').textContent)
+}
+
 describe('CharacterCreateStepFeats', () => {
   it('stores Magic Initiate spell subchoices on the selected feat', async () => {
-    let latestFeats = []
-
     function Harness() {
       const [chosenFeats, setChosenFeats] = useState([{
         name: 'Magic Initiate',
@@ -48,8 +54,12 @@ describe('CharacterCreateStepFeats', () => {
         cantrips: [],
         spell: '',
       }])
-      latestFeats = chosenFeats
-      return <CharacterCreateStepFeats ctx={makeCtx(chosenFeats, setChosenFeats)} />
+      return (
+        <>
+          <CharacterCreateStepFeats ctx={makeCtx(chosenFeats, setChosenFeats)} />
+          <ChosenFeatsProbe value={chosenFeats} />
+        </>
+      )
     }
 
     render(<Harness />)
@@ -77,7 +87,7 @@ describe('CharacterCreateStepFeats', () => {
     })
 
     await waitFor(() => {
-      expect(latestFeats[0]).toEqual({
+      expect(readChosenFeats()[0]).toEqual({
         name: 'Magic Initiate',
         spellcasting_class: 'Wizard',
         cantrips: ['Mage Hand', 'Light'],
@@ -89,25 +99,25 @@ describe('CharacterCreateStepFeats', () => {
   })
 
   it('renders ASI and feat ability choice chrome with stable classes', async () => {
-    let latestFeats = []
-
     function Harness() {
       const [chosenFeats, setChosenFeats] = useState([{
         name: 'Resilient',
         ability: 'con',
       }])
-      latestFeats = chosenFeats
       return (
-        <CharacterCreateStepFeats
-          ctx={makeCtx(chosenFeats, setChosenFeats, {
-            feats: {
-              Resilient: {
-                desc: 'Ability +1 and save proficiency',
-                prereq: 'Choose one ability',
+        <>
+          <CharacterCreateStepFeats
+            ctx={makeCtx(chosenFeats, setChosenFeats, {
+              feats: {
+                Resilient: {
+                  desc: 'Ability +1 and save proficiency',
+                  prereq: 'Choose one ability',
+                },
               },
-            },
-          })}
-        />
+            })}
+          />
+          <ChosenFeatsProbe value={chosenFeats} />
+        </>
       )
     }
 
@@ -129,7 +139,7 @@ describe('CharacterCreateStepFeats', () => {
 
     fireEvent.change(abilitySelect, { target: { value: 'wis' } })
     await waitFor(() => {
-      expect(latestFeats[0]).toEqual({
+      expect(readChosenFeats()[0]).toEqual({
         name: 'Resilient',
         ability: 'wis',
       })
@@ -137,7 +147,7 @@ describe('CharacterCreateStepFeats', () => {
 
     fireEvent.click(asiToggle)
     await waitFor(() => {
-      expect(latestFeats[0].name).toBe('__ASI__')
+      expect(readChosenFeats()[0].name).toBe('__ASI__')
     })
 
     cleanup()
