@@ -1,7 +1,7 @@
 # 技术架构文档
 
 **项目：** AI 跑团平台（DnD 5e）
-**文档更新时间：** 2026-07-15（Task 12 验证基线：`321b695`）
+**文档更新时间：** 2026-07-16（已验证实现基线：`2fe4058`）
 **当前状态：** 状态可靠性 Batch 3 已通过本地门禁；Adventure / Combat / DM Agent 已结构化拆分，多人联机具备持久化 revision、事件去重/顺序保护、HTTP snapshot 缺口恢复和确定性战斗同步烟测。公开发布证据仍须绑定待发布提交重新生成。
 
 ## 1. 总览
@@ -473,18 +473,17 @@ npm --prefix frontend run build
 - `frontend/src/pages/__tests__/Combat.smoke.test.jsx`
 - `frontend/src/hooks/__tests__/useCombat*.test.js`
 
-2026-07-15 Task 12 本地证据：focused backend `374 passed`；full backend `1707 passed`；focused frontend `10 files / 235 tests`；full frontend `181 files / 1243 tests`；Vite build 成功（`287 modules transformed`，保留既有 `vendor-dice` 大 chunk warning）；migration readiness 仅在一个由当前 `Base.metadata` 创建、未跟踪且为空的 current-schema SQLite 上返回 `READY`，不等价于真实数据迁移验证；Stage 8 local matrix 与三份部署 WS proxy 检查通过。上线 heartbeat 只提交成员 presence 与 revision，不再为了清理离线时间标记而整列回写 `Session.game_state`；并发回归覆盖了旧 JSON snapshot 覆盖动作状态的场景。
+2026-07-16 本地证据（实现基线 `2fe4058`）：focused backend Batch 3 `374 passed`；full backend `1710 passed`；focused frontend `10 files / 235 tests`；full frontend `184 files / 1249 tests`；严格 frontend lint `0 errors / 0 warnings`；Vite build 成功（`292 modules transformed`，保留既有 `vendor-dice` 大 chunk warning）；OpenAPI/TypeScript 再生成 diff 为零；Alembic 只有 `20260713_0005_state_revisions` 一个 head；Stage 8 local 返回 `ok=true`、`matrix_ok=true`、`deployment_ws_proxy_ok=true`。上线 heartbeat 只提交成员 presence 与 revision；自动废弃等候房清理在房间 presence 锁内完成最终复查，以一次 `session_revision` 提交解散、标记终止事件并逐房间隔离失败。
 
 发布验证分为两层：
 
 - **本地/CI 正确性**：pytest、Vitest、Vite production build、OpenAPI 与 `api.d.ts` 同步。
 - **公开环境证据**：Stage 7 部署健康与 ReactionPrompt、Stage 7.5 可重置 mutating smoke、Stage 8 六类 suite evidence manifest。
 
-Stage 8 的完整规则和命令见 [综合测试矩阵](../docs/stage8-comprehensive-test-matrix.md)。其中 `--allow-blockers` 仅允许生成审计交接结果，不能作为发布晋级结论。本次 Task 12 的 `node scripts/stage8_comprehensive_gate.mjs --json` 未要求 Stage 7.5 artifact，也未加载 suite evidence manifest；通过结果只证明本地 matrix/proxy 完整性。
+Stage 8 的完整规则和命令见 [综合测试矩阵](../docs/stage8-comprehensive-test-matrix.md)。其中 `--allow-blockers` 仅允许生成审计交接结果，不能作为发布晋级结论。本次 `node scripts/stage8_comprehensive_gate.mjs --json` 未要求 Stage 7.5 artifact，也未加载 suite evidence manifest；通过结果只证明本地 matrix/proxy 完整性。
 
 ## 11. 已知技术债
 
-- `npm --prefix frontend run lint` 当前仍为红灯（`16 errors / 13 warnings`）：错误来自 `featherFallBrowserSmoke` 与 Stage 7/8 测试中的 `process` 未定义、`CharacterCreateStepFeats` 测试的 React purity 规则和 `CombatHudSkillBar` 测试的未使用 `container`；warning 来自既有 fast-refresh 与 hook dependencies 规则。
 - 前端 chunk 较大，Dice / world 资源后续适合动态 import。
 - Stage 8 工具链已经落地，但本地测试/build 不是发布替代品；公开环境证据必须按待发布 commit 重新生成，并包含 Stage 7.5 mutating artifact、Stage 8 suite evidence manifest、公开健康/烟测和 PostgreSQL seed/reset，不能复用历史绿灯或 artifact。
 - 本地开发、nginx、systemd 和部分历史脚本仍可能出现 8000/8002 差异，需要在部署时统一核对。

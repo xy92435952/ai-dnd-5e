@@ -76,17 +76,20 @@ Status: implemented locally; complete local regression passed.
 - Room, Adventure, and Combat clients reject stale/duplicate events and stale HTTP responses. A revision gap single-flights an authoritative HTTP refresh, replays matching buffered UI effects once, and blocks unsafe multiplayer mutations while recovery is unresolved.
 - A post-commit WebSocket delivery failure does not roll back a successful HTTP mutation. The next delivered revision exposes the gap and the client recovers from HTTP.
 - Online heartbeats update member presence and its session revision without rewriting the full `Session.game_state` JSON. A deterministic concurrency regression proves a heartbeat holding an old snapshot cannot erase state committed by a concurrent action; a preserved offline timestamp is ignored while `last_seen_at` is fresh and is replaced on the next offline transition.
+- Automatic abandoned waiting-room cleanup performs its final online/member recheck under the per-room presence lock, commits dissolution with one session revision, stamps the terminal event, and isolates failures per room.
 
-Verification refreshed on 2026-07-16 at implementation baseline `26513d1`. The focused Batch 3 counts remain the scoped ordering/recovery evidence; the full-suite, lint, build, and contract results were rerun on the refreshed baseline:
+Verification refreshed on 2026-07-16 at implementation baseline `2fe4058`. The focused Batch 3 counts remain the scoped ordering/recovery evidence; the full-suite, lint, build, and contract results were rerun on the refreshed baseline:
 
 - focused backend Batch 3 suite: `374 passed`
 - focused frontend ordering/page suite: `10 files / 235 tests passed`
-- backend full suite: `1708 passed`
+- abandoned cleanup/revision unit files: `26 passed`
+- multiplayer WebSocket/flow integration files: `119 passed`
+- backend full suite: `1710 passed`
 - frontend full suite: `184 files / 1249 tests passed`
 - strict frontend lint: `npm run lint -- --max-warnings 0` passed with zero errors and zero warnings
 - Vite production build: passed, `292 modules transformed`; the existing `vendor-dice` chunk warning remains (`4,337.17 kB` exceeds the `3,000 kB` warning threshold)
 - OpenAPI/TypeScript regeneration: synchronized with zero generated diff; the existing snapshot fields remain `CombatStateResponse.combat_revision`, `RoomInfo.session_revision`, and both revisions on `SessionDetail`
-- SQLite-to-PostgreSQL readiness: `READY` with no issues only when passed an explicit ignored, empty SQLite database created from current `Base.metadata`; the default `backend/ai_trpg.db` was not present in this checkout, so this is not real-data migration evidence
+- Alembic heads: exactly one head, `20260713_0005_state_revisions`; this is not real-data migration or PostgreSQL seed/reset evidence
 - Stage 8 local gate: `ok=true`, `matrix_ok=true`, and `deployment_ws_proxy_ok=true` for all six local suites and all three proxy files
 - syntax and whitespace checks: passed
 

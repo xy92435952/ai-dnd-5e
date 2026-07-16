@@ -834,7 +834,8 @@ large-chunk advisory if it remains.
 Run from the repository root:
 
 ```powershell
-$python = 'C:\Users\27161\Documents\Codex\2026-07-13\git-github-com-xy92435952-ai-dnd\.codex-test-artifacts\backend-venv\Scripts\python.exe'
+$repo = git rev-parse --show-toplevel
+$python = Join-Path $repo '.codex-test-artifacts\backend-venv\Scripts\python.exe'
 Push-Location backend
 & $python scripts/export_openapi.py
 Pop-Location
@@ -875,7 +876,8 @@ implementation commit. Save this short hash for documentation.
 From the repository root:
 
 ```powershell
-$python = 'C:\Users\27161\Documents\Codex\2026-07-13\git-github-com-xy92435952-ai-dnd\.codex-test-artifacts\backend-venv\Scripts\python.exe'
+$repo = git rev-parse --show-toplevel
+$python = Join-Path $repo '.codex-test-artifacts\backend-venv\Scripts\python.exe'
 & $python -m pytest backend -q
 ```
 

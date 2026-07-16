@@ -2,7 +2,7 @@
 
 基于 DnD 5e 规则的 AI 跑团平台。玩家上传模组、创建角色，AI 担任地下城主和队友；支持单人冒险、多人房间、网格战斗、自然语言战斗行动和本地规则结算。
 
-> 当前文档快照：2026-07-15（Task 12 验证基线：`321b695`）
+> 当前文档快照：2026-07-16（已验证实现基线：`2fe4058`）
 > 当前阶段：状态可靠性 Batch 1–3 已在本地落地。幂等租约、锁/慢连接回收、`/game/action` 原子完成，以及状态 revision、WebSocket 事件顺序与 HTTP 刷新恢复均已有回归覆盖；公开发布仍取决于待发布提交对应的 Stage 8 完整证据链。
 
 ## 当前能力
@@ -19,8 +19,8 @@
 
 ## 当前发布状态
 
-- Task 12 本地验证建立在 `321b695 test: harden websocket recovery evidence` 上，并覆盖本轮生成契约、测试适配和文档差异。
-- State Reliability Batch 3 已通过本地全量 pytest、Vitest、Vite build、OpenAPI/type 同步、迁移 readiness 和 Stage 8 本地矩阵/WS proxy 检查。
+- 当前本地验证建立在 `2fe4058 fix: serialize abandoned room cleanup` 上；自动废弃等候房清理会在房间 presence 锁内完成最终在线/成员复查，以一个 `session_revision` 提交解散、标记终止事件，并逐房间隔离失败。
+- State Reliability Batch 3 已通过本地全量 pytest、Vitest、严格 lint、Vite build、OpenAPI/type 同步、Alembic 单一 head 和 Stage 8 本地矩阵/WS proxy 检查。
 - Stage 8 已具备本地矩阵完整性门禁、完整证据 manifest 校验和公开 API/WebSocket 烟测脚本。
 - 公开烟测已支持注册临时访客、双客户端进房、发言权交接，以及通过确定性种子尝试多人战斗同步。
 - **Stage 8 不能仅凭本地测试宣布完成**：发布晋级仍要求当前提交对应的 GitHub Actions、公开健康检查、Stage 7.5 mutating artifact、Stage 8 public artifact 和 PostgreSQL seed/reset 证据；有 blocker 的 manifest 只用于审计交接。
@@ -217,7 +217,7 @@ Windows 如果 Python 启动器名为 `py`，将上述 `python -m pytest` 换成
 - `npm test` 应通过全部 Vitest 测试。
 - `npm run build` 应成功；3D 骰子库是按需加载的大异步 chunk，已在 Vite 配置中单独说明。
 - 测试文件和用例数量会持续增长；以当前 runner 汇总为准，不在入口文档中固化易过期的文件计数。
-- `npm --prefix frontend run lint` 当前仍为红灯：`16 errors / 13 warnings`。错误来自 `featherFallBrowserSmoke` 与 Stage 7/8 测试中的 `process` 未定义、`CharacterCreateStepFeats` 测试的 React purity 规则，以及 `CombatHudSkillBar` 测试的未使用 `container`；warning 来自既有 fast-refresh 与 hook dependencies 规则。它不是通过的发布门禁。
+- `npm --prefix frontend run lint -- --max-warnings 0` 已作为严格本地门禁通过，当前为 `0 errors / 0 warnings`。
 - 本地 pytest、Vitest 和 build 通过仍不足以发布；必须补齐当前提交对应的 Stage 7.5/Stage 8 公开证据、公开健康与烟测，以及 PostgreSQL seed/reset 证据。
 - 新检出环境需要先安装 Python 与 npm 依赖，再建立本机测试基线；README 中不把历史 CI 结果当作当前提交的发布证据。
 

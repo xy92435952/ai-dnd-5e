@@ -50,7 +50,7 @@ v0.10                 v0.11-dev                   Stage 7/7.5/8                 
 - PostgreSQL seed/reset 结果
 - 无 blocker 的完整 Stage 8 evidence manifest
 
-服务器测试和烟测已由项目维护者完成。后续开发主线转入 [State Reliability Roadmap](../docs/state-reliability-roadmap.md)：第一批已完成幂等 pending 租约判定、进程内锁回收和点对点 WebSocket 超时隔离；第二批已将探索、战斗、多人桌面裁决和确定性烟测的业务状态与幂等完成响应合并到同一事务，并同步收拢分队队列、DM thinking 和发言权推进。下一批进入 session/combat revision 与 WS 事件顺序治理。
+服务器测试和烟测已由项目维护者完成。后续开发主线转入 [State Reliability Roadmap](../docs/state-reliability-roadmap.md)：第一批已完成幂等 pending 租约判定、进程内锁回收和点对点 WebSocket 超时隔离；第二批已将探索、战斗、多人桌面裁决和确定性烟测的业务状态与幂等完成响应合并到同一事务，并同步收拢分队队列、DM thinking 和发言权推进；第三批 session/combat revision、WS 事件顺序治理及废弃等候房 revision 清理均已在本地完成。下一批进入 Batch 4 JSON 状态修改边界治理。
 
 ## 2026-05 当前完成内容
 

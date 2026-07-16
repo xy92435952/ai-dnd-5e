@@ -39,11 +39,12 @@ Add `monkeypatch` to `test_cleanup_abandoned_waiting_room_dissolves_stale_empty_
 
 ```python
     await db_session.refresh(session)
+    session_id = session.id
     before_revision = session.session_revision
     lock_held = False
     broadcast_events = []
     disconnected_rooms = []
-    original_lock = ws_manager.presence_lock(session.id)
+    original_lock = ws_manager.presence_lock(session_id)
     original_online_users = ws_manager.online_users
 
     class TrackedPresenceLock:
@@ -59,7 +60,7 @@ Add `monkeypatch` to `test_cleanup_abandoned_waiting_room_dissolves_stale_empty_
             original_lock.release()
 
     def tracked_presence_lock(candidate_session_id):
-        assert candidate_session_id == session.id
+        assert candidate_session_id == session_id
         return TrackedPresenceLock()
 
     async def checked_online_users(candidate_session_id):
@@ -141,14 +142,16 @@ async def test_abandoned_cleanup_commit_failure_isolated_to_one_room(
     second = await _create_abandoned_room(
         db_session, sample_module.id, sample_user.id, "Successful abandoned cleanup"
     )
+    first_id = first.id
+    second_id = second.id
     before = {
-        first.id: first.session_revision,
-        second.id: second.session_revision,
+        first_id: first.session_revision,
+        second_id: second.session_revision,
     }
     original_commit_revisioned = ws_cleanup_service.commit_revisioned
 
     async def fail_first_room(db, session, **kwargs):
-        if session.id == first.id:
+        if session.id == first_id:
             raise RuntimeError("injected abandoned cleanup commit failure")
         return await original_commit_revisioned(db, session, **kwargs)
 
@@ -165,11 +168,11 @@ async def test_abandoned_cleanup_commit_failure_isolated_to_one_room(
 
     await db_session.refresh(first)
     await db_session.refresh(second)
-    assert dissolved == [second.id]
+    assert dissolved == [second_id]
     assert first.room_code is not None
-    assert first.session_revision == before[first.id]
+    assert first.session_revision == before[first_id]
     assert second.room_code is None
-    assert second.session_revision == before[second.id] + 1
+    assert second.session_revision == before[second_id] + 1
 ```
 
 - [ ] **Step 3: Add the post-commit delivery-failure regression**
@@ -254,7 +257,7 @@ async def cleanup_abandoned_waiting_rooms(
         .where(Session.room_code.is_not(None))
     )
     candidate_session_ids = list(result.scalars().all())
-    await db.rollback()
+    await db.commit()
     dissolved_session_ids: list[str] = []
 
     for session_id in candidate_session_ids:
@@ -268,15 +271,15 @@ async def cleanup_abandoned_waiting_rooms(
                     or session.room_code is None
                     or is_game_started(session)
                 ):
-                    await db.rollback()
+                    await db.commit()
                     continue
                 if await ws_manager.online_users(session_id):
-                    await db.rollback()
+                    await db.commit()
                     continue
 
                 members = await _list_room_members(db, session_id)
                 if not members or not _all_members_abandoned(session, members, threshold):
-                    await db.rollback()
+                    await db.commit()
                     continue
 
                 await _dissolve_waiting_room(db, session, members)
@@ -506,9 +509,11 @@ $python = Join-Path $repo '.codex-test-artifacts\backend-venv\Scripts\python.exe
 - [ ] **Step 5: Audit maintained documents for stale contradictions**
 
 ```powershell
-rg -n "321b695|1707|181 files|1243|287 modules|16 errors|13 warnings|下一批进入 session/combat revision|C:\\Users\\27161" `
-  README.md AGENTS.md doc docs/state-reliability-roadmap.md `
-  docs/superpowers/specs/2026-07-13-state-revision-event-ordering-design.md `
+rg -n "321b695|1707|181 files|1243|287 modules|16 errors|13 warnings|下一批进入 session/combat revision" `
+  README.md AGENTS.md doc/Technical_Architecture.md doc/Update_Roadmap.md `
+  docs/state-reliability-roadmap.md `
+  docs/superpowers/specs/2026-07-13-state-revision-event-ordering-design.md
+rg -n "C:\\Users\\27161" `
   docs/superpowers/plans/2026-07-16-eslint-zero-doc-baseline.md
 git diff --check
 ```

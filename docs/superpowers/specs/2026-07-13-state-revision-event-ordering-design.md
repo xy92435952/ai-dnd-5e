@@ -186,9 +186,11 @@ State-bearing room/member lifecycle events, `dm_thinking_start`, `dm_responded`,
 `dm_speak_turn`, `room_state_updated`, and `exploration_reaction_prompt` carry
 `session_revision` when they result from persisted state.
 
-Terminal/error/transport signals such as `room_dissolved`, `error`, typing, and
-ping/pong do not require a revision unless they later become persisted snapshot
-transitions.
+Error/transport signals such as `error`, typing, and ping/pong do not require a
+revision. Persisted terminal room dissolution carries its committed
+`session_revision` for consistency and auditability, but `room_dissolved` remains
+outside frontend gap recovery: the client applies terminal navigation immediately
+because its former member snapshot is intentionally no longer readable.
 
 ### 6.2 Combat-domain events
 

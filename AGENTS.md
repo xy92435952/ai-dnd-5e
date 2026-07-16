@@ -1,8 +1,8 @@
 # AGENTS.md — AI 跑团平台项目档案
 
-> 最后更新：2026-07-16（已验证实现基线：`26513d1`）
-> 当前代码状态：状态可靠性 Batch 3 本地门禁保持通过，前端 lint 已清零；公开发布证据仍待当前发布提交重新生成
-> 本次更新：同步严格 frontend lint 门禁、组件/工具模块边界、Hook 依赖修复和当前本地测试基线
+> 最后更新：2026-07-16（已验证实现基线：`2fe4058`）
+> 当前代码状态：状态可靠性 Batch 3 与废弃等候房 revision 清理本地门禁通过，前端 lint 已清零；公开发布证据仍待当前发布提交重新生成
+> 本次更新：同步废弃等候房 presence 锁、revision 提交与逐房间故障隔离，以及当前完整本地测试基线
 > 项目路径：以当前 Git checkout 根目录为准，不依赖固定绝对路径
 
 ---
@@ -365,17 +365,20 @@ ai-dnd-5e/
    - 前端拒绝 stale/duplicate 事件与 stale HTTP 响应，检测到 revision gap 时 single-flight 刷新权威 snapshot，并在恢复失败时阻断相关多人 mutation
    - WS 发送失败不会回滚已经成功的 HTTP 动作；后续 revision gap 驱动客户端恢复
    - 上线 heartbeat 只更新 `SessionMember.last_seen_at` 与 presence revision，不再清理并整列回写 `Session.game_state`；旧离线时间标记不会让在线成员被清理，下一次离线会覆盖该标记
+   - 自动废弃等候房清理在每个房间的 presence 锁内完成最终在线/成员复查，以一次 `session_revision` 提交解散并标记 `room_dissolved`，提交前、提交后投递失败都按房间隔离
 
-### 9.1 Batch 3 与维护基线本地证据（2026-07-16，`26513d1`）
+### 9.1 Batch 3 与维护基线本地证据（2026-07-16，`2fe4058`）
 
 - Batch 3 focused backend：`374 passed`
 - Batch 3 focused frontend：`10 files / 235 tests passed`
-- full backend：`1708 passed`
+- abandoned cleanup / revision 单测：`26 passed`
+- multiplayer WS / flow 集成：`119 passed`
+- full backend：`1710 passed`
 - full frontend：`184 files / 1249 tests passed`
 - strict frontend lint：`npm run lint -- --max-warnings 0` 成功，`0 errors / 0 warnings`
 - Vite build：成功，`292 modules transformed`；既有 `vendor-dice` 体积 warning 仍存在（`4,337.17 kB` 超过 `3,000 kB` warning threshold）
 - OpenAPI/TypeScript 再生成：成功，生成契约 diff 为零
-- migration readiness：仅对一个由当前 `Base.metadata` 创建、未跟踪且为空的 current-schema SQLite 返回 `READY`；默认 `backend/ai_trpg.db` 在当前 checkout 中不存在，这不是对真实数据迁移的验证
+- Alembic heads：仅 `20260713_0005_state_revisions` 一个 head；这不等价于真实数据迁移或 PostgreSQL seed/reset 验证
 - Stage 8 local：`matrix_ok=true`、`deployment_ws_proxy_ok=true`
 - 本次 Stage 8 未要求 Stage 7.5 artifact、未加载 suite evidence manifest，因此不能据此宣称公开环境或发布门禁完成
 
