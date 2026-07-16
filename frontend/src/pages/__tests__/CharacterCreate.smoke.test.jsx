@@ -182,6 +182,9 @@ describe('CharacterCreate shell polish', () => {
   it('renders the loading state and stable create shell after module load', async () => {
     const { container } = await loadCharacterCreate()
 
+    expect(moduleGetMock).toHaveBeenCalledTimes(1)
+    expect(optionsMock).toHaveBeenCalledTimes(1)
+
     const page = screen.getByRole('main', { name: '角色创建' })
     expect(page).toHaveClass('create-scene')
     expect(screen.getByRole('banner', { name: '角色创建概要' })).toHaveClass('create-header')

@@ -120,7 +120,6 @@ export default function PrepareSpellsModal({ player, onSave, onClose }) {
     () => buildAvailableSpellNames(player, options || {}, classKey, preparationType),
     [player, options, classKey, preparationType],
   )
-  const availableSpellKey = availableSpellNames.join('\u0000')
   const maxPrepared = maxPreparedSpells(player, classKey, spellMod, preparationType)
   const knownCasterLocked = preparationType === 'known'
   const typeLabel = preparationTypeLabel(preparationType)
@@ -153,7 +152,7 @@ export default function PrepareSpellsModal({ player, onSave, onClose }) {
       const next = new Set([...prev].filter(spell => available.has(spell)))
       return setsEqual(prev, next) ? prev : next
     })
-  }, [knownCasterLocked, options, availableSpellKey])
+  }, [availableSpellNames, knownCasterLocked, options])
 
   const toggle = (spell) => setSelected(prev => {
     if (knownCasterLocked) return prev

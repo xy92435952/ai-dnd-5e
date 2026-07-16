@@ -72,12 +72,12 @@ export default function InventoryPanel({ character, partyMembers = [], onCharact
   const [shopInventory, setShopInventory] = useState(null)
   const [shopTab, setShopTab] = useState('gear')
 
-  const equipment = character?.equipment || {}
+  const equipment = useMemo(() => character?.equipment || {}, [character?.equipment])
   const sections = useMemo(() => ({
-    weapons: (equipment.weapons || []).map((item, index) => normalizeInventoryItem(item, 'weapon', index)),
-    armor: (equipment.armor || []).map((item, index) => normalizeInventoryItem(item, 'armor', index)),
-    shield: equipment.shield ? [normalizeInventoryItem(equipment.shield, 'shield', 0)] : [],
-    gear: stackInventoryItems((equipment.gear || []).map((item, index) => normalizeInventoryItem(item, 'gear', index))),
+      weapons: (equipment.weapons || []).map((item, index) => normalizeInventoryItem(item, 'weapon', index)),
+      armor: (equipment.armor || []).map((item, index) => normalizeInventoryItem(item, 'armor', index)),
+      shield: equipment.shield ? [normalizeInventoryItem(equipment.shield, 'shield', 0)] : [],
+      gear: stackInventoryItems((equipment.gear || []).map((item, index) => normalizeInventoryItem(item, 'gear', index))),
   }), [equipment])
 
   const shop = useMemo(() => categorizeShopInventory(shopInventory || {}), [shopInventory])

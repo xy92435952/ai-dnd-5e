@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react'
+import React, { useState, useEffect, useMemo, useCallback } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { modulesApi, charactersApi, gameApi, roomsApi } from '../api/client'
 import { useGameStore } from '../store/gameStore'
@@ -85,22 +85,29 @@ export default function CharacterCreate() {
   const openModal  = (type, itemKey) => setModal({ type, itemKey })
   const closeModal = () => setModal({ type:'', itemKey:'' })
 
-  useEffect(() => { loadData() }, [moduleId])
-  useEffect(() => {
-    setChosenSkills([]); setChosenCantrips([]); setChosenSpells([])
-    setForm(f => ({ ...f, subclass:'' }))
-  }, [form.char_class])
-
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     try {
-      const [mod, opts] = await Promise.all([modulesApi.get(moduleId), charactersApi.options()])
+      const [mod, opts] = await Promise.all([
+        modulesApi.get(moduleId),
+        charactersApi.options(),
+      ])
       setModule(mod)
       setSelectedModule(mod)
       setOptions(normalizeCharacterOptions(opts))
       setForm(f => ({ ...f, level: mod.level_min || 1 }))
       setPartySize(mod.recommended_party_size || 4)
-    } catch (e) { setError(e.message) }
-  }
+    } catch (e) {
+      setError(e.message)
+    }
+  }, [moduleId, setSelectedModule])
+
+  useEffect(() => {
+    loadData()
+  }, [loadData])
+  useEffect(() => {
+    setChosenSkills([]); setChosenCantrips([]); setChosenSpells([])
+    setForm(f => ({ ...f, subclass:'' }))
+  }, [form.char_class])
 
   const model = useMemo(() => buildCharacterCreateModel({
     form,
@@ -136,22 +143,19 @@ export default function CharacterCreate() {
     multiReqs, multiReqMet, step1Valid, step2Valid, step3Valid, step4Valid, stepFeatValid,
     showSubclass, subclassOptions, steps: STEPS,
   } = model
-  const availableCantripsKey = availableCantrips.join('\u0000')
-  const availableSpellsKey = availableSpells.join('\u0000')
-
   useEffect(() => {
     setChosenCantrips((prev) => {
       const next = pruneUnavailableChoices(prev, availableCantrips, cantripCount)
       return next.length === prev.length && next.every((item, index) => item === prev[index]) ? prev : next
     })
-  }, [availableCantripsKey, cantripCount])
+  }, [availableCantrips, cantripCount])
 
   useEffect(() => {
     setChosenSpells((prev) => {
       const next = pruneUnavailableChoices(prev, availableSpells, spellCount)
       return next.length === prev.length && next.every((item, index) => item === prev[index]) ? prev : next
     })
-  }, [availableSpellsKey, spellCount])
+  }, [availableSpells, spellCount])
 
   const adjustScore = (ab, delta) => {
     const cur = scores[ab], next = cur + delta
