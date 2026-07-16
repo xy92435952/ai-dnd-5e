@@ -1,8 +1,8 @@
 # AGENTS.md — AI 跑团平台项目档案
 
-> 最后更新：2026-07-16（已验证实现基线：`2fe4058`）
+> 最后更新：2026-07-16（已验证实现基线：`c8b2c86`）
 > 当前代码状态：状态可靠性 Batch 3 与废弃等候房 revision 清理本地门禁通过，前端 lint 已清零；公开发布证据仍待当前发布提交重新生成
-> 本次更新：同步废弃等候房 presence 锁、revision 提交与逐房间故障隔离，以及当前完整本地测试基线
+> 本次更新：同步废弃等候房、HTTP join/rejoin 与最终 start 的共享 presence 锁、revision 提交、弱引用锁回收及当前完整本地测试基线
 > 项目路径：以当前 Git checkout 根目录为准，不依赖固定绝对路径
 
 ---
@@ -366,14 +366,15 @@ ai-dnd-5e/
    - WS 发送失败不会回滚已经成功的 HTTP 动作；后续 revision gap 驱动客户端恢复
    - 上线 heartbeat 只更新 `SessionMember.last_seen_at` 与 presence revision，不再清理并整列回写 `Session.game_state`；旧离线时间标记不会让在线成员被清理，下一次离线会覆盖该标记
    - 自动废弃等候房清理在每个房间的 presence 锁内完成最终在线/成员复查，以一次 `session_revision` 提交解散并标记 `room_dissolved`，提交前、提交后投递失败都按房间隔离
+   - HTTP join/rejoin 与最终 start 提交使用同一房间锁并在取锁后重新读取权威状态；开场生成发生在锁外，历史房间的无持有者锁通过弱引用注册表回收
 
-### 9.1 Batch 3 与维护基线本地证据（2026-07-16，`2fe4058`）
+### 9.1 Batch 3 与维护基线本地证据（2026-07-16，`c8b2c86`）
 
 - Batch 3 focused backend：`374 passed`
 - Batch 3 focused frontend：`10 files / 235 tests passed`
-- abandoned cleanup / revision 单测：`26 passed`
+- abandoned cleanup / revision 单测：`28 passed`
 - multiplayer WS / flow 集成：`119 passed`
-- full backend：`1710 passed`
+- full backend：`1713 passed`
 - full frontend：`184 files / 1249 tests passed`
 - strict frontend lint：`npm run lint -- --max-warnings 0` 成功，`0 errors / 0 warnings`
 - Vite build：成功，`292 modules transformed`；既有 `vendor-dice` 体积 warning 仍存在（`4,337.17 kB` 超过 `3,000 kB` warning threshold）

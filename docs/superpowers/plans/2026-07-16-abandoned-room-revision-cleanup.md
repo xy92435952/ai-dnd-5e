@@ -4,7 +4,7 @@
 
 **Goal:** Serialize automatic waiting-room dissolution with WebSocket presence transitions, commit it with one durable session revision, synchronize maintained documentation, and push the verified `main` batch.
 
-**Architecture:** Treat the initial room query as candidate discovery only. For each candidate, acquire the existing per-room presence lock, reload and revalidate authoritative state, commit dissolution and `session_revision` atomically, then broadcast the terminal event and disconnect sockets without allowing delivery failure to roll back persisted state. Keep `room_dissolved` outside frontend gap recovery because the member snapshot is intentionally no longer readable after dissolution.
+**Architecture:** Treat initial room-code and cleanup queries as candidate discovery only. Automatic cleanup, HTTP join/rejoin, and the final start-game commit share the per-room presence lock and reload authoritative state after acquiring it; slow opening generation remains outside the lock. Cleanup commits dissolution and `session_revision` atomically, then broadcasts the terminal event and disconnects sockets without allowing delivery failure to roll back persisted state. Unused keyed locks are weakly retained, and `room_dissolved` stays outside frontend gap recovery because the former member snapshot is intentionally no longer readable.
 
 **Tech Stack:** Python 3.12, FastAPI, SQLAlchemy 2 async sessions, SQLite/PostgreSQL-compatible Alembic, Pydantic v2 WebSocket events, pytest/pytest-asyncio, React 19, Vitest 4, ESLint 9, Vite 8, Git/GitHub CLI.
 
@@ -375,7 +375,7 @@ From `backend`:
 & '..\.codex-test-artifacts\backend-venv\Scripts\python.exe' -m pytest
 ```
 
-Expected: `1710 passed` with exit code `0`.
+Expected after the independent-review follow-up: `1713 passed` with exit code `0`.
 
 - [ ] **Step 2: Run the complete frontend suite**
 
@@ -454,7 +454,7 @@ Use `$implementationBaseline` from Task 2 in `AGENTS.md`, `README.md`, `doc/Tech
 
 ```text
 verified implementation baseline: $implementationBaseline
-full backend: 1710 passed
+full backend: 1713 passed
 full frontend: 184 files / 1249 tests passed
 strict frontend lint: 0 errors / 0 warnings
 Vite build: 292 modules transformed
@@ -466,6 +466,7 @@ Add this invariant in the reliability descriptions:
 
 ```text
 Automatic abandoned waiting-room cleanup performs its final online/member recheck under the per-room presence lock, commits dissolution with one session revision, stamps the terminal event, and isolates failures per room.
+HTTP join/rejoin and the final start-game commit share that lock and re-read authoritative state after acquiring it; opening generation remains outside the lock, and unused keyed locks are weakly retained.
 ```
 
 Keep the existing statement that public Stage 7.5/Stage 8 artifacts, public health/smoke, and PostgreSQL seed/reset are still outstanding.
@@ -571,7 +572,7 @@ git diff --check origin/main..main
 git status --short --branch
 ```
 
-Expected: `26 passed`, lint/build exit `0`, only the known `vendor-dice` warning, clean worktree, and local `main` ahead of `origin/main` with no remote-only commit.
+Expected: `28 passed`, lint/build exit `0`, only the known `vendor-dice` warning, clean worktree, and local `main` ahead of `origin/main` with no remote-only commit.
 
 - [ ] **Step 3: Reconfirm the live remote head**
 

@@ -1,7 +1,7 @@
 # Abandoned Room Revision Cleanup Design
 
 > Date: 2026-07-16
-> Scope: abandoned waiting-room cleanup, terminal room revision consistency, and maintained documentation synchronization.
+> Scope: abandoned waiting-room cleanup, conflicting HTTP lifecycle transitions, terminal room revision consistency, lock lifetime, and maintained documentation synchronization.
 
 ## Goal
 
@@ -9,7 +9,7 @@ Make automatic waiting-room dissolution obey the same presence serialization and
 session-revision transaction boundary as interactive room lifecycle operations,
 without expanding the project to multi-worker WebSocket coordination. Synchronize
 maintained documentation with the new verified implementation commit captured after
-the cleanup fix; `26513d1` remains the immediately preceding verified baseline.
+the cleanup fix and its independent review follow-up.
 
 ## Current Problem
 
@@ -45,10 +45,15 @@ fresh final decision inside that lock:
 5. Re-evaluate the abandonment threshold from current member timestamps and stored
    offline markers.
 
-The connect/heartbeat and disconnect paths use the same lock. Therefore an online
-transition cannot be inserted between the final presence check and the dissolution
-commit. The lock is process-local, matching the current process-local WebSocket
-manager; cross-worker locking remains outside this change.
+The connect/heartbeat and disconnect paths use the same lock. HTTP join/rejoin also
+ends its candidate lookup transaction, then acquires the lock and reloads the room
+before changing membership. Start-game performs its potentially slow opening
+generation outside the lock, then acquires the lock, reloads all start authority,
+and commits. Therefore neither an online transition nor a successful start can be
+inserted between the final cleanup check and dissolution commit. The lock is
+process-local, matching the current process-local WebSocket manager; cross-worker
+locking remains outside this change. Locks with no holder or waiter are released
+from the registry through weak references instead of accumulating for process life.
 
 ### Transaction and revision boundary
 
@@ -115,6 +120,10 @@ production code:
    dissolve.
 4. A post-commit broadcast failure does not undo dissolution and still attempts
    room disconnection.
+5. A two-session controlled interleaving proves HTTP join waits after cleanup's
+   final member reload and revalidates the dissolved room after obtaining the lock.
+6. Start-game waits for the same lock without holding it during opening generation,
+   and unused keyed locks are garbage-collected once no holder or waiter remains.
 
 Run the focused cleanup/revision tests first, then the complete backend suite. Since
 the code change has no REST schema or frontend runtime change, OpenAPI and generated

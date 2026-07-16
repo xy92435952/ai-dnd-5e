@@ -77,14 +77,15 @@ Status: implemented locally; complete local regression passed.
 - A post-commit WebSocket delivery failure does not roll back a successful HTTP mutation. The next delivered revision exposes the gap and the client recovers from HTTP.
 - Online heartbeats update member presence and its session revision without rewriting the full `Session.game_state` JSON. A deterministic concurrency regression proves a heartbeat holding an old snapshot cannot erase state committed by a concurrent action; a preserved offline timestamp is ignored while `last_seen_at` is fresh and is replaced on the next offline transition.
 - Automatic abandoned waiting-room cleanup performs its final online/member recheck under the per-room presence lock, commits dissolution with one session revision, stamps the terminal event, and isolates failures per room.
+- HTTP join/rejoin and the final start-game commit share that lock and re-read authoritative state after acquiring it; opening generation remains outside the lock, while unused per-room locks are released through a weak-reference registry.
 
-Verification refreshed on 2026-07-16 at implementation baseline `2fe4058`. The focused Batch 3 counts remain the scoped ordering/recovery evidence; the full-suite, lint, build, and contract results were rerun on the refreshed baseline:
+Verification refreshed on 2026-07-16 at implementation baseline `c8b2c86`. The focused Batch 3 counts remain the scoped ordering/recovery evidence; the full-suite, lint, build, and contract results were rerun on the refreshed baseline:
 
 - focused backend Batch 3 suite: `374 passed`
 - focused frontend ordering/page suite: `10 files / 235 tests passed`
-- abandoned cleanup/revision unit files: `26 passed`
+- abandoned cleanup/revision unit files: `28 passed`
 - multiplayer WebSocket/flow integration files: `119 passed`
-- backend full suite: `1710 passed`
+- backend full suite: `1713 passed`
 - frontend full suite: `184 files / 1249 tests passed`
 - strict frontend lint: `npm run lint -- --max-warnings 0` passed with zero errors and zero warnings
 - Vite production build: passed, `292 modules transformed`; the existing `vendor-dice` chunk warning remains (`4,337.17 kB` exceeds the `3,000 kB` warning threshold)

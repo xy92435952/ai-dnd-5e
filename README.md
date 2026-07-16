@@ -2,7 +2,7 @@
 
 基于 DnD 5e 规则的 AI 跑团平台。玩家上传模组、创建角色，AI 担任地下城主和队友；支持单人冒险、多人房间、网格战斗、自然语言战斗行动和本地规则结算。
 
-> 当前文档快照：2026-07-16（已验证实现基线：`2fe4058`）
+> 当前文档快照：2026-07-16（已验证实现基线：`c8b2c86`）
 > 当前阶段：状态可靠性 Batch 1–3 已在本地落地。幂等租约、锁/慢连接回收、`/game/action` 原子完成，以及状态 revision、WebSocket 事件顺序与 HTTP 刷新恢复均已有回归覆盖；公开发布仍取决于待发布提交对应的 Stage 8 完整证据链。
 
 ## 当前能力
@@ -19,7 +19,7 @@
 
 ## 当前发布状态
 
-- 当前本地验证建立在 `2fe4058 fix: serialize abandoned room cleanup` 上；自动废弃等候房清理会在房间 presence 锁内完成最终在线/成员复查，以一个 `session_revision` 提交解散、标记终止事件，并逐房间隔离失败。
+- 当前本地验证建立在 `c8b2c86 fix: close abandoned room lifecycle races` 上；自动废弃等候房清理会在房间 presence 锁内完成最终在线/成员复查，HTTP join/rejoin 与最终 start 提交共享同一把锁，并以一个 `session_revision` 提交解散、标记终止事件、逐房间隔离失败。
 - State Reliability Batch 3 已通过本地全量 pytest、Vitest、严格 lint、Vite build、OpenAPI/type 同步、Alembic 单一 head 和 Stage 8 本地矩阵/WS proxy 检查。
 - Stage 8 已具备本地矩阵完整性门禁、完整证据 manifest 校验和公开 API/WebSocket 烟测脚本。
 - 公开烟测已支持注册临时访客、双客户端进房、发言权交接，以及通过确定性种子尝试多人战斗同步。

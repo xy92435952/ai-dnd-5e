@@ -1,7 +1,7 @@
 # 技术架构文档
 
 **项目：** AI 跑团平台（DnD 5e）
-**文档更新时间：** 2026-07-16（已验证实现基线：`2fe4058`）
+**文档更新时间：** 2026-07-16（已验证实现基线：`c8b2c86`）
 **当前状态：** 状态可靠性 Batch 3 已通过本地门禁；Adventure / Combat / DM Agent 已结构化拆分，多人联机具备持久化 revision、事件去重/顺序保护、HTTP snapshot 缺口恢复和确定性战斗同步烟测。公开发布证据仍须绑定待发布提交重新生成。
 
 ## 1. 总览
@@ -473,7 +473,7 @@ npm --prefix frontend run build
 - `frontend/src/pages/__tests__/Combat.smoke.test.jsx`
 - `frontend/src/hooks/__tests__/useCombat*.test.js`
 
-2026-07-16 本地证据（实现基线 `2fe4058`）：focused backend Batch 3 `374 passed`；full backend `1710 passed`；focused frontend `10 files / 235 tests`；full frontend `184 files / 1249 tests`；严格 frontend lint `0 errors / 0 warnings`；Vite build 成功（`292 modules transformed`，保留既有 `vendor-dice` 大 chunk warning）；OpenAPI/TypeScript 再生成 diff 为零；Alembic 只有 `20260713_0005_state_revisions` 一个 head；Stage 8 local 返回 `ok=true`、`matrix_ok=true`、`deployment_ws_proxy_ok=true`。上线 heartbeat 只提交成员 presence 与 revision；自动废弃等候房清理在房间 presence 锁内完成最终复查，以一次 `session_revision` 提交解散、标记终止事件并逐房间隔离失败。
+2026-07-16 本地证据（实现基线 `c8b2c86`）：focused backend Batch 3 `374 passed`；full backend `1713 passed`；focused frontend `10 files / 235 tests`；full frontend `184 files / 1249 tests`；严格 frontend lint `0 errors / 0 warnings`；Vite build 成功（`292 modules transformed`，保留既有 `vendor-dice` 大 chunk warning）；OpenAPI/TypeScript 再生成 diff 为零；Alembic 只有 `20260713_0005_state_revisions` 一个 head；Stage 8 local 返回 `ok=true`、`matrix_ok=true`、`deployment_ws_proxy_ok=true`。上线 heartbeat 只提交成员 presence 与 revision；自动废弃等候房、HTTP join/rejoin 与最终 start 提交共享房间 presence 锁，锁内重读权威状态并逐房间隔离失败；开场生成保持在锁外，无持有者/等待者的历史房间锁可由弱引用注册表回收。
 
 发布验证分为两层：
 
