@@ -2,12 +2,14 @@ import asyncio
 from datetime import datetime, timedelta
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm.attributes import flag_modified
 from sqlalchemy.orm.exc import StaleDataError
 
-from models import Character, GameLog, Session, SessionMember, User
+from database import Base
+from models import Character, GameLog, Module, Session, SessionMember, User
 from services import room_service
 from services import room_member_service
 from services import ws_cleanup_service
@@ -317,6 +319,169 @@ async def test_cleanup_abandoned_waiting_room_skips_active_websocket(
     assert session.room_code is not None
     assert session.host_user_id == sample_user.id
     assert await ws_manager.online_users(session.id) == [sample_user.id]
+
+
+@pytest.mark.asyncio
+async def test_join_room_cannot_cross_abandoned_cleanup_final_recheck(
+    tmp_path,
+    monkeypatch,
+):
+    database_path = tmp_path / "join_cleanup_race.db"
+    engine = create_async_engine(
+        f"sqlite+aiosqlite:///{database_path.as_posix()}",
+        echo=False,
+    )
+    SessionFactory = async_sessionmaker(engine, expire_on_commit=False)
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+
+    async with SessionFactory() as setup_db:
+        host = User(username="join_race_host", password_hash="x")
+        guest = User(username="join_race_guest", password_hash="x")
+        module = Module(
+            name="Join race module",
+            file_path="",
+            file_type="md",
+            parsed_content={"scenes": []},
+            parse_status="done",
+        )
+        setup_db.add_all([host, guest, module])
+        await setup_db.commit()
+        room = await _create_abandoned_room(
+            setup_db,
+            module.id,
+            host.id,
+            "Join cleanup transaction race",
+        )
+        session_id = room.id
+        room_code = room.room_code
+        guest_id = guest.id
+
+    cleanup_rechecked = asyncio.Event()
+    allow_cleanup = asyncio.Event()
+    join_requested_lock = asyncio.Event()
+    original_list_room_members = ws_cleanup_service._list_room_members
+    original_presence_lock = ws_manager.presence_lock
+
+    async def pause_after_member_reload(db, candidate_session_id):
+        members = await original_list_room_members(db, candidate_session_id)
+        cleanup_rechecked.set()
+        await allow_cleanup.wait()
+        return members
+
+    def track_presence_lock(candidate_session_id):
+        current_task = asyncio.current_task()
+        if current_task is not None and current_task.get_name() == "join-room-race":
+            join_requested_lock.set()
+        return original_presence_lock(candidate_session_id)
+
+    monkeypatch.setattr(
+        ws_cleanup_service,
+        "_list_room_members",
+        pause_after_member_reload,
+    )
+    monkeypatch.setattr(ws_manager, "presence_lock", track_presence_lock)
+
+    cleanup_task = None
+    join_task = None
+    try:
+        async with SessionFactory() as cleanup_db, SessionFactory() as join_db:
+            cleanup_task = asyncio.create_task(
+                cleanup_abandoned_waiting_rooms(
+                    cleanup_db,
+                    abandoned_after_seconds=120,
+                ),
+                name="abandoned-cleanup-race",
+            )
+            await asyncio.wait_for(cleanup_rechecked.wait(), timeout=1)
+            join_task = asyncio.create_task(
+                room_service.join_room(join_db, guest_id, room_code),
+                name="join-room-race",
+            )
+            await asyncio.wait_for(join_requested_lock.wait(), timeout=1)
+            assert join_task.done() is False
+
+            allow_cleanup.set()
+            assert await cleanup_task == [session_id]
+            with pytest.raises(HTTPException) as exc_info:
+                await join_task
+            assert exc_info.value.status_code == 404
+
+        async with SessionFactory() as verify_db:
+            dissolved = await verify_db.get(Session, session_id)
+            members = await room_member_service.list_members_raw(verify_db, session_id)
+            assert dissolved.room_code is None
+            assert members == []
+    finally:
+        allow_cleanup.set()
+        pending = [
+            task
+            for task in (cleanup_task, join_task)
+            if task is not None and not task.done()
+        ]
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+        await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_start_game_waits_for_room_presence_lock(
+    db_session,
+    sample_module,
+    sample_user,
+    sample_character,
+    monkeypatch,
+):
+    session = await room_service.create_room(
+        db_session,
+        user_id=sample_user.id,
+        module_id=sample_module.id,
+        save_name="Start versus abandoned cleanup",
+        max_players=4,
+    )
+    await room_service.claim_character(
+        db_session,
+        sample_user.id,
+        session.id,
+        sample_character.id,
+    )
+    await room_service.set_start_ready(
+        db_session,
+        sample_user.id,
+        session.id,
+        True,
+    )
+    lock_requested = asyncio.Event()
+    allow_start = asyncio.Event()
+
+    class GatePresenceLock:
+        async def __aenter__(self):
+            lock_requested.set()
+            await allow_start.wait()
+            return self
+
+        async def __aexit__(self, _exc_type, _exc, _tb):
+            return None
+
+    def gate_presence_lock(candidate_session_id):
+        assert candidate_session_id == session.id
+        return GatePresenceLock()
+
+    monkeypatch.setattr(ws_manager, "presence_lock", gate_presence_lock)
+    start_task = asyncio.create_task(
+        room_service.start_game(db_session, sample_user.id, session.id)
+    )
+    try:
+        await asyncio.wait_for(lock_requested.wait(), timeout=0.25)
+        assert start_task.done() is False
+    finally:
+        allow_start.set()
+
+    started = await start_task
+    assert started.id == session.id
+    assert started.current_scene
 
 
 @pytest.mark.asyncio

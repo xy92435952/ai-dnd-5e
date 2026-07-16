@@ -20,6 +20,7 @@ from services.module_content import get_module_content
 from services.room_audit_service import add_room_audit_log
 from services.room_member_service import count_members, get_member
 from services.state_revision_service import commit_revisioned
+from services.ws_manager import ws_manager
 
 
 ROOM_CODE_CHARS = "23456789"
@@ -109,47 +110,57 @@ async def join_room(
 ) -> Tuple[Session, SessionMember, bool]:
     """通过房间码加入房间。游戏未开始 + 房间未满 才允许加入。"""
     result = await db.execute(
-        select(Session).where(Session.room_code == room_code)
+        select(Session.id).where(Session.room_code == room_code)
     )
-    session = result.scalar_one_or_none()
-    if not session:
+    session_id = result.scalar_one_or_none()
+    await db.commit()
+    if not session_id:
         raise HTTPException(404, "房间码无效")
-    if not session.is_multiplayer:
-        raise HTTPException(400, "该房间不是多人房间")
-    member = await get_member(db, session.id, user_id)
-    if member:
-        member.last_seen_at = datetime.utcnow()
-        await db.commit()
+
+    async with ws_manager.presence_lock(session_id):
+        session = await db.get(Session, session_id, populate_existing=True)
+        if not session or session.room_code != room_code:
+            await db.commit()
+            raise HTTPException(404, "房间码无效")
+        if not session.is_multiplayer:
+            await db.commit()
+            raise HTTPException(400, "该房间不是多人房间")
+        member = await get_member(db, session.id, user_id)
+        if member:
+            member.last_seen_at = datetime.utcnow()
+            await db.commit()
+            await db.refresh(member)
+            return session, member, False
+
+        if is_game_started(session):
+            await db.commit()
+            raise HTTPException(409, "游戏已经开始，无法加入")
+
+        members_count = await count_members(db, session.id)
+        if members_count >= session.max_players:
+            await db.commit()
+            raise HTTPException(409, "房间已满")
+
+        member = SessionMember(
+            session_id=session.id,
+            user_id=user_id,
+            role="player",
+        )
+        db.add(member)
+        await db.flush()
+        await room_group_service.ensure_multiplayer_state(
+            db,
+            session.id,
+            commit=False,
+        )
+        await commit_revisioned(
+            db,
+            session,
+            session_changed=True,
+            combat_changed=False,
+        )
         await db.refresh(member)
-        return session, member, False
-
-    if is_game_started(session):
-        raise HTTPException(409, "游戏已经开始，无法加入")
-
-    members_count = await count_members(db, session.id)
-    if members_count >= session.max_players:
-        raise HTTPException(409, "房间已满")
-
-    member = SessionMember(
-        session_id=session.id,
-        user_id=user_id,
-        role="player",
-    )
-    db.add(member)
-    await db.flush()
-    await room_group_service.ensure_multiplayer_state(
-        db,
-        session.id,
-        commit=False,
-    )
-    await commit_revisioned(
-        db,
-        session,
-        session_changed=True,
-        combat_changed=False,
-    )
-    await db.refresh(member)
-    return session, member, True
+        return session, member, True
 
 
 async def leave_room(

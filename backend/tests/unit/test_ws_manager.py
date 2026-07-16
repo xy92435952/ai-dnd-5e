@@ -1,4 +1,6 @@
 import asyncio
+import gc
+import weakref
 
 import pytest
 
@@ -25,6 +27,21 @@ class FakeWebSocket:
         if self.close_delay:
             await asyncio.sleep(self.close_delay)
         self.closed.append({"code": code, "reason": reason})
+
+
+def test_presence_lock_registry_releases_unused_room_locks():
+    manager = WSManager()
+    lock = manager.presence_lock("finished-room")
+    lock_ref = weakref.ref(lock)
+
+    assert manager.presence_lock("finished-room") is lock
+    assert "finished-room" in manager._presence_locks
+
+    del lock
+    gc.collect()
+
+    assert lock_ref() is None
+    assert "finished-room" not in manager._presence_locks
 
 
 @pytest.mark.asyncio

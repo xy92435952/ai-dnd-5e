@@ -4,11 +4,12 @@ from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
-from models import GameLog, Module, Session
+from models import GameLog, Module, Session, SessionMember
 from services.module_content import get_first_scene_description, get_module_content
 from services.room_lifecycle_service import is_game_started
 from services.room_member_service import list_members_raw
 from services.state_revision_service import commit_revisioned
+from services.ws_manager import ws_manager
 
 
 def get_start_ready_user_ids(session: Session, members) -> list[str]:
@@ -75,38 +76,30 @@ async def start_game(
     session_id: str,
 ) -> Session:
     """房主开始游戏。"""
-    session = await db.get(Session, session_id)
-    if not session or not session.is_multiplayer:
-        raise HTTPException(404, "房间不存在")
-    if session.host_user_id != actor_user_id:
-        raise HTTPException(403, "只有房主可以开始游戏")
-    if is_game_started(session):
-        raise HTTPException(409, "游戏已经开始")
+    session, _members, _claimed = await _require_startable_room(
+        db,
+        actor_user_id,
+        session_id,
+    )
+    module = await db.get(Module, session.module_id)
+    parsed = get_module_content(module)
+    raw_scene = get_first_scene_description(parsed)
+    dm_style = (session.game_state or {}).get("dm_style")
+    await db.commit()
+    try:
+        from api.game import _generate_opening
+        first_scene = await _generate_opening(parsed, raw_scene, dm_style)
+    except Exception:
+        first_scene = raw_scene or "冒险正在开始……"
 
-    members = await list_members_raw(db, session_id)
-    claimed = [m for m in members if m.character_id]
-    unclaimed = [m for m in members if not m.character_id]
-    if unclaimed:
-        raise HTTPException(400, "所有玩家都需要认领角色后才能开始")
-    ready_ids = set(get_start_ready_user_ids(session, members))
-    unready = [m for m in members if m.user_id not in ready_ids]
-    if unready:
-        raise HTTPException(400, "所有玩家都需要确认准备后才能开始")
-
-    already_started = bool(session.current_scene)
-    if not already_started:
+    async with ws_manager.presence_lock(session_id):
+        session, members, claimed = await _require_startable_room(
+            db,
+            actor_user_id,
+            session_id,
+        )
         if not session.player_character_id:
             session.player_character_id = claimed[0].character_id
-
-        module = await db.get(Module, session.module_id)
-        parsed = get_module_content(module)
-        raw_scene = get_first_scene_description(parsed)
-        try:
-            from api.game import _generate_opening
-            first_scene = await _generate_opening(parsed, raw_scene, (session.game_state or {}).get("dm_style"))
-        except Exception:
-            first_scene = raw_scene or "冒险正在开始……"
-
         session.current_scene = first_scene
         db.add(GameLog(
             session_id=session_id,
@@ -115,22 +108,45 @@ async def start_game(
             log_type="narrative",
         ))
 
-    state = dict(session.game_state or {})
-    mp = dict(state.get("multiplayer") or {})
-    mp["game_started"] = True
-    mp["online_user_ids"] = [m.user_id for m in members]
-    mp["current_speaker_user_id"] = claimed[0].user_id
-    mp["speak_round"] = 1
-    mp["pending_actions"] = []
-    state["multiplayer"] = mp
-    session.game_state = state
-    flag_modified(session, "game_state")
+        state = dict(session.game_state or {})
+        mp = dict(state.get("multiplayer") or {})
+        mp["game_started"] = True
+        mp["online_user_ids"] = [member.user_id for member in members]
+        mp["current_speaker_user_id"] = claimed[0].user_id
+        mp["speak_round"] = 1
+        mp["pending_actions"] = []
+        state["multiplayer"] = mp
+        session.game_state = state
+        flag_modified(session, "game_state")
 
-    await commit_revisioned(
-        db,
-        session,
-        session_changed=True,
-        combat_changed=False,
-    )
-    await db.refresh(session)
-    return session
+        await commit_revisioned(
+            db,
+            session,
+            session_changed=True,
+            combat_changed=False,
+        )
+        await db.refresh(session)
+        return session
+
+
+async def _require_startable_room(
+    db: AsyncSession,
+    actor_user_id: str,
+    session_id: str,
+) -> tuple[Session, list[SessionMember], list[SessionMember]]:
+    session = await db.get(Session, session_id, populate_existing=True)
+    if not session or not session.is_multiplayer or session.room_code is None:
+        raise HTTPException(404, "房间不存在")
+    if session.host_user_id != actor_user_id:
+        raise HTTPException(403, "只有房主可以开始游戏")
+    if is_game_started(session):
+        raise HTTPException(409, "游戏已经开始")
+
+    members = await list_members_raw(db, session_id)
+    claimed = [member for member in members if member.character_id]
+    if not claimed or len(claimed) != len(members):
+        raise HTTPException(400, "所有玩家都需要认领角色后才能开始")
+    ready_ids = set(get_start_ready_user_ids(session, members))
+    if any(member.user_id not in ready_ids for member in members):
+        raise HTTPException(400, "所有玩家都需要确认准备后才能开始")
+    return session, members, claimed

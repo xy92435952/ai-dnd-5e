@@ -12,6 +12,7 @@ import asyncio
 import logging
 from datetime import datetime
 from typing import Iterable, Optional
+from weakref import WeakValueDictionary
 
 from fastapi import WebSocket, WebSocketDisconnect
 
@@ -31,7 +32,7 @@ class WSManager:
         # Serialize short DB/socket presence transitions per room.  This is
         # deliberately separate from ``_lock``: callers may broadcast while
         # holding it, and broadcast itself takes ``_lock`` for a snapshot.
-        self._presence_locks: dict[str, asyncio.Lock] = {}
+        self._presence_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
     def presence_lock(self, session_id: str) -> asyncio.Lock:
         """Return the shared short-lived presence transition lock for a room."""
