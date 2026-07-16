@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 
-import DialogueHistoryView, { logsToHistoryEntries } from '../DialogueHistoryView'
+import DialogueHistoryView from '../DialogueHistoryView'
+import { logsToHistoryEntries } from '../../utils/dialogueHistory'
 
 describe('DialogueHistoryView logsToHistoryEntries', () => {
   it('shows Feather Fall reaction dice from restored DM logs', () => {
