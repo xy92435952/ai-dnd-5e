@@ -65,11 +65,35 @@ class FakePresenceMember:
         self.last_seen_at = datetime.utcnow()
 
 
+async def _create_abandoned_room(db, module_id, user_id, name):
+    session = await room_service.create_room(
+        db,
+        user_id=user_id,
+        module_id=module_id,
+        save_name=name,
+        max_players=4,
+    )
+    member = (await room_service._list_members_raw(db, session.id))[0]
+    member.last_seen_at = datetime.utcnow() - timedelta(seconds=300)
+    state = dict(session.game_state or {})
+    multiplayer = dict(state.get("multiplayer") or {})
+    multiplayer["last_offline_at_by_user_id"] = {
+        user_id: (datetime.utcnow() - timedelta(seconds=300)).isoformat() + "Z",
+    }
+    state["multiplayer"] = multiplayer
+    session.game_state = state
+    flag_modified(session, "game_state")
+    await db.commit()
+    await db.refresh(session)
+    return session
+
+
 @pytest.mark.asyncio
 async def test_cleanup_abandoned_waiting_room_dissolves_stale_empty_lobby(
     db_session,
     sample_module,
     sample_user,
+    monkeypatch,
 ):
     session = await room_service.create_room(
         db_session,
@@ -126,6 +150,50 @@ async def test_cleanup_abandoned_waiting_room_dissolves_stale_empty_lobby(
         member.last_seen_at = stale_seen_at
     await db_session.commit()
 
+    await db_session.refresh(session)
+    session_id = session.id
+    before_revision = session.session_revision
+    lock_held = False
+    broadcast_events = []
+    disconnected_rooms = []
+    original_lock = ws_manager.presence_lock(session_id)
+    original_online_users = ws_manager.online_users
+
+    class TrackedPresenceLock:
+        async def __aenter__(self):
+            nonlocal lock_held
+            await original_lock.acquire()
+            lock_held = True
+            return self
+
+        async def __aexit__(self, _exc_type, _exc, _tb):
+            nonlocal lock_held
+            lock_held = False
+            original_lock.release()
+
+    def tracked_presence_lock(candidate_session_id):
+        assert candidate_session_id == session_id
+        return TrackedPresenceLock()
+
+    async def checked_online_users(candidate_session_id):
+        assert lock_held is True
+        return await original_online_users(candidate_session_id)
+
+    async def capture_broadcast(candidate_session_id, event, **_kwargs):
+        assert lock_held is True
+        broadcast_events.append((candidate_session_id, event.model_dump(mode="json")))
+        return 0
+
+    async def capture_disconnect(candidate_session_id, **_kwargs):
+        assert lock_held is True
+        disconnected_rooms.append(candidate_session_id)
+        return 0
+
+    monkeypatch.setattr(ws_manager, "presence_lock", tracked_presence_lock)
+    monkeypatch.setattr(ws_manager, "online_users", checked_online_users)
+    monkeypatch.setattr(ws_manager, "broadcast", capture_broadcast)
+    monkeypatch.setattr(ws_manager, "disconnect_room", capture_disconnect)
+
     dissolved = await cleanup_abandoned_waiting_rooms(
         db_session,
         abandoned_after_seconds=120,
@@ -170,6 +238,16 @@ async def test_cleanup_abandoned_waiting_room_dissolves_stale_empty_lobby(
         "reason": "abandoned_room_cleanup",
         "member_count": 2,
     }
+    assert session.session_revision == before_revision + 1
+    assert session.combat_revision == 0
+    assert disconnected_rooms == [session.id]
+    assert len(broadcast_events) == 1
+    event_session_id, event = broadcast_events[0]
+    assert event_session_id == session.id
+    assert event["type"] == "room_dissolved"
+    assert event["by_user_id"] == "system"
+    assert event["session_revision"] == session.session_revision
+    assert event["combat_revision"] is None
 
 
 @pytest.mark.asyncio
@@ -239,6 +317,87 @@ async def test_cleanup_abandoned_waiting_room_skips_active_websocket(
     assert session.room_code is not None
     assert session.host_user_id == sample_user.id
     assert await ws_manager.online_users(session.id) == [sample_user.id]
+
+
+@pytest.mark.asyncio
+async def test_abandoned_cleanup_commit_failure_isolated_to_one_room(
+    db_session,
+    sample_module,
+    sample_user,
+    monkeypatch,
+):
+    first = await _create_abandoned_room(
+        db_session, sample_module.id, sample_user.id, "Failed abandoned cleanup"
+    )
+    second = await _create_abandoned_room(
+        db_session, sample_module.id, sample_user.id, "Successful abandoned cleanup"
+    )
+    first_id = first.id
+    second_id = second.id
+    before = {
+        first_id: first.session_revision,
+        second_id: second.session_revision,
+    }
+    original_commit_revisioned = ws_cleanup_service.commit_revisioned
+
+    async def fail_first_room(db, session, **kwargs):
+        if session.id == first_id:
+            raise RuntimeError("injected abandoned cleanup commit failure")
+        return await original_commit_revisioned(db, session, **kwargs)
+
+    monkeypatch.setattr(
+        ws_cleanup_service,
+        "commit_revisioned",
+        fail_first_room,
+    )
+
+    dissolved = await cleanup_abandoned_waiting_rooms(
+        db_session,
+        abandoned_after_seconds=120,
+    )
+
+    await db_session.refresh(first)
+    await db_session.refresh(second)
+    assert dissolved == [second_id]
+    assert first.room_code is not None
+    assert first.session_revision == before[first_id]
+    assert second.room_code is None
+    assert second.session_revision == before[second_id] + 1
+
+
+@pytest.mark.asyncio
+async def test_abandoned_cleanup_broadcast_failure_keeps_commit_and_disconnects(
+    db_session,
+    sample_module,
+    sample_user,
+    monkeypatch,
+):
+    session = await _create_abandoned_room(
+        db_session, sample_module.id, sample_user.id, "Post-commit abandoned cleanup"
+    )
+    before_revision = session.session_revision
+    disconnects = []
+
+    async def fail_broadcast(*_args, **_kwargs):
+        raise RuntimeError("injected abandoned cleanup broadcast failure")
+
+    async def capture_disconnect(session_id, **_kwargs):
+        disconnects.append(session_id)
+        return 0
+
+    monkeypatch.setattr(ws_manager, "broadcast", fail_broadcast)
+    monkeypatch.setattr(ws_manager, "disconnect_room", capture_disconnect)
+
+    dissolved = await cleanup_abandoned_waiting_rooms(
+        db_session,
+        abandoned_after_seconds=120,
+    )
+
+    await db_session.refresh(session)
+    assert dissolved == [session.id]
+    assert session.room_code is None
+    assert session.session_revision == before_revision + 1
+    assert disconnects == [session.id]
 
 
 @pytest.mark.asyncio

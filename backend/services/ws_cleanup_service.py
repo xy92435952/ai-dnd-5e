@@ -120,40 +120,65 @@ async def cleanup_abandoned_waiting_rooms(
     """Dissolve not-started multiplayer rooms after every member has gone stale."""
     threshold = datetime.utcnow() - timedelta(seconds=abandoned_after_seconds)
     result = await db.execute(
-        select(Session)
+        select(Session.id)
         .where(Session.is_multiplayer.is_(True))
         .where(Session.room_code.is_not(None))
     )
-    sessions = list(result.scalars().all())
+    candidate_session_ids = list(result.scalars().all())
+    await db.commit()
     dissolved_session_ids: list[str] = []
 
-    for session in sessions:
-        if is_game_started(session):
-            continue
-        if await ws_manager.online_users(session.id):
-            continue
+    for session_id in candidate_session_ids:
+        async with ws_manager.presence_lock(session_id):
+            commit_completed = False
+            try:
+                session = await db.get(Session, session_id, populate_existing=True)
+                if (
+                    session is None
+                    or not session.is_multiplayer
+                    or session.room_code is None
+                    or is_game_started(session)
+                ):
+                    await db.commit()
+                    continue
+                if await ws_manager.online_users(session_id):
+                    await db.commit()
+                    continue
 
-        members = await _list_room_members(db, session.id)
-        if not members:
-            continue
-        if not _all_members_abandoned(session, members, threshold):
-            continue
+                members = await _list_room_members(db, session_id)
+                if not members or not _all_members_abandoned(session, members, threshold):
+                    await db.commit()
+                    continue
 
-        await _dissolve_waiting_room(db, session, members)
-        dissolved_session_ids.append(session.id)
+                await _dissolve_waiting_room(db, session, members)
+                stamp = await commit_revisioned(
+                    db,
+                    session,
+                    session_changed=True,
+                    combat_changed=False,
+                )
+                commit_completed = True
+                dissolved_session_ids.append(session_id)
 
-    if dissolved_session_ids:
-        await db.commit()
-        for session_id in dissolved_session_ids:
-            await ws_manager.broadcast(
-                session_id,
-                RoomDissolved(by_user_id="system"),
-            )
-            await ws_manager.disconnect_room(
-                session_id,
-                code=4002,
-                reason="Room abandoned",
-            )
+                event = RoomDissolved(by_user_id="system").with_revisions(
+                    session_revision=stamp.session_revision,
+                )
+                try:
+                    await ws_manager.broadcast(session_id, event)
+                finally:
+                    await ws_manager.disconnect_room(
+                        session_id,
+                        code=4002,
+                        reason="Room abandoned",
+                    )
+            except Exception:
+                if not commit_completed:
+                    await db.rollback()
+                logger.exception(
+                    "Failed to complete abandoned room cleanup for session=%s",
+                    session_id,
+                )
+                continue
 
     return dissolved_session_ids
 
