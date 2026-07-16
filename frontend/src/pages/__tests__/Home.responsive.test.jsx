@@ -40,6 +40,9 @@ vi.mock('../../components/Tutorial', () => ({
     </button>
   ),
   TutorialHost: ({ open }) => open ? <div data-testid="tutorial-host" /> : null,
+}))
+
+vi.mock('../../utils/tutorialProgress', () => ({
   getTutorialProgress: getTutorialProgressMock,
 }))
 
@@ -99,6 +102,9 @@ describe('Home responsive shell', () => {
     const { container } = renderHome()
 
     await screen.findByText('Road to Candlekeep With An Exceptionally Long Module Name')
+
+    expect(modulesListMock).toHaveBeenCalledTimes(1)
+    expect(sessionsListMock).toHaveBeenCalledTimes(1)
 
     expect(container.querySelector('.home-page')).toBeInTheDocument()
     expect(container.querySelector('.home-header')).toBeInTheDocument()

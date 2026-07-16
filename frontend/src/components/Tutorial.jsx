@@ -22,7 +22,8 @@
  * 启用完整的 spotlight 引导。
  */
 
-import { Fragment, useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo } from 'react'
+import { renderTutorialMarkup } from '../utils/tutorialMarkup'
 
 // ═══════════════════════════════════════════════════════════
 // TUTORIAL_CONTENT — 真实教学内容
@@ -372,52 +373,6 @@ export function TutorialSpotlight({ rect }) {
   )
 }
 
-const TUTORIAL_ALLOWED_MARKUP_CLASSES = new Set(['coach-highlight', 'coach-key'])
-
-function renderTutorialMarkupNodes(nodes, keyPrefix = 'tutorial-markup') {
-  return Array.from(nodes).map((node, index) => {
-    const key = `${keyPrefix}-${index}`
-
-    if (node.nodeType === 3) return node.textContent
-    if (node.nodeType !== 1) return null
-
-    const tag = node.tagName.toLowerCase()
-    if (tag === 'script' || tag === 'style') return null
-    if (tag === 'br') return <br key={key} />
-
-    const children = renderTutorialMarkupNodes(node.childNodes, key)
-
-    if (tag === 'span') {
-      const className = Array.from(node.classList).find(item => (
-        TUTORIAL_ALLOWED_MARKUP_CLASSES.has(item)
-      ))
-      return className
-        ? <span key={key} className={className}>{children}</span>
-        : <Fragment key={key}>{children}</Fragment>
-    }
-
-    if (tag === 'i' || tag === 'em') {
-      return <i key={key}>{children}</i>
-    }
-
-    return <Fragment key={key}>{children}</Fragment>
-  })
-}
-
-export function renderTutorialMarkup(markup) {
-  if (!markup) return null
-  const text = String(markup)
-  if (!text.includes('<')) return text
-  if (typeof DOMParser === 'undefined') {
-    return text
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<[^>]*>/g, '')
-  }
-
-  const doc = new DOMParser().parseFromString(text, 'text/html')
-  return renderTutorialMarkupNodes(doc.body.childNodes)
-}
-
 // ═══════════════════════════════════════════════════════════
 // ④ Coach 对话气泡
 // ═══════════════════════════════════════════════════════════
@@ -563,7 +518,7 @@ function TutorialRunner({ chapterId, onExit, onChapterDone }) {
       return () => { clearTimeout(t); step?.onLeave?.() }
     }
     return () => step?.onLeave?.()
-  }, [chapterId, stepIdx])
+  }, [step])
 
   // 暴露给场景代码的 window.tutorial.next()
   useEffect(() => {
@@ -707,12 +662,4 @@ export function TutorialHost({ open, onClose, initialChapter }) {
     )
   }
   return null
-}
-
-// 导出辅助：查询进度总数
-export function getTutorialProgress() {
-  try {
-    const raw = JSON.parse(localStorage.getItem('tutorial_progress') || '{}')
-    return Object.keys(raw).length
-  } catch { return 0 }
 }

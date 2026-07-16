@@ -5,7 +5,8 @@ import { useGameStore } from '../store/gameStore'
 import { Divider } from '../components/Ornaments'
 import Portrait from '../components/Portrait'
 import { classKey } from '../components/Crests'
-import { TutorialEntryCard, TutorialHost, getTutorialProgress } from '../components/Tutorial'
+import { TutorialEntryCard, TutorialHost } from '../components/Tutorial'
+import { getTutorialProgress } from '../utils/tutorialProgress'
 import { useUser } from '../hooks/useUser'
 
 export default function Home() {
@@ -30,14 +31,19 @@ export default function Home() {
 
   const { displayName } = useUser()
 
-  useEffect(() => { resetGame(); loadModules(); loadSessions() }, [])
+  useEffect(() => {
+    resetGame()
 
-  const loadModules = async () => {
-    try { setModules(await modulesApi.list()) } catch (e) { console.error(e) }
-  }
-  const loadSessions = async () => {
-    try { setSessions(await gameApi.listSessions()) } catch (e) { console.error(e) }
-  }
+    const loadModules = async () => {
+      try { setModules(await modulesApi.list()) } catch (e) { console.error(e) }
+    }
+    const loadSessions = async () => {
+      try { setSessions(await gameApi.listSessions()) } catch (e) { console.error(e) }
+    }
+
+    loadModules()
+    loadSessions()
+  }, [resetGame])
 
   const handleFileUpload = async (e) => {
     const file = e.target.files[0]
