@@ -20,7 +20,7 @@
 import { useState, useCallback } from 'react'
 import { useGameStore } from '../store/gameStore'
 import { gameApi } from '../api/client'
-import { rollDice3D } from '../components/DiceRollerOverlay'
+import { rollDice3D } from '../utils/diceRoller'
 import { JuiceAudio, shake as JuiceShake } from '../juice'
 import { getLuckyPointsRemaining } from '../utils/lucky'
 import { getBardicInspiration } from '../utils/bardicInspiration'

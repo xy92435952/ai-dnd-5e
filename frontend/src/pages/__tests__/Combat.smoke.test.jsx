@@ -150,6 +150,9 @@ vi.mock('../../hooks/useWebSocket', () => ({
 
 vi.mock('../../components/DiceRollerOverlay', () => ({
   default: () => null,
+}))
+
+vi.mock('../../utils/diceRoller', () => ({
   rollDice3D: rollDice3DMock,
 }))
 

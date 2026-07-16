@@ -7,7 +7,7 @@ vi.mock('../../api/client', () => ({
   },
 }))
 
-vi.mock('../../components/DiceRollerOverlay', () => ({
+vi.mock('../../utils/diceRoller', () => ({
   rollDice3D: vi.fn(),
 }))
 
@@ -17,7 +17,7 @@ vi.mock('../../juice', () => ({
 }))
 
 import { gameApi } from '../../api/client'
-import { rollDice3D } from '../../components/DiceRollerOverlay'
+import { rollDice3D } from '../../utils/diceRoller'
 import { useSkillCheck } from '../useSkillCheck'
 
 describe('useSkillCheck Bardic Inspiration', () => {

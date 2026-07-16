@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { gameApi } from '../api/client'
-import { rollDice3D } from '../components/DiceRollerOverlay'
+import { rollDice3D } from '../utils/diceRoller'
 import { applyActionResultEntityStates, getPlayerTurnState } from '../utils/combat'
 import { resolveCombatReactionPrompt } from '../utils/combatSession'
 import { resolveReactionPromptTargetId } from '../utils/combatReactionPrompt'

@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { gameApi } from '../api/client'
-import { rollDice3D } from '../components/DiceRollerOverlay'
+import { rollDice3D } from '../utils/diceRoller'
 import { getBardicInspiration } from '../utils/bardicInspiration'
 import { getCombatTurnToken, getPlayerTurnState } from '../utils/combat'
 import { formatCombatError } from '../utils/combatErrors'

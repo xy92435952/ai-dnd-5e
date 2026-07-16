@@ -10,7 +10,7 @@ import {
 } from '../utils/combat'
 import { formatCombatError } from '../utils/combatErrors'
 import { buildCombatStateChangeSummary } from '../utils/combatLog'
-import { rollDice3D } from '../components/DiceRollerOverlay'
+import { rollDice3D } from '../utils/diceRoller'
 import { selectD20Roll } from '../utils/d20Roll'
 import { getLuckyPointsRemaining } from '../utils/lucky'
 import { getBardicInspiration } from '../utils/bardicInspiration'

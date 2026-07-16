@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { normalizeDiceRollResult } from '../DiceRollerOverlay'
+import { normalizeDiceRollResult } from '../../utils/diceRoller'
 import DiceRollerOverlay from '../DiceRollerOverlay'
 import { useGameStore } from '../../store/gameStore'
 

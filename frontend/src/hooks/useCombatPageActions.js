@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { gameApi } from '../api/client'
-import { rollDice3D } from '../components/DiceRollerOverlay'
+import { rollDice3D } from '../utils/diceRoller'
 import { buildSpellAoePreview, getAoePreviewCenterKey, getCombatTurnToken, getSkillUnavailableReason } from '../utils/combat'
 import { buildAiTurnDiceResult } from '../utils/combatAiTurnLogs'
 import { createCombatSkillClickHandler, getCuttingWordsAbilityCheckOption } from '../utils/combatSkillActions'

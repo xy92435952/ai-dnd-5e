@@ -24,7 +24,7 @@ vi.mock('../../api/client', () => ({
   },
 }))
 
-vi.mock('../../components/DiceRollerOverlay', () => ({
+vi.mock('../../utils/diceRoller', () => ({
   rollDice3D: rollDice3DMock,
 }))
 
