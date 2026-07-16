@@ -1,8 +1,8 @@
 # AGENTS.md — AI 跑团平台项目档案
 
-> 最后更新：2026-07-15（Task 12 验证基线：`321b695`）
-> 当前代码状态：状态可靠性 Batch 3 已通过本地门禁，公开发布证据待当前发布提交重新生成
-> 本次更新：同步 session/combat revision、WS event ordering、HTTP snapshot 缺口恢复、生成契约和当前本地测试基线
+> 最后更新：2026-07-16（已验证实现基线：`26513d1`）
+> 当前代码状态：状态可靠性 Batch 3 本地门禁保持通过，前端 lint 已清零；公开发布证据仍待当前发布提交重新生成
+> 本次更新：同步严格 frontend lint 门禁、组件/工具模块边界、Hook 依赖修复和当前本地测试基线
 > 项目路径：以当前 Git checkout 根目录为准，不依赖固定绝对路径
 
 ---
@@ -366,17 +366,18 @@ ai-dnd-5e/
    - WS 发送失败不会回滚已经成功的 HTTP 动作；后续 revision gap 驱动客户端恢复
    - 上线 heartbeat 只更新 `SessionMember.last_seen_at` 与 presence revision，不再清理并整列回写 `Session.game_state`；旧离线时间标记不会让在线成员被清理，下一次离线会覆盖该标记
 
-### 9.1 Batch 3 本地证据（2026-07-15）
+### 9.1 Batch 3 与维护基线本地证据（2026-07-16，`26513d1`）
 
-- focused backend：`374 passed`
-- focused frontend：`10 files / 235 tests passed`
-- full backend：`1707 passed`
-- full frontend：`181 files / 1243 tests passed`
-- Vite build：成功，`287 modules transformed`；既有 `vendor-dice` 体积 warning 仍存在
+- Batch 3 focused backend：`374 passed`
+- Batch 3 focused frontend：`10 files / 235 tests passed`
+- full backend：`1708 passed`
+- full frontend：`184 files / 1249 tests passed`
+- strict frontend lint：`npm run lint -- --max-warnings 0` 成功，`0 errors / 0 warnings`
+- Vite build：成功，`292 modules transformed`；既有 `vendor-dice` 体积 warning 仍存在（`4,337.17 kB` 超过 `3,000 kB` warning threshold）
+- OpenAPI/TypeScript 再生成：成功，生成契约 diff 为零
 - migration readiness：仅对一个由当前 `Base.metadata` 创建、未跟踪且为空的 current-schema SQLite 返回 `READY`；默认 `backend/ai_trpg.db` 在当前 checkout 中不存在，这不是对真实数据迁移的验证
 - Stage 8 local：`matrix_ok=true`、`deployment_ws_proxy_ok=true`
 - 本次 Stage 8 未要求 Stage 7.5 artifact、未加载 suite evidence manifest，因此不能据此宣称公开环境或发布门禁完成
-- 全仓 `npm run lint` 仍有既有 `16 errors / 13 warnings`：错误来自 `featherFallBrowserSmoke` 与 Stage 7/8 测试中的 `process` 未定义、`CharacterCreateStepFeats` 测试的 React purity 规则和 `CombatHudSkillBar` 测试的未使用 `container`；warning 来自既有 fast-refresh 与 hook dependencies 规则。不要写成 lint 已通过
 
 ---
 
@@ -450,7 +451,6 @@ npm run dev
 1. 生成并验证无 blocker 的 Stage 8 完整证据 manifest。
 2. 在公开部署上复验确定性多人战斗同步。
 3. 验证 PostgreSQL seed/reset 与部署脚本、nginx WebSocket proxy 一致。
-4. 清理 lint 历史噪声，并继续降低 CharacterCreate 等高状态密度页面的维护成本。
 
 已清理的旧问题：
 

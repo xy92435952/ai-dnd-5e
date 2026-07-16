@@ -142,7 +142,7 @@ backend/.venv-codex/bin/pytest \
 ### P0：稳定可部署
 
 - [ ] 继续用真实模组跑探索 + 战斗 + 多人一轮完整冒烟。
-- [ ] 清理 `npm run lint` 中的历史噪声，至少把 `public/design-preview-*` 排除或降级。
+- [x] 前端已通过 `npm run lint -- --max-warnings 0`；`public/design-preview` 与 `public/design-preview-*` 已在 ESLint 配置中排除，应用/测试源码保持零 error、零 warning。
 - [ ] 把服务器 `update_server.sh` 和实际 systemd 服务名统一。
 - [ ] 确认生产 `.env` 中 `LLM_MODEL`、`LLM_BASE_URL`、`CORS_ALLOW_ORIGINS` 和服务端口一致。
 
@@ -212,7 +212,7 @@ backend/.venv-codex/bin/pytest \
 ## 当前已知限制
 
 - 许多 5e 高级规则仍是近似实现，尤其召唤物、部分子职业细节和复杂反应窗口。
-- `npm run lint` 当前不是发布门禁，存在历史设计稿和 React Compiler 风格规则噪声。
+- Vite production build 仍会提示 `vendor-dice` chunk 约 `4,337.17 kB`，超过当前 `3,000 kB` warning threshold；构建本身成功，后续可单独评估按需加载/切包。
 - 多人 WebSocket 为进程内管理，暂不适合多后端实例横向扩容。
 - DM prompt 仍有进一步模块化空间。
 - 生产和本地端口在不同脚本中可能出现 8000 / 8002 差异，部署时以 nginx 和 systemd 实际配置为准。
