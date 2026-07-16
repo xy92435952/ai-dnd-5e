@@ -8,7 +8,8 @@
 Make automatic waiting-room dissolution obey the same presence serialization and
 session-revision transaction boundary as interactive room lifecycle operations,
 without expanding the project to multi-worker WebSocket coordination. Synchronize
-maintained documentation with the verified `26513d1` implementation baseline.
+maintained documentation with the new verified implementation commit captured after
+the cleanup fix; `26513d1` remains the immediately preceding verified baseline.
 
 ## Current Problem
 
@@ -123,14 +124,21 @@ batch are being promoted together.
 
 ## Documentation Synchronization
 
-Update maintained current-state documentation:
+Commit the tested production fix before documentation so its short hash can become
+the non-self-referential verified implementation baseline. Then update maintained
+current-state documentation:
 
-- `README.md`: change the snapshot and verified baseline to `26513d1`, record strict
-  lint success, and retain the public-release evidence boundary.
-- `doc/Technical_Architecture.md`: refresh baseline, full-suite totals, transformed
-  module count, and lint status.
+- `AGENTS.md`: advance the verified implementation baseline and record the abandoned
+  room cleanup follow-up without changing the public-release evidence boundary.
+- `README.md`: replace the stale `321b695` snapshot with the new verified
+  implementation commit, record strict lint success, and retain the public-release
+  evidence boundary.
+- `doc/Technical_Architecture.md`: refresh the verified implementation commit,
+  full-suite totals, transformed module count, lint status, and cleanup invariant.
 - `doc/Update_Roadmap.md`: describe State Reliability Batch 3 as completed locally
   instead of future work.
+- `docs/state-reliability-roadmap.md`: attach the cleanup follow-up and fresh local
+  gate evidence to the new verified implementation commit.
 - `docs/superpowers/specs/2026-07-13-state-revision-event-ordering-design.md`:
   clarify that persisted terminal dissolution carries the committed session
   revision while remaining outside frontend gap recovery.
