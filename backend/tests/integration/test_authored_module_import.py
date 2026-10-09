@@ -133,6 +133,56 @@ async def test_imported_world_is_used_by_room_start_and_rules_visible_before_con
         assert "cave-v1" not in snapshot.text
 
 
+@pytest.mark.parametrize('route,status', [('shore-bell','berthed'),('sheltered-cove','sheltered')])
+async def test_alternative_rescue_unlocks_growth_and_single_reward_without_repairing_tower(
+    client, db_session, sample_user, sample_character, upload_env, monkeypatch, route, status,
+):
+    imported = await upload(client, sample_user)
+    assert imported.status_code == 200
+    created = await client.post('/game/sessions', headers=auth(sample_user), json={
+        'module_id':imported.json()['id'],'player_character_id':sample_character.id,'companion_ids':[]})
+    assert created.status_code == 200
+    sid = created.json()['session_id']
+    assert (await client.get(f'/game/sessions/{sid}/loot',headers=auth(sample_user))).json()['items'] == []
+
+    async def act(identity, delta):
+        mock = AsyncMock(return_value={'success':True,'result':json.dumps({
+            'narrative':'固定数据：执行救援阶段。','needs_check':{'required':False},'state_delta':delta})})
+        monkeypatch.setattr(langgraph_client,'call_dm_agent',mock)
+        payload={'session_id':sid,'action_text':identity,'idempotency_key':identity}
+        response=await client.post('/game/action',headers=auth(sample_user),json=payload)
+        assert response.status_code == 200,response.text
+        retry=await client.post('/game/action',headers=auth(sample_user),json=payload)
+        assert retry.json()==response.json()
+        assert mock.await_count==1
+
+    ferry={'id':'ferry','kind':'object','name':'返乡船','location_id':'harbor',
+           'state':{'safe':False,'status':'signalling','route':route}}
+    await act('signal-start',{'time_cost_minutes':2,'world_changes':{'entities':[ferry]}})
+    session=await db_session.get(Session,sid)
+    await db_session.refresh(session)
+    assert not read_gameplay_state(session).progression.awards
+    ferry['state']={**ferry['state'],'safe':True,'status':status}
+    await act('rescue-confirmed',{'time_cost_minutes':5,'world_changes':{'entities':[ferry]}})
+    await db_session.refresh(session)
+    state=read_gameplay_state(session)
+    assert state.world.entities['beacon'].state['lit'] is False
+    assert list(state.progression.awards)==['bring-them-home']
+    assert state.progression.level_caps[sample_character.id]==2
+    assert (await client.get(f'/game/sessions/{sid}/loot',headers=auth(sample_user))).json()['items'] == []
+
+    await act('collect-promised-pay',{'loot_discoveries':[{'loot_id':'loot_gold_0','reason':'艾拉兑现救援报酬'}]})
+    await db_session.refresh(sample_character)
+    before=(sample_character.equipment or {}).get('gold',0)
+    claim={'character_id':sample_character.id,'loot_id':'loot_gold_0','claim_mode':'claim'}
+    response=await client.post(f'/game/sessions/{sid}/loot/claim',headers=auth(sample_user),json=claim)
+    assert response.status_code==200,response.text
+    assert (await client.post(f'/game/sessions/{sid}/loot/claim',headers=auth(sample_user),json=claim)).status_code==409
+    await db_session.refresh(sample_character)
+    assert sample_character.equipment['gold']==before+20
+    assert (await client.get(f'/game/sessions/{sid}/loot',headers=auth(sample_user))).json()['items'][0]['status']=='claimed'
+
+
 @pytest.mark.parametrize("invalid", ["malformed", "duplicate_key", "nonfinite", "edition", "version", "extra", "key_mismatch", "duplicate_milestone", "missing_field", "spent_clock", "fired_event", "location", "private_character", "coerced_level", "visual_environment", "visual_asset", "scene_id_collision"])
 async def test_invalid_package_leaves_no_file_or_record(client, db_session, sample_user, upload_env, invalid):
     raw = json.loads(PACKAGE.read_text(encoding="utf-8"))
@@ -151,7 +201,9 @@ async def test_invalid_package_leaves_no_file_or_record(client, db_session, samp
     if invalid == "coerced_level": content["level_min"] = "1"
     if invalid == "visual_environment": content["scenes"][0]["visual"] = {"environment": "misspelled"}
     if invalid == "visual_asset": content["scenes"][0]["visual"] = {"asset_id": "https://example.invalid/art.png"}
-    if invalid == "scene_id_collision": content["scenes"][1]["id"] = "scene_0"
+    if invalid == "scene_id_collision":
+        content["scenes"][0].pop("id", None)
+        content["scenes"][1]["id"] = "scene_0"
     data = json.dumps(raw).encode()
     if invalid == "malformed": data = b"not json"
     if invalid == "duplicate_key": data = b'{"format": "a", "format": "b"}'

@@ -1,5 +1,37 @@
 {
   "$defs": {
+    "AuthoredCombatStart": {
+      "additionalProperties": false,
+      "properties": {
+        "party": {
+          "items": {
+            "$ref": "#/$defs/CombatStartCell"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "title": "Party",
+          "type": "array"
+        },
+        "enemies": {
+          "additionalProperties": {
+            "items": {
+              "$ref": "#/$defs/CombatStartCell"
+            },
+            "type": "array"
+          },
+          "maxProperties": 20,
+          "minProperties": 1,
+          "title": "Enemies",
+          "type": "object"
+        }
+      },
+      "required": [
+        "party",
+        "enemies"
+      ],
+      "title": "AuthoredCombatStart",
+      "type": "object"
+    },
     "AuthoredContent": {
       "additionalProperties": false,
       "properties": {
@@ -259,6 +291,17 @@
             }
           ],
           "default": null
+        },
+        "combat_start": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AuthoredCombatStart"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -267,6 +310,29 @@
         "order"
       ],
       "title": "AuthoredScene",
+      "type": "object"
+    },
+    "CombatStartCell": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "exclusiveMaximum": 20,
+          "minimum": 0,
+          "title": "X",
+          "type": "integer"
+        },
+        "y": {
+          "exclusiveMaximum": 12,
+          "minimum": 0,
+          "title": "Y",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "CombatStartCell",
       "type": "object"
     },
     "FactVisibility": {

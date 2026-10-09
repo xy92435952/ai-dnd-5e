@@ -1,4 +1,8 @@
+import asyncio
 import logging
+
+from config import settings
+from services.dm_timing import timed_stage
 
 
 logger = logging.getLogger(__name__)
@@ -24,6 +28,7 @@ OPENING_PROMPT = """你是一位经验丰富的 DnD 5e 地下城主，现在要�
 直接输出开场白文本，不要有任何前缀、解释或标签。"""
 
 
+@timed_stage('opening')
 async def generate_opening(parsed: dict, raw_scene: str, dm_style: str | None = None) -> str:
     """Generate a spoiler-safe opening scene. Fall back to the raw scene on LLM failure."""
     try:
@@ -39,10 +44,10 @@ async def generate_opening(parsed: dict, raw_scene: str, dm_style: str | None = 
             tone=f"{parsed.get('tone', '冒险')}；DM风格：{style.label} - {style.prompt}",
             first_scene_desc=raw_scene or "冒险的起点",
         )
-        resp = await llm.ainvoke([
+        resp = await asyncio.wait_for(llm.ainvoke([
             SystemMessage(content="你是一位经验丰富的 DnD 5e 地下城主，擅长用沉浸式的文学语言描述场景。"),
             HumanMessage(content=prompt),
-        ])
+        ]), timeout=max(0.1, settings.opening_timeout_seconds))
         text = resp.content.strip()
         if len(text) > 30:
             return text

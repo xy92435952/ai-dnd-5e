@@ -22,5 +22,5 @@ for section, identity in (("npcs", "entity_id"), ("monsters", "id")):
         "if": {"required": ["visual"], "properties": {"visual": {"type": "object"}}},
         "then": {"required": [identity], "properties": {identity: {"type": "string", "minLength": 1, "maxLength": 100}}},
     })
-destination.write_text(json.dumps(schema, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+destination.write_text(json.dumps(schema, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
 print("Exported examples/modules/module.schema.json")

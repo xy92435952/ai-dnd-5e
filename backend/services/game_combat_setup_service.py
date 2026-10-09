@@ -132,6 +132,8 @@ def build_enemy_from_module(monster: dict) -> dict:
     )
     # Only the resolved author stat block supplies art. Model-provided URLs or
     # names are never interpreted as image paths.
+    if monster.get("id"):
+        enemy["source_monster_id"] = monster["id"]
     if monster.get("id") and monster.get("visual"):
         from copy import deepcopy
         enemy["source_monster_id"] = monster["id"]
@@ -177,6 +179,7 @@ async def init_combat(
 
     positions = _initial_combat_positions(characters, enemies, encounter_template)
     grid_data = _grid_data_from_encounter_template(encounter_template)
+    positions = _authored_start_positions(session.game_state, module, characters, enemies) or positions
 
     old_combats = await db.execute(select(CombatState).where(CombatState.session_id == session.id))
     for old_combat in old_combats.scalars().all():
@@ -406,6 +409,36 @@ def _coerce_grid_cell(value) -> str | None:
         return f"{int(x)}_{int(y)}"
     except (TypeError, ValueError):
         return None
+
+
+def _authored_start_positions(game_state, module, characters, enemies):
+    """Use only a current-scene author formation that covers the entire roster."""
+    from schemas.authored_module import AuthoredCombatStart
+    from pydantic import ValidationError
+    current = ((game_state or {}).get('location_graph') or {}).get('current_location_id')
+    for index, scene in enumerate(get_module_content(module).get('scenes', [])):
+        if not isinstance(scene, dict):
+            continue
+        if (scene.get('id') or f'scene_{index}') != current or not scene.get('combat_start'):
+            continue
+        try:
+            layout = AuthoredCombatStart.model_validate(scene['combat_start'])
+        except (ValidationError, TypeError):
+            return None
+        if len(characters) > len(layout.party):
+            return None
+        positions = {str(c.id): cell.model_dump() for c, cell in zip(characters, layout.party)}
+        used = {}
+        for enemy in enemies:
+            source = enemy.get('source_monster_id')
+            cells = layout.enemies.get(source, [])
+            slot = used.get(source, 0)
+            if slot >= len(cells):
+                return None
+            positions[enemy['id']] = cells[slot].model_dump()
+            used[source] = slot + 1
+        return positions
+    return None
 
 
 def _initial_combat_positions(

@@ -4,35 +4,327 @@
   "ruleset_id": "dnd5e-2014",
   "name": "雾港最后的灯火",
   "content": {
-    "setting": "雾港今晚有一艘载着返乡居民的小船入港，旧灯塔却突然熄灭。队伍在码头接到灯塔守卫艾拉的求助。",
-    "plot_summary": "目标是让返乡船安全靠岸。玩家可以说服藏在塔内的拾荒者归还灯芯、从侧窗潜入取回灯芯，或在冲突无法避免时战斗。谈判或潜行失败应改变局势或花费时间，不能凭叙事宣告成功。到达塔顶并实际修复、点燃灯火后，将已存在的 beacon 实体 state.lit 设为 true；仅接到任务、获得灯芯或击败敌人都不算完成。修复可消耗工具或尝试智力检定，存在替代办法。到第 30 分钟，浓雾和风浪打断露天休息；之后仍能沿岸鸣钟引导船只，或修复灯塔引导航线，不造成强制团灭。找到并确认灯塔内的干燥储物间后，才恢复安全休息条件。世界时间应反映已完成行动，未结算检定不能提前写入后果。",
-    "tone": "有时间压力但允许补救的海港冒险",
+    "setting": "一场适合 1–4 位一级冒险者的海港短冒险，以约 45–60 分钟为设计目标。返乡船即将入港，旧灯塔突然熄灭。你可以交涉、探索、冒险抢修，或设计自己的救援办法。战斗可以避免；独行者也有可靠的行动路线。",
+    "plot_summary": "主目标：让返乡船上的居民安全上岸。点灯、岸边信号、引导到避风湾都是可行途径；玩家可以提出其他有依据的方案。45–60 分钟是现实体验设计目标，绝不能把现实等待算进世界时钟或为了凑时长加检定。按当下决定推进，通常 8–12 个有意义的行动即可到结局，分支场景无需全部走遍。\n开场只介绍艾拉、将到的返乡船、熄灭的灯塔和可见路径。公开任务“迎接返乡船”，说明守卫承诺全队合计 20 gp；不要提前透露洛伊的动机、储物间安全性或隐藏物品。艾拉会直接回答普通问题，并提供自有风灯、细绳或岸钟位置的实际帮助；她留在码头组织接船，不能替玩家完成塔内任务。\n门廊：洛伊因失去住所，误把灯塔当废弃建筑取走灯芯。他害怕处罚，愿意相信具体帮助或让自己补救的安排。听他解释无需检定；玩家认真说明船上居民并给出可信的补救机会时可直接合作。谎言、威吓或要求冒明显风险才需要有后果的 DC10–12 魅力相关检定。失败使他退入门后并耗时2分钟，他仍愿听新的理由；不能锁死灯芯、反复掷同一骰或自动开战。记录承诺、伤害、帮助和态度到事实/NPC记忆，刷新后保持。初次实际相遇公开实体 loy；未弄清动机时不公开 loy-intent。\n潜入：侧窗和绳梯是看得见的替代入口。干燥、稳固且有绳索帮助时爬入不需要检定；浓雾后湿滑或急于不惊动洛伊时可 DC10 运动/杂技/隐匿。失败会发出响声、被洛伊发现或多花3分钟，转入交涉；不能无依据造成致命坠落。借口声东击西、用法术照明或其他创意按已有装备/能力和实际风险裁定，不授予未学会的法术。\n冲突：只有玩家主动攻击或确实出现敌对行动才触发战斗，明确引用 monster_id=loy。洛伊是本模组自订低威胁 NPC（数值块中标明），只有一个人，不随独行者增加敌人，不在战斗外叙事扣血；战斗结算由规则引擎处理。玩家可以尝试停战、脱离或使用已实现的擒抱规则。当前没有非致命攻击结算接口，不要承诺剑击能自动变成无伤制服。其害怕、愿补救的动机持续存在，不能把一次谈判失败变成必杀战。独行者可从侧窗撤回码头，不让离场守卫凭空攻击。\n修复：灯芯拿回不等于点亮。已知松脱的固定环可以用工具或绳索稳妥固定，花10分钟；带洛伊协助可花5分钟，正常条件下无需检定。浓雾大风中要求快速完成、器材不充分时可做一次 DC10 智力相关检定，失败多花5分钟并发现需要稳固支架；保持慢速修复或岸钟路线。火源、油和灯芯实际具备且固定好后才将 beacon.state.lit=true，保留其他字段；不能仅接任务、拾物或战胜洛伊就写完成。\n替代信号：艾拉知道岸钟的三短一长入港节奏。有人敲钟、有人在可见岸线上举风灯即可组织；独行者可请留在岸边的艾拉配合。用布遮光给信号、找高处举火、引导到避风湾等有依据的创意同样评估。合理准备齐全时直接推进；雾中贸然估计方位才要求一次 DC10 察觉/生存，失败让船在外侧多等5分钟并改变信号位置，不能把导航失败直接写成全船遇难。\n时间：到第30分钟浓雾与风浪触发世界事件、打断露天休息，它是局势改变而非强制失败倒计时。交谈通常0–2分钟，移动2–3分钟，细搜5–10分钟。未结算的检定不能消耗时间或提交结果。确认储物间干燥且无危险后才允许安全休息，休息/升级均走专用接口。\n收束：可靠信号建立后，必须有船钟回应并实际带船进港或把居民引到避风湾，才将 ferry.state.safe=true、status='berthed'或'sheltered'，写明采用的 route 和获救事实。船长米拉到岸后才公开 mira，回应玩家的具体做法与代价。完成 quest“迎接返乡船”，outcome记录居民获救、塔是否修好、洛伊的处境；next_step可为向艾拉领报酬或处理未修好的灯塔。点灯结局恢复日后航线；岸钟结局安全靠岸但灯塔仍待修；避风湾结局保住居民但返乡延后。主动放弃救援时如实记录尚未解决，允许重新选择，不虚构成功。\n奖励：灯塔修好可获“重燃港口灯火”里程碑；任何确实救回居民的方案都能获“让他们平安归来”里程碑并开放2级，两项不会叠加成3级。居民安全且玩家实际向艾拉领取时，用 state_delta.loot_discoveries 揭示模块池中的20 gp（loot_gold_0），由战利品界面领取或均分。不得同时写 gold_changes，不重复创建同一报酬；发现/已领取状态以 reward_context 为准。结局后玩家仍可领奖、升级、休息和处理承诺，不强制封存存档。",
+    "tone": "有时间压力、人物有难处、允许补救的温暖海港冒险",
     "level_min": 1,
     "level_max": 2,
-    "recommended_party_size": 4,
+    "recommended_party_size": 2,
     "scenes": [
-      {"name": "雾港码头", "order": 1, "visual": {"environment": "harbor", "asset_id": "harbor-v1"}, "description": "最后一缕暮光消失在海面。守卫艾拉把一盏风灯举到你面前：返乡船即将入港，旧灯塔却熄灭了。北面的石阶通向灯塔，沿岸还有一条通向侧窗的小径。远处传来第一声船钟。"},
-      {"name": "灯塔门廊", "order": 2, "description": "门廊内有人影。拾荒者洛伊抱着拆下来的灯芯，他误以为灯塔已经废弃；听到船钟后，他开始犹豫。主门可以交涉，侧窗可以潜入。主动攻击会引发冲突，成功交涉也能取回灯芯。"},
-      {"name": "塔顶与避风间", "order": 3, "description": "灯架的固定环松脱，油箱仍有燃油。归还灯芯之后还需要固定并点火。楼梯下的储物间能够避风，但须先确认里面没有危险。灯火点亮或岸边信号被船只确认后，应明确描述获救者的回应与仍未解决的问题。"}
+      {
+        "id": "harbor",
+        "name": "雾港码头",
+        "order": 1,
+        "description": "海风带来三声急促的船钟。艾拉指向熄灭的灯塔：返乡船正在接近暗礁航道。石阶通往主门，沿岸小径通往侧窗和岸钟。她请你设法引船安全靠岸，承诺全队合计二十枚金币。湿冷的风掀动她的斗篷，她提着一盏风灯等待你的计划。",
+        "visual": {
+          "asset_id": "harbor-v1"
+        }
+      },
+      {
+        "id": "tower",
+        "name": "灯塔门廊",
+        "order": 2,
+        "description": "旧灯塔的门半掩着，门内传来靴子摩擦石地的声音。一个衣衫破旧的人攥着一团油浸的灯芯，警惕地望向门口。船钟再次响起时，他的目光不由自主地转向海面。石阶在身后通向码头，沿墙的小径绕往侧窗。",
+        "visual": {
+          "asset_id": "stone-interior-v1"
+        },
+        "combat_start": {
+          "party": [
+            {
+              "x": 8,
+              "y": 4
+            },
+            {
+              "x": 8,
+              "y": 5
+            },
+            {
+              "x": 8,
+              "y": 6
+            },
+            {
+              "x": 8,
+              "y": 7
+            },
+            {
+              "x": 8,
+              "y": 8
+            },
+            {
+              "x": 8,
+              "y": 9
+            }
+          ],
+          "enemies": {
+            "loy": [
+              {
+                "x": 9,
+                "y": 5
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "storage-room",
+        "name": "侧窗与储物间",
+        "order": 3,
+        "description": "侧窗下面挂着旧绳梯，几处绳结已经松开。窗内可见空木箱、折起的麻布和一排积灰的工具架。一扇窄门通向塔内楼梯，石墙挡住了大部分海风。",
+        "visual": {
+          "asset_id": "room-v1"
+        }
+      },
+      {
+        "id": "lamp-room",
+        "name": "灯塔顶层",
+        "order": 4,
+        "description": "灯架的固定环松脱，灯芯槽空着，油箱里仍有燃油。窗缝不断灌进海风，松动的金属支架发出轻响。从高处望去，海上的船钟比刚才更近了。",
+        "visual": {
+          "asset_id": "stone-interior-v1"
+        }
+      },
+      {
+        "id": "signal-shore",
+        "name": "岸钟信号台",
+        "order": 5,
+        "description": "岸钟立在不受浪头直接拍击的石台上，拉绳垂在手边。石台旁有一根可以悬挂风灯的高杆；越过栏杆，能看见通往码头的航道和另一侧避风湾的入口。船钟的声音从雾里断续传来。",
+        "visual": {
+          "asset_id": "harbor-v1"
+        }
+      },
+      {
+        "id": "homecoming",
+        "name": "返乡船靠岸",
+        "order": 6,
+        "description": "湿透的缆绳绷紧，岸边的人伸手接住乘客的行李。船长米拉扶着第一位乘客踏上坚实的岸地。海风仍冷，艾拉手中的灯火却照亮了一张张重获安宁的脸。",
+        "visual": {
+          "asset_id": "harbor-v1"
+        }
+      }
     ],
-    "npcs": [{"entity_id": "ayla", "name": "艾拉", "visual": {"asset_id": "npc-guard-v1"}, "role": "灯塔守卫", "personality": "焦急但尊重冒险者的计划", "attitude": "友好"}, {"entity_id": "loy", "name": "洛伊", "visual": {"asset_id": "monster-bandit-v1"}, "role": "误拆灯芯的拾荒者；初次实际相遇时才将世界实体 loy 的 visibility.scope 更新为 party", "personality": "胆怯，担心被惩罚", "attitude": "中立"}],
-    "monsters": [{"id": "loy", "name": "洛伊", "visual": {"asset_id": "monster-bandit-v1"}, "type": "类人生物", "cr": 0.125, "xp": 25, "hp": 7, "ac": 12, "speed": 30, "ability_scores": {"str": 10, "dex": 12, "con": 10, "int": 10, "wis": 10, "cha": 10}, "actions": [{"name": "木棍", "type": "melee_attack", "attack_bonus": 2, "reach_or_range": "触及5尺", "damage_dice": "1d4", "damage_type": "bludgeoning"}], "typical_count": 1, "multiattack": 1, "tactics": "只在被攻击时反抗；愿意接受停战。"}],
+    "npcs": [
+      {
+        "entity_id": "ayla",
+        "name": "艾拉",
+        "visual": {
+          "asset_id": "npc-guard-v1"
+        },
+        "role": "守卫与求助者，负责码头接船；承诺全队合计20 gp，愿借风灯/细绳并指导岸钟节奏",
+        "personality": "焦急、务实，尊重玩家计划；说清风险，不抢走决定",
+        "attitude": "友好"
+      },
+      {
+        "entity_id": "loy",
+        "name": "洛伊",
+        "visual": {
+          "asset_id": "monster-bandit-v1"
+        },
+        "role": "误拆灯芯的拾荒者；初次实际相遇才公开世界实体loy，弄清动机后才公开loy-intent",
+        "personality": "胆怯，担心失去落脚处；愿用劳动补救，记得玩家承诺与是否伤害过他",
+        "attitude": "中立"
+      },
+      {
+        "entity_id": "mira",
+        "name": "米拉",
+        "role": "返乡船船长，到岸后公开实体mira；用具体经历回应救援方式，不提前获知岸上私密对话",
+        "personality": "沉着、感激实际帮助、不夸大伤亡",
+        "attitude": "友好",
+        "visual": {
+          "asset_id": "npc-sailor-v1"
+        }
+      }
+    ],
+    "monsters": [
+      {
+        "id": "loy",
+        "name": "洛伊",
+        "visual": {
+          "asset_id": "monster-bandit-v1"
+        },
+        "type": "类人生物",
+        "cr": 0.125,
+        "xp": 25,
+        "hp": 7,
+        "ac": 12,
+        "speed": 30,
+        "ability_scores": {
+          "str": 10,
+          "dex": 12,
+          "con": 10,
+          "int": 10,
+          "wis": 10,
+          "cha": 10
+        },
+        "actions": [
+          {
+            "name": "木棍",
+            "type": "melee_attack",
+            "attack_bonus": 2,
+            "reach_or_range": "触及5尺",
+            "damage_dice": "1d4",
+            "damage_type": "bludgeoning"
+          }
+        ],
+        "typical_count": 1,
+        "multiattack": 1,
+        "tactics": "只在被攻击时反抗；愿意接受停战。",
+        "rules_note": "本模组自订 NPC 数值块，并非标准盗匪完整规则；用于低等级可避免冲突。"
+      }
+    ],
     "gameplay_world": {
       "entities": {
-        "ayla": {"id": "ayla", "kind": "npc", "name": "艾拉", "location_id": "harbor"},
-        "loy": {"id": "loy", "kind": "npc", "name": "洛伊", "location_id": "tower", "visibility": {"scope": "dm"}},
-        "harbor": {"id": "harbor", "kind": "location", "name": "雾港码头"},
-        "tower": {"id": "tower", "kind": "location", "name": "旧灯塔"},
-        "beacon": {"id": "beacon", "kind": "object", "name": "灯塔灯火", "location_id": "tower", "state": {"lit": false}}
+        "ayla": {
+          "id": "ayla",
+          "kind": "npc",
+          "name": "艾拉",
+          "location_id": "harbor"
+        },
+        "loy": {
+          "id": "loy",
+          "kind": "npc",
+          "name": "洛伊",
+          "location_id": "tower",
+          "visibility": {
+            "scope": "dm"
+          }
+        },
+        "harbor": {
+          "id": "harbor",
+          "kind": "location",
+          "name": "雾港码头"
+        },
+        "tower": {
+          "id": "tower",
+          "kind": "location",
+          "name": "灯塔门廊"
+        },
+        "beacon": {
+          "id": "beacon",
+          "kind": "object",
+          "name": "灯塔灯火",
+          "location_id": "tower",
+          "state": {
+            "lit": false,
+            "wick_installed": false,
+            "bracket_fixed": false
+          }
+        },
+        "storage-room": {
+          "id": "storage-room",
+          "kind": "location",
+          "name": "侧窗与储物间",
+          "location_id": "tower"
+        },
+        "lamp-room": {
+          "id": "lamp-room",
+          "kind": "location",
+          "name": "灯塔顶层",
+          "location_id": "tower"
+        },
+        "signal-shore": {
+          "id": "signal-shore",
+          "kind": "location",
+          "name": "岸钟信号台",
+          "location_id": "harbor"
+        },
+        "ferry": {
+          "id": "ferry",
+          "kind": "object",
+          "name": "返乡船",
+          "location_id": "harbor",
+          "state": {
+            "safe": false,
+            "status": "approaching",
+            "route": "undecided"
+          }
+        },
+        "mira": {
+          "id": "mira",
+          "kind": "npc",
+          "name": "米拉",
+          "location_id": "harbor",
+          "visibility": {
+            "scope": "dm"
+          }
+        }
       },
       "facts": {
-        "arrival": {"id": "arrival", "subject_id": "harbor", "text": "返乡船正在接近港口，灯塔尚未点亮。"},
-        "loy-intent": {"id": "loy-intent", "subject_id": "loy", "text": "洛伊误以为灯塔废弃，没有蓄意伤害船员。", "visibility": {"scope": "dm"}}
+        "arrival": {
+          "id": "arrival",
+          "subject_id": "harbor",
+          "text": "返乡船正在接近港口，灯塔尚未点亮。"
+        },
+        "loy-intent": {
+          "id": "loy-intent",
+          "subject_id": "loy",
+          "text": "洛伊误以为灯塔废弃，没有蓄意伤害船员。",
+          "visibility": {
+            "scope": "dm"
+          }
+        },
+        "rescue-offer": {
+          "id": "rescue-offer",
+          "subject_id": "ayla",
+          "text": "艾拉请求引导返乡居民安全上岸，承诺全队合计20 gp；灯塔、岸钟和沿岸小径都可以查看。"
+        }
       },
       "events": {
-        "fog-arrives": {"id": "fog-arrives", "due_minute": 30, "description": "浓雾与风浪抵达港口，露天无法安稳休息；船钟仍从海上传来。", "interrupts_rest": true, "effects": {"rest_conditions": {"rest_allowed": false, "can_sleep": false, "food_available": true, "water_available": true}, "facts": [{"id": "fog-present", "subject_id": "harbor", "text": "浓雾已抵达港口，船只需要可靠的入港信号。"}]}}
+        "fog-arrives": {
+          "id": "fog-arrives",
+          "due_minute": 30,
+          "description": "浓雾与风浪抵达港口，露天无法安稳休息；船钟仍从海上传来。",
+          "interrupts_rest": true,
+          "effects": {
+            "rest_conditions": {
+              "rest_allowed": false,
+              "can_sleep": false,
+              "food_available": true,
+              "water_available": true
+            },
+            "facts": [
+              {
+                "id": "fog-present",
+                "subject_id": "harbor",
+                "text": "浓雾已抵达港口，船只需要可靠的入港信号。"
+              }
+            ]
+          }
+        }
       }
     },
-    "gameplay_milestones": [{"id": "light-the-beacon", "title": "重燃港口灯火", "target_level": 2, "requirements": [{"kind": "entity_state", "subject_id": "beacon", "field": "lit", "value": true}]}]
+    "gameplay_milestones": [
+      {
+        "id": "bring-them-home",
+        "title": "让他们平安归来",
+        "target_level": 2,
+        "requirements": [
+          {
+            "kind": "entity_state",
+            "subject_id": "ferry",
+            "field": "safe",
+            "value": true
+          }
+        ]
+      },
+      {
+        "id": "light-the-beacon",
+        "title": "重燃港口灯火",
+        "target_level": 2,
+        "requirements": [
+          {
+            "kind": "entity_state",
+            "subject_id": "beacon",
+            "field": "lit",
+            "value": true
+          }
+        ]
+      }
+    ],
+    "key_rewards": [
+      {
+        "name": "20 gp",
+        "description": "艾拉承诺的全队救援报酬。居民安全并实际领奖时揭示；通过战利品界面领取/均分，不同时直接加金币。"
+      }
+    ]
   }
 }

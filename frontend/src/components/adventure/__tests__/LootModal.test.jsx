@@ -19,6 +19,29 @@ describe('LootModal', () => {
     vi.clearAllMocks()
   })
 
+  it('refreshes an open panel when another player commits a reward claim', async () => {
+    getLootMock.mockResolvedValueOnce({items:[{id:'gold',name:'25 gp',category:'gold',status:'available'}]})
+      .mockResolvedValueOnce({items:[{id:'gold',name:'25 gp',category:'gold',status:'claimed',claimed_by_name:'Ally'}]})
+    const props={sessionId:'sess-1',player:{id:'me'},onClose:vi.fn()}
+    const {rerender}=render(<LootModal {...props} sessionRevision={1} />)
+    expect(await screen.findByRole('button',{name:'领取 25 gp'})).toBeEnabled()
+    rerender(<LootModal {...props} sessionRevision={2} />)
+    expect(await screen.findByText('已由 Ally 领取')).toBeInTheDocument()
+    expect(screen.getByRole('button',{name:'领取 25 gp'})).toBeDisabled()
+    expect(claimLootMock).not.toHaveBeenCalled()
+  })
+
+  it('recovers the authoritative pool after a concurrent claim loses the race', async () => {
+    getLootMock.mockResolvedValueOnce({items:[{id:'gold',name:'25 gp',category:'gold',status:'available'}]})
+      .mockResolvedValueOnce({items:[{id:'gold',name:'25 gp',category:'gold',status:'claimed',claimed_by_name:'Ally'}]})
+    claimLootMock.mockRejectedValueOnce(new Error('已被其他队员领取'))
+    render(<LootModal sessionId="sess-1" player={{id:'me'}} onClose={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button',{name:'领取 25 gp'}))
+    expect(await screen.findByText('已由 Ally 领取')).toBeInTheDocument()
+    expect(screen.getByRole('button',{name:'领取 25 gp'})).toBeDisabled()
+    expect(screen.getByText('已被其他队员领取')).toBeInTheDocument()
+  })
+
   it('loads session loot and shows available versus claimed rewards', async () => {
     getLootMock.mockResolvedValue({
       items: [
@@ -38,23 +61,23 @@ describe('LootModal', () => {
       />,
     )
 
-    expect(await screen.findByRole('button', { name: 'Claim 25 gp' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Split 25 gp' })).toBeEnabled()
-    expect(screen.getByRole('group', { name: 'Loot actions for 25 gp' })).toBeInTheDocument()
-    expect(screen.getByRole('group', { name: 'Loot actions for Gate Token' })).toBeInTheDocument()
-    expect(screen.getByText('Claim for yourself or split with the party.')).toBeInTheDocument()
-    expect(screen.getByText('Claimed by Mira')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '领取 25 gp' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '均分 25 gp' })).toBeEnabled()
+    expect(screen.getByRole('group', { name: '报酬分配：25 gp' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: '报酬分配：Gate Token' })).toBeInTheDocument()
+    expect(screen.getByText('可以由当前角色领取，或全队均分。')).toBeInTheDocument()
+    expect(screen.getByText('已由 Mira 领取')).toBeInTheDocument()
     expect(screen.queryByText('Ancient Seal')).not.toBeInTheDocument()
     expect(screen.queryByText('Old Reward')).not.toBeInTheDocument()
     expect(screen.getByText('Gate Token')).toBeInTheDocument()
-    expect(screen.getByText('100 gp value')).toBeInTheDocument()
-    const summary = screen.getByLabelText('Loot summary')
-    expect(within(summary).getByText('available')).toBeInTheDocument()
-    expect(within(summary).getByText('claimed')).toBeInTheDocument()
-    expect(screen.getByLabelText('Session loot')).toHaveAttribute('aria-live', 'polite')
-    expect(screen.getByRole('button', { name: 'Claim Gate Token' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Share Gate Token' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Roll Gate Token' })).toBeDisabled()
+    expect(screen.getByText('价值 100 gp')).toBeInTheDocument()
+    const summary = screen.getByLabelText('报酬汇总')
+    expect(within(summary).getByText('待分配')).toBeInTheDocument()
+    expect(within(summary).getByText('已领取')).toBeInTheDocument()
+    expect(screen.getByLabelText('已发现报酬')).toHaveAttribute('aria-live', 'polite')
+    expect(screen.getByRole('button', { name: '领取 Gate Token' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '共享 Gate Token' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '掷骰分配 Gate Token' })).toBeDisabled()
   })
 
   it('claims loot for the current player and refreshes the visible pool', async () => {
@@ -84,7 +107,7 @@ describe('LootModal', () => {
       />,
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Claim 25 gp' }))
+    fireEvent.click(await screen.findByRole('button', { name: '领取 25 gp' }))
 
     await waitFor(() => {
       expect(claimLootMock).toHaveBeenCalledWith('sess-1', 'char-1', 'loot_gold_0')
@@ -92,8 +115,8 @@ describe('LootModal', () => {
         character_id: 'char-1',
       }))
     })
-    expect(screen.getByText('Claimed by Tester')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Claim 25 gp' })).toBeDisabled()
+    expect(screen.getByText('已由 Tester 领取')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '领取 25 gp' })).toBeDisabled()
   })
 
   it('keeps discovered loot visible but blocks distribution while room sync is reconnecting', async () => {
@@ -115,17 +138,17 @@ describe('LootModal', () => {
       />,
     )
 
-    const claim = await screen.findByRole('button', { name: 'Claim 25 gp' })
+    const claim = await screen.findByRole('button', { name: '领取 25 gp' })
     expect(screen.getByText('Gate Token')).toBeInTheDocument()
-    expect(screen.getByText('Claim for yourself, share to the party stash, or roll for a winner.')).toBeInTheDocument()
+    expect(screen.getByText('可以由当前角色领取、放入队伍共享物品，或掷骰决定归属。')).toBeInTheDocument()
     const syncGuard = screen.getByRole('status')
     expect(syncGuard).toHaveClass('multiplayer-sync-guard', 'adventure-modal-sync-guard')
     expect(syncGuard).toHaveTextContent('同步暂停')
     expect(screen.getByText('房间正在重新同步，请恢复连接后再分配战利品。')).toBeInTheDocument()
 
-    const split = screen.getByRole('button', { name: 'Split 25 gp' })
-    const share = screen.getByRole('button', { name: 'Share Gate Token' })
-    const roll = screen.getByRole('button', { name: 'Roll Gate Token' })
+    const split = screen.getByRole('button', { name: '均分 25 gp' })
+    const share = screen.getByRole('button', { name: '共享 Gate Token' })
+    const roll = screen.getByRole('button', { name: '掷骰分配 Gate Token' })
     expect(claim).toBeDisabled()
     expect(split).toBeDisabled()
     expect(share).toBeDisabled()
@@ -170,7 +193,7 @@ describe('LootModal', () => {
       />,
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Split 25 gp' }))
+    fireEvent.click(await screen.findByRole('button', { name: '均分 25 gp' }))
 
     await waitFor(() => {
       expect(claimLootMock).toHaveBeenCalledWith('sess-1', 'char-1', 'loot_gold_0', 'split_party')
@@ -178,8 +201,8 @@ describe('LootModal', () => {
         split_allocations: expect.any(Array),
       }))
     })
-    expect(screen.getByText('Split with party')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Split 25 gp' })).toBeDisabled()
+    expect(screen.getByText('已均分给队伍')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '均分 25 gp' })).toBeDisabled()
   })
 
   it('marks item loot as shared party loot', async () => {
@@ -209,7 +232,7 @@ describe('LootModal', () => {
       />,
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Share Gate Token' }))
+    fireEvent.click(await screen.findByRole('button', { name: '共享 Gate Token' }))
 
     await waitFor(() => {
       expect(claimLootMock).toHaveBeenCalledWith('sess-1', 'char-1', 'loot_gear_gate_token_0', 'party_stash')
@@ -217,8 +240,8 @@ describe('LootModal', () => {
         claimed: expect.objectContaining({ claim_mode: 'party_stash' }),
       }))
     })
-    expect(screen.getByText('Shared by party')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Share Gate Token' })).toBeDisabled()
+    expect(screen.getByText('已放入队伍共享物品')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '共享 Gate Token' })).toBeDisabled()
   })
 
   it('rolls item loot across the party and shows the winner', async () => {
@@ -265,7 +288,7 @@ describe('LootModal', () => {
       />,
     )
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Roll Gate Token' }))
+    fireEvent.click(await screen.findByRole('button', { name: '掷骰分配 Gate Token' }))
 
     await waitFor(() => {
       expect(claimLootMock).toHaveBeenCalledWith('sess-1', 'char-1', 'loot_gear_gate_token_0', 'roll_party')
@@ -273,8 +296,8 @@ describe('LootModal', () => {
         roll_allocations: expect.any(Array),
       }))
     })
-    expect(screen.getByText('Rolled to Ally')).toBeInTheDocument()
+    expect(screen.getByText('掷骰分配给 Ally')).toBeInTheDocument()
     expect(screen.getByText('Ally d20 17')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Roll Gate Token' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '掷骰分配 Gate Token' })).toBeDisabled()
   })
 })

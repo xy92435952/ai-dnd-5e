@@ -8,12 +8,32 @@ from schemas.scene_visual import SceneVisual
 from schemas.entity_visual import EntityVisual
 
 
+class CombatStartCell(DomainModel):
+    x: int = Field(ge=0, lt=20, strict=True)
+    y: int = Field(ge=0, lt=12, strict=True)
+
+
+class AuthoredCombatStart(DomainModel):
+    party: list[CombatStartCell] = Field(min_length=1, max_length=6)
+    enemies: dict[str, list[CombatStartCell]] = Field(min_length=1, max_length=20)
+
+    @model_validator(mode='after')
+    def validate_cells(self):
+        if any(not cells or len(cells) > 20 for cells in self.enemies.values()):
+            raise ValueError('each monster needs 1–20 starting cells')
+        cells = [*self.party, *(cell for group in self.enemies.values() for cell in group)]
+        if len({(cell.x, cell.y) for cell in cells}) != len(cells):
+            raise ValueError('combat starting cells must not overlap')
+        return self
+
+
 class AuthoredScene(DomainModel):
     id: str | None = Field(default=None, min_length=1, max_length=80, pattern=r"^[a-zA-Z0-9_-]+$")
     name: str = Field(min_length=1, max_length=200)
     description: str = Field(min_length=1, max_length=20000)
     order: int = Field(ge=0)
     visual: SceneVisual | None = None
+    combat_start: AuthoredCombatStart | None = None
 
 
 class AuthoredContent(DomainModel):
@@ -41,6 +61,10 @@ class AuthoredContent(DomainModel):
         scene_ids = [scene.id or f"scene_{index}" for index, scene in enumerate(self.scenes)]
         if len(set(scene_ids)) != len(scene_ids):
             raise ValueError("scene ids must be unique, including generated scene_N ids")
+        monster_ids = {m.get('id') for m in self.monsters if isinstance(m.get('id'), str)}
+        for scene in self.scenes:
+            if scene.combat_start and not set(scene.combat_start.enemies).issubset(monster_ids):
+                raise ValueError('combat_start enemies must reference authored monster ids')
         world = self.gameplay_world
         if world.clock.elapsed_minutes or world.clock.last_long_rest_started:
             raise ValueError("an adventure starts at minute zero, without rest history")

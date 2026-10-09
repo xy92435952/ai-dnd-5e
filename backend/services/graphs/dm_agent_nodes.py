@@ -22,10 +22,12 @@ from services.graphs.dm_agent_utils import (
     normalize_dm_output,
 )
 from services.llm import get_llm
+from services.dm_timing import timed_stage
 
 logger = logging.getLogger(__name__)
 
 
+@timed_stage('input_guard')
 async def input_layer(state: DMAgentState) -> dict:
     """输入层：归一化行动来源，并只对人类自由输入执行拦截。"""
     from services.input_guard import classify_player_input
@@ -93,6 +95,7 @@ def route_by_mode(state: DMAgentState) -> str:
     return "combat_dm" if state.get("combat_active") else "explore_dm"
 
 
+@timed_stage('combat_dm')
 async def combat_dm(state: DMAgentState) -> dict:
     llm = get_llm(temperature=0.72, max_tokens=2000)
     resp = await llm.ainvoke([
@@ -102,6 +105,7 @@ async def combat_dm(state: DMAgentState) -> dict:
     return {"llm_output": resp.content}
 
 
+@timed_stage('explore_dm')
 async def explore_dm(state: DMAgentState) -> dict:
     llm = get_llm(temperature=0.82, max_tokens=2000)
     resp = await llm.ainvoke([

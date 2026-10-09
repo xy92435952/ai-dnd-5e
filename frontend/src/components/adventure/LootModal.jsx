@@ -2,27 +2,14 @@ import { useEffect, useMemo, useState } from 'react'
 import Overlay from './Overlay'
 import { ScrollIcon } from '../Icons'
 import { gameApi } from '../../api/client'
-
-function lootItems(pool) {
-  return Array.isArray(pool?.items)
-    ? pool.items.filter(item => {
-        if (!item) return false
-        if (item.status === 'claimed') return true
-        if (item.status !== 'available') return false
-        const source = String(item.source || '')
-        if (!source) return true
-        if (item.discovered || item.revealed || item.public) return true
-        return !['key_rewards', 'magic_items'].includes(source)
-      })
-    : []
-}
+import { visibleLootItems } from '../../utils/lootPresentation'
 
 function lootMeta(item) {
   const parts = []
-  if (item?.category) parts.push(item.category)
+  if (item?.category) parts.push(({gold:'金币',gear:'物品',weapon:'武器',armor:'护甲',magic_item:'魔法物品'})[item.category] || item.category)
   if (item?.rarity) parts.push(item.rarity)
   if (item?.amount != null && item.category === 'gold') parts.push(`${item.amount} gp`)
-  if (item?.cost != null) parts.push(`${item.cost} gp value`)
+  if (item?.cost != null) parts.push(`价值 ${item.cost} gp`)
   const winner = Array.isArray(item?.roll_allocations)
     ? item.roll_allocations.find(allocation => allocation?.winner)
     : null
@@ -31,19 +18,19 @@ function lootMeta(item) {
 }
 
 function statusLabel(item) {
-  if (item?.status !== 'claimed') return 'Available'
-  if (item?.claim_mode === 'split_party') return 'Split with party'
-  if (item?.claim_mode === 'party_stash') return 'Shared by party'
+  if (item?.status !== 'claimed') return '待领取'
+  if (item?.claim_mode === 'split_party') return '已均分给队伍'
+  if (item?.claim_mode === 'party_stash') return '已放入队伍共享物品'
   if (item?.claim_mode === 'roll_party') {
-    return item?.claimed_by_name ? `Rolled to ${item.claimed_by_name}` : 'Rolled'
+    return item?.claimed_by_name ? `掷骰分配给 ${item.claimed_by_name}` : '已掷骰分配'
   }
-  return item?.claimed_by_name ? `Claimed by ${item.claimed_by_name}` : 'Claimed'
+  return item?.claimed_by_name ? `已由 ${item.claimed_by_name} 领取` : '已领取'
 }
 
 function claimHint(item) {
-  if (item?.status === 'claimed') return 'Distribution locked after resolution.'
-  if (item?.category === 'gold') return 'Claim for yourself or split with the party.'
-  return 'Claim for yourself, share to the party stash, or roll for a winner.'
+  if (item?.status === 'claimed') return '分配已完成，不会重复发放。'
+  if (item?.category === 'gold') return '可以由当前角色领取，或全队均分。'
+  return '可以由当前角色领取、放入队伍共享物品，或掷骰决定归属。'
 }
 
 function LootRow({ item, disabled, disabledReason = '', claiming, onClaim }) {
@@ -70,25 +57,25 @@ function LootRow({ item, disabled, disabledReason = '', claiming, onClaim }) {
         )}
         <p className="loot-row-hint">{claimHint(item)}</p>
       </div>
-      <div className="loot-row-actions" role="group" aria-label={`Loot actions for ${lootName}`}>
+      <div className="loot-row-actions" role="group" aria-label={`报酬分配：${lootName}`}>
         <button
           className="btn-fantasy loot-claim-button"
           disabled={disabled || claimed || claiming}
           title={actionTitle}
-          aria-label={`Claim ${lootName}`}
+          aria-label={`领取 ${lootName}`}
           onClick={() => onClaim(item, 'claim')}
         >
-          {claiming ? 'Claiming...' : claimed ? 'Taken' : 'Claim'}
+          {claiming ? '领取中…' : claimed ? '已领取' : '自己领取'}
         </button>
         {canSplit && (
           <button
             className="btn-fantasy loot-claim-button"
             disabled={disabled || claimed || claiming}
             title={actionTitle}
-            aria-label={`Split ${lootName}`}
+            aria-label={`均分 ${lootName}`}
             onClick={() => onClaim(item, 'split_party')}
           >
-            {claiming ? 'Splitting...' : claimed ? 'Split' : 'Split'}
+            {claiming ? '分配中…' : '全队均分'}
           </button>
         )}
         {canDistribute && (
@@ -97,19 +84,19 @@ function LootRow({ item, disabled, disabledReason = '', claiming, onClaim }) {
               className="btn-fantasy loot-claim-button"
               disabled={disabled || claimed || claiming}
               title={actionTitle}
-              aria-label={`Share ${lootName}`}
+              aria-label={`共享 ${lootName}`}
               onClick={() => onClaim(item, 'party_stash')}
             >
-              {claiming ? 'Sharing...' : claimed ? 'Shared' : 'Share'}
+              {claiming ? '分配中…' : '队伍共享'}
             </button>
             <button
               className="btn-fantasy loot-claim-button"
               disabled={disabled || claimed || claiming}
               title={actionTitle}
-              aria-label={`Roll ${lootName}`}
+              aria-label={`掷骰分配 ${lootName}`}
               onClick={() => onClaim(item, 'roll_party')}
             >
-              {claiming ? 'Rolling...' : claimed ? 'Rolled' : 'Roll'}
+              {claiming ? '掷骰中…' : '掷骰分配'}
             </button>
           </>
         )}
@@ -120,6 +107,7 @@ function LootRow({ item, disabled, disabledReason = '', claiming, onClaim }) {
 
 export default function LootModal({
   sessionId,
+  sessionRevision,
   player,
   disabled = false,
   disabledReason = '',
@@ -137,12 +125,12 @@ export default function LootModal({
     setError('')
     gameApi.getLoot(sessionId)
       .then(data => { if (alive) setLootPool(data || { items: [] }) })
-      .catch(e => { if (alive) setError(e.message || 'Failed to load loot') })
+      .catch(e => { if (alive) setError(e.message || '报酬载入失败，请重新打开。') })
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
-  }, [sessionId])
+  }, [sessionId, sessionRevision])
 
-  const items = useMemo(() => lootItems(lootPool), [lootPool])
+  const items = useMemo(() => visibleLootItems(lootPool), [lootPool])
   const availableCount = items.filter(item => item.status !== 'claimed').length
   const claimedCount = items.length - availableCount
   const blockReason = disabledReason || '房间正在重新同步，请恢复连接后再分配战利品。'
@@ -153,7 +141,7 @@ export default function LootModal({
       return
     }
     if (!player?.id) {
-      setError('No player character is available.')
+      setError('请先选择当前控制的角色。')
       return
     }
     setClaimingId(item.id)
@@ -165,7 +153,9 @@ export default function LootModal({
       setLootPool(result?.loot_pool || { items: [] })
       await onClaimed?.(result)
     } catch (e) {
-      setError(e.message || 'Failed to claim loot')
+      setError(e.message || '领取失败，请确认最新分配状态。')
+      // Another player may have claimed it while this panel was open.
+      try { setLootPool(await gameApi.getLoot(sessionId)) } catch { /* Keep the existing error and retry path. */ }
     } finally {
       setClaimingId('')
     }
@@ -175,14 +165,14 @@ export default function LootModal({
     <Overlay onClose={onClose}>
       <div className="loot-modal-head">
         <h3>
-          <ScrollIcon size={18} color="var(--amber)" /> Loot
+          <ScrollIcon size={18} color="var(--amber)" /> 战利品与报酬
         </h3>
-        <button onClick={onClose} aria-label="Close loot">x</button>
+        <button onClick={onClose} aria-label="关闭报酬">x</button>
       </div>
 
-      <div className="loot-summary" aria-label="Loot summary">
-        <span><b>{availableCount}</b> available</span>
-        <span><b>{claimedCount}</b> claimed</span>
+      <div className="loot-summary" aria-label="报酬汇总">
+        <span><b>{availableCount}</b> 待分配</span>
+        <span><b>{claimedCount}</b> 已领取</span>
       </div>
 
       {error && <p className="checkpoint-error">{error}</p>}
@@ -194,18 +184,18 @@ export default function LootModal({
         </div>
       )}
 
-      <div className="loot-list" aria-label="Session loot" aria-live="polite">
+      <div className="loot-list" aria-label="已发现报酬" aria-live="polite">
         {loading ? (
-          <p className="checkpoint-empty">Loading loot...</p>
+          <p className="checkpoint-empty">正在整理报酬…</p>
         ) : items.length === 0 ? (
-          <p className="checkpoint-empty">No loot discovered yet.</p>
+          <p className="checkpoint-empty">还没有发现可领取的报酬。人物的报酬承诺会在实际兑现后出现在这里。</p>
         ) : (
           items.map(item => (
             <LootRow
               key={item.id || item.name}
               item={item}
               disabled={disabled || !player?.id}
-              disabledReason={disabled ? blockReason : 'No player character is available.'}
+              disabledReason={disabled ? blockReason : '请先选择当前控制的角色。'}
               claiming={claimingId === item.id}
               onClaim={handleClaim}
             />

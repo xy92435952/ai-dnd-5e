@@ -9,6 +9,7 @@ from services.exploration_reaction_service import project_game_state_exploration
 from services.character_visibility import CharacterView, viewer_matches_character as _viewer_matches_character
 from services.gameplay_domain import public_gameplay_state
 from services.entity_visual_service import public_entity_portrait
+from services.player_action_text import public_check_context
 
 
 HIDDEN_STATUS_VALUES = {
@@ -127,6 +128,8 @@ def public_game_state(
     last_turn = public_state.get("last_turn")
     if isinstance(last_turn, dict):
         pending = last_turn.get("needs_check") or {}
+        if isinstance(pending, dict) and pending.get('context'):
+            pending['context'] = public_check_context(pending['context'])
         if pending.get("check_id") and (
             not viewer_user_id or last_turn.get("last_actor_user_id") != viewer_user_id
         ):

@@ -61,6 +61,23 @@ def test_normalize_companion_brief_clamps_generation_controls():
     assert brief["focus"] == "ashes"
 
 
+def test_missing_brief_stays_silent_and_pending_checks_cannot_enable_reactions():
+    assert not _normalize_companion_brief(None, {'action_type':'dialogue'})['enabled']
+    for outcome in ({'needs_check':{'required':True}}, {'state_delta':{'combat_trigger':True}}):
+        assert not _normalize_companion_brief({'enabled':True}, outcome)['enabled']
+
+
+def test_companions_who_cannot_speak_are_excluded():
+    characters = [
+        {'id':'awake','name':'清醒同伴','is_player':False,'hp_current':5,'life_state':'alive'},
+        {'id':'dying','name':'濒死同伴','is_player':False,'hp_current':0},
+        {'id':'dead','name':'死亡同伴','is_player':False,'life_state':'dead'},
+        {'id':'sleeping','name':'昏睡同伴','is_player':False,'conditions':['Unconscious']},
+        {'id':'human','name':'真人接管','is_player':True,'hp_current':5},
+    ]
+    assert [c['id'] for c in _collect_ai_companions(json.dumps({'characters':characters}))] == ['awake']
+
+
 def test_route_after_parse_only_generates_for_exploration_ai_companions():
     game_state = json.dumps({
         "characters": [

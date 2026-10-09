@@ -12,6 +12,7 @@ Input Guard — 玩家输入分类与拒绝
 输入安全层不应污染 LangGraph 对话记忆（拒绝时不写入 messages）。
 """
 
+import asyncio
 import json
 import logging
 import re
@@ -21,6 +22,7 @@ from langchain_core.messages import SystemMessage, HumanMessage
 from services.input_guard_policy import REFUSALS, classify_by_local_rules, trusted_source_result
 from services.input_guard_types import ActionSource, GuardResult
 from services.llm import get_llm
+from config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -91,10 +93,10 @@ async def classify_player_input(
             "```\n"
             "请输出 JSON。"
         )
-        resp = await llm.ainvoke([
+        resp = await asyncio.wait_for(llm.ainvoke([
             SystemMessage(content=GUARD_SYSTEM),
             HumanMessage(content=user_msg),
-        ])
+        ]), timeout=max(0.1, settings.input_guard_timeout_seconds))
         text = (resp.content or "").strip()
         # 去掉可能的 ```json 包裹
         text = re.sub(r"^```(?:json)?\s*", "", text)

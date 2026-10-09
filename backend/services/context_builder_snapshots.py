@@ -121,7 +121,7 @@ def build_game_state_payload(
     combat_state=None,
     current_actor_id: str | None = None,
 ) -> dict:
-    GameState.model_validate(session.game_state or {})
+    game_state_data = GameState.model_validate(session.game_state or {})
 
     actor_name = None
     if current_actor_id:
@@ -188,6 +188,15 @@ def build_game_state_payload(
             state["enemies"].append(filtered)
 
         state["entity_positions"] = combat_state.entity_positions or {}
+
+    if not session.combat_active and game_state_data.enemies:
+        # Combat ends before the next exploration prompt. Keep the submitted
+        # outcomes available so static NPC text cannot silently revive a foe.
+        fields = ('id', 'name', 'hp_current', 'hp_max', 'conditions', 'dead')
+        state['previous_encounter'] = {
+            'enemies': [{key: value for key, value in enemy.model_dump().items() if key in fields}
+                        for enemy in game_state_data.enemies],
+        }
 
     return state
 

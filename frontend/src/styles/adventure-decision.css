@@ -44,10 +44,17 @@
 .adventure-table-tools > summary span { padding-left: 12px; color: #a99d88; font-size: 12px; }
 .adventure-page .adventure-error-toast { display: flex; gap: 12px; align-items: center; max-width: min(720px, calc(100vw - 32px)); }
 .adventure-page :is(button, input, select, summary):focus-visible { outline: 2px solid #efcc83; outline-offset: 3px; }
+.adventure-rewards { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border: 1px solid #bd9c5566; border-radius: 6px; background: #b68d3012; }
+.adventure-rewards strong { color: #efd09a; }
+.adventure-rewards p { margin: 5px 0 0; color: #c7c1b4; font-size: 14px; line-height: 1.6; }
+.adventure-rewards-actions { display: flex; flex-wrap: wrap; flex-shrink: 0; gap: 8px; }
+.adventure-rewards-actions button { min-height: 44px; }
 @media (min-width: 1600px) {
   .adventure-page .adventure-main-stack { padding-right: max(24px, calc((100vw - 1520px) / 2)); padding-left: max(24px, calc((100vw - 1520px) / 2)); }
 }
 @media (max-width: 800px) {
+  .adventure-rewards { flex-direction: column; align-items: stretch; }
+  .adventure-rewards-actions button { flex: 1; }
   .adventure-page .adventure-topbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding: 8px 12px; }
   .adventure-page .adventure-topbar-title { grid-column: 1; grid-row: 1; min-width: 0; text-align: left; }
   .adventure-page .adventure-topbar-module-name { font-size: 18px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

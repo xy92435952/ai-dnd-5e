@@ -441,6 +441,7 @@ async def _run_player_action(
         actor=player,
         actor_user_id=user_id,
         action_text=effective_action_text,
+        public_action_text=req.action_text,
         action_source=action_source,
         combat_state=combat_state,
         after_success=after_multiplayer_success if multiplayer_decision else None,

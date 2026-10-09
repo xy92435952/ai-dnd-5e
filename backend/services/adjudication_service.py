@@ -9,6 +9,7 @@ from schemas.gameplay import CheckResolution
 from services.dnd_data import SKILL_ABILITY_MAP
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.skill_names import normalize_skill_name
+from services.player_action_text import public_check_context
 
 ABILITIES = {"str", "dex", "con", "int", "wis", "cha"}
 CHOICE_SKILLS = {
@@ -25,7 +26,7 @@ def check_prompt(record: CheckResolution) -> dict:
         "required":True, "check_id":record.id, "check_type":record.check_type,
         "ability":record.ability, "dc":record.dc, "character_id":record.actor_character_id,
         "advantage":record.advantage, "disadvantage":record.disadvantage,
-        "context":record.context, "phase":record.phase,
+        "context":public_check_context(record.context), "phase":record.phase,
         "result":record.result if record.phase == "resolved" else None,
     }
 

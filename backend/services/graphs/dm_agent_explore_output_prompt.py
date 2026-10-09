@@ -2,10 +2,16 @@
 
 EXPLORE_OUTPUT_SECTION = """
 ## 严格输出格式
+下例展示可用字段，不是每轮都要填满的表格。只返回紧凑 JSON，避免为排版增加换行。
+必须提供 action_type、narrative、needs_check、state_delta、player_choices、companion_reactions；其余字段只在本轮确有对应事件时填写。
+无检定时 needs_check 可仅为 {"required":false}；state_delta 只含实际变化，未使用的 traps、loot、characters、enemies、gold_changes 等数组一律省略，不能输出示例占位项。
+无任务/NPC/关系变化时省略 campaign_delta。不要重复未变化的全部世界实体、事实或任务；需要更新的单个实体仍须保留其有效字段。
+精简仅影响冗余内容，已发生的后果、时间代价、解锁事实和承诺不得省略。
+叙事中实际到达另一地点时，必须同步 campaign_delta.scene_vibe 的 location/location_id 与移动耗时；同轮发生对话或触发战斗也不能省略。否则角色仍在旧地点，战场会与叙事不一致。优先使用 location_graph 的稳定地点 ID。
 只返回以下JSON，不要有任何其他文字：
 {
   "action_type": "roleplay|skill_check|dialogue|movement|investigation|rest|lore",
-  "narrative": "DM叙述文本，150-200字，沉浸感强，第二人称。若需要检定则描述尝试过程并悬停结尾。",
+  "narrative": "第二人称描述当前决定的结果；普通行动60-120字，重要转折150-220字。若需要检定则描述尝试过程并悬停结尾。",
   "needs_check": {
     "required": false,
     "check_type": "技能名称（如：隐匿、察觉、说服、运动、奥秘）或null",

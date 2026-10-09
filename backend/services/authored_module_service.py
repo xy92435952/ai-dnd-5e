@@ -44,7 +44,7 @@ def authored_rag_chunks(parsed: dict) -> list[dict]:
                           ("monsters", "monsters_overview"), ("magic_items", "magic_item")):
         for index, item in enumerate(parsed.get(section, [])):
             if section in ("scenes", "npcs", "monsters"):
-                item = {key: value for key, value in item.items() if key != "visual"}
+                item = {key: value for key, value in item.items() if key not in {"visual", "combat_start"}}
             chunks.append({"chunk_id": f"{section}_{index}", "source_type": kind,
                            "content": json.dumps(item, ensure_ascii=False)})
     return chunks

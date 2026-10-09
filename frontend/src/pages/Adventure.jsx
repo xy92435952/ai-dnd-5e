@@ -45,6 +45,7 @@ import PrepareSpellsModal from '../components/adventure/PrepareSpellsModal'
 import MultiplayerSpeakBar from '../components/adventure/MultiplayerSpeakBar'
 import AdventureTopBar from '../components/adventure/AdventureTopBar'
 import AdventureSituation from '../components/adventure/AdventureSituation'
+import AdventureRewards from '../components/adventure/AdventureRewards'
 import AdventurePeople from '../components/adventure/AdventurePeople'
 import AdventureProgress from '../components/adventure/AdventureProgress'
 import AdventureRestResult from '../components/adventure/AdventureRestResult'
@@ -459,6 +460,7 @@ export default function Adventure() {
       {lootOpen && (
         <LootModal
           sessionId={sessionId}
+          sessionRevision={session.session_revision}
           player={player}
           disabled={gameplayBlocked}
           disabledReason="房间正在重新同步，请恢复连接后再分配战利品。"
@@ -551,6 +553,9 @@ export default function Adventure() {
 
         <AdventureSituation session={session} quest={questLine} scene={sceneVibe}
           actor={actingCharacter || player} controllers={controllers} pendingCheck={pendingCheck} />
+        <AdventureRewards session={session} actor={actingCharacter || player}
+          onOpenLoot={() => setLootOpen(true)}
+          onOpenCharacter={() => navigate(`/character/${(actingCharacter || player).id}?sessionId=${sessionId}`)} />
         {isLoading && <AdventureProgress resolved={pendingCheck?.phase === 'resolved'} hasAction={Boolean(pendingAction)} />}
         <AdventureRestResult result={restResult} onClose={() => setRestResult(null)} />
 

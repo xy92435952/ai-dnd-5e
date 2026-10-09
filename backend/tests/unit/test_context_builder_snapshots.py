@@ -3,6 +3,22 @@ from types import SimpleNamespace
 from services.context_builder_snapshots import build_game_state_payload, build_character_snapshot
 
 
+def test_exploration_retains_committed_enemy_outcomes_without_inventing_death_or_recovery():
+    enemies = [
+        {'id':'downed','name':'Loy','hp_current':0,'hp_max':7,'ac':12,'dead':False},
+        {'id':'dead','name':'Other','hp_current':0,'hp_max':8,'ac':12,'dead':True},
+        {'id':'escaped','name':'Guard','hp_current':5,'hp_max':8,'ac':12,'dead':False},
+    ]
+    session = SimpleNamespace(id='session',is_multiplayer=False,combat_active=False,
+        current_scene='Tower',game_state={'enemies':enemies})
+    state = build_game_state_payload(session=session,characters=[])
+    previous = state['previous_encounter']['enemies']
+    assert [(e['hp_current'],e['dead']) for e in previous] == [(0,False),(0,True),(5,False)]
+    assert state['enemies'] == []
+    assert all(set(e) == {'id','name','hp_current','hp_max','conditions','dead'} for e in previous)
+    assert session.game_state['enemies'] == enemies
+
+
 def test_character_identity_reaches_dm_without_private_image_references():
     character = _character(char_id='hero', name='Hero', mods={})
     assert build_character_snapshot(character)['gender'] == 'unspecified'

@@ -24,6 +24,7 @@ from services.context_builder_snapshots import (
     build_game_state_payload as _build_game_state_payload,
 )
 from services.rag_service import BaseRagService, get_rag_service
+from services.dm_timing import timed_stage
 
 
 class ContextBuilder:
@@ -49,6 +50,7 @@ class ContextBuilder:
         self.combat_state = combat_state
         self.rag_service: BaseRagService = rag_service or get_rag_service()
 
+    @timed_stage('context_build')
     async def build(self, player_action: str, current_actor_id: Optional[str] = None) -> dict:
         game_state = self._build_game_state(current_actor_id)
         module_context = self._build_module_context()

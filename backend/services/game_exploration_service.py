@@ -17,8 +17,10 @@ from services.exploration_reaction_service import project_exploration_reaction_p
 from services.state_applicator import StateApplicator
 from services.state_revision_service import commit_revisioned
 from services.adjudication_service import check_prompt, choice_check_proposal, register_pending_check, require_check
+from services.dm_timing import timed_stage, timing_stage
 
 
+@timed_stage('exploration_action')
 async def execute_exploration_action(
     *,
     db: AsyncSession,
@@ -28,6 +30,7 @@ async def execute_exploration_action(
     actor: Optional[Character],
     actor_user_id: str,
     action_text: str,
+    public_action_text: str | None = None,
     action_source: str = "human_input",
     combat_state: Optional[CombatState] = None,
     is_takeover: bool = False,
@@ -55,10 +58,11 @@ async def execute_exploration_action(
     thinking_cleared_for_success = False
     try:
         try:
-            proposal = choice_check_proposal(session,action_text) if action_source == "ai_generated_choice" else None
+            displayed_action = action_text if public_action_text is None else public_action_text
+            proposal = choice_check_proposal(session, displayed_action) if action_source == "ai_generated_choice" else None
             if proposal:
                 dm_result = {"success":True,"result":json.dumps({
-                    "action_type":"skill_check","narrative":f"你准备尝试：{action_text}。请进行{proposal['check_type']}检定。",
+                    "action_type":"skill_check","narrative":f"你准备尝试：{displayed_action}。请进行{proposal['check_type']}检定。",
                     "needs_check":proposal,"state_delta":{},"player_choices":[],
                 },ensure_ascii=False)}
             else:
@@ -106,14 +110,15 @@ async def execute_exploration_action(
         )
 
         applicator = StateApplicator(db)
-        applied = await applicator.apply(
-            session=session,
-            result_json=dm_result["result"],
-            characters=characters,
-            combat_state=combat_state,
-            actor_user_id=actor_user_id,
-            source_action_id=continuation_check_id,
-        )
+        with timing_stage('state_apply'):
+            applied = await applicator.apply(
+                session=session,
+                result_json=dm_result["result"],
+                characters=characters,
+                combat_state=combat_state,
+                actor_user_id=actor_user_id,
+                source_action_id=continuation_check_id,
+            )
 
         if applied.combat_triggered:
             await init_combat(
@@ -132,7 +137,7 @@ async def execute_exploration_action(
                 raise ValueError("A pending check must belong to an acting character")
             record = register_pending_check(
                 session,applied.needs_check,character_id=actor.id,user_id=actor_user_id,
-                action_text=action_text,visibility=multiplayer_visibility,
+                action_text=displayed_action,visibility=multiplayer_visibility,
             )
             applied.needs_check = check_prompt(record)
 
@@ -185,12 +190,13 @@ async def execute_exploration_action(
             clear_dm_thinking_state(session, actor_user_id=actor_user_id)
         if before_commit:
             await before_commit(response)
-        await commit_revisioned(
-            db,
-            session,
-            session_changed=True,
-            combat_changed=bool(applied.combat_triggered or applied.combat_ended),
-        )
+        with timing_stage('state_commit'):
+            await commit_revisioned(
+                db,
+                session,
+                session_changed=True,
+                combat_changed=bool(applied.combat_triggered or applied.combat_ended),
+            )
         thinking_cleared_for_success = bool(session.is_multiplayer)
 
         if after_commit:

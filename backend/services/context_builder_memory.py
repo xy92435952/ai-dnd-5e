@@ -1,6 +1,7 @@
 import logging
 
 from services.module_content import get_module_content
+from services.dm_timing import timed_stage
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +68,7 @@ def _quest_memory(quest: dict) -> str:
     return text
 
 
+@timed_stage('retrieval')
 async def build_retrieved_context(
     *,
     rag_service,

@@ -10,6 +10,10 @@ class Settings(BaseSettings):
     # Optional: only send when the configured provider/model supports it.
     llm_reasoning_effort: str = ""
     dm_agent_timeout_seconds: float = 90.0
+    # Auxiliary text must not consume the whole main narration deadline.
+    input_guard_timeout_seconds: float = 8.0
+    companion_reaction_timeout_seconds: float = 8.0
+    opening_timeout_seconds: float = 20.0
 
     # ChromaDB（本地 RAG 向量库）
     chromadb_path: str = "./chromadb_data"

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import Any
@@ -11,6 +12,8 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from services.graphs.dm_agent_state import DMAgentState
 from services.graphs.dm_agent_utils import strip_code_block
 from services.llm import get_llm
+from services.dm_timing import timed_stage
+from config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +23,7 @@ You write only AI companion reactions for the exact same story beat the DM just 
 
 Rules:
 - Stay inside the current beat. Do not advance the plot, reveal new facts, or change state.
+- Offer perspective or a suggestion, never make the player's decision, declare a check result, spend resources or accept a quest for them.
 - Only speak for companions explicitly provided to you.
 - Keep every companion distinct in personality, speech style, and tone.
 - Prefer 0-2 speakers total. If the brief allows one speaker, choose the single best voice.
@@ -45,6 +49,13 @@ def _collect_ai_companions(game_state_text: str | None) -> list[dict]:
     companions = []
     for char in characters:
         if not isinstance(char, dict):
+            continue
+        # Incapacitated companions cannot contribute a spoken reaction.
+        if char.get('life_state') not in (None, 'alive'):
+            continue
+        if isinstance(char.get('hp_current'), (int, float)) and char['hp_current'] <= 0:
+            continue
+        if any(str(condition).lower() in {'unconscious', '昏迷'} for condition in (char.get('conditions') or [])):
             continue
         if char.get("is_player") is False and char.get("name"):
             companions.append({
@@ -86,13 +97,10 @@ def _normalize_companion_brief(raw_brief: Any, result: dict) -> dict:
     brief = raw_brief if isinstance(raw_brief, dict) else {}
     needs_check = result.get("needs_check") if isinstance(result.get("needs_check"), dict) else {}
     state_delta = result.get("state_delta") if isinstance(result.get("state_delta"), dict) else {}
-    fallback_enabled = (
-        result.get("action_type") not in {"movement", "rest"}
-        and not bool(needs_check.get("required"))
-        and not bool(state_delta.get("combat_trigger"))
-    )
-
-    enabled = _coerce_bool(brief.get("enabled", fallback_enabled), fallback_enabled)
+    # Silence is the default: missing metadata must not add another model call.
+    enabled = _coerce_bool(brief.get("enabled", False), False)
+    if needs_check.get('required') or state_delta.get('combat_trigger'):
+        enabled = False
     speaker_limit = _bounded_int(brief.get("speaker_limit"), 1 if enabled else 0, 0, 2)
     max_words = _bounded_int(brief.get("max_words"), 36 if enabled else 0, 0, 120)
     return {
@@ -117,6 +125,7 @@ def route_after_parse(state: DMAgentState) -> str:
     return "end"
 
 
+@timed_stage('companion_reactions')
 async def generate_companion_reactions(state: DMAgentState) -> dict:
     result = dict(state.get("result") or {})
     companions = _collect_ai_companions(state.get("game_state", "{}"))
@@ -153,10 +162,10 @@ Write companion reactions only for this beat. If no one should speak, return an 
 """
 
     try:
-        resp = await llm.ainvoke([
+        resp = await asyncio.wait_for(llm.ainvoke([
             SystemMessage(content=COMPANION_REACTION_SYSTEM),
             HumanMessage(content=user_content),
-        ])
+        ]), timeout=max(0.1, settings.companion_reaction_timeout_seconds))
         text = strip_code_block((resp.content or "").strip())
         if text.upper() == "NONE":
             text = ""

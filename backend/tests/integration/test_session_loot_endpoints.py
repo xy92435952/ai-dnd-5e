@@ -1,10 +1,51 @@
+import asyncio
 import json
+from unittest.mock import AsyncMock
 
 from sqlalchemy.orm.attributes import flag_modified
 
 from models import Character
 from services.state_applicator import StateApplicator
 from services.loot_service import discover_loot_item
+
+
+async def test_concurrent_claims_wait_for_committed_reward_and_broadcast_revision(
+    client, db_session, sample_user, sample_module, sample_session, sample_character, monkeypatch,
+):
+    from api.game_routes import loot as route
+    sample_module.parsed_content={'key_rewards':['20 gp']}
+    sample_character.equipment={'gold':0,'gear':[]}
+    sample_session.game_state=discover_loot_item(sample_session.game_state,sample_module.parsed_content,loot_id='loot_gold_0')
+    flag_modified(sample_session,'game_state')
+    await db_session.commit()
+    headers=await _auth_headers(client,sample_user)
+    previous_revision=sample_session.session_revision
+    entered,release=asyncio.Event(),asyncio.Event()
+    original_commit=route.commit_revisioned
+    broadcasts=AsyncMock()
+    async def held_commit(*args,**kwargs):
+        entered.set()
+        await release.wait()
+        return await original_commit(*args,**kwargs)
+    monkeypatch.setattr(route,'commit_revisioned',held_commit)
+    monkeypatch.setattr(route,'broadcast_to_session',broadcasts)
+    url=f'/game/sessions/{sample_session.id}/loot/claim'
+    payload={'character_id':sample_character.id,'loot_id':'loot_gold_0'}
+    first=asyncio.create_task(client.post(url,headers=headers,json=payload))
+    await asyncio.wait_for(entered.wait(),2)
+    second=asyncio.create_task(client.post(url,headers=headers,json=payload))
+    await asyncio.sleep(0)
+    assert not second.done()
+    release.set()
+    responses=await asyncio.gather(first,second)
+    assert [r.status_code for r in responses]==[200,409]
+    await db_session.refresh(sample_character)
+    assert sample_character.equipment['gold']==20
+    assert responses[0].json()['session_revision']==previous_revision+1
+    assert broadcasts.await_count==1
+    event=broadcasts.call_args.args[1]
+    assert event.reason=='loot_claimed'
+    assert event.session_revision==previous_revision+1
 
 
 async def _auth_headers(client, sample_user):

@@ -7,6 +7,7 @@ from api.deps import (
     assert_session_access,
     get_session_or_404,
     get_user_id,
+    broadcast_to_session,
 )
 from database import get_db
 from models import Character, GameLog, Module
@@ -15,6 +16,9 @@ from services.character_roster import CharacterRoster
 from services.loot_service import LootError, claim_loot_item, ensure_loot_state, public_loot_pool
 from services.module_content import get_module_content
 from services.session_access_service import assert_character_in_session
+from services.gameplay_lock import serialized_gameplay_mutation
+from services.state_revision_service import commit_revisioned
+from schemas.ws_events import GameplayUpdated
 
 
 router = APIRouter(prefix="/game", tags=["game"])
@@ -34,6 +38,7 @@ async def get_session_loot(
 
 
 @router.post("/sessions/{session_id}/loot/claim")
+@serialized_gameplay_mutation
 async def claim_session_loot(
     session_id: str,
     req: ClaimLootRequest,
@@ -82,8 +87,10 @@ async def claim_session_loot(
             updated_equipment = equipment_updates.get(member.id)
             if updated_equipment is not None:
                 member.equipment = updated_equipment
+                flag_modified(member, 'equipment')
     else:
         character.equipment = result["equipment"]
+        flag_modified(character, 'equipment')
     session.game_state = result["game_state"]
     flag_modified(session, "game_state")
     claimed = result["loot"]
@@ -93,8 +100,10 @@ async def claim_session_loot(
         content=_loot_log_content(character.name, claimed, req.claim_mode),
         log_type="system",
     ))
-    await db.commit()
+    await commit_revisioned(db, session, session_changed=True, combat_changed=bool(session.combat_active))
     await db.refresh(character)
+    await broadcast_to_session(session, GameplayUpdated(reason='loot_claimed').with_revisions(
+        session_revision=session.session_revision, combat_revision=session.combat_revision))
 
     return {
         "claimed": claimed,
@@ -104,6 +113,8 @@ async def claim_session_loot(
         "split_allocations": result.get("split_allocations") or [],
         "roll_allocations": result.get("roll_allocations") or [],
         "loot_pool": public_loot_pool(session.game_state.get("loot_pool")),
+        "session_revision": session.session_revision,
+        "combat_revision": session.combat_revision,
     }
 
 
