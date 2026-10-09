@@ -347,8 +347,8 @@ async def test_action_idempotency_key_rejects_different_payload(
     assert "different action" in second.text
 
 
-async def test_action_idempotency_key_rejects_duplicate_while_pending(
-    client, sample_session, sample_user, monkeypatch,
+async def test_action_idempotency_key_queues_duplicate_and_replays_once(
+    client, db_session, sample_session, sample_user, monkeypatch,
 ):
     import asyncio
     import json as _json
@@ -356,8 +356,11 @@ async def test_action_idempotency_key_rejects_duplicate_while_pending(
 
     call_started = asyncio.Event()
     release_call = asyncio.Event()
+    calls = 0
 
     async def fake_slow_dm_agent(**kwargs):
+        nonlocal calls
+        calls += 1
         call_started.set()
         await asyncio.wait_for(release_call.wait(), timeout=2)
         payload = {
@@ -382,23 +385,32 @@ async def test_action_idempotency_key_rejects_duplicate_while_pending(
         "idempotency_key": "idem-slow-answer",
     }
     first_task = asyncio.create_task(client.post("/game/action", headers=headers, json=payload))
+    duplicate_task = None
     try:
         await asyncio.wait_for(call_started.wait(), timeout=2)
-        duplicate = await client.post("/game/action", headers=headers, json=payload)
-        assert duplicate.status_code == 409
-        assert "already in progress" in duplicate.text
-
+        duplicate_task = asyncio.create_task(client.post("/game/action", headers=headers, json=payload))
+        done, _ = await asyncio.wait({duplicate_task}, timeout=0.05)
+        assert not done, "The duplicate must wait for the first session mutation"
+        assert calls == 1
         release_call.set()
-        first = await asyncio.wait_for(first_task, timeout=3)
-        assert first.status_code == 200, first.text
+        first, duplicate = await asyncio.wait_for(asyncio.gather(first_task, duplicate_task), timeout=3)
+        assert first.status_code == duplicate.status_code == 200, (first.text, duplicate.text)
+        assert first.json()["narrative"] == "Slow answer complete."
+        assert duplicate.json() == first.json()
 
         replay = await client.post("/game/action", headers=headers, json=payload)
         assert replay.status_code == 200, replay.text
         assert replay.json() == first.json()
+        assert calls == 1
+        from sqlalchemy import select, func
+        from models import GameLog
+        for content in ("Slow answer complete.", payload["action_text"]):
+            count = await db_session.scalar(select(func.count()).select_from(GameLog).where(
+                GameLog.session_id == sample_session.id, GameLog.content == content))
+            assert count == 1
     finally:
-        if not first_task.done():
-            release_call.set()
-            await asyncio.gather(first_task, return_exceptions=True)
+        release_call.set()
+        await asyncio.gather(*[task for task in (first_task, duplicate_task) if task is not None], return_exceptions=True)
 
 
 async def test_action_idempotency_key_blocks_stale_pending_with_unknown_outcome(

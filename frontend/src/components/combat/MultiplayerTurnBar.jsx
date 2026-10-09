@@ -11,9 +11,10 @@ export default function MultiplayerTurnBar({
   isMyTurnMP,
   controllerName = '',
   currentTurnCharacterId = null,
+  controller,
 }) {
   if (!room?.is_multiplayer || !currentTurnLabel) return null
-  const controllerStatus = getCombatTurnControllerStatus({ room, currentTurnCharacterId, isMyTurnMP })
+  const controllerStatus = getCombatTurnControllerStatus({ room, currentTurnCharacterId, isMyTurnMP, controller })
   const turnStatusText = controllerStatus.label || getCombatTurnStatusText({
     isMyTurnMP,
     controllerName: controllerStatus.controllerName || controllerName,

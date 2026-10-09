@@ -2,9 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from sqlalchemy import select
-
-from models import Character, SessionMember
+from models import Character, Session
+from services.character_control_service import character_operator
 from services.bardic_inspiration_service import get_bardic_inspiration_die
 from services.combat_spell_resolution_service import build_spell_resolution_context
 from services.combat_turn_state_service import save_turn_state
@@ -39,7 +38,7 @@ async def build_pending_bardic_spell_save_reaction(
     spell_context = build_spell_resolution_context(getattr(caster, "derived", None) or {})
     for target_id in target_ids:
         target = await db.get(Character, target_id)
-        if not target or not getattr(target, "is_player", False):
+        if not target:
             continue
         controller_user_id = await get_character_controller_user_id(
             db,
@@ -149,15 +148,8 @@ async def get_character_controller_user_id(
     session_id: str,
     character: Character,
 ) -> str | None:
-    if getattr(character, "user_id", None):
-        return str(character.user_id)
-    result = await db.execute(
-        select(SessionMember.user_id)
-        .where(SessionMember.session_id == session_id)
-        .where(SessionMember.character_id == character.id)
-    )
-    user_id = result.scalar_one_or_none()
-    return str(user_id) if user_id else None
+    session = await db.get(Session, session_id)
+    return await character_operator(db, session, character) if session else None
 
 
 def _build_prompt_context(

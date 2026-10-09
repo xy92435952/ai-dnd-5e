@@ -10,6 +10,7 @@ import Overlay from './Overlay'
 import { RestIcon } from '../Icons'
 import { summarizeRestPreview } from '../../utils/restPreview'
 import { useState } from 'react'
+import { getRestAvailability } from '../../utils/restAvailability'
 
 function RestOption({ type, title, subtitle, summary, selected, onSelect }) {
   return (
@@ -36,7 +37,7 @@ function RestOption({ type, title, subtitle, summary, selected, onSelect }) {
   )
 }
 
-function PartyRestPreview({ preview }) {
+function PartyRestPreview({ preview, availability }) {
   if (preview.length === 0) {
     return <p className="rest-empty">当前队伍没有可预览的角色状态。</p>
   }
@@ -45,6 +46,7 @@ function PartyRestPreview({ preview }) {
     <div className="rest-party-preview" aria-label="休息前队伍状态预览">
       {preview.map(member => {
         const hpPct = member.hpMax ? Math.max(0, Math.min(100, (member.hpCurrent / member.hpMax) * 100)) : 0
+        const reason = availability.members.find(item => item.id === member.id)?.reason || availability.blockedReason
         return (
           <section className="rest-member" key={member.id || member.name}>
             <div className="rest-member-head">
@@ -62,7 +64,7 @@ function PartyRestPreview({ preview }) {
               {member.conditionChanges.length > 0 && <span>状态 {member.conditionChanges.join('/')}</span>}
             </div>
             <ul>
-              {member.effects.map(effect => <li key={effect}>{effect}</li>)}
+              {reason ? <li>本次不会获得恢复：{reason}</li> : member.effects.map(effect => <li key={effect}>{effect}</li>)}
             </ul>
           </section>
         )
@@ -71,12 +73,15 @@ function PartyRestPreview({ preview }) {
   )
 }
 
-export default function RestModal({ party = [], onRest, onClose }) {
-  const [selectedRestType, setSelectedRestType] = useState('long')
+export default function RestModal({ party = [], worldState, myUserId, controlledIds, pendingRest, hitDiceWindow, onSpendHitDie, disabled, onRest, onClose }) {
+  const [selectedRestType, setSelectedRestType] = useState(pendingRest?.rest_type || (hitDiceWindow ? 'short' : 'long'))
+  const [hitDice, setHitDice] = useState({})
   const longSummary = summarizeRestPreview(party, 'long')
   const shortSummary = summarizeRestPreview(party, 'short')
   const selectedSummary = selectedRestType === 'long' ? longSummary : shortSummary
   const selectedLabel = selectedRestType === 'long' ? '长休' : '短休'
+  const availability = getRestAvailability(party, worldState, selectedRestType)
+  const alreadyAgreed = Boolean(myUserId && pendingRest?.accepted_user_ids?.includes(myUserId))
 
   return (
     <Overlay onClose={onClose}>
@@ -87,8 +92,9 @@ export default function RestModal({ party = [], onRest, onClose }) {
         <button type="button" onClick={onClose} aria-label="关闭休息面板">×</button>
       </div>
       <p className="rest-explainer">
-        休息会立即调用后端规则结算。下面是根据当前队伍状态推导的确认前预览，最终恢复量以掷骰和服务端结果为准。
+        短休经过 1 小时，长休经过 8 小时。多人需要各角色控制者确认，世界事件可能打断休息。下面是确认前预览，最终恢复以完成时的角色状态为准。24 小时内只能获得一次长休收益，开始时须有至少 1 点生命值。
       </p>
+      {pendingRest && <p role="note">队伍休息确认：{pendingRest.accepted_user_ids.length}/{pendingRest.required_user_ids.length} 人已同意。</p>}
       <div className="rest-selection-status" role="status" aria-live="polite">
         <span>当前选择</span>
         <strong>{selectedLabel}</strong>
@@ -98,26 +104,53 @@ export default function RestModal({ party = [], onRest, onClose }) {
         <RestOption
           type="long"
           title="长休（8小时）"
-          subtitle="HP 回满、法术位全恢复、恢复部分生命骰并处理多数状态"
+          subtitle="恢复 HP、法术位和部分生命骰；持续状态按各自期限处理"
           summary={longSummary}
           selected={selectedRestType === 'long'}
-          onSelect={setSelectedRestType}
+          onSelect={type => { if (!pendingRest) setSelectedRestType(type) }}
         />
         <RestOption
           type="short"
           title="短休（1小时）"
-          subtitle="受伤角色尝试消耗生命骰恢复 HP，魔契者恢复法术位"
+          subtitle="可选择消耗生命骰，掷完后再决定是否继续；魔契者恢复法术位"
           summary={shortSummary}
           selected={selectedRestType === 'short'}
-          onSelect={setSelectedRestType}
+          onSelect={type => { if (!pendingRest) setSelectedRestType(type) }}
         />
       </div>
-      <PartyRestPreview preview={selectedSummary.previews} />
+      <PartyRestPreview preview={selectedSummary.previews} availability={availability} />
+      {(availability.blockedReason || availability.members.length > 0 || availability.warning) && (
+        <section className="rest-eligibility" aria-label="休息资格" aria-live="polite">
+          {availability.blockedReason && <strong>{availability.blockedReason}</strong>}
+          {availability.members.map(member => <p key={member.id}>{member.name}：{member.reason}</p>)}
+          {!availability.blockedReason && availability.members.length > 0 && <p>其他符合条件的角色仍可休息；上列角色不会获得本次长休收益。</p>}
+          {availability.warning && <p>{availability.warning}</p>}
+        </section>
+      )}
+      {selectedRestType === 'short' && hitDiceWindow && <p role="note">这一小时短休已完成。可以逐颗消耗生命骰，继续行动后结束本次选择。</p>}
+      {selectedRestType === 'short' && party.filter(member => !controlledIds || controlledIds.includes(member.id)).map(member => hitDiceWindow ? (
+        <button key={member.id} className="btn-fantasy" disabled={disabled || !(member.hit_dice_remaining ?? member.level) || member.hp_current >= (member.hp_max ?? member.derived?.hp_max)}
+          onClick={() => onSpendHitDie(hitDiceWindow.rest_id, member.id)}>{member.name} 再消耗一颗生命骰</button>
+      ) : (
+        <label key={member.id} className="rest-member-meta">
+          {member.name} 消耗生命骰
+          <select aria-label={`${member.name} 消耗生命骰`} value={hitDice[member.id] || 0} disabled={disabled || alreadyAgreed}
+            onChange={event => setHitDice(previous => ({ ...previous, [member.id]: Number(event.target.value) }))}>
+            {Array.from({ length: (member.hit_dice_remaining ?? member.level ?? 0) + 1 }, (_, count) => (
+              <option value={count} key={count}>{count} 颗</option>
+            ))}
+          </select>
+        </label>
+      ))}
       <div className="rest-modal-actions" role="group" aria-label="休息操作">
-        <button className="btn-fantasy" onClick={() => onRest(selectedRestType)} aria-label={`执行${selectedLabel}`}>
-          执行{selectedLabel}
-        </button>
-        <button className="btn-fantasy secondary" onClick={onClose} aria-label="取消休息">取消</button>
+        {!(selectedRestType === 'short' && hitDiceWindow) && <button className="btn-fantasy" disabled={disabled || Boolean(availability.blockedReason) || alreadyAgreed} onClick={() => onRest(selectedRestType, {
+          ...(pendingRest ? { proposal_id: pendingRest.id } : {}),
+          ...(selectedRestType === 'short' ? { hit_dice: hitDice } : {}),
+        })} aria-label={`执行${selectedLabel}`}>
+          {alreadyAgreed ? '已同意，等待队友' : `${pendingRest ? '同意' : '执行'}${selectedLabel}`}
+        </button>}
+        {pendingRest && <button className="btn-fantasy secondary" disabled={disabled} onClick={() => onRest(pendingRest.rest_type, { proposal_id: pendingRest.id, decision: 'cancel' })}>取消队伍提议</button>}
+        <button className="btn-fantasy secondary" onClick={onClose} aria-label="取消休息">{hitDiceWindow && selectedRestType === 'short' ? '完成，返回冒险' : '返回冒险'}</button>
       </div>
     </Overlay>
   )

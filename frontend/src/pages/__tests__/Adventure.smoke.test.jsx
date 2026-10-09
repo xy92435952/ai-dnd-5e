@@ -20,11 +20,14 @@ const {
   sessionFixture,
   actionMock,
   aiTakeoverMock,
+  setCharacterControllerMock,
   selectEncounterTemplateMock,
   skillCheckMock,
   generateJournalMock,
   rollDice3DMock,
   getSessionMock,
+  pendingActionMock,
+  recoverActionMock,
   roomsGetMock,
   wsConnectedMock,
   wsSendMock,
@@ -49,11 +52,14 @@ const {
   },
   actionMock: vi.fn(),
   aiTakeoverMock: vi.fn(),
+  setCharacterControllerMock: vi.fn(),
   selectEncounterTemplateMock: vi.fn(),
   skillCheckMock: vi.fn(),
   generateJournalMock: vi.fn(),
   rollDice3DMock: vi.fn(),
   getSessionMock: vi.fn(),
+  pendingActionMock: vi.fn(),
+  recoverActionMock: vi.fn(),
   roomsGetMock: vi.fn(),
   wsConnectedMock: vi.fn(),
   wsSendMock: vi.fn(),
@@ -66,8 +72,11 @@ const {
 vi.mock('../../api/client', () => ({
   gameApi: {
     getSession: getSessionMock,
+    pendingAction: pendingActionMock,
+    recoverAction: recoverActionMock,
     action:     actionMock,
     aiTakeover: aiTakeoverMock,
+    setCharacterController: setCharacterControllerMock,
     selectEncounterTemplate: selectEncounterTemplateMock,
     skillCheck: skillCheckMock,
     rest:       vi.fn(),
@@ -114,10 +123,36 @@ function deferred() {
 
 
 describe('Adventure render smoke', () => {
+  it('opens a public clue directly without generating an AI journal', async () => {
+    getSessionMock.mockResolvedValue({ ...sessionFixture,
+      campaign_state: { clues: [{ id: 'tracks', text: '脚印通往河岸。', visibility: 'public' }] } })
+    render(<MemoryRouter initialEntries={['/adventure/sess-1']}><Routes>
+      <Route path="/adventure/:sessionId" element={<Adventure />} />
+    </Routes></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: '在卷宗中查看线索：脚印通往河岸。' }))
+    expect(await screen.findByRole('heading', { name: '冒险卷宗' })).toBeInTheDocument()
+    expect(document.activeElement).toHaveAttribute('data-journal-section', 'clues')
+    expect(generateJournalMock).not.toHaveBeenCalled()
+    cleanup()
+  })
+  it('recovers an initial load failure without trapping the player on a loading screen', async () => {
+    getSessionMock.mockRejectedValueOnce(new Error('服务暂时不可用')).mockResolvedValue(sessionFixture)
+    render(<MemoryRouter initialEntries={['/adventure/sess-1']}><Routes>
+      <Route path="/adventure/:sessionId" element={<Adventure />} />
+    </Routes></MemoryRouter>)
+    expect(await screen.findByRole('alert')).toHaveTextContent('服务暂时不可用')
+    fireEvent.click(screen.getByRole('button', { name: '重新载入' }))
+    expect(await screen.findByRole('main', { name: '冒险主界面' })).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(actionMock).not.toHaveBeenCalled()
+    cleanup()
+  })
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.setItem('user', JSON.stringify({ user_id: 'me', username: 'me', display_name: '我' }))
     getSessionMock.mockResolvedValue(sessionFixture)
+    pendingActionMock.mockReturnValue(null)
+    recoverActionMock.mockReset()
     wsEventHandlerRef.current = null
     wsConnectedMock.mockReturnValue(false)
     wsSendMock.mockReturnValue(false)
@@ -183,6 +218,56 @@ describe('Adventure render smoke', () => {
     expect(container.querySelector('.adventure-loading-shell')).not.toBeInTheDocument()
     expect(roomsGetMock).not.toHaveBeenCalled()
 
+    cleanup()
+  })
+
+  it('restores a pending action on reload and only unlocks after loading its current result', async () => {
+    const pending = { session_id: 'sess-1', character_id: 'hero', action_text: '先救船', idempotency_key: 'saved-key' }
+    pendingActionMock.mockReturnValue(JSON.stringify(pending))
+    const hero = { id: 'hero', name: 'Hero', char_class: 'Fighter', level: 1, hp_current: 12, derived: {} }
+    getSessionMock.mockResolvedValue({ ...sessionFixture, player: hero,
+      game_state: { last_turn: { player_choices: [{ text: '旧场景行动', tags: [] }] } } })
+    render(<MemoryRouter initialEntries={['/adventure/sess-1']}><Routes>
+      <Route path="/adventure/:sessionId" element={<Adventure />} />
+    </Routes></MemoryRouter>)
+    const confirm = await screen.findByRole('button', { name: '确认上次行动结果' })
+    expect(screen.getByRole('button', { name: /旧场景行动/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /发送自由行动/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Open rest menu' })).toBeDisabled()
+    recoverActionMock.mockImplementation(async () => {
+      getSessionMock.mockResolvedValue({ ...sessionFixture, player: hero,
+        game_state: { last_turn: { player_choices: [{ text: '已点灯，返回码头', tags: [] }] } } })
+      pendingActionMock.mockReturnValue(null)
+      window.dispatchEvent(new Event('adventure-action-change'))
+      return { status: 'completed' }
+    })
+    fireEvent.click(confirm)
+    expect(await screen.findByRole('button', { name: /已点灯，返回码头/ })).not.toBeDisabled()
+    expect(screen.queryByRole('button', { name: '确认上次行动结果' })).not.toBeInTheDocument()
+    expect(recoverActionMock).toHaveBeenCalledWith('sess-1')
+    expect(actionMock).not.toHaveBeenCalled()
+    cleanup()
+  })
+
+  it('selects a second solo hero for actions and switches their controller', async () => {
+    const hero = { id: 'hero', name: 'Hero', char_class: 'Fighter', race: 'Human', level: 1, hp_current: 12, hp_max: 12, derived: {} }
+    const companion = { ...hero, id: 'scout', name: 'Scout' }
+    const snapshot = { ...sessionFixture, player: hero, companions: [companion], controlled_character_ids: ['hero', 'scout'],
+      game_state: { gameplay: { controllers: { hero: { kind: 'human' }, scout: { kind: 'human' } } } } }
+    getSessionMock.mockResolvedValue(snapshot)
+    actionMock.mockResolvedValue({ type: 'exploration', narrative: '', needs_check: { required: false } })
+    setCharacterControllerMock.mockResolvedValue({})
+    render(<MemoryRouter initialEntries={['/adventure/sess-1']}><Routes>
+      <Route path="/adventure/:sessionId" element={<Adventure />} />
+    </Routes></MemoryRouter>)
+    fireEvent.change(await screen.findByRole('combobox', { name: '行动角色' }), { target: { value: 'scout' } })
+    fireEvent.change(screen.getByLabelText('✎ 自由行动'), { target: { value: 'Scout examines the door' } })
+    fireEvent.click(screen.getByRole('button', { name: '发送自由行动' }))
+    await waitFor(() => expect(actionMock).toHaveBeenCalledWith(expect.objectContaining({ character_id: 'scout' })))
+    fireEvent.click(screen.getByText('角色托管设置'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Scout：交给 AI' })).not.toBeDisabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Scout：交给 AI' }))
+    await waitFor(() => expect(setCharacterControllerMock).toHaveBeenCalledWith('sess-1', 'scout', 'ai'))
     cleanup()
   })
 
@@ -448,6 +533,7 @@ describe('Adventure render smoke', () => {
   })
 
   it('点击带 skill_check 的选项时进入前端检定流程', async () => {
+    actionMock.mockResolvedValueOnce({ narrative: '', player_choices: [], needs_check: { required: true, check_id: 'check-preview', check_type: '察觉', dc: 12, character_id: 'char-1', context: '仔细辨认暗纹' } })
     getSessionMock.mockResolvedValue({
       ...sessionFixture,
       game_state: {
@@ -499,6 +585,7 @@ describe('Adventure render smoke', () => {
   it('技能检定成功后把结果和原始选择作为系统行动回传给 DM', async () => {
     rollDice3DMock.mockResolvedValue({ total: 18, rolls: [18] })
     skillCheckMock.mockResolvedValue({
+      check_id: 'check-success',
       d20: 18,
       modifier: 2,
       total: 20,
@@ -515,6 +602,7 @@ describe('Adventure render smoke', () => {
       combat_triggered: false,
       combat_ended: false,
     })
+    actionMock.mockResolvedValueOnce({ narrative: '', player_choices: [], needs_check: { required: true, check_id: 'check-success', check_type: '察觉', dc: 12, character_id: 'char-1', context: '仔细辨认暗纹' } })
     getSessionMock.mockResolvedValue({
       ...sessionFixture,
       game_state: {
@@ -557,10 +645,7 @@ describe('Adventure render smoke', () => {
       expect(skillCheckMock).toHaveBeenCalledWith({
         session_id: 'sess-1',
         character_id: 'char-1',
-        skill: '察觉',
-        dc: 12,
-        d20_value: 18,
-        second_d20_value: null,
+        check_id: 'check-success',
       })
     })
     await waitFor(() => {
@@ -568,9 +653,10 @@ describe('Adventure render smoke', () => {
         session_id: 'sess-1',
         action_source: 'system_action',
         action_text: expect.stringContaining('察觉检定 成功'),
+        resolution_id: 'check-success',
       }))
     }, { timeout: 1500 })
-    const payload = actionMock.mock.calls[0][0]
+    const payload = actionMock.mock.calls.find(([call]) => call.resolution_id === 'check-success')[0]
     expect(payload.action_text).toContain('20 vs DC12')
     expect(payload.action_text).toContain('我的行动："仔细辨认暗纹"')
 
@@ -580,6 +666,7 @@ describe('Adventure render smoke', () => {
   it('技能检定失败后也会把失败结果作为系统行动回传给 DM', async () => {
     rollDice3DMock.mockResolvedValue({ total: 4, rolls: [4] })
     skillCheckMock.mockResolvedValue({
+      check_id: 'check-failure',
       d20: 4,
       modifier: 1,
       total: 5,
@@ -596,6 +683,7 @@ describe('Adventure render smoke', () => {
       combat_triggered: false,
       combat_ended: false,
     })
+    actionMock.mockResolvedValueOnce({ narrative: '', player_choices: [], needs_check: { required: true, check_id: 'check-failure', check_type: '调查', dc: 14, character_id: 'char-1', context: '翻找潮湿的账本' } })
     getSessionMock.mockResolvedValue({
       ...sessionFixture,
       game_state: {
@@ -640,9 +728,10 @@ describe('Adventure render smoke', () => {
         session_id: 'sess-1',
         action_source: 'system_action',
         action_text: expect.stringContaining('调查检定 失败'),
+        resolution_id: 'check-failure',
       }))
     }, { timeout: 1500 })
-    const payload = actionMock.mock.calls[0][0]
+    const payload = actionMock.mock.calls.find(([call]) => call.resolution_id === 'check-failure')[0]
     expect(payload.action_text).toContain('5 vs DC14')
     expect(payload.action_text).toContain('我的行动："翻找潮湿的账本"')
 
@@ -759,7 +848,8 @@ describe('Adventure render smoke', () => {
     expect(screen.getAllByText('后巷组').length).toBeGreaterThan(0)
     expect(screen.getByText(/我检查仓库门锁。/)).toBeInTheDocument()
     expect(screen.getByText(/我 · 已确认/)).toBeInTheDocument()
-    expect(screen.getByPlaceholderText(/等待发言权/)).toBeDisabled()
+    expect(screen.getByPlaceholderText(/先写下行动草稿/)).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: /发送自由行动/ })).toBeDisabled()
     expect(screen.queryByRole('button', { name: /队友可见的选择/ })).not.toBeInTheDocument()
 
     cleanup()
@@ -1055,12 +1145,12 @@ describe('Adventure render smoke', () => {
     fireEvent.click(takeoverButton)
 
     await waitFor(() => {
-      expect(aiTakeoverMock).toHaveBeenCalledWith('sess-1')
+      expect(aiTakeoverMock).toHaveBeenCalledWith('sess-1', { request_id: expect.any(String) })
     })
     await waitFor(() => {
       expect(roomsGetMock).toHaveBeenCalledTimes(2)
     })
-    expect(getSessionMock).toHaveBeenCalledTimes(1)
+    expect(getSessionMock).toHaveBeenCalledTimes(2)
 
     cleanup()
   })
@@ -1245,8 +1335,11 @@ describe('Adventure render smoke', () => {
       </MemoryRouter>
     )
 
-    const input = await screen.findByPlaceholderText(/正在重新同步房间/)
-    expect(input).toBeDisabled()
+    const input = await screen.findByLabelText('✎ 自由行动')
+    expect(input).not.toBeDisabled()
+    expect(input).toHaveAttribute('placeholder', '房间正在重新同步，请恢复连接后再发言。')
+    fireEvent.change(input, { target: { value: '连接恢复后检查门锁' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
     const choice = screen.getByRole('button', { name: /推开大厅门/ })
     expect(choice).toBeDisabled()
     fireEvent.click(choice)

@@ -7,6 +7,7 @@
  */
 import { extractNarrative } from '../../utils/dialogue'
 import { renderLightMarkdown } from '../../utils/markdown'
+import { presentAdventureLog } from '../../utils/adventureLogPresentation'
 
 function visibilityLabel(visibility) {
   const scope = visibility?.scope
@@ -35,7 +36,7 @@ function LogShell({ role, entryRole, children }) {
 
 export default function LogLine({ entry }) {
   const role = entry.role
-  const txt = extractNarrative(entry.content)
+  const txt = presentAdventureLog(extractNarrative(entry.content), role)
 
   if (role === 'dm') {
     return (

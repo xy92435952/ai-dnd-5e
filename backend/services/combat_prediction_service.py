@@ -97,6 +97,7 @@ def build_combat_prediction(
     defense_modifier_sources: tuple[list[str], list[str]] | None = None,
     cover_bonus: int = 0,
     cover_detail: dict[str, Any] | None = None,
+    weapon_profile: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     cover_bonus = max(0, int(cover_bonus or 0))
     effective_target_ac = int(target["ac"] or 10) + cover_bonus
@@ -141,6 +142,16 @@ def build_combat_prediction(
     damage_average = info["avg"] + ability_bonus
     damage_min, damage_max = get_damage_range(info["dice"], ability_bonus)
     expected_damage = round(hit_rate * damage_average + crit_rate * info["avg"], 1)
+    if weapon_profile is not None:
+        # Same selected-weapon expression as attack preparation, without spending
+        # ammunition or rolling dice. Later hit effects are deliberately excluded.
+        damage_min, damage_max = get_damage_range(weapon_profile["dice"])
+        damage_average = (damage_min + damage_max) / 2
+        dice_average = damage_average - weapon_profile["modifier"]
+        expected_damage = round(hit_rate * damage_average + crit_rate * dice_average, 1)
+        damage_types = {"slashing": "切割", "piercing": "穿刺", "bludgeoning": "钝击"}
+        info = {**info, "dice": weapon_profile["dice"],
+                "type": damage_types.get(weapon_profile["type"], weapon_profile["type"])}
 
     modifiers = []
     if final_advantage:
@@ -159,6 +170,8 @@ def build_combat_prediction(
         modifiers.append("目标状态+")
 
     return {
+        **({"weapon_name": weapon_profile["name"],
+            "preview_note": "基础武器预览；额外伤害、目标抗性和反应以实际结算为准"} if weapon_profile else {}),
         "target": {
             "name": target["name"],
             "hp": target["hp"],

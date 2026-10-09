@@ -351,8 +351,8 @@ def test_combat_route_paths_unchanged():
     assert actual == expected, f"路由集合变化：缺失={expected-actual}，多余={actual-expected}"
 
 
-def test_game_route_paths_unchanged():
-    """拆分 game.py 时 /game 非 combat 路由不能变。"""
+def test_game_route_paths_match_current_contract():
+    """Retain established game routes alongside the explicit core gameplay APIs."""
     from api.game import router
 
     expected = {
@@ -361,12 +361,16 @@ def test_game_route_paths_unchanged():
         "/game/sessions/{session_id}",
         "/game/sessions/{session_id}/ai-takeover",
         "/game/sessions/{session_id}/checkpoint",
+        "/game/sessions/{session_id}/characters/{character_id}/controller",
         "/game/sessions/{session_id}/encounter-template/select",
         "/game/sessions/{session_id}/exploration-reaction",
         "/game/sessions/{session_id}/journal",
+        "/game/sessions/{session_id}/action-receipt",
         "/game/sessions/{session_id}/loot",
         "/game/sessions/{session_id}/loot/claim",
         "/game/sessions/{session_id}/rest",
+        "/game/sessions/{session_id}/rest/{rest_id}/hit-die",
+        "/game/sessions/{session_id}/progression/import",
         "/game/skill-check",
     }
     actual = {r.path for r in iter_effective_routes(router)}

@@ -1,4 +1,5 @@
 import { buildCombatRuleTags } from '../../utils/combatRuleTags'
+import TokenMark from '../TokenMark'
 
 export default function BattlefieldLegend({
   walls = new Set(),
@@ -11,9 +12,14 @@ export default function BattlefieldLegend({
   aoePreview = null,
   aoeLockedCenter = null,
   prediction = null,
+  showTokens = false,
 }) {
   const coverPathItem = buildCoverPathLegendItem(prediction)
   const items = [
+    showTokens && { key: 'token-friend', label: 'A 友方' },
+    showTokens && { key: 'token-enemy', label: 'E 敌方' },
+    showTokens && { key: 'token-current', label: '当前回合', mark: 'current' },
+    showTokens && { key: 'token-target', label: '选中目标', mark: 'target' },
     coverPathItem,
     walls.size > 0 && { key: 'cover', label: '掩护', count: walls.size },
     hazards.size > 0 && { key: 'hazard', label: '危险', count: hazards.size },
@@ -40,7 +46,7 @@ export default function BattlefieldLegend({
           aria-label={legendItemLabel(item)}
           title={item.title || undefined}
         >
-          <i aria-hidden="true" />
+          {item.mark ? <TokenMark kind={item.mark} /> : <i aria-hidden="true" />}
           <b>{item.label}</b>
           {item.count ? <em>{item.count}</em> : null}
         </span>

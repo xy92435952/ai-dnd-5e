@@ -725,10 +725,12 @@ async def test_player_action_writes_logs_and_returns_narrative(
 
 
 async def test_skill_check_proficient_adds_bonus(
-    client, db_session, sample_session, sample_character, sample_user,
+    client, db_session, sample_session, sample_character, sample_user, declare_check, server_dice,
 ):
     """proficient_skills 里有"运动"的角色做运动检定，modifier 应包含 prof_bonus。"""
     headers = await _auth_headers(client, sample_user)
+    await declare_check(sample_session, skill="运动", dc=10)
+    server_dice(10)
 
     # sample_character 来自 conftest，已经熟练运动
     assert "运动" in (sample_character.proficient_skills or [])
@@ -738,7 +740,6 @@ async def test_skill_check_proficient_adds_bonus(
         "character_id": sample_character.id,
         "skill":        "运动",
         "dc":           10,
-        "d20_value":    10,  # 固定 d20 结果便于断言
     })
     assert r.status_code == 200, r.text
     result = r.json()
@@ -750,17 +751,18 @@ async def test_skill_check_proficient_adds_bonus(
 
 
 async def test_skill_check_non_proficient_no_bonus(
-    client, db_session, sample_session, sample_character, sample_user,
+    client, db_session, sample_session, sample_character, sample_user, declare_check, server_dice,
 ):
     """没在 proficient_skills 里的技能不加 prof_bonus。"""
     headers = await _auth_headers(client, sample_user)
+    await declare_check(sample_session, skill="巧手", dc=10)
+    server_dice(10)
 
     r = await client.post("/game/skill-check", headers=headers, json={
         "session_id":   sample_session.id,
         "character_id": sample_character.id,
         "skill":        "巧手",  # 战士不熟练
         "dc":           10,
-        "d20_value":    10,
     })
     assert r.status_code == 200, r.text
     result = r.json()
@@ -771,10 +773,12 @@ async def test_skill_check_non_proficient_no_bonus(
 
 
 async def test_skill_check_exhaustion_level_1_marks_disadvantage(
-    client, db_session, sample_session, sample_character, sample_user,
+    client, db_session, sample_session, sample_character, sample_user, declare_check, server_dice,
 ):
     """1 级力竭会让能力/技能检定处于劣势，即使用固定 d20 也应回传规则标记。"""
     headers = await _auth_headers(client, sample_user)
+    await declare_check(sample_session, skill="运动", dc=10)
+    server_dice(18, 10)
 
     sample_character.conditions = ["exhaustion"]
     sample_character.condition_durations = {"exhaustion_level": 1}
@@ -785,8 +789,6 @@ async def test_skill_check_exhaustion_level_1_marks_disadvantage(
         "character_id": sample_character.id,
         "skill":        "运动",
         "dc":           10,
-        "d20_value":    18,
-        "second_d20_value": 10,
     })
     assert r.status_code == 200, r.text
     result = r.json()
@@ -799,13 +801,15 @@ async def test_skill_check_exhaustion_level_1_marks_disadvantage(
 
 
 async def test_skill_check_lucky_spends_point_and_logs_metadata(
-    client, db_session, sample_session, sample_character, sample_user,
+    client, db_session, sample_session, sample_character, sample_user, declare_check, server_dice,
 ):
     from sqlalchemy import select
 
     from models import GameLog
 
     headers = await _auth_headers(client, sample_user)
+    await declare_check(sample_session, skill="运动", dc=20)
+    server_dice(2, 18)
     sample_character.feats = [{"name": "Lucky"}]
     sample_character.class_resources = {"lucky_points_remaining": 1}
     await db_session.commit()
@@ -816,9 +820,7 @@ async def test_skill_check_lucky_spends_point_and_logs_metadata(
         "character_id": sample_character.id,
         "skill": skill,
         "dc": 20,
-        "d20_value": 2,
         "use_lucky": True,
-        "lucky_d20_value": 18,
     })
 
     assert r.status_code == 200, r.text
@@ -832,6 +834,7 @@ async def test_skill_check_lucky_spends_point_and_logs_metadata(
         "context": "skill_check",
         "d20_before": 2,
         "d20_after": 18,
+        "rolled_d20": 18,
         "lucky_points_remaining": 0,
     }
 
@@ -849,13 +852,15 @@ async def test_skill_check_lucky_spends_point_and_logs_metadata(
 
 
 async def test_skill_check_bardic_inspiration_spends_die_and_logs_metadata(
-    client, db_session, sample_session, sample_character, sample_user,
+    client, db_session, sample_session, sample_character, sample_user, declare_check, server_dice,
 ):
     from sqlalchemy import select
 
     from models import GameLog
 
     headers = await _auth_headers(client, sample_user)
+    await declare_check(sample_session, skill="运动", dc=20)
+    server_dice(10, 5)
     sample_character.class_resources = {
         "bardic_inspiration": {
             "die": "d8",
@@ -872,9 +877,7 @@ async def test_skill_check_bardic_inspiration_spends_die_and_logs_metadata(
         "character_id": sample_character.id,
         "skill": skill,
         "dc": 20,
-        "d20_value": 10,
         "use_bardic_inspiration": True,
-        "bardic_inspiration_roll": 5,
     })
 
     assert response.status_code == 200, response.text
@@ -909,13 +912,15 @@ async def test_skill_check_bardic_inspiration_spends_die_and_logs_metadata(
 
 
 async def test_skill_check_lucky_rejects_no_remaining_points_without_logging(
-    client, db_session, sample_session, sample_character, sample_user,
+    client, db_session, sample_session, sample_character, sample_user, declare_check, server_dice,
 ):
     from sqlalchemy import select
 
     from models import GameLog
 
     headers = await _auth_headers(client, sample_user)
+    await declare_check(sample_session, skill="运动", dc=20)
+    server_dice(2, 18)
     sample_character.feats = [{"name": "Lucky"}]
     sample_character.class_resources = {"lucky_points_remaining": 0}
     await db_session.commit()
@@ -934,9 +939,7 @@ async def test_skill_check_lucky_rejects_no_remaining_points_without_logging(
         "character_id": sample_character.id,
         "skill": skill,
         "dc": 20,
-        "d20_value": 2,
         "use_lucky": True,
-        "lucky_d20_value": 18,
     })
 
     assert r.status_code == 400
@@ -969,7 +972,7 @@ async def test_long_rest_restores_hp_and_spells(
     sample_character.condition_durations = {
         "poisoned": 3,
         "prone": 1,
-        "petrified": 99,
+        "petrified": {"until": "restoration"},
         "exhaustion_level": 2,
     }
     sample_character.concentration = "Bless"
@@ -1002,7 +1005,7 @@ async def test_long_rest_restores_hp_and_spells(
     await db_session.refresh(sample_character)
     assert sample_character.hp_current == sample_character.derived["hp_max"]
     assert sample_character.conditions == ["petrified", "exhaustion"]
-    assert sample_character.condition_durations == {"petrified": 99, "exhaustion_level": 1}
+    assert sample_character.condition_durations == {"petrified": {"until": "restoration"}, "exhaustion_level": 1}
     assert sample_character.concentration is None
     assert sample_character.death_saves is None
     assert sample_character.hit_dice_remaining == 1
@@ -1189,12 +1192,7 @@ async def test_long_rest_does_not_revive_dead_character(
         params={"rest_type": "long"},
     )
 
-    assert response.status_code == 200, response.text
-    char_result = next(c for c in response.json()["characters"] if c["name"] == sample_character.name)
-    assert char_result["ordinary_healing_blocked"] is True
-    assert char_result["hp_current"] == 0
-    assert char_result["hp_recovered"] == 0
-    assert char_result["death_saves_reset"] is False
+    assert response.status_code == 409, response.text
 
     await db_session.refresh(sample_character)
     assert sample_character.hp_current == 0
@@ -1216,6 +1214,7 @@ async def test_short_rest_consumes_hit_die(
         f"/game/sessions/{sample_session.id}/rest",
         headers=headers,
         params={"rest_type": "short"},
+        json={"hit_dice": {sample_character.id: 1}},
     )
     assert r.status_code == 200, r.text
 
@@ -1325,6 +1324,7 @@ async def test_short_rest_healing_caps_at_exhaustion_hp_max(
         f"/game/sessions/{sample_session.id}/rest",
         headers=headers,
         params={"rest_type": "short"},
+        json={"hit_dice": {sample_character.id: 1}},
     )
 
     assert response.status_code == 200, response.text
@@ -1352,6 +1352,7 @@ async def test_short_rest_does_not_spend_hit_die_for_dead_character(
         f"/game/sessions/{sample_session.id}/rest",
         headers=headers,
         params={"rest_type": "short"},
+        json={"hit_dice": {sample_character.id: 1}},
     )
 
     assert response.status_code == 200, response.text
@@ -1381,6 +1382,7 @@ async def test_short_rest_does_not_spend_hit_die_at_full_hp(
         f"/game/sessions/{sample_session.id}/rest",
         headers=headers,
         params={"rest_type": "short"},
+        json={"hit_dice": {sample_character.id: 1}},
     )
     assert r.status_code == 200, r.text
     data = r.json()

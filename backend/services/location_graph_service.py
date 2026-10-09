@@ -13,6 +13,7 @@ from copy import deepcopy
 from typing import Any
 
 from services.encounter_template_service import attach_encounter_templates_to_graph, template_environment_pressure
+from schemas.scene_visual import public_scene_visual
 
 
 LOCATION_GRAPH_VERSION = 1
@@ -72,7 +73,7 @@ def build_location_graph_from_module(parsed: dict[str, Any] | None) -> dict[str,
         "nodes": nodes,
         "edges": edges,
     }
-    return attach_encounter_templates_to_graph(graph, parsed)
+    return _attach_scene_visuals(attach_encounter_templates_to_graph(graph, parsed), parsed)
 
 
 def ensure_location_graph_state(
@@ -85,7 +86,33 @@ def ensure_location_graph_state(
         state["location_graph"] = build_location_graph_from_module(parsed)
     else:
         state["location_graph"] = attach_encounter_templates_to_graph(graph, parsed)
+    state["location_graph"] = _attach_scene_visuals(state["location_graph"], parsed)
     return state
+
+
+def _attach_scene_visuals(graph, parsed):
+    """Rebind author metadata in a copy, including saves created before art existed."""
+    graph = deepcopy(graph)
+    scenes = (parsed or {}).get("scenes") or []
+    authored = [
+        (str(scene.get("id") or f"scene_{index}"), scene)
+        for index, scene in enumerate(scenes) if isinstance(scene, dict)
+    ]
+    for node in graph.get("nodes") or []:
+        if not isinstance(node, dict):
+            continue
+        node.pop("visual", None)
+        matches = [scene for scene_id, scene in authored
+                   if str(node.get("id")) == scene_id and
+                   (scene.get("id") or node.get("name") == (scene.get("title") or scene.get("name") or scene.get("location")))]
+        if not matches:
+            matches = [scene for _, scene in authored
+                       if node.get("name") == (scene.get("title") or scene.get("name") or scene.get("location"))]
+        if len(matches) == 1:
+            visual = public_scene_visual(matches[0].get("visual"))
+            if visual:
+                node["visual"] = visual
+    return graph
 
 
 def apply_location_update(
@@ -485,6 +512,8 @@ def public_location_graph(graph: dict[str, Any] | None) -> dict[str, Any]:
             "order": node.get("order", index),
             "source": str(node.get("source") or ""),
             "visited": bool(node.get("visited") or node_id == current_id),
+            **({"visual": public_scene_visual(node["visual"])}
+               if node_id == current_id and public_scene_visual(node.get("visual")) else {}),
         })
 
     if not visible_nodes:

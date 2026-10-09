@@ -18,8 +18,11 @@ from services.combat_reaction_service import (
 )
 from services.combat_service import CombatService
 from services.combat_turn_state_service import get_turn_state, save_turn_state
-from services.dnd_rules import _normalize_class
+from services.dnd_rules import _normalize_class, normalize_condition
 from services.session_access_service import assert_character_in_session
+from services.combat_grapple_rules_service import (
+    grapple_admission_error, grapple_sources, with_grapple_sources,
+)
 
 svc = CombatService()
 
@@ -60,15 +63,12 @@ async def resolve_grapple_shove(
     if not combat:
         raise CombatGrappleError(404, "战斗状态不存在")
 
-    player_id = session.player_character_id
-    if getattr(session, "is_multiplayer", False) and combat.turn_order:
-        try:
-            current = combat.turn_order[combat.current_turn_index or 0]
-            current_id = current.get("character_id") if isinstance(current, dict) else None
-            if current_id:
-                player_id = current_id
-        except (IndexError, AttributeError):
-            pass
+    turn_order = combat.turn_order or []
+    index = combat.current_turn_index or 0
+    current = turn_order[index] if 0 <= index < len(turn_order) else {}
+    player_id = current.get("character_id")
+    if not player_id:
+        raise CombatGrappleError(409, "Current turn actor is missing")
 
     player = await db.get(Character, player_id)
     if not player:
@@ -79,6 +79,8 @@ async def resolve_grapple_shove(
         raise CombatGrappleError(exc.status_code, exc.detail) from exc
 
     turn_state = get_turn_state(combat, player_id)
+    if turn_state.get("action_used"):
+        raise CombatGrappleError(400, "本回合行动已用尽")
     max_attacks = combat_service.get_attack_count(
         player.derived or {},
         player.level,
@@ -106,6 +108,26 @@ async def resolve_grapple_shove(
 
     if action_type not in {"grapple", "shove"}:
         raise CombatGrappleError(400, f"未知动作类型：{action_type}")
+    if (action_type == "grapple" and "grappled" in [normalize_condition(item) for item in target["conditions"]]
+            and not grapple_sources(target.get("condition_durations"))):
+        raise CombatGrappleError(409, "旧存档的擒抱缺少来源，需要先由 DM 核实，不能覆盖原状态")
+
+    held_targets = {str(enemy["id"]) for enemy in enemies
+                    if str(player_id) in grapple_sources(enemy.get("condition_durations"))
+                    and "grappled" in [normalize_condition(item) for item in enemy.get("conditions") or []]}
+    for entry in turn_order:
+        if entry.get("is_enemy"):
+            continue
+        character = await db.get(Character, entry.get("character_id"))
+        if (character and "grappled" in [normalize_condition(item) for item in character.conditions or []]
+                and str(player_id) in grapple_sources(getattr(character, "condition_durations", None))):
+            held_targets.add(str(character.id))
+    error = grapple_admission_error(player, target.get("enemy") or target.get("character"),
+        combat.entity_positions, action_type=action_type, held_targets=held_targets)
+    if error:
+        raise CombatGrappleError(400, error)
+    if shove_type not in {"prone", "push"}:
+        raise CombatGrappleError(400, "推撞类型必须为倒地或推开")
 
     cutting_words_spend = None
     if use_cutting_words:
@@ -140,6 +162,7 @@ async def resolve_grapple_shove(
             enemies=enemies,
             target=target,
             player_name=player.name,
+            player_id=player_id,
             target_name=target["name"],
             success=check_result["success"],
             flag_modified_func=flag_modified_func,
@@ -190,7 +213,7 @@ async def resolve_grapple_shove(
         check_result["target_roll"] = target_roll
         check_result["success"] = (
             int((check_result.get("attacker_roll") or {}).get("total") or 0)
-            >= int(target_roll["total"])
+            > int(target_roll["total"])
         )
         cutting_words_result = {
             **cutting_words_spend,
@@ -209,6 +232,7 @@ async def resolve_grapple_shove(
                 enemies=enemies,
                 target=target,
                 player_name=player.name,
+                player_id=player_id,
                 target_name=target["name"],
                 success=True,
                 flag_modified_func=flag_modified_func,
@@ -382,6 +406,7 @@ def _apply_grapple_result(
     enemies: list[dict[str, Any]],
     target: dict[str, Any],
     player_name: str,
+    player_id: str,
     target_name: str,
     success: bool,
     flag_modified_func: Callable[[Any, str], None],
@@ -395,6 +420,7 @@ def _apply_grapple_result(
         enemies=enemies,
         target=target,
         condition="grappled",
+        source_id=player_id,
         flag_modified_func=flag_modified_func,
     )
     return f"🤼 {player_name} 成功擒抱 {target_name}！{target_name} 速度降为0！"
@@ -446,23 +472,30 @@ def _add_condition_to_grapple_target(
     target: dict[str, Any],
     condition: str,
     flag_modified_func: Callable[[Any, str], None],
+    source_id: str | None = None,
 ) -> None:
     if target["is_enemy"]:
         for enemy in enemies:
             if enemy["id"] == target["enemy"]["id"]:
                 conditions = list(enemy.get("conditions", []))
-                if condition not in conditions:
+                if condition not in [normalize_condition(item) for item in conditions]:
                     conditions.append(condition)
                 enemy["conditions"] = conditions
+                if source_id:
+                    enemy["condition_durations"] = with_grapple_sources(enemy.get("condition_durations"),
+                        [*grapple_sources(enemy.get("condition_durations")), str(source_id)])
         state["enemies"] = enemies
         session.game_state = dict(state)
         flag_modified_func(session, "game_state")
         return
 
     conditions = list(target["character"].conditions or [])
-    if condition not in conditions:
+    if condition not in [normalize_condition(item) for item in conditions]:
         conditions.append(condition)
     target["character"].conditions = conditions
+    if source_id:
+        target["character"].condition_durations = with_grapple_sources(target["character"].condition_durations,
+            [*grapple_sources(target["character"].condition_durations), str(source_id)])
 
 
 def _push_target_away(

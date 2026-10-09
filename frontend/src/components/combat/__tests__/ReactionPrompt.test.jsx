@@ -3,6 +3,16 @@ import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 
 describe('ReactionPrompt', () => {
+  it('retries an uncertain original choice even after the selected actor changed', () => {
+    const onReact = vi.fn()
+    render(<ReactionPrompt prompt={{ reactor_character_id: 'hero' }} currentCharacterId="other"
+      retryPending onReact={onReact} onCancel={vi.fn()} error="网络中断" />)
+    expect(screen.getByRole('button', { name: '放弃反应' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '重试上次反应' }))
+    expect(onReact).toHaveBeenCalledWith()
+    expect(screen.getByRole('alert')).toHaveTextContent('网络中断')
+  })
+
   it('maps backend available_reactions into clickable reaction actions', async () => {
     const onReact = vi.fn()
     render(
@@ -28,7 +38,7 @@ describe('ReactionPrompt', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Hellish Rebuke/ }))
 
-    expect(onReact).toHaveBeenCalledWith('hellish_rebuke', 'enemy-1', 'char-2')
+    expect(onReact).toHaveBeenCalledWith('hellish_rebuke', 'enemy-1', 'char-2', expect.any(Object))
   })
 
   it('prefers reaction id when backend type is generic', async () => {
@@ -56,7 +66,7 @@ describe('ReactionPrompt', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Counterspell/ }))
 
-    expect(onReact).toHaveBeenCalledWith('counterspell', 'enemy-mage', 'char-2')
+    expect(onReact).toHaveBeenCalledWith('counterspell', 'enemy-mage', 'char-2', expect.any(Object))
   })
 
   it('targets the caster for restored spell-cast prompts without explicit target id', async () => {
@@ -85,7 +95,7 @@ describe('ReactionPrompt', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Counterspell/ }))
 
-    expect(onReact).toHaveBeenCalledWith('counterspell', 'enemy-mage', 'char-2')
+    expect(onReact).toHaveBeenCalledWith('counterspell', 'enemy-mage', 'char-2', expect.any(Object))
   })
 
   it('fills option targets from the caster for compact restored spell-cast prompts', async () => {
@@ -108,7 +118,7 @@ describe('ReactionPrompt', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Counterspell/ }))
 
-    expect(onReact).toHaveBeenCalledWith('counterspell', 'enemy-mage', 'char-2')
+    expect(onReact).toHaveBeenCalledWith('counterspell', 'enemy-mage', 'char-2', expect.any(Object))
   })
 
   it('passes Absorb Elements actions through from available reactions', async () => {
@@ -136,7 +146,7 @@ describe('ReactionPrompt', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Absorb Elements/ }))
 
-    expect(onReact).toHaveBeenCalledWith('absorb_elements', 'enemy-1', 'char-2')
+    expect(onReact).toHaveBeenCalledWith('absorb_elements', 'enemy-1', 'char-2', expect.any(Object))
   })
 
   it('passes Cutting Words die metadata through to the reaction handler', async () => {
@@ -409,7 +419,7 @@ describe('ReactionPrompt', () => {
     )
 
     expect(screen.getByText('不反应 HP 8 -> 0')).toBeInTheDocument()
-    expect(screen.getByText('使用后 HP 8 -> 7')).toBeInTheDocument()
+    expect(screen.getByText('使用后 HP 8 -> 3')).toBeInTheDocument()
     expect(screen.getByText('可避免倒地')).toBeInTheDocument()
   })
 })

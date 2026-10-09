@@ -1,0 +1,107 @@
+import { act, renderHook } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+const { useReaction } = vi.hoisted(() => ({ useReaction: vi.fn() }))
+vi.mock('../../api/client', () => ({ gameApi: { useReaction } }))
+import { useCombatReactionFlow } from '../useCombatReactionFlow'
+
+function props(overrides = {}) {
+  return { sessionId: 'session', playerId: 'hero', combat: { combat_id: 'battle' },
+    reactionPrompt: { trigger: 'incoming_attack', pending_reaction_id: 'event', reactor_character_id: 'hero', attacker_id: 'enemy' },
+    isProcessing: false, processingRef: { current: false }, setIsProcessing: vi.fn(),
+    setError: vi.fn(), setReactionPrompt: vi.fn(), setPlayerSpellSlots: vi.fn(),
+    setTurnState: vi.fn(), setClassResources: vi.fn(), setCombat: vi.fn(), setCombatOver: vi.fn(),
+    setLairActionPrompt: vi.fn(), setLegendaryActionPrompt: vi.fn(),
+    loadCombatSnapshot: vi.fn().mockResolvedValue({}), showDice: vi.fn(), addLog: vi.fn(), ...overrides }
+}
+
+describe('reaction command lifecycle', () => {
+  beforeEach(() => {
+    sessionStorage.clear()
+    vi.resetAllMocks()
+    useReaction.mockResolvedValue({ action: 'reaction', narration: 'Resolved',
+      turn_state: { reaction_used: true }, remaining_slots: { '1st': 0 } })
+  })
+
+  it('binds the decision to the trigger and schedules from a fresh snapshot', async () => {
+    const deps = props()
+    const hook = renderHook(() => useCombatReactionFlow(deps))
+    await act(async () => { await hook.result.current.handleReaction('shield') })
+    expect(useReaction).toHaveBeenCalledWith('session', 'shield', 'enemy', 'hero', {
+      pendingReactionId: 'event', combatId: 'battle',
+    })
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: true })
+  })
+
+  it('restores the original choice after a lost response and remount', async () => {
+    useReaction.mockRejectedValueOnce(new Error('network'))
+    const first = renderHook(() => useCombatReactionFlow(props()))
+    await act(async () => { await first.result.current.handleReaction('shield') })
+    const original = useReaction.mock.calls[0]
+    expect(first.result.current.reactionRetryPending).toBe(true)
+    first.unmount()
+    const deps = props({ reactionPrompt: null })
+    const restored = renderHook(() => useCombatReactionFlow(deps))
+    expect(restored.result.current.reactionRecoveryPrompt.pending_reaction_id).toBe('event')
+    await act(async () => { await restored.result.current.handleReaction('hellish_rebuke', 'different') })
+    expect(useReaction.mock.calls[1]).toEqual(original)
+    expect(restored.result.current.reactionNeedsRecovery).toBe(false)
+  })
+
+  it('preserves an uncertain decline and does not advance on network failure', async () => {
+    useReaction.mockRejectedValueOnce(new Error('network'))
+    const deps = props()
+    const hook = renderHook(() => useCombatReactionFlow(deps))
+    await act(async () => { await hook.result.current.handleCancelReaction(deps.reactionPrompt) })
+    expect(deps.setReactionPrompt).not.toHaveBeenCalledWith(null)
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    await act(async () => { await hook.result.current.handleReaction('shield') })
+    expect(useReaction.mock.calls[1][1]).toBe('decline')
+    expect(useReaction.mock.calls[1]).toEqual(useReaction.mock.calls[0])
+  })
+
+  it('deduplicates clicks and displays the actual server dice', async () => {
+    let resolve
+    useReaction.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+    const deps = props()
+    const hook = renderHook(() => useCombatReactionFlow(deps))
+    let first
+    act(() => { first = hook.result.current.handleReaction('hellish_rebuke') })
+    await act(async () => { await hook.result.current.handleReaction('shield') })
+    expect(useReaction).toHaveBeenCalledTimes(1)
+    const dice = { faces: 10, result: 11, rolls: [5, 6], count: 2, label: 'Hellish Rebuke' }
+    await act(async () => { resolve({ dice_roll: dice }); await first })
+    expect(deps.showDice).toHaveBeenCalledWith({ ...dice, source: 'server' })
+  })
+
+  it('allows a new choice after a definite resource rejection', async () => {
+    useReaction.mockRejectedValueOnce(Object.assign(new Error('slot unavailable'), { status: 400 }))
+    const deps = props()
+    const hook = renderHook(() => useCombatReactionFlow(deps))
+    await act(async () => { await hook.result.current.handleReaction('shield') })
+    expect(hook.result.current.reactionRetryPending).toBe(false)
+    await act(async () => { await hook.result.current.handleCancelReaction(deps.reactionPrompt) })
+    expect(useReaction.mock.calls[1][1]).toBe('decline')
+  })
+
+  it('does not apply a late response to another actor', async () => {
+    let resolve
+    useReaction.mockImplementationOnce(() => new Promise(done => { resolve = done }))
+    const deps = props()
+    const hook = renderHook(value => useCombatReactionFlow(value), { initialProps: deps })
+    let first
+    act(() => { first = hook.result.current.handleReaction('shield') })
+    hook.rerender({ ...deps, playerId: 'other', reactionPrompt: null })
+    await act(async () => { resolve({ remaining_slots: { '1st': 0 } }); await first })
+    expect(deps.setPlayerSpellSlots).not.toHaveBeenCalled()
+    expect(deps.loadCombatSnapshot).not.toHaveBeenCalled()
+    expect(hook.result.current.reactionRetryPending).toBe(false)
+  })
+
+  it('does not submit an unbound reaction', async () => {
+    const deps = props({ reactionPrompt: null })
+    const hook = renderHook(() => useCombatReactionFlow(deps))
+    await act(async () => { await hook.result.current.handleReaction('shield') })
+    expect(useReaction).not.toHaveBeenCalled()
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: false, scheduleAi: false })
+  })
+})

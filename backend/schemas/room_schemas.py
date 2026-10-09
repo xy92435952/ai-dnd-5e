@@ -2,6 +2,7 @@
 from typing import Optional, List
 from datetime import datetime
 from pydantic import BaseModel, Field
+from schemas.gameplay import RulesProfile
 
 
 # ── 请求 ─────────────────────────────────────────────
@@ -11,6 +12,7 @@ class CreateRoomRequest(BaseModel):
     save_name: Optional[str] = None
     max_players: int = Field(default=4, ge=2, le=4)
     dm_style: Optional[str] = None
+    rules: RulesProfile = Field(default_factory=RulesProfile)
 
 
 class JoinRoomRequest(BaseModel):
@@ -59,6 +61,16 @@ class SetStartReadyRequest(BaseModel):
 
 # ── 响应 ─────────────────────────────────────────────
 
+class RoomCharacterSetup(BaseModel):
+    """Only public creation constraints; never include the adventure contents."""
+
+    id: str
+    name: str
+    level_min: int
+    level_max: int
+    recommended_party_size: int
+
+
 class MemberInfo(BaseModel):
     user_id: str
     username: str
@@ -66,6 +78,7 @@ class MemberInfo(BaseModel):
     role: str  # host / player
     character_id: Optional[str] = None
     character_name: Optional[str] = None
+    character_appearance: Optional[dict] = None
     is_online: bool = False
     seconds_since_seen: Optional[int] = None
     joined_at: Optional[datetime] = None
@@ -75,6 +88,10 @@ class MemberInfo(BaseModel):
 
 
 class AiCompanionInfo(BaseModel):
+    gender: str = 'unspecified'
+    gender_label: str = ''
+    portrait: Optional[dict] = None
+    appearance_revision: int = 0
     id: str
     name: str
     race: Optional[str] = None
@@ -94,6 +111,7 @@ class RoomInfo(BaseModel):
     module_id: str
     save_name: Optional[str]
     host_user_id: Optional[str]
+    ai_driver_user_id: Optional[str] = None
     max_players: int
     is_multiplayer: bool
     game_started: bool  # 派生字段：current_scene 非空且 combat 已初始化
@@ -109,6 +127,7 @@ class RoomInfo(BaseModel):
     room_votes: List[dict] = []
     start_ready_user_ids: List[str] = []
     dm_style: Optional[dict] = None
+    rules: RulesProfile = Field(default_factory=RulesProfile)
     created_at: Optional[datetime] = None
 
 

@@ -17,6 +17,7 @@ from services.encounter_template_service import (
 )
 from services.encounter_balance_service import estimate_encounter_difficulty
 from services.module_content import get_module_content
+from services.character_control_service import is_ai_controlled
 
 
 def _ability_modifier(score) -> int:
@@ -129,6 +130,12 @@ def build_enemy_from_module(monster: dict) -> dict:
         "legendary_resistances",
         monster.get("legendary_resistance_uses", monster.get("legendary_resistance", 0)),
     )
+    # Only the resolved author stat block supplies art. Model-provided URLs or
+    # names are never interpreted as image paths.
+    if monster.get("id") and monster.get("visual"):
+        from copy import deepcopy
+        enemy["source_monster_id"] = monster["id"]
+        enemy["visual"] = deepcopy(monster["visual"])
     enemy["legendary_resistances_remaining"] = monster.get("legendary_resistances_remaining")
     initialize_legendary_resistances(enemy)
     initialize_legendary_actions(enemy)
@@ -144,6 +151,8 @@ async def init_combat(
     db: AsyncSession,
 ) -> None:
     """Initialize combat state using DM-specified enemies, module monsters, or a fallback enemy."""
+    from services.rest_service import close_hit_dice_window
+    close_hit_dice_window(session)
     enemies, encounter_template = _resolve_initial_enemies(
         initial_enemies=initial_enemies,
         module=module,
@@ -159,7 +168,7 @@ async def init_combat(
             "id": str(character.id),
             "name": character.name,
             "initiative": (character.derived or {}).get("initiative", 0),
-            "is_player": character.is_player,
+            "is_player": not is_ai_controlled(session, character),
             "is_enemy": False,
         }
         for character in characters
@@ -173,14 +182,19 @@ async def init_combat(
     for old_combat in old_combats.scalars().all():
         await db.delete(old_combat)
 
-    db.add(CombatState(
+    combat = CombatState(
         session_id=session.id,
         grid_data=grid_data,
         entity_positions=positions,
         turn_order=initiative_order,
         current_turn_index=0,
         round_number=1,
-    ))
+    )
+    from services.combat_death_save_service import record_turn_start
+    if initiative_order:
+        first_id = initiative_order[0]["character_id"]
+        record_turn_start(combat, next((c for c in characters if str(c.id) == str(first_id)), None))
+    db.add(combat)
     session.combat_active = True
     state = dict(session.game_state or {})
     if encounter_template:
@@ -457,11 +471,14 @@ def _build_enemies_from_initial_items(items: list, module: Module) -> list[dict]
         for monster in parsed.get("monsters", [])
         if isinstance(monster, dict) and monster.get("name")
     }
+    monsters_by_id = {m["id"]: m for m in parsed.get("monsters", [])
+                      if isinstance(m, dict) and isinstance(m.get("id"), str)}
     for item in items:
         if isinstance(item, str):
             item = {"name": item}
         name = item.get("name", "Unknown Creature") if isinstance(item, dict) else str(item)
-        base = parsed_monsters.get(name)
+        reference_id = item.get("monster_id") if isinstance(item, dict) else None
+        base = (monsters_by_id.get(reference_id) if isinstance(reference_id, str) else None) if reference_id is not None else parsed_monsters.get(name)
         if base:
             enemy = build_enemy_from_module(base)
             if isinstance(item, dict) and item.get("hp_current"):

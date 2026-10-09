@@ -1,0 +1,185 @@
+{
+  "version": 2,
+  "status": "integrated-adventure-backdrop",
+  "generator": "built-in image_gen",
+  "shared_rules": {
+    "role": "Decorative scene atmosphere only; no implied interactive objects or tactical geometry.",
+    "production_next_step": "Adventure loads one matching WebP through srcset; PNG originals remain available in the asset gallery."
+  },
+  "assets": [
+    {
+      "id": "tavern-v1",
+      "label": "酒馆",
+      "filename": "tavern-v1.png",
+      "public_url": "/assets/scene-library-v2/tavern-v1.png",
+      "environment": "tavern",
+      "width": 1672,
+      "height": 941,
+      "bytes": 2620649,
+      "sha256": "e151d4e9221af112d0f152120e90824d79e48542ca9998cc16c187ce16bd6abe",
+      "web_variants": [
+        {
+          "filename": "tavern-v1-640.webp",
+          "width": 640,
+          "height": 360,
+          "bytes": 35552,
+          "mime": "image/webp",
+          "public_url": "/assets/scene-library-v2/tavern-v1-640.webp"
+        },
+        {
+          "filename": "tavern-v1-1280.webp",
+          "width": 1280,
+          "height": 720,
+          "bytes": 112390,
+          "mime": "image/webp",
+          "public_url": "/assets/scene-library-v2/tavern-v1-1280.webp"
+        }
+      ]
+    },
+    {
+      "id": "harbor-v1",
+      "label": "港口码头",
+      "filename": "harbor-v1.png",
+      "public_url": "/assets/scene-library-v2/harbor-v1.png",
+      "environment": "harbor",
+      "width": 1672,
+      "height": 941,
+      "bytes": 2430531,
+      "sha256": "f2d1b7676830c85c68eee873b846f9e9c9a617a43f2df5a81ee4769c3a30f33e",
+      "web_variants": [
+        {
+          "filename": "harbor-v1-640.webp",
+          "width": 640,
+          "height": 360,
+          "bytes": 35848,
+          "mime": "image/webp",
+          "public_url": "/assets/scene-library-v2/harbor-v1-640.webp"
+        },
+        {
+          "filename": "harbor-v1-1280.webp",
+          "width": 1280,
+          "height": 720,
+          "bytes": 107188,
+          "mime": "image/webp",
+          "public_url": "/assets/scene-library-v2/harbor-v1-1280.webp"
+        }
+      ]
+    },
+    {
+      "id": "room-v1",
+      "label": "普通室内",
+      "filename": "room-v1.png",
+      "public_url": "/assets/scene-library-v2/room-v1.png",
+      "environment": "room",
+      "width": 1672,
+      "height": 941,
+      "bytes": 2371848,
+      "sha256": "d796b7257a20401aab34dd742c2bd1ca92ea459b630a62e5a6b4defec2433b12",
+      "web_variants": [
+        {
+          "filename": "room-v1-640.webp",
+          "width": 640,
+          "height": 360,
+          "bytes": 27834,
+          "mime": "image/webp",
+          "public_url": "/assets/scene-library-v2/room-v1-640.webp"
+        },
+        {
+          "filename": "room-v1-1280.webp",
+          "width": 1280,
+          "height": 720,
+          "bytes": 82296,
+          "mime": "image/webp",
+          "public_url": "/assets/scene-library-v2/room-v1-1280.webp"
+        }
+      ]
+    },
+    {
+      "id": "cave-v1",
+      "label": "自然洞穴",
+      "filename": "cave-v1.png",
+      "public_url": "/assets/scene-library-v2/cave-v1.png",
+      "environment": "cave",
+      "width": 1672,
+      "height": 941,
+      "bytes": 2566938,
+      "sha256": "f3774b0daafc447073727989dd6a9f9ca4d51e3cb1d0f2eb1b12de06e77862db",
+      "web_variants": [
+        {
+          "filename": "cave-v1-640.webp",
+          "width": 640,
+          "height": 360,
+          "bytes": 30436,
+          "mime": "image/webp",
+          "public_url": "/assets/scene-library-v2/cave-v1-640.webp"
+        },
+        {
+          "filename": "cave-v1-1280.webp",
+          "width": 1280,
+          "height": 720,
+          "bytes": 90480,
+          "mime": "image/webp",
+          "public_url": "/assets/scene-library-v2/cave-v1-1280.webp"
+        }
+      ]
+    },
+    {
+      "id": "underground-v1",
+      "label": "地下通道",
+      "filename": "underground-v1.png",
+      "public_url": "/assets/scene-library-v2/underground-v1.png",
+      "environment": "underground",
+      "width": 1672,
+      "height": 941,
+      "bytes": 2759265,
+      "sha256": "e04c02079f8a7d45418e55f9b10110ca05a3a4259ee4fff4048b0a772875bafc",
+      "web_variants": [
+        {
+          "filename": "underground-v1-640.webp",
+          "width": 640,
+          "height": 360,
+          "bytes": 37934,
+          "mime": "image/webp",
+          "public_url": "/assets/scene-library-v2/underground-v1-640.webp"
+        },
+        {
+          "filename": "underground-v1-1280.webp",
+          "width": 1280,
+          "height": 720,
+          "bytes": 115596,
+          "mime": "image/webp",
+          "public_url": "/assets/scene-library-v2/underground-v1-1280.webp"
+        }
+      ]
+    },
+    {
+      "id": "camp-v1",
+      "label": "野外营地",
+      "filename": "camp-v1.png",
+      "public_url": "/assets/scene-library-v2/camp-v1.png",
+      "environment": "camp",
+      "width": 1672,
+      "height": 941,
+      "bytes": 3050105,
+      "sha256": "2736ad17848ea42c71e08c44ccfc5c264dcba632875ad9cdf217ac233ad2aa91",
+      "web_variants": [
+        {
+          "filename": "camp-v1-640.webp",
+          "width": 640,
+          "height": 360,
+          "bytes": 54206,
+          "mime": "image/webp",
+          "public_url": "/assets/scene-library-v2/camp-v1-640.webp"
+        },
+        {
+          "filename": "camp-v1-1280.webp",
+          "width": 1280,
+          "height": 720,
+          "bytes": 169056,
+          "mime": "image/webp",
+          "public_url": "/assets/scene-library-v2/camp-v1-1280.webp"
+        }
+      ]
+    }
+  ]
+}

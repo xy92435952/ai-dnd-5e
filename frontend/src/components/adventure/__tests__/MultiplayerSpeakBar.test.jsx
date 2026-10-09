@@ -28,6 +28,11 @@ function renderBar(overrides = {}) {
 }
 
 describe('MultiplayerSpeakBar', () => {
+  it('distinguishes an AI-controlled character from their human seat owner', () => {
+    renderBar({ controllers: { c2: { kind: 'ai' } } })
+    expect(screen.getByRole('status')).toHaveTextContent('法师由 AI 托管')
+    expect(screen.getByTitle('当前发言者：队友，角色：法师')).toHaveTextContent('AI 托管')
+  })
   it('shows connection, controlled character, and current speaker status', () => {
     renderBar()
 

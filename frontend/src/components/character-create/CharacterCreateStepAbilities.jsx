@@ -42,6 +42,8 @@ export default function CharacterCreateStepAbilities({ ctx }) {
           <div
             key={k}
             className={`method-tab ${scoreMethod === k ? 'sel' : ''}`}
+            role="button" tabIndex={0} aria-pressed={scoreMethod === k}
+            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setScoreMethod(k); ctx.setStandardAssigned({}) } }}
             onClick={() => { setScoreMethod(k); ctx.setStandardAssigned({}) }}
           >
             <div className="n">{n}</div>
@@ -69,6 +71,7 @@ export default function CharacterCreateStepAbilities({ ctx }) {
         </div>
       )}
 
+      {scoreMethod === 'standard' && <p className="create-note">点击已选数值可取消分配，再把腾出的数值分给其他能力。</p>}
       <div className="ability-grid">
         {ABILITY_KEYS.map(key => {
           const base = baseScores[key]
@@ -90,9 +93,10 @@ export default function CharacterCreateStepAbilities({ ctx }) {
               )}
               {scoreMethod === 'pointbuy' && (
                 <div className="adj">
-                  <button onClick={() => adjustScore(key, -1)} disabled={base <= 8}>−</button>
+                  <button aria-label={`降低${ABILITY_ZH[key] || key}`} onClick={() => adjustScore(key, -1)} disabled={base <= 8}>−</button>
                   <div className="val">{base}</div>
                   <button
+                    aria-label={`提高${ABILITY_ZH[key] || key}`}
                     onClick={() => adjustScore(key, 1)}
                     disabled={base >= 15 || pointsLeft < (SCORE_COSTS[base + 1] - SCORE_COSTS[base])}
                   >
@@ -110,6 +114,7 @@ export default function CharacterCreateStepAbilities({ ctx }) {
                         key={idx}
                         disabled={used}
                         className={`arr ${sel ? 'sel' : ''}`}
+                        aria-pressed={sel}
                         onClick={() => assignStandard(key, idx)}
                       >
                         {v}

@@ -139,7 +139,8 @@ def validate_dm_output_adjudication(data: dict, state: dict | None = None) -> tu
     warnings: list[str] = []
     delta = data.get("state_delta")
     if not isinstance(delta, dict):
-        return data, warnings
+        delta = {}
+        data["state_delta"] = delta
 
     needs_check = data.get("needs_check") if isinstance(data.get("needs_check"), dict) else {}
     if needs_check.get("required"):
@@ -200,6 +201,19 @@ def validate_dm_output_adjudication(data: dict, state: dict | None = None) -> tu
         if _list_has_items(data.get("ai_turns")):
             data["ai_turns"] = []
             warnings.append("removed AI turns because the player action still requires a check")
+
+        # A proposal with an unresolved check cannot commit ANY dependent world
+        # effects, including fields introduced later. Keep empty field shapes for
+        # existing clients, but give this phase no state-writing capability.
+        if any(delta.values()) or data.get("campaign_delta"):
+            warnings.append("deferred all world and campaign effects until the check is resolved")
+        for key, value in list(delta.items()):
+            delta[key] = (
+                [] if isinstance(value, list) else
+                {} if isinstance(value, dict) else
+                False if isinstance(value, bool) else None
+            )
+        data["campaign_delta"] = {}
 
     combat_active = bool(state.get("combat_active"))
     if combat_active:

@@ -19,6 +19,8 @@ from api.deps import (
     get_user_id,
 )
 from services.combat_prediction_service import build_combat_prediction
+from services.combat_ammunition_service import choose_attack_weapon
+from services.combat_attack_modifier_service import build_weapon_damage_dice
 from services.combat_skill_bar_service import build_skill_bar
 from services.dnd_rules import get_effective_hp_max
 from services.combat_attack_modifier_service import apply_ranged_close_penalty, calculate_cover_info
@@ -30,11 +32,14 @@ from services.combat_condition_service import (
 from api.combat._shared import (
     _active_ai_control_prompt_payload,
     _build_combat_snapshot,
+    _viewer_character_ids_by_user,
     _project_ai_control_prompts_for_user,
     svc,
 )
 
-router = APIRouter(prefix="/game", tags=["combat"])
+from api.combat.mutation_route import CombatMutationRoute
+
+router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRoute)
 
 
 # ── 获取战斗状态 ──────────────────────────────────────────
@@ -67,17 +72,8 @@ async def get_combat_state(
     return await _project_ai_control_prompts_for_user(db, session, user_id, snapshot)
 
 
-async def _viewer_character_id(db: AsyncSession, session, user_id: str) -> str | None:
-    if session.is_multiplayer:
-        result = await db.execute(
-            select(SessionMember).where(
-                SessionMember.session_id == session.id,
-                SessionMember.user_id == user_id,
-            )
-        )
-        member = result.scalar_one_or_none()
-        return member.character_id if member and member.character_id else None
-    return session.player_character_id
+async def _viewer_character_id(db: AsyncSession, session, user_id: str) -> set[str]:
+    return (await _viewer_character_ids_by_user(db, session)).get(str(user_id), set())
 
 
 # ═══════════════════════════════════════════════════════════
@@ -89,6 +85,7 @@ class PredictRequest(BaseModel):
     target_id:   str
     action_key:  str = "atk"      # atk / smite / shove / bless / heal / lay / dash / disg / pot / ...
     is_ranged:   bool = False
+    weapon_name: Optional[str] = None
 
 
 @router.get("/combat/{session_id}/skill-bar", response_model=SkillBarResponse)
@@ -218,6 +215,16 @@ async def predict_action_endpoint(
     attack_modifiers = (bool(attack_advantage_sources), bool(attack_disadvantage))
     defense_modifiers = svc.get_defense_modifiers(target_conditions)
 
+    weapon_profile = None
+    if req.action_key == "atk":
+        weapon = choose_attack_weapon(attacker.equipment, is_ranged=req.is_ranged, weapon_name=req.weapon_name)
+        if req.weapon_name and (not weapon or weapon.get("name") != req.weapon_name):
+            raise HTTPException(400, "所选武器不可用，请刷新角色装备")
+        damage = build_weapon_damage_dice(attacker, is_ranged=req.is_ranged, is_offhand=False, weapon=weapon)
+        weapon_profile = {"name": (weapon or {}).get("zh") or (weapon or {}).get("name") or "默认攻击",
+                          "dice": damage.damage_dice, "modifier": damage.dmg_mod,
+                          "type": (weapon or {}).get("damage_type") or "bludgeoning"}
+
     return build_combat_prediction(
         attacker_derived=a_derived,
         attacker_conditions=attacker_conditions,
@@ -235,6 +242,7 @@ async def predict_action_endpoint(
         defense_modifier_sources=get_defense_modifier_sources(target_conditions),
         cover_bonus=cover_info.bonus,
         cover_detail=cover_info.to_prediction_detail(),
+        weapon_profile=weapon_profile,
     )
 
 

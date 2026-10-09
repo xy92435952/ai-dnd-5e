@@ -86,7 +86,7 @@ async def test_stage7_5_review_action_completes_once_with_session_revision(
     assert len(review_logs) == 1
 
 
-async def test_stage7_5_seed_action_starts_combat_without_llm(client, db_session, monkeypatch):
+async def test_stage7_5_seed_action_starts_combat_without_llm(combat_turn_intent, combat_attack_intent, combat_server_dice, client, db_session, monkeypatch):
     import api.game_routes.actions as action_routes
 
     result = await seed_smoke_scenario(
@@ -186,29 +186,22 @@ async def test_stage7_5_seed_action_starts_combat_without_llm(client, db_session
 
     target_id, target = _first_live_enemy(combat_data)
     before_hp = int(target["hp_current"])
+    combat_server_dice(d20=[19])
     attack = await client.post(
         f"/game/combat/{result.session_id}/attack-roll",
         headers=headers,
-        json={
-            "entity_id": result.character_id,
-            "target_id": target_id,
-            "action_type": "ranged",
-            "d20_value": 19,
-            "expected_turn_token": _turn_token(combat_data),
-        },
+        json=await combat_attack_intent(result.session_id, {"entity_id": result.character_id, "target_id": target_id, "action_type": "ranged", "expected_turn_token": _turn_token(combat_data)}),
     )
     assert attack.status_code == 200, attack.text
     attack_data = attack.json()
     assert attack_data["hit"] is True
     assert attack_data["pending_attack_id"]
 
+    combat_server_dice(damage=[4])
     damage = await client.post(
         f"/game/combat/{result.session_id}/damage-roll",
         headers=headers,
-        json={
-            "pending_attack_id": attack_data["pending_attack_id"],
-            "damage_values": [4],
-        },
+        json={"pending_attack_id": attack_data["pending_attack_id"]},
     )
     assert damage.status_code == 200, damage.text
 
@@ -222,7 +215,7 @@ async def test_stage7_5_seed_action_starts_combat_without_llm(client, db_session
     end_turn = await client.post(
         f"/game/combat/{result.session_id}/end-turn",
         headers=headers,
-        json={"expected_turn_token": end_turn_token},
+        json=await combat_turn_intent(result.session_id, {"expected_turn_token": end_turn_token}),
     )
     assert end_turn.status_code == 200, end_turn.text
 

@@ -1,32 +1,33 @@
 import { useEffect, useState } from 'react'
 import { gameApi } from '../api/client'
-import { getCombatPredictionActionKey } from '../utils/combat'
 
 export function useCombatPrediction({
   sessionId,
   playerId,
   selectedTarget,
-  playerClass,
   isRanged,
+  selectedWeaponName = '',
+  revision = 0,
   delay = 150,
 }) {
-  const [prediction, setPrediction] = useState(null)
+  const [response, setResponse] = useState(null)
+  const key = JSON.stringify([sessionId, playerId, selectedTarget, isRanged, selectedWeaponName, revision])
 
   useEffect(() => {
     if (!selectedTarget || !playerId || !sessionId) {
-      setPrediction(null)
       return undefined
     }
 
+    let active = true
     const timer = setTimeout(() => {
-      const actionKey = getCombatPredictionActionKey(playerClass)
-      gameApi.predict(sessionId, playerId, selectedTarget, actionKey, isRanged)
-        .then(setPrediction)
-        .catch(() => setPrediction(null))
+      // This panel previews the weapon attack control, regardless of class.
+      gameApi.predict(sessionId, playerId, selectedTarget, 'atk', isRanged, selectedWeaponName || null)
+        .then(value => { if (active) setResponse({ key, value }) })
+        .catch(() => { if (active) setResponse({ key, value: null }) })
     }, delay)
 
-    return () => clearTimeout(timer)
-  }, [selectedTarget, playerId, sessionId, playerClass, isRanged, delay])
+    return () => { active = false; clearTimeout(timer) }
+  }, [selectedTarget, playerId, sessionId, isRanged, selectedWeaponName, revision, key, delay])
 
-  return prediction
+  return response?.key === key ? response.value : null
 }

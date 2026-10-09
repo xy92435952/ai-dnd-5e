@@ -1,5 +1,15 @@
 import pytest
 from models import Character, CombatState
+from uuid import uuid4
+
+
+async def _command_request(client, method, url, *, headers, json):
+    character_url = "/".join(url.split("/")[:3])
+    snapshot = await client.get(character_url, headers=headers)
+    assert snapshot.status_code == 200, snapshot.text
+    context = snapshot.json().get("command_context") or {}
+    body = {**context, **json, "request_id": str(uuid4())}
+    return await getattr(client, method)(url, headers=headers, json=body)
 
 
 async def _auth_headers(client, sample_user):
@@ -17,7 +27,7 @@ async def test_buy_item_deducts_gold_and_adds_gear(client, db_session, sample_us
     await db_session.commit()
     headers = await _auth_headers(client, sample_user)
 
-    response = await client.post(
+    response = await _command_request(client, "post",
         f"/characters/{sample_character.id}/shop/buy",
         headers=headers,
         json={
@@ -61,7 +71,7 @@ async def test_shop_inventory_and_buy_use_location_price_modifier(
     assert inventory["gear"]["Healing Potion"]["base_cost"] == 50
     assert inventory["gear"]["Healing Potion"]["cost"] == 45
 
-    buy_response = await client.post(
+    buy_response = await _command_request(client, "post",
         f"/characters/{sample_character.id}/shop/buy",
         headers=headers,
         json={
@@ -97,7 +107,7 @@ async def test_sell_item_uses_scarce_location_sell_rate(
     await db_session.commit()
     headers = await _auth_headers(client, sample_user)
 
-    response = await client.post(
+    response = await _command_request(client, "post",
         f"/characters/{sample_character.id}/shop/sell",
         headers=headers,
         json={
@@ -142,7 +152,7 @@ async def test_scarce_location_shop_inventory_limits_stock_and_buy(
     assert "Torch" in inventory["gear"]
     assert "Plate" not in inventory["armor"]
 
-    buy_response = await client.post(
+    buy_response = await _command_request(client, "post",
         f"/characters/{sample_character.id}/shop/buy",
         headers=headers,
         json={
@@ -168,7 +178,7 @@ async def test_buy_ammo_bundle_updates_matching_weapon_ammo(client, db_session, 
     await db_session.commit()
     headers = await _auth_headers(client, sample_user)
 
-    response = await client.post(
+    response = await _command_request(client, "post",
         f"/characters/{sample_character.id}/shop/buy",
         headers=headers,
         json={
@@ -199,7 +209,7 @@ async def test_buy_item_rejects_non_positive_quantity(client, db_session, sample
     await db_session.commit()
     headers = await _auth_headers(client, sample_user)
 
-    response = await client.post(
+    response = await _command_request(client, "post",
         f"/characters/{sample_character.id}/shop/buy",
         headers=headers,
         json={
@@ -224,7 +234,7 @@ async def test_sell_item_rejects_equipped_weapon(client, db_session, sample_user
     await db_session.commit()
     headers = await _auth_headers(client, sample_user)
 
-    response = await client.post(
+    response = await _command_request(client, "post",
         f"/characters/{sample_character.id}/shop/sell",
         headers=headers,
         json={
@@ -248,7 +258,7 @@ async def test_equipping_shield_recalculates_ac(client, db_session, sample_user,
     await db_session.commit()
     headers = await _auth_headers(client, sample_user)
 
-    response = await client.patch(
+    response = await _command_request(client, "patch",
         f"/characters/{sample_character.id}/equipment",
         headers=headers,
         json={
@@ -275,7 +285,7 @@ async def test_equipping_two_handed_weapon_unequips_shield(client, db_session, s
     await db_session.commit()
     headers = await _auth_headers(client, sample_user)
 
-    response = await client.patch(
+    response = await _command_request(client, "patch",
         f"/characters/{sample_character.id}/equipment",
         headers=headers,
         json={
@@ -311,7 +321,7 @@ async def test_use_item_returns_updated_equipment(client, db_session, sample_use
     await db_session.commit()
     headers = await _auth_headers(client, sample_user)
 
-    response = await client.post(
+    response = await _command_request(client, "post",
         f"/characters/{sample_character.id}/use-item",
         headers=headers,
         json={"item_name": "Healing Potion"},
@@ -343,7 +353,7 @@ async def test_use_fire_resistance_potion_adds_condition_and_consumes_item(
     await db_session.commit()
     headers = await _auth_headers(client, sample_user)
 
-    response = await client.post(
+    response = await _command_request(client, "post",
         f"/characters/{sample_character.id}/use-item",
         headers=headers,
         json={"item_name": "Potion of Fire Resistance"},
@@ -392,7 +402,7 @@ async def test_use_healers_kit_stabilizes_target_and_decrements_uses(
     await db_session.refresh(target)
     headers = await _auth_headers(client, sample_user)
 
-    response = await client.post(
+    response = await _command_request(client, "post",
         f"/characters/{sample_character.id}/use-item",
         headers=headers,
         json={
@@ -450,7 +460,7 @@ async def test_use_healers_kit_rejects_target_outside_same_session_without_consu
     await db_session.refresh(target)
     headers = await _auth_headers(client, sample_user)
 
-    response = await client.post(
+    response = await _command_request(client, "post",
         f"/characters/{sample_character.id}/use-item",
         headers=headers,
         json={
@@ -485,7 +495,7 @@ async def test_use_item_rejects_consumable_without_direct_effect_without_consumi
     await db_session.commit()
     headers = await _auth_headers(client, sample_user)
 
-    response = await client.post(
+    response = await _command_request(client, "post",
         f"/characters/{sample_character.id}/use-item",
         headers=headers,
         json={"item_name": "Torch"},
@@ -541,7 +551,7 @@ async def test_use_item_in_combat_consumes_current_turn_action(
     await db_session.commit()
     headers = await _auth_headers(client, sample_user)
 
-    response = await client.post(
+    response = await _command_request(client, "post",
         f"/characters/{sample_character.id}/use-item",
         headers=headers,
         json={
@@ -603,7 +613,7 @@ async def test_use_item_in_combat_rejects_when_action_already_used(
     await db_session.commit()
     headers = await _auth_headers(client, sample_user)
 
-    response = await client.post(
+    response = await _command_request(client, "post",
         f"/characters/{sample_character.id}/use-item",
         headers=headers,
         json={
@@ -664,7 +674,7 @@ async def test_use_item_in_combat_rejects_when_actor_incapacitated(
     await db_session.commit()
     headers = await _auth_headers(client, sample_user)
 
-    response = await client.post(
+    response = await _command_request(client, "post",
         f"/characters/{sample_character.id}/use-item",
         headers=headers,
         json={
@@ -732,7 +742,7 @@ async def test_use_item_in_combat_rejects_out_of_turn_without_consuming(
     await db_session.commit()
     headers = await _auth_headers(client, sample_user)
 
-    response = await client.post(
+    response = await _command_request(client, "post",
         f"/characters/{sample_character.id}/use-item",
         headers=headers,
         json={
@@ -742,8 +752,8 @@ async def test_use_item_in_combat_rejects_out_of_turn_without_consuming(
         },
     )
 
-    assert response.status_code == 400
-    assert "不是该角色的回合" in response.json()["detail"]
+    assert response.status_code == 403
+    assert "不是你的回合" in response.json()["detail"]
     await db_session.refresh(sample_character)
     assert len(sample_character.equipment["gear"]) == 1
 
@@ -775,7 +785,7 @@ async def test_transfer_item_moves_gear_between_session_characters(client, db_se
     await db_session.refresh(target)
     headers = await _auth_headers(client, sample_user)
 
-    response = await client.post(
+    response = await _command_request(client, "post",
         f"/characters/{sample_character.id}/transfer-item",
         headers=headers,
         json={
@@ -819,7 +829,7 @@ async def test_transfer_item_moves_unequipped_shield_between_session_characters(
     await db_session.refresh(target)
     headers = await _auth_headers(client, sample_user)
 
-    response = await client.post(
+    response = await _command_request(client, "post",
         f"/characters/{sample_character.id}/transfer-item",
         headers=headers,
         json={
@@ -862,7 +872,7 @@ async def test_transfer_item_rejects_target_outside_same_session(client, db_sess
     await db_session.refresh(target)
     headers = await _auth_headers(client, sample_user)
 
-    response = await client.post(
+    response = await _command_request(client, "post",
         f"/characters/{sample_character.id}/transfer-item",
         headers=headers,
         json={

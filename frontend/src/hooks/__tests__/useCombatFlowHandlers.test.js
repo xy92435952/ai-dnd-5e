@@ -53,11 +53,11 @@ vi.mock('../useCombatTurnControls', () => ({
 }))
 
 vi.mock('../useCombatAttackFlow', () => ({
-  useCombatAttackFlow: () => vi.fn(),
+  useCombatAttackFlow: () => ({ handleAttack: vi.fn(), attackNeedsRecovery: false }),
 }))
 
 vi.mock('../useCombatSpellFlow', () => ({
-  useCombatSpellFlow: () => vi.fn(),
+  useCombatSpellFlow: () => ({ handleCastSpell: vi.fn(), spellNeedsRecovery: false }),
 }))
 
 vi.mock('../useCombatDeathSave', () => ({
@@ -89,6 +89,8 @@ describe('useCombatFlowHandlers', () => {
   beforeEach(() => {
     vi.useRealTimers()
     vi.clearAllMocks()
+    sessionStorage.clear()
+    loadCombatMock.mockResolvedValue({ combat: null })
     captures.aiArgs = null
     captures.loaderArgs = null
   })
@@ -123,6 +125,8 @@ describe('useCombatFlowHandlers', () => {
       setPlayerSubclassEffects: vi.fn(),
       playerSubclassEffects: {},
       setReactionPrompt: vi.fn(),
+      legendaryActionPrompt: { window_id: "legendary-window" },
+      lairActionPrompt: { window_id: "lair-window" },
       setLegendaryActionPrompt: vi.fn(),
       setLairActionPrompt: vi.fn(),
       initiativeShown: false,
@@ -134,6 +138,7 @@ describe('useCombatFlowHandlers', () => {
       setError: vi.fn(),
       ...overrides.page,
     }
+    page.combat = { combat_id: "battle-1", ...page.combat }
     const targeting = {
       selectedTarget: 'enemy-1',
       setSelectedTarget: vi.fn(),
@@ -159,7 +164,7 @@ describe('useCombatFlowHandlers', () => {
         page,
         targeting,
         log,
-        canDriveAiTurns: overrides.canDriveAiTurns ?? false,
+        canDriveAiTurns: overrides.canDriveAiTurns ?? true,
         canDriveAiTurnsNow: overrides.canDriveAiTurnsNow,
         isSyncBlocked: overrides.isSyncBlocked,
       })),
@@ -401,7 +406,7 @@ describe('useCombatFlowHandlers', () => {
     })
 
     expect(page.setLegendaryActionPrompt).toHaveBeenCalledWith(null)
-    expect(skipLegendaryActionMock).toHaveBeenCalledWith('sess-1')
+    expect(skipLegendaryActionMock).toHaveBeenCalledWith('sess-1', { combat_id: 'battle-1', window_id: 'legendary-window' })
     expect(loadCombatMock).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
     expect(page.setCombat).not.toHaveBeenCalledWith(freshCombat)
     expect(page.setTurnState).toHaveBeenCalledWith({ action_used: false })
@@ -465,7 +470,7 @@ describe('useCombatFlowHandlers', () => {
       await result.current.handleSkipLegendaryAction()
     })
 
-    expect(skipLegendaryActionMock).toHaveBeenCalledWith('sess-1')
+    expect(skipLegendaryActionMock).toHaveBeenCalledWith('sess-1', { combat_id: 'battle-1', window_id: 'legendary-window' })
     expect(page.setLegendaryActionPrompt).not.toHaveBeenCalledWith(null)
     expect(page.setCombat).not.toHaveBeenCalled()
     expect(triggerAiTurnMock).not.toHaveBeenCalled()
@@ -505,7 +510,7 @@ describe('useCombatFlowHandlers', () => {
     })
 
     expect(page.setLairActionPrompt).toHaveBeenCalledWith(null)
-    expect(useLairActionMock).toHaveBeenCalledWith('sess-1', 'lair-1', 'seismic-pulse', ['hero-1', 'ally-1'])
+    expect(useLairActionMock).toHaveBeenCalledWith('sess-1', 'lair-1', 'seismic-pulse', ['hero-1', 'ally-1'], { combat_id: 'battle-1', window_id: 'lair-window' })
     expect(log.addLog).toHaveBeenCalledWith(expect.objectContaining({
       content: 'Cracked Shrine uses Lair Action: Seismic Pulse.',
       dice_result: expect.objectContaining({ type: 'lair_action' }),
@@ -599,10 +604,36 @@ describe('useCombatFlowHandlers', () => {
     })
 
     expect(page.setLairActionPrompt).toHaveBeenCalledWith(null)
-    expect(skipLairActionMock).toHaveBeenCalledWith('sess-1')
+    expect(skipLairActionMock).toHaveBeenCalledWith('sess-1', { combat_id: 'battle-1', window_id: 'lair-window' })
     expect(loadCombatMock).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
     expect(page.setCombat).not.toHaveBeenCalledWith(freshCombat)
     expect(page.setTurnState).toHaveBeenCalledWith({ action_used: false })
+  })
+
+  it('waits for a guest reaction after a legendary action without scheduling the AI', async () => {
+    vi.useFakeTimers()
+    const combat = { current_turn_index: 0, turn_order: [{ character_id: 'enemy-1', is_player: false }],
+      reaction_pending: true, turn_states: { 'guest-hero': {} } }
+    useLegendaryActionMock.mockResolvedValue({ combat, damage: 0, reaction_prompt: null })
+    loadCombatMock.mockResolvedValue({ combat })
+    const { result, page } = renderHandlers({ canDriveAiTurns: true })
+    await act(async () => { await result.current.handleLegendaryAction('enemy-1', 'tail', 'guest-hero') })
+    await act(async () => { vi.runAllTimers() })
+    expect(page.setReactionPrompt).not.toHaveBeenCalled()
+    expect(triggerAiTurnMock).not.toHaveBeenCalled()
+    vi.useRealTimers()
+  })
+
+  it('shows a retaliation victory before trying to resume a finished fight', async () => {
+    vi.useFakeTimers()
+    useLegendaryActionMock.mockResolvedValue({ combat_over: true, outcome: 'victory', combat: null })
+    const { result, page } = renderHandlers({ canDriveAiTurns: true })
+    await act(async () => { await result.current.handleLegendaryAction('enemy-1', 'tail', 'hero-1') })
+    await act(async () => { vi.runAllTimers() })
+    expect(page.setCombatOver).toHaveBeenCalledWith('victory')
+    expect(loadCombatMock).not.toHaveBeenCalled()
+    expect(triggerAiTurnMock).not.toHaveBeenCalled()
+    vi.useRealTimers()
   })
 
   it('keeps a lair-action window visible when skip confirmation fails', async () => {
@@ -613,7 +644,7 @@ describe('useCombatFlowHandlers', () => {
       await result.current.handleSkipLairAction()
     })
 
-    expect(skipLairActionMock).toHaveBeenCalledWith('sess-1')
+    expect(skipLairActionMock).toHaveBeenCalledWith('sess-1', { combat_id: 'battle-1', window_id: 'lair-window' })
     expect(page.setLairActionPrompt).not.toHaveBeenCalledWith(null)
     expect(page.setCombat).not.toHaveBeenCalled()
     expect(triggerAiTurnMock).not.toHaveBeenCalled()

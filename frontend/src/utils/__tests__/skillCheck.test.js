@@ -70,14 +70,22 @@ describe('computeChoicePreview', () => {
     expect(result.hint).toBe('九死一生')
   })
 
-  it('成功率 clamp 在 [5%, 95%]', () => {
-    const easy = { tags: [{ dc: 1, kind: 'check' }], skill_check: true }
+  it('2014 普通检定允许必然成功或不可能成功', () => {
+    const easy = { tags: [{ dc: 1, kind: 'wisdom' }], skill_check: true }
     const r1 = computeChoicePreview(easy, makePlayer())
-    expect(r1.rows.find(row => row.label === '成功率').value).toBe('95%')
+    expect(r1.rows.find(row => row.label === '成功率').value).toBe('100%')
 
-    const hard = { tags: [{ dc: 30, kind: 'check' }], skill_check: true }
+    const hard = { tags: [{ dc: 30, kind: 'wisdom' }], skill_check: true }
     const r2 = computeChoicePreview(hard, makePlayer())
-    expect(r2.rows.find(row => row.label === '成功率').value).toBe('5%')
+    expect(r2.rows.find(row => row.label === '成功率').value).toBe('0%')
+  })
+
+  it('识别技能别名熟练与优势，也遵守明确启用的大成功房规', () => {
+    const choice = { skill_check: true, dc: 14, kind: 'perception', advantage: true }
+    const player = makePlayer({ proficient_skills: ['感知'] })
+    expect(computeChoicePreview(choice, player).summary).toMatchObject({ modifier: '+3', success: '75%' })
+    const rules = { house_rules: { ability_check_critical_outcomes: true } }
+    expect(computeChoicePreview({ ...choice, dc: 99, advantage: false }, player, rules).summary.success).toBe('5%')
   })
 
   it('choice.ended 覆盖成功率提示', () => {
@@ -90,11 +98,18 @@ describe('computeChoicePreview', () => {
     expect(computeChoicePreview(choice, makePlayer()).hint).toContain('攻击性行动')
   })
 
-  it('未知 kind 兜底用 wis', () => {
+  it('未知检定不编造属性和成功率', () => {
     const choice = { tags: [{ dc: 10, kind: 'mysterious-skill' }], skill_check: true }
-    const result = computeChoicePreview(choice, makePlayer())
-    const modRow = result.rows.find(row => row.label.includes('修正'))
-    expect(modRow.value).toContain('+1')
+    expect(computeChoicePreview(choice, makePlayer())).toBeNull()
+  })
+
+  it.each([
+    ['check', '隐匿', 'DEX', '+2', '45%'],
+    ['investigation', '调查', 'INT', '+0', '35%'],
+    ['unknown', '运动', 'STR', '+5', '60%'],
+  ])('使用 %s 的有效技能标签 %s 计算预览', (kind, label, ability, modifier, success) => {
+    const choice = { skill_check: true, tags: [{ kind, label, dc: 14 }] }
+    expect(computeChoicePreview(choice, makePlayer()).summary).toMatchObject({ ability, modifier, success })
   })
 
   it('supports top-level skill check metadata when tags are missing', () => {

@@ -10,12 +10,12 @@ export function useCombatSkillBar({ sessionId, playerId, refreshKey }) {
     let mounted = true
     gameApi.getSkillBar(sessionId, playerId)
       .then((data) => {
-        if (mounted && data?.bar) setSkillBar(data.bar)
+        if (mounted && data?.bar) setSkillBar({ sessionId, playerId, bar: data.bar })
       })
       .catch(() => undefined)
 
     return () => { mounted = false }
   }, [sessionId, playerId, refreshKey])
 
-  return skillBar
+  return skillBar?.sessionId === sessionId && skillBar?.playerId === playerId ? skillBar.bar : null
 }

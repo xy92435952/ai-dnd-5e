@@ -34,6 +34,7 @@ export function normalizeReactionOptions(prompt = {}) {
       ...option,
       cost: option.cost ?? reaction.cost,
       damage_prevented: option.damage_prevented ?? reaction.damage_prevented,
+      damage_after_reaction: option.damage_after_reaction ?? reaction.damage_after_reaction,
       die: option.die ?? reaction.die,
       target_id: option.target_id || promptTargetId,
       character_id: option.character_id || prompt.reactor_character_id,
@@ -61,11 +62,12 @@ export function getReactionOptionHpPreview(prompt = {}, option = {}) {
 }
 
 export function getReactionOptionOutcome(prompt = {}, option = {}) {
+  if (prompt.resolution_stage === 'after_damage') return null
   const prevented = toNumber(option.damage_prevented)
   if (!prevented || prevented <= 0) return null
 
   const hpBefore = toNumber(prompt.target_hp_before_damage ?? prompt.hp_before)
-  const incoming = toNumber(prompt.incoming_damage)
+  const incoming = toNumber(prompt.damage_without_reaction ?? prompt.incoming_damage)
   if (hpBefore === null || incoming === null) {
     return {
       prevented,
@@ -74,8 +76,11 @@ export function getReactionOptionOutcome(prompt = {}, option = {}) {
     }
   }
 
-  const hp_without_reaction = Math.max(0, hpBefore - incoming)
-  const hp_after_reaction = Math.min(hpBefore, hp_without_reaction + prevented)
+  const buffer = Math.max(0, toNumber(prompt.target_temporary_hp_before_damage) || 0)
+    + Math.max(0, toNumber(prompt.target_wild_shape_hp_before_damage) || 0)
+  const hp_without_reaction = Math.max(0, hpBefore - Math.max(0, incoming - buffer))
+  const afterDamage = toNumber(option.damage_after_reaction) ?? (incoming - prevented)
+  const hp_after_reaction = Math.max(0, hpBefore - Math.max(0, afterDamage - buffer))
   if (hp_after_reaction <= hp_without_reaction) return null
 
   return {
@@ -107,6 +112,12 @@ export function getReactionPromptContext(prompt = {}) {
     return `${prompt.attacker_name || prompt.caster_name || '敌人'} 正在施放 ${prompt.spell_name}`
   }
   if (prompt.incoming_damage !== undefined) {
+    if (prompt.resolution_stage === 'after_damage') {
+      return `${prompt.attacker_name || '敌人'} 的攻击已造成 ${prompt.incoming_damage} 点伤害，可选择受伤后的反应`
+    }
+    if (prompt.damage_basis === 'raw_v1') {
+      return `${prompt.attacker_name || '敌人'} 的攻击掷出 ${prompt.incoming_damage} 点伤害；不使用反应时，抗性结算后为 ${prompt.damage_without_reaction} 点`
+    }
     return `${prompt.attacker_name || '敌人'} 的攻击造成 ${prompt.incoming_damage} 点待处理伤害`
   }
   return '选择反应'
@@ -121,9 +132,14 @@ export function getReactionPromptMeta(prompt = {}) {
     items.push(`伤害 ${prompt.incoming_damage}`)
   }
   const hpBefore = toNumber(prompt.target_hp_before_damage ?? prompt.hp_before)
-  const incoming = toNumber(prompt.incoming_damage)
+  const incoming = toNumber(prompt.damage_without_reaction ?? prompt.incoming_damage)
   if (hpBefore !== null && incoming !== null) {
-    items.push(`HP ${hpBefore} -> ${Math.max(0, hpBefore - incoming)}`)
+    const buffer = Math.max(0, toNumber(prompt.target_temporary_hp_before_damage) || 0)
+      + Math.max(0, toNumber(prompt.target_wild_shape_hp_before_damage) || 0)
+    const hpAfter = prompt.resolution_stage === 'after_damage'
+      ? toNumber(prompt.target_hp_after_damage)
+      : Math.max(0, hpBefore - Math.max(0, incoming - buffer))
+    if (hpAfter !== null) items.push(`HP ${hpBefore} -> ${hpAfter}`)
   }
   if (prompt.spell_level !== undefined && prompt.spell_name) {
     items.push(`${prompt.spell_name} ${prompt.spell_level}环`)

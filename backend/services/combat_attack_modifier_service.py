@@ -195,7 +195,7 @@ def build_weapon_damage_dice(
 
     modifiers = derived.get("ability_modifiers", {})
     raw_modifier = modifiers.get("dex", 0) if is_ranged else modifiers.get("str", 0)
-    damage_modifier = 0 if is_offhand and not derived.get("two_weapon_fighting", False) else raw_modifier
+    damage_modifier = min(0, raw_modifier) if is_offhand and not derived.get("two_weapon_fighting", False) else raw_modifier
 
     if weapon_damage:
         damage_dice = (

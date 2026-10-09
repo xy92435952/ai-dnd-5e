@@ -3,6 +3,15 @@ import { describe, expect, it, vi } from 'vitest'
 import LegendaryActionPrompt from '../LegendaryActionPrompt'
 
 describe('LegendaryActionPrompt', () => {
+  it('offers only confirmation retry while a previous choice is uncertain', () => {
+    const onUse = vi.fn()
+    render(<LegendaryActionPrompt prompt={{ actor_id: 'boss', retry_pending: true,
+      retry_label: '重试确认跳过', actions: [{ id: 'tail', name: 'Tail' }] }} onUse={onUse} />)
+    expect(screen.queryByRole('button', { name: /Tail/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '跳过传奇动作' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '重试确认跳过' }))
+    expect(onUse).toHaveBeenCalledTimes(1)
+  })
   it('renders available legendary actions and resolves the selected option', () => {
     const onUse = vi.fn()
     const onSkip = vi.fn()

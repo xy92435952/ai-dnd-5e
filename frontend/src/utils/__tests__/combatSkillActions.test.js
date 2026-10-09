@@ -35,6 +35,7 @@ function makeHandler(overrides = {}) {
     handleDodge: vi.fn(),
     handleHealingPotion: vi.fn(),
     handleClassFeature: vi.fn(),
+    handleCheckAction: vi.fn(),
     getTurnToken: vi.fn(() => '1:0:char-1'),
     ...overrides,
   }
@@ -120,112 +121,17 @@ describe('createCombatSkillClickHandler', () => {
     expect(api.getCombat).not.toHaveBeenCalled()
   })
 
-  it('routes shove and grapple through the dedicated contested-check endpoint', async () => {
+  it('delegates grapple, shove and escape to recoverable check commands', async () => {
     const { handler, fns, api } = makeHandler()
-
     await handler({ k: 'shove', available: true })
     await handler({ k: 'grapple', available: true })
-
-    expect(api.grappleShove).toHaveBeenNthCalledWith(1, 'sess-1', 'shove', 'enemy-1', 'prone', {})
-    expect(api.grappleShove).toHaveBeenNthCalledWith(2, 'sess-1', 'grapple', 'enemy-1', 'prone', {})
-    expect(api.combatAction).not.toHaveBeenCalled()
-    expect(fns.loadCombatSnapshot).toHaveBeenCalledTimes(2)
-    expect(fns.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
-    expect(api.getCombat).not.toHaveBeenCalled()
-    expect(fns.setTurnState).toHaveBeenCalledWith({ action_used: true })
-    expect(fns.addLog).toHaveBeenCalledWith({
-      role: 'player',
-      content: 'Tester 推倒训练假人',
-      log_type: 'combat',
-      state_changes: ['动作已用'],
-    })
-    expect(fns.setCombat).not.toHaveBeenCalled()
-  })
-
-  it('can spend Cutting Words on a grapple contested check', async () => {
-    const { handler, fns, api } = makeHandler({
-      getCuttingWordsAbilityCheckOption: vi.fn(() => ({ die: 'd8', faces: 8 })),
-      confirmCuttingWordsAbilityCheck: vi.fn(() => true),
-      rollCuttingWordsDie: vi.fn().mockResolvedValue({ total: 3, rolls: [3] }),
-      showDice: vi.fn(),
-    })
-    api.grappleShove.mockResolvedValueOnce({
-      narration: 'Tester grapples with Cutting Words.',
-      turn_state: { action_used: true, reaction_used: true },
-      class_resources: { bardic_inspiration_remaining: 1 },
-    })
-
-    await handler({ k: 'grapple', available: true })
-
-    expect(fns.confirmCuttingWordsAbilityCheck).toHaveBeenCalledWith({
-      die: 'd8',
-      faces: 8,
-      actionType: 'grapple',
-      targetId: 'enemy-1',
-    })
-    expect(fns.rollCuttingWordsDie).toHaveBeenCalledWith(8, {
-      actionType: 'grapple',
-      targetId: 'enemy-1',
-      die: 'd8',
-    })
-    expect(fns.showDice).toHaveBeenCalledWith({
-      faces: 8,
-      result: 3,
-      label: 'Cutting Words d8',
-      count: 1,
-    })
-    expect(api.grappleShove).toHaveBeenCalledWith(
-      'sess-1',
-      'grapple',
-      'enemy-1',
-      'prone',
-      { useCuttingWords: true, cuttingWordsRoll: 3 },
-    )
-    expect(fns.setClassResources).toHaveBeenCalledWith({ bardic_inspiration_remaining: 1 })
-  })
-
-  it('can spend Cutting Words on a grapple escape ability check', async () => {
-    const { handler, fns, api } = makeHandler({
-      getSelectedTarget: vi.fn(() => null),
-      getCuttingWordsAbilityCheckOption: vi.fn(() => ({ die: 'd8', faces: 8 })),
-      confirmCuttingWordsAbilityCheck: vi.fn(() => true),
-      rollCuttingWordsDie: vi.fn().mockResolvedValue({ total: 4, rolls: [4] }),
-      showDice: vi.fn(),
-    })
-    api.grappleEscape.mockResolvedValueOnce({
-      narration: 'Tester escapes with Cutting Words.',
-      turn_state: { action_used: true, reaction_used: true },
-      class_resources: { bardic_inspiration_remaining: 1 },
-    })
-
     await handler({ k: 'grapple_escape', available: true })
-
-    expect(fns.confirmCuttingWordsAbilityCheck).toHaveBeenCalledWith({
-      die: 'd8',
-      faces: 8,
-      actionType: 'grapple_escape',
-      targetId: undefined,
-    })
-    expect(fns.rollCuttingWordsDie).toHaveBeenCalledWith(8, {
-      actionType: 'grapple_escape',
-      targetId: undefined,
-      die: 'd8',
-    })
-    expect(fns.showDice).toHaveBeenCalledWith({
-      faces: 8,
-      result: 4,
-      label: 'Cutting Words d8',
-      count: 1,
-    })
-    expect(api.grappleEscape).toHaveBeenCalledWith(
-      'sess-1',
-      { useCuttingWords: true, cuttingWordsRoll: 4 },
-    )
-    expect(api.grappleShove).not.toHaveBeenCalled()
+    expect(fns.handleCheckAction).toHaveBeenNthCalledWith(1, { kind: 'shove', targetId: 'enemy-1' })
+    expect(fns.handleCheckAction).toHaveBeenNthCalledWith(2, { kind: 'grapple', targetId: 'enemy-1' })
+    expect(fns.handleCheckAction).toHaveBeenNthCalledWith(3, { kind: 'grapple_escape' })
     expect(api.combatAction).not.toHaveBeenCalled()
-    expect(fns.setClassResources).toHaveBeenCalledWith({ bardic_inspiration_remaining: 1 })
-    expect(fns.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
-    expect(api.getCombat).not.toHaveBeenCalled()
+    expect(fns.setTurnState).not.toHaveBeenCalled()
+    expect(fns.setClassResources).not.toHaveBeenCalled()
   })
 
   it('detects Cutting Words ability-check availability from a Lore Bard actor', () => {
@@ -249,28 +155,12 @@ describe('createCombatSkillClickHandler', () => {
     })).toBeNull()
   })
 
-  it('routes offhand attacks through the combat action endpoint', async () => {
-    const offhandTurnState = { action_used: true, bonus_action_used: true }
+  it('routes offhand attacks through the shared recoverable attack flow', async () => {
     const { handler, fns, api } = makeHandler()
-    api.combatAction.mockResolvedValueOnce({
-      narration: 'Tester 使用副手攻击命中训练假人',
-      turn_state: offhandTurnState,
-    })
-
     await handler({ k: 'off_attack', available: true })
-
-    expect(api.combatAction).toHaveBeenCalledWith('sess-1', '副手攻击', 'enemy-1', false, false, '1:0:char-1')
-    expect(api.grappleShove).not.toHaveBeenCalled()
-    expect(fns.setTurnState).toHaveBeenCalledWith(offhandTurnState)
-    expect(fns.addLog).toHaveBeenCalledWith({
-      role: 'player',
-      content: 'Tester 使用副手攻击命中训练假人',
-      log_type: 'combat',
-      state_changes: ['动作已用，附赠动作已用'],
-    })
-    expect(fns.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
-    expect(api.getCombat).not.toHaveBeenCalled()
-    expect(fns.setCombat).not.toHaveBeenCalled()
+    expect(fns.handleAttack).toHaveBeenCalledWith({ isOffhand: true })
+    expect(api.combatAction).not.toHaveBeenCalled()
+    expect(fns.setTurnState).not.toHaveBeenCalled()
   })
 
   it('requires a selected target before shove or grapple', async () => {

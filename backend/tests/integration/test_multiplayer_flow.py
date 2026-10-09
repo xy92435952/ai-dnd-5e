@@ -250,6 +250,7 @@ async def test_host_transfers_then_old_host_loses_perm(client, sample_module):
 
 
 async def test_host_transfer_does_not_grant_control_of_unclaimed_player_character(
+    combat_turn_intent,
     client,
     db_session,
     sample_module,
@@ -322,7 +323,7 @@ async def test_host_transfer_does_not_grant_control_of_unclaimed_player_characte
     db_session.add(combat)
     await db_session.commit()
 
-    end_turn = await client.post(f"/game/combat/{sid}/end-turn", headers=_h(new_host["token"]))
+    end_turn = await client.post(f"/game/combat/{sid}/end-turn", headers=_h(new_host["token"]), json=await combat_turn_intent(sid))
     assert end_turn.status_code == 403
     assert "not been claimed" in end_turn.text
 
@@ -991,7 +992,7 @@ async def test_multiplayer_action_rejects_non_current_speaker(client, sample_mod
 
 
 async def test_multiplayer_combat_action_rejects_non_current_turn_player(
-    client, db_session, sample_module, monkeypatch,
+    combat_attack_intent, client, db_session, sample_module, monkeypatch,
 ):
     import uuid as _uuid
 
@@ -1071,10 +1072,11 @@ async def test_multiplayer_combat_action_rejects_non_current_turn_player(
     ))
     await db_session.commit()
 
-    response = await client.post("/game/action", headers=_h(guest["token"]), json={
+    response = await client.post("/game/action", headers=_h(guest["token"]), json=await combat_attack_intent(sid, {
         "session_id": sid,
         "action_text": "I attack the guard.",
-    })
+        "idempotency_key": "wrong-turn",
+    }))
 
     assert response.status_code == 403, response.text
     await db_session.refresh(session)
@@ -2401,7 +2403,7 @@ async def test_checkpoint_generation_uses_only_visible_multiplayer_logs(
 
 
 async def test_skill_check_requires_room_membership_and_bound_character(
-    client, db_session, sample_module,
+    client, db_session, sample_module, declare_check, server_dice,
 ):
     import uuid as _uuid
     from models import Character
@@ -2448,12 +2450,14 @@ async def test_skill_check_requires_room_membership_and_bound_character(
     })
     assert guest_roll_host_character.status_code == 403
 
+    await db_session.refresh(guest_char)
+    await declare_check(sid, skill="Athletics", dc=10, character=guest_char)
+    server_dice(12)
     guest_roll_own_character = await client.post("/game/skill-check", headers=_h(guest["token"]), json={
         "session_id": sid,
         "character_id": guest_char.id,
         "skill": "Athletics",
         "dc": 10,
-        "d20_value": 12,
     })
     assert guest_roll_own_character.status_code == 200, guest_roll_own_character.text
 
@@ -2731,10 +2735,11 @@ async def test_ai_takeover_speaker_offline_succeeds(
     contents = [l.content for l in logs_q.scalars().all()]
     assert any("[AI 代演]" in c for c in contents)
 
-    # 验证：last_turn.last_actor_user_id 是 offline（不是 host）
+    # Actor authorization belongs to the driver; character identity remains offline's sheet.
     await db_session.refresh(sess)
     lt = sess.game_state.get("last_turn") or {}
-    assert lt.get("last_actor_user_id") == offline["user_id"]
+    assert lt.get("last_actor_user_id") == host["user_id"]
+    assert lt.get("last_actor_character_id") == char.id
     assert lt.get("ai_takeover") is True
     assert lt.get("takeover_by") == host["user_id"]
     assert sess.game_state["multiplayer"]["current_speaker_user_id"] == host["user_id"]

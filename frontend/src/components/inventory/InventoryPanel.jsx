@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import CharacterCommandRecovery from './CharacterCommandRecovery'
 import { charactersApi } from '../../api/client'
 import {
   canSellInventoryItem,
@@ -48,6 +49,7 @@ function mergeConditions(current = [], payload = {}) {
 }
 
 function mergeCharacterInventory(char, payload) {
+  if (payload.character_snapshot) return payload.character_snapshot
   const equipment = payload.equipment
     || payload.source_equipment
     || (payload.weapon && payload.ammo != null
@@ -66,11 +68,20 @@ function mergeCharacterInventory(char, payload) {
 }
 
 export default function InventoryPanel({ character, partyMembers = [], onCharacterChange, onError }) {
+  const busyRef = useRef(false)
+  const generation = useRef(0)
   const [busyKey, setBusyKey] = useState('')
   const [message, setMessage] = useState('')
   const [shopOpen, setShopOpen] = useState(false)
   const [shopInventory, setShopInventory] = useState(null)
   const [shopTab, setShopTab] = useState('gear')
+  const canTrade = !character?.command_context?.combat_active
+  useEffect(() => {
+    generation.current += 1
+    busyRef.current = false
+    setBusyKey('')
+    return () => { generation.current += 1 }
+  }, [character?.id])
 
   const equipment = useMemo(() => character?.equipment || {}, [character?.equipment])
   const sections = useMemo(() => ({
@@ -110,17 +121,23 @@ export default function InventoryPanel({ character, partyMembers = [], onCharact
   }
 
   const runAction = async (key, action, successText) => {
-    if (!character || busyKey) return
+    if (!character || busyRef.current) return
+    busyRef.current = true
+    const activeGeneration = generation.current
     setBusyKey(key)
     setMessage('')
     try {
       const payload = await action()
+      if (activeGeneration !== generation.current) return
       applyResult(payload)
       setMessage(successText(payload))
     } catch (e) {
-      onError?.(e.message)
+      if (activeGeneration === generation.current) onError?.(e.message)
     } finally {
-      setBusyKey('')
+      if (activeGeneration === generation.current) {
+        busyRef.current = false
+        setBusyKey('')
+      }
     }
   }
 
@@ -177,12 +194,12 @@ export default function InventoryPanel({ character, partyMembers = [], onCharact
             key={item.key}
             item={item}
             busy={busyKey === `${item.key}-equip` || busyKey === `${item.key}-sell`}
-            onPrimary={() => toggleEquip(item)}
+            onPrimary={canTrade ? () => toggleEquip(item) : null}
             primaryLabel={item.equipped ? '卸下' : '装备'}
-            onSell={canSellInventoryItem(item) ? () => sellItem(item) : null}
-            onAmmo={hasAmmunition(item) ? (change) => adjustAmmo(item, change) : null}
+            onSell={canTrade && canSellInventoryItem(item) ? () => sellItem(item) : null}
+            onAmmo={!character?.session_id && hasAmmunition(item) ? (change) => adjustAmmo(item, change) : null}
             transferTargets={partyMembers}
-            onTransfer={canSellInventoryItem(item) ? (targetId) => transferItem(item, targetId) : null}
+            onTransfer={canTrade && canSellInventoryItem(item) ? (targetId) => transferItem(item, targetId) : null}
           />
         ))}
       </div>
@@ -191,12 +208,16 @@ export default function InventoryPanel({ character, partyMembers = [], onCharact
 
   return (
     <div className="panel inventory-panel">
+      <CharacterCommandRecovery characterId={character?.id} onRecovered={applyResult} onError={onError} />
+      {character?.session_id && <p className="inventory-message">战役资源由规则结算；战斗中使用消耗品需要一个动作。</p>}
+      {!canTrade && <p className="inventory-message">装备整理、交易和物品转交将在战斗结束后开放。</p>}
       <div className="inventory-panel-header">
         <SectionTitle compact>装备与背包</SectionTitle>
         <button
           type="button"
           className={`${shopOpen ? 'btn-gold' : 'btn-ghost'} inventory-shop-toggle`}
           onClick={() => setShopOpen(v => !v)}
+          disabled={!canTrade}
         >
           {shopOpen ? '收起商店' : '打开商店'}
         </button>
@@ -222,6 +243,7 @@ export default function InventoryPanel({ character, partyMembers = [], onCharact
                 key={item.key}
                 item={item}
                 busyKey={busyKey}
+                canTrade={canTrade}
                 useTargets={useTargets}
                 transferTargets={partyMembers}
                 onUse={useItem}
@@ -239,7 +261,7 @@ export default function InventoryPanel({ character, partyMembers = [], onCharact
         </p>
       )}
 
-      {shopOpen && (
+      {shopOpen && canTrade && (
         <ShopPanel
           shop={shop}
           tab={shopTab}
@@ -266,6 +288,7 @@ function InventoryHeading({ icon, label }) {
 function InventoryGearRow({
   item,
   busyKey,
+  canTrade,
   useTargets,
   transferTargets,
   onUse,
@@ -281,9 +304,9 @@ function InventoryGearRow({
       primaryLabel={useProfile.actionLabel}
       useTargets={useProfile.usable && useProfile.requiresTarget ? useTargets : []}
       onUseTarget={useProfile.usable && useProfile.requiresTarget ? (targetId) => onUse(item, targetId) : null}
-      onSell={canSellInventoryItem(item) ? () => onSell(item) : null}
+      onSell={canTrade && canSellInventoryItem(item) ? () => onSell(item) : null}
       transferTargets={transferTargets}
-      onTransfer={canSellInventoryItem(item) ? (targetId) => onTransfer(item, targetId) : null}
+      onTransfer={canTrade && canSellInventoryItem(item) ? (targetId) => onTransfer(item, targetId) : null}
     />
   )
 }

@@ -86,12 +86,15 @@ describe('RoomLobby multiplayer entry', () => {
     const selects = screen.getByRole('group', { name: '创建房间表单' }).querySelectorAll('select')
     fireEvent.change(selects[1], { target: { value: '3' } })
     const styleButtons = container.querySelectorAll('.room-lobby-dm-style')
+    fireEvent.click(screen.getByRole('checkbox', { name: /探索属性检定自然/ }))
     fireEvent.click(styleButtons[1])
     expect(styleButtons[1]).toHaveAttribute('data-style-key', 'dark_fantasy')
     fireEvent.click(screen.getByRole('button', { name: /创建并进入房间/ }))
 
     await waitFor(() => {
-      expect(roomCreateMock).toHaveBeenCalledWith('mod-1', 'Friday Table', 3, 'dark_fantasy')
+      expect(roomCreateMock).toHaveBeenCalledWith('mod-1', 'Friday Table', 3, 'dark_fantasy', {
+        ruleset_id: 'dnd5e-2014', version: 1, house_rules: { ability_check_critical_outcomes: true },
+      })
     })
     expect(await screen.findByTestId('room-route')).toHaveTextContent('room loaded')
 

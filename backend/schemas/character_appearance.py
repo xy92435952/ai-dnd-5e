@@ -1,0 +1,52 @@
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+Gender = Literal['unspecified', 'male', 'female', 'custom']
+
+
+class PortraitCrop(BaseModel):
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+    x: float = Field(default=0.5, ge=0, le=1)
+    y: float = Field(default=0, ge=0, le=1)
+    zoom: float = Field(default=1.8, ge=1, le=3)
+
+
+class CharacterPortrait(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    source: Literal['auto', 'builtin', 'upload', 'emblem'] = 'auto'
+    asset_id: str | None = Field(default=None, max_length=100)
+    crop: PortraitCrop = Field(default_factory=PortraitCrop)
+
+    @model_validator(mode='after')
+    def check_source(self):
+        if (self.source in ('builtin', 'upload')) != bool(self.asset_id):
+            raise ValueError('指定立绘需要资源 ID；自动匹配和职业徽章不接受资源 ID')
+        return self
+
+
+class CharacterAppearance(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    gender: Gender = 'unspecified'
+    gender_label: str = Field(default='', max_length=40)
+    portrait: CharacterPortrait = Field(default_factory=CharacterPortrait)
+
+    @model_validator(mode='after')
+    def normalize_label(self):
+        self.gender_label = self.gender_label.strip() if self.gender == 'custom' else ''
+        return self
+
+
+class AppearanceUpdate(CharacterAppearance):
+    expected_appearance_revision: int = Field(ge=0)
+
+
+class PortraitUploadResult(BaseModel):
+    asset_id: str
+    width: int
+    height: int
+
+
+class AppearanceResult(CharacterAppearance):
+    id: str
+    appearance_revision: int

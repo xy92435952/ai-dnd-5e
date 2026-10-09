@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import {
   buildLaunchExperiencePayload,
   collectBlockingBrowserEvents,
   normalizeOrigin,
   parseArgs,
+  submitSmokeAttack,
   validateRequiredArgs,
 } from '../../../scripts/stage7_5_launch_experience_smoke.mjs'
 
@@ -54,6 +55,34 @@ function passingChecks(overrides = {}) {
 }
 
 describe('Stage 7.5 launch-experience smoke helper', () => {
+  it.each([true, false])('uses authoritative dice and only settles a hit (%s)', async (hit) => {
+    const post = vi.fn().mockResolvedValueOnce({ ok: true, body: { hit, pending_attack_id: 'saved-hit' } })
+      .mockResolvedValueOnce({ ok: true, body: {} })
+    const result = await submitSmokeAttack({
+      combat: { combat_id: 'battle-1', round_number: 2, current_turn_index: 0,
+        turn_order: [{ character_id: 'hero-1' }] },
+      playerId: 'hero-1', targetId: 'dummy', post,
+    })
+    expect(post).toHaveBeenNthCalledWith(1, 'attack-roll', {
+      entity_id: 'hero-1', target_id: 'dummy', action_type: 'ranged', combat_id: 'battle-1',
+      request_id: expect.any(String), expected_turn_token: '2:0:hero-1',
+    })
+    expect(post).toHaveBeenCalledTimes(hit ? 2 : 1)
+    if (hit) expect(post).toHaveBeenNthCalledWith(2, 'damage-roll', { pending_attack_id: 'saved-hit' })
+    else expect(result.damageApi).toBeNull()
+  })
+
+  it('accepts an authoritative miss only with unchanged HP evidence', () => {
+    const checks = passingChecks({ mutating_enabled: true, mutating_exploration_choice_clicked: true,
+      mutating_combat_handoff_ok: true, mutating_attack_roll_ok: true,
+      mutating_attack_hit: false, mutating_attack_resolved: true, mutating_damage_roll_ok: false,
+      mutating_target_hp_reduced: false, mutating_end_turn_ok: true, mutating_turn_advanced: true,
+      mutating_loot_claim_ok: true, mutating_session_logs_count: 6 })
+    expect(buildLaunchExperiencePayload({ checks }).assertions.mutating_round_trip).toBe(true)
+    expect(buildLaunchExperiencePayload({ checks: { ...checks, mutating_attack_resolved: false } })
+      .assertions.mutating_round_trip).toBe(false)
+  })
+
   it('parses public launch QA options and environment fallbacks', () => {
     const args = parseArgs([
       '--frontend-origin',

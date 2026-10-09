@@ -10,6 +10,13 @@ const sw = 2.5
 const lj = { strokeLinecap: 'round', strokeLinejoin: 'round' }
 
 export const Crest = {
+  unknown: (
+    <svg className="crest" viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="2.5" {...lj}>
+      <circle cx="32" cy="32" r="22" strokeOpacity=".4" />
+      <path d="M32 10 39 25 54 32 39 39 32 54 25 39 10 32 25 25Z" />
+      <path d="M32 21 38 32 32 43 26 32Z" fill="currentColor" fillOpacity=".3" />
+    </svg>
+  ),
   fighter: (
     <svg className="crest" viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth={sw} {...lj}>
       <path d="M32 6 L36 40 L32 46 L28 40 Z" fill="currentColor" fillOpacity=".3"/>
@@ -126,9 +133,9 @@ export const Crest = {
 /**
  * 中文/英文/各种别名 → 标准 key
  */
-export function classKey(input) {
-  if (!input) return 'fighter'
-  const s = String(input).toLowerCase()
+export function classKey(input, fallback = 'fighter') {
+  if (!input) return fallback
+  const s = String(input).trim().toLowerCase()
   const map = {
     战士: 'fighter', fighter: 'fighter',
     法师: 'wizard', wizard: 'wizard',
@@ -145,5 +152,5 @@ export function classKey(input) {
     dm: 'dm', 地下城主: 'dm',
     enemy: 'enemy', 敌人: 'enemy',
   }
-  return map[s] || 'fighter'
+  return Object.hasOwn(map, s) ? map[s] : fallback
 }

@@ -64,6 +64,7 @@ export function useCombatLoader({
   setPlayerSubclassEffects,
   setTurnState,
   setReactionPrompt,
+  setSmitePrompt,
   setLairActionPrompt,
   setLegendaryActionPrompt,
   setLogs,
@@ -165,6 +166,7 @@ export function useCombatLoader({
         setPlayerSubclassEffects,
         setTurnState,
         setReactionPrompt,
+        setSmitePrompt,
         setLairActionPrompt,
         setLegendaryActionPrompt,
         setLogs,
@@ -189,6 +191,8 @@ export function useCombatLoader({
         scheduleAi
         && canDriveAiTurnsNow()
         && !isSyncBlocked()
+        && !data.reaction_pending
+        && !Object.values(data.turn_states || {}).some(state => state.pending_attack?.hit || state.pending_spell || (state.pending_smite && !state.pending_smite.used))
         && !pendingReaction
         && !pendingBossPrompt
         && !isPlayerTurn(data)
@@ -209,7 +213,7 @@ export function useCombatLoader({
           aiTimer.current = null
         }
         onCombatEnded?.()
-        return null
+        return { combat: null, combatEnded: true }
       }
       setError(e.message)
       if (throwOnError) throw e
@@ -242,6 +246,7 @@ export function useCombatLoader({
     setPlayerSubclass,
     setPlayerSubclassEffects,
     setReactionPrompt,
+    setSmitePrompt,
     setLairActionPrompt,
     setLegendaryActionPrompt,
     setSession,

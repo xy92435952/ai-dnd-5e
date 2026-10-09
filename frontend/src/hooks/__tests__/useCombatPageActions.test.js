@@ -37,6 +37,7 @@ describe('useCombatPageActions websocket sync', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+    sessionStorage.clear()
   })
 
   function renderActions(overrides = {}) {
@@ -73,7 +74,7 @@ describe('useCombatPageActions websocket sync', () => {
       setAoeHover: vi.fn(),
       setAoeLockedCenter: vi.fn(),
       clearAoePreview: vi.fn(),
-      onLoadCombat: vi.fn(),
+      onLoadCombat: vi.fn().mockResolvedValue({ combat: {} }),
       onLoadRoom: vi.fn(),
       setCombatOver: vi.fn(),
       onCombatEnded: vi.fn(),
@@ -85,6 +86,7 @@ describe('useCombatPageActions websocket sync', () => {
       },
       ...overrides,
     }
+    deps.combat = { combat_id: 'battle-1', ...deps.combat }
     return { deps, ...renderHook(() => useCombatPageActions(deps)) }
   }
 
@@ -2614,6 +2616,7 @@ describe('useCombatPageActions websocket sync', () => {
     rollDice3DMock.mockResolvedValueOnce({ total: 4, rolls: [4] })
     gameApi.grappleShove.mockResolvedValueOnce({
       narration: 'Lore Bard grapples with Cutting Words.',
+      cutting_words: { spent: true, die: 'd8', roll: 4 },
       turn_state: { action_used: true, reaction_used: true },
       class_resources: { bardic_inspiration_remaining: 1 },
     })
@@ -2686,8 +2689,9 @@ describe('useCombatPageActions websocket sync', () => {
     })
 
     expect(globalThis.confirm).not.toHaveBeenCalled()
-    expect(rollDice3DMock).toHaveBeenCalledWith(8, 1)
+    expect(rollDice3DMock).not.toHaveBeenCalled()
     expect(deps.showDice).toHaveBeenCalledWith({
+      source: 'server',
       faces: 8,
       result: 4,
       label: 'Cutting Words d8',
@@ -2695,19 +2699,17 @@ describe('useCombatPageActions websocket sync', () => {
     })
     expect(gameApi.grappleShove).toHaveBeenCalledWith(
       'sess-1',
-      'grapple',
-      'enemy-1',
-      'prone',
-      { useCuttingWords: true, cuttingWordsRoll: 4 },
+      expect.objectContaining({ action_type: 'grapple', target_id: 'enemy-1', shove_type: 'prone',
+        use_cutting_words: true, combat_id: 'battle-1', request_id: expect.any(String), expected_turn_token: '1:0:guest-char' }),
     )
-    expect(deps.setTurnState).toHaveBeenCalledWith({ action_used: true, reaction_used: true })
-    expect(deps.setClassResources).toHaveBeenCalledWith({ bardic_inspiration_remaining: 1 })
+    expect(deps.setTurnState).not.toHaveBeenCalled()
+    expect(deps.setClassResources).not.toHaveBeenCalled()
     expect(deps.addLog).toHaveBeenCalledWith(expect.objectContaining({
       role: 'player',
       content: 'Lore Bard grapples with Cutting Words.',
       log_type: 'combat',
     }))
-    expect(deps.onLoadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(deps.onLoadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: true })
     expect(deps.setCombat).not.toHaveBeenCalled()
   })
 
@@ -2782,10 +2784,7 @@ describe('useCombatPageActions websocket sync', () => {
     expect(rollDice3DMock).not.toHaveBeenCalled()
     expect(gameApi.grappleShove).toHaveBeenCalledWith(
       'sess-1',
-      'grapple',
-      'enemy-1',
-      'prone',
-      {},
+      expect.objectContaining({ action_type: 'grapple', target_id: 'enemy-1', shove_type: 'prone', use_cutting_words: false }),
     )
   })
 
@@ -2998,6 +2997,12 @@ describe('useCombatPageActions websocket sync', () => {
     expect(deps.onLoadCombat).not.toHaveBeenCalled()
   })
 
+  it('refreshes combat control after a gameplay change', () => {
+    const { result, deps } = renderActions()
+    act(() => result.current.onWsEvent({ type: 'gameplay_updated', reason: 'controller' }))
+    expect(deps.onLoadCombat).toHaveBeenCalledTimes(1)
+  })
+
   it('merges room_state_updated and online member snapshots without a room refetch', () => {
     const { result, deps } = renderActions()
     const prevRoom = {
@@ -3165,8 +3170,8 @@ describe('useCombatPageActions websocket sync', () => {
       await result.current.handleInspectTarget('investigation')
     })
 
-    expect(deps.onLoadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(deps.onLoadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: true })
     expect(deps.setCombat).not.toHaveBeenCalledWith(combatSnapshot)
-    expect(deps.setTurnState).toHaveBeenCalledWith({ action_used: true })
+    expect(deps.setTurnState).not.toHaveBeenCalled()
   })
 })

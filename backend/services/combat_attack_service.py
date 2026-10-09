@@ -43,7 +43,7 @@ def resolve_melee_attack(
     crit_threshold = attacker_derived.get("crit_threshold", 20)
     attack_roll = roll_attack(
         {"derived": attacker_derived, "conditions": attacker_conditions or []},
-        {"derived": target_derived},
+        {"derived": target_derived, "conditions": target_conditions or []},
         is_ranged=is_ranged,
         advantage=advantage,
         disadvantage=disadvantage,

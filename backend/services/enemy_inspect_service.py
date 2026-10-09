@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 from copy import deepcopy
 from typing import Any
+from services.character_visibility import CharacterView, viewer_character_ids
 
 
 ALL_STATS = "all"
@@ -144,7 +145,7 @@ def apply_enemy_inspect_result(
 def build_enemy_inspect_snapshot(
     enemy: dict[str, Any],
     *,
-    viewer_character_id: str | None = None,
+    viewer_character_id: CharacterView = None,
 ) -> dict[str, Any]:
     """Return only inspect fields currently visible to players."""
     knowledge = dict(enemy.get("knowledge_state") or {})
@@ -175,7 +176,13 @@ def build_enemy_inspect_snapshot(
         }
         if character_knowledge:
             safe_knowledge.update(character_knowledge)
-            safe_knowledge["viewer_character_id"] = str(viewer_character_id)
+            if isinstance(viewer_character_id, str):
+                safe_knowledge["viewer_character_id"] = viewer_character_id
+            else:
+                ids = sorted(viewer_character_ids(viewer_character_id))
+                safe_knowledge["viewer_character_ids"] = ids
+                if len(ids) == 1:
+                    safe_knowledge["viewer_character_id"] = ids[0]
         if revealed:
             safe_knowledge["revealed_stats"] = revealed
         if safe_knowledge:
@@ -191,21 +198,32 @@ def build_enemy_inspect_snapshot(
 
 def _character_knowledge(
     knowledge: dict[str, Any],
-    character_id: str | None,
+    character_id: CharacterView,
 ) -> dict[str, Any]:
     if not character_id:
         return {}
     by_character = knowledge.get("by_character")
     if not isinstance(by_character, dict):
         return {}
-    value = by_character.get(str(character_id))
-    return dict(value) if isinstance(value, dict) else {}
+    merged: dict[str, Any] = {}
+    for cid in sorted(viewer_character_ids(character_id)):
+        value = by_character.get(cid)
+        if not isinstance(value, dict):
+            continue
+        for key, item in value.items():
+            if key in {"revealed_stats", "known_stats"}:
+                merged[key] = _merge_stats(merged.get(key, []), item if isinstance(item, list) else [])
+            elif key in {"identified", "stats_revealed", "inspected"}:
+                merged[key] = bool(merged.get(key) or item)
+            else:
+                merged[key] = item
+    return merged
 
 
 def _collect_revealed_stats(
     enemy: dict[str, Any],
     *,
-    character_id: str | None = None,
+    character_id: CharacterView = None,
 ) -> list[str]:
     knowledge = enemy.get("knowledge_state") or enemy.get("knowledge") or enemy.get("inspect") or {}
     character_knowledge = _character_knowledge(knowledge, character_id) if isinstance(knowledge, dict) else {}

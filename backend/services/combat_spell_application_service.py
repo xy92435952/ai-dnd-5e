@@ -85,6 +85,19 @@ async def validate_bardic_spell_save_request(
     return resolved_target_id
 
 
+async def roll_server_bardic_spell_save(db, *, target_ids, spell, use_bardic_inspiration=False, bardic_target_id=None):
+    """Validate the optional target choice before generating its server die."""
+    if not use_bardic_inspiration:
+        return None
+    target_id = await validate_bardic_spell_save_request(
+        db, target_ids=target_ids, spell=spell, use_bardic_inspiration=True,
+        bardic_inspiration_roll=1, bardic_target_id=bardic_target_id,
+    )
+    target = await db.get(Character, target_id)
+    from services.dnd_dice import roll_dice
+    return roll_dice(f"1{get_bardic_inspiration_die(target)}")["total"]
+
+
 def _resolve_bardic_spell_save_target_id(
     target_ids: list[str],
     *,

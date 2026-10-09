@@ -2,16 +2,13 @@
 api.combat.grapples — Grapple and shove combat endpoint.
 """
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
-from models import Character, CombatState, GameLog
+from models import Character, GameLog
 from api.deps import (
     assert_can_act,
-    assert_character_can_act,
-    assert_optional_session_access,
-    get_optional_user_id,
+    get_user_id,
     get_session_or_404,
 )
 from api.combat._shared import _broadcast_combat
@@ -26,10 +23,14 @@ from services.combat_reaction_service import (
     spend_cutting_words_resource,
 )
 from services.combat_turn_state_service import get_turn_state, save_turn_state
-from services.dnd_rules import get_life_state, roll_skill_check
+from services.dnd_rules import get_life_state, roll_skill_check, normalize_condition
+from services.combat_grapple_rules_service import grapple_sources, with_grapple_sources
 from services.state_revision_service import commit_revisioned
+from services.combat_turn_command_service import prepare_turn_command, remember_turn_command
 
-router = APIRouter(prefix="/game", tags=["combat"])
+from api.combat.mutation_route import CombatMutationRoute
+
+router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRoute)
 
 
 @router.post("/combat/{session_id}/grapple-shove", response_model=CombatActionResult)
@@ -37,7 +38,7 @@ async def grapple_shove(
     session_id: str,
     req: GrappleShoveRequest,
     db: AsyncSession = Depends(get_db),
-    user_id: str | None = Depends(get_optional_user_id),
+    user_id: str = Depends(get_user_id),
 ):
     """
     Grapple or Shove action. Replaces one attack.
@@ -45,20 +46,11 @@ async def grapple_shove(
     Shove: contested Athletics check, success → target prone or pushed 5ft
     """
     session = await get_session_or_404(session_id, db)
-    await assert_optional_session_access(session, user_id, db)
-    combat_result = await db.execute(select(CombatState).where(CombatState.session_id == session_id))
-    combat = combat_result.scalars().first()
-    if combat and combat.turn_order:
-        try:
-            current = combat.turn_order[combat.current_turn_index or 0]
-            actor_id = current.get("character_id") if isinstance(current, dict) else None
-            if actor_id:
-                if user_id:
-                    await assert_can_act(session, user_id, actor_id, db)
-                else:
-                    await assert_character_can_act(actor_id, db)
-        except (IndexError, AttributeError):
-            pass
+    combat, replay = await prepare_turn_command(db, session, req, user_id=user_id, kind="grapple_shove")
+    if replay is not None:
+        return replay
+    actor_id = _current_grapple_actor(session, combat)
+    await assert_can_act(session, user_id, actor_id, db)
 
     try:
         result = await resolve_grapple_shove(
@@ -69,7 +61,6 @@ async def grapple_shove(
             target_id=req.target_id,
             shove_type=req.shove_type,
             use_cutting_words=bool(req.use_cutting_words),
-            cutting_words_roll=req.cutting_words_roll,
         )
     except CombatGrappleError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
@@ -81,6 +72,7 @@ async def grapple_shove(
         log_type="combat",
         dice_result=result.log_dice_result,
     ))
+    remember_turn_command(session, req, kind="grapple_shove", actor_id=actor_id, response=result.payload)
     await commit_revisioned(db, session, session_changed=False, combat_changed=True)
     await _broadcast_combat(
         session,
@@ -107,33 +99,33 @@ async def grapple_escape(
     session_id: str,
     req: GrappleEscapeRequest,
     db: AsyncSession = Depends(get_db),
-    user_id: str | None = Depends(get_optional_user_id),
+    user_id: str = Depends(get_user_id),
 ):
     """Escape an active grapple with a contested Athletics/Acrobatics check."""
     session = await get_session_or_404(session_id, db)
-    await assert_optional_session_access(session, user_id, db)
-    combat_result = await db.execute(select(CombatState).where(CombatState.session_id == session_id))
-    combat = combat_result.scalars().first()
-    if not combat or not combat.turn_order:
-        raise HTTPException(404, "Combat state not found")
-
-    current = combat.turn_order[combat.current_turn_index or 0]
-    actor_id = current.get("character_id") if isinstance(current, dict) else None
-    if not actor_id:
-        raise HTTPException(400, "Current turn actor is missing")
-    if user_id:
-        await assert_can_act(session, user_id, actor_id, db)
-    else:
-        await assert_character_can_act(actor_id, db)
+    combat, replay = await prepare_turn_command(db, session, req, user_id=user_id, kind="grapple_escape")
+    if replay is not None:
+        return replay
+    actor_id = _current_grapple_actor(session, combat)
+    await assert_can_act(session, user_id, actor_id, db)
 
     actor = await db.get(Character, actor_id)
     if not actor:
         raise HTTPException(404, "Character not found")
     conditions = list(actor.conditions or [])
-    if "grappled" not in conditions:
+    if "grappled" not in [normalize_condition(item) for item in conditions]:
         raise HTTPException(400, "Character is not grappled")
-
-    source_id = req.source_id or ((actor.condition_durations or {}).get("grappled") or {}).get("source_id")
+    turn_state = get_turn_state(combat, actor_id)
+    if turn_state.get("action_used") or turn_state.get("attacks_made", 0):
+        raise HTTPException(400, "Escaping a grapple requires an unused action")
+    if req.use_cutting_words and turn_state.get("reaction_used"):
+        raise HTTPException(400, "Reaction already used this turn.")
+    sources = grapple_sources(actor.condition_durations)
+    if not sources:
+        raise HTTPException(409, "Grapple source is missing from the saved condition")
+    source_id = str(req.source_id) if req.source_id else sources[0]
+    if source_id not in sources:
+        raise HTTPException(409, "Grapple source does not match the saved condition")
     source = await _resolve_escape_source(db, session=session, source_id=source_id)
     skill = _escape_skill(actor, req.skill)
     actor_roll = roll_skill_check(
@@ -165,7 +157,6 @@ async def grapple_escape(
         try:
             cutting_words_spend = spend_cutting_words_resource(
                 actor,
-                cutting_words_roll=req.cutting_words_roll,
             )
         except CuttingWordsError as exc:
             raise HTTPException(400, str(exc)) from exc
@@ -190,12 +181,12 @@ async def grapple_escape(
             **cutting_check,
             "class_resources": actor.class_resources or {},
         }
-    escaped = actor_roll["total"] >= source_roll["total"]
+    escaped = actor_roll["total"] > source_roll["total"]
     if escaped:
-        actor.conditions = [condition for condition in conditions if condition != "grappled"]
-        durations = dict(actor.condition_durations or {})
-        durations.pop("grappled", None)
-        actor.condition_durations = durations
+        remaining = [item for item in sources if item != source_id]
+        if not remaining:
+            actor.conditions = [condition for condition in conditions if normalize_condition(condition) != "grappled"]
+        actor.condition_durations = with_grapple_sources(actor.condition_durations, remaining)
 
     turn_state = get_turn_state(combat, actor_id)
     if cutting_words_result:
@@ -206,7 +197,7 @@ async def grapple_escape(
     target_state = _character_target_state(actor, actor_id)
     condition_result = {
         "condition": "grappled",
-        "removed": bool(escaped),
+        "removed": bool(escaped and len(sources) == 1),
         "applied": False,
         "source_id": source_id,
         "source_name": source.get("name"),
@@ -227,7 +218,7 @@ async def grapple_escape(
     if cutting_words_result:
         dice_result["cutting_words"] = cutting_words_result
     narration = (
-        f"{actor.name} escapes the grapple."
+        f"{actor.name} escapes {source.get('name')}'s grapple."
         if escaped
         else f"{actor.name} fails to escape the grapple."
     )
@@ -267,6 +258,7 @@ async def grapple_escape(
         log_type="combat",
         dice_result=dice_result,
     ))
+    remember_turn_command(session, req, kind="grapple_escape", actor_id=actor_id, response=payload)
     await commit_revisioned(db, session, session_changed=False, combat_changed=True)
     await _broadcast_combat(
         session,
@@ -305,6 +297,8 @@ async def _resolve_escape_source(db, *, session, source_id: str | None) -> dict:
     if source_id:
         source_char = await db.get(Character, source_id)
         if source_char:
+            from services.session_access_service import assert_character_in_session
+            await assert_character_in_session(source_char, session, db)
             return {
                 "id": source_id,
                 "name": source_char.name,
@@ -313,7 +307,19 @@ async def _resolve_escape_source(db, *, session, source_id: str | None) -> dict:
                 "conditions": source_char.conditions or [],
                 "condition_durations": source_char.condition_durations or {},
             }
-    return {"id": source_id, "name": None, "derived": {}, "skills": []}
+    raise HTTPException(409, "Saved grapple source is no longer available")
+
+
+def _current_grapple_actor(session, combat) -> str:
+    if not session.combat_active or not combat:
+        raise HTTPException(409, "Current session is not in combat")
+    order = combat.turn_order or []
+    index = combat.current_turn_index or 0
+    current = order[index] if 0 <= index < len(order) else {}
+    actor_id = current.get("character_id")
+    if not actor_id:
+        raise HTTPException(409, "Current turn actor is missing")
+    return str(actor_id)
 
 
 def _escape_skill(actor: Character, requested: str | None) -> str:

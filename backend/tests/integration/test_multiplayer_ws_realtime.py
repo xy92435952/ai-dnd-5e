@@ -2678,7 +2678,7 @@ async def test_stage8_failed_shared_commit_clears_dm_thinking_and_action_state(
 
 
 async def test_multiplayer_damage_roll_broadcasts_combat_update(
-    client,
+    combat_attack_intent, combat_server_dice, client,
     db_session,
     engine,
     sample_module,
@@ -2687,10 +2687,8 @@ async def test_multiplayer_damage_roll_broadcasts_combat_update(
     """Damage rolls should refresh other players' combat UI through WebSocket."""
     import json
     import api.ws as ws_api
-    import api.combat.attacks as attacks_api
     import services.langgraph_client as lc
     import services.combat_narrator as narrator
-    from services.combat_service import AttackResult
     from services.ws_manager import ws_manager
 
     ws_manager.rooms.clear()
@@ -2732,25 +2730,8 @@ async def test_multiplayer_damage_roll_broadcasts_combat_update(
     async def fake_narrate_action(**kwargs):
         return None
 
-    def fake_resolve_melee_attack(**kwargs):
-        return AttackResult(
-            attack_roll={
-                "d20": 18,
-                "attack_bonus": 5,
-                "attack_total": 23,
-                "target_ac": 13,
-                "hit": True,
-                "is_crit": False,
-                "is_fumble": False,
-            },
-            damage=7,
-            damage_roll={"notation": "1d8+3", "rolls": [4], "total": 7},
-            narration="Host direct attack hits.",
-        )
-
     monkeypatch.setattr(lc.langgraph_client, "call_dm_agent", fake_call_dm_agent)
     monkeypatch.setattr(narrator, "narrate_action", fake_narrate_action)
-    monkeypatch.setattr(attacks_api.svc, "resolve_melee_attack", fake_resolve_melee_attack)
 
     room_data = await _create_multiplayer_combat_room(
         client,
@@ -2801,15 +2782,11 @@ async def test_multiplayer_damage_roll_broadcasts_combat_update(
         await db_session.commit()
 
         prepare_start = len(guest_ws.sent)
+        combat_server_dice(d20=[18])
         attack = await client.post(
             f"/game/combat/{sid}/attack-roll",
             headers=_h(host["token"]),
-            json={
-                "entity_id": host_char.id,
-                "target_id": enemy["id"],
-                "action_type": "melee",
-                "d20_value": 18,
-            },
+            json=await combat_attack_intent(sid, {"entity_id": host_char.id, "target_id": enemy["id"], "action_type": "melee"}),
         )
         assert attack.status_code == 200, attack.text
         attack_body = attack.json()
@@ -2839,13 +2816,11 @@ async def test_multiplayer_damage_roll_broadcasts_combat_update(
         assert "turn_state" not in prepare_update
 
         before_count = len(guest_ws.sent)
+        combat_server_dice(damage=[4])
         damage = await client.post(
             f"/game/combat/{sid}/damage-roll",
             headers=_h(host["token"]),
-            json={
-                "pending_attack_id": attack_body["pending_attack_id"],
-                "damage_values": [4],
-            },
+            json={"pending_attack_id": attack_body["pending_attack_id"]},
         )
         assert damage.status_code == 200, damage.text
 
@@ -2881,7 +2856,7 @@ async def test_multiplayer_damage_roll_broadcasts_combat_update(
 
 
 async def test_multiplayer_direct_attack_broadcasts_action_details(
-    client,
+    combat_attack_intent, combat_server_dice, client,
     db_session,
     engine,
     sample_module,
@@ -2890,10 +2865,8 @@ async def test_multiplayer_direct_attack_broadcasts_action_details(
     """Legacy direct attacks should give observers the same public result detail as the actor."""
     import json
     import api.ws as ws_api
-    import api.combat.attacks as attacks_api
     import services.langgraph_client as lc
     import services.combat_narrator as narrator
-    from services.combat_service import AttackResult
     from services.ws_manager import ws_manager
 
     ws_manager.rooms.clear()
@@ -2935,25 +2908,8 @@ async def test_multiplayer_direct_attack_broadcasts_action_details(
     async def fake_narrate_action(**kwargs):
         return None
 
-    def fake_resolve_melee_attack(**kwargs):
-        return AttackResult(
-            attack_roll={
-                "d20": 18,
-                "attack_bonus": 5,
-                "attack_total": 23,
-                "target_ac": 13,
-                "hit": True,
-                "is_crit": False,
-                "is_fumble": False,
-            },
-            damage=7,
-            damage_roll={"notation": "1d8+3", "rolls": [4], "total": 7},
-            narration="Host direct attack hits.",
-        )
-
     monkeypatch.setattr(lc.langgraph_client, "call_dm_agent", fake_call_dm_agent)
     monkeypatch.setattr(narrator, "narrate_action", fake_narrate_action)
-    monkeypatch.setattr(attacks_api.svc, "resolve_melee_attack", fake_resolve_melee_attack)
 
     room_data = await _create_multiplayer_combat_room(
         client,
@@ -3037,14 +2993,15 @@ async def test_multiplayer_direct_attack_broadcasts_action_details(
 
         host_ws.on_failure = observe_committed_delivery
         before_count = len(guest_ws.sent)
+        combat_server_dice(d20=[18], damage=[4])
         action = await client.post(
             f"/game/combat/{sid}/action",
             headers=_h(host["token"]),
-            json={
+            json=await combat_attack_intent(sid, {
                 "action_text": "普通攻击",
                 "target_id": enemy["id"],
                 "is_ranged": False,
-            },
+            }),
         )
         assert action.status_code == 200, action.text
         body = action.json()
@@ -3120,11 +3077,11 @@ async def test_multiplayer_direct_attack_broadcasts_action_details(
         terminal_action = await client.post(
             f"/game/combat/{sid}/action",
             headers=_h(host["token"]),
-            json={
+            json=await combat_attack_intent(sid, {
                 "action_text": "Finish the damaged sentry.",
                 "target_id": enemy["id"],
                 "is_ranged": False,
-            },
+            }),
         )
         assert terminal_action.status_code == 200, terminal_action.text
         assert terminal_action.json()["combat_over"] is True
@@ -3171,7 +3128,7 @@ async def test_multiplayer_direct_attack_broadcasts_action_details(
 
 
 async def test_multiplayer_spell_confirm_broadcasts_spell_result_details(
-    client,
+    combat_attack_intent, combat_server_dice, client,
     db_session,
     engine,
     sample_module,
@@ -3294,12 +3251,7 @@ async def test_multiplayer_spell_confirm_broadcasts_spell_result_details(
         spell_roll = await client.post(
             f"/game/combat/{sid}/spell-roll",
             headers=_h(host["token"]),
-            json={
-                "caster_id": host_char.id,
-                "spell_name": "魔法飞弹",
-                "spell_level": 1,
-                "target_id": enemy["id"],
-            },
+            json=await combat_attack_intent(sid, {"caster_id": host_char.id, "spell_name": "魔法飞弹", "spell_level": 1, "target_id": enemy["id"]}),
         )
         assert spell_roll.status_code == 200, spell_roll.text
         roll_body = spell_roll.json()
@@ -3328,13 +3280,11 @@ async def test_multiplayer_spell_confirm_broadcasts_spell_result_details(
         assert "turn_state" not in prepare_update
 
         before_count = len(guest_ws.sent)
+        combat_server_dice(damage=[1, 2, 3])
         confirm = await client.post(
             f"/game/combat/{sid}/spell-confirm",
             headers=_h(host["token"]),
-            json={
-                "pending_spell_id": roll_body["pending_spell_id"],
-                "damage_values": [1, 2, 3],
-            },
+            json={"pending_spell_id": roll_body["pending_spell_id"]},
         )
         assert confirm.status_code == 200, confirm.text
         body = confirm.json()
@@ -3384,7 +3334,7 @@ async def test_multiplayer_spell_confirm_broadcasts_spell_result_details(
 
 
 async def test_multiplayer_direct_spell_broadcasts_spell_result_details(
-    client,
+    combat_attack_intent, client,
     db_session,
     engine,
     sample_module,
@@ -3503,12 +3453,7 @@ async def test_multiplayer_direct_spell_broadcasts_spell_result_details(
         direct_spell = await client.post(
             f"/game/combat/{sid}/spell",
             headers=_h(host["token"]),
-            json={
-                "caster_id": host_char.id,
-                "spell_name": magic_missile,
-                "spell_level": 1,
-                "target_id": enemy["id"],
-            },
+            json=await combat_attack_intent(sid, {"caster_id": host_char.id, "spell_name": magic_missile, "spell_level": 1, "target_id": enemy["id"]}),
         )
         assert direct_spell.status_code == 200, direct_spell.text
         body = direct_spell.json()
@@ -3885,7 +3830,7 @@ async def test_multiplayer_maneuver_broadcasts_maneuver_result_details(
 
 
 async def test_multiplayer_grapple_shove_broadcasts_contested_result_details(
-    client,
+    combat_turn_intent,     client,
     db_session,
     engine,
     sample_module,
@@ -4012,11 +3957,16 @@ async def test_multiplayer_grapple_shove_broadcasts_contested_result_details(
         combat_row.current_turn_index = host_turn_index
         await db_session.commit()
 
+        # This is a broadcast test: stage a legal adjacent, empty-handed grapple.
+        combat_row.entity_positions = {**combat_row.entity_positions,
+            host_char.id: {"x": 5, "y": 5}, enemy["id"]: {"x": 6, "y": 5}}
+        host_char.equipment = {}
+        await db_session.commit()
         before_count = len(guest_ws.sent)
         grapple = await client.post(
             f"/game/combat/{sid}/grapple-shove",
             headers=_h(host["token"]),
-            json={"action_type": "grapple", "target_id": enemy["id"]},
+            json=await combat_turn_intent(sid, {"action_type": "grapple", "target_id": enemy["id"]}),
         )
         assert grapple.status_code == 200, grapple.text
         body = grapple.json()
@@ -4056,7 +4006,7 @@ async def test_multiplayer_grapple_shove_broadcasts_contested_result_details(
 
 
 async def test_multiplayer_grapple_escape_broadcasts_escape_result_details(
-    client,
+    combat_turn_intent,     client,
     db_session,
     engine,
     sample_module,
@@ -4176,7 +4126,7 @@ async def test_multiplayer_grapple_escape_broadcasts_escape_result_details(
         escape = await client.post(
             f"/game/combat/{sid}/grapple-escape",
             headers=_h(host["token"]),
-            json={"source_id": enemy["id"], "skill": "athletics"},
+            json=await combat_turn_intent(sid, {"source_id": enemy["id"], "skill": "athletics"}),
         )
         assert escape.status_code == 200, escape.text
         body = escape.json()
@@ -4218,7 +4168,7 @@ async def test_multiplayer_grapple_escape_broadcasts_escape_result_details(
 
 
 async def test_multiplayer_combat_updates_do_not_cross_room_boundaries(
-    client,
+    combat_attack_intent, combat_server_dice, client,
     db_session,
     engine,
     sample_module,
@@ -4333,25 +4283,19 @@ async def test_multiplayer_combat_updates_do_not_cross_room_boundaries(
 
         b_before = len(b_host_ws.sent)
         a_before = len(a_guest_ws.sent)
+        combat_server_dice(d20=[18])
         attack = await client.post(
             f"/game/combat/{a_sid}/attack-roll",
             headers=_h(a_host["token"]),
-            json={
-                "entity_id": a_host_char.id,
-                "target_id": enemy["id"],
-                "action_type": "melee",
-                "d20_value": 18,
-            },
+            json=await combat_attack_intent(a_sid, {"entity_id": a_host_char.id, "target_id": enemy["id"], "action_type": "melee"}),
         )
         assert attack.status_code == 200, attack.text
 
+        combat_server_dice(damage=[4])
         damage = await client.post(
             f"/game/combat/{a_sid}/damage-roll",
             headers=_h(a_host["token"]),
-            json={
-                "pending_attack_id": attack.json()["pending_attack_id"],
-                "damage_values": [4],
-            },
+            json={"pending_attack_id": attack.json()["pending_attack_id"]},
         )
         assert damage.status_code == 200, damage.text
 
@@ -4519,7 +4463,7 @@ async def test_multiplayer_ai_turn_targets_guest_and_broadcasts_combat_update(
         ws_manager.ws_meta.clear()
 
 
-async def test_multiplayer_guest_reaction_uses_guest_character_and_broadcasts_update(
+async def test_multiplayer_guest_reaction_uses_guest_character_and_broadcasts_update(combat_reaction_intent, combat_server_dice,
     client,
     db_session,
     engine,
@@ -4683,14 +4627,11 @@ async def test_multiplayer_guest_reaction_uses_guest_character_and_broadcasts_up
         assert guest_refresh.json()["turn_states"][guest_char.id]["pending_attack_reaction"]["trigger"] == "incoming_attack"
 
         before_reaction_count = len(host_ws.sent)
+        combat_server_dice(damage=[2], d20=[1])
         reaction = await client.post(
             f"/game/combat/{sid}/reaction",
             headers=_h(guest["token"]),
-            json={
-                "reaction_type": "hellish_rebuke",
-                "target_id": enemy["id"],
-                "character_id": guest_char.id,
-            },
+            json=await combat_reaction_intent(sid, {'reaction_type': 'hellish_rebuke', 'target_id': enemy['id'], 'character_id': guest_char.id}),
         )
         assert reaction.status_code == 200, reaction.text
 
@@ -4700,6 +4641,7 @@ async def test_multiplayer_guest_reaction_uses_guest_character_and_broadcasts_up
         reaction_update = await _wait_for_event(host_ws, "combat_update", timeout=2, start_index=before_reaction_count)
         assert reaction_update["actor_id"] == guest_char.id
         assert reaction_update["reaction_type"] == "hellish_rebuke"
+        assert reaction_update["combat_over"] is False
         assert reaction_update["combat"]["turn_states"][guest_char.id]["reaction_used"] is True
         assert reaction_update["combat"]["entities"][enemy["id"]]["hp_current"] < enemy["hp_current"]
 
@@ -4901,7 +4843,7 @@ async def test_multiplayer_reaction_prompt_does_not_cross_room_boundaries(
         ws_manager.ws_meta.clear()
 
 
-async def test_multiplayer_guest_shield_retroactively_blocks_ai_hit(
+async def test_multiplayer_guest_shield_prevents_ai_hit(combat_reaction_intent,
     client,
     db_session,
     engine,
@@ -5042,12 +4984,15 @@ async def test_multiplayer_guest_shield_retroactively_blocks_ai_hit(
         assert ai_result.status_code == 200, ai_result.text
         ai_body = ai_result.json()
         assert ai_body["target_id"] == guest_char.id
-        assert ai_body["target_new_hp"] == 2
+        assert ai_body["target_new_hp"] == 6
         assert ai_body["player_can_react"] is False
         assert ai_body["reaction_prompt"] is None
+        host_snapshot = (await client.get(f"/game/combat/{sid}", headers=_h(host["token"]))).json()
+        assert host_snapshot["reaction_pending"] is True
+        assert "pending_attack_reaction" not in host_snapshot["turn_states"][guest_char.id]
 
         ai_update = await _wait_for_event(guest_ws, "combat_update", timeout=2, start_index=before_ai_count)
-        assert ai_update["combat"]["entities"][guest_char.id]["hp_current"] == 2
+        assert ai_update["combat"]["entities"][guest_char.id]["hp_current"] == 6
         assert ai_update["player_can_react"] is True
         assert ai_update["reaction_prompt"]["available_reactions"][0]["type"] == "shield"
         assert ai_update["reaction_prompt"]["available_reactions"][0]["damage_prevented"] == 4
@@ -5056,20 +5001,16 @@ async def test_multiplayer_guest_shield_retroactively_blocks_ai_hit(
         reaction = await client.post(
             f"/game/combat/{sid}/reaction",
             headers=_h(guest["token"]),
-            json={
-                "reaction_type": "shield",
-                "target_id": enemy["id"],
-                "character_id": guest_char.id,
-            },
+            json=await combat_reaction_intent(sid, {'reaction_type': 'shield', 'target_id': enemy['id'], 'character_id': guest_char.id}),
         )
         assert reaction.status_code == 200, reaction.text
         reaction_body = reaction.json()
         assert reaction_body["reaction_effect"]["damage_prevented"] == 4
-        assert reaction_body["reaction_effect"]["hp_restored"] == 4
+        assert reaction_body["reaction_effect"]["hp_restored"] == 0
         assert reaction_body["dice_result"]["type"] == "reaction"
         assert reaction_body["dice_result"]["reaction_type"] == "shield"
         assert reaction_body["dice_result"]["damage_prevented"] == 4
-        assert reaction_body["dice_result"]["hp_restored"] == 4
+        assert reaction_body["dice_result"]["hp_restored"] == 0
         assert reaction_body["special_action"] == reaction_body["dice_result"]
 
         await db_session.refresh(guest_char)
@@ -5088,6 +5029,7 @@ async def test_multiplayer_guest_shield_retroactively_blocks_ai_hit(
         assert reaction_update["special_action"] == reaction_body["special_action"]
         assert "turn_state" not in reaction_update
         assert reaction_update["combat"]["entities"][guest_char.id]["hp_current"] == 6
+        assert reaction_update["combat"]["reaction_pending"] is False
         assert reaction_update["combat"]["turn_states"][guest_char.id]["reaction_used"] is True
         assert "pending_attack_reaction" not in reaction_update["combat"]["turn_states"][guest_char.id]
     finally:
@@ -5099,7 +5041,7 @@ async def test_multiplayer_guest_shield_retroactively_blocks_ai_hit(
         ws_manager.ws_meta.clear()
 
 
-async def test_multiplayer_guest_absorb_elements_restores_damage_and_broadcasts_state(
+async def test_multiplayer_guest_absorb_elements_prevents_damage_and_broadcasts_state(combat_reaction_intent,
     client,
     db_session,
     engine,
@@ -5253,7 +5195,7 @@ async def test_multiplayer_guest_absorb_elements_restores_damage_and_broadcasts_
         assert ai_result.status_code == 200, ai_result.text
         ai_body = ai_result.json()
         assert ai_body["target_id"] == guest_char.id
-        assert ai_body["target_new_hp"] == 0
+        assert ai_body["target_new_hp"] == 6
         assert ai_body["player_can_react"] is False
         assert ai_body["reaction_prompt"] is None
 
@@ -5271,24 +5213,20 @@ async def test_multiplayer_guest_absorb_elements_restores_damage_and_broadcasts_
         reaction = await client.post(
             f"/game/combat/{sid}/reaction",
             headers=_h(guest["token"]),
-            json={
-                "reaction_type": "absorb_elements",
-                "target_id": enemy["id"],
-                "character_id": guest_char.id,
-            },
+            json=await combat_reaction_intent(sid, {'reaction_type': 'absorb_elements', 'target_id': enemy['id'], 'character_id': guest_char.id}),
         )
         assert reaction.status_code == 200, reaction.text
         reaction_body = reaction.json()
         assert reaction_body["reaction_effect"]["damage_prevented"] == 5
-        assert reaction_body["reaction_effect"]["hp_restored"] == 5
+        assert reaction_body["reaction_effect"]["hp_restored"] == 0
         assert reaction_body["dice_result"]["type"] == "reaction"
         assert reaction_body["dice_result"]["reaction_type"] == "absorb_elements"
         assert reaction_body["dice_result"]["damage_prevented"] == 5
-        assert reaction_body["dice_result"]["hp_restored"] == 5
+        assert reaction_body["dice_result"]["hp_restored"] == 0
         assert reaction_body["special_action"] == reaction_body["dice_result"]
 
         await db_session.refresh(guest_char)
-        assert guest_char.hp_current == 5
+        assert guest_char.hp_current == 2
         assert guest_char.spell_slots["1st"] == 0
         assert guest_char.class_resources["absorb_elements"]["damage_type"] == "fire"
 
@@ -5303,7 +5241,7 @@ async def test_multiplayer_guest_absorb_elements_restores_damage_and_broadcasts_
         assert reaction_update["dice_result"] == reaction_body["dice_result"]
         assert reaction_update["special_action"] == reaction_body["special_action"]
         assert "turn_state" not in reaction_update
-        assert reaction_update["combat"]["entities"][guest_char.id]["hp_current"] == 5
+        assert reaction_update["combat"]["entities"][guest_char.id]["hp_current"] == 2
         assert reaction_update["combat"]["entities"][guest_char.id]["conditions"] == ["fire_resistance"]
         assert reaction_update["combat"]["turn_states"][guest_char.id]["reaction_used"] is True
         assert "pending_attack_reaction" not in reaction_update["combat"]["turn_states"][guest_char.id]
@@ -5316,7 +5254,7 @@ async def test_multiplayer_guest_absorb_elements_restores_damage_and_broadcasts_
         ws_manager.ws_meta.clear()
 
 
-async def test_multiplayer_guest_cutting_words_damage_reduces_damage_and_broadcasts_state(
+async def test_multiplayer_guest_cutting_words_damage_reduces_damage_and_broadcasts_state(combat_reaction_intent, combat_server_dice,
     client,
     db_session,
     engine,
@@ -5463,12 +5401,12 @@ async def test_multiplayer_guest_cutting_words_damage_reduces_damage_and_broadca
         assert ai_result.status_code == 200, ai_result.text
         ai_body = ai_result.json()
         assert ai_body["target_id"] == guest_char.id
-        assert ai_body["target_new_hp"] == 11
+        assert ai_body["target_new_hp"] == 20
         assert ai_body["player_can_react"] is False
         assert ai_body["reaction_prompt"] is None
 
         ai_update = await _wait_for_event(guest_ws, "combat_update", timeout=2, start_index=before_ai_count)
-        assert ai_update["combat"]["entities"][guest_char.id]["hp_current"] == 11
+        assert ai_update["combat"]["entities"][guest_char.id]["hp_current"] == 20
         assert ai_update["player_can_react"] is True
         assert ai_update["reaction_prompt"]["reactor_character_id"] == guest_char.id
         cutting_words_damage = next(
@@ -5479,15 +5417,11 @@ async def test_multiplayer_guest_cutting_words_damage_reduces_damage_and_broadca
         assert cutting_words_damage["damage_roll_before"] == 9
 
         before_reaction_count = len(host_ws.sent)
+        combat_server_dice(damage=[4])
         reaction = await client.post(
             f"/game/combat/{sid}/reaction",
             headers=_h(guest["token"]),
-            json={
-                "reaction_type": "cutting_words_damage",
-                "target_id": enemy["id"],
-                "character_id": guest_char.id,
-                "cutting_words_roll": 4,
-            },
+            json=await combat_reaction_intent(sid, {'reaction_type': 'cutting_words_damage', 'target_id': enemy['id'], 'character_id': guest_char.id}),
         )
         assert reaction.status_code == 200, reaction.text
         reaction_body = reaction.json()
@@ -5533,7 +5467,7 @@ async def test_multiplayer_guest_cutting_words_damage_reduces_damage_and_broadca
         ws_manager.ws_meta.clear()
 
 
-async def test_multiplayer_counterspell_prompt_broadcasts_to_guest_reactor_and_cancels_spell(
+async def test_multiplayer_counterspell_prompt_broadcasts_to_guest_reactor_and_cancels_spell(combat_reaction_intent,
     client,
     db_session,
     engine,
@@ -5727,11 +5661,7 @@ async def test_multiplayer_counterspell_prompt_broadcasts_to_guest_reactor_and_c
         reaction = await client.post(
             f"/game/combat/{sid}/reaction",
             headers=_h(guest["token"]),
-            json={
-                "reaction_type": "counterspell",
-                "target_id": enemy["id"],
-                "character_id": guest_char.id,
-            },
+            json=await combat_reaction_intent(sid, {'reaction_type': 'counterspell', 'target_id': enemy['id'], 'character_id': guest_char.id}),
         )
         assert reaction.status_code == 200, reaction.text
         reaction_body = reaction.json()
@@ -5743,7 +5673,6 @@ async def test_multiplayer_counterspell_prompt_broadcasts_to_guest_reactor_and_c
         assert reaction_body["dice_result"]["spell_cancelled"] is True
         assert reaction_body["dice_result"]["slot_used"] == "3rd"
         assert reaction_body["special_action"] == reaction_body["dice_result"]
-        assert reaction_body["turn_state"]["reaction_used"] is True
 
         await db_session.refresh(guest_char)
         await db_session.refresh(session_row)
@@ -5752,6 +5681,11 @@ async def test_multiplayer_counterspell_prompt_broadcasts_to_guest_reactor_and_c
         assert session_row.game_state["enemies"][0]["spell_slots"]["1st"] == 0
         assert combat_row.current_turn_index != enemy_turn_index
         assert "pending_spell_reaction" not in combat_row.turn_states[guest_char.id]
+        # Cancelling ends the enemy turn. Initiative may put the reactor next,
+        # in which case its reaction is restored at the start of that turn.
+        next_actor = combat_row.turn_order[combat_row.current_turn_index]["character_id"]
+        assert reaction_body["turn_state"] == combat_row.turn_states[guest_char.id]
+        assert reaction_body["turn_state"]["reaction_used"] is (next_actor != guest_char.id)
 
         reaction_update = await _wait_for_event(host_ws, "combat_update", timeout=2, start_index=before_reaction_count)
         assert reaction_update["actor_id"] == guest_char.id
@@ -5782,7 +5716,7 @@ async def test_multiplayer_counterspell_prompt_broadcasts_to_guest_reactor_and_c
 
 
 async def test_multiplayer_death_save_broadcasts_character_state(
-    client,
+    combat_attack_intent, combat_server_dice, client,
     db_session,
     engine,
     sample_module,
@@ -5866,13 +5800,19 @@ async def test_multiplayer_death_save_broadcasts_character_state(
         combat_row.current_turn_index = guest_turn_index
         guest_char.hp_current = 0
         guest_char.death_saves = {"successes": 0, "failures": 0, "stable": False}
+        # This is a new turn starting at 0 HP, not a knockout during the
+        # opening turn (which must not grant an immediate death save).
+        from services.combat_death_save_service import record_turn_start
+        combat_row.round_number += 1
+        record_turn_start(combat_row, guest_char)
         await db_session.commit()
 
         before_count = len(host_ws.sent)
+        combat_server_dice(d20=[20])
         response = await client.post(
             f"/game/combat/{sid}/death-save",
             headers=_h(guest["token"]),
-            json={"character_id": guest_char.id, "d20_value": 20},
+            json=await combat_attack_intent(sid, {"character_id": guest_char.id}),
         )
         assert response.status_code == 200, response.text
         body = response.json()
@@ -5916,6 +5856,7 @@ async def test_multiplayer_death_save_broadcasts_character_state(
 
 
 async def test_multiplayer_end_turn_rejects_ai_controlled_current_turn(
+    combat_turn_intent,
     client,
     db_session,
     sample_module,
@@ -5975,7 +5916,7 @@ async def test_multiplayer_end_turn_rejects_ai_controlled_current_turn(
     await db_session.commit()
     await db_session.refresh(combat)
 
-    response = await client.post(f"/game/combat/{sid}/end-turn", headers=_h(host["token"]))
+    response = await client.post(f"/game/combat/{sid}/end-turn", headers=_h(host["token"]), json=await combat_turn_intent(sid))
 
     assert response.status_code == 400, response.text
     assert "AI-controlled" in response.text
@@ -6511,7 +6452,7 @@ async def test_multiplayer_end_concentration_broadcasts_structured_payload_and_r
         ws_manager.ws_meta.clear()
 
 
-async def test_multiplayer_smite_window_is_owner_bound_and_private(
+async def test_multiplayer_smite_window_is_owner_bound_and_private(combat_smite_intent, combat_server_dice,
     client,
     db_session,
     engine,
@@ -6554,6 +6495,8 @@ async def test_multiplayer_smite_window_is_owner_bound_and_private(
     enemy_id = "smite-window-ogre"
 
     host_char.char_class = "Paladin"
+
+    host_char.level = max(2, host_char.level)
     host_char.spell_slots = {"1st": 1}
     guest_char.char_class = "Wizard"
     guest_char.spell_slots = {"1st": 1}
@@ -6634,12 +6577,13 @@ async def test_multiplayer_smite_window_is_owner_bound_and_private(
         assert host_refresh.json()["turn_states"][host_char.id]["pending_smite"]["target_id"] == enemy_id
         assert "pending_smite" not in guest_refresh.json()["turn_states"][host_char.id]
 
+        combat_server_dice(damage=[8, 8])
         guest_attempt = await client.post(
             f"/game/combat/{sid}/smite",
             headers=_h(guest["token"]),
-            json={"slot_level": 1, "target_id": enemy_id, "is_crit": False, "damage_values": [8, 8]},
+            json=await combat_smite_intent(sid, {'slot_level': 1, 'target_id': enemy_id, 'is_crit': False}),
         )
-        assert guest_attempt.status_code == 400, guest_attempt.text
+        assert guest_attempt.status_code == 403, guest_attempt.text
         await db_session.refresh(host_char)
         await db_session.refresh(guest_char)
         await db_session.refresh(session)
@@ -6651,10 +6595,11 @@ async def test_multiplayer_smite_window_is_owner_bound_and_private(
 
         host_before = len(host_ws.sent)
         guest_before = len(guest_ws.sent)
+        combat_server_dice(damage=[2, 2])
         host_smite = await client.post(
             f"/game/combat/{sid}/smite",
             headers=_h(host["token"]),
-            json={"slot_level": 1, "target_id": enemy_id, "is_crit": False, "damage_values": [2, 2]},
+            json=await combat_smite_intent(sid, {'slot_level': 1, 'target_id': enemy_id, 'is_crit': False}),
         )
         assert host_smite.status_code == 200, host_smite.text
         body = host_smite.json()
@@ -6691,10 +6636,11 @@ async def test_multiplayer_smite_window_is_owner_bound_and_private(
         assert host_char.spell_slots["1st"] == 0
         assert "pending_smite" not in combat.turn_states[host_char.id]
 
+        combat_server_dice(damage=[1, 1])
         second_smite = await client.post(
             f"/game/combat/{sid}/smite",
             headers=_h(host["token"]),
-            json={"slot_level": 1, "target_id": enemy_id, "is_crit": False, "damage_values": [1, 1]},
+            json=await combat_smite_intent(sid, {'slot_level': 1, 'target_id': enemy_id, 'is_crit': False}),
         )
         assert second_smite.status_code == 400, second_smite.text
     finally:
@@ -7020,7 +6966,7 @@ async def test_multiplayer_manual_condition_edits_are_owner_or_ai_driver_only(
         ws_manager.ws_meta.clear()
 
 
-async def test_multiplayer_ai_control_prompts_are_private_to_driver(
+async def test_multiplayer_ai_control_prompts_are_private_to_driver(combat_turn_intent, boss_window_intent,
     client,
     db_session,
     engine,
@@ -7144,7 +7090,7 @@ async def test_multiplayer_ai_control_prompts_are_private_to_driver(
         legendary_response = await client.post(
             f"/game/combat/{sid}/end-turn",
             headers=_h(guest["token"]),
-            json={"expected_turn_token": f"1:0:{guest_char.id}"},
+            json=await combat_turn_intent(sid, {"expected_turn_token": f"1:0:{guest_char.id}"}),
         )
 
         assert legendary_response.status_code == 200, legendary_response.text
@@ -7168,26 +7114,15 @@ async def test_multiplayer_ai_control_prompts_are_private_to_driver(
         assert guest_legendary_refresh.json()["legendary_action_prompt"] is None
         assert legendary_secret not in json.dumps(guest_legendary_refresh.json())
 
-        guest_skip_legendary = await client.post(
-            f"/game/combat/{sid}/legendary-action/skip",
-            headers=_h(guest["token"]),
-        )
+        guest_skip_legendary = await client.post(f'/game/combat/{sid}/legendary-action/skip', headers=_h(guest['token']), json=await boss_window_intent(sid, 'legendary', {}, declare=True))
         assert guest_skip_legendary.status_code == 403, guest_skip_legendary.text
 
-        guest_use_legendary = await client.post(
-            f"/game/combat/{sid}/legendary-action",
-            headers=_h(guest["token"]),
-            json={"actor_id": boss_id, "action_id": "private-detect"},
-        )
+        guest_use_legendary = await client.post(f'/game/combat/{sid}/legendary-action', headers=_h(guest['token']), json=await boss_window_intent(sid, 'legendary', {'actor_id': boss_id, 'action_id': 'private-detect'}, declare=True))
         assert guest_use_legendary.status_code == 403, guest_use_legendary.text
 
         host_before = len(host_ws.sent)
         guest_before = len(guest_ws.sent)
-        host_use_legendary = await client.post(
-            f"/game/combat/{sid}/legendary-action",
-            headers=_h(host["token"]),
-            json={"actor_id": boss_id, "action_id": "private-detect"},
-        )
+        host_use_legendary = await client.post(f'/game/combat/{sid}/legendary-action', headers=_h(host['token']), json=await boss_window_intent(sid, 'legendary', {'actor_id': boss_id, 'action_id': 'private-detect'}, declare=True))
         assert host_use_legendary.status_code == 200, host_use_legendary.text
         legendary_result = host_use_legendary.json()
         assert legendary_result["action"] == "legendary_action"
@@ -7243,7 +7178,7 @@ async def test_multiplayer_ai_control_prompts_are_private_to_driver(
         lair_response = await client.post(
             f"/game/combat/{sid}/end-turn",
             headers=_h(guest["token"]),
-            json={"expected_turn_token": f"2:0:{guest_char.id}"},
+            json=await combat_turn_intent(sid, {"expected_turn_token": f"2:0:{guest_char.id}"}),
         )
 
         assert lair_response.status_code == 200, lair_response.text
@@ -7268,26 +7203,15 @@ async def test_multiplayer_ai_control_prompts_are_private_to_driver(
         assert guest_lair_refresh.json()["lair_action_prompt"] is None
         assert lair_secret not in json.dumps(guest_lair_refresh.json())
 
-        guest_skip_lair = await client.post(
-            f"/game/combat/{sid}/lair-action/skip",
-            headers=_h(guest["token"]),
-        )
+        guest_skip_lair = await client.post(f'/game/combat/{sid}/lair-action/skip', headers=_h(guest['token']), json=await boss_window_intent(sid, 'lair', {}, declare=True))
         assert guest_skip_lair.status_code == 403, guest_skip_lair.text
 
-        guest_use_lair = await client.post(
-            f"/game/combat/{sid}/lair-action",
-            headers=_h(guest["token"]),
-            json={"source_id": boss_id, "action_id": "private-pulse", "target_id": guest_char.id},
-        )
+        guest_use_lair = await client.post(f'/game/combat/{sid}/lair-action', headers=_h(guest['token']), json=await boss_window_intent(sid, 'lair', {'source_id': boss_id, 'action_id': 'private-pulse', 'target_id': guest_char.id}, declare=True))
         assert guest_use_lair.status_code == 403, guest_use_lair.text
 
         host_before = len(host_ws.sent)
         guest_before = len(guest_ws.sent)
-        host_use_lair = await client.post(
-            f"/game/combat/{sid}/lair-action",
-            headers=_h(host["token"]),
-            json={"source_id": boss_id, "action_id": "private-pulse", "target_id": guest_char.id},
-        )
+        host_use_lair = await client.post(f'/game/combat/{sid}/lair-action', headers=_h(host['token']), json=await boss_window_intent(sid, 'lair', {'source_id': boss_id, 'action_id': 'private-pulse', 'target_id': guest_char.id}, declare=True))
         assert host_use_lair.status_code == 200, host_use_lair.text
         lair_result = host_use_lair.json()
         assert lair_result["action"] == "lair_action"
@@ -7334,12 +7258,14 @@ async def test_multiplayer_ai_control_prompts_are_private_to_driver(
 
 
 async def test_multiplayer_enemy_inspect_combat_update_is_private_to_viewer(
-    client,
+    combat_turn_intent,     client,
     db_session,
     engine,
     sample_module,
     monkeypatch,
+    combat_server_dice,
 ):
+    combat_server_dice(d20=[18])
     """Enemy inspect details must be projected per viewer in combat_update events."""
     import uuid as _uuid
     import api.ws as ws_api
@@ -7431,12 +7357,12 @@ async def test_multiplayer_enemy_inspect_combat_update_is_private_to_viewer(
         response = await client.post(
             f"/game/combat/{sid}/inspect",
             headers=_h(host["token"]),
-            json={
+            json=await combat_turn_intent(sid, {
                 "character_id": host_char.id,
                 "target_id": enemy_id,
                 "skill": "investigation",
-                "d20_value": 18,
-            },
+
+            }),
         )
         assert response.status_code == 200, response.text
         inspect_body = response.json()
@@ -7492,6 +7418,7 @@ async def test_multiplayer_enemy_inspect_combat_update_is_private_to_viewer(
         ws_manager.rooms.clear()
         ws_manager.user_ws.clear()
         ws_manager.ws_meta.clear()
+
 
 
 async def test_multiplayer_move_broadcasts_structured_movement_payload(
@@ -7794,7 +7721,7 @@ async def test_multiplayer_terminal_movement_is_authoritative_and_repeated_end_i
         ws_manager.ws_meta.clear()
 
 
-async def test_multiplayer_reaction_decline_advances_and_broadcasts_once(
+async def test_multiplayer_reaction_decline_advances_and_broadcasts_once(combat_reaction_intent,
     client,
     db_session,
     sample_module,
@@ -7877,11 +7804,7 @@ async def test_multiplayer_reaction_decline_advances_and_broadcasts_once(
         decline = await client.post(
             f"/game/combat/{sid}/reaction",
             headers=_h(guest["token"]),
-            json={
-                "reaction_type": "decline",
-                "target_id": enemy_id,
-                "character_id": guest_char.id,
-            },
+            json=await combat_reaction_intent(sid, {'reaction_type': 'decline', 'target_id': enemy_id, 'character_id': guest_char.id}),
         )
         assert decline.status_code == 200, decline.text
         assert decline.json()["action"] == "reaction_declined"
@@ -7903,14 +7826,10 @@ async def test_multiplayer_reaction_decline_advances_and_broadcasts_once(
         repeated = await client.post(
             f"/game/combat/{sid}/reaction",
             headers=_h(guest["token"]),
-            json={
-                "reaction_type": "decline",
-                "target_id": enemy_id,
-                "character_id": guest_char.id,
-            },
+            json=await combat_reaction_intent(sid, {'reaction_type': 'decline', 'target_id': enemy_id, 'character_id': guest_char.id}),
         )
         assert repeated.status_code == 200, repeated.text
-        assert repeated.json()["action"] == "reaction_already_resolved"
+        assert repeated.json() == decline.json()
         await db_session.refresh(session)
         assert session.combat_revision == repeated_before_revision
         _assert_no_event_types(host_ws, host_before_repeat, {"combat_update"})
@@ -8032,11 +7951,11 @@ async def test_multiplayer_combat_noop_endpoints_do_not_advance_log_or_broadcast
     elif noop_case == "lair_skip_without_prompt":
         token = host["token"]
         url = f"/game/combat/{sid}/lair-action/skip"
-        payload = None
+        payload = {"combat_id": combat.id, "window_id": "missing-window"}
     else:
         token = host["token"]
         url = f"/game/combat/{sid}/legendary-action/skip"
-        payload = None
+        payload = {"combat_id": combat.id, "window_id": "missing-window"}
 
     host_ws = QueueWebSocket()
     guest_ws = QueueWebSocket()
@@ -8050,7 +7969,7 @@ async def test_multiplayer_combat_noop_endpoints_do_not_advance_log_or_broadcast
         host_before = len(host_ws.sent)
         guest_before = len(guest_ws.sent)
         response = await client.post(url, headers=_h(token), json=payload)
-        assert response.status_code == 200, response.text
+        assert response.status_code == (409 if noop_case.endswith("skip_without_prompt") else 200), response.text
 
         await db_session.refresh(session)
         assert (session.session_revision, session.combat_revision) == before_revisions
@@ -8068,7 +7987,8 @@ async def test_multiplayer_combat_noop_endpoints_do_not_advance_log_or_broadcast
 
 
 async def test_multiplayer_combat_rejects_non_owner_player_character_actions(
-    client,
+    combat_turn_intent,
+    combat_attack_intent, combat_server_dice, client,
     db_session,
     sample_module,
 ):
@@ -8127,14 +8047,15 @@ async def test_multiplayer_combat_rejects_non_owner_player_character_actions(
     await db_session.commit()
     await db_session.refresh(combat)
 
+    combat_server_dice(d20=[12])
     attack = await client.post(
         f"/game/combat/{sid}/attack-roll",
         headers=_h(guest["token"]),
-        json={"entity_id": host_char.id, "target_id": enemy_id, "d20_value": 12},
+        json=await combat_attack_intent(sid, {"entity_id": host_char.id, "target_id": enemy_id}),
     )
     assert attack.status_code == 403, attack.text
 
-    end_turn = await client.post(f"/game/combat/{sid}/end-turn", headers=_h(guest["token"]))
+    end_turn = await client.post(f"/game/combat/{sid}/end-turn", headers=_h(guest["token"]), json=await combat_turn_intent(sid))
     assert end_turn.status_code == 403, end_turn.text
     await db_session.refresh(combat)
     assert combat.current_turn_index == 0
@@ -8402,6 +8323,17 @@ async def test_multiplayer_thrown_recovery_is_owner_or_ai_driver_only(
         headers=_h(host["token"]),
         json={"character_id": unclaimed_char.id},
     )
+    assert host_unclaimed_recovery.status_code == 403, host_unclaimed_recovery.text
+    # An unclaimed human sheet is not implicitly delegated to the AI driver.
+    claimed = await client.post(
+        f"/game/rooms/{sid}/claim-character", headers=_h(host["token"]),
+        json={"character_id": unclaimed_char.id},
+    )
+    assert claimed.status_code == 200, claimed.text
+    host_unclaimed_recovery = await client.post(
+        f"/game/combat/{sid}/recover-thrown-weapons", headers=_h(host["token"]),
+        json={"character_id": unclaimed_char.id},
+    )
     assert host_unclaimed_recovery.status_code == 200, host_unclaimed_recovery.text
     assert host_unclaimed_recovery.json()["recovered"][0]["id"] == "thrown-unclaimed"
 
@@ -8426,6 +8358,7 @@ async def test_multiplayer_thrown_recovery_is_owner_or_ai_driver_only(
 
 
 async def test_multiplayer_end_turn_rejects_ai_companion_current_turn(
+    combat_turn_intent,
     client,
     db_session,
     sample_module,
@@ -8476,7 +8409,7 @@ async def test_multiplayer_end_turn_rejects_ai_companion_current_turn(
     await db_session.commit()
     await db_session.refresh(combat)
 
-    response = await client.post(f"/game/combat/{sid}/end-turn", headers=_h(host["token"]))
+    response = await client.post(f"/game/combat/{sid}/end-turn", headers=_h(host["token"]), json=await combat_turn_intent(sid))
 
     assert response.status_code == 400, response.text
     assert "AI-controlled" in response.text
@@ -8485,6 +8418,7 @@ async def test_multiplayer_end_turn_rejects_ai_companion_current_turn(
 
 
 async def test_multiplayer_end_turn_ticks_current_player_conditions(
+    combat_turn_intent,
     client,
     db_session,
     sample_module,
@@ -8558,7 +8492,7 @@ async def test_multiplayer_end_turn_ticks_current_player_conditions(
     flag_modified(guest_char, "condition_durations")
     await db_session.commit()
 
-    end_response = await client.post(f"/game/combat/{sid}/end-turn", headers=_h(room_data["guest"]["token"]))
+    end_response = await client.post(f"/game/combat/{sid}/end-turn", headers=_h(room_data["guest"]["token"]), json=await combat_turn_intent(sid))
     assert end_response.status_code == 200, end_response.text
 
     await db_session.refresh(host_char)
@@ -8690,6 +8624,84 @@ async def test_fifty_websocket_users_stay_isolated_across_four_player_rooms(
             await item["ws"].disconnect()
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
+        ws_manager.rooms.clear()
+        ws_manager.user_ws.clear()
+        ws_manager.ws_meta.clear()
+
+
+async def test_legendary_guest_reaction_is_private_in_http_and_websocket(boss_window_intent,
+    client, db_session, engine, sample_module, monkeypatch, combat_server_dice,
+):
+    import api.ws as ws_api
+    from models import CombatState, Session as GameSession
+    from services.ws_manager import ws_manager
+    monkeypatch.setattr(ws_api, "AsyncSessionLocal", async_sessionmaker(engine, expire_on_commit=False))
+    room = await _create_multiplayer_combat_room(client, db_session, sample_module, name_prefix="legendary_private")
+    sid, host, guest = room["session_id"], room["host"], room["guest"]
+    hero = room["guest_char"]
+    hero.known_spells, hero.spell_slots = ["Shield"], {"1st": 2}
+    session = await db_session.get(GameSession, sid)
+    session.combat_active = True
+    session.game_state = {**session.game_state, "enemies": [{"id": "boss", "name": "Boss", "hp_current": 50,
+        "derived": {"hp_max": 50, "ac": 12}, "legendary_action_uses": 3,
+        "legendary_actions": [{"id": "tail", "name": "Tail", "attack_bonus": 3, "damage_dice": "1d6", "damage_type": "slashing"}]}]}
+    combat = CombatState(session_id=sid, current_turn_index=0, round_number=1, turn_states={},
+        turn_order=[{"character_id": "boss", "name": "Boss", "is_enemy": True},
+                    {"character_id": hero.id, "name": hero.name, "is_player": True}],
+        entity_positions={"boss": {"x": 5, "y": 5}, hero.id: {"x": 6, "y": 5}})
+    db_session.add(combat)
+    await db_session.commit()
+    combat_server_dice(d20=[12], damage=[4])
+    host_ws, guest_ws = QueueWebSocket(), QueueWebSocket()
+    tasks = [asyncio.create_task(ws_api.ws_endpoint(ws, sid, token=user["token"]))
+             for ws, user in [(host_ws, host), (guest_ws, guest)]]
+    try:
+        await asyncio.wait_for(host_ws.accepted.wait(), timeout=1)
+        await asyncio.wait_for(guest_ws.accepted.wait(), timeout=1)
+        await _wait_for_event(host_ws, "room_state_updated")
+        await _wait_for_event(guest_ws, "room_state_updated")
+        legendary_intent = await boss_window_intent(sid, 'legendary',
+            {'actor_id': 'boss', 'action_id': 'tail', 'target_id': hero.id}, declare=True)
+        result = await client.post(f'/game/combat/{sid}/legendary-action', headers=_h(host['token']), json=legendary_intent)
+        assert result.status_code == 200, result.text
+        data = result.json()
+        assert data["damage"] == 0 and data["target_state"]["hp_current"] == 6
+        assert data["reaction_prompt"] is None and data["player_can_react"] is False
+        assert data["combat"]["reaction_pending"] is True
+        assert "pending_attack_reaction" not in data["combat"]["turn_states"][hero.id]
+        host_event = await _wait_for_event(host_ws, "combat_update", predicate=lambda e: e.get("action") == "legendary_action")
+        guest_event = await _wait_for_event(guest_ws, "combat_update", predicate=lambda e: e.get("action") == "legendary_action")
+        assert host_event["reaction_prompt"] is None
+        prompt = guest_event["reaction_prompt"]
+        assert prompt["reactor_character_id"] == hero.id and prompt["resolution_stage"] == "before_damage"
+        guest_snapshot = (await client.get(f"/game/combat/{sid}", headers=_h(guest["token"]))).json()
+        assert hero.id in guest_snapshot["turn_states"], guest_snapshot
+        assert guest_snapshot["turn_states"][hero.id]["pending_attack_reaction"]["pending_reaction_id"] == prompt["pending_reaction_id"]
+        body = {"character_id": hero.id, "combat_id": combat.id,
+            "pending_reaction_id": prompt["pending_reaction_id"], "reaction_type": "shield", "target_id": "boss"}
+        forbidden = await client.post(f"/game/combat/{sid}/reaction", headers=_h(host["token"]), json=body)
+        assert forbidden.status_code == 403
+        resolved = await client.post(f"/game/combat/{sid}/reaction", headers=_h(guest["token"]), json=body)
+        assert resolved.status_code == 200, resolved.text
+        assert resolved.json()["target_state"]["hp_current"] == 6
+        host_snapshot = (await client.get(f"/game/combat/{sid}", headers=_h(host["token"]))).json()
+        assert host_snapshot["reaction_pending"] is False
+        await host_ws.disconnect()
+        await asyncio.wait_for(tasks[0], timeout=2)
+        # A cached command still requires today's driver, and its private prompt
+        # is projected for the new viewer rather than the original HTTP caller.
+        denied = await client.post(f"/game/combat/{sid}/legendary-action", headers=_h(host["token"]), json=legendary_intent)
+        assert denied.status_code == 403
+        replay = await client.post(f"/game/combat/{sid}/legendary-action", headers=_h(guest["token"]), json=legendary_intent)
+        assert replay.status_code == 200, replay.text
+        assert replay.json()["reaction_prompt"]["reactor_character_id"] == hero.id
+        assert "pending_attack_reaction" not in replay.json()["combat"]["turn_states"][hero.id]
+        await db_session.refresh(hero)
+        assert hero.hp_current == 6 and hero.spell_slots["1st"] == 1
+    finally:
+        for ws in [host_ws, guest_ws]:
+            await ws.disconnect()
+        await asyncio.wait_for(asyncio.gather(*tasks, return_exceptions=True), timeout=2)
         ws_manager.rooms.clear()
         ws_manager.user_ws.clear()
         ws_manager.ws_meta.clear()

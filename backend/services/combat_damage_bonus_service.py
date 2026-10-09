@@ -33,6 +33,7 @@ class DamageExtraResult:
     damage_after_resistance: int | None = None
     resistance_applied: bool = False
     resistance_sources: tuple[str, ...] = ()
+    damage_components: tuple[dict[str, Any], ...] = ()
 
 
 SUSTAINED_DAMAGE_EFFECTS = (
@@ -128,6 +129,7 @@ def apply_sustained_damage_effects(
 ) -> DamageExtraResult:
     """Apply concentration-based on-hit damage such as Hex and Divine Favor."""
     notes = list(extra_damage_notes)
+    components = [{"damage": damage, "damage_type": weapon_damage_type}]
     target_condition_keys = {
         _normalize_effect_token(condition)
         for condition in (target_conditions or [])
@@ -159,12 +161,13 @@ def apply_sustained_damage_effects(
             apply_damage_with_resistance=apply_damage_with_resistance,
         )
         damage += applied_extra
+        components.append({"damage": applied_extra, "damage_type": damage_type})
         if applied_extra == raw_extra:
             notes.append(f"{effect['note']}+{applied_extra}")
         else:
             notes.append(f"{effect['note']}+{applied_extra}({raw_extra})")
 
-    return DamageExtraResult(damage=damage, extra_damage_notes=notes)
+    return DamageExtraResult(damage=damage, extra_damage_notes=notes, damage_components=tuple(components))
 
 
 def apply_absorb_elements_damage_rider(
@@ -231,9 +234,18 @@ def roll_pending_damage(
     dmg_mod: int,
     is_crit: bool,
     damage_values: list[int] | None = None,
+    damage_dice: str | None = None,
 ) -> PendingDamageRoll:
-    """Roll base weapon damage, apply frontend dice override, then add crit dice."""
-    damage_dice_expr = f"1d{hit_die}+{dmg_mod}" if dmg_mod >= 0 else f"1d{hit_die}{dmg_mod}"
+    """Roll the saved weapon dice, then all its dice again on a critical hit.
+
+    damage_values is a trusted internal test seam, never an HTTP input.
+    """
+    import re
+    dice_match = re.match(r"^(\d*)d(\d+)", (damage_dice or "").strip().lower())
+    count = max(1, int(dice_match.group(1) or 1)) if dice_match else 1
+    sides = int(dice_match.group(2)) if dice_match else hit_die
+    base_dice = f"{count}d{sides}"
+    damage_dice_expr = f"{base_dice}{dmg_mod:+}"
     damage_roll_result = roll_dice(damage_dice_expr)
     damage = damage_roll_result["total"]
     damage_rolls = damage_roll_result.get("rolls", [])
@@ -246,9 +258,10 @@ def roll_pending_damage(
 
     crit_extra = 0
     if is_crit:
-        extra = roll_dice(f"1d{hit_die}")
+        extra = roll_dice(base_dice)
         crit_extra = extra["total"]
-        damage += crit_extra
+        damage_roll_result["critical_rolls"] = extra.get("rolls", [])
+        damage = max(0, sum(damage_rolls) + dmg_mod + crit_extra)
 
     return PendingDamageRoll(
         damage_dice_expr=damage_dice_expr,

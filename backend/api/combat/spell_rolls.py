@@ -1,18 +1,19 @@
 """
 api.combat.spell_rolls — two-step spell roll and confirmation endpoints.
 """
+from services.combat_reaction_command_service import assert_no_pending_reaction
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
 from models import Character, CombatState, GameLog
-from api.deps import assert_can_act, assert_character_in_session, get_session_or_404, get_user_id
+from api.deps import assert_can_act, assert_session_access, assert_character_in_session, get_session_or_404, get_user_id
 from api.combat._shared import (
     _assert_expected_turn_token,
     _DEFAULT_TS,
     _broadcast_combat,
-    _get_ts,
+    _get_ts, _save_ts,
 )
 from services.combat_pending_spell_service import (
     find_pending_spell,
@@ -35,10 +36,17 @@ from services.combat_narrator import narrate_action
 from services.combat_outcome_service import check_and_cleanup_combat_outcome
 from services.spell_service import spell_service
 from services.state_revision_service import commit_revisioned
+from services.combat_command_service import (
+    assert_no_pending_smite, assert_no_pending_attack, assert_no_pending_spell, remember_combat_response,
+    replay_for_current_operator,
+)
+from services.combat_spell_application_service import roll_server_bardic_spell_save
 from schemas.combat_responses import CombatActionResult
 from schemas.ws_events import CombatUpdate
 
-router = APIRouter(prefix="/game", tags=["combat"])
+from api.combat.mutation_route import CombatMutationRoute
+
+router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRoute)
 
 
 @router.post("/combat/{session_id}/spell-roll", response_model=CombatActionResult)
@@ -54,6 +62,16 @@ async def spell_roll(
     将 pending_spell 存入 turn_states。
     """
     session = await get_session_or_404(session_id, db)
+    await assert_session_access(session, user_id, db)
+    receipt_key = f"spell-roll:{req.request_id}"
+    payload = req.model_dump(exclude={"d20_value", "second_d20_value"})
+    replay = await replay_for_current_operator(db, session, user_id, receipt_key, payload)
+    if replay is not None:
+        return replay
+    from services.combat_boss_command_service import assert_no_pending_boss_window
+    assert_no_pending_boss_window(session)
+    if not session.combat_active:
+        raise HTTPException(400, "当前不在战斗中")
     # 多人联机：校验该用户有权操作施法者
     await assert_can_act(session, user_id, req.caster_id, db)
 
@@ -67,7 +85,7 @@ async def spell_roll(
 
     caster = await db.get(Character, req.caster_id)
     if not caster:
-        raise HTTPException(404, "施法者不��在")
+        raise HTTPException(404, "施法者不存在")
 
     # ── 检查行动配额 ──
     await assert_character_in_session(caster, session, db)
@@ -75,8 +93,14 @@ async def spell_roll(
     combat_result = await db.execute(select(CombatState).where(CombatState.session_id == session_id))
     combat_obj = combat_result.scalars().first()
     if not combat_obj:
-        raise HTTPException(404, "鎴樟枟鐘舵€佷笉瀛樺湪")
+        raise HTTPException(404, "战斗状态不存在")
+    if str(combat_obj.id) != req.combat_id:
+        raise HTTPException(409, "法术所属战斗已经变化，请刷新")
     _assert_expected_turn_token(combat_obj, req.expected_turn_token, detail_prefix="Spell roll")
+    assert_no_pending_attack(combat_obj)
+    assert_no_pending_smite(combat_obj)
+    await assert_no_pending_reaction(db, combat_obj)
+    assert_no_pending_spell(combat_obj)
     try:
         prepared = await prepare_spell_roll(
             db,
@@ -91,8 +115,8 @@ async def spell_roll(
             target_ids=req.target_ids,
             aoe_center=req.aoe_center,
             enemies=list((session.game_state or {}).get("enemies", [])),
-            d20_value=req.d20_value,
-            second_d20_value=req.second_d20_value,
+            d20_value=None,
+            second_d20_value=None,
             default_turn_state=_DEFAULT_TS,
             get_turn_state=_get_ts,
             consume_slot=spell_service.consume_slot,
@@ -101,6 +125,8 @@ async def spell_roll(
     except CombatSpellRollError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
 
+    prepared.pending_spell.update({"combat_id": str(combat_obj.id), "turn_token": req.expected_turn_token})
+    _save_ts(combat_obj, req.caster_id, prepared.turn_state)
     spell_prepare_result = {
         "type": "spell_prepare",
         "actor_id": str(req.caster_id),
@@ -141,23 +167,9 @@ async def spell_roll(
         log_type="combat",
         dice_result=spell_prepare_result,
     ))
-    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
-
-    await _broadcast_combat(
-        session,
-        combat_obj,
-        CombatUpdate(
-            actor_id=str(req.caster_id),
-            actor_name=caster.name,
-            narration=narration,
-            action="spell_roll",
-            dice_result=spell_prepare_result,
-            special_action=spell_prepare_result,
-        ),
-        db=db,
-    )
-
-    return {
+    response = {
+        "combat_id": str(combat_obj.id),
+        "combat_revision": int(session.combat_revision or 0) + 1,
         "action": "spell_roll",
         "narration": narration,
         "spell_name": req.spell_name,
@@ -180,6 +192,25 @@ async def spell_roll(
         "dice_result": spell_prepare_result,
         "special_action": spell_prepare_result,
     }
+    remember_combat_response(session, key=receipt_key, combat_id=str(combat_obj.id),
+                             actor_id=req.caster_id, payload=payload, response=response)
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+
+    await _broadcast_combat(
+        session,
+        combat_obj,
+        CombatUpdate(
+            actor_id=str(req.caster_id),
+            actor_name=caster.name,
+            narration=narration,
+            action="spell_roll",
+            dice_result=spell_prepare_result,
+            special_action=spell_prepare_result,
+        ),
+        db=db,
+    )
+
+    return response
 
 
 @router.post("/combat/{session_id}/spell-confirm", response_model=CombatActionResult)
@@ -194,12 +225,21 @@ async def spell_confirm(
     必须在 /spell-roll 之后调用。
     """
     session = await get_session_or_404(session_id, db)
+    await assert_session_access(session, user_id, db)
+    receipt_key = f"spell-confirm:{req.pending_spell_id}"
+    payload = req.model_dump(exclude={"damage_values", "bardic_inspiration_roll"})
+    replay = await replay_for_current_operator(db, session, user_id, receipt_key, payload)
+    if replay is not None:
+        return replay
 
     combat_result = await db.execute(select(CombatState).where(CombatState.session_id == session_id))
     combat_obj = combat_result.scalars().first()
     if not combat_obj:
         raise HTTPException(404, "战斗状态不存在")
 
+    assert_no_pending_attack(combat_obj)
+    assert_no_pending_smite(combat_obj)
+    await assert_no_pending_reaction(db, combat_obj)
     await db.refresh(session)
 
     # ── 查找 pending_spell ──
@@ -212,8 +252,11 @@ async def spell_confirm(
         raise HTTPException(404, "未找到待处理的施法，可能已过期或 ID 错误")
 
     # 多人联机：校验该用户有权操作 pending_spell 的施法者
-    await assert_can_act(session, user_id, caster_entity_id, db)
-    if req.use_bardic_inspiration and session.is_multiplayer:
+    await assert_can_act(session, user_id, caster_entity_id, db, allow_incapacitated=True)
+    if pending.get("combat_id") and pending["combat_id"] != str(combat_obj.id):
+        raise HTTPException(409, "待处理法术不属于当前战斗")
+    _assert_expected_turn_token(combat_obj, pending.get("turn_token"), detail_prefix="Spell confirmation")
+    if req.use_bardic_inspiration:
         bardic_target_id = req.bardic_target_id
         pending_targets = list(pending.get("target_ids") or [])
         if bardic_target_id is None and len(pending_targets) == 1:
@@ -230,7 +273,7 @@ async def spell_confirm(
 
     caster = await db.get(Character, caster_entity_id)
     if not caster:
-        raise HTTPException(404, "施法���不存在")
+        raise HTTPException(404, "施法者不存在")
 
     await assert_character_in_session(caster, session, db)
 
@@ -240,6 +283,9 @@ async def spell_confirm(
     if not spell:
         raise HTTPException(400, f"未知法术：{spell_name}")
 
+    # Preserve the caster's exact confirmation choice while another controller decides.
+    pending["confirmation_payload"] = payload
+    _save_ts(combat_obj, caster_entity_id, {**_get_ts(combat_obj, caster_entity_id), "pending_spell": pending})
     if session.is_multiplayer and not req.use_bardic_inspiration:
         prompt = await build_pending_bardic_spell_save_reaction(
             db,
@@ -248,7 +294,7 @@ async def spell_confirm(
             caster_entity_id=str(caster_entity_id),
             pending=pending,
             spell=spell,
-            damage_values=req.damage_values,
+            damage_values=None,
             requesting_user_id=user_id,
         )
         if prompt:
@@ -258,6 +304,20 @@ async def spell_confirm(
                 f"Waiting for {prompt.get('target_name') or 'the target'} to choose whether "
                 f"to spend Bardic Inspiration on {spell_name}."
             )
+            response = {
+                "combat_id": str(combat_obj.id),
+                "combat_revision": int(session.combat_revision or 0) + 1,
+                "action": "reaction_prompt",
+                "narration": narration,
+                "pending_spell_id": req.pending_spell_id,
+                "target_id": reactor_id,
+                "target_name": prompt.get("target_name"),
+                "player_can_react": False,
+                "reaction_prompt": None,
+                "turn_state": None,
+            }
+            remember_combat_response(session, key=receipt_key, combat_id=str(combat_obj.id),
+                                     actor_id=caster_entity_id, payload=payload, response=response)
             await commit_revisioned(db, session, session_changed=False, combat_changed=True)
             await _broadcast_combat(
                 session,
@@ -274,18 +334,11 @@ async def spell_confirm(
                 ),
                 db=db,
             )
-            return {
-                "action": "reaction_prompt",
-                "narration": narration,
-                "pending_spell_id": req.pending_spell_id,
-                "target_id": reactor_id,
-                "target_name": prompt.get("target_name"),
-                "player_can_react": False,
-                "reaction_prompt": None,
-                "turn_state": None,
-            }
+            return response
 
     try:
+        bardic_roll = await roll_server_bardic_spell_save(db, target_ids=pending.get("target_ids") or [],
+            spell=spell, use_bardic_inspiration=req.use_bardic_inspiration, bardic_target_id=req.bardic_target_id)
         confirmed = await confirm_pending_spell(
             db,
             session_id=session_id,
@@ -296,10 +349,10 @@ async def spell_confirm(
             spell=spell,
             state=session.game_state or {},
             enemies=list((session.game_state or {}).get("enemies", [])),
-            damage_values=req.damage_values,
+            damage_values=None,
             session=session,
             use_bardic_inspiration=req.use_bardic_inspiration,
-            bardic_inspiration_roll=req.bardic_inspiration_roll,
+            bardic_inspiration_roll=bardic_roll,
             bardic_target_id=req.bardic_target_id,
             spell_service_obj=spell_service,
             check_combat_outcome_func=check_and_cleanup_combat_outcome,
@@ -341,6 +394,8 @@ async def spell_confirm(
     response_dice_result.setdefault("total", confirmed.damage or confirmed.heal or 0)
 
     response_payload = {
+        "combat_id": str(combat_obj.id),
+        "combat_revision": int(session.combat_revision or 0) + 1,
         "narration": response_narration,
         "damage": confirmed.damage,
         "heal": confirmed.heal,
@@ -373,6 +428,8 @@ async def spell_confirm(
         "wild_magic_check": confirmed.wild_magic_check,
     }
 
+    remember_combat_response(session, key=receipt_key, combat_id=str(combat_obj.id),
+                             actor_id=caster_entity_id, payload=payload, response=response_payload)
     await commit_revisioned(
         db,
         session,

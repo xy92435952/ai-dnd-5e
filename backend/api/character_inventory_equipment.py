@@ -1,3 +1,4 @@
+from services.character_mutation_service import commit_character_changes
 from typing import Optional
 
 from fastapi import HTTPException
@@ -63,7 +64,7 @@ async def update_character_gold(
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     char.equipment = result["equipment"]
-    await db.commit()
+    await commit_character_changes(db)
     return {
         "gold": result["gold"],
         "change": result["change"],
@@ -90,7 +91,7 @@ async def update_character_ammo(
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     char.equipment = result["equipment"]
-    await db.commit()
+    await commit_character_changes(db)
     return {
         "weapon": result["weapon"],
         "ammo": result["ammo"],
@@ -122,7 +123,7 @@ async def update_character_equipment(
     char.equipment = equipment
     derived = recalculate_character_derived(char, equipment)
 
-    await db.commit()
+    await commit_character_changes(db)
     await db.refresh(char)
     return {
         "equipment": char.equipment,
@@ -142,7 +143,7 @@ async def update_character_equipment_bulk(
     char.equipment = equipment
     derived = recalculate_character_derived(char, equipment)
 
-    await db.commit()
+    await commit_character_changes(db)
     await db.refresh(char)
     return {
         "ok": True,

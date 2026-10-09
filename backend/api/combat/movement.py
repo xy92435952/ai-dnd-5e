@@ -64,7 +64,9 @@ from api.combat.schemas import (
 )
 from schemas.combat_responses import MoveResult
 
-router = APIRouter(prefix="/game", tags=["combat"])
+from api.combat.mutation_route import CombatMutationRoute
+
+router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRoute)
 
 
 @router.post("/combat/{session_id}/move", response_model=MoveResult)
@@ -294,7 +296,11 @@ async def combat_move(
         # JSON helpers may assign normalized values even for an exact same-cell
         # request. Discard those transient assignments before any later query
         # can autoflush them.
-        await db.rollback()
+        from services.state_revision_service import COMBAT_BATCH_KEY
+        if db.sync_session.info.get(COMBAT_BATCH_KEY):
+            await db.flush()
+        else:
+            await db.rollback()
         await db.refresh(session)
         await db.refresh(combat)
         positions = dict(combat.entity_positions or {})

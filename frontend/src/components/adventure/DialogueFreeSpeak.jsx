@@ -7,25 +7,26 @@ export default function DialogueFreeSpeak({
   room,
   isMySpeakTurn,
   multiplayerSyncBlocked = false,
+  actionBlockedReason = '',
 }) {
-  const disabled = isLoading || multiplayerSyncBlocked || (room && !isMySpeakTurn)
+  const disabled = isLoading || Boolean(actionBlockedReason) || multiplayerSyncBlocked || (room && !isMySpeakTurn)
   const trimmedInput = input.trim()
   const placeholder = isLoading
     ? '✦ 地下城主正在编织命运… ✦'
-    : multiplayerSyncBlocked
+    : actionBlockedReason || (multiplayerSyncBlocked
       ? '正在重新同步房间，恢复后可继续发言…'
       : room && !isMySpeakTurn
-        ? '等待发言权…'
-        : '描述你的行动，或按上方编号快捷回应'
+        ? '先写下行动草稿，轮到你时再发送…'
+        : '描述你的行动，或按上方编号快捷回应')
   const statusText = isLoading
     ? '地下城主正在回应，暂时不能发送自由行动。'
-    : multiplayerSyncBlocked
+    : actionBlockedReason || (multiplayerSyncBlocked
       ? '房间正在重新同步，恢复后可继续发言。'
       : room && !isMySpeakTurn
-        ? '等待当前发言者结束回合。'
+        ? '可以先准备草稿；轮到你时再发送。'
         : trimmedInput
           ? '自由行动已准备发送。'
-          : '输入行动描述后即可发送。'
+          : '输入行动描述后即可发送。')
 
   return (
     <div className="free-speak" role="group" aria-label="自由行动输入">
@@ -40,7 +41,7 @@ export default function DialogueFreeSpeak({
         onChange={e => setInput(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!disabled) onAction() } }}
         placeholder={placeholder}
-        disabled={disabled}
+        disabled={isLoading}
       />
       <button
         type="button"

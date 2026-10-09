@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -231,7 +232,7 @@ export function usage() {
     '',
     'Runs Stage 7.5 launch-experience QA against a public deployment.',
     'This smoke avoids story/combat mutations: it opens Adventure tools, verifies Combat readiness, and captures screenshots without claiming loot, attacking, or ending turns.',
-    'With --mutating, it uses a resettable Stage 7.5 seed session to click the fixed exploration choice, resolve one deterministic attack/damage/end-turn sequence, and claim the Gate Token to party stash.',
+    'With --mutating, it uses a resettable Stage 7.5 seed session to click the fixed exploration choice, resolve one server-rolled attack (damage on hit), end the turn, and claim the Gate Token to party stash.',
     'Note: opening Journal may trigger the app\'s normal journal-generation request when the session has no generated journal text yet.',
     '',
     'Environment variables are also supported:',
@@ -681,47 +682,25 @@ async function runMutatingCombatRound({
   const beforeTargetHp = Number(target.hp_current || 0);
   const attackTurnToken = combatTurnToken(beforeCombat);
 
-  const attackApi = await postApiJson(
-    cdp,
-    `/api/game/combat/${sessionId}/attack-roll`,
-    {
-      entity_id: playerId,
-      target_id: target.id,
-      action_type: 'ranged',
-      d20_value: 19,
-      expected_turn_token: attackTurnToken,
-    },
-    timeoutMs,
-  );
-  assert(attackApi.ok, `mutating attack-roll failed with HTTP ${attackApi.status}: ${JSON.stringify(attackApi.body)}`);
-  assert(attackApi.body?.hit === true, 'mutating attack-roll did not hit with fixed d20=19');
-  assert(attackApi.body?.pending_attack_id, 'mutating attack-roll did not return pending_attack_id');
-
-  const damageApi = await postApiJson(
-    cdp,
-    `/api/game/combat/${sessionId}/damage-roll`,
-    {
-      pending_attack_id: attackApi.body.pending_attack_id,
-      damage_values: [4],
-    },
-    timeoutMs,
-  );
-  assert(damageApi.ok, `mutating damage-roll failed with HTTP ${damageApi.status}: ${JSON.stringify(damageApi.body)}`);
+  const { attackApi, damageApi } = await submitSmokeAttack({
+    combat: beforeCombat, playerId, targetId: target.id,
+    post: (endpoint, body) => postApiJson(cdp, `/api/game/combat/${sessionId}/${endpoint}`, body, timeoutMs),
+  });
 
   const afterDamageCombatApi = await fetchApiJson(cdp, `/api/game/combat/${sessionId}`, timeoutMs);
   assert(afterDamageCombatApi.ok, `post-damage combat API failed with HTTP ${afterDamageCombatApi.status}`);
   const afterDamageTarget = combatEntity(afterDamageCombatApi.body || {}, target.id);
   const afterDamageTargetHp = Number(afterDamageTarget?.hp_current || 0);
-  assert(
-    afterDamageTargetHp < beforeTargetHp || afterDamageTarget?.life_state === 'dead',
-    `mutating damage did not reduce target HP (${beforeTargetHp} -> ${afterDamageTargetHp})`,
-  );
+  const attackHit = attackApi.body.hit;
+  const targetHpReduced = afterDamageTargetHp < beforeTargetHp || afterDamageTarget?.life_state === 'dead';
+  const attackResolved = attackHit ? targetHpReduced : afterDamageTargetHp === beforeTargetHp;
+  assert(attackResolved, `mutating attack HP disagrees with hit=${attackHit} (${beforeTargetHp} -> ${afterDamageTargetHp})`);
 
   const endTurnToken = combatTurnToken(afterDamageCombatApi.body || {});
   const endTurnApi = await postApiJson(
     cdp,
     `/api/game/combat/${sessionId}/end-turn`,
-    { expected_turn_token: endTurnToken },
+    { expected_turn_token: endTurnToken, combat_id: afterDamageCombatApi.body.combat_id, request_id: randomUUID() },
     timeoutMs,
   );
   assert(endTurnApi.ok, `mutating end-turn failed with HTTP ${endTurnApi.status}: ${JSON.stringify(endTurnApi.body)}`);
@@ -754,7 +733,9 @@ async function runMutatingCombatRound({
   return {
     enabled: true,
     attack_roll_ok: attackApi.ok === true,
-    damage_roll_ok: damageApi.ok === true,
+    damage_roll_ok: damageApi?.ok === true,
+    attack_hit: attackHit,
+    attack_resolved: attackResolved,
     end_turn_ok: endTurnApi.ok === true,
     turn_advanced: afterEndTurnToken !== endTurnToken,
     loot_claim_ok: lootClaimApi.ok === true && claimedLoot?.status === 'claimed',
@@ -762,7 +743,7 @@ async function runMutatingCombatRound({
     target_name: target.name || target.id,
     before_target_hp: beforeTargetHp,
     after_damage_target_hp: afterDamageTargetHp,
-    target_hp_reduced: afterDamageTargetHp < beforeTargetHp || afterDamageTarget?.life_state === 'dead',
+    target_hp_reduced: targetHpReduced,
     attack_total: attackApi.body?.attack_total,
     target_ac: attackApi.body?.target_ac,
     pending_attack_id: attackApi.body?.pending_attack_id,
@@ -773,6 +754,24 @@ async function runMutatingCombatRound({
     loot_claim_mode: lootClaimApi.body?.claimed?.claim_mode || 'party_stash',
     session_logs_count: Array.isArray(afterSessionApi.body?.logs) ? afterSessionApi.body.logs.length : 0,
   };
+}
+
+export async function submitSmokeAttack({ combat, playerId, targetId, post }) {
+  assert(combat?.combat_id, 'mutating combat is missing combat_id');
+  const attackApi = await post('attack-roll', {
+    entity_id: playerId, target_id: targetId, action_type: 'ranged',
+    combat_id: combat.combat_id, request_id: randomUUID(),
+    expected_turn_token: combatTurnToken(combat),
+  });
+  assert(attackApi.ok, `mutating attack-roll failed with HTTP ${attackApi.status}: ${JSON.stringify(attackApi.body)}`);
+  assert(typeof attackApi.body?.hit === 'boolean', 'mutating attack-roll is missing a hit result');
+  let damageApi = null;
+  if (attackApi.body.hit) {
+    assert(attackApi.body.pending_attack_id, 'mutating hit did not return pending_attack_id');
+    damageApi = await post('damage-roll', { pending_attack_id: attackApi.body.pending_attack_id });
+    assert(damageApi.ok, `mutating damage-roll failed with HTTP ${damageApi.status}: ${JSON.stringify(damageApi.body)}`);
+  }
+  return { attackApi, damageApi };
 }
 
 function browserEventSummary(event) {
@@ -890,6 +889,8 @@ function buildChecks({
     mutating_exploration_choice_clicked: mutatingEnabled ? mutating.exploration_choice_clicked === true : false,
     mutating_combat_handoff_ok: mutatingEnabled ? mutating.combat_handoff_ok === true : false,
     mutating_attack_roll_ok: mutatingEnabled ? mutating.attack_roll_ok === true : false,
+    mutating_attack_hit: mutatingEnabled ? mutating.attack_hit : null,
+    mutating_attack_resolved: mutatingEnabled ? mutating.attack_resolved === true : false,
     mutating_damage_roll_ok: mutatingEnabled ? mutating.damage_roll_ok === true : false,
     mutating_target_hp_reduced: mutatingEnabled ? mutating.target_hp_reduced === true : false,
     mutating_end_turn_ok: mutatingEnabled ? mutating.end_turn_ok === true : false,
@@ -942,8 +943,9 @@ export function buildLaunchExperiencePayload({
         checks.mutating_exploration_choice_clicked === true
         && checks.mutating_combat_handoff_ok === true
         && checks.mutating_attack_roll_ok === true
-        && checks.mutating_damage_roll_ok === true
-        && checks.mutating_target_hp_reduced === true
+        && (checks.mutating_attack_hit === false
+          ? checks.mutating_attack_resolved === true && checks.mutating_damage_roll_ok === false
+          : checks.mutating_damage_roll_ok === true && checks.mutating_target_hp_reduced === true)
         && checks.mutating_end_turn_ok === true
         && checks.mutating_turn_advanced === true
         && checks.mutating_loot_claim_ok === true

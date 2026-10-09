@@ -1,0 +1,97 @@
+/* Decorative art never owns input, geometry or visibility rules. */
+.adventure-page { background: radial-gradient(ellipse at 75% 0, #1e302c66, transparent 55%), #101516; }
+.adventure-page .adventure-topbar { background: linear-gradient(180deg, #1a2527f5, #10191bef); border-color: #b9a57740; }
+.adventure-page .adventure-situation { position: relative; isolation: isolate; overflow: hidden; margin-top: 14px; padding: 18px 22px; min-height: 170px; gap: 20px; border: 1px solid #bca16b4d; border-radius: 9px; background: radial-gradient(ellipse at 70% 0, #385048, transparent 70%), #162024; }
+.adventure-scene-art { position: absolute; inset: 0; z-index: -2; pointer-events: none; }
+.adventure-scene-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.adventure-scene-art::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #0e1a1bf2, #0e1a1be8 25%, #0e1a1b5c 65%, #0e1a1b44), linear-gradient(0deg, #101b1fc9, transparent 80%); }
+.adventure-scene-tint { position: absolute; inset: 0; mix-blend-mode: multiply; }
+.adventure-scene-art[data-tone='night'] img { filter: brightness(.7) saturate(.7); }
+.adventure-scene-art[data-tone='night'] .adventure-scene-tint { background: #66819c; }
+.adventure-scene-art[data-tone='dusk'] .adventure-scene-tint { background: #d9b3a0; }
+.adventure-page .adventure-situation-main { align-self: center; max-width: 760px; }
+.adventure-page .adventure-situation-meta { color: #d0d8ca; gap: 4px 14px; font-size: 11px; }
+.adventure-page .adventure-situation-meta span:first-child { max-width: 28em; }
+.adventure-chapter-label { display: block; color: #d8bd8a; font-size: 10px; letter-spacing: .15em; margin-top: 10px; }
+.adventure-page .adventure-situation h1 { margin: 2px 0 7px; color: #f6e5bc; font-size: 26px; line-height: 1.4; text-shadow: 0 2px 12px #07120e; }
+.adventure-page .adventure-situation p { color: #e0e6d9; font-size: 13px; margin: 4px 0; line-height: 1.7; }
+.adventure-page .adventure-situation[data-completed='true'] { border-color: #88b69480; }
+.adventure-page .adventure-situation[data-completed='true'] .adventure-chapter-label { color: #a6d7b6; }
+.adventure-page .adventure-situation[data-danger='true'] .adventure-situation-meta { color: #efbc9c; }
+.adventure-page .adventure-actor-summary { align-self: center; gap: 6px; min-width: 220px; max-width: 260px; border: 1px solid #b6b39733; background: #101a1dde; padding: 12px 14px; border-radius: 6px; color: #b8c9c0; }
+.adventure-actor-heading { color: #bdc8bb; font-size: 10px; letter-spacing: .08em; }
+.adventure-actor-identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.adventure-actor-identity>div:last-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.adventure-actor-identity strong { overflow-wrap: anywhere; }
+.adventure-actor-identity .portrait { width: 40px; height: 40px; flex-shrink: 0; }
+.adventure-actor-identity .crest { width: 28px; height: 28px; }
+.adventure-actor-identity span, .adventure-controller-tag { font-size: 11px; }
+.adventure-actor-health { display: flex; align-items: center; gap: 10px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.adventure-health-track { flex: 1; height: 4px; min-width: 44px; border-radius: 3px; background: #ffffff17; overflow: hidden; }
+.adventure-health-track i { display: block; height: 100%; background: #8cc9a2; transition: width .2s; }
+.adventure-health-track[data-low='true'] i { background: #f1a083; }
+.adventure-art-toggle { align-self: flex-start; min-height: 28px; padding: 0; border: 0; background: none; color: #c2c6b0; font-size: 10px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.adventure-page .adventure-narrative { border-color: #a69b764d; border-radius: 9px; background: linear-gradient(140deg, #272a23f5, #192326f5); box-shadow: 0 8px 30px #030b0b33; }
+.adventure-page .adventure-narrative-heading { color: #d1bc8e; border-bottom: 1px solid #b8b09726; padding-bottom: 10px; }
+.adventure-page .adventure-narrative .dialogue-log-line-dm { border-left-color: #cab783; color: #ede8d9; }
+.adventure-page .dialogue-response-shell { border: 1px solid #a5946040; border-radius: 9px; background: linear-gradient(140deg, #172527ee, #111c1dee); }
+.adventure-page .crpg-choice { border-color: #718d7845; border-radius: 4px; transition: border-color .16s, background-color .16s; }
+.adventure-page .crpg-choice:hover { background-color: #36504866; border-color: #d8bb83a6; }
+.adventure-page .crpg-choice:disabled { cursor: not-allowed; }
+.adventure-page .free-speak { border-color: #d5bc7740; border-radius: 5px; }
+.adventure-page .adventure-progress { background: #263735; border-color: #7fb0a666; border-left: 3px solid #b9c892; }
+.adventure-page .adventure-rest-result { background: #24382b; border-color: #91bb8f66; border-left: 3px solid #9cc995; }
+.adventure-page .adventure-rest-result.interrupted { background: #3b2f25; border-color: #d7a47366; border-left-color: #d7a473; }
+.adventure-page .adventure-bottom-hud { grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 16px; padding: 18px 0 10px; border-color: #aab29640; background: none; box-shadow: none; }
+.adventure-page .party-hud { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; padding: 0; border: 0; background: none; box-shadow: none; }
+.adventure-page .party-slot-item { width: auto; height: auto; min-width: 0; }
+.adventure-page .party-slot-action { position: relative; inset: auto; width: 100%; height: auto; min-height: 94px; display: grid; grid-template-columns: 42px minmax(0,1fr); gap: 6px 12px; text-align: left; padding: 12px; color: #e1e6da; border: 1px solid #9aa57f40; border-radius: 6px; background: #1d2b2b; }
+.adventure-page .party-slot-action[aria-current='true'] { border-color: #cbb177; background: linear-gradient(130deg, #384437, #1e2c2c); }
+.adventure-page .party-slot-action:hover:not(:disabled) { border-color: #d2bd8b; }
+.adventure-page .party-slot-action:disabled { opacity: .7; }
+.adventure-page .party-slot { position: relative; inset: auto; width: 42px; height: 42px; }
+.adventure-page .party-slot .frame { animation: none; box-shadow: 0 0 0 1px #bba67877; }
+.adventure-page .party-slot.active .frame { animation: none; box-shadow: 0 0 0 1px #dbce9e; }
+.party-card-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.party-card-copy strong { color: #f0dfb9; font-size: 14px; overflow-wrap: anywhere; }
+.party-card-copy>span { color: #c2cec3; font-size: 11px; }
+.party-card-copy .party-card-meta { color: #aabdb2; font-size: 10px; }
+.adventure-page .party-slot-hp-label { position: static; width: auto; height: auto; margin: 0; clip: auto; white-space: normal; grid-column: 2; font-size: 11px; color: #bcd8c0; }
+.adventure-page .adventure-quest-hud { gap: 8px; padding: 16px; border: 1px solid #aeb79533; border-radius: 7px; background: #1b2829; }
+.adventure-page .quest-title.active { color: #f0dfb9; }
+.adventure-page .quest-clue-list { flex-basis: 100%; width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; margin: 5px 0; }
+.adventure-page .quest-clue-item { min-width: 0; max-width: none; padding: 12px; border: 1px solid #8bad9759; border-radius: 5px; background: linear-gradient(135deg, #344137, #243331); color: #e7e5d3; white-space: normal; overflow: visible; font-size: 13px; }
+.quest-clue-card-heading { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 10px; color: #b5ceb9; letter-spacing: .07em; }
+.adventure-page .quest-clue-item.new { border-color: #c9b4808c; }
+.adventure-page .quest-new-badge { margin-left: auto; color: #edcf90; font-size: 9px; }
+.adventure-page .quest-clue-card-text { display: block; overflow-wrap: anywhere; line-height: 1.7; font-style: normal; color: #e7e5d3; }
+.quest-clue-open { display: block; padding: 6px 0 0; margin-top: 6px; border: 0; background: none; color: #cbb785; font-size: 11px; cursor: pointer; min-height: 30px; }
+.quest-clue-empty { color: #b7c3b7; font-size: 12px; margin: 4px 0; grid-column: 1/-1; }
+.adventure-page .adventure-bottom-actions { max-width: 125px; gap: 8px; padding-top: 4px; }
+.adventure-page .adventure-bottom-actions .adventure-tool-button { width: 100%; max-width: none; min-height: 38px; font-size: 11px; }
+@media (max-width: 800px) {
+  .adventure-page .adventure-situation { flex-direction: column; margin-top: 10px; padding: 16px; gap: 12px; min-height: 0; }
+  .adventure-page .adventure-situation-main { align-self: stretch; }
+  .adventure-scene-art::after { background: linear-gradient(90deg, #101b1ce8, #101b1ca6), linear-gradient(0deg, #101b1cf5, transparent 70%); }
+  .adventure-page .adventure-situation h1 { font-size: 22px; }
+  .adventure-page .adventure-situation-meta { font-size: 11px; }
+  .adventure-page .adventure-situation-meta span:first-child { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .adventure-page .adventure-actor-summary { align-self: stretch; max-width: none; min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 7px 12px; padding: 10px; }
+  .adventure-actor-heading, .adventure-actor-identity { grid-column: 1/-1; }
+  .adventure-actor-identity .portrait { width: 32px; height: 32px; }
+  .adventure-page .adventure-actor-identity strong { font-size: 14px; }
+  .adventure-actor-health { min-width: 100px; }
+  .adventure-art-toggle { grid-column: 1/-1; justify-self: start; min-height: 32px; margin-left: 0; }
+  .adventure-page .adventure-bottom-hud { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .adventure-page .adventure-bottom-actions { grid-row: 2; max-width: none; flex-wrap: nowrap; }
+  .adventure-page .adventure-bottom-actions .adventure-tool-button { min-height: 44px; }
+  .adventure-page .adventure-quest-hud { grid-column: 1; padding: 12px; }
+  .adventure-page .party-hud { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .adventure-page .party-slot-action { grid-template-columns: 32px minmax(0,1fr); padding: 10px; gap: 6px 8px; }
+  .adventure-page .party-slot { width: 32px; height: 32px; }
+  .party-card-copy strong { font-size: 12px; }
+  .adventure-page .party-slot-hp-label { grid-column: 1/-1; font-size: 10px; }
+  .adventure-page .quest-clue-list { grid-template-columns: minmax(0,1fr); }
+  .quest-clue-open { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .adventure-page *, .adventure-page *::before, .adventure-page *::after { animation: none !important; transition: none !important; } }

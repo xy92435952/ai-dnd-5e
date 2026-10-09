@@ -1,54 +1,25 @@
-import { useCallback } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { gameApi } from '../api/client'
-import { JuiceAudio, shake as JuiceShake } from '../juice'
-import {
-  applyActionResultEntityStates,
-  applyWeaponResourceToCombat,
-  formatWeaponResourceLog,
-  getCombatTurnToken,
-  parseDiceNotation,
-} from '../utils/combat'
+import { JuiceAudio } from '../juice'
+import { applyActionResultEntityStates, formatWeaponResourceLog, getCombatTurnToken, parseDiceNotation } from '../utils/combat'
 import { formatCombatError } from '../utils/combatErrors'
 import { buildCombatStateChangeSummary } from '../utils/combatLog'
-import { rollDice3D } from '../utils/diceRoller'
-import { selectD20Roll } from '../utils/d20Roll'
 import { getLuckyPointsRemaining } from '../utils/lucky'
 import { getBardicInspiration } from '../utils/bardicInspiration'
 
-function ignoreOptionalEffect(fn) {
-  try {
-    fn()
-  } catch {
-    // Optional audio / haptics may fail in tests or unsupported browsers.
-  }
+function readCommand(key) {
+  try { return JSON.parse(sessionStorage.getItem(key)) } catch { return null }
 }
 
-function buildAttackD20Plan(prediction = null) {
-  const hasAdvantage = Boolean(prediction?.advantage)
-  const hasDisadvantage = Boolean(prediction?.disadvantage)
-  if (hasAdvantage && !hasDisadvantage) {
-    return { count: 2, mode: 'advantage', label: '攻击检定（优势）' }
-  }
-  if (hasDisadvantage && !hasAdvantage) {
-    return { count: 2, mode: 'disadvantage', label: '攻击检定（劣势）' }
-  }
-  return { count: 1, mode: 'normal', label: '攻击检定' }
+function saveCommand(key, command) {
+  try {
+    if (command) sessionStorage.setItem(key, JSON.stringify(command))
+    else sessionStorage.removeItem(key)
+  } catch { /* The in-memory copy still supports retry when storage is unavailable. */ }
 }
 
-async function refreshAttackPredictionForRoll({
-  sessionId,
-  playerId,
-  selectedTarget,
-  isRanged,
-  prediction,
-}) {
-  if (typeof gameApi.predict !== 'function') return prediction
-
-  try {
-    return await gameApi.predict(sessionId, playerId, selectedTarget, 'atk', isRanged) || prediction
-  } catch {
-    return prediction
-  }
+function sound(name) {
+  try { JuiceAudio[name]?.() } catch { /* Audio is optional. */ }
 }
 
 function buildAttackLogDice(atkResult, hit) {
@@ -89,229 +60,153 @@ function buildAttackLogDice(atkResult, hit) {
 }
 
 export function useCombatAttackFlow({
-  sessionId,
-  playerId,
-  selectedTarget,
-  isRanged,
-  selectedWeaponName,
-  combat,
-  isProcessing,
-  canActThisTurn = true,
-  isPlayerTurn,
-  processingRef,
-  setIsProcessing,
-  setError,
-  showDice,
-  addLog,
-  setTurnState,
-  setCombat,
-  setSelectedTarget,
-  setSmitePrompt,
-  setCombatOver,
-  prediction = null,
-  classResources = {},
-  useLuckyAttack = false,
-  setUseLuckyAttack = null,
-  useBardicAttack = false,
-  setUseBardicAttack = null,
-  setClassResources = null,
+  sessionId, playerId, selectedTarget, isRanged, selectedWeaponName, combat,
+  isProcessing, canActThisTurn = true, isPlayerTurn, processingRef,
+  setIsProcessing, setError, showDice, addLog, setTurnState, setCombat,
+  setSelectedTarget, setSmitePrompt, setCombatOver, loadCombatSnapshot,
+  classResources = {}, useLuckyAttack = false, setUseLuckyAttack,
+  useBardicAttack = false, setUseBardicAttack, setClassResources,
 }) {
-  return useCallback(async () => {
-    if (!selectedTarget || !canActThisTurn || !isPlayerTurn(combat) || isProcessing) return
+  const key = `combat-attack:${sessionId}:${playerId}:${combat?.combat_id}`
+  const [retry, setRetry] = useState(null)
+  const command = retry?.key === key ? retry.command : readCommand(key)
+  const pending = combat?.turn_states?.[playerId]?.pending_attack
+  const pendingAttack = pending?.hit ? pending : command?.pending
+  const activeKey = useRef(key)
+  const flight = useRef(null)
+  activeKey.current = key
+  const remember = useCallback(value => {
+    saveCommand(key, value)
+    setRetry({ key, command: value })
+  }, [key])
+
+  const handleAttack = useCallback(async (options = {}) => {
+    if (!playerId || isProcessing || processingRef.current) return
+    if (!pendingAttack && !command && (
+      !selectedTarget || !combat?.combat_id || !canActThisTurn || !isPlayerTurn(combat)
+    )) return
     processingRef.current = true
+    const operation = Symbol('attack')
+    flight.current = operation
     setIsProcessing(true)
     setError('')
+    let saved = command
+    let needsRefresh = false
+    let completed = false
+    const stillActive = () => activeKey.current === key
     try {
-      const effectivePrediction = await refreshAttackPredictionForRoll({
-        sessionId,
-        playerId,
-        selectedTarget,
-        isRanged,
-        prediction,
+      let attack = pendingAttack
+      if (!attack) {
+        if (!saved) {
+          saved = { intent: {
+            request_id: crypto.randomUUID(), combat_id: combat.combat_id,
+            expected_turn_token: getCombatTurnToken(combat), entity_id: playerId,
+            target_id: selectedTarget, action_type: !options.isOffhand && isRanged ? 'ranged' : 'melee',
+            is_offhand: Boolean(options.isOffhand), weapon_name: options.isOffhand ? null : selectedWeaponName || null,
+            use_lucky: Boolean(useLuckyAttack && getLuckyPointsRemaining(classResources) > 0),
+            use_bardic_inspiration: Boolean(useBardicAttack && getBardicInspiration(classResources)),
+          } }
+          if (useLuckyAttack && !saved.intent.use_lucky) setUseLuckyAttack?.(false)
+          if (useBardicAttack && !saved.intent.use_bardic_inspiration) setUseBardicAttack?.(false)
+          remember(saved)
+        }
+        const result = await gameApi.attackRoll(sessionId, saved.intent)
+        needsRefresh = true
+        if (result.hit) {
+          attack = result
+          saved = { ...saved, pending: result }
+          remember(saved)
+        } else {
+          remember(null)
+          completed = true
+        }
+        if (!stillActive()) return
+        // A receipt can describe an older revision. Refresh the authoritative sheet
+        // below instead of applying its resource/turn snapshot when retrying.
+        if (!command) {
+          if (result.turn_state) setTurnState(result.turn_state)
+          if (result.class_resources) setClassResources?.(result.class_resources)
+        }
+        if (result.lucky?.spent) setUseLuckyAttack?.(false)
+        if (result.bardic_inspiration?.spent) setUseBardicAttack?.(false)
+        const weaponLog = formatWeaponResourceLog(result.weapon_resource)
+        if (weaponLog) addLog({ role: 'system', content: weaponLog, log_type: 'system' })
+        showDice({ source: 'server', faces: 20, result: result.d20,
+          rolls: result.d20_rolls || [result.d20], otherRoll: result.other_roll,
+          count: result.d20_rolls?.length || 1, label: '攻击检定',
+        })
+        sound(result.hit ? (result.is_crit ? 'crit' : 'hit') : 'miss')
+        addLog({ role: 'player', content: result.narration || (
+          `${result.attacker_name} 攻击 ${result.target_name}：${result.hit ? '命中' : '未命中'}（${result.attack_total} vs AC${result.target_ac}）`
+        ), log_type: 'combat', dice_result: { attack: buildAttackLogDice(result, result.hit) },
+        rule_result: result.hit ? (result.is_crit ? '暴击命中' : '攻击命中') : '攻击未命中',
+        state_changes: buildCombatStateChangeSummary(result),
+        })
+        if (!result.hit) return
+      }
+
+      // Persist a snapshot-recovered hit before submitting damage too. This also
+      // recovers a lost winning-hit response after CombatState has been deleted.
+      saved = { ...saved, pending: attack }
+      remember(saved)
+      const damage = await gameApi.damageRoll(sessionId, attack.pending_attack_id)
+      remember(null)
+      completed = true
+      needsRefresh = !damage.combat_over
+      if (!stillActive()) return
+      const { faces } = parseDiceNotation(damage.damage_dice || attack.damage_dice || '1d8')
+      const rolls = [...(damage.damage_rolls || []), ...(damage.critical_damage_rolls || [])]
+      showDice({ source: 'server', faces, result: rolls.reduce((a, b) => a + b, 0),
+        rolls, count: rolls.length, label: damage.is_crit ? '伤害骰（暴击）' : '伤害骰',
       })
-      const d20Plan = buildAttackD20Plan(effectivePrediction)
-      const d20Roll = await rollDice3D(20, d20Plan.count)
-      const { d20, secondD20, selected } = selectD20Roll(d20Roll, d20Plan.mode)
-      showDice({ faces: 20, result: selected ?? d20, label: d20Plan.label, count: d20Plan.count })
-      const luckyEnabled = Boolean(useLuckyAttack) && getLuckyPointsRemaining(classResources) > 0
-      let luckyD20 = null
-      if (luckyEnabled) {
-        const luckyRoll = await rollDice3D(20)
-        luckyD20 = luckyRoll.total
-        showDice({ faces: 20, result: luckyD20, label: 'Lucky reroll', count: 1 })
-      } else if (useLuckyAttack && typeof setUseLuckyAttack === 'function') {
-        setUseLuckyAttack(false)
-      }
-      const bardic = getBardicInspiration(classResources)
-      const bardicEnabled = Boolean(useBardicAttack) && Boolean(bardic)
-      let bardicRoll = null
-      if (bardicEnabled) {
-        const bardicDice = await rollDice3D(bardic.faces)
-        bardicRoll = bardicDice.total
-        showDice({ faces: bardic.faces, result: bardicRoll, label: `Bardic Inspiration ${bardic.die}`, count: 1 })
-      } else if (useBardicAttack && typeof setUseBardicAttack === 'function') {
-        setUseBardicAttack(false)
-      }
-
-      const attackArgs = [
-        sessionId, playerId, selectedTarget,
-        isRanged ? 'ranged' : 'melee', false, d20, getCombatTurnToken(combat), selectedWeaponName || null, secondD20,
-      ]
-      const attackOptions = {
-        ...(luckyEnabled ? { useLucky: true, luckyD20Value: luckyD20 } : {}),
-        ...(bardicEnabled ? { useBardicInspiration: true, bardicInspirationRoll: bardicRoll } : {}),
-      }
-      if (Object.keys(attackOptions).length) attackArgs.push(attackOptions)
-      const atkResult = await gameApi.attackRoll(...attackArgs)
-      if (atkResult.lucky?.spent) {
-        if (typeof setClassResources === 'function') {
-          setClassResources(prev => ({
-            ...(prev || {}),
-            lucky_points_remaining: atkResult.lucky.lucky_points_remaining,
-          }))
-        }
-        if (typeof setUseLuckyAttack === 'function') setUseLuckyAttack(false)
-      }
-      if (atkResult.bardic_inspiration?.spent) {
-        if (typeof setClassResources === 'function') {
-          setClassResources(prev => ({
-            ...(prev || {}),
-            ...(atkResult.class_resources || {}),
-            bardic_inspiration: {
-              ...((prev || {}).bardic_inspiration || {}),
-              ...((atkResult.class_resources || {}).bardic_inspiration || {}),
-              uses_remaining: atkResult.bardic_inspiration.uses_remaining,
-            },
-          }))
-        }
-        if (typeof setUseBardicAttack === 'function') setUseBardicAttack(false)
-      }
-
-      if (atkResult.turn_state) setTurnState(atkResult.turn_state)
-      if (atkResult.weapon_resource) {
-        const resourceText = formatWeaponResourceLog(atkResult.weapon_resource)
-        if (resourceText) addLog({ role: 'system', content: resourceText, log_type: 'system' })
-        setCombat(prev => applyWeaponResourceToCombat(prev, playerId, atkResult.weapon_resource))
-      }
-
-      const attacksRemaining = atkResult.attacks_max - atkResult.attacks_made
-      if (attacksRemaining > 0) {
-        addLog({
-          role: 'system',
-          content: `\u2694\uFE0F 额外攻击：还可攻击 ${attacksRemaining} 次`,
-          log_type: 'system',
+      if (!command) {
+        setCombat(previous => {
+          if (damage.combat_revision < (previous?.combat_revision || 0)) return previous
+          return applyActionResultEntityStates(previous, damage)
         })
+        if (damage.turn_state) setTurnState(damage.turn_state)
       }
-
-      if (!atkResult.hit) {
-        ignoreOptionalEffect(() => JuiceAudio.miss())
-        if (atkResult.is_fumble) {
-          ignoreOptionalEffect(() => JuiceShake(document.querySelector('.combat-stage') || document.body, 6, 320))
+      addLog({ role: 'player', content: damage.narration, log_type: 'combat',
+        dice_result: { damage: damage.damage_total, total_damage: damage.total_damage },
+        rule_result: `实际伤害 ${damage.total_damage}`,
+        state_changes: buildCombatStateChangeSummary(damage, { targetName: attack.target_name }),
+      })
+      if (damage.sneak_attack_damage > 0) addLog({ role: 'system', log_type: 'system',
+        content: `偷袭！额外造成 ${damage.sneak_attack_damage} 点伤害` })
+      if (damage.can_smite && !command) setSmitePrompt({
+        show: true, targetId: damage.target_id, isCrit: Boolean(damage.is_crit),
+        pendingSmiteId: damage.turn_state?.pending_smite?.pending_smite_id,
+        turnToken: damage.turn_state?.pending_smite?.turn_token,
+        targetIsUndeadOrFiend: Boolean(damage.turn_state?.pending_smite?.target_is_undead_or_fiend),
+      })
+      if (damage.combat_over) setCombatOver(damage.outcome)
+    } catch (error) {
+      needsRefresh = true
+      // Definitive rejection clears this local attempt; a saved server-side hit
+      // remains available from the refreshed snapshot. Transport/5xx errors retry
+      // the original identifier and never create a second attack.
+      const status = error.response?.status ?? error.status
+      if (status >= 400 && status < 500 && status !== 408 && status !== 429) remember(null)
+      if (stillActive()) setError(formatCombatError(error))
+    } finally {
+      if (stillActive()) {
+        if (completed) setSelectedTarget(null)
+        if (needsRefresh) {
+          try { await loadCombatSnapshot?.({ throwOnError: true, scheduleAi: false }) }
+          catch (error) { setError(formatCombatError(error)) }
         }
-        const missText = atkResult.narration || (atkResult.is_fumble
-          ? `\uD83D\uDC80 大失手！${atkResult.attacker_name} 对 ${atkResult.target_name} 攻击失手。（${atkResult.attack_total} vs AC${atkResult.target_ac}）`
-          : `${atkResult.attacker_name} 攻击 ${atkResult.target_name}，未命中。（${atkResult.attack_total} vs AC${atkResult.target_ac}）`)
-        addLog({ role: 'player', content: missText, log_type: 'combat',
-          dice_result: { attack: buildAttackLogDice(atkResult, false) },
-          rule_result: atkResult.is_fumble ? '大失手' : '攻击未命中',
-          state_changes: buildCombatStateChangeSummary(atkResult, { includeDefenderInterception: false }),
-        })
-        setSelectedTarget(null)
+      }
+      if (flight.current === operation) {
         processingRef.current = false
         setIsProcessing(false)
-        return
       }
-
-      if (atkResult.is_crit) {
-        ignoreOptionalEffect(() => JuiceAudio.crit())
-        ignoreOptionalEffect(() => JuiceShake(document.querySelector('.combat-stage') || document.body, 10, 420))
-      } else {
-        ignoreOptionalEffect(() => JuiceAudio.hit())
-      }
-      const hitLabel = atkResult.is_crit ? '\uD83D\uDCA5 暴击！' : '命中！'
-      addLog({ role: 'system', content: `${hitLabel} ${atkResult.attacker_name} 对 ${atkResult.target_name}（${atkResult.attack_total} vs AC${atkResult.target_ac}）`, log_type: 'combat',
-        dice_result: { attack: buildAttackLogDice(atkResult, true) },
-        rule_result: atkResult.is_crit ? '暴击命中' : '攻击命中',
-        state_changes: buildCombatStateChangeSummary(atkResult, { includeDefenderInterception: false }),
-      })
-
-      setTimeout(async () => {
-        try {
-          const { count: dmgCount, faces: damageFaces } = parseDiceNotation(atkResult.damage_dice || '1d8')
-          const { total: dmgTotal, rolls: dmgRolls } = await rollDice3D(damageFaces, dmgCount)
-          showDice({ faces: damageFaces, result: dmgTotal, label: '伤害骰', count: dmgCount })
-
-          const dmgResult = await gameApi.damageRoll(sessionId, atkResult.pending_attack_id, dmgRolls)
-
-          setCombat(prev => {
-            if (!prev) return prev
-            return applyActionResultEntityStates(prev, dmgResult)
-          })
-
-          if (dmgResult.turn_state) setTurnState(dmgResult.turn_state)
-
-          addLog({ role: 'player', content: dmgResult.narration, log_type: 'combat',
-            dice_result: { damage: dmgResult.damage_total, total_damage: dmgResult.total_damage },
-            rule_result: dmgResult.total_damage !== undefined
-              ? `实际伤害 ${dmgResult.total_damage}`
-              : undefined,
-            state_changes: buildCombatStateChangeSummary(dmgResult, {
-              targetName: atkResult.target_name,
-            }),
-          })
-
-          if (dmgResult.sneak_attack_damage > 0) {
-            addLog({ role: 'system', content: `\uD83D\uDDE1\uFE0F 偷袭！额外造成 ${dmgResult.sneak_attack_damage} 点伤害`, log_type: 'system' })
-          }
-
-          if (dmgResult.can_smite) {
-            setSmitePrompt({
-              show: true,
-              targetId: dmgResult.target_id,
-              isCrit: Boolean(dmgResult.is_crit),
-            })
-          }
-
-          if (dmgResult.combat_over) { setCombatOver(dmgResult.outcome) }
-        } catch (e2) {
-          setError(formatCombatError(e2))
-        } finally {
-          setSelectedTarget(null)
-          processingRef.current = false
-          setIsProcessing(false)
-        }
-      }, 1800)
-    } catch (e) {
-      setError(formatCombatError(e))
-      processingRef.current = false
-      setIsProcessing(false)
     }
-  }, [
-    addLog,
-    classResources,
-    combat,
-    canActThisTurn,
-    isPlayerTurn,
-    isProcessing,
-    isRanged,
-    playerId,
-    processingRef,
-    prediction,
-    selectedTarget,
-    selectedWeaponName,
-    sessionId,
-    setCombat,
-    setCombatOver,
-    setError,
-    setClassResources,
-    setIsProcessing,
-    setSelectedTarget,
-    setSmitePrompt,
-    setTurnState,
-    setUseBardicAttack,
-    setUseLuckyAttack,
-    showDice,
-    useBardicAttack,
-    useLuckyAttack,
-  ])
+  }, [sessionId, playerId, selectedTarget, isRanged, selectedWeaponName, combat,
+    isProcessing, canActThisTurn, isPlayerTurn, processingRef, setIsProcessing,
+    setError, showDice, addLog, setTurnState, setCombat, setSelectedTarget,
+    setSmitePrompt, setCombatOver, loadCombatSnapshot, classResources,
+    useLuckyAttack, setUseLuckyAttack, useBardicAttack, setUseBardicAttack,
+    setClassResources, command, pendingAttack, key, remember])
+
+  return { handleAttack, attackNeedsRecovery: Boolean(command || pendingAttack) }
 }

@@ -73,10 +73,18 @@ node scripts\stage7_5_launch_experience_smoke.mjs --mutating --frontend-origin h
 The mutating mode still logs in through the deployed frontend and opens
 Adventure tools first. It then clicks the fixed exploration choice, waits for
 the real combat route, uses the authenticated browser session to resolve one
-deterministic attack-roll / damage-roll / end-turn sequence, claims the
+server-rolled attack, resolves damage only on a hit, ends the turn, claims the
 `Gate Token` to the party stash, refreshes Combat, and records the before/after
 HP, turn-token, loot, and log checks in the JSON artifact. The default
 `claim_loot_id` is `loot_gear_gate_token_0`.
+
+The combat calls now send a request ID, combat ID and expected turn token. They
+never submit fixed attack or damage dice. A miss must leave the target HP unchanged;
+a hit must settle its returned pending attack and reduce HP. The artifact records
+`attack_hit` and `attack_resolved`, so a valid miss is distinguished from damage
+coverage. This smoke is a round-trip check, not evidence that both hit and miss
+paths ran in the same browser session. Deterministic hit/damage coverage belongs
+in backend tests with controlled server randomness.
 
 ## Evidence Covered
 

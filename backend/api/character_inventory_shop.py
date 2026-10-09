@@ -1,3 +1,4 @@
+from services.character_mutation_service import commit_character_changes
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -44,7 +45,7 @@ async def buy_character_item(
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     char.equipment = result["equipment"]
-    await db.commit()
+    await commit_character_changes(db)
     return result
 
 
@@ -75,7 +76,7 @@ async def sell_character_item(
     if item_category == "armor":
         recalculate_character_derived(char, equipment)
 
-    await db.commit()
+    await commit_character_changes(db)
     return result
 
 
@@ -115,7 +116,7 @@ async def transfer_character_item(
 
     source.equipment = result["source_equipment"]
     target.equipment = result["target_equipment"]
-    await db.commit()
+    await commit_character_changes(db)
     return {
         "transferred": result["transferred"],
         "target_character_id": target.id,

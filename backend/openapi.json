@@ -1,6 +1,47 @@
 {
   "components": {
     "schemas": {
+      "AITakeoverRequest": {
+        "properties": {
+          "character_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character Id"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          }
+        },
+        "title": "AITakeoverRequest",
+        "type": "object"
+      },
       "AITurnRequest": {
         "properties": {
           "expected_turn_token": {
@@ -70,6 +111,11 @@
       },
       "AiCompanionInfo": {
         "properties": {
+          "appearance_revision": {
+            "default": 0,
+            "title": "Appearance Revision",
+            "type": "integer"
+          },
           "base_hp_max": {
             "anyOf": [
               {
@@ -91,6 +137,16 @@
               }
             ],
             "title": "Char Class"
+          },
+          "gender": {
+            "default": "unspecified",
+            "title": "Gender",
+            "type": "string"
+          },
+          "gender_label": {
+            "default": "",
+            "title": "Gender Label",
+            "type": "string"
           },
           "hp_max": {
             "anyOf": [
@@ -121,6 +177,18 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "portrait": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Portrait"
           },
           "race": {
             "anyOf": [
@@ -184,6 +252,80 @@
         "title": "AmmoUpdateResult",
         "type": "object"
       },
+      "AppearanceResult": {
+        "additionalProperties": false,
+        "properties": {
+          "appearance_revision": {
+            "title": "Appearance Revision",
+            "type": "integer"
+          },
+          "gender": {
+            "default": "unspecified",
+            "enum": [
+              "unspecified",
+              "male",
+              "female",
+              "custom"
+            ],
+            "title": "Gender",
+            "type": "string"
+          },
+          "gender_label": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Gender Label",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "portrait": {
+            "$ref": "#/components/schemas/CharacterPortrait"
+          }
+        },
+        "required": [
+          "id",
+          "appearance_revision"
+        ],
+        "title": "AppearanceResult",
+        "type": "object"
+      },
+      "AppearanceUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_appearance_revision": {
+            "minimum": 0.0,
+            "title": "Expected Appearance Revision",
+            "type": "integer"
+          },
+          "gender": {
+            "default": "unspecified",
+            "enum": [
+              "unspecified",
+              "male",
+              "female",
+              "custom"
+            ],
+            "title": "Gender",
+            "type": "string"
+          },
+          "gender_label": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Gender Label",
+            "type": "string"
+          },
+          "portrait": {
+            "$ref": "#/components/schemas/CharacterPortrait"
+          }
+        },
+        "required": [
+          "expected_appearance_revision"
+        ],
+        "title": "AppearanceUpdate",
+        "type": "object"
+      },
       "AttackRollRequest": {
         "properties": {
           "action_type": {
@@ -202,6 +344,11 @@
             ],
             "title": "Bardic Inspiration Roll"
           },
+          "combat_id": {
+            "minLength": 1,
+            "title": "Combat Id",
+            "type": "string"
+          },
           "d20_value": {
             "anyOf": [
               {
@@ -218,15 +365,9 @@
             "type": "string"
           },
           "expected_turn_token": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expected Turn Token"
+            "minLength": 1,
+            "title": "Expected Turn Token",
+            "type": "string"
           },
           "is_offhand": {
             "default": false,
@@ -243,6 +384,12 @@
               }
             ],
             "title": "Lucky D20 Value"
+          },
+          "request_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
           },
           "second_d20_value": {
             "anyOf": [
@@ -282,8 +429,11 @@
           }
         },
         "required": [
+          "request_id",
+          "combat_id",
           "entity_id",
-          "target_id"
+          "target_id",
+          "expected_turn_token"
         ],
         "title": "AttackRollRequest",
         "type": "object"
@@ -302,8 +452,79 @@
         "title": "Body_upload_module_modules_upload_post",
         "type": "object"
       },
+      "Body_upload_portrait_characters_portraits_upload_post": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_portrait_characters_portraits_upload_post",
+        "type": "object"
+      },
+      "BossWindowRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "combat_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Combat Id",
+            "type": "string"
+          },
+          "window_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Window Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "combat_id",
+          "window_id"
+        ],
+        "title": "BossWindowRequest",
+        "type": "object"
+      },
       "BuyItemRequest": {
         "properties": {
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_session_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Session Revision"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
           "item_category": {
             "title": "Item Category",
             "type": "string"
@@ -316,6 +537,19 @@
             "default": 1,
             "title": "Quantity",
             "type": "integer"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
           }
         },
         "required": [
@@ -331,6 +565,11 @@
         "properties": {
           "ac": {
             "title": "Ac",
+            "type": "integer"
+          },
+          "appearance_revision": {
+            "default": 0,
+            "title": "Appearance Revision",
             "type": "integer"
           },
           "base_hp_max": {
@@ -416,6 +655,22 @@
             ],
             "title": "Fighting Style"
           },
+          "gender": {
+            "default": "unspecified",
+            "enum": [
+              "unspecified",
+              "male",
+              "female",
+              "custom"
+            ],
+            "title": "Gender",
+            "type": "string"
+          },
+          "gender_label": {
+            "default": "",
+            "title": "Gender Label",
+            "type": "string"
+          },
           "hp_current": {
             "title": "Hp Current",
             "type": "integer"
@@ -459,6 +714,17 @@
             "title": "Name",
             "type": "string"
           },
+          "portrait": {
+            "$ref": "#/components/schemas/CharacterPortrait",
+            "default": {
+              "crop": {
+                "x": 0.5,
+                "y": 0.0,
+                "zoom": 1.8
+              },
+              "source": "auto"
+            }
+          },
           "proficient_saves": {
             "default": [],
             "items": {
@@ -500,6 +766,33 @@
         "title": "CharacterBrief",
         "type": "object"
       },
+      "CharacterControlRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "human",
+              "ai"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "policy": {
+            "default": "assist",
+            "enum": [
+              "assist",
+              "automatic"
+            ],
+            "title": "Policy",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "title": "CharacterControlRequest",
+        "type": "object"
+      },
       "CharacterDetail": {
         "additionalProperties": true,
         "description": "对应 api.characters._serialize_character 返回。和 CharacterBrief 的区别：\nBrief 只给 DM 上下文用（精简），Detail 给前端创角 / 角色面板（完整）。",
@@ -524,6 +817,11 @@
               }
             ],
             "title": "Alignment"
+          },
+          "appearance_revision": {
+            "default": 0,
+            "title": "Appearance Revision",
+            "type": "integer"
           },
           "background": {
             "anyOf": [
@@ -603,6 +901,18 @@
             ],
             "title": "Combat Preference"
           },
+          "command_context": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Command Context"
+          },
           "concentration": {
             "anyOf": [
               {
@@ -669,6 +979,22 @@
             ],
             "title": "Fighting Style"
           },
+          "gender": {
+            "default": "unspecified",
+            "enum": [
+              "unspecified",
+              "male",
+              "female",
+              "custom"
+            ],
+            "title": "Gender",
+            "type": "string"
+          },
+          "gender_label": {
+            "default": "",
+            "title": "Gender Label",
+            "type": "string"
+          },
           "hp_current": {
             "title": "Hp Current",
             "type": "integer"
@@ -732,6 +1058,17 @@
             ],
             "title": "Personality"
           },
+          "portrait": {
+            "$ref": "#/components/schemas/CharacterPortrait",
+            "default": {
+              "crop": {
+                "x": 0.5,
+                "y": 0.0,
+                "zoom": 1.8
+              },
+              "source": "auto"
+            }
+          },
           "prepared_spells": {
             "default": [],
             "items": {
@@ -759,6 +1096,17 @@
           "race": {
             "title": "Race",
             "type": "string"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
           },
           "speech_style": {
             "anyOf": [
@@ -873,6 +1221,39 @@
         "title": "CharacterOptionsResponse",
         "type": "object"
       },
+      "CharacterPortrait": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asset Id"
+          },
+          "crop": {
+            "$ref": "#/components/schemas/PortraitCrop"
+          },
+          "source": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "builtin",
+              "upload",
+              "emblem"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "title": "CharacterPortrait",
+        "type": "object"
+      },
       "CharacterRestResult": {
         "additionalProperties": true,
         "description": "单个角色的休息结果。长休 / 短休字段是并集。",
@@ -887,6 +1268,17 @@
               }
             ],
             "title": "Base Hp Max"
+          },
+          "character_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character Id"
           },
           "class_resources": {
             "anyOf": [
@@ -989,6 +1381,14 @@
             ],
             "title": "Hit Die Roll"
           },
+          "hit_die_rolls": {
+            "default": [],
+            "items": {
+              "type": "integer"
+            },
+            "title": "Hit Die Rolls",
+            "type": "array"
+          },
           "hp_current": {
             "title": "Hp Current",
             "type": "integer"
@@ -1007,6 +1407,17 @@
           "hp_recovered": {
             "title": "Hp Recovered",
             "type": "integer"
+          },
+          "ineligible_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ineligible Reason"
           },
           "name": {
             "title": "Name",
@@ -1150,11 +1561,34 @@
         "type": "object"
       },
       "CombatActionRequest": {
+        "additionalProperties": false,
         "properties": {
           "action_text": {
             "default": "普通攻击",
             "title": "Action Text",
             "type": "string"
+          },
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
           },
           "expected_turn_token": {
             "anyOf": [
@@ -1177,6 +1611,19 @@
             "title": "Is Ranged",
             "type": "boolean"
           },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
           "target_id": {
             "anyOf": [
               {
@@ -1187,6 +1634,17 @@
               }
             ],
             "title": "Target Id"
+          },
+          "weapon_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weapon Name"
           }
         },
         "title": "CombatActionRequest",
@@ -1317,9 +1775,16 @@
         "type": "object"
       },
       "CombatInspectRequest": {
+        "additionalProperties": false,
         "properties": {
           "character_id": {
             "title": "Character Id",
+            "type": "string"
+          },
+          "combat_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Combat Id",
             "type": "string"
           },
           "d20_value": {
@@ -1345,15 +1810,16 @@
             "title": "Dc"
           },
           "expected_turn_token": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expected Turn Token"
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Expected Turn Token",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
           },
           "second_d20_value": {
             "anyOf": [
@@ -1377,6 +1843,9 @@
           }
         },
         "required": [
+          "request_id",
+          "combat_id",
+          "expected_turn_token",
           "character_id",
           "target_id"
         ],
@@ -1387,6 +1856,17 @@
         "additionalProperties": true,
         "description": "对应 api.combat.info.get_combat_state 的返回。",
         "properties": {
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
           "combat_revision": {
             "default": 0,
             "title": "Combat Revision",
@@ -1440,6 +1920,11 @@
               }
             ],
             "title": "Legendary Action Prompt"
+          },
+          "reaction_pending": {
+            "default": false,
+            "title": "Reaction Pending",
+            "type": "boolean"
           },
           "round_number": {
             "default": 1,
@@ -1648,6 +2133,23 @@
             ],
             "title": "Fighting Style"
           },
+          "gender": {
+            "default": "unspecified",
+            "enum": [
+              "unspecified",
+              "male",
+              "female",
+              "custom"
+            ],
+            "title": "Gender",
+            "type": "string"
+          },
+          "gender_label": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Gender Label",
+            "type": "string"
+          },
           "known_spells": {
             "default": [],
             "items": {
@@ -1692,6 +2194,9 @@
             ],
             "title": "Personality"
           },
+          "portrait": {
+            "$ref": "#/components/schemas/CharacterPortrait"
+          },
           "proficient_skills": {
             "default": [],
             "items": {
@@ -1703,6 +2208,17 @@
           "race": {
             "title": "Race",
             "type": "string"
+          },
+          "room_session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Room Session Id"
           },
           "speech_style": {
             "anyOf": [
@@ -1760,6 +2276,9 @@
           "module_id": {
             "title": "Module Id",
             "type": "string"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/RulesProfile"
           },
           "save_name": {
             "anyOf": [
@@ -1829,6 +2348,9 @@
           "player_character_id": {
             "title": "Player Character Id",
             "type": "string"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/RulesProfile"
           },
           "save_name": {
             "anyOf": [
@@ -1914,6 +2436,10 @@
             "title": "Character Id",
             "type": "string"
           },
+          "combat_id": {
+            "title": "Combat Id",
+            "type": "string"
+          },
           "d20_value": {
             "anyOf": [
               {
@@ -1925,6 +2451,10 @@
             ],
             "title": "D20 Value"
           },
+          "expected_turn_token": {
+            "title": "Expected Turn Token",
+            "type": "string"
+          },
           "use_bardic_inspiration": {
             "default": false,
             "title": "Use Bardic Inspiration",
@@ -1932,6 +2462,8 @@
           }
         },
         "required": [
+          "combat_id",
+          "expected_turn_token",
           "character_id"
         ],
         "title": "DeathSaveRequest",
@@ -2050,6 +2582,7 @@
         "type": "object"
       },
       "DelayTurnRequest": {
+        "additionalProperties": false,
         "properties": {
           "after_entity_id": {
             "anyOf": [
@@ -2062,18 +2595,30 @@
             ],
             "title": "After Entity Id"
           },
+          "combat_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Combat Id",
+            "type": "string"
+          },
           "expected_turn_token": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expected Turn Token"
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Expected Turn Token",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
           }
         },
+        "required": [
+          "request_id",
+          "combat_id",
+          "expected_turn_token"
+        ],
         "title": "DelayTurnRequest",
         "type": "object"
       },
@@ -2091,6 +2636,7 @@
         "type": "object"
       },
       "EndTurnRequest": {
+        "additionalProperties": false,
         "properties": {
           "bardic_inspiration_roll": {
             "anyOf": [
@@ -2103,16 +2649,23 @@
             ],
             "title": "Bardic Inspiration Roll"
           },
+          "combat_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Combat Id",
+            "type": "string"
+          },
           "expected_turn_token": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expected Turn Token"
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Expected Turn Token",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
           },
           "use_bardic_inspiration": {
             "default": false,
@@ -2120,6 +2673,11 @@
             "type": "boolean"
           }
         },
+        "required": [
+          "request_id",
+          "combat_id",
+          "expected_turn_token"
+        ],
         "title": "EndTurnRequest",
         "type": "object"
       },
@@ -2306,10 +2864,44 @@
       },
       "EquipmentUpdateRequest": {
         "properties": {
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
           "equip": {
             "default": true,
             "title": "Equip",
             "type": "boolean"
+          },
+          "expected_session_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Session Revision"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
           },
           "item_category": {
             "title": "Item Category",
@@ -2318,6 +2910,19 @@
           "item_name": {
             "title": "Item Name",
             "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
           }
         },
         "required": [
@@ -2423,6 +3028,19 @@
               }
             ],
             "title": "Character Id"
+          },
+          "prompt_id": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Id"
           },
           "reaction_type": {
             "enum": [
@@ -2615,7 +3233,14 @@
         "type": "object"
       },
       "GrappleEscapeRequest": {
+        "additionalProperties": false,
         "properties": {
+          "combat_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Combat Id",
+            "type": "string"
+          },
           "cutting_words_roll": {
             "anyOf": [
               {
@@ -2626,6 +3251,18 @@
               }
             ],
             "title": "Cutting Words Roll"
+          },
+          "expected_turn_token": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Expected Turn Token",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
           },
           "skill": {
             "anyOf": [
@@ -2662,13 +3299,25 @@
             "title": "Use Cutting Words"
           }
         },
+        "required": [
+          "request_id",
+          "combat_id",
+          "expected_turn_token"
+        ],
         "title": "GrappleEscapeRequest",
         "type": "object"
       },
       "GrappleShoveRequest": {
+        "additionalProperties": false,
         "properties": {
           "action_type": {
             "title": "Action Type",
+            "type": "string"
+          },
+          "combat_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Combat Id",
             "type": "string"
           },
           "cutting_words_roll": {
@@ -2681,6 +3330,18 @@
               }
             ],
             "title": "Cutting Words Roll"
+          },
+          "expected_turn_token": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Expected Turn Token",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
           },
           "shove_type": {
             "default": "prone",
@@ -2705,6 +3366,9 @@
           }
         },
         "required": [
+          "request_id",
+          "combat_id",
+          "expected_turn_token",
           "action_type",
           "target_id"
         ],
@@ -2722,6 +3386,18 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HouseRules": {
+        "additionalProperties": false,
+        "properties": {
+          "ability_check_critical_outcomes": {
+            "default": false,
+            "title": "Ability Check Critical Outcomes",
+            "type": "boolean"
+          }
+        },
+        "title": "HouseRules",
         "type": "object"
       },
       "JoinRoomRequest": {
@@ -2784,6 +3460,7 @@
         "type": "object"
       },
       "LairActionRequest": {
+        "additionalProperties": false,
         "properties": {
           "action_id": {
             "anyOf": [
@@ -2795,6 +3472,12 @@
               }
             ],
             "title": "Action Id"
+          },
+          "combat_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Combat Id",
+            "type": "string"
           },
           "source_id": {
             "anyOf": [
@@ -2831,12 +3514,23 @@
               }
             ],
             "title": "Target Ids"
+          },
+          "window_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Window Id",
+            "type": "string"
           }
         },
+        "required": [
+          "combat_id",
+          "window_id"
+        ],
         "title": "LairActionRequest",
         "type": "object"
       },
       "LegendaryActionRequest": {
+        "additionalProperties": false,
         "properties": {
           "action_id": {
             "anyOf": [
@@ -2851,6 +3545,12 @@
           },
           "actor_id": {
             "title": "Actor Id",
+            "type": "string"
+          },
+          "combat_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Combat Id",
             "type": "string"
           },
           "target_id": {
@@ -2877,9 +3577,17 @@
               }
             ],
             "title": "Target Ids"
+          },
+          "window_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Window Id",
+            "type": "string"
           }
         },
         "required": [
+          "combat_id",
+          "window_id",
           "actor_id"
         ],
         "title": "LegendaryActionRequest",
@@ -2898,6 +3606,19 @@
               }
             ],
             "title": "Ability Score Increases"
+          },
+          "expected_level": {
+            "anyOf": [
+              {
+                "maximum": 20.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Level"
           },
           "feat_choice": {
             "anyOf": [
@@ -2945,6 +3666,19 @@
             },
             "title": "Maneuver Choices",
             "type": "array"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
           },
           "spell_replacements": {
             "default": [],
@@ -3073,6 +3807,18 @@
       },
       "MemberInfo": {
         "properties": {
+          "character_appearance": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character Appearance"
+          },
           "character_id": {
             "anyOf": [
               {
@@ -3425,6 +4171,43 @@
             "title": "Action Text",
             "type": "string"
           },
+          "character_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character Id"
+          },
+          "combat_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
           "idempotency_key": {
             "anyOf": [
               {
@@ -3436,6 +4219,18 @@
               }
             ],
             "title": "Idempotency Key"
+          },
+          "resolution_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Id"
           },
           "session_id": {
             "title": "Session Id",
@@ -3569,6 +4364,57 @@
         "title": "PlayerActionResponse",
         "type": "object"
       },
+      "PortraitCrop": {
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "default": 0.5,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "default": 0,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Y",
+            "type": "number"
+          },
+          "zoom": {
+            "default": 1.8,
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Zoom",
+            "type": "number"
+          }
+        },
+        "title": "PortraitCrop",
+        "type": "object"
+      },
+      "PortraitUploadResult": {
+        "properties": {
+          "asset_id": {
+            "title": "Asset Id",
+            "type": "string"
+          },
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "asset_id",
+          "width",
+          "height"
+        ],
+        "title": "PortraitUploadResult",
+        "type": "object"
+      },
       "PredictRequest": {
         "properties": {
           "action_key": {
@@ -3588,6 +4434,17 @@
           "target_id": {
             "title": "Target Id",
             "type": "string"
+          },
+          "weapon_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weapon Name"
           }
         },
         "required": [
@@ -3599,12 +4456,59 @@
       },
       "PreparedSpellsRequest": {
         "properties": {
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_session_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Session Revision"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
           "prepared_spells": {
             "items": {
               "type": "string"
             },
             "title": "Prepared Spells",
             "type": "array"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
           }
         },
         "required": [
@@ -3661,6 +4565,11 @@
             "title": "Bardic Inspiration Roll"
           },
           "character_id": {
+            "minLength": 1,
+            "title": "Character Id",
+            "type": "string"
+          },
+          "combat_id": {
             "anyOf": [
               {
                 "type": "string"
@@ -3669,7 +4578,7 @@
                 "type": "null"
               }
             ],
-            "title": "Character Id"
+            "title": "Combat Id"
           },
           "cutting_words_roll": {
             "anyOf": [
@@ -3681,6 +4590,28 @@
               }
             ],
             "title": "Cutting Words Roll"
+          },
+          "pending_reaction_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Reaction Id"
+          },
+          "pending_spell_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Spell Id"
           },
           "reaction_type": {
             "title": "Reaction Type",
@@ -3699,7 +4630,8 @@
           }
         },
         "required": [
-          "reaction_type"
+          "reaction_type",
+          "character_id"
         ],
         "title": "ReactionRequest",
         "type": "object"
@@ -3850,6 +4782,78 @@
         "title": "RegisterRequest",
         "type": "object"
       },
+      "RestHitDieRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "character_id": {
+            "title": "Character Id",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "character_id",
+          "request_id"
+        ],
+        "title": "RestHitDieRequest",
+        "type": "object"
+      },
+      "RestRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "default": "agree",
+            "enum": [
+              "agree",
+              "cancel"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "hit_dice": {
+            "additionalProperties": {
+              "maximum": 20.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "title": "Hit Dice",
+            "type": "object"
+          },
+          "proposal_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Id"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          }
+        },
+        "title": "RestRequest",
+        "type": "object"
+      },
       "RestResponse": {
         "additionalProperties": true,
         "properties": {
@@ -3860,6 +4864,17 @@
             },
             "title": "Characters",
             "type": "array"
+          },
+          "elapsed_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Minutes"
           },
           "interrupted": {
             "default": false,
@@ -3877,15 +4892,88 @@
             ],
             "title": "Interruption Reason"
           },
+          "pending_rest": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pending Rest"
+          },
+          "rest_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rest Id"
+          },
           "rest_type": {
             "title": "Rest Type",
             "type": "string"
+          },
+          "status": {
+            "default": "completed",
+            "title": "Status",
+            "type": "string"
+          },
+          "world_time_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "World Time Minutes"
           }
         },
         "required": [
           "rest_type"
         ],
         "title": "RestResponse",
+        "type": "object"
+      },
+      "RoomCharacterSetup": {
+        "description": "Only public creation constraints; never include the adventure contents.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "level_max": {
+            "title": "Level Max",
+            "type": "integer"
+          },
+          "level_min": {
+            "title": "Level Min",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "recommended_party_size": {
+            "title": "Recommended Party Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "level_min",
+          "level_max",
+          "recommended_party_size"
+        ],
+        "title": "RoomCharacterSetup",
         "type": "object"
       },
       "RoomInfo": {
@@ -3908,6 +4996,17 @@
             },
             "title": "Ai Companions",
             "type": "array"
+          },
+          "ai_driver_user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Driver User Id"
           },
           "created_at": {
             "anyOf": [
@@ -4032,6 +5131,9 @@
             "title": "Room Votes",
             "type": "array"
           },
+          "rules": {
+            "$ref": "#/components/schemas/RulesProfile"
+          },
           "save_name": {
             "anyOf": [
               {
@@ -4079,6 +5181,28 @@
         "title": "RoomInfo",
         "type": "object"
       },
+      "RulesProfile": {
+        "additionalProperties": false,
+        "properties": {
+          "house_rules": {
+            "$ref": "#/components/schemas/HouseRules"
+          },
+          "ruleset_id": {
+            "const": "dnd5e-2014",
+            "default": "dnd5e-2014",
+            "title": "Ruleset Id",
+            "type": "string"
+          },
+          "version": {
+            "const": 1,
+            "default": 1,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "title": "RulesProfile",
+        "type": "object"
+      },
       "SelectEncounterTemplateRequest": {
         "properties": {
           "template_id": {
@@ -4094,6 +5218,40 @@
       },
       "SellItemRequest": {
         "properties": {
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_session_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Session Revision"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
           "item_category": {
             "title": "Item Category",
             "type": "string"
@@ -4106,6 +5264,19 @@
           "item_name": {
             "title": "Item Name",
             "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
           }
         },
         "required": [
@@ -4141,6 +5312,14 @@
               "$ref": "#/components/schemas/CharacterBrief"
             },
             "title": "Companions",
+            "type": "array"
+          },
+          "controlled_character_ids": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Controlled Character Ids",
             "type": "array"
           },
           "current_scene": {
@@ -4497,6 +5676,8 @@
           "bardic_inspiration_roll": {
             "anyOf": [
               {
+                "maximum": 12.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -4509,9 +5690,23 @@
             "title": "Character Id",
             "type": "string"
           },
+          "check_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Id"
+          },
           "d20_value": {
             "anyOf": [
               {
+                "maximum": 20.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -4521,12 +5716,23 @@
             "title": "D20 Value"
           },
           "dc": {
-            "title": "Dc",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dc"
           },
           "lucky_d20_value": {
             "anyOf": [
               {
+                "maximum": 20.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -4538,6 +5744,8 @@
           "second_d20_value": {
             "anyOf": [
               {
+                "maximum": 20.0,
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -4551,8 +5759,15 @@
             "type": "string"
           },
           "skill": {
-            "title": "Skill",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skill"
           },
           "use_bardic_inspiration": {
             "default": false,
@@ -4567,9 +5782,7 @@
         },
         "required": [
           "session_id",
-          "character_id",
-          "skill",
-          "dc"
+          "character_id"
         ],
         "title": "SkillCheckRequest",
         "type": "object"
@@ -4582,6 +5795,28 @@
             "default": false,
             "title": "Advantage",
             "type": "boolean"
+          },
+          "character_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character Id"
+          },
+          "check_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check Id"
           },
           "d20": {
             "title": "D20",
@@ -4612,6 +5847,11 @@
             "title": "Proficient",
             "type": "boolean"
           },
+          "replayed": {
+            "default": false,
+            "title": "Replayed",
+            "type": "boolean"
+          },
           "success": {
             "title": "Success",
             "type": "boolean"
@@ -4632,6 +5872,16 @@
       },
       "SmiteRequest": {
         "properties": {
+          "character_id": {
+            "minLength": 1,
+            "title": "Character Id",
+            "type": "string"
+          },
+          "combat_id": {
+            "minLength": 1,
+            "title": "Combat Id",
+            "type": "string"
+          },
           "damage_values": {
             "anyOf": [
               {
@@ -4646,6 +5896,16 @@
             ],
             "title": "Damage Values"
           },
+          "decline": {
+            "default": false,
+            "title": "Decline",
+            "type": "boolean"
+          },
+          "expected_turn_token": {
+            "minLength": 1,
+            "title": "Expected Turn Token",
+            "type": "string"
+          },
           "is_crit": {
             "anyOf": [
               {
@@ -4657,10 +5917,23 @@
             ],
             "title": "Is Crit"
           },
+          "pending_smite_id": {
+            "minLength": 1,
+            "title": "Pending Smite Id",
+            "type": "string"
+          },
           "slot_level": {
-            "default": 1,
-            "title": "Slot Level",
-            "type": "integer"
+            "anyOf": [
+              {
+                "maximum": 9.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot Level"
           },
           "target_id": {
             "anyOf": [
@@ -4679,6 +5952,12 @@
             "type": "boolean"
           }
         },
+        "required": [
+          "character_id",
+          "combat_id",
+          "expected_turn_token",
+          "pending_smite_id"
+        ],
         "title": "SmiteRequest",
         "type": "object"
       },
@@ -4793,16 +6072,21 @@
             "title": "Caster Id",
             "type": "string"
           },
+          "combat_id": {
+            "minLength": 1,
+            "title": "Combat Id",
+            "type": "string"
+          },
           "expected_turn_token": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expected Turn Token"
+            "minLength": 1,
+            "title": "Expected Turn Token",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
           },
           "spell_level": {
             "default": 1,
@@ -4845,8 +6129,11 @@
           }
         },
         "required": [
+          "request_id",
+          "combat_id",
           "caster_id",
-          "spell_name"
+          "spell_name",
+          "expected_turn_token"
         ],
         "title": "SpellRequest",
         "type": "object"
@@ -4868,6 +6155,11 @@
             "title": "Caster Id",
             "type": "string"
           },
+          "combat_id": {
+            "minLength": 1,
+            "title": "Combat Id",
+            "type": "string"
+          },
           "d20_value": {
             "anyOf": [
               {
@@ -4880,15 +6172,15 @@
             "title": "D20 Value"
           },
           "expected_turn_token": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Expected Turn Token"
+            "minLength": 1,
+            "title": "Expected Turn Token",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
           },
           "second_d20_value": {
             "anyOf": [
@@ -4937,8 +6229,11 @@
           }
         },
         "required": [
+          "request_id",
+          "combat_id",
           "caster_id",
-          "spell_name"
+          "spell_name",
+          "expected_turn_token"
         ],
         "title": "SpellRollRequest",
         "type": "object"
@@ -5008,6 +6303,40 @@
       },
       "TransferItemRequest": {
         "properties": {
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_session_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Session Revision"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
           "item_category": {
             "title": "Item Category",
             "type": "string"
@@ -5020,6 +6349,19 @@
           "item_name": {
             "title": "Item Name",
             "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
           },
           "target_character_id": {
             "title": "Target Character Id",
@@ -5036,9 +6378,56 @@
       },
       "UseItemRequest": {
         "properties": {
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_session_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Session Revision"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
           "item_name": {
             "title": "Item Name",
             "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
           },
           "session_id": {
             "anyOf": [
@@ -5335,6 +6724,145 @@
         ]
       }
     },
+    "/characters/portraits/library": {
+      "get": {
+        "operationId": "portrait_library_characters_portraits_library_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PortraitUploadResult"
+                  },
+                  "title": "Response Portrait Library Characters Portraits Library Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Portrait Library",
+        "tags": [
+          "character-art"
+        ]
+      }
+    },
+    "/characters/portraits/upload": {
+      "post": {
+        "operationId": "upload_portrait_characters_portraits_upload_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_upload_portrait_characters_portraits_upload_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortraitUploadResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Portrait",
+        "tags": [
+          "character-art"
+        ]
+      }
+    },
+    "/characters/portraits/{asset_id}": {
+      "delete": {
+        "operationId": "delete_portrait_characters_portraits__asset_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Portrait",
+        "tags": [
+          "character-art"
+        ]
+      },
+      "get": {
+        "operationId": "get_portrait_characters_portraits__asset_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Portrait",
+        "tags": [
+          "character-art"
+        ]
+      }
+    },
     "/characters/shop/inventory": {
       "get": {
         "description": "Return all available items for purchase (weapons, armor, gear).",
@@ -5475,6 +7003,58 @@
         "summary": "Update Ammo",
         "tags": [
           "characters"
+        ]
+      }
+    },
+    "/characters/{character_id}/appearance": {
+      "patch": {
+        "operationId": "update_appearance_characters__character_id__appearance_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppearanceUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppearanceResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Appearance",
+        "tags": [
+          "character-art"
         ]
       }
     },
@@ -6083,7 +7663,6 @@
     },
     "/game/combat/{session_id}/action": {
       "post": {
-        "description": "玩家战斗行动（攻击 / 闪避 / 冲刺 / 脱离接战 / 协助）。\n本端点不再自动推进回合——玩家需明确调用 /end-turn 结束回合。",
         "operationId": "combat_action_game_combat__session_id__action_post",
         "parameters": [
           {
@@ -6504,7 +8083,6 @@
     },
     "/game/combat/{session_id}/death-save": {
       "post": {
-        "description": "Resolve a DnD 5e death saving throw for a 0-HP character.",
         "operationId": "death_saving_throw_game_combat__session_id__death_save_post",
         "parameters": [
           {
@@ -6576,7 +8154,8 @@
                 "$ref": "#/components/schemas/DelayTurnRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -6670,7 +8249,8 @@
                 "$ref": "#/components/schemas/EndTurnRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -6911,7 +8491,6 @@
     },
     "/game/combat/{session_id}/lair-action/skip": {
       "post": {
-        "description": "Persistently skip the active Lair Action window without applying effects.",
         "operationId": "skip_lair_action_game_combat__session_id__lair_action_skip_post",
         "parameters": [
           {
@@ -6924,6 +8503,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BossWindowRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -6954,7 +8543,7 @@
     },
     "/game/combat/{session_id}/legendary-action": {
       "post": {
-        "description": "Resolve a non-damage Legendary Action window and spend its resource.",
+        "description": "Resolve a Legendary Action and spend its resource in the same transaction.",
         "operationId": "use_legendary_action_game_combat__session_id__legendary_action_post",
         "parameters": [
           {
@@ -7007,7 +8596,6 @@
     },
     "/game/combat/{session_id}/legendary-action/skip": {
       "post": {
-        "description": "Persistently skip the active Legendary Action window without spending resources.",
         "operationId": "skip_legendary_action_game_combat__session_id__legendary_action_skip_post",
         "parameters": [
           {
@@ -7020,6 +8608,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BossWindowRequest"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -7474,7 +9072,6 @@
     },
     "/game/combat/{session_id}/spell": {
       "post": {
-        "description": "施放法术（消耗法术位，计算升环效果）\n- 单目标：传 target_id\n- AoE 多目标：传 target_ids（空列表 = 命中所有存活敌人）\n- AoE 带豁免：每个目标各自豁免，成功者伤害减半",
         "operationId": "cast_spell_game_combat__session_id__spell_post",
         "parameters": [
           {
@@ -7750,6 +9347,48 @@
           }
         },
         "summary": "Get Room",
+        "tags": [
+          "rooms"
+        ]
+      }
+    },
+    "/game/rooms/{session_id}/character-setup": {
+      "get": {
+        "operationId": "get_character_setup_game_rooms__session_id__character_setup_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomCharacterSetup"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Character Setup",
         "tags": [
           "rooms"
         ]
@@ -8532,9 +10171,63 @@
         ]
       }
     },
+    "/game/sessions/{session_id}/action-receipt": {
+      "get": {
+        "operationId": "get_action_receipt_game_sessions__session_id__action_receipt_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Get Action Receipt Game Sessions  Session Id  Action Receipt Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Action Receipt",
+        "tags": [
+          "game"
+        ]
+      }
+    },
     "/game/sessions/{session_id}/ai-takeover": {
       "post": {
-        "description": "替离线的当前发言者 AI 代演一句，然后走完整探索 DM 流程。",
         "operationId": "ai_takeover_action_game_sessions__session_id__ai_takeover_post",
         "parameters": [
           {
@@ -8547,6 +10240,15 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AITakeoverRequest"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -8570,6 +10272,65 @@
           }
         },
         "summary": "Ai Takeover Action",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/characters/{character_id}/controller": {
+      "post": {
+        "operationId": "change_controller_game_sessions__session_id__characters__character_id__controller_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CharacterControlRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Controller",
         "tags": [
           "game"
         ]
@@ -8888,9 +10649,50 @@
         ]
       }
     },
+    "/game/sessions/{session_id}/progression/import": {
+      "post": {
+        "description": "Explicitly adopt authored milestones for an existing save, preserving its level.",
+        "operationId": "import_progression_game_sessions__session_id__progression_import_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Progression",
+        "tags": [
+          "game"
+        ]
+      }
+    },
     "/game/sessions/{session_id}/rest": {
       "post": {
-        "description": "长休/短休，恢复 HP、法术位、生命骰和职业资源。",
+        "description": "Agree to a rest, then advance shared time and apply each character's choices.",
         "operationId": "take_rest_game_sessions__session_id__rest_post",
         "parameters": [
           {
@@ -8939,6 +10741,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RestRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Request"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -8967,9 +10786,67 @@
         ]
       }
     },
+    "/game/sessions/{session_id}/rest/{rest_id}/hit-die": {
+      "post": {
+        "operationId": "rest_hit_die_game_sessions__session_id__rest__rest_id__hit_die_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "rest_id",
+            "required": true,
+            "schema": {
+              "title": "Rest Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestHitDieRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rest Hit Die",
+        "tags": [
+          "game"
+        ]
+      }
+    },
     "/game/skill-check": {
       "post": {
-        "description": "执行技能检定（正确检查角色是否熟练）",
         "operationId": "skill_check_game_skill_check_post",
         "requestBody": {
           "content": {
@@ -9124,7 +11001,7 @@
     },
     "/modules/upload": {
       "post": {
-        "description": "上传模组文件，异步解析",
+        "description": "Import a validated JSON package, or parse a prose document asynchronously.",
         "operationId": "upload_module_modules_upload_post",
         "requestBody": {
           "content": {

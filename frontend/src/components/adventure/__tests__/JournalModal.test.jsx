@@ -229,7 +229,7 @@ describe('JournalModal', () => {
     expect(within(dossier).queryByText('我盯着后门，别让他们绕过来。')).not.toBeInTheDocument()
   })
 
-  it('focuses the companion section when opened from a bond signal', async () => {
+  it.each([['companions', '队友'], ['clues', '线索']])('focuses the %s section from a related card', async (section, label) => {
     const focusSpy = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(() => {})
     const originalScrollIntoView = HTMLElement.prototype.scrollIntoView
     const scrollIntoView = vi.fn()
@@ -240,14 +240,14 @@ describe('JournalModal', () => {
         session={makeSession()}
         text=""
         loading={false}
-        initialSection="companions"
+        initialSection={section}
         onGenerate={vi.fn()}
         onClose={vi.fn()}
       />,
     )
 
-    const companionSection = screen.getByText('队友', { selector: '.journal-section h4 span' }).closest('section')
-    expect(companionSection).toHaveAttribute('data-journal-section', 'companions')
+    const companionSection = screen.getByText(label, { selector: '.journal-section h4 span' }).closest('section')
+    expect(companionSection).toHaveAttribute('data-journal-section', section)
     expect(companionSection).toHaveAttribute('tabindex', '-1')
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'start' }))
     expect(focusSpy).toHaveBeenCalledWith({ preventScroll: true })

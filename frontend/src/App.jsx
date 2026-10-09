@@ -1,14 +1,17 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import Login from './pages/Login'
-import Home from './pages/Home'
-import CharacterCreate from './pages/CharacterCreate'
-import Adventure from './pages/Adventure'
-import Combat from './pages/Combat'
-import CharacterSheet from './pages/CharacterSheet'
-import RoomLobby from './pages/RoomLobby'
-import Room from './pages/Room'
-import ClassGallery from './pages/ClassGallery'
+const Home = lazy(() => import('./pages/Home'))
+const CharacterCreate = lazy(() => import('./pages/CharacterCreate'))
+const Adventure = lazy(() => import('./pages/Adventure'))
+const Combat = lazy(() => import('./pages/Combat'))
+const CharacterSheet = lazy(() => import('./pages/CharacterSheet'))
+const RoomLobby = lazy(() => import('./pages/RoomLobby'))
+const Room = lazy(() => import('./pages/Room'))
+const ClassGallery = lazy(() => import('./pages/ClassGallery'))
+const SceneArtLibrary = lazy(() => import('./pages/SceneArtLibrary'))
+const TokenArtLibrary = lazy(() => import('./pages/TokenArtLibrary'))
+const WorldArtLibrary = lazy(() => import('./pages/WorldArtLibrary'))
 import AtmosphereBG from './components/AtmosphereBG'
 
 // design v0.10 视觉系统（按依赖顺序加载：tokens 必须最先）
@@ -22,6 +25,7 @@ import './styles/create.css'
 import './styles/tutorial.css'
 import './styles/dm-thinking.css'
 import './styles/compat.css'
+import './styles/ui-completion.css'
 
 // 引入 juice.js 让 JuiceAudio / JuiceShake 挂到 window，
 // 方便 DiceRollerOverlay 等非 React 组件直接调用
@@ -60,7 +64,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <ScenicBackdrop />
-      <Routes>
+      <Suspense fallback={<main className="route-loading" role="status">正在展开冒险卷轴…</main>}><Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />
         <Route path="/setup/:moduleId" element={<ProtectedRoute><CharacterCreate /></ProtectedRoute>} />
@@ -68,10 +72,13 @@ export default function App() {
         <Route path="/combat/:sessionId" element={<ProtectedRoute><Combat /></ProtectedRoute>} />
         <Route path="/character/:characterId" element={<ProtectedRoute><CharacterSheet /></ProtectedRoute>} />
         <Route path="/gallery" element={<ProtectedRoute><ClassGallery /></ProtectedRoute>} />
+        <Route path="/scene-art" element={<ProtectedRoute><SceneArtLibrary /></ProtectedRoute>} />
+        <Route path="/token-art" element={<ProtectedRoute><TokenArtLibrary /></ProtectedRoute>} />
+        <Route path="/world-art" element={<ProtectedRoute><WorldArtLibrary /></ProtectedRoute>} />
         {/* 多人联机 */}
         <Route path="/lobby" element={<ProtectedRoute><RoomLobby /></ProtectedRoute>} />
         <Route path="/room/:sessionId" element={<ProtectedRoute><Room /></ProtectedRoute>} />
-      </Routes>
+      </Routes></Suspense>
     </BrowserRouter>
   )
 }

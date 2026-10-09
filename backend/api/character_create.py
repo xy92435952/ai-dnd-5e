@@ -22,6 +22,7 @@ from services.character_feat_service import (
     validate_feat_prerequisites,
 )
 from services.character_serializer import serialize_character
+from services.character_appearance_service import validate_appearance
 from services.character_starting_spell_service import (
     CharacterStartingSpellError,
     validate_starting_spell_choices,
@@ -48,7 +49,15 @@ async def create_player_character(
     module = result.scalar_one_or_none()
     if not module:
         raise HTTPException(404, "模组不存在")
-    if user_id is not None:
+    if req.room_session_id:
+        from services.room_character_setup_service import require_room_module
+
+        if user_id is None:
+            raise HTTPException(401, "请先登录")
+        room_module = await require_room_module(db, req.room_session_id, user_id)
+        if room_module.id != module.id:
+            raise HTTPException(403, "模组不属于该房间")
+    elif user_id is not None:
         assert_module_access(module, user_id)
     if module.parse_status != "done":
         raise HTTPException(400, "模组尚未解析完成，请稍后再试")
@@ -162,7 +171,11 @@ async def create_player_character(
     class_resources = get_class_resource_defaults(cls_key, req.level, subclass=req.subclass)
     class_resources.update(feat_resource_defaults(feats))
 
+    await validate_appearance(req, db, user_id)
     character = Character(
+        gender=req.gender,
+        gender_label=req.gender_label,
+        portrait=req.portrait.model_dump(),
         user_id=user_id,
         is_player=True,
         name=req.name,

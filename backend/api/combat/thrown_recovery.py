@@ -10,7 +10,9 @@ from services.combat_thrown_recovery_service import recover_thrown_weapons
 from services.session_access_service import assert_character_in_session
 
 
-router = APIRouter(prefix="/game", tags=["combat"])
+from api.combat.mutation_route import CombatMutationRoute
+
+router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRoute)
 
 
 @router.post("/combat/{session_id}/recover-thrown-weapons")

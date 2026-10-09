@@ -12,6 +12,7 @@ export default function DialoguePanel({
   typingText,
   typingDone,
   onAdvanceDialogue,
+  onFinishDialogue,
   logs,
   logsEndRef,
   pendingCheck,
@@ -21,6 +22,7 @@ export default function DialoguePanel({
   onExplorationReaction,
   choices,
   player,
+  rules,
   setPendingCheck,
   onAction,
   input,
@@ -30,28 +32,47 @@ export default function DialoguePanel({
   room,
   isMySpeakTurn,
   multiplayerSyncBlocked = false,
+  actionBlockedReason = '',
+  people = [],
+  companions = [],
 }) {
+  // Preserve chronological entries, while keeping the current scene beside its decisions.
+  const latestNarration = logs.findLastIndex(entry => entry.role === 'dm')
+  const recentStart = Math.max(0, latestNarration >= 0 ? latestNarration - 1 : logs.length - 4)
+  const recentLogs = logs.slice(recentStart)
+  const earlierLogs = logs.slice(0, recentStart)
   return (
     <div
-      className="adventure-dialogue-panel"
+      className={`adventure-dialogue-panel${dialogueMode === 'stage' ? ' playing' : ''}`}
       role="region"
       aria-label="冒险对话面板"
     >
-      {dialogueMode === 'stage' && dialogueQueue[dialogueIdx] && (
+      <section className="adventure-narrative" aria-label="当前叙事">
+      <h2 className="adventure-narrative-heading">此刻 · 冒险现场</h2>
+      {dialogueMode === 'chat' && <a className="adventure-jump-action" href="#adventure-response">前往行动 ↓</a>}
+      {dialogueMode === 'stage' && dialogueQueue[dialogueIdx] && (<>
         <DialogueStagePlayer
+          people={people}
+          companions={companions}
           dialogueQueue={dialogueQueue}
           dialogueIdx={dialogueIdx}
           typingText={typingText}
           typingDone={typingDone}
           onAdvanceDialogue={onAdvanceDialogue}
         />
-      )}
+        {onFinishDialogue && <button className="btn-fantasy adventure-stage-finish" onClick={onFinishDialogue}>阅读完整叙事并行动 →</button>}
+      </>)}
 
       {dialogueMode === 'chat' && (
-        <DialogueLogList logs={logs} logsEndRef={logsEndRef} />
+        <DialogueLogList logs={recentLogs} logsEndRef={logsEndRef} />
       )}
+      {earlierLogs.length > 0 && <details className="adventure-narrative-history">
+        <summary>回看此前记录（{earlierLogs.length} 条）</summary>
+        <div className="adventure-history-entries"><DialogueLogList logs={earlierLogs} /></div>
+      </details>}
+      </section>
 
-      <div className={`crpg-dialogue dialogue-response-shell ${dialogueMode === 'stage' ? 'hidden' : ''}`}>
+      <div id="adventure-response" tabIndex={-1} className={`crpg-dialogue dialogue-response-shell ${dialogueMode === 'stage' ? 'hidden' : ''}`}>
         <DialogueResponseBox
           pendingCheck={pendingCheck}
           pendingExplorationReaction={pendingExplorationReaction}
@@ -60,6 +81,7 @@ export default function DialoguePanel({
           onExplorationReaction={onExplorationReaction}
           choices={choices}
           player={player}
+          rules={rules}
           setPendingCheck={setPendingCheck}
           onAction={onAction}
           input={input}
@@ -69,6 +91,7 @@ export default function DialoguePanel({
           room={room}
           isMySpeakTurn={isMySpeakTurn}
           multiplayerSyncBlocked={multiplayerSyncBlocked}
+          actionBlockedReason={actionBlockedReason}
         />
       </div>
     </div>

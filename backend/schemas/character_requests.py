@@ -1,6 +1,7 @@
 from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
+from schemas.character_appearance import CharacterAppearance
 
 
 class AbilityScores(BaseModel):
@@ -14,8 +15,10 @@ class AbilityScores(BaseModel):
     cha: int = Field(ge=3, le=30)
 
 
-class CreateCharacterRequest(BaseModel):
+class CreateCharacterRequest(CharacterAppearance):
+    model_config = ConfigDict(extra='ignore')
     module_id: str
+    room_session_id: Optional[str] = None
     name: str
     race: str
     char_class: str
@@ -45,7 +48,14 @@ class GeneratePartyRequest(BaseModel):
     party_size: int = 4
 
 
-class PreparedSpellsRequest(BaseModel):
+class CharacterCommand(BaseModel):
+    request_id: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    expected_session_revision: Optional[int] = Field(default=None, ge=0)
+    combat_id: Optional[str] = None
+    expected_turn_token: Optional[str] = None
+
+
+class PreparedSpellsRequest(CharacterCommand):
     prepared_spells: list[str]
 
 
@@ -55,6 +65,8 @@ class SpellReplacementRequest(BaseModel):
 
 
 class LevelUpRequest(BaseModel):
+    expected_level: Optional[int] = Field(default=None, ge=1, le=20)
+    request_id: Optional[str] = Field(default=None, min_length=1, max_length=100)
     use_average_hp: bool = True
     ability_score_increases: Optional[dict] = None
     feat_choice: Optional[dict] = None
@@ -80,7 +92,7 @@ class AmmoRequest(BaseModel):
     change: int = -1
 
 
-class EquipmentUpdateRequest(BaseModel):
+class EquipmentUpdateRequest(CharacterCommand):
     item_name: str
     item_category: str
     equip: bool = True
@@ -90,26 +102,26 @@ class EquipmentBulkUpdateRequest(BaseModel):
     equipment: dict
 
 
-class BuyItemRequest(BaseModel):
+class BuyItemRequest(CharacterCommand):
     item_name: str
     item_category: str
     quantity: int = 1
 
 
-class SellItemRequest(BaseModel):
+class SellItemRequest(CharacterCommand):
     item_name: str
     item_category: str
     item_index: int = 0
 
 
-class TransferItemRequest(BaseModel):
+class TransferItemRequest(CharacterCommand):
     target_character_id: str
     item_name: str
     item_category: str
     item_index: int = 0
 
 
-class UseItemRequest(BaseModel):
+class UseItemRequest(CharacterCommand):
     item_name: str
     session_id: Optional[str] = None
     use_in_combat: bool = False

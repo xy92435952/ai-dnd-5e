@@ -10,7 +10,8 @@ from sqlalchemy import select
 from sqlalchemy.orm.attributes import flag_modified
 
 from database import get_db
-from models import CombatState, GameLog, Module
+from models import Character, CombatState, GameLog, Module
+from services.character_control_service import is_ai_controlled
 from api.deps import assert_session_access, get_session_or_404, get_user_id
 
 from api.combat._shared import (
@@ -44,7 +45,9 @@ from services.dnd_rules import get_incapacitating_reasons, is_incapacitated
 from services.module_content import get_module_content
 from services.state_revision_service import commit_revisioned
 
-router = APIRouter(prefix="/game", tags=["combat"])
+from api.combat.mutation_route import CombatMutationRoute
+
+router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRoute)
 
 
 class AITurnRequest(BaseModel):
@@ -153,7 +156,8 @@ async def _ai_combat_turn_locked(
     current_token = _combat_turn_token(combat, current)
     if expected_token and expected_token != current_token:
         raise HTTPException(409, "AI turn token is stale; refresh combat state")
-    if current.get("is_player"):
+    current_character = await db.get(Character, current.get("character_id"))
+    if (current_character and not is_ai_controlled(session, current_character)) or (not current_character and current.get("is_player")):
         raise HTTPException(400, "当前是玩家回合，请使用 /action 接口")
 
     actor_id   = current.get("character_id", "")
@@ -166,14 +170,15 @@ async def _ai_combat_turn_locked(
     # ── 回合开始：重置施动者回合状态 ────────────────────────
     ai_atk_max, ai_move_max = await _calc_entity_turn_limits(db, session, actor_id)
     current_turn_state = _get_ts(combat, actor_id)
+    resume_attack = current_turn_state.get("ai_attack_continuation")
     current_confusion_turn = current_turn_state.get("confusion_turn") if isinstance(current_turn_state, dict) else None
     confusion_already_started = (
         isinstance(current_confusion_turn, dict)
         and current_confusion_turn.get("turn_token") == current_token
     )
-    if not confusion_already_started:
+    if not confusion_already_started and not resume_attack:
         _reset_ts(combat, actor_id, attacks_max=ai_atk_max, movement_max=ai_move_max)
-    if is_enemy:
+    if is_enemy and not resume_attack:
         enemy = next((x for x in enemies if str(x.get("id")) == str(actor_id)), None)
         recharge_result = refresh_recharge_abilities_at_turn_start(enemy)
         legendary_action_result = refresh_legendary_actions_for_turn_start(enemy)
@@ -181,6 +186,12 @@ async def _ai_combat_turn_locked(
             state["enemies"] = enemies
             session.game_state = dict(state)
             flag_modified(session, "game_state")
+
+    from services.combat_death_save_service import record_turn_start, death_save_due, resolve_turn_death_save
+    record_turn_start(combat, current_character)
+    if death_save_due(session, combat, current_character):
+        resolve_turn_death_save(db, session, combat, current_character)
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
 
     # ── 获取施动者数据 ─────────────────────────────────────
     ai_ctx = await build_ai_turn_context(db, session, combat, actor_id, actor_name, enemies)
@@ -245,6 +256,15 @@ async def _ai_combat_turn_locked(
             "entity_positions": dict(combat.entity_positions or {}),
             **advance_result,
         }, user_id)
+
+    if resume_attack:
+        response = await handle_ai_attack_action(session_id, db, session, combat,
+            turn_order, next_index, actor_id, actor_name, is_enemy, e, achar,
+            actor_derived, player, companions_alive, enemies, enemies_alive,
+            all_characters, positions, resume_attack.get("target_id"),
+            resume_attack.get("reason", ""), resume_attack.get("decision") or {},
+            resume_attack=resume_attack)
+        return await _broadcast_ai_turn_result(session, combat, db, response, user_id)
 
     confusion_turn = apply_confusion_turn_start(combat, actor_id, actor_rule_state)
     if confusion_turn and confusion_turn.get("outcome") != "act_normally":

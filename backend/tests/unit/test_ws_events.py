@@ -17,7 +17,7 @@ from schemas.ws_events import (
     AiCompanionsFilled, MemberKicked, HostTransferred, CharacterClaimed,
     MemberOnline, MemberOffline, Typing, WSError,
     DMThinkingStart, DMResponded, DMSpeakTurn, ExplorationReactionPrompt,
-    RoomStateUpdated, CombatUpdate, TurnChanged, EntityMoved,
+    RoomStateUpdated, GameplayUpdated, CombatUpdate, TurnChanged, EntityMoved,
 )
 
 
@@ -26,7 +26,7 @@ ALL_CLASSES = [
     AiCompanionsFilled, MemberKicked, HostTransferred, CharacterClaimed,
     MemberOnline, MemberOffline, Typing, WSError,
     DMThinkingStart, DMResponded, DMSpeakTurn, ExplorationReactionPrompt,
-    RoomStateUpdated, CombatUpdate, TurnChanged, EntityMoved,
+    RoomStateUpdated, GameplayUpdated, CombatUpdate, TurnChanged, EntityMoved,
 ]
 
 

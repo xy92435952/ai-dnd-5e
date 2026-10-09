@@ -35,7 +35,9 @@ from services.combat_ready_action_service import (
 from services.spell_service import spell_service
 from services.state_revision_service import commit_revisioned
 
-router = APIRouter(prefix="/game", tags=["combat"])
+from api.combat.mutation_route import CombatMutationRoute
+
+router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRoute)
 
 
 @router.post("/combat/{session_id}/ready-action", response_model=CombatActionResult)

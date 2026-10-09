@@ -1,6 +1,5 @@
 import React from 'react'
-import Portrait from '../Portrait'
-import { classKey } from '../Crests'
+import EntityMedallion from '../EntityMedallion'
 
 const ABILITY_KEYS = [
   ['str', '力量'],
@@ -82,7 +81,7 @@ export default function CharacterCreateStepPartyCompanions({ companions, generat
           {companions.map(c => (
             <div key={c.id} className="companion-card">
               <div className="companion-card-main">
-                <Portrait cls={classKey(c.char_class)} size="md" />
+                <EntityMedallion entity={c} size="md" />
                 <div className="cc-info">
                   <div className="cc-name">{c.name}</div>
                   <div className="cc-sub">{c.race} · {c.char_class} · Lv {c.level || 1}</div>
@@ -120,14 +119,14 @@ export default function CharacterCreateStepPartyCompanions({ companions, generat
         </div>
       )}
 
-      {!generatingParty && companions.length > 0 && (
+      {!generatingParty && (
         <div className="companions-regenerate-row">
           <button
             className="btn-ghost companions-regenerate-button"
             type="button"
             onClick={() => handleGenerateParty()}
           >
-            🔄 重新生成队伍
+            {companions.length > 0 ? '🔄 重新生成队伍' : '生成 AI 队友'}
           </button>
         </div>
       )}

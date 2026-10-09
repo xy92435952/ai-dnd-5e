@@ -4,6 +4,45 @@ import { DEFAULT_SKILL_BAR } from '../../data/combat'
 import { useCombatDerivedState } from '../useCombatDerivedState'
 
 describe('useCombatDerivedState', () => {
+  it('keeps the controlled companion equipment with fresh combat HP after switching actors', () => {
+    const base = {
+      combat: { entities: {
+        hero: { id: 'hero', hp_current: 8 },
+        companion: { id: 'companion', hp_current: 3 },
+      } },
+      session: {
+        player: { id: 'hero', hp_current: 12, equipment: { weapons: [{ name: 'Longsword' }] } },
+        companions: [{ id: 'companion', hp_current: 10, equipment: { weapons: [{ name: 'Shortbow' }] } }],
+      },
+      playerId: 'companion', controlledCharacterIds: ['hero', 'companion'],
+      spells: [], playerKnownSpells: [], playerCantrips: [],
+    }
+    const { result, rerender } = renderHook(props => useCombatDerivedState(props), { initialProps: base })
+    expect(result.current.controlledCharacter.hp_current).toBe(3)
+    expect(result.current.controlledCharacter.equipment.weapons[0].name).toBe('Shortbow')
+    rerender({ ...base, playerId: 'hero' })
+    expect(result.current.controlledCharacter.hp_current).toBe(8)
+    expect(result.current.controlledCharacter.equipment.weapons[0].name).toBe('Longsword')
+  })
+
+  it('uses the selected controlled sheet instead of the room seat and blocks actions during another sheet reaction', () => {
+    const base = {
+      combat: { turn_order: [{ character_id: 'second', is_player: true }], entities: { second: { char_class: 'Fighter' } } },
+      room: { members: [{ character_id: 'primary' }] }, myCharacterId: 'primary',
+      playerId: 'second', controlledCharacterIds: ['primary', 'second'],
+      spells: [], playerKnownSpells: [], playerCantrips: [],
+    }
+    const { result, rerender } = renderHook(props => useCombatDerivedState(props), { initialProps: base })
+    expect(result.current.effectivePlayerId).toBe('second')
+    expect(result.current.canActThisTurn).toBe(true)
+    rerender({ ...base, playerId: 'primary' })
+    expect(result.current.canActThisTurn).toBe(false)
+    rerender({ ...base, controlledCharacterIds: [] })
+    expect(result.current.canActThisTurn).toBe(false)
+    rerender({ ...base, combat: { ...base.combat, turn_order: [{ character_id: 'second', is_player: false }] } })
+    expect(result.current.canActThisTurn).toBe(false)
+  })
+
   const combat = {
     current_turn_index: 0,
     turn_order: [

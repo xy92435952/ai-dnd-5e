@@ -1,5 +1,4 @@
 import { formatCombatError } from './combatErrors'
-import { buildCombatStateChangeSummary } from './combatLog'
 
 function parseDieFaces(die) {
   const text = String(die || 'd6').trim().toLowerCase().replace(/^d/, '')
@@ -43,49 +42,16 @@ export function createCombatSkillClickHandler({
   handleAttack,
   setSpellModalOpen,
   setSpellQuickPick,
-  gameApi,
-  sessionId,
-  loadCombatSnapshot,
-  setTurnState,
-  setClassResources,
-  addLog,
   setHelpMode,
   handleDash,
   handleDisengage,
   handleDodge,
   handleHealingPotion,
   handleClassFeature,
-  getTurnToken = () => null,
-  getCuttingWordsAbilityCheckOption: getCuttingWordsOption = () => null,
-  confirmCuttingWordsAbilityCheck = null,
-  rollCuttingWordsDie = null,
-  showDice = null,
+  handleCheckAction,
   getActorId = () => null,
   beginReadyMove = null,
 }) {
-  async function buildCuttingWordsOptions(actionType, targetId) {
-    const option = getCuttingWordsOption?.({ actionType, targetId })
-    if (!option) return {}
-    const confirmed = confirmCuttingWordsAbilityCheck
-      ? await confirmCuttingWordsAbilityCheck({ ...option, actionType, targetId })
-      : false
-    if (!confirmed) return {}
-    const faces = option.faces || parseDieFaces(option.die)
-    const rollResult = rollCuttingWordsDie
-      ? await rollCuttingWordsDie(faces, { actionType, targetId, die: option.die })
-      : null
-    const total = Number(rollResult?.total ?? rollResult)
-    if (!Number.isFinite(total)) return {}
-    showDice?.({ faces, result: total, label: `Cutting Words d${faces}`, count: 1 })
-    return { useCuttingWords: true, cuttingWordsRoll: total }
-  }
-
-  function applyActionResourceState(result) {
-    if (result?.class_resources && typeof setClassResources === 'function') {
-      setClassResources(result.class_resources)
-    }
-  }
-
   return async function onSkillClick(skill) {
     const blockedReason = getUnavailableReason(skill)
     if (blockedReason) {
@@ -132,69 +98,16 @@ export function createCombatSkillClickHandler({
           setError('护盾术是反应法术，会在被攻击命中时自动提示')
           break
         case 'shove':
-          if (!getSelectedTarget()) { setError('请先选择目标'); return }
-          {
-            const targetId = getSelectedTarget()
-            const cuttingWordsOptions = await buildCuttingWordsOptions('shove', targetId)
-            const result = await gameApi.grappleShove(sessionId, 'shove', targetId, 'prone', cuttingWordsOptions)
-            if (result?.turn_state) setTurnState?.(result.turn_state)
-            applyActionResourceState(result)
-            if (result?.narration) addLog?.({
-              role: 'player',
-              content: result.narration,
-              log_type: 'combat',
-              state_changes: buildCombatStateChangeSummary(result, { targetName: targetId }),
-            })
-          }
-          await loadCombatSnapshot?.({ throwOnError: true, scheduleAi: false })
-          break
         case 'grapple':
           if (!getSelectedTarget()) { setError('请先选择目标'); return }
-          {
-            const targetId = getSelectedTarget()
-            const cuttingWordsOptions = await buildCuttingWordsOptions('grapple', targetId)
-            const result = await gameApi.grappleShove(sessionId, 'grapple', targetId, 'prone', cuttingWordsOptions)
-            if (result?.turn_state) setTurnState?.(result.turn_state)
-            applyActionResourceState(result)
-            if (result?.narration) addLog?.({
-              role: 'player',
-              content: result.narration,
-              log_type: 'combat',
-              state_changes: buildCombatStateChangeSummary(result, { targetName: targetId }),
-            })
-          }
-          await loadCombatSnapshot?.({ throwOnError: true, scheduleAi: false })
+          await handleCheckAction?.({ kind: skill.k, targetId: getSelectedTarget() })
           break
         case 'grapple_escape':
-          {
-            const cuttingWordsOptions = await buildCuttingWordsOptions('grapple_escape')
-            const result = await gameApi.grappleEscape(sessionId, cuttingWordsOptions)
-            if (result?.turn_state) setTurnState?.(result.turn_state)
-            applyActionResourceState(result)
-            if (result?.narration) addLog?.({
-              role: 'player',
-              content: result.narration,
-              log_type: 'combat',
-              state_changes: buildCombatStateChangeSummary(result, {
-                targetName: result.target_name || result.actor_name,
-              }),
-            })
-          }
-          await loadCombatSnapshot?.({ throwOnError: true, scheduleAi: false })
+          await handleCheckAction?.({ kind: 'grapple_escape' })
           break
         case 'off_attack':
           if (!getSelectedTarget()) { setError('请先选择目标'); return }
-          {
-            const result = await gameApi.combatAction(sessionId, '副手攻击', getSelectedTarget(), false, false, getTurnToken?.())
-            if (result?.turn_state) setTurnState?.(result.turn_state)
-            if (result?.narration) addLog?.({
-              role: 'player',
-              content: result.narration,
-              log_type: 'combat',
-              state_changes: buildCombatStateChangeSummary(result, { targetName: getSelectedTarget() }),
-            })
-          }
-          await loadCombatSnapshot?.({ throwOnError: true, scheduleAi: false })
+          await handleAttack({ isOffhand: true })
           break
         case 'help':
           setHelpMode(true)

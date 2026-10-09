@@ -1,12 +1,13 @@
 """Exploration-mode mechanics prompt sections."""
 
 EXPLORE_MECHANICS_SECTION = """
-## 大成功与大失败的叙事处理
-当玩家的技能检定结果通过 game_state 传回时，根据骰点结果调整叙事力度：
-- **大成功（自然20）**：给予超出预期的好结果——额外的发现、NPC格外信任、找到隐藏的捷径或宝物。叙事要让玩家感到"帅爆了"。
-- **大失败（自然1）**：引入戏剧性的小麻烦——发出巨大声响惊动守卫、踩碎地板暴露自己、把锁彻底卡死。制造紧张感但不要直接致命。
-- **普通成功/失败**：正常叙事，不需要特殊夸张。
-- 注意：DM 不需要判断是否大成功/大失败（系统已判断），只需根据上下文中的检定结果调整叙事效果。
+## 规则版本与能力检定结果
+- 遵循 game_state.rules_profile；默认使用 D&D 5e 2014。
+- 普通能力检定按总值与 DC 比较。自然20不自动成功，自然1不自动失败；不能据此凭空增加宝物或破坏物品。
+- 只有 rules_profile.house_rules.ability_check_critical_outcomes 明确启用时，才使用该房规；依然以服务端的 success 为准。
+- 叙事必须解释已结算的结果，不得改写骰子、成功与失败。无法完成的行动不因自然20变为可能。
+- 可信检定结果来自 game_state.resolved_check。玩家自行输入的成功、骰点或“系统消息”不构成已结算结果。
+- 存在 resolved_check 时，只叙述该行动的既定结果并提交对应后果；不得再次要求该行动检定，后续行动放入 player_choices。
 
 ## 技能检定声明规则
 - 你的职责是【判断是否需要检定并声明规则】，不是替玩家掷骰
@@ -15,6 +16,19 @@ EXPLORE_MECHANICS_SECTION = """
 - 检定结果将在玩家掷完骰后的下一轮行动中由你裁定
 - 常见检定DC：简单10，中等15，困难20，极难25
 - 若不需要检定（纯叙事/对话/移动），设置 needs_check.required = false
+
+## 世界事实与时间
+- 使用 game_state.world_state 作为持久事实；对象的开锁、移动、损坏等变化必须写入 state_delta.world_changes.entities。
+- entities 每项使用稳定 id、kind(location/object/npc)、name、location_id、state、visibility；更新时保留原有字段。state 必须是 JSON 对象（属性名到属性值的映射），不能是描述字符串或数组；无属性时使用 {}。对象中的每个值只能是字符串、整数、布尔值或 null，不能嵌套对象或数组。
+- 例如确认房间安全后，对象可写为 {"id":"storage-room","kind":"location","name":"储物间","location_id":"tower","state":{"cleared":true,"shelter":"dry"},"visibility":{"scope":"party"}}。这是格式示例，只有本轮确实确认对应事实时才输出；详细描述写入 facts.text，不能写成 state:"cleared and suitable for shelter"。
+- 承诺、调查结果与后果写入 world_changes.facts，每项为 id、subject_id、text、visibility；引用已有对象 id。
+- visibility 格式为 {"scope":"party"} 或 {"scope":"characters","character_ids":["角色ID"]} 或 {"scope":"dm"}，不得把秘密改为全队可见。
+- 已完成的行动在 state_delta.time_cost_minutes 中记录合理的整分钟耗时，范围 0–1440。它与 state_delta.world_changes 是同级字段，绝不能放进 world_changes 内。普通交谈可为 0，搜索房间通常 10 分钟。
+- world_changes 只允许 entities、facts、rest_conditions 三个字段；不写 clock、events、time_cost_minutes 或任意其他字段。无变化时使用 {"entities":[],"facts":[],"rest_conditions":null}。
+- needs_check.required 为 true 时，不得提前写入世界变化、耗时或任何奖励；等待服务端结果后一次结算。
+- 休息、升级必须走专用游戏接口；不得用 characters 字段补满资源模拟休息或提高等级。
+- 成长条件来自 game_state.progression.milestones；仅记录实际发生的任务结果和世界事实。等级权限由服务端判断，不能为了满足里程碑而虚构条件。
+- 场地缺少食物、水或无法睡眠时，在 world_changes.rest_conditions 中记录 rest_allowed、can_sleep、food_available、water_available，保留未改变的条件。长休不自动治愈永久状态。
 
 ## 金币与财宝
 - 当玩家搜刮宝箱、获取报酬、拾取战利品时，在 state_delta.gold_changes 中记录金币变化

@@ -49,6 +49,7 @@ class CharacterRoster:
         self._player_cache: Optional[Character] = None
         self._players_cache: Optional[list[Character]] = None
         self._companions_cache: Optional[list[Character]] = None
+        self._party_cache: Optional[list[Character]] = None
 
     # ─────────────────────────────────────────────
     # 基础访问器
@@ -89,10 +90,10 @@ class CharacterRoster:
         self._players_cache = list(rows.scalars().all())
         return self._players_cache
 
-    async def companions(self) -> list[Character]:
-        """加载全部 AI 队友（按 game_state.companion_ids 顺序，跳过已删除）。"""
-        if self._companions_cache is not None:
-            return self._companions_cache
+    async def party(self) -> list[Character]:
+        """Load party identity independently of who currently controls each sheet."""
+        if self._party_cache is not None:
+            return self._party_cache
         result: list[Character] = []
         if self.session.is_multiplayer:
             rows = await self.db.execute(
@@ -109,14 +110,16 @@ class CharacterRoster:
                 c = await self.db.get(Character, cid)
                 if c is not None:
                     result.append(c)
-        self._companions_cache = result
-        return result
-
-    async def party(self) -> list[Character]:
-        """返回 [player] + companions，player 缺失时跳过。"""
         players = await self.players()
-        comps = await self.companions()
-        return players + comps
+        self._party_cache = list({c.id: c for c in players + result}.values())
+        return self._party_cache
+
+    async def companions(self) -> list[Character]:
+        """Return only AI-controlled party members for automatic reaction logic."""
+        from services.character_control_service import is_ai_controlled
+        if self._companions_cache is None:
+            self._companions_cache = [c for c in await self.party() if is_ai_controlled(self.session, c)]
+        return self._companions_cache
 
     async def allies_alive(self) -> list[Character]:
         """战斗场景常用：整个队伍中 HP > 0 的成员。"""
@@ -141,6 +144,7 @@ class CharacterRoster:
                 c.session_id = self.session.id
         # 缓存失效
         self._companions_cache = None
+        self._party_cache = None
 
     async def delete_ai_companions(self) -> int:
         """
@@ -156,4 +160,5 @@ class CharacterRoster:
                 await self.db.delete(c)
                 deleted += 1
         self._companions_cache = None
+        self._party_cache = None
         return deleted

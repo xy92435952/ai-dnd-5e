@@ -27,6 +27,8 @@ def validate_attack_turn_state(
             raise CombatAttackRollError(400, "本回合附赠行动已用尽")
         return turn_state
 
+    if turn_state.get("action_used"):
+        raise CombatAttackRollError(400, "本回合行动已用尽，请使用「结束回合」")
     if turn_state["attacks_made"] >= max_attacks:
         if turn_state.get("action_used"):
             raise CombatAttackRollError(400, "本回合行动已用尽，请使用「结束回合」")

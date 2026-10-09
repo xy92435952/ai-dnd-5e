@@ -200,6 +200,7 @@ async def prepare_spell_roll(
             )
         attack_roll_result.update({
             "spell_attack": True,
+            "roll_state": attack_roll_result.get("d20_selection", "normal"),
             "cover_bonus": cover_bonus,
             "advantage": attacker_advantage or defense_advantage,
             "disadvantage": attacker_disadvantage or defense_disadvantage,

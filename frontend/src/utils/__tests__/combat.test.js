@@ -772,6 +772,8 @@ describe('combat grid helpers', () => {
     }
 
     expect(getAiCombatTurnDriverUserId(room)).toBe('host')
+    expect(getAiCombatTurnDriverUserId({ ...room, ai_driver_user_id: 'guest' })).toBe('guest')
+    expect(getAiCombatTurnDriverUserId({ ...room, ai_driver_user_id: null })).toBeNull()
     expect(canDriveAiCombatTurns({ room, myUserId: 'host' })).toBe(true)
     expect(canDriveAiCombatTurns({ room, myUserId: 'guest' })).toBe(false)
     expect(canDriveAiCombatTurns({

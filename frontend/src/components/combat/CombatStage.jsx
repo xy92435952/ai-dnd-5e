@@ -1,3 +1,6 @@
+import { useEffect, useRef, useState } from 'react'
+import { getCameraWindow } from '../../utils/combat'
+import '../../styles/ui-completion.css'
 import IsoBattlefield from './IsoBattlefield'
 import TargetCard from './TargetCard'
 import CombatOutcomeOverlay from './CombatOutcomeOverlay'
@@ -8,6 +11,8 @@ export default function CombatStage({
   viewWidth,
   viewHeight,
   cam,
+  gridWidth = 20,
+  gridHeight = 12,
   walls,
   hazards,
   objectives,
@@ -15,6 +20,7 @@ export default function CombatStage({
   tacticalContext,
   entityPositions,
   entities,
+  tokenLabels = {},
   selectedTarget,
   selectedTargetEntity,
   currentTurnCharacterId,
@@ -45,22 +51,57 @@ export default function CombatStage({
   onReturn,
   onRecoverThrownWeapons,
 }) {
+  const [focus, setFocus] = useState(null)
+  const [manualCamera, setManualCamera] = useState(null)
+  const [zoom, setZoom] = useState(1)
+  const [locateRequest, setLocateRequest] = useState(0)
+  const stageRef = useRef(null)
+  const focusedId = focus === 'target' ? selectedTarget : focus === 'turn' ? currentTurnCharacterId : playerId
+  const focusedPos = entityPositions?.[focusedId]
+  const autoCam = focus && focusedPos ? getCameraWindow({ playerPos: focusedPos, totalWidth: gridWidth, totalHeight: gridHeight, viewWidth, viewHeight }) : cam
+  const camera = manualCamera || autoCam
+  const locate = (kind) => { setFocus(kind); setManualCamera(null); setLocateRequest(value => value + 1) }
+  const focusX = focusedPos?.x
+  const focusY = focusedPos?.y
+  useEffect(() => {
+    if (!locateRequest || manualCamera || focusX == null || focusY == null) return
+    // The camera window itself can scroll horizontally on a narrow screen.
+    stageRef.current?.querySelector(`[data-grid-key="${focusX}_${focusY}"]`)?.scrollIntoView?.({ block: 'center', inline: 'center' })
+  }, [locateRequest, manualCamera, focusX, focusY, zoom])
+  const pan = (dx, dy) => setManualCamera({ x0: Math.max(0, Math.min(gridWidth - viewWidth, camera.x0 + dx)), y0: Math.max(0, Math.min(gridHeight - viewHeight, camera.y0 + dy)) })
   const stageClassName = tacticalContext?.hasContext ? 'combat-stage has-tactical-context' : 'combat-stage'
 
   return (
-    <div className={stageClassName}>
+    <div className={`${stageClassName} token-stage`} id="combat-battlefield" ref={stageRef}>
+      <a className="token-skip-link" href="#combat-command-hud">前往操作栏 ↓</a>
       <div className="combat-stage-wash" aria-hidden="true" />
+      <div className="battlefield-toolbar" role="group" aria-label="战场视野">
+        <button type="button" onClick={() => locate('actor')} disabled={!entityPositions?.[playerId]}>定位我的角色</button>
+        <button type="button" onClick={() => locate('turn')} disabled={!entityPositions?.[currentTurnCharacterId]}>当前回合</button>
+        <button type="button" onClick={() => locate('target')} disabled={!entityPositions?.[selectedTarget]}>定位目标</button>
+        <button type="button" onClick={() => pan(-3, 0)} disabled={camera.x0 <= 0} aria-label="向左查看战场">←</button>
+        <button type="button" onClick={() => pan(0, -3)} disabled={camera.y0 <= 0} aria-label="向上查看战场">↑</button>
+        <button type="button" onClick={() => pan(0, 3)} disabled={camera.y0 >= gridHeight - viewHeight} aria-label="向下查看战场">↓</button>
+        <button type="button" onClick={() => pan(3, 0)} disabled={camera.x0 >= gridWidth - viewWidth} aria-label="向右查看战场">→</button>
+        <button type="button" onClick={() => setZoom(value => Math.max(.8, Math.round((value - .2) * 10) / 10))} disabled={zoom <= .8} aria-label="缩小战场">−</button>
+        <output aria-label="战场缩放">{Math.round(zoom * 100)}%</output>
+        <button type="button" onClick={() => setZoom(value => Math.min(1.6, Math.round((value + .2) * 10) / 10))} disabled={zoom >= 1.6} aria-label="放大战场">＋</button>
+        <button type="button" onClick={() => { locate('actor'); setZoom(1) }}>恢复视野</button>
+        <span className="battlefield-coordinates" aria-live="polite">横向 {camera.x0 + 1}–{camera.x0 + viewWidth} · 纵向 {camera.y0 + 1}–{camera.y0 + viewHeight}</span>
+      </div>
 
       <IsoBattlefield
         viewWidth={viewWidth}
         viewHeight={viewHeight}
-        cam={cam}
+        cam={camera}
+        zoom={zoom}
         walls={walls}
         hazards={hazards}
         objectives={objectives}
         terrainDetails={terrainDetails}
         entityPositions={entityPositions}
         entities={entities}
+        tokenLabels={tokenLabels}
         selectedTarget={selectedTarget}
         prediction={prediction}
         currentTurnCharacterId={currentTurnCharacterId}
@@ -83,6 +124,7 @@ export default function CombatStage({
       <CombatTacticalContextPanel context={tacticalContext} />
 
       <BattlefieldLegend
+        showTokens
         walls={walls}
         hazards={hazards}
         objectives={objectives}
@@ -97,6 +139,7 @@ export default function CombatStage({
 
       <TargetCard
         entity={selectedTargetEntity}
+        tokenLabel={tokenLabels[selectedTarget]}
         prediction={prediction}
         canInspect={canInspectTarget}
         inspectBusy={inspectBusy}

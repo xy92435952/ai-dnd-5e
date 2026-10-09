@@ -1,0 +1,120 @@
+"""Persist one incoming hit and resolve its consequences after the reaction decision."""
+from copy import deepcopy
+from types import SimpleNamespace
+
+from sqlalchemy.orm.attributes import flag_modified
+
+from services.character_control_service import character_operator
+from services.combat_concentration_service import do_concentration_check
+from services.combat_concentration_effect_service import clear_concentration_effects_for_caster
+from services.combat_ready_spell_concentration_service import clear_ready_spell_for_lost_concentration
+from services.combat_reaction_prompt_service import build_reaction_prompt
+from services.combat_reaction_service import build_pending_attack_reaction, resolve_counterspell_eligibility
+from services.combat_temporary_hp_service import (
+    apply_armor_of_agathys_retaliation_to_enemy, build_character_target_state,
+    get_armor_of_agathys_retaliation_damage,
+)
+from services.combat_turn_state_service import get_turn_state, save_turn_state
+from services.combat_resistance_service import resolve_incoming_damage
+from services.dnd_rules import apply_character_damage, get_temporary_hp, get_wild_shape_hp
+
+
+def capture_incoming_hit(character, *, attacker_id, attacker_name, attack_roll, damage,
+                         damage_type, is_ranged, damage_components=None):
+    pending = build_pending_attack_reaction(attacker_id=attacker_id, attacker_name=attacker_name,
+        target_id=character.id, allow_zero_damage=True, attack_events=[{
+            **attack_roll, "damage": damage, "damage_type": damage_type,
+            "hp_before": character.hp_current, "hp_after": character.hp_current,
+            "temporary_hp_before": get_temporary_hp(character),
+            "wild_shape_hp_before": get_wild_shape_hp(character),
+            "class_resources_before": deepcopy(character.class_resources or {}),
+            "conditions_before": list(character.conditions or []),
+            "condition_durations_before": dict(character.condition_durations or {}),
+        }])
+    if pending:
+        pending.update({"resolution_stage": "before_damage", "is_ranged": bool(is_ranged),
+                        "damage_basis": "raw_v1"})
+        pending["events"][0]["damage_components"] = list(damage_components or
+            [{"damage": damage, "damage_type": damage_type}])
+    return pending
+
+
+async def offer_incoming_reaction(db, session, combat, character, pending):
+    if not pending or not await character_operator(db, session, character):
+        return None
+    if pending.get("resolution_stage") == "after_damage":
+        attacker = next((enemy for enemy in (session.game_state or {}).get("enemies", [])
+                         if str(enemy.get("id")) == str(pending["attacker_id"])), None)
+        if not attacker or not resolve_counterspell_eligibility(reactor=character,
+                caster_id=pending["attacker_id"], combat=combat,
+                caster_conditions=attacker.get("conditions", []))["can_counterspell"]:
+            return None
+    state = get_turn_state(combat, character.id)
+    state["pending_attack_reaction"] = pending
+    _, available, prompt = build_reaction_prompt(character, state, character.id,
+        pending["attacker_name"], pending["attacker_id"], pending["incoming_damage"],
+        SimpleNamespace(attack_roll=pending["events"][0]))
+    if not available:
+        return None
+    save_turn_state(combat, character.id, state)
+    return {**prompt, "combat_id": str(combat.id)}
+
+
+async def settle_incoming_hit(db, session, combat, character, pending, *,
+                              damage_prevented=0, hit_blocked=False, reaction_type=None):
+    """The caller removes the old trigger and commits this together with its receipt.
+
+    New triggers retain raw typed damage until the reaction is chosen. Old saves
+    without damage_basis already applied defenses and retain their original basis.
+    """
+    event = pending["events"][0]
+    damage = resolve_incoming_damage(character, pending, damage_prevented=damage_prevented,
+        reaction_type=reaction_type, hit_blocked=hit_blocked)
+    enemies = list((session.game_state or {}).get("enemies", []))
+    attacker = next((enemy for enemy in enemies if str(enemy.get("id")) == str(pending["attacker_id"])), None)
+    retaliation_amount = (get_armor_of_agathys_retaliation_damage(character)
+                          if not hit_blocked and not pending.get("is_ranged") else 0)
+    damage_result = apply_character_damage(character, damage, is_critical=bool(event.get("is_crit")))
+    retaliation = None
+    if retaliation_amount and attacker:
+        retaliation = apply_armor_of_agathys_retaliation_to_enemy(defender=character,
+            attacker_enemy=attacker, enemies=enemies, melee_hit=True,
+            retaliation_damage=retaliation_amount)
+        if retaliation:
+            session.game_state = {**(session.game_state or {}), "enemies": enemies}
+            flag_modified(session, "game_state")
+
+    concentration_log = await do_concentration_check(character, damage, session.id)
+    updates = []
+    ready_clear = None
+    if concentration_log:
+        db.add(concentration_log)
+        if concentration_log.dice_result.get("broke"):
+            spell = concentration_log.dice_result.get("spell_name")
+            updates = await clear_concentration_effects_for_caster(db, session, character.id, spell_name=spell)
+            ready_clear = await clear_ready_spell_for_lost_concentration(db, session, character,
+                concentration_spell_name=spell, reason="concentration_lost", triggered_by=pending["attacker_id"])
+    target = build_character_target_state(character)
+    target["target_name"] = character.name
+    if retaliation:
+        target["retaliation"] = retaliation
+    if updates:
+        target["concentration_effect_updates"] = updates
+    if ready_clear and ready_clear.ready_action_failed:
+        target["ready_action_failed"] = ready_clear.ready_action_failed
+
+    # Hellish Rebuke is a distinct, post-damage trigger. A prevented hit, zero
+    # damage, an unconscious reactor or a dead attacker cannot trigger it.
+    prompt = None
+    if damage > 0 and attacker and int(attacker.get("hp_current", 0)) > 0:
+        after = build_pending_attack_reaction(attacker_id=pending["attacker_id"],
+            attacker_name=pending["attacker_name"], target_id=character.id,
+            attack_events=[{**event, "damage": damage, "hp_after": character.hp_current}])
+        after["resolution_stage"] = "after_damage"
+        after["is_ranged"] = pending.get("is_ranged", False)
+        prompt = await offer_incoming_reaction(db, session, combat, character, after)
+    return {"damage": damage, "damage_before_reaction": int(event["damage"]),
+        "damage_basis": pending.get("damage_basis", "defended_legacy"),
+        "hit_blocked": bool(hit_blocked), "damage_application": damage_result,
+        "target_state": target, "reaction_prompt": prompt,
+        "concentration_check": concentration_log.dice_result if concentration_log else None}

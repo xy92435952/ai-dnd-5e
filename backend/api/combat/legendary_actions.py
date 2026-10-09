@@ -2,44 +2,42 @@
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
-from sqlalchemy import select
+from services.character_control_service import character_operator
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from api.combat._shared import (
-    _active_ai_control_prompt_payload,
     _assert_ai_combat_driver,
     _broadcast_combat,
     _build_combat_snapshot,
     _clear_active_ai_control_prompt,
-    _get_ts,
-    _save_ts,
+    _project_combat_event_for_user,
 )
-from api.combat.ai_turn_utils import build_reaction_prompt
 from api.deps import assert_session_access, entity_snapshot, get_session_or_404, get_user_id
 from database import get_db
-from models import Character, CombatState, GameLog
+from models import Character, GameLog
 from schemas.combat_responses import CombatActionResult
 from schemas.ws_events import CombatUpdate
 from services.combat_condition_immunity_service import is_condition_immune, normalize_condition
 from services.combat_concentration_effect_service import clear_concentration_effects_for_caster
 from services.combat_concentration_service import break_concentration_if_incapacitated, do_concentration_check
 from services.combat_legendary_action_service import spend_legendary_action
+from services.combat_command_service import remember_combat_response
+from services.combat_boss_command_service import (
+    BossWindowRequest, prepare_boss_command, skip_boss_window, boss_command_key, boss_command_payload,
+)
+from services.combat_incoming_attack_service import capture_incoming_hit, offer_incoming_reaction, settle_incoming_hit
+from services.combat_outcome_service import check_and_cleanup_combat_outcome
 from services.combat_ready_spell_concentration_service import clear_ready_spell_for_lost_concentration
-from services.combat_reaction_service import build_pending_attack_reaction
 from services.combat_resistance_service import apply_enemy_damage_resistance
 from services.combat_service import CombatService
 from services.combat_temporary_hp_service import build_character_target_state
 from services.dnd_rules import (
     apply_character_damage,
     get_life_state,
-    get_temporary_hp,
-    get_wild_shape_hp,
     roll_attack,
     roll_dice,
     roll_saving_throw,
@@ -49,10 +47,12 @@ from services.state_revision_service import commit_revisioned
 
 svc = CombatService()
 
-router = APIRouter(prefix="/game", tags=["combat"])
+from api.combat.mutation_route import CombatMutationRoute
+
+router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRoute)
 
 
-class LegendaryActionRequest(BaseModel):
+class LegendaryActionRequest(BossWindowRequest):
     actor_id: str
     action_id: str | None = None
     target_id: str | None = None
@@ -66,21 +66,13 @@ async def use_legendary_action(
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
 ):
-    """Resolve a non-damage Legendary Action window and spend its resource."""
+    """Resolve a Legendary Action and spend its resource in the same transaction."""
     session = await get_session_or_404(session_id, db)
     await assert_session_access(session, user_id, db)
     await _assert_ai_combat_driver(db, session, user_id)
-    if not session.combat_active:
-        raise HTTPException(400, "Current session is not in combat")
-
-    combat_result = await db.execute(
-        select(CombatState)
-        .where(CombatState.session_id == session_id)
-        .order_by(CombatState.created_at.desc())
-    )
-    combat = combat_result.scalars().first()
-    if not combat:
-        raise HTTPException(404, "Combat state not found")
+    combat, window, replay = await prepare_boss_command(db, session, req, kind="legendary")
+    if replay is not None:
+        return await _project_combat_event_for_user(db, session, user_id, replay)
 
     state = dict(session.game_state or {})
     enemies = list(state.get("enemies") or [])
@@ -90,7 +82,7 @@ async def use_legendary_action(
     if int(actor.get("hp_current", 0) or 0) <= 0:
         raise HTTPException(400, "Defeated enemies cannot use Legendary Actions")
 
-    spent = spend_legendary_action(actor, req.action_id)
+    spent = spend_legendary_action(actor, window["selected_action_id"])
     if not spent.get("spent"):
         raise HTTPException(400, _legendary_action_error(spent))
 
@@ -102,8 +94,13 @@ async def use_legendary_action(
     cost = int(spent.get("cost", 1) or 1)
     action_name = str(action.get("name") or "Legendary Action")
     description = str(action.get("description") or action.get("effect") or "").strip()
-    target_ids = _legendary_action_target_ids(req, action)
+    target_ids = window["selected_target_ids"]
 
+    # Publish the spent resource before resolving effects. Concentration cleanup
+    # and retaliation may replace game_state; never overwrite that newer state.
+    state["enemies"] = enemies
+    session.game_state = state
+    flag_modified(session, "game_state")
     effect = await _resolve_legendary_action_effect(
         db,
         session=session,
@@ -116,10 +113,13 @@ async def use_legendary_action(
         target_ids=target_ids,
     )
 
-    state["enemies"] = enemies
-    session.game_state = state
     flag_modified(session, "game_state")
     _clear_active_ai_control_prompt(session)
+    combat_over, outcome = await check_and_cleanup_combat_outcome(
+        db, session=session, session_id=session_id,
+        enemies=list((session.game_state or {}).get("enemies", [])),
+        check_combat_over=svc.check_combat_over,
+    )
 
     actor_state = {
         "target_id": actor_id,
@@ -166,16 +166,45 @@ async def use_legendary_action(
     for concentration_log in effect.get("concentration_logs") or []:
         if concentration_log and concentration_log is not effect.get("concentration_log"):
             db.add(concentration_log)
-    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+    combat_snapshot = await _build_combat_snapshot(db, session, combat, viewer_character_id=set()) if not combat_over else None
+    revision = int(session.combat_revision or 0) + 1
+    if combat_snapshot:
+        combat_snapshot["combat_revision"] = revision
+    response = {
+        "success": True,
+        "action": "legendary_action",
+        "actor_id": actor_id,
+        "actor_name": actor_name,
+        "target_id": effect.get("target_id"),
+        "target_name": effect.get("target_name"),
+        "hp_before": effect.get("hp_before"),
+        "target_new_hp": effect.get("target_new_hp"),
+        "narration": narration,
+        "log_msg": narration,
+        "dice_result": dice_result,
+        "special_action": dice_result,
+        "actor_state": actor_state,
+        "target_state": target_state,
+        "combat": combat_snapshot,
+        "combat_over": combat_over,
+        "outcome": outcome,
+        "legendary_action": dice_result,
+    }
+    response.update(effect.get("response", {}))
+    response.update(window_id=req.window_id, combat_id=req.combat_id, combat_revision=revision)
+    remember_combat_response(session, key=boss_command_key(req, "legendary"), combat_id=req.combat_id,
+        actor_id=actor_id, payload=boss_command_payload(req, kind="legendary", skip=False), response=response)
+    await commit_revisioned(db, session, session_changed=bool(combat_over), combat_changed=True)
     await db.refresh(session)
 
-    combat_snapshot = await _build_combat_snapshot(db, session, combat)
     response_fields = effect.get("response", {})
     await _broadcast_combat(
         session,
         combat,
         CombatUpdate(
             combat=combat_snapshot,
+            combat_over=combat_over,
+            outcome=outcome,
             actor_id=actor_id,
             actor_name=actor_name,
             narration=narration,
@@ -205,85 +234,20 @@ async def use_legendary_action(
         db=db,
     )
 
-    response = {
-        "success": True,
-        "action": "legendary_action",
-        "actor_id": actor_id,
-        "actor_name": actor_name,
-        "target_id": effect.get("target_id"),
-        "target_name": effect.get("target_name"),
-        "hp_before": effect.get("hp_before"),
-        "target_new_hp": effect.get("target_new_hp"),
-        "narration": narration,
-        "log_msg": narration,
-        "dice_result": dice_result,
-        "special_action": dice_result,
-        "actor_state": actor_state,
-        "target_state": target_state,
-        "combat": combat_snapshot,
-        "legendary_action": dice_result,
-    }
-    response.update(effect.get("response", {}))
-    return response
+    return await _project_combat_event_for_user(db, session, user_id, response)
 
 
 @router.post("/combat/{session_id}/legendary-action/skip", response_model=CombatActionResult)
 async def skip_legendary_action(
     session_id: str,
+    req: BossWindowRequest,
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
 ):
-    """Persistently skip the active Legendary Action window without spending resources."""
     session = await get_session_or_404(session_id, db)
     await assert_session_access(session, user_id, db)
     await _assert_ai_combat_driver(db, session, user_id)
-    if not session.combat_active:
-        raise HTTPException(400, "Current session is not in combat")
-
-    combat_result = await db.execute(
-        select(CombatState)
-        .where(CombatState.session_id == session_id)
-        .order_by(CombatState.created_at.desc())
-    )
-    combat = combat_result.scalars().first()
-    if not combat:
-        raise HTTPException(404, "Combat state not found")
-
-    active_prompts = _active_ai_control_prompt_payload(session)
-    if active_prompts.get("legendary_action_prompt") is None:
-        combat_snapshot = await _build_combat_snapshot(db, session, combat)
-        return {
-            "success": True,
-            "action": "legendary_action_skip",
-            "narration": "No active Legendary Action to skip.",
-            "combat": combat_snapshot,
-            **active_prompts,
-        }
-
-    _clear_active_ai_control_prompt(session)
-    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
-    await db.refresh(session)
-    combat_snapshot = await _build_combat_snapshot(db, session, combat)
-    await _broadcast_combat(
-        session,
-        combat,
-        CombatUpdate(
-            combat=combat_snapshot,
-            action="legendary_action_skip",
-            narration="Legendary Action skipped.",
-            legendary_action_prompt=None,
-            lair_action_prompt=None,
-        ),
-        db=db,
-    )
-    return {
-        "success": True,
-        "action": "legendary_action_skip",
-        "narration": "Legendary Action skipped.",
-        "combat": combat_snapshot,
-        "legendary_action_prompt": None,
-        "lair_action_prompt": None,
-    }
+    return await skip_boss_window(db, session, req, kind="legendary", user_id=user_id)
 
 
 async def _resolve_legendary_action_effect(
@@ -414,9 +378,9 @@ async def _resolve_legendary_attack(
     rolled_damage = 0
     applied_damage = 0
     target_state = None
-    concentration_log = None
-    concentration_effect_updates: list[dict] = []
-    attack_events: list[dict] = []
+    concentration_check = None
+    reaction_prompt = None
+    awaiting_reaction = False
 
     if attack_roll.get("hit"):
         damage_roll = roll_dice(damage_dice)
@@ -435,58 +399,21 @@ async def _resolve_legendary_attack(
                 }
 
         if target_character:
-            applied_damage = rolled_damage
-            temporary_hp_before_damage = get_temporary_hp(target_character)
-            wild_shape_hp_before_damage = get_wild_shape_hp(target_character)
-            class_resources_before_damage = dict(target_character.class_resources or {})
-            conditions_before_damage = list(target_character.conditions or [])
-            condition_durations_before_damage = dict(target_character.condition_durations or {})
-            damage_result = apply_character_damage(
-                target_character,
-                applied_damage,
-                is_critical=bool(attack_roll.get("is_crit")),
-            )
-            concentration_log = await do_concentration_check(target_character, applied_damage, session_id)
-            if concentration_log and concentration_log.dice_result and concentration_log.dice_result.get("broke"):
-                concentration_spell_name = concentration_log.dice_result.get("spell_name")
-                concentration_effect_updates = await clear_concentration_effects_for_caster(
-                    db,
-                    session,
-                    target_character.id,
-                    spell_name=concentration_spell_name,
-                )
-                ready_spell_clear = await clear_ready_spell_for_lost_concentration(
-                    db,
-                    session,
-                    target_character,
-                    concentration_spell_name=concentration_spell_name,
-                    triggered_by=actor_id,
-                )
+            pending = capture_incoming_hit(target_character,
+                attacker_id=str(actor["id"]), attacker_name=attacker["name"],
+                attack_roll=attack_roll, damage=rolled_damage, damage_type=damage_type,
+                is_ranged=_is_ranged_legendary_action(action))
+            reaction_prompt = await offer_incoming_reaction(db, session, combat, target_character, pending)
+            awaiting_reaction = bool(reaction_prompt)
+            if awaiting_reaction:
+                target_state = build_character_target_state(target_character)
+                target_state["target_name"] = target_name
             else:
-                ready_spell_clear = None
-            target_state = build_character_target_state(target_character)
-            target_state["target_name"] = target_name
-            if concentration_effect_updates:
-                target_state["concentration_effect_updates"] = concentration_effect_updates
-            if ready_spell_clear:
-                target_state["ready_action_failed"] = ready_spell_clear.ready_action_failed
-            if target_character.is_player and applied_damage > 0:
-                attack_events.append({
-                    "attack_total": attack_roll.get("attack_total", 0),
-                    "target_ac": attack_roll.get("target_ac", target_snapshot.get("ac", 10)),
-                    "damage": applied_damage,
-                    "damage_type": damage_type,
-                    "hp_before": hp_before,
-                    "hp_after": target_character.hp_current,
-                    "temporary_hp_before": temporary_hp_before_damage,
-                    "temporary_hp_after": damage_result.get("temporary_hp_after"),
-                    "wild_shape_hp_before": wild_shape_hp_before_damage,
-                    "wild_shape_hp_after": damage_result.get("wild_shape_hp_after"),
-                    "class_resources_before": class_resources_before_damage,
-                    "conditions_before": conditions_before_damage,
-                    "condition_durations_before": condition_durations_before_damage,
-                    "hit": True,
-                })
+                settled = await settle_incoming_hit(db, session, combat, target_character, pending)
+                applied_damage = settled["damage"]
+                target_state = settled["target_state"]
+                concentration_check = settled["concentration_check"]
+                reaction_prompt = settled["reaction_prompt"]
         elif target_enemy:
             applied_damage, _resistance_applied = apply_enemy_damage_resistance(
                 target_enemy,
@@ -500,34 +427,12 @@ async def _resolve_legendary_attack(
             )
             target_state = _enemy_target_state(target_enemy)
 
-    player_targeted = bool(target_character and target_character.is_player)
-    player_can_react = False
-    reaction_prompt = None
-    if player_targeted and target_character:
-        player_ts = _get_ts(combat, target_character.id)
-        pending_reaction = build_pending_attack_reaction(
-            attacker_id=str(actor.get("id") or ""),
-            attacker_name=str(actor.get("name") or "Enemy"),
-            target_id=target_character.id,
-            attack_events=attack_events,
-        )
-        if pending_reaction:
-            player_ts["pending_attack_reaction"] = pending_reaction
-            _save_ts(combat, target_character.id, player_ts)
-            player_can_react, has_prompt, reaction_prompt = build_reaction_prompt(
-                target_character,
-                player_ts,
-                target_id,
-                str(actor.get("name") or "Enemy"),
-                str(actor.get("id") or ""),
-                applied_damage if attack_roll.get("hit") else 0,
-                SimpleNamespace(attack_roll=attack_roll),
-            )
-            if not has_prompt:
-                reaction_prompt = None
+    player_targeted = bool(target_character and await character_operator(db, session, target_character))
+    player_can_react = bool(reaction_prompt)
 
     dice_result = {
         "resolution": "attack",
+        "awaiting_reaction": awaiting_reaction,
         "target_id": target_id,
         "target_name": target_name,
         "attack": attack_roll,
@@ -539,6 +444,7 @@ async def _resolve_legendary_attack(
     }
     response = {
         "resolution": "attack",
+        "awaiting_reaction": awaiting_reaction,
         "hit": bool(attack_roll.get("hit")),
         "is_crit": bool(attack_roll.get("is_crit")),
         "damage": applied_damage if attack_roll.get("hit") else 0,
@@ -553,17 +459,16 @@ async def _resolve_legendary_attack(
     }
     if target_state:
         response["target_state"] = target_state
-    if concentration_log and concentration_log.dice_result:
-        response["concentration_check"] = concentration_log.dice_result
-    if concentration_effect_updates:
-        response["concentration_effect_updates"] = concentration_effect_updates
+    if concentration_check:
+        response["concentration_check"] = concentration_check
+    if target_state and target_state.get("concentration_effect_updates"):
+        response["concentration_effect_updates"] = target_state["concentration_effect_updates"]
     return {
         "target_id": target_id,
         "target_name": target_name,
         "hp_before": hp_before,
         "target_new_hp": target_state.get("hp_current") if target_state else None,
         "target_state": target_state,
-        "concentration_log": concentration_log,
         "dice_result": dice_result,
         "response": response,
     }
@@ -1364,6 +1269,8 @@ def _build_legendary_action_narration(
     attack = effect.get("response", {}).get("attack") or {}
     target_name = effect.get("target_name") or "target"
     compare = f"{attack.get('attack_total')} vs AC{attack.get('target_ac')}"
+    if effect.get("response", {}).get("awaiting_reaction"):
+        return f"{base} {actor_name} hits {target_name} ({compare}); awaiting the defender’s reaction before damage."
     if attack.get("hit"):
         damage = effect.get("response", {}).get("total_damage", 0)
         damage_type = effect.get("response", {}).get("damage_type") or "damage"
@@ -1410,26 +1317,6 @@ def _enemy_target_state(enemy: dict) -> dict:
         "life_state": "dead" if int(enemy.get("hp_current", 0) or 0) <= 0 else "alive",
         "is_enemy": True,
     }
-
-
-def _legendary_action_target_ids(req: LegendaryActionRequest, action: dict[str, Any]) -> list[str]:
-    requested = _normalize_target_ids(req.target_ids)
-    if requested:
-        return requested
-    if req.target_id:
-        return _normalize_target_ids([req.target_id])
-    for key in ("target_ids", "targetIds"):
-        values = _normalize_target_ids(action.get(key))
-        if values:
-            return values
-    if isinstance(action.get("targets"), (list, tuple, set)):
-        values = _normalize_target_ids(action.get("targets"))
-        if values:
-            return values
-    action_target_id = action.get("target_id") or action.get("targetId")
-    if action_target_id:
-        return _normalize_target_ids([action_target_id])
-    return []
 
 
 def _normalize_target_ids(value: Any) -> list[str]:

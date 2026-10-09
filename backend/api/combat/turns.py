@@ -6,13 +6,14 @@ api.combat.turns — 明确结束回合
 import uuid
 import random
 from typing import Optional
-from fastapi import APIRouter, Body, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from pydantic import BaseModel
+from pydantic import model_validator
 from sqlalchemy.orm.attributes import flag_modified
 
 from database import get_db
+from services.combat_death_save_service import record_turn_start, death_save_due
 from models import Character, Session, GameLog, CombatState, Module
 from api.deps import (
     get_session_or_404, entity_snapshot, serialize_combat,
@@ -74,25 +75,33 @@ from api.combat.schemas import (
     SpellConfirmRequest, ManeuverRequest,
 )
 from schemas.combat_responses import EndTurnResult
+from schemas.combat_commands import CombatTurnCommand
+from services.combat_turn_command_service import prepare_turn_command, remember_turn_command
 
-router = APIRouter(prefix="/game", tags=["combat"])
+from api.combat.mutation_route import CombatMutationRoute
+
+router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRoute)
 
 
-class EndTurnRequest(BaseModel):
-    expected_turn_token: str | None = None
+class EndTurnRequest(CombatTurnCommand):
     use_bardic_inspiration: bool = False
     bardic_inspiration_roll: int | None = None
 
+    @model_validator(mode="after")
+    def server_dice_only(self):
+        if self.bardic_inspiration_roll is not None:
+            raise ValueError("Bardic Inspiration dice are rolled by the server")
+        return self
 
-class DelayTurnRequest(BaseModel):
-    expected_turn_token: str | None = None
+
+class DelayTurnRequest(CombatTurnCommand):
     after_entity_id: str | None = None
 
 
 @router.post("/combat/{session_id}/end-turn", response_model=EndTurnResult)
 async def end_player_turn(
     session_id: str,
-    req: EndTurnRequest = Body(default_factory=EndTurnRequest),
+    req: EndTurnRequest,
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
 ):
@@ -110,7 +119,7 @@ async def end_player_turn(
 @router.post("/combat/{session_id}/delay-turn", response_model=EndTurnResult)
 async def delay_player_turn(
     session_id: str,
-    req: DelayTurnRequest = Body(default_factory=DelayTurnRequest),
+    req: DelayTurnRequest,
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
 ):
@@ -136,17 +145,11 @@ async def _end_player_turn_locked(
     delay_current_turn: bool = False,
 ):
     await db.refresh(session)
-    if not session.combat_active:
-        raise HTTPException(400, "当前不在战斗中")
-
-    combat_result = await db.execute(
-        select(CombatState)
-        .where(CombatState.session_id == session_id)
-        .order_by(CombatState.created_at.desc())
-    )
-    combat = combat_result.scalars().first()
-    if not combat:
-        raise HTTPException(404, "战斗状态不存在")
+    command_kind = "delay_turn" if delay_current_turn else "end_turn"
+    combat, replay = await prepare_turn_command(db, session, req, user_id=user_id,
+                                               kind=command_kind, allow_ai=delay_current_turn)
+    if replay is not None:
+        return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
 
     turn_order = combat.turn_order or []
     if not turn_order:
@@ -159,6 +162,10 @@ async def _end_player_turn_locked(
     if expected_token and expected_token != current_token:
         raise HTTPException(409, "End turn token is stale; refresh combat state")
     current_cid = current.get("character_id") if isinstance(current, dict) else None
+    current_character = await db.get(Character, current_cid) if current_cid else None
+    if current_character:
+        from services.character_control_service import is_ai_controlled
+        current = {**current, "is_player": not is_ai_controlled(session, current_character)}
     delay_after_entity_id = getattr(req, "after_entity_id", None) if delay_current_turn else None
     delay_after_target_index = None
     if delay_current_turn:
@@ -175,6 +182,8 @@ async def _end_player_turn_locked(
             await assert_session_access(session, user_id, db)
             if not delay_current_turn:
                 raise HTTPException(400, "AI-controlled turns must be advanced through /ai-turn")
+            from api.combat._shared import _assert_ai_combat_driver
+            await _assert_ai_combat_driver(db, session, user_id)
         else:
             await assert_can_act(
                 session,
@@ -187,6 +196,8 @@ async def _end_player_turn_locked(
             await _assert_delay_actor_can_choose_delay(db, session, current)
 
     # ── 当前实体条件倒计时 ────────────────────────────────
+    if death_save_due(session, combat, await db.get(Character, current_cid)):
+        raise HTTPException(409, "请先完成本回合的死亡豁免")
     tick_logs = []
     confusion_end_save = None
     condition_end_saves = []
@@ -207,7 +218,6 @@ async def _end_player_turn_locked(
                     dice_result=confusion_end_save,
                 ))
             use_bardic_end_save = bool(getattr(req, "use_bardic_inspiration", False))
-            bardic_end_save_roll = getattr(req, "bardic_inspiration_roll", None)
             try:
                 condition_end_saves = resolve_repeat_save_end_of_turn_saves(
                     player,
@@ -215,7 +225,6 @@ async def _end_player_turn_locked(
                     actor_name=player.name,
                     combat=combat,
                     use_bardic_inspiration=use_bardic_end_save,
-                    bardic_inspiration_roll=bardic_end_save_roll,
                 )
             except BardicInspirationError as exc:
                 raise HTTPException(exc.status_code, exc.detail) from exc
@@ -277,6 +286,7 @@ async def _end_player_turn_locked(
         expired_ready_action = build_ready_action_expiry(combat, str(next_entity_id))
         next_atk_max, next_move_max = await _calc_entity_turn_limits(db, session, next_entity_id)
         _reset_ts(combat, next_entity_id, attacks_max=next_atk_max, movement_max=next_move_max)
+        record_turn_start(combat, await db.get(Character, next_entity_id))
         confusion_actor = await _confusion_actor_for_turn(db, session, next_turn, str(next_entity_id))
         confusion_turn_result = apply_confusion_turn_start(
             combat,
@@ -399,12 +409,33 @@ async def _end_player_turn_locked(
             flag_modified(session, "game_state")
     _set_active_ai_control_prompt(
         session,
+        combat=combat,
         lair_action_prompt=lair_action_prompt,
         legendary_action_prompt=legendary_action_prompt,
     )
 
     for tl in [*tick_logs, *turn_start_logs]:
         db.add(tl)
+    response_payload = {
+        "next_turn_index":    next_index,
+        "round_number":       combat.round_number,
+        "expired_conditions": [tl.content for tl in tick_logs if getattr(tl, "log_type", "") == "system"],
+        "turn_start_hazard":  turn_start_hazard,
+        "turn_start_hazard_log": turn_start_hazard_log,
+        "expired_ready_action": expired_ready_action,
+        "ready_action_expired_log": ready_action_expired_log,
+        "confusion_end_save": confusion_end_save,
+        "condition_end_saves": condition_end_saves,
+        "confusion_turn":      confusion_turn_result,
+        "lair_action_prompt": (session.game_state or {}).get("active_lair_action_prompt"),
+        "legendary_action_prompt": (session.game_state or {}).get("active_legendary_action_prompt"),
+        "combat_over":        combat_over,
+        "outcome":            outcome,
+    }
+    if delayed_turn:
+        response_payload["turn_order_delayed"] = bool(delayed_turn.get("moved"))
+        response_payload["delayed_turn"] = delayed_turn
+    remember_turn_command(session, req, kind=command_kind, actor_id=current_cid, response=response_payload)
     await commit_revisioned(
         db,
         session,
@@ -438,25 +469,6 @@ async def _end_player_turn_locked(
     else:
         await _broadcast_combat(session, combat, TurnChanged(**turn_changed_payload), db=db)
 
-    response_payload = {
-        "next_turn_index":    next_index,
-        "round_number":       combat.round_number,
-        "expired_conditions": [tl.content for tl in tick_logs if getattr(tl, "log_type", "") == "system"],
-        "turn_start_hazard":  turn_start_hazard,
-        "turn_start_hazard_log": turn_start_hazard_log,
-        "expired_ready_action": expired_ready_action,
-        "ready_action_expired_log": ready_action_expired_log,
-        "confusion_end_save": confusion_end_save,
-        "condition_end_saves": condition_end_saves,
-        "confusion_turn":      confusion_turn_result,
-        "lair_action_prompt": lair_action_prompt,
-        "legendary_action_prompt": legendary_action_prompt,
-        "combat_over":        combat_over,
-        "outcome":            outcome,
-    }
-    if delayed_turn:
-        response_payload["turn_order_delayed"] = bool(delayed_turn.get("moved"))
-        response_payload["delayed_turn"] = delayed_turn
     return await _project_ai_control_prompts_for_user(db, session, user_id, response_payload)
 
 

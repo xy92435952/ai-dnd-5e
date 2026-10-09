@@ -17,7 +17,10 @@ from services.dnd_rules import (
     get_wild_shape_hp,
 )
 from services.combat_ai_control_service import user_can_drive_ai_combat
+from services.character_control_service import character_operator, is_ai_controlled
+from services.gameplay_domain import controller_for
 from services.session_access_service import assert_character_in_session
+from services.character_appearance_service import appearance_fields
 
 
 # ── JWT 鉴权依赖 ─────────────────────────────────────
@@ -83,19 +86,6 @@ async def assert_session_access(
     return None
 
 
-async def assert_optional_session_access(
-    session: Session,
-    user_id: Optional[str],
-    db: AsyncSession,
-) -> Optional[SessionMember]:
-    """Permit legacy unauthenticated single-player calls, but guard multiplayer rooms."""
-    if user_id is None:
-        if session.is_multiplayer:
-            raise HTTPException(401, "Login required for multiplayer session")
-        return None
-    return await assert_session_access(session, user_id, db)
-
-
 async def assert_character_access(
     character: Character,
     user_id: str,
@@ -104,6 +94,13 @@ async def assert_character_access(
     allow_room_ai: bool = True,
 ) -> None:
     """Ensure the current user may inspect or mutate a character."""
+    if character.session_id:
+        session = await get_session_or_404(character.session_id, db)
+        await assert_session_access(session, user_id, db)
+        if await character_operator(db, session, character) == user_id:
+            return
+        if session.is_multiplayer and allow_room_ai and is_ai_controlled(session, character):
+            return
     if character.user_id:
         if character.user_id != user_id:
             raise HTTPException(403, "这不是你的角色")
@@ -126,20 +123,15 @@ async def assert_character_write_access(
     db: AsyncSession,
 ) -> None:
     """Ensure the current user may mutate a character sheet or inventory."""
-    if character.user_id:
-        if str(character.user_id) != str(user_id):
-            raise HTTPException(403, "Only the owning player can modify this character")
-        return
-
     if character.session_id:
         session = await get_session_or_404(character.session_id, db)
-        if not session.is_multiplayer and session.user_id == user_id:
+        await assert_session_access(session, user_id, db)
+        if await character_operator(db, session, character) == user_id:
             return
-        if session.is_multiplayer:
-            await assert_session_access(session, user_id, db)
-            if await user_can_drive_ai_combat(db, session, user_id):
-                return
-            raise HTTPException(403, "Only the AI combat driver can modify AI-controlled characters")
+        raise HTTPException(403, "Only the current controller can modify this character")
+
+    if character.user_id and str(character.user_id) == str(user_id):
+        return
 
     raise HTTPException(403, "No permission to modify this character")
 
@@ -156,6 +148,7 @@ def char_brief(char: Character) -> dict:
     derived = get_effective_derived(char)
     base_hp_max = get_effective_hp_base(char, base_derived)
     return {
+        **appearance_fields(char),
         "id":               char.id,
         "name":             char.name,
         "race":             char.race,
@@ -197,6 +190,7 @@ def entity_snapshot(char: Character, is_enemy: bool = False) -> dict:
     derived = get_effective_derived(char)
     base_hp_max = get_effective_hp_base(char, base_derived)
     return {
+        **appearance_fields(char),
         "id":         char.id,
         "name":       char.name,
         "is_player":  char.is_player and not is_enemy,
@@ -224,6 +218,7 @@ def entity_snapshot(char: Character, is_enemy: bool = False) -> dict:
 
 def serialize_combat(combat: CombatState) -> dict:
     return {
+        "combat_id":         combat.id,
         "session_id":        combat.session_id,
         "turn_order":        combat.turn_order or [],
         "current_turn_index":combat.current_turn_index,
@@ -267,14 +262,7 @@ async def assert_can_act(
     require_current_turn: bool = True,
     allow_incapacitated: bool = False,
 ) -> None:
-    """多人联机：校验当前 user 是否有权操作 entity_id 这个角色。
-
-    单人模式（is_multiplayer=False）：只执行通用生命状态/失能校验，跳过房间归属校验。
-    多人模式：
-      - AI 队友（is_player=False）：任何房间成员都可触发（通过 ai-turn）
-      - 真人玩家角色：必须是 character.user_id == user_id
-      - 战斗中且 require_current_turn=True：还要求是当前回合实体
-    """
+    """Authorize the current controller, session membership, life state and turn."""
     await assert_session_access(session, user_id, db)
 
     char = await db.get(Character, entity_id)
@@ -285,13 +273,17 @@ async def assert_can_act(
             raise HTTPException(403, "Only the AI combat driver can control AI-controlled combatants")
         return  # 让上层端点自己处理 404
 
+    await assert_character_in_session(char, session, db)
+    operator = await character_operator(db, session, char)
+    if operator is None and char.is_player:
+        raise HTTPException(403, "This player character has not been claimed")
+    if operator != user_id:
+        raise HTTPException(403, "这不是你当前控制的角色")
+
     if not allow_incapacitated:
         reasons = get_incapacitating_reasons(char)
         if reasons:
             raise HTTPException(400, f"Character cannot act while {', '.join(reasons)}")
-
-    if not session.is_multiplayer:
-        return
 
     if require_current_turn and session.combat_active:
         result = await db.execute(
@@ -308,35 +300,6 @@ async def assert_can_act(
                     raise HTTPException(403, "现在不是你的回合")
             except (IndexError, AttributeError):
                 pass
-
-    # AI companions and other non-player actors are controlled by the AI combat driver.
-    if not char.is_player:
-        if await user_can_drive_ai_combat(db, session, user_id):
-            return
-        raise HTTPException(403, "Only the AI combat driver can control AI-controlled combatants")
-    if char.user_id is None:
-        raise HTTPException(403, "This player character has not been claimed")
-
-    if char.user_id != user_id:
-        raise HTTPException(403, "这不是你的角色")
-
-
-async def assert_character_can_act(
-    entity_id: str,
-    db: AsyncSession,
-    *,
-    allow_incapacitated: bool = False,
-) -> None:
-    """Apply non-auth mechanical action gates for legacy single-player paths."""
-    char = await db.get(Character, entity_id)
-    if char is None:
-        return
-    if allow_incapacitated:
-        return
-    reasons = get_incapacitating_reasons(char)
-    if reasons:
-        raise HTTPException(400, f"Character cannot act while {', '.join(reasons)}")
-
 
 async def broadcast_to_session(session: Session, event) -> None:
     """
@@ -374,7 +337,7 @@ def current_turn_user_id(session: Session, combat: Optional[CombatState], charac
         if isinstance(current, dict):
             cid = current.get("character_id")
             char = characters.get(cid) if cid else None
-            return char.user_id if char and char.is_player else None
+            return controller_for(session, char).user_id if char else None
     except (IndexError, AttributeError):
         pass
     return None

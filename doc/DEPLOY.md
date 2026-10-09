@@ -168,24 +168,26 @@ docker compose logs -f backend --tail=100
 
 ## 6. 数据库迁移
 
-项目当前仍在 `main.py` lifespan 中调用 `init_db()`，本地开发可自动建表。生产 PostgreSQL 推荐使用 Alembic 管理 schema。
+后端使用 Python 3.12 和锁定的 `requirements.txt`。项目当前仍在 `main.py` lifespan 中调用 `init_db()`，本地开发可自动建表。生产升级先停服务、备份，再使用 Alembic 管理 schema，避免启动兼容补列与迁移并发。
 
 全新 PostgreSQL：
 
 ```bash
 cd backend
-alembic upgrade head
+python -m alembic upgrade head
+python -m alembic check
 ```
 
-已有旧库：
+已有 Alembic 版本标记的旧库：
 
 ```bash
 cd backend
-alembic current
-alembic upgrade head
+python -m alembic current
+python -m alembic upgrade head
+python -m alembic check
 ```
 
-更完整说明见 [backend/alembic/README.md](../backend/alembic/README.md)。
+没有版本标记的旧库，先用 `python adopt_database.py --schema current` 或 `--schema baseline` 只读校验；确认备份后，加 `--apply` 才写入版本。校验失败应在副本上修复实际 schema，不能跳过检查直接 stamp。更完整说明见 [backend/alembic/README.md](../backend/alembic/README.md)。
 
 ## 7. 部署后冒烟测试
 

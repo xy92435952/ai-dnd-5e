@@ -4,7 +4,8 @@ api.combat.schemas — 战斗端点的 Pydantic 请求体 schemas。
 所有 /game/combat/* 的 POST 请求体都定义在这里，避免散落。
 """
 from typing import Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from schemas.combat_commands import CombatTurnCommand
 
 
 class MoveRequest(BaseModel):
@@ -22,6 +23,11 @@ class ConditionRequest(BaseModel):
 
 
 class CombatActionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    request_id: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    combat_id: Optional[str] = None
+    entity_id: Optional[str] = None
+    weapon_name: Optional[str] = None
     action_text: str = "普通攻击"
     target_id:   Optional[str] = None
     is_ranged:   bool = False
@@ -30,10 +36,19 @@ class CombatActionRequest(BaseModel):
 
 
 class DeathSaveRequest(BaseModel):
+    combat_id: str
+    expected_turn_token: str
     character_id: str
     d20_value: Optional[int] = None  # Frontend 3D dice result
     use_bardic_inspiration: bool = False
     bardic_inspiration_roll: Optional[int] = None
+
+
+    @model_validator(mode="after")
+    def reject_client_dice(self):
+        if self.d20_value is not None or self.bardic_inspiration_roll is not None:
+            raise ValueError("死亡豁免骰值由服务端生成")
+        return self
 
 
 class RecoverThrownWeaponsRequest(BaseModel):
@@ -41,11 +56,24 @@ class RecoverThrownWeaponsRequest(BaseModel):
 
 
 class SmiteRequest(BaseModel):
-    slot_level:       int = 1           # 使用的法术位等级
+    character_id: str = Field(min_length=1)
+    combat_id: str = Field(min_length=1)
+    expected_turn_token: str = Field(min_length=1)
+    pending_smite_id: str = Field(min_length=1)
+    decline: bool = False
+    slot_level: Optional[int] = Field(default=None, ge=1, le=9)
     target_is_undead: bool = False      # 目标是否为亡灵/邪魔
     damage_values:    Optional[list[int]] = None  # 前端骰子物理结果
     target_id:        Optional[str] = None        # 斩击目标（前端传入）
     is_crit: Optional[bool] = None  # Bound hit crit context
+
+    @model_validator(mode="after")
+    def validate_choice(self):
+        if self.damage_values is not None:
+            raise ValueError("神圣斩击伤害骰由服务端生成")
+        if self.decline == (self.slot_level is not None):
+            raise ValueError("请选择一个法术位，或放弃本次神圣斩击")
+        return self
 
 
 class ClassFeatureRequest(BaseModel):
@@ -54,11 +82,22 @@ class ClassFeatureRequest(BaseModel):
 
 
 class ReactionRequest(BaseModel):
+    pending_reaction_id: Optional[str] = None
+    combat_id: Optional[str] = None
+    pending_spell_id: Optional[str] = None  # Bound Bardic spell-save decision.
     reaction_type: str      # "shield" | "counterspell" | "decline" | "uncanny_dodge" | "hellish_rebuke" | "absorb_elements" | "cutting_words" | "cutting_words_damage" | "bardic_spell_save"
     target_id: Optional[str] = None  # For counterspell / hellish_rebuke
-    character_id: Optional[str] = None  # Reacting character; important in multiplayer rooms
+    character_id: str = Field(min_length=1)  # Reacting character; important in multiplayer rooms
     cutting_words_roll: Optional[int] = None
     bardic_inspiration_roll: Optional[int] = None
+
+    @model_validator(mode="after")
+    def server_bardic_dice(self):
+        if self.bardic_inspiration_roll is not None or self.cutting_words_roll is not None:
+            raise ValueError("反应骰由服务端生成")
+        if not self.pending_spell_id and (not self.pending_reaction_id or not self.combat_id):
+            raise ValueError("反应必须绑定战斗与待处理触发事件")
+        return self
 
 
 class ReadyActionRequest(BaseModel):
@@ -76,42 +115,72 @@ class ReadyActionRequest(BaseModel):
     expected_turn_token: Optional[str] = None
 
 
-class GrappleShoveRequest(BaseModel):
+class GrappleShoveRequest(CombatTurnCommand):
+    model_config = ConfigDict(extra="forbid")
     action_type: str        # "grapple" | "shove"
     target_id: str
     shove_type: str = "prone"  # "prone" | "push" (only for shove)
     use_cutting_words: Optional[bool] = False
     cutting_words_roll: Optional[int] = None
 
+    @model_validator(mode="after")
+    def server_dice_only(self):
+        if self.cutting_words_roll is not None:
+            raise ValueError("Cutting Words dice are rolled by the server")
+        return self
 
-class GrappleEscapeRequest(BaseModel):
+
+class GrappleEscapeRequest(CombatTurnCommand):
+    model_config = ConfigDict(extra="forbid")
     source_id: Optional[str] = None
     skill: Optional[str] = None  # "athletics" | "acrobatics" | None for best available
     use_cutting_words: Optional[bool] = False
     cutting_words_roll: Optional[int] = None
 
+    @model_validator(mode="after")
+    def server_dice_only(self):
+        if self.cutting_words_roll is not None:
+            raise ValueError("Cutting Words dice are rolled by the server")
+        return self
+
 
 class AttackRollRequest(BaseModel):
+    request_id: str = Field(min_length=1, max_length=128)
+    combat_id: str = Field(min_length=1)
     entity_id:   str
     target_id:   str
     action_type: str = "melee"       # "melee" | "ranged"
     is_offhand:  bool = False
     weapon_name: Optional[str] = None
-    d20_value:   Optional[int] = None  # Frontend 3D dice result
-    second_d20_value: Optional[int] = None  # Advantage/disadvantage second d20
+    d20_value: Optional[int] = None  # Legacy field: any supplied value is rejected.
+    second_d20_value: Optional[int] = None
     use_lucky: bool = False
     lucky_d20_value: Optional[int] = None
     use_bardic_inspiration: bool = False
     bardic_inspiration_roll: Optional[int] = None
-    expected_turn_token: Optional[str] = None
+    expected_turn_token: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def server_dice_only(self):
+        if any(value is not None for value in (self.d20_value, self.second_d20_value, self.lucky_d20_value, self.bardic_inspiration_roll)):
+            raise ValueError("攻击骰值由服务端生成；客户端只能选择是否使用资源")
+        return self
 
 
 class DamageRollRequest(BaseModel):
     pending_attack_id: str
-    damage_values: Optional[list[int]] = None  # Frontend 3D dice results [3, 5, 2]
+    damage_values: Optional[list[int]] = None  # Legacy field: any supplied value is rejected.
+
+    @model_validator(mode="after")
+    def server_dice_only(self):
+        if self.damage_values is not None:
+            raise ValueError("伤害骰值由服务端生成")
+        return self
 
 
 class SpellRequest(BaseModel):
+    request_id: str = Field(min_length=1, max_length=128)
+    combat_id: str = Field(min_length=1)
     caster_id: str
     spell_name: str
     spell_level: int = 1
@@ -121,27 +190,47 @@ class SpellRequest(BaseModel):
     use_bardic_inspiration: bool = False
     bardic_inspiration_roll: Optional[int] = None
     bardic_target_id: Optional[str] = None
-    expected_turn_token: Optional[str] = None
+    expected_turn_token: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def server_dice_only(self):
+        if self.bardic_inspiration_roll is not None:
+            raise ValueError("法术骰值由服务端生成")
+        return self
 
 
 class SpellRollRequest(BaseModel):
+    request_id: str = Field(min_length=1, max_length=128)
+    combat_id: str = Field(min_length=1)
     caster_id:   str
     spell_name:  str
     spell_level: int = 1
     target_id:   Optional[str]       = None
     target_ids:  Optional[list[str]] = None
     aoe_center:  Optional[str]       = None
-    d20_value: Optional[int] = None  # Frontend 3D dice result for spell attacks
-    second_d20_value: Optional[int] = None  # Advantage/disadvantage second d20 for spell attacks
-    expected_turn_token: Optional[str] = None
+    d20_value: Optional[int] = None  # Legacy values are rejected.
+    second_d20_value: Optional[int] = None
+    expected_turn_token: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def server_dice_only(self):
+        if self.d20_value is not None or self.second_d20_value is not None:
+            raise ValueError("法术攻击骰值由服务端生成")
+        return self
 
 
 class SpellConfirmRequest(BaseModel):
     pending_spell_id: str
-    damage_values: Optional[list[int]] = None  # Frontend 3D spell dice results
+    damage_values: Optional[list[int]] = None  # Legacy values are rejected.
     use_bardic_inspiration: bool = False
     bardic_inspiration_roll: Optional[int] = None
     bardic_target_id: Optional[str] = None
+
+    @model_validator(mode="after")
+    def server_dice_only(self):
+        if self.damage_values is not None or self.bardic_inspiration_roll is not None:
+            raise ValueError("法术伤害、治疗与激励骰由服务端生成")
+        return self
 
 
 class ManeuverRequest(BaseModel):
@@ -149,11 +238,16 @@ class ManeuverRequest(BaseModel):
     target_id: str
 
 
-class CombatInspectRequest(BaseModel):
+class CombatInspectRequest(CombatTurnCommand):
+    model_config = ConfigDict(extra="forbid")
     character_id: str
     target_id: str
     skill: str = "investigation"
     dc: Optional[int] = None
     d20_value: Optional[int] = None
     second_d20_value: Optional[int] = None
-    expected_turn_token: Optional[str] = None
+    @model_validator(mode="after")
+    def server_check_only(self):
+        if any(value is not None for value in (self.dc, self.d20_value, self.second_d20_value)):
+            raise ValueError("Inspection DC and dice are determined by the server")
+        return self

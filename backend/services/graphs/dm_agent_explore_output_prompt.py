@@ -18,6 +18,12 @@ EXPLORE_OUTPUT_SECTION = """
   },
   "dice_results": [],
   "state_delta": {
+    "time_cost_minutes": 0,
+    "world_changes": {
+      "entities": [],
+      "facts": [],
+      "rest_conditions": null
+    },
     "characters": [
       {
         "id": "角色ID",

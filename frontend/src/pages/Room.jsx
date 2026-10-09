@@ -1,3 +1,4 @@
+import RulesPanel from '../components/RulesPanel'
 /**
  * Room — 多人房间内（游戏未开始）
  * 视觉来源：design v0.10 RoomScene
@@ -71,6 +72,8 @@ export default function Room() {
 
   const onEvent = useCallback((event) => {
     switch (event.type) {
+      case 'gameplay_updated':
+        refresh(); break
       case 'room_state_updated':
         if (event.room) setRoom(normalizeRealtimeRoom(event.room))
         break
@@ -318,6 +321,8 @@ export default function Room() {
           >{copied ? '✓' : '⎘'}</button>
         </div>
       </header>
+
+      <RulesPanel rules={room.rules} />
 
       {room.dm_style && (
         <div className="panel room-dm-style" role="note" aria-label="DM 风格">

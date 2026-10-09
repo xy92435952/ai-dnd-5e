@@ -19,7 +19,9 @@ from schemas.ws_events import CombatUpdate
 from services.combat_concentration_end_service import end_concentration_for_character
 from services.state_revision_service import commit_revisioned
 
-router = APIRouter(prefix="/game", tags=["combat"])
+from api.combat.mutation_route import CombatMutationRoute
+
+router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRoute)
 
 
 class EndConcentrationRequest(BaseModel):

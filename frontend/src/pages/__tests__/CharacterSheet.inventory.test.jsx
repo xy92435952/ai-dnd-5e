@@ -102,6 +102,27 @@ describe('CharacterSheet inventory integration', () => {
     })
   })
 
+  it('does not offer an unearned in-campaign level', async () => {
+    charactersGetMock.mockResolvedValue({ ...characterFixture, advancement: { mode: 'milestone', configured: true, available: false, level_cap: 1 } })
+    render(<MemoryRouter initialEntries={['/character/char-1?sessionId=sess-1']}><Routes><Route path="/character/:characterId" element={<CharacterSheet />} /></Routes></MemoryRouter>)
+    await screen.findByText('完成下一阶段成长里程碑后开放升级。')
+    expect(screen.getByRole('button', { name: 'Level Up' })).toBeDisabled()
+  })
+
+  it('sends the earned current level and a retry identifier', async () => {
+    charactersGetMock.mockResolvedValue({ ...characterFixture, advancement: { mode: 'milestone', configured: true, available: true, level_cap: 2 } })
+    levelUpMock.mockRejectedValueOnce(new Error('connection lost'))
+    levelUpMock.mockResolvedValueOnce({ character: { ...characterFixture, level: 2, advancement: { mode: 'milestone', available: false, configured: true, level_cap: 2 } }, level_up_details: { new_level: 2, hp_gain: 8 } })
+    render(<MemoryRouter initialEntries={['/character/char-1?sessionId=sess-1']}><Routes><Route path="/character/:characterId" element={<CharacterSheet />} /></Routes></MemoryRouter>)
+    await screen.findByText('已获得成长里程碑，可成长至 2 级。')
+    fireEvent.click(screen.getByRole('button', { name: 'Level Up' }))
+    await screen.findByText('connection lost')
+    fireEvent.click(screen.getByRole('button', { name: 'Level Up' }))
+    await waitFor(() => expect(levelUpMock).toHaveBeenCalledTimes(2))
+    expect(levelUpMock.mock.calls[0][1]).toMatchObject({ expected_level: 1, request_id: expect.any(String) })
+    expect(levelUpMock.mock.calls[1][1]).toEqual(levelUpMock.mock.calls[0][1])
+  })
+
   it('renders responsive sheet shell and major stat grids', async () => {
     const detailedCharacter = {
       ...characterFixture,

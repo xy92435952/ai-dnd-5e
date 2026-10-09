@@ -13,6 +13,7 @@ const {
   sessionFixture,
   getCombatMock,
   getSessionMock,
+  setControllerMock,
   getSpellsMock,
   getSkillBarMock,
   roomsGetMock,
@@ -22,6 +23,7 @@ const {
   combatActionMock,
   useReactionMock,
   endTurnMock,
+  inspectEnemyMock,
   endCombatMock,
   recoverThrownWeaponsMock,
   useItemMock,
@@ -31,6 +33,7 @@ const {
   wsEvents,
 } = vi.hoisted(() => ({
   combatFixture: {
+    combat_id: 'battle-1',
     round_number: 2,
     current_turn_index: 0,
     turn_order: [
@@ -99,6 +102,7 @@ const {
   },
   getCombatMock: vi.fn(),
   getSessionMock: vi.fn(),
+  setControllerMock: vi.fn(),
   getSpellsMock: vi.fn(),
   getSkillBarMock: vi.fn(),
   roomsGetMock: vi.fn(),
@@ -108,6 +112,7 @@ const {
   combatActionMock: vi.fn(),
   useReactionMock: vi.fn(),
   endTurnMock: vi.fn(),
+  inspectEnemyMock: vi.fn(),
   endCombatMock: vi.fn(),
   recoverThrownWeaponsMock: vi.fn(),
   useItemMock: vi.fn(),
@@ -121,12 +126,14 @@ vi.mock('../../api/client', () => ({
   gameApi: {
     getCombat: getCombatMock,
     getSession: getSessionMock,
+    setCharacterController: setControllerMock,
     getSpells: getSpellsMock,
     getSkillBar: getSkillBarMock,
     predict: vi.fn().mockResolvedValue(null),
     endCombat: endCombatMock,
     recoverThrownWeapons: recoverThrownWeaponsMock,
     endTurn: endTurnMock,
+    inspectEnemy: inspectEnemyMock,
     attackRoll: attackRollMock,
     damageRoll: damageRollMock,
     move: moveMock,
@@ -184,6 +191,7 @@ describe('Combat render smoke', () => {
     getSkillBarMock.mockResolvedValue({ bar: [] })
     roomsGetMock.mockRejectedValue(new Error('not multiplayer'))
     endTurnMock.mockResolvedValue({})
+    inspectEnemyMock.mockResolvedValue({})
     endCombatMock.mockResolvedValue({})
     recoverThrownWeaponsMock.mockResolvedValue({ recovered: [] })
     useReactionMock.mockResolvedValue({})
@@ -244,7 +252,102 @@ describe('Combat render smoke', () => {
 
   afterEach(() => {
     localStorage.removeItem('user')
+    sessionStorage.clear()
     cleanup()
+  })
+
+  it('restores an unfinished hit and settles damage without another attack', async () => {
+    getCombatMock.mockResolvedValueOnce({ ...combatFixture,
+      turn_states: { 'char-1': { ...combatFixture.turn_states['char-1'], action_used: true,
+        pending_attack: { hit: true, pending_attack_id: 'saved-hit', damage_dice: '1d8', target_name: '训练假人' },
+      } },
+    })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    const resume = await screen.findByRole('button', { name: '继续结算攻击' })
+    expect(screen.getByRole('button', { name: /结束回合/ })).toBeDisabled()
+    fireEvent.click(resume)
+    await waitFor(() => expect(damageRollMock).toHaveBeenCalledWith('sess-1', 'saved-hit'))
+    expect(attackRollMock).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByRole('button', { name: '继续结算攻击' })).not.toBeInTheDocument())
+  })
+
+  it('reconfirms a saved turn before resolving the new turn pending hit', async () => {
+    sessionStorage.setItem('combat-turn-command:sess-1', JSON.stringify({ delay: false,
+      turnToken: '1:0:char-1', context: { combatId: 'battle-1', requestId: 'lost-turn' } }))
+    getCombatMock.mockResolvedValue({ ...combatFixture,
+      turn_states: { 'char-1': { ...combatFixture.turn_states['char-1'], action_used: true,
+        pending_attack: { hit: true, pending_attack_id: 'new-hit', damage_dice: '1d8', target_name: '训练假人' },
+      } },
+    })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: '继续结算攻击' }))
+    expect(damageRollMock).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '确认回合结果' }))
+    await waitFor(() => expect(endTurnMock).toHaveBeenCalledWith('sess-1', '1:0:char-1',
+      { combatId: 'battle-1', requestId: 'lost-turn' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: '确认回合结果' })).not.toBeInTheDocument())
+    expect(sessionStorage.getItem('combat-turn-command:sess-1')).toBeNull()
+    expect(screen.getByRole('button', { name: '继续结算攻击' })).toBeInTheDocument()
+    expect(damageRollMock).not.toHaveBeenCalled()
+  })
+
+  it('clears turn recovery when the server confirms combat has ended', async () => {
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+      <Route path="/adventure/:sessionId" element={<div>Returned to adventure</div>} />
+    </Routes></MemoryRouter>)
+    const end = await screen.findByRole('button', { name: /结束回合/ })
+    getCombatMock.mockRejectedValue(new Error('当前没有进行中的战斗'))
+    endTurnMock.mockResolvedValue({ combat_over: true, outcome: 'victory' })
+    fireEvent.click(end)
+    await waitFor(() => expect(endTurnMock).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(sessionStorage.getItem('combat-turn-command:sess-1')).toBeNull())
+    expect(screen.queryByRole('button', { name: '确认回合结果' })).not.toBeInTheDocument()
+  })
+
+  it('recovers an old inspection before new actions without settling a later pending hit', async () => {
+    const body = { character_id: 'char-1', target_id: 'enemy-1', skill: 'investigation',
+      combat_id: 'battle-1', request_id: 'lost-inspection', expected_turn_token: '1:0:char-1' }
+    sessionStorage.setItem('combat-check-command:sess-1', JSON.stringify({ kind: 'inspect', body }))
+    getCombatMock.mockResolvedValue({ ...combatFixture,
+      turn_states: { 'char-1': { ...combatFixture.turn_states['char-1'], action_used: true,
+        pending_attack: { hit: true, pending_attack_id: 'new-hit', damage_dice: '1d8', target_name: '训练假人' },
+      } },
+    })
+    inspectEnemyMock.mockResolvedValue({ check: { total: 20 }, dc: 10, success: true,
+      turn_state: { action_used: true }, combat: { current_turn_index: 0, round_number: 1 } })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: '继续结算攻击' }))
+    expect(damageRollMock).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '取回检定结果' }))
+    await waitFor(() => expect(inspectEnemyMock).toHaveBeenCalledWith('sess-1', body))
+    await waitFor(() => expect(screen.queryByRole('button', { name: '取回检定结果' })).not.toBeInTheDocument())
+    expect(sessionStorage.getItem('combat-check-command:sess-1')).toBeNull()
+    expect(screen.getByRole('button', { name: '继续结算攻击' })).toBeInTheDocument()
+    expect(damageRollMock).not.toHaveBeenCalled()
+  })
+
+  it('offers control handoff during combat and refreshes the current controller', async () => {
+    getSessionMock.mockResolvedValue({ ...sessionFixture,
+      controlled_character_ids: ['char-1'],
+      game_state: { gameplay: { controllers: { 'char-1': { kind: 'human' } } } },
+    })
+    setControllerMock.mockResolvedValue({})
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    fireEvent.click(await screen.findByText('角色托管设置'))
+    const button = await screen.findByRole('button', { name: 'Tester：交给 AI' })
+    fireEvent.click(button)
+    await waitFor(() => expect(setControllerMock).toHaveBeenCalledWith('sess-1', 'char-1', 'ai'))
+    await waitFor(() => expect(getSessionMock.mock.calls.length).toBeGreaterThan(1))
+    expect(screen.queryByLabelText('行动角色')).not.toBeInTheDocument()
   })
 
   it('能从加载态切到战斗 HUD，且不触发 hook 顺序错误', async () => {
@@ -407,8 +510,11 @@ describe('Combat render smoke', () => {
       expect(useItemMock).toHaveBeenCalledWith('char-1', 'Healing Potion', {
         session_id: 'sess-1',
         use_in_combat: true,
+        combat_id: combatFixture.combat_id || combatFixture.id,
+        expected_turn_token: '2:0:char-1',
       })
       expect(screen.getByText(/治疗药水 恢复 5 HP/)).toBeInTheDocument()
+      expect(getCombatMock.mock.calls.length).toBeGreaterThan(1)
     })
   })
 
@@ -475,7 +581,7 @@ describe('Combat render smoke', () => {
     fireEvent.click(endTurnButton)
 
     await waitFor(() => {
-      expect(endTurnMock).toHaveBeenCalledWith('sess-1', '2:0:guest-char')
+      expect(endTurnMock).toHaveBeenCalledWith('sess-1', '2:0:guest-char', expect.objectContaining({ combatId: expect.any(String), requestId: expect.any(String) }))
     })
   })
 
@@ -951,6 +1057,7 @@ describe('Combat render smoke', () => {
 
   it('resolves a restored Cutting Words damage reaction through the Combat page', async () => {
     const pendingReaction = {
+      pending_reaction_id: 'reaction-1', combat_id: 'battle',
       trigger: 'incoming_attack',
       attacker_id: 'enemy-1',
       attacker_name: 'Training Dummy',
@@ -1018,11 +1125,11 @@ describe('Combat render smoke', () => {
       class_resources: { bardic_inspiration_remaining: 1 },
     }
     let reactionSubmitted = false
-    rollDice3DMock.mockResolvedValueOnce({ total: 3, rolls: [3] })
     useReactionMock.mockImplementationOnce(async () => {
       reactionSubmitted = true
       return {
         action: 'reaction',
+        dice_roll: { faces: 8, result: 3, rolls: [3], label: 'Cutting Words', count: 1 },
         reaction_type: 'cutting_words_damage',
         narration: "Tester's Cutting Words reduces the damage roll.",
         reaction_effect: reactionEffect,
@@ -1075,13 +1182,13 @@ describe('Combat render smoke', () => {
     fireEvent.click(within(prompt).getByRole('button', { name: /Cutting Words: Damage/ }))
 
     await waitFor(() => {
-      expect(rollDice3DMock).toHaveBeenCalledWith(8, 1)
+      expect(rollDice3DMock).not.toHaveBeenCalled()
       expect(useReactionMock).toHaveBeenCalledWith(
         'sess-1',
         'cutting_words_damage',
         'enemy-1',
         'char-1',
-        { cuttingWordsRoll: 3 },
+        { pendingReactionId: 'reaction-1', combatId: 'battle' },
       )
     })
 
@@ -1354,11 +1461,14 @@ describe('Combat render smoke', () => {
     fireEvent.click(getAttackSlot())
 
     await waitFor(() => {
-      expect(attackRollMock).toHaveBeenCalledWith('sess-1', 'guest-char', 'enemy-1', 'melee', false, 10, '2:1:guest-char', null, null)
+      expect(attackRollMock).toHaveBeenCalledWith('sess-1', expect.objectContaining({
+        entity_id: 'guest-char', target_id: 'enemy-1', action_type: 'melee',
+        expected_turn_token: '2:1:guest-char', combat_id: 'battle-1', request_id: expect.any(String),
+      }))
     })
 
     await waitFor(() => {
-      expect(damageRollMock).toHaveBeenCalledWith('sess-1', 'pa-1', [10])
+      expect(damageRollMock).toHaveBeenCalledWith('sess-1', 'pa-1')
     }, { timeout: 3000 })
     expect(screen.getByText(/Longbow 弹药 -1，剩余 19/)).toBeInTheDocument()
   })

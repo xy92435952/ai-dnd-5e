@@ -1,11 +1,11 @@
 import { JuiceAudio } from '../../juice'
 import { getChoiceIntent, getChoiceLocationExit } from '../../utils/adventureChoices'
-import { computeChoicePreview, getChoiceCheckTag, KIND_TO_SKILL_ZH } from '../../utils/skillCheck'
+import { computeChoicePreview } from '../../utils/skillCheck'
 
 export default function DialogueChoices({
   choices,
   player,
-  setPendingCheck,
+  rules,
   onAction,
   disabled,
 }) {
@@ -15,7 +15,7 @@ export default function DialogueChoices({
     <div className="choice-list" role="list" aria-label="可选行动">
       {choices.slice(0, 9).map((c, i) => {
         const obj = typeof c === 'string' ? { text: c, tags: [] } : c
-        const preview = computeChoicePreview(obj, player)
+        const preview = computeChoicePreview(obj, player, rules)
         const intent = getChoiceIntent(obj)
         const locationExit = getChoiceLocationExit(obj)
         const choiceId = `dialogue-choice-${i + 1}`
@@ -31,18 +31,7 @@ export default function DialogueChoices({
               onMouseEnter={() => { try { JuiceAudio.hover() } catch {} }}
               onClick={() => {
                 try { JuiceAudio.select() } catch {}
-                const checkTag = getChoiceCheckTag(obj)
-                if (checkTag && checkTag.dc != null) {
-                  const kind = String(checkTag.kind || 'check').toLowerCase()
-                  const skillZh = KIND_TO_SKILL_ZH[kind] || checkTag.label || '检定'
-                  setPendingCheck({
-                    check_type: skillZh,
-                    dc: Number(checkTag.dc),
-                    character_id: player?.id,
-                    context: obj.text,
-                  })
-                  return
-                }
+                // The server binds this stored choice to an actor and check ID.
                 onAction(obj.text, { actionSource: 'ai_generated_choice' })
               }}
               disabled={disabled}

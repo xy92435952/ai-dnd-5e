@@ -1,0 +1,125 @@
+import { act, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { useCombatCheckActions } from '../useCombatCheckActions'
+import { gameApi } from '../../api/client'
+
+vi.mock('../../api/client', () => ({ gameApi: {
+  grappleShove: vi.fn(), grappleEscape: vi.fn(), inspectEnemy: vi.fn(),
+} }))
+
+const bard = { char_class: 'Bard', subclass: 'Lore', level: 5,
+  class_resources: { bardic_inspiration_remaining: 2 },
+  derived: { subclass_effects: { cutting_words: true, inspiration_die: 'd8' } } }
+
+function mount(overrides = {}) {
+  const deps = { sessionId: 'room', actorId: 'hero', actor: bard, canActThisTurn: true,
+    isProcessing: false, processingRef: { current: false }, setIsProcessing: vi.fn(),
+    setError: vi.fn(), onLoadCombat: vi.fn().mockResolvedValue({ combat: {} }),
+    showDice: vi.fn(), addLog: vi.fn(), chooseCuttingWords: vi.fn().mockResolvedValue(true),
+    combat: { combat_id: 'battle', round_number: 1, current_turn_index: 0,
+      turn_order: [{ character_id: 'hero' }] }, ...overrides }
+  return { deps, ...renderHook(props => useCombatCheckActions(props), { initialProps: deps }) }
+}
+
+beforeEach(() => {
+  vi.resetAllMocks()
+  for (const call of Object.values(gameApi)) call.mockResolvedValue({ narration: 'Resolved' })
+})
+afterEach(() => sessionStorage.clear())
+
+describe('persistent combat checks', () => {
+  it.each(['grapple', 'shove', 'grapple_escape', 'inspect'])('retries the exact %s choice after remount and actor change', async kind => {
+    const api = kind === 'inspect' ? gameApi.inspectEnemy
+      : kind === 'grapple_escape' ? gameApi.grappleEscape : gameApi.grappleShove
+    api.mockRejectedValueOnce(new Error('connection lost'))
+    const first = mount()
+    await act(async () => { await first.result.current.handleCheckAction({ kind, targetId: 'enemy' }) })
+    const original = api.mock.calls[0]
+    expect(first.result.current.checkNeedsRecovery).toBe(true)
+    expect(first.deps.showDice).not.toHaveBeenCalled()
+    first.unmount()
+    const second = mount({ actorId: 'other', canActThisTurn: false, actor: {},
+      combat: { combat_id: 'new-battle', round_number: 9, current_turn_index: 0,
+        turn_order: [{ character_id: 'other' }] } })
+    await act(async () => { await second.result.current.handleRecoverCheck() })
+    expect(api.mock.calls[1]).toEqual(original)
+    expect(second.deps.chooseCuttingWords).not.toHaveBeenCalled()
+    expect(second.deps.onLoadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: true })
+    expect(second.result.current.checkNeedsRecovery).toBe(false)
+  })
+
+  it.each(['grapple', 'grapple_escape'])('shows only the returned Cutting Words die for %s', async kind => {
+    let respond
+    const api = kind === 'grapple' ? gameApi.grappleShove : gameApi.grappleEscape
+    api.mockImplementationOnce(() => new Promise(resolve => { respond = resolve }))
+    const view = mount()
+    let request
+    await act(async () => {
+      request = view.result.current.handleCheckAction({ kind, targetId: 'enemy' })
+      await Promise.resolve()
+    })
+    expect(view.deps.showDice).not.toHaveBeenCalled()
+    expect(api.mock.calls[0][1]).toMatchObject({ use_cutting_words: true, combat_id: 'battle',
+      expected_turn_token: '1:0:hero', request_id: expect.any(String) })
+    expect(api.mock.calls[0][1]).not.toHaveProperty('cutting_words_roll')
+    await act(async () => {
+      respond({ cutting_words: { spent: true, die: 'd8', roll: 7 } })
+      await request
+    })
+    expect(view.deps.showDice).toHaveBeenCalledWith({ source: 'server', faces: 8,
+      result: 7, label: 'Cutting Words d8', count: 1 })
+  })
+
+  it('retains a committed command on refresh failure and does not repeat the log', async () => {
+    const view = mount({ onLoadCombat: vi.fn().mockRejectedValueOnce(new Error('refresh lost'))
+      .mockResolvedValueOnce({ combat: { combat_id: 'new-battle' } }) })
+    await act(async () => { await view.result.current.handleCheckAction({ kind: 'grapple', targetId: 'enemy' }) })
+    expect(view.result.current.checkNeedsRecovery).toBe(true)
+    await act(async () => { await view.result.current.handleCheckAction({ kind: 'inspect', targetId: 'changed' }) })
+    expect(gameApi.inspectEnemy).not.toHaveBeenCalled()
+    expect(gameApi.grappleShove.mock.calls[1]).toEqual(gameApi.grappleShove.mock.calls[0])
+    expect(view.deps.addLog).toHaveBeenCalledTimes(1)
+    expect(view.result.current.checkNeedsRecovery).toBe(false)
+  })
+
+  it('freezes the original target and turn during confirmation and blocks a second click', async () => {
+    let choose
+    const view = mount({ chooseCuttingWords: vi.fn(() => new Promise(resolve => { choose = resolve })) })
+    let pending
+    act(() => { pending = view.result.current.handleCheckAction({ kind: 'shove', targetId: 'original' }) })
+    await act(async () => { await view.result.current.handleCheckAction({ kind: 'grapple', targetId: 'changed' }) })
+    expect(view.deps.chooseCuttingWords).toHaveBeenCalledTimes(1)
+    view.rerender({ ...view.deps, combat: { ...view.deps.combat, round_number: 2 } })
+    await act(async () => { choose(false); await pending })
+    expect(gameApi.grappleShove).toHaveBeenCalledWith('room', expect.objectContaining({
+      target_id: 'original', expected_turn_token: '1:0:hero', use_cutting_words: false,
+    }))
+  })
+
+  it('does not submit an unconfirmed action after leaving its page', async () => {
+    let choose
+    const view = mount({ chooseCuttingWords: vi.fn(() => new Promise(resolve => { choose = resolve })) })
+    let pending
+    act(() => { pending = view.result.current.handleCheckAction({ kind: 'grapple', targetId: 'enemy' }) })
+    view.unmount()
+    await act(async () => { choose(false); await pending })
+    expect(gameApi.grappleShove).not.toHaveBeenCalled()
+    expect(sessionStorage.getItem('combat-check-command:room')).toBeNull()
+    expect(view.deps.processingRef.current).toBe(false)
+  })
+
+  it.each([403, 409])('clears a definitive rejection (%s) and refreshes', async status => {
+    gameApi.inspectEnemy.mockRejectedValueOnce(Object.assign(new Error('rejected'), { status }))
+    const view = mount()
+    await act(async () => { await view.result.current.handleCheckAction({ kind: 'inspect', targetId: 'enemy' }) })
+    expect(view.result.current.checkNeedsRecovery).toBe(false)
+    expect(view.deps.onLoadCombat).toHaveBeenCalled()
+    expect(view.deps.showDice).not.toHaveBeenCalled()
+  })
+
+  it('clears recovery on a confirmed terminal combat snapshot', async () => {
+    const view = mount({ onLoadCombat: vi.fn().mockResolvedValue({ combat: null, combatEnded: true }) })
+    await act(async () => { await view.result.current.handleCheckAction({ kind: 'inspect', targetId: 'enemy' }) })
+    expect(view.result.current.checkNeedsRecovery).toBe(false)
+  })
+})

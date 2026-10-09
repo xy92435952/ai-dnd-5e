@@ -1,0 +1,84 @@
+"""A reaction decision belongs to one saved trigger, never to the current UI target."""
+from copy import deepcopy
+from hashlib import sha256
+import json
+from types import SimpleNamespace
+
+from fastapi import HTTPException
+from models import Character
+from services.combat_action_rules_service import can_take_reaction
+from services.combat_reaction_prompt_service import build_reaction_prompt
+from services.combat_reaction_service import character_knows_counterspell, choose_counterspell_slot
+
+REACTION_KEYS = ("pending_attack_reaction", "pending_spell_reaction")
+
+
+def reaction_identity(combat, actor_id, pending):
+    if pending.get("pending_reaction_id"):
+        return pending["pending_reaction_id"]
+    # Compatibility for an already-saved trigger. New triggers always carry a UUID.
+    raw = json.dumps([str(combat.id), str(actor_id), pending], sort_keys=True, ensure_ascii=False)
+    return "legacy-" + sha256(raw.encode()).hexdigest()
+
+
+async def project_pending_reactions(db, combat, turn_states=None):
+    states = deepcopy(turn_states if turn_states is not None else combat.turn_states or {})
+    for actor_id, state in states.items():
+        if not any(state.get(key) for key in REACTION_KEYS):
+            continue
+        actor = await db.get(Character, actor_id)
+        for key in REACTION_KEYS:
+            pending = state.get(key)
+            if not isinstance(pending, dict):
+                continue
+            identity = reaction_identity(combat, actor_id, pending)
+            prompt = None
+            if actor and not state.get("reaction_used"):
+                if key == "pending_attack_reaction":
+                    event = (pending.get("events") or [{}])[0]
+                    _, _, prompt = build_reaction_prompt(actor, state, actor_id,
+                        pending.get("attacker_name", "Enemy"), pending.get("attacker_id"),
+                        pending.get("incoming_damage", 0), SimpleNamespace(attack_roll=event))
+                elif can_take_reaction(actor) and character_knows_counterspell(actor) and choose_counterspell_slot(
+                    actor.spell_slots, pending.get("spell_level", 0)
+                ):
+                    prompt = {"can_react": True, "target_id": pending.get("caster_id"),
+                        "options": [{"type": "counterspell", "label": "Counterspell",
+                            "target_id": pending.get("caster_id"), "character_id": actor_id}]}
+            # An unapplied hit must always expose a decline path even if its
+            # optional resources disappeared through an older save/update path.
+            fallback = {"can_react": pending.get("resolution_stage") == "before_damage", "options": []}
+            state[key] = {**pending, **(prompt or fallback),
+                "pending_reaction_id": identity, "combat_id": str(combat.id),
+                "reactor_character_id": str(actor_id)}
+    return states
+
+
+def has_pending_reaction(states):
+    return any(any((state.get(key) or {}).get("can_react")
+                   or (state.get(key) or {}).get("resolution_stage") == "before_damage" for key in REACTION_KEYS)
+               or state.get("pending_bardic_spell_save_reaction") for state in states.values())
+
+
+async def assert_no_pending_reaction(db, combat):
+    if has_pending_reaction(await project_pending_reactions(db, combat)):
+        raise HTTPException(409, "请先完成待处理反应选择")
+
+
+def require_reaction_trigger(combat, actor_id, req, state):
+    candidates = [state.get(key) or {} for key in REACTION_KEYS]
+    pending = next((item for item in candidates if item and reaction_identity(combat, actor_id, item) == req.pending_reaction_id), None)
+    if not pending or str(combat.id) != req.combat_id:
+        raise HTTPException(409, "反应触发事件已变化，请刷新战斗状态")
+    trigger = pending.get("trigger")
+    if req.reaction_type != "decline":
+        stage = pending.get("resolution_stage")
+        if ((stage == "before_damage" and req.reaction_type == "hellish_rebuke")
+                or (stage == "after_damage" and req.reaction_type != "hellish_rebuke")):
+            raise HTTPException(409, "所选反应不属于当前伤害阶段")
+    if req.reaction_type != "decline" and (req.reaction_type == "counterspell") != (trigger == "spell_cast"):
+        raise HTTPException(409, "所选反应与触发事件不一致")
+    target_id = pending.get("caster_id") if trigger == "spell_cast" else pending.get("attacker_id")
+    if req.target_id is not None and str(req.target_id) != str(target_id):
+        raise HTTPException(409, "反应目标必须是触发事件中的攻击者或施法者")
+    return pending, target_id

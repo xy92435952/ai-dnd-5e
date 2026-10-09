@@ -1,6 +1,17 @@
 from types import SimpleNamespace
 
-from services.context_builder_snapshots import build_game_state_payload
+from services.context_builder_snapshots import build_game_state_payload, build_character_snapshot
+
+
+def test_character_identity_reaches_dm_without_private_image_references():
+    character = _character(char_id='hero', name='Hero', mods={})
+    assert build_character_snapshot(character)['gender'] == 'unspecified'
+    character.gender = 'custom'
+    character.gender_label = '流动'
+    character.portrait = {'source': 'upload', 'asset_id': 'private-image'}
+    snapshot = build_character_snapshot(character)
+    assert snapshot['gender'] == 'custom' and snapshot['gender_label'] == '流动'
+    assert 'portrait' not in snapshot
 
 
 def _character(

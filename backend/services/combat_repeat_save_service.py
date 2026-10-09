@@ -7,11 +7,13 @@ from sqlalchemy.orm.attributes import flag_modified
 from services.combat_concentration_effect_service import discard_condition_sources
 from services.combat_tactical_service import get_cover_analysis
 from services.bardic_inspiration_service import (
+    BardicInspirationError,
     apply_bardic_inspiration_to_saving_throw,
+    get_bardic_inspiration_die,
     spend_bardic_inspiration,
 )
 from services.dnd_character_rules import normalize_condition
-from services.dnd_rules import roll_saving_throw
+from services.dnd_rules import roll_saving_throw, roll_dice
 
 
 REPEAT_SAVE_CONDITIONS: dict[str, dict[str, Any]] = {
@@ -119,9 +121,15 @@ def resolve_repeat_save_end_of_turn_saves(
             d20_roller=_fixed_d20_roller(d20_override),
         )
         if use_bardic_inspiration and not bardic_spent:
+            bardic_roll = bardic_inspiration_roll
+            if bardic_roll is None:
+                die = get_bardic_inspiration_die(actor)
+                if die not in {"d6", "d8", "d10", "d12"}:
+                    raise BardicInspirationError(400, "No valid Bardic Inspiration die available.")
+                bardic_roll = roll_dice(f"1{die}")["total"]
             bardic_inspiration = spend_bardic_inspiration(
                 actor,
-                bardic_roll=bardic_inspiration_roll,
+                bardic_roll=bardic_roll,
                 context="condition_end_save",
             )
             save_detail = apply_bardic_inspiration_to_saving_throw(

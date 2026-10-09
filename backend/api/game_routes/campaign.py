@@ -7,6 +7,10 @@ from api.deps import assert_session_access, can_user_see_log, get_session_or_404
 from database import get_db
 from models import GameLog, Module
 from schemas.game_responses import RestResponse
+from schemas.game_requests import RestRequest, RestHitDieRequest
+from services.gameplay_lock import gameplay_session_lock
+from services.rest_service import take_party_rest, spend_rest_hit_die
+from services.character_rest_service import spend_hit_dice
 from services.character_roster import CharacterRoster
 from services.bardic_inspiration_service import BARDIC_RESOURCE_KEY
 from services.dnd_rules import (
@@ -27,16 +31,6 @@ router = APIRouter(prefix="/game", tags=["game"])
 
 LONG_REST_REDUCED_CONDITIONS = {
     "exhaustion",
-    "poisoned",
-    "frightened",
-    "charmed",
-    "unconscious",
-    "stunned",
-    "restrained",
-    "grappled",
-    "prone",
-    "incapacitated",
-    "paralyzed",
 }
 LONG_REST_PERSISTENT_CONDITIONS = {
     "blinded",
@@ -162,54 +156,78 @@ async def get_checkpoint(
 @router.post("/sessions/{session_id}/rest", response_model=RestResponse)
 async def take_rest(
     session_id: str,
+    request: RestRequest | None = None,
     rest_type: str = "long",
     interrupted: bool = False,
     interruption_reason: str | None = None,
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
 ):
-    """长休/短休，恢复 HP、法术位、生命骰和职业资源。"""
+    """Agree to a rest, then advance shared time and apply each character's choices."""
     if rest_type not in ("long", "short"):
         raise HTTPException(400, "rest_type 必须为 'long' 或 'short'")
+    async with gameplay_session_lock(session_id):
+        session = await get_session_or_404(session_id, db)
+        await assert_session_access(session, user_id, db)
+        result = await take_party_rest(
+            db=db, session=session, user_id=user_id, rest_type=rest_type,
+            request=request or RestRequest(), interrupted=interrupted,
+            interruption_reason=interruption_reason,
+        )
+        if session.is_multiplayer:
+            from schemas.ws_events import GameplayUpdated
+            from services.ws_manager import ws_manager
+            await ws_manager.broadcast(session.id, GameplayUpdated(reason="rest").with_revisions(session_revision=session.session_revision))
+        return result
 
-    session = await get_session_or_404(session_id, db)
-    await assert_session_access(session, user_id, db)
-    roster = CharacterRoster(db, session)
-    results = []
-    party = await roster.party()
-    if interrupted:
-        for character in party:
-            results.append(_interrupted_rest_result(character, rest_type))
-        reason_text = f" ({interruption_reason})" if interruption_reason else ""
-        db.add(GameLog(
-            session_id=session_id,
-            role="system",
-            content=f"Party rest was interrupted{reason_text}; no rest benefits were gained.",
-            log_type="system",
-        ))
-        await db.commit()
-        return {
-            "rest_type": rest_type,
-            "interrupted": True,
-            "interruption_reason": interruption_reason,
-            "characters": results,
-        }
 
-    for character in party:
-        results.append(_apply_rest_to_character(character, rest_type))
+@router.post("/sessions/{session_id}/progression/import")
+async def import_progression(session_id: str, db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    """Explicitly adopt authored milestones for an existing save, preserving its level."""
+    from services.adjudication_service import assert_no_pending_adjudication
+    from services.gameplay_domain import read_gameplay_state, public_gameplay_state
+    from services.progression_service import initialize_module_progression, evaluate_milestones
+    from services.state_revision_service import commit_revisioned
+    async with gameplay_session_lock(session_id):
+        session = await get_session_or_404(session_id, db)
+        await assert_session_access(session, user_id, db)
+        owner = session.host_user_id if session.is_multiplayer else session.user_id
+        if owner != user_id:
+            raise HTTPException(403, "只有房主可以载入成长里程碑")
+        state = read_gameplay_state(session)
+        if state.progression.milestones:
+            return {"imported": False}
+        if session.combat_active:
+            raise HTTPException(409, "请先结束战斗")
+        assert_no_pending_adjudication(session)
+        module = await db.get(Module, session.module_id)
+        content = get_module_content(module)
+        if not content.get("gameplay_milestones"):
+            raise HTTPException(409, "模组尚未定义成长里程碑，请先完善模组")
+        party = await CharacterRoster(db, session).party()
+        initialize_module_progression(session, content, party)
+        evaluate_milestones(session, party)
+        db.add(GameLog(session_id=session.id, role="system", log_type="system", content="战役已载入模组定义的成长里程碑；后续按达成条件开放等级。"))
+        await commit_revisioned(db, session, session_changed=True, combat_changed=False)
+        if session.is_multiplayer:
+            from schemas.ws_events import GameplayUpdated
+            from services.ws_manager import ws_manager
+            await ws_manager.broadcast(session.id, GameplayUpdated(reason="progression_import").with_revisions(session_revision=session.session_revision))
+        return {"imported": True, "progression": public_gameplay_state(session)["progression"]}
 
-    rest_label = "长休" if rest_type == "long" else "短休"
-    db.add(GameLog(
-        session_id=session_id,
-        role="system",
-        content=(
-            f"🌙 队伍完成了{rest_label}。"
-            + ("HP和法术位已完全恢复。" if rest_type == "long" else "消耗了一颗生命骰。")
-        ),
-        log_type="system",
-    ))
-    await db.commit()
-    return {"rest_type": rest_type, "interrupted": False, "characters": results}
+
+@router.post("/sessions/{session_id}/rest/{rest_id}/hit-die")
+async def rest_hit_die(session_id: str, rest_id: str, request: RestHitDieRequest,
+                       db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    async with gameplay_session_lock(session_id):
+        session = await get_session_or_404(session_id, db)
+        await assert_session_access(session, user_id, db)
+        result = await spend_rest_hit_die(db=db, session=session, user_id=user_id, rest_id=rest_id, request=request)
+        if session.is_multiplayer:
+            from schemas.ws_events import GameplayUpdated
+            from services.ws_manager import ws_manager
+            await ws_manager.broadcast(session.id, GameplayUpdated(reason="hit_die").with_revisions(session_revision=session.session_revision))
+        return result
 
 
 def _interrupted_rest_result(character, rest_type: str) -> dict:
@@ -240,7 +258,7 @@ def _interrupted_rest_result(character, rest_type: str) -> dict:
     }
 
 
-def _apply_rest_to_character(character, rest_type: str) -> dict:
+def _apply_rest_to_character(character, rest_type: str, *, hit_dice_to_spend: int = 0, reduce_exhaustion: bool = True) -> dict:
     derived = character.derived or {}
     base_hp_max = get_effective_hp_base(character, derived)
     hp_max = get_effective_hp_max(character, base_hp_max)
@@ -259,6 +277,7 @@ def _apply_rest_to_character(character, rest_type: str) -> dict:
             hp_max=hp_max,
             base_hp_max=base_hp_max,
             slots_max=slots_max,
+            reduce_exhaustion=reduce_exhaustion,
         )
 
     return _apply_short_rest_to_character(
@@ -267,6 +286,7 @@ def _apply_rest_to_character(character, rest_type: str) -> dict:
         hp_max=hp_max,
         base_hp_max=base_hp_max,
         hit_die=hit_die,
+        hit_dice_to_spend=hit_dice_to_spend,
         con_mod=con_mod,
         caster_type=caster_type,
         slots_max=slots_max,
@@ -280,6 +300,7 @@ def _apply_long_rest_to_character(
     hp_max: int,
     base_hp_max: int,
     slots_max: dict,
+    reduce_exhaustion: bool = True,
 ) -> dict:
     cls_key = _normalize_class(character.char_class)
     hit_dice_before = character.hit_dice_remaining or 0
@@ -291,7 +312,7 @@ def _apply_long_rest_to_character(
     death_saves_before = dict(character.death_saves or {})
     healing_blocked = not can_receive_ordinary_healing(character)
 
-    exhaustion_after = max(0, exhaustion_before - 1)
+    exhaustion_after = max(0, exhaustion_before - int(reduce_exhaustion))
     durations_after = dict(durations_before)
     if exhaustion_before:
         durations_after["exhaustion_level"] = exhaustion_after
@@ -379,21 +400,14 @@ def _apply_short_rest_to_character(
     hp_max: int,
     base_hp_max: int,
     hit_die: int,
+    hit_dice_to_spend: int,
     con_mod: int,
     caster_type: str | None,
     slots_max: dict,
 ) -> dict:
     hd_remaining = character.hit_dice_remaining or 0
-    hit_roll_result = None
-    hit_dice_spent = 0
     healing_blocked = not can_receive_ordinary_healing(character)
-    if not healing_blocked and hd_remaining > 0 and character.hp_current < hp_max:
-        hit_roll = roll_dice(f"1d{hit_die}")
-        heal_amt = max(1, hit_roll["total"] + con_mod)
-        apply_character_healing(character, heal_amt)
-        character.hit_dice_remaining = hd_remaining - 1
-        hit_roll_result = hit_roll["rolls"][0]
-        hit_dice_spent = 1
+    healing = spend_hit_dice(character, hit_dice_to_spend, roller=roll_dice)
 
     if caster_type == "pact":
         character.spell_slots = slots_max
@@ -407,7 +421,8 @@ def _apply_short_rest_to_character(
     slots_restored = slots_max if caster_type == "pact" else class_slots_restored
     return {
         "name": character.name,
-        "hit_die_roll": hit_roll_result,
+        "hit_die_roll": healing["hit_die_roll"],
+        "hit_die_rolls": healing["hit_die_rolls"],
         "con_mod": con_mod,
         "hp_recovered": character.hp_current - old_hp,
         "hp_current": character.hp_current,
@@ -416,7 +431,7 @@ def _apply_short_rest_to_character(
         "slots_restored": slots_restored,
         "hit_dice_remaining": character.hit_dice_remaining,
         "hit_dice_total": character.level,
-        "hit_dice_spent": hit_dice_spent,
+        "hit_dice_spent": healing["hit_dice_spent"],
         "no_hit_dice": not healing_blocked and hd_remaining <= 0 and character.hp_current < hp_max,
         "no_healing_needed": old_hp >= hp_max,
         "ordinary_healing_blocked": healing_blocked,

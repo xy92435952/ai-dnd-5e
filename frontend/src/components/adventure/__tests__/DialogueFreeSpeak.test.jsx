@@ -56,15 +56,21 @@ describe('DialogueFreeSpeak', () => {
     expect(onAction).not.toHaveBeenCalled()
   })
 
-  it('blocks free speak while waiting for multiplayer turn or room sync', () => {
-    renderFreeSpeak({
+  it('allows a waiting player to draft but blocks both ways to submit', () => {
+    const { onAction, setInput } = renderFreeSpeak({
       input: '我继续前进',
       room: { code: 'ABCD' },
       isMySpeakTurn: false,
     })
 
-    expect(screen.getByRole('status')).toHaveTextContent('等待当前发言者结束回合。')
-    expect(screen.getByLabelText('✎ 自由行动')).toHaveAttribute('placeholder', '等待发言权…')
+    expect(screen.getByRole('status')).toHaveTextContent('可以先准备草稿；轮到你时再发送。')
+    const input = screen.getByLabelText('✎ 自由行动')
+    expect(input).not.toBeDisabled()
+    fireEvent.change(input, { target: { value: '检查门锁' } })
+    expect(setInput).toHaveBeenCalledWith('检查门锁')
+    fireEvent.keyDown(input, { key: 'Enter' })
+    fireEvent.click(screen.getByRole('button', { name: '发送自由行动' }))
+    expect(onAction).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: '发送自由行动' })).toBeDisabled()
   })
 

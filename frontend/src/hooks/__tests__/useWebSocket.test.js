@@ -110,6 +110,29 @@ describe('useWebSocket reconnect behavior', () => {
     })
   })
 
+  it('yields to a newer page without reclaiming its connection or sending heartbeats', () => {
+    const { result } = renderHook(() => useWebSocket('session-1', vi.fn()))
+    const socket = sockets[0]
+    act(() => {
+      socket.readyState = MockWebSocket.OPEN
+      socket.onopen()
+    })
+    act(() => {
+      socket.readyState = MockWebSocket.CLOSED
+      socket.onclose({ code: 4000 })
+      vi.advanceTimersByTime(60000)
+    })
+
+    expect(sockets).toHaveLength(1)
+    expect(socket.send).not.toHaveBeenCalled()
+    expect(result.current.connected).toBe(false)
+    expect(result.current.send({ type: 'pong' })).toBe(false)
+    expect(result.current.status).toMatchObject({
+      state: 'replaced', label: '已在其他页面连接',
+      canRetry: false, retryInMs: null, closeCode: 4000,
+    })
+  })
+
   it('exposes missing-token status instead of opening a socket', () => {
     localStorage.clear()
 
@@ -122,5 +145,50 @@ describe('useWebSocket reconnect behavior', () => {
       label: '需要登录',
       canRetry: false,
     })
+  })
+
+  it('ignores late events from the StrictMode socket and keeps one live heartbeat', () => {
+    const onEvent = vi.fn()
+    const { result, unmount } = renderHook(() => useWebSocket('session-1', onEvent), { reactStrictMode: true })
+    expect(sockets).toHaveLength(2)
+    const [old, current] = sockets
+    act(() => {
+      current.readyState = MockWebSocket.OPEN
+      current.onopen()
+      old.onclose({ code: 1006 })
+      old.onopen()
+      old.onerror(new Error('late connection error'))
+      old.onmessage({ data: JSON.stringify({ type: 'room_dissolved' }) })
+      vi.advanceTimersByTime(30000)
+    })
+    expect(result.current.status.state).toBe('connected')
+    expect(sockets).toHaveLength(2)
+    expect(current.send).toHaveBeenCalledTimes(2)
+    expect(old.send).not.toHaveBeenCalled()
+    expect(onEvent).not.toHaveBeenCalled()
+    unmount()
+    act(() => {
+      current.onclose({ code: 1006 })
+      vi.advanceTimersByTime(30000)
+    })
+    expect(sockets).toHaveLength(2)
+  })
+
+  it('does not dispatch or reconnect the previous room after switching sessions', () => {
+    const onEvent = vi.fn()
+    const { result, rerender } = renderHook(({ id }) => useWebSocket(id, onEvent), { initialProps: { id: 'old-room' } })
+    const old = sockets[0]
+    rerender({ id: 'new-room' })
+    const current = sockets[1]
+    act(() => {
+      current.onopen()
+      old.onmessage({ data: JSON.stringify({ type: 'game_started' }) })
+      old.onclose({ code: 4403 })
+      vi.advanceTimersByTime(30000)
+    })
+    expect(result.current.connected).toBe(true)
+    expect(onEvent).not.toHaveBeenCalled()
+    expect(sockets).toHaveLength(2)
+    expect(current.url).toContain('/new-room?')
   })
 })

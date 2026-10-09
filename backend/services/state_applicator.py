@@ -16,6 +16,9 @@ StateApplicator — 将 WF3 返回的 state_delta 应用到数据库
 
 import json
 import logging
+from uuid import uuid4
+from fastapi import HTTPException
+from pydantic import ValidationError
 from typing import Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -41,6 +44,10 @@ from services.location_graph_service import (
 from services.loot_service import ensure_loot_state
 from services.module_content import get_module_content
 from services.state_log_service import append_session_history, write_game_logs
+from services.graphs.dm_agent_output_validator import validate_dm_output_adjudication
+from schemas.gameplay import WorldPatch
+from services.world_state_service import apply_world_patch, advance_world_time
+from services.character_rest_service import advance_character_time
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +68,7 @@ class StateApplicator:
         characters: list[Character],
         combat_state: Optional[CombatState] = None,
         actor_user_id: str | None = None,
+        source_action_id: str | None = None,
     ) -> ApplyResult:
         """
         解析 WF3 返回的完整 JSON，应用所有状态变化。
@@ -83,6 +91,16 @@ class StateApplicator:
             ar.narrative = "（DM 回应解析失败，请重试）"
             return ar
 
+        # Enforce the boundary again at the writer, including alternate graph
+        # clients and imported results that did not run the normal graph validator.
+        if not isinstance(data, dict):
+            ar.errors.append("DM result must be an object")
+            ar.narrative = "（DM 回应格式错误，请重试）"
+            return ar
+        data, _warnings = validate_dm_output_adjudication(
+            data, {"combat_active": bool(session.combat_active)},
+        )
+
         # 提取展示字段
         ar.narrative           = data.get("narrative", "")
         ar.action_type         = data.get("action_type", "unknown")
@@ -93,8 +111,29 @@ class StateApplicator:
 
         delta = data.get("state_delta", {})
 
+        # A check declaration is stripped by the validator above. Completed actions
+        # may now persist durable world facts and advance the same clock as rests.
+        source_action_id = source_action_id or str(uuid4())
+        try:
+            patch = WorldPatch.model_validate(delta.get("world_changes") or {})
+            minutes = delta.get("time_cost_minutes") or 0
+            if isinstance(minutes, bool) or not isinstance(minutes, int) or not 0 <= minutes <= 1440:
+                raise ValueError("Invalid action time cost")
+        except (ValidationError, ValueError) as exc:
+            raise HTTPException(502, "DM 世界变化格式无效，当前行动未提交，请重试") from exc
+        if minutes and not session.combat_active:
+            advance_world_time(session, minutes, source_action_id=source_action_id)
+            for character in characters:
+                advance_character_time(character, minutes)
+        if patch.entities or patch.facts or patch.rest_conditions is not None:
+            apply_world_patch(session, patch, source_action_id=source_action_id)
+
         # 建立角色索引（id → Character 对象）
         char_map = {str(c.id): c for c in characters}
+        from services.character_control_service import character_operator
+        self._reaction_operators = {
+            str(c.id): await character_operator(self.db, session, c) for c in characters
+        }
 
         # ── 应用角色状态变化 ──
         for char_delta in delta.get("characters", []):
@@ -232,6 +271,12 @@ class StateApplicator:
             ar.player_choices,
             session.game_state or {},
         )
+
+        from services.progression_service import evaluate_milestones
+        from services.character_roster import CharacterRoster
+        from services.gameplay_domain import read_gameplay_state
+        if read_gameplay_state(session).progression.milestones:
+            evaluate_milestones(session, await CharacterRoster(self.db, session).party())
 
         # ── 写入会话历史 ──
         self._append_session_history(session, ar)
@@ -504,6 +549,10 @@ class StateApplicator:
             or trap.get("feather_fall_caster_id")
             or ""
         )
+        # An exploration DM proposal cannot spend another character's reaction.
+        # Always open the server prompt; only its authorized resolution spends it.
+        if not session.combat_active:
+            feather_fall_caster_id = ""
         if feather_fall_caster_id:
             feather_fall_caster = char_map.get(feather_fall_caster_id)
             if not feather_fall_caster:
@@ -521,6 +570,7 @@ class StateApplicator:
                 target=target,
                 characters=list(char_map.values()),
                 trigger_actor_user_id=actor_user_id,
+                operator_user_ids=getattr(self, "_reaction_operators", None),
             )
             if prompt:
                 ar.exploration_reaction_prompt = prompt

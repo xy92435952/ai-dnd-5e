@@ -3,6 +3,11 @@ import { render, screen, within } from '@testing-library/react'
 import CombatHudIntentSummary from '../CombatHudIntentSummary'
 
 describe('CombatHudIntentSummary', () => {
+  it('keeps selected weapon damage visible before committing an attack', () => {
+    render(<CombatHudIntentSummary prediction={{ weapon_name: '轻弩', damage_dice: '1d8+2', damage_min: 3, damage_max: 10, damage_type: '穿刺' }} />)
+    expect(screen.getByLabelText('当前武器伤害预览')).toHaveTextContent('轻弩1d8+2 · 基础伤害 3–10 穿刺')
+    expect(screen.getByLabelText('当前武器伤害预览')).toHaveTextContent('抗性与反应以实际结算为准')
+  })
   it('summarizes the player turn and prompts for a needed target', () => {
     render(
       <CombatHudIntentSummary

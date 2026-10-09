@@ -56,6 +56,8 @@ class FakeSession:
 
 class FakeCombat:
     def __init__(self):
+        self.turn_order = [{"character_id": "player-1"}]
+        self.current_turn_index = 0
         self.turn_states = {"player-1": {"action_used": False, "attacks_made": 0}}
         self.entity_positions = {
             "player-1": {"x": 5, "y": 5},
@@ -230,3 +232,27 @@ async def test_resolve_grapple_shove_rejects_unknown_action():
 
     assert exc.value.status_code == 400
     assert exc.value.detail == "未知动作类型：throw"
+
+
+@pytest.mark.asyncio
+async def test_new_grapple_preserves_existing_other_source():
+    from services.combat_grapple_service import resolve_grapple_shove
+    session = FakeSession()
+    session.game_state["enemies"][0].update(conditions=["grappled"],
+        condition_durations={"grappled": {"source_id": "another-grappler"}})
+    result = await resolve_grapple_shove(FakeDb(), session=session, combat=FakeCombat(),
+        action_type="grapple", target_id="goblin-1", combat_service=FakeCombatService(),
+        flag_modified_func=lambda *_: None, save_turn_state_func=save_turn_state,
+        narrate_action_func=lambda **_: None)
+    assert result.payload["target_state"]["condition_durations"]["grappled"]["source_ids"] == ["another-grappler", "player-1"]
+
+
+@pytest.mark.parametrize("race,target_size,allowed", [("Human", "Large", True), ("Halfling", "Large", False), ("Gnome", "Medium", True)])
+def test_size_and_hand_admission_boundaries(race, target_size, allowed):
+    from services.combat_grapple_rules_service import grapple_admission_error
+    player = FakePlayer()
+    player.race = race
+    player.equipment = {"weapons": [{"name": "Greatsword", "equipped": True, "properties": ["two-handed"]}]}
+    error = grapple_admission_error(player, {"id": "goblin-1", "size": target_size},
+        FakeCombat().entity_positions, action_type="grapple")
+    assert (error is None) is allowed

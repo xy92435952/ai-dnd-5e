@@ -3,6 +3,41 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import RestModal from '../RestModal'
 
 describe('RestModal', () => {
+  it('explains a long-rest cooldown before a request can be submitted', () => {
+    const onRest = vi.fn()
+    render(<RestModal party={[{ id: 'hero', name: 'Hero', hp_current: 4, hp_max: 20, level: 2 }]}
+      worldState={{ clock: { elapsed_minutes: 540, last_long_rest_started: { hero: 0 } } }} onRest={onRest} onClose={vi.fn()} />)
+    expect(screen.getByLabelText('休息资格')).toHaveTextContent('900 分钟')
+    const submit = screen.getByRole('button', { name: '执行长休' })
+    expect(submit).toBeDisabled()
+    fireEvent.click(submit)
+    expect(onRest).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '选择短休（1小时）' }))
+    expect(screen.getByRole('button', { name: '执行短休' })).toBeEnabled()
+  })
+  it('continues an already completed short rest one die at a time', () => {
+    const onSpendHitDie = vi.fn()
+    render(<RestModal party={[{ id: 'mine', name: 'Mine', level: 3, hp_current: 2, hp_max: 20, hit_dice_remaining: 2 }]}
+      hitDiceWindow={{ rest_id: 'short-1', character_ids: ['mine'] }} onSpendHitDie={onSpendHitDie} onRest={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.queryByRole('button', { name: '执行短休' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Mine 再消耗一颗生命骰' }))
+    expect(onSpendHitDie).toHaveBeenCalledWith('short-1', 'mine')
+  })
+
+  it('lets a player choose only their own dice and sends the shared proposal identity', () => {
+    const onRest = vi.fn()
+    render(<RestModal party={[
+      { id: 'mine', name: 'Mine', level: 3, hp_current: 2, hp_max: 20, hit_dice_remaining: 2 },
+      { id: 'other', name: 'Other', level: 3, hp_current: 2, hp_max: 20, hit_dice_remaining: 2 },
+    ]} controlledIds={['mine']} pendingRest={{ id: 'agreed-rest', rest_type: 'short', accepted_user_ids: ['other'], required_user_ids: ['me', 'other'] }} onRest={onRest} onClose={vi.fn()} />)
+    fireEvent.change(screen.getByLabelText('Mine 消耗生命骰'), { target: { value: '2' } })
+    expect(screen.queryByLabelText('Other 消耗生命骰')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '执行短休' }))
+    expect(onRest).toHaveBeenCalledWith('short', { proposal_id: 'agreed-rest', hit_dice: { mine: 2 } })
+    fireEvent.click(screen.getByText('取消队伍提议'))
+    expect(onRest).toHaveBeenCalledWith('short', { proposal_id: 'agreed-rest', decision: 'cancel' })
+  })
+
   it('shows party rest impact before confirming a long rest', () => {
     const onRest = vi.fn()
     const onClose = vi.fn()
@@ -19,6 +54,7 @@ describe('RestModal', () => {
           spell_slots: { '1st': 0 },
           derived: { spell_slots_max: { '1st': 3 } },
           conditions: ['poisoned'],
+          condition_durations: { poisoned: 10 },
           death_saves: { failures: 1 },
         }]}
         onRest={onRest}
@@ -51,7 +87,7 @@ describe('RestModal', () => {
 
     const actions = screen.getByRole('group', { name: '休息操作' })
     fireEvent.click(within(actions).getByRole('button', { name: '执行长休' }))
-    expect(onRest).toHaveBeenCalledWith('long')
+    expect(onRest).toHaveBeenCalledWith('long', {})
   })
 
   it('keeps short rest as an explicit confirmation and reports hit dice risk', () => {
@@ -86,7 +122,7 @@ describe('RestModal', () => {
 
     const actions = screen.getByRole('group', { name: '休息操作' })
     fireEvent.click(within(actions).getByRole('button', { name: '执行短休' }))
-    expect(onRest).toHaveBeenCalledWith('short')
+    expect(onRest).toHaveBeenCalledWith('short', { hit_dice: {} })
     fireEvent.click(within(actions).getByRole('button', { name: '取消休息' }))
     expect(onClose).toHaveBeenCalledTimes(1)
   })

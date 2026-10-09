@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from contextlib import contextmanager
 
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,6 +9,23 @@ from models import Session
 
 
 _REVISION_TX_KEY = "state_revision_transaction"
+COMBAT_BATCH_KEY = "atomic_combat_command_batch"
+
+
+@contextmanager
+def atomic_combat_batch(db):
+    """Internal composition only: the caller commits effects and its outer receipt.
+
+    Individual commands still flush revisions and receipts, but must not commit
+    or broadcast intermediate state. An exception is rolled back by the caller.
+    """
+    if db.sync_session.info.get(COMBAT_BATCH_KEY):
+        raise RuntimeError("Nested combat batches are not supported")
+    db.sync_session.info[COMBAT_BATCH_KEY] = True
+    try:
+        yield
+    finally:
+        db.sync_session.info.pop(COMBAT_BATCH_KEY, None)
 
 
 @dataclass(frozen=True)
@@ -21,6 +39,16 @@ def current_revision_stamp(session: Session) -> RevisionStamp:
         session_revision=int(session.session_revision or 0),
         combat_revision=int(session.combat_revision or 0),
     )
+
+
+def combat_revision_after_commit(db: AsyncSession, session: Session) -> int:
+    """Predict the single increment for this transaction, including a batch."""
+    marker = db.sync_session.info.get(_REVISION_TX_KEY)
+    already_advanced = bool(
+        marker and marker["transaction"] is db.sync_session.get_transaction()
+        and "combat" in marker["sessions"].get(session.id, {}).get("domains", set())
+    )
+    return int(session.combat_revision or 0) + (0 if already_advanced else 1)
 
 
 async def advance_revisions(
@@ -97,7 +125,8 @@ async def commit_revisioned(
             session_changed=session_changed,
             combat_changed=combat_changed,
         )
-        await db.commit()
+        if not db.sync_session.info.get(COMBAT_BATCH_KEY):
+            await db.commit()
         return stamp
     except BaseException:
         await db.rollback()

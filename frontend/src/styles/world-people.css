@@ -1,0 +1,30 @@
+.adventure-people{margin:12px 0;color:var(--text,#e8dfcb)}
+.adventure-people summary{cursor:pointer;padding:12px 14px;border:1px solid #87704466;border-radius:8px;background:#172326;font-weight:600}
+.adventure-people summary span{font-size:13px;color:#b9c3b9;margin-left:12px;font-weight:400}
+.people-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;padding:12px 0}
+.person-card{display:flex;align-items:center;gap:12px;text-align:left;border:1px solid #88744877;background:#172326;color:#eee1c6;padding:12px;border-radius:8px;min-width:0;cursor:pointer}
+.person-card>span:last-child{display:flex;flex-direction:column;min-width:0}
+.person-card strong{overflow-wrap:anywhere}
+.person-card small{color:#bdc6bd;font-size:12px}
+.game-modal{margin:auto;width:min(860px,calc(100vw - 32px));max-height:90dvh;padding:0;border:1px solid #ab915c;border-radius:12px;background:#152327;color:#eee1c6;overflow:auto}
+.game-modal::backdrop{background:#02070bdf}
+.game-modal-content{padding:24px}
+.game-modal header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px}
+.game-modal h2{margin:0}
+.person-detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
+.person-detail p,.person-detail li{font-size:16px;line-height:1.75}
+.person-detail .character-portrait{max-height:65dvh}
+.dialogue-speaker-portrait{float:left;width:110px;margin:0 16px 10px 0}
+.dialogue-speaker-portrait .character-portrait{max-height:165px}
+.dialogue-stage-player::after{content:"";display:block;clear:both}
+.person-card:focus-visible,.adventure-people summary:focus-visible{outline:3px solid #ecd28d;outline-offset:3px}
+@media(max-width:620px){.game-modal-content{padding:16px}
+.person-detail{grid-template-columns:1fr;gap:12px}
+.person-detail .character-portrait{max-height:38dvh}
+.adventure-people summary span{display:block;margin:4px 0 0}
+.dialogue-speaker-portrait{width:76px;margin-right:10px}
+.people-list{grid-template-columns:1fr 1fr}
+.person-card{flex-direction:column;align-items:flex-start}
+.person-detail .character-portrait img{object-fit:contain}
+}
+

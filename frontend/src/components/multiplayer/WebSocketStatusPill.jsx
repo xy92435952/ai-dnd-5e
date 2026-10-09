@@ -5,6 +5,7 @@ const STATUS_TONES = new Set([
   'unavailable',
   'auth_error',
   'permission_error',
+  'replaced',
   'missing_token',
   'idle',
 ])

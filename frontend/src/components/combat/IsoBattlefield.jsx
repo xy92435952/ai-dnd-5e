@@ -12,12 +12,14 @@ export default function IsoBattlefield({
   viewWidth,
   viewHeight,
   cam,
+  zoom = 1,
   walls,
   hazards,
   objectives = new Set(),
   terrainDetails = {},
   entityPositions,
   entities,
+  tokenLabels = {},
   selectedTarget,
   prediction,
   currentTurnCharacterId,
@@ -112,6 +114,7 @@ export default function IsoBattlefield({
         interactive={interactive}
         disabledReason={disabledReason}
         title={title}
+        ariaLabel={ent ? [title, tokenLabels[entId] && `棋子 ${tokenLabels[entId]}`, isCurTurn && '当前回合', isTarget && '选中目标'].filter(Boolean).join('，') : title}
         onClick={() => {
           if (aoePreview && !isWall && !ent) {
             onAoeLockCenter(key)
@@ -132,6 +135,7 @@ export default function IsoBattlefield({
           <IsoUnit
             ent={ent}
             entId={entId}
+            tokenLabel={tokenLabels[entId]}
             playerId={playerId}
             isCurTurn={isCurTurn}
             isTarget={isTarget}
@@ -143,7 +147,7 @@ export default function IsoBattlefield({
   }
 
   return (
-    <div className="iso-battlefield">
+    <div className="iso-battlefield" style={{ '--battlefield-zoom': zoom }}>
       <div className="iso-grid" style={{
         '--iso-grid-columns': `repeat(${viewWidth}, var(--combat-cell-size, 54px))`,
         '--iso-grid-rows': `repeat(${viewHeight}, var(--combat-cell-size, 54px))`,

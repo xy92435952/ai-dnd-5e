@@ -18,6 +18,7 @@ sys.path.insert(0, str(BACKEND_DIR))
 from config import settings  # noqa: E402
 from database import Base  # noqa: E402
 import models  # noqa: F401,E402  确保所有模型被注册到 Base.metadata
+from services.alembic_support import widen_version_column  # noqa: E402
 
 config = context.config
 
@@ -53,20 +54,33 @@ def run_migrations_offline() -> None:
 
 def run_migrations_online() -> None:
     """在线模式：实际连数据库执行。"""
-    config.set_main_option("sqlalchemy.url", _sync_db_url(settings.database_url))
+    supplied_connection = config.attributes.get("connection")
+    if supplied_connection is not None:
+        _run_on_connection(supplied_connection)
+        return
+    # ConfigParser treats '%' specially (including URL-encoded passwords).
+    config.set_main_option("sqlalchemy.url", _sync_db_url(settings.database_url).replace("%", "%%"))
     connectable = engine_from_config(
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
     )
-    with connectable.connect() as connection:
-        context.configure(
-            connection=connection,
-            target_metadata=target_metadata,
-            compare_type=True,
-        )
-        with context.begin_transaction():
-            context.run_migrations()
+    try:
+        with connectable.begin() as connection:
+            _run_on_connection(connection)
+    finally:
+        connectable.dispose()
+
+
+def _run_on_connection(connection) -> None:
+    widen_version_column(connection)
+    context.configure(
+        connection=connection,
+        target_metadata=target_metadata,
+        compare_type=True,
+    )
+    with context.begin_transaction():
+        context.run_migrations()
 
 
 if context.is_offline_mode():

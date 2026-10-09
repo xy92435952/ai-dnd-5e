@@ -13,13 +13,13 @@ def build_module_context(*, module, session) -> dict:
         "tone": parsed.get("tone", "标准冒险"),
         "plot_summary": parsed.get("plot_summary", ""),
         "current_scene": session.current_scene or "",
-        "npcs": parsed.get("npcs", []),
-        "monsters": parsed.get("monsters", []),
+        "npcs": [{k: v for k, v in item.items() if k != "visual"} for item in parsed.get("npcs", []) if isinstance(item, dict)],
+        "monsters": [{k: v for k, v in item.items() if k != "visual"} for item in parsed.get("monsters", []) if isinstance(item, dict)],
         "magic_items": parsed.get("magic_items", []),
     }
 
 
-def build_campaign_memory(session) -> str:
+def build_campaign_memory(session, *, player_action: str = "") -> str:
     campaign_state = getattr(session, "campaign_state", None)
     if not campaign_state:
         return ""
@@ -30,22 +30,41 @@ def build_campaign_memory(session) -> str:
     if cs.get("completed_scenes"):
         parts.append(f"已完成场景：{', '.join(cs['completed_scenes'])}")
     if cs.get("key_decisions"):
-        parts.append("关键决定：" + "; ".join(cs["key_decisions"][:6]))
+        parts.append("关键决定：" + "; ".join(str(x) for x in cs["key_decisions"][-6:]))
     if cs.get("quest_log"):
         active = [q for q in cs["quest_log"] if q.get("status") == "active"]
         if active:
-            parts.append("进行中任务：" + "; ".join(q["quest"] for q in active))
+            parts.append("进行中任务：" + "; ".join(_quest_memory(q) for q in active[-8:]))
+        concluded = [q for q in cs["quest_log"] if q.get("status") in {"completed", "failed"}]
+        if concluded:
+            parts.append("近期任务后果：" + "; ".join(_quest_memory(q) for q in concluded[-4:]))
     if cs.get("npc_registry"):
         npc_notes = []
-        for name, info in list(cs["npc_registry"].items())[:5]:
-            npc_notes.append(f"{name}（{info.get('relationship','未知')}）")
+        context = f"{player_action} {getattr(session, 'current_scene', '') or ''}"
+        entries = list(reversed(list(cs["npc_registry"].items())))
+        entries.sort(key=lambda item: 0 if item[0] in context else 1)
+        for name, info in entries[:8]:
+            note = f"{name}（{info.get('relationship','未知')}）"
+            for field, label in (("key_facts", "已知事实"), ("promises", "承诺")):
+                values = info.get(field) or []
+                if values:
+                    note += f"；{label}：" + "、".join(str(v)[:180] for v in values[-6:])
+            npc_notes.append(note)
         parts.append("已知NPC：" + ", ".join(npc_notes))
     if cs.get("world_flags"):
-        flags = [k for k, v in cs["world_flags"].items() if v][:6]
+        flags = [f"{k}={v}" for k, v in list(cs["world_flags"].items())[-12:]]
         if flags:
             parts.append("世界事件：" + ", ".join(flags))
 
     return "\n".join(parts) if parts else ""
+
+
+def _quest_memory(quest: dict) -> str:
+    text = f"{quest.get('quest', '')}（{quest.get('status', 'active')}）"
+    for key, label in (("next_step", "下一步"), ("outcome", "结果"), ("consequence", "后果"), ("fail_forward", "失败后的道路")):
+        if quest.get(key):
+            text += f"；{label}：{str(quest[key])[:180]}"
+    return text
 
 
 async def build_retrieved_context(

@@ -29,7 +29,7 @@ export function prepareOpeningStage(data, {
   dialogueQueueLength,
   openingTriggered,
 }) {
-  let displayLogs = data?.logs || []
+  const displayLogs = data?.logs || []
   const sid = data?.session_id || sessionId
 
   if (openingTriggered?.has(sid) || dialogueQueueLength !== 0) {
@@ -51,7 +51,7 @@ export function prepareOpeningStage(data, {
     return { displayLogs, openingQueue: null, sessionKey: sid }
   }
 
-  displayLogs = displayLogs.filter(l => l.id !== opening.id)
+  // Theatre is a reading view; the authoritative log stays present exactly once.
   return {
     displayLogs,
     openingQueue: [{ speaker: 'DM', role: 'dm', text, color: 'gold' }],

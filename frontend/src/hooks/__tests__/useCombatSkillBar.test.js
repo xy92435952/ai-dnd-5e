@@ -41,4 +41,16 @@ describe('useCombatSkillBar', () => {
     expect(result.current).toBe(null)
     expect(getSkillBarMock).not.toHaveBeenCalled()
   })
+
+  it('does not leave the first hero skill bar available after switching sheets', async () => {
+    getSkillBarMock.mockResolvedValueOnce({ bar: [{ k: 'firebolt' }] }).mockRejectedValueOnce(new Error('offline'))
+    const { result, rerender } = renderHook(props => useCombatSkillBar(props), {
+      initialProps: { sessionId: 'sess-1', playerId: 'wizard' },
+    })
+    await waitFor(() => expect(result.current).toEqual([{ k: 'firebolt' }]))
+    rerender({ sessionId: 'sess-1', playerId: 'fighter' })
+    expect(result.current).toBeNull()
+    await waitFor(() => expect(getSkillBarMock).toHaveBeenCalledWith('sess-1', 'fighter'))
+    expect(result.current).toBeNull()
+  })
 })

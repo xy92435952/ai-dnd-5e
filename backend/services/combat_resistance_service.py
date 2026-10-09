@@ -107,24 +107,41 @@ def apply_character_damage_resistance(
     }
     resistances |= _condition_resistances(target_character)
 
-    applied_damage = apply_damage_with_resistance(
-        final_damage,
-        normalized_type,
-        list(resistances),
-        list(immunities),
-        list(vulnerabilities),
-    )
-    if applied_damage != final_damage:
-        return applied_damage, True
-
     class_key = _normalize_class(getattr(target_character, "char_class", "") or "")
     class_resources = dict(getattr(target_character, "class_resources", None) or {})
     if class_key == "Barbarian" and class_resources.get("raging", False):
         subclass_effects = (getattr(target_character, "derived", None) or {}).get("subclass_effects", {})
         if subclass_effects.get("bear_totem"):
             if normalized_type != "psychic":
-                return final_damage // 2, final_damage != final_damage // 2
+                resistances.add(normalized_type)
         elif normalized_type in PHYSICAL_DAMAGE_TYPES:
-            return final_damage // 2, final_damage != final_damage // 2
+            resistances.add(normalized_type)
 
-    return final_damage, False
+    applied_damage = apply_damage_with_resistance(final_damage, normalized_type,
+        list(resistances), list(immunities), list(vulnerabilities))
+    return applied_damage, applied_damage != final_damage
+
+
+def resolve_incoming_damage(character, pending, *, damage_prevented=0, reaction_type=None, hit_blocked=False):
+    """Use the same damage basis for live settlement and deterministic UI previews."""
+    if hit_blocked:
+        return 0
+    event = pending["events"][0]
+    if pending.get("damage_basis") != "raw_v1":
+        return max(0, int(event["damage"]) - max(0, int(damage_prevented)))
+    grouped = {}
+    for component in event.get("damage_components") or [event]:
+        kind = component.get("damage_type") or event.get("damage_type")
+        grouped[kind] = grouped.get(kind, 0) + max(0, int(component.get("damage", 0)))
+    remaining = max(0, int(damage_prevented)) if reaction_type != "absorb_elements" else 0
+    damage = 0
+    for kind, amount in grouped.items():
+        if reaction_type == "uncanny_dodge":
+            amount //= 2
+        else:
+            reduction = min(amount, remaining)
+            amount -= reduction
+            remaining -= reduction
+        defended, _ = apply_character_damage_resistance(character, amount, kind)
+        damage += defended
+    return damage

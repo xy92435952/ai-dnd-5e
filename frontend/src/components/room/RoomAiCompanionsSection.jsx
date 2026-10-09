@@ -1,5 +1,4 @@
-import Portrait from '../Portrait'
-import { classKey } from '../Crests'
+import EntityMedallion from '../EntityMedallion'
 import { Divider } from '../Ornaments'
 
 export default function RoomAiCompanionsSection({ aiCompanions }) {
@@ -14,7 +13,7 @@ export default function RoomAiCompanionsSection({ aiCompanions }) {
             key={companion.id}
             className="panel-ornate room-ai-card"
           >
-            <Portrait cls={classKey(companion.char_class || 'fighter')} size="sm" />
+            <EntityMedallion entity={companion} size="sm" />
             <div className="room-ai-body">
               <div className="room-ai-identity">
                 <span className="room-ai-name">

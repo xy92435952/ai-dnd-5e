@@ -1,8 +1,10 @@
 import React from 'react'
+import EntityMedallion from '../EntityMedallion'
+import { getCombatLifeState } from '../../utils/combat'
 import { getEquippedWeaponResourceSummary } from '../../utils/combat'
 import { buildConditionImpactTags, buildConditionSummaries } from '../../utils/conditionRules'
 
-export default function CombatHudPortrait({ session, character = null, playerClass, playerSubclass, playerLevel, turnState }) {
+export default function CombatHudPortrait({ session, character = null, playerClass, playerSubclass, playerLevel, turnState, selectedWeaponName = '', tokenLabel = '' }) {
   const player = character || session?.player
   const hpMax = Math.max(1, player?.hp_max ?? player?.derived?.hp_max ?? 1)
   const hpCurrent = player?.hp_current ?? 0
@@ -15,18 +17,17 @@ export default function CombatHudPortrait({ session, character = null, playerCla
   const playerName = player?.name || '玩家'
   const classLabel = `${playerClass || '?'} ${playerSubclass ? `· ${playerSubclass} ` : ''}· Lv ${playerLevel ?? '?'}`
   const initiative = player?.derived?.initiative ?? 0
-  const weaponResource = getEquippedWeaponResourceSummary(player)
+  const weaponResource = getEquippedWeaponResourceSummary(player, selectedWeaponName)
   const conditionSummaries = buildConditionSummaries(player?.conditions || [], player?.condition_durations || {})
   const conditionImpactTags = buildConditionImpactTags(player?.conditions || [], player?.condition_durations || {})
 
   return (
     <section className="hud-portrait" aria-label={`当前战斗角色 ${playerName}`}>
-      <div className="hud-avatar big" aria-hidden="true">
-        {playerName.slice(0, 1)}
-        {hpCurrent > 0 && hpRatio <= 0.25 ? <span className="avatar-crack" /> : null}
+      <div className="hud-avatar big entity-avatar" aria-hidden="true">
+        <EntityMedallion entity={{ ...player, char_class: player?.char_class || playerClass }} size="lg" lifeState={getCombatLifeState(player)} wounded={hpCurrent > 0 && hpRatio <= 0.25} />
       </div>
       <div className="stats">
-        <div className="name">{playerName}</div>
+        <div className="name">{playerName}{tokenLabel && <span className="token-code hud-identity-code">{tokenLabel}</span>}</div>
         <div className="sub">{classLabel}</div>
         <div
           className={`hp-segmented ${hpRatio < .34 ? 'low' : hpRatio < .67 ? 'mid' : ''}`}

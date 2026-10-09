@@ -35,6 +35,15 @@ def test_build_skill_bar_returns_ten_slots_with_attack_first():
     assert any(slot["k"] == "grapple" and slot["available"] is True for slot in bar)
 
 
+def test_action_surge_explains_unlock_level_separately_from_used_resource():
+    locked = next(slot for slot in build_skill_bar(_character("Fighter", level=1, resources={"action_surge_remaining": 1})) if slot["k"] == "action_surge")
+    spent = next(slot for slot in build_skill_bar(_character("Fighter", level=2, class_resources={"action_surge_used": True})) if slot["k"] == "action_surge")
+    assert locked["available"] is False
+    assert locked["reason"] == "战士 2 级解锁"
+    assert spent["available"] is False
+    assert "短休或长休" in spent["reason"]
+
+
 def test_paladin_smite_reflects_first_level_slot_availability():
     bar = build_skill_bar(_character("Paladin", level=3, slots={"1st": 0}))
 

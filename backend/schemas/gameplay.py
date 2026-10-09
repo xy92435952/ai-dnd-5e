@@ -1,0 +1,190 @@
+"""Versioned campaign-domain data shared by solo and multiplayer games."""
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class DomainModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class HouseRules(DomainModel):
+    # Opt-in: a natural 20/1 succeeds/fails an otherwise possible ability check.
+    # This never authorizes an impossible action or overrides an automatic failure.
+    ability_check_critical_outcomes: bool = False
+
+
+class RulesProfile(DomainModel):
+    ruleset_id: Literal["dnd5e-2014"] = "dnd5e-2014"
+    version: Literal[1] = 1
+    house_rules: HouseRules = Field(default_factory=HouseRules)
+
+
+class WorldClock(DomainModel):
+    elapsed_minutes: int = Field(default=0, ge=0)
+    last_long_rest_started: dict[str, int] = Field(default_factory=dict)
+
+
+class FactVisibility(DomainModel):
+    scope: Literal["party", "characters", "dm"] = "party"
+    character_ids: list[str] = Field(default_factory=list)
+
+
+class WorldFact(DomainModel):
+    id: str = Field(min_length=1, max_length=100)
+    subject_id: str = Field(min_length=1, max_length=100)
+    text: str = Field(min_length=1, max_length=1000)
+    visibility: FactVisibility = Field(default_factory=FactVisibility)
+    source_action_id: str | None = None
+    updated_at_minute: int = Field(default=0, ge=0)
+
+
+class WorldEntity(DomainModel):
+    id: str = Field(min_length=1, max_length=100)
+    kind: Literal["location", "object", "npc"]
+    name: str = Field(min_length=1, max_length=100)
+    location_id: str | None = None
+    state: dict[str, str | int | bool | None] = Field(default_factory=dict)
+    visibility: FactVisibility = Field(default_factory=FactVisibility)
+
+
+class RestConditions(DomainModel):
+    rest_allowed: bool = True
+    can_sleep: bool = True
+    food_available: bool = True
+    water_available: bool = True
+
+
+class WorldPatch(DomainModel):
+    entities: list[WorldEntity] = Field(default_factory=list, max_length=30)
+    facts: list[WorldFact] = Field(default_factory=list, max_length=30)
+    rest_conditions: RestConditions | None = None
+
+
+class WorldEvent(DomainModel):
+    id: str = Field(min_length=1, max_length=100)
+    due_minute: int = Field(ge=0)
+    description: str = Field(min_length=1, max_length=1000)
+    # An authored event which makes completing a rest impossible at this location.
+    interrupts_rest: bool = False
+    visibility: FactVisibility = Field(default_factory=FactVisibility)
+    effects: WorldPatch = Field(default_factory=WorldPatch)
+    fired: bool = False
+
+
+class WorldState(DomainModel):
+    clock: WorldClock = Field(default_factory=WorldClock)
+    entities: dict[str, WorldEntity] = Field(default_factory=dict)
+    facts: dict[str, WorldFact] = Field(default_factory=dict)
+    events: dict[str, WorldEvent] = Field(default_factory=dict)
+    rest_conditions: RestConditions = Field(default_factory=RestConditions)
+
+
+class RestPlan(DomainModel):
+    id: str
+    rest_type: Literal["short", "long"]
+    started_at_minute: int = Field(ge=0)
+    character_ids: list[str]
+    required_user_ids: list[str]
+    accepted_user_ids: list[str] = Field(default_factory=list)
+    hit_dice: dict[str, int] = Field(default_factory=dict)
+
+
+class HitDiceWindow(DomainModel):
+    rest_id: str
+    character_ids: list[str]
+    world_time_minutes: int
+
+
+class RestState(DomainModel):
+    pending: RestPlan | None = None
+    results: dict[str, dict] = Field(default_factory=dict)
+    hit_dice_window: HitDiceWindow | None = None
+    hit_dice_results: dict[str, dict] = Field(default_factory=dict)
+    # One daily-list change while the party is still making camp preparations.
+    preparation_windows: dict[str, str] = Field(default_factory=dict)
+
+
+class CharacterController(DomainModel):
+    kind: Literal["human", "ai"]
+    user_id: str | None = None
+    owner_user_id: str | None = None
+    policy: Literal["manual", "assist", "automatic"] = "manual"
+
+    @model_validator(mode="after")
+    def consistent_controller(self):
+        if self.kind == "human" and (not self.user_id or self.policy != "manual"):
+            raise ValueError("Human control requires a user and manual policy")
+        if self.kind == "ai" and (self.user_id is not None or self.policy == "manual"):
+            raise ValueError("AI control requires assist/automatic policy and no acting user")
+        return self
+
+
+class CheckResolution(DomainModel):
+    id: str
+    actor_character_id: str
+    actor_user_id: str
+    check_type: str
+    ability: str
+    dc: int = Field(ge=0, le=100)
+    advantage: bool = False
+    disadvantage: bool = False
+    context: str
+    visibility: dict = Field(default_factory=dict)
+    phase: Literal["pending", "resolved", "completed"] = "pending"
+    result: dict = Field(default_factory=dict)
+    response: dict = Field(default_factory=dict)
+
+
+class CombatCommandReceipt(DomainModel):
+    combat_id: str
+    actor_character_id: str
+    fingerprint: str
+    response: dict | None = None
+
+
+class AdjudicationState(DomainModel):
+    active_check_id: str | None = None
+    checks: dict[str, CheckResolution] = Field(default_factory=dict)
+    reactions: dict[str, dict] = Field(default_factory=dict)
+    takeovers: dict[str, dict] = Field(default_factory=dict)
+    combat_commands: dict[str, CombatCommandReceipt] = Field(default_factory=dict)
+
+
+class MilestoneRequirement(DomainModel):
+    kind: Literal["fact", "entity_state", "quest_status", "world_flag"]
+    subject_id: str = Field(min_length=1, max_length=100)
+    field: str | None = None
+    value: str | int | bool | None = None
+
+
+class MilestoneDefinition(DomainModel):
+    id: str = Field(min_length=1, max_length=100)
+    title: str = Field(min_length=1, max_length=200)
+    target_level: int = Field(ge=2, le=20)
+    requirements: list[MilestoneRequirement] = Field(min_length=1, max_length=20)
+    visibility: FactVisibility = Field(default_factory=FactVisibility)
+
+
+class MilestoneAward(DomainModel):
+    milestone_id: str
+    target_level: int
+    awarded_at_minute: int
+    character_ids: list[str]
+
+
+class ProgressionState(DomainModel):
+    milestones: dict[str, MilestoneDefinition] = Field(default_factory=dict)
+    awards: dict[str, MilestoneAward] = Field(default_factory=dict)
+    level_caps: dict[str, int] = Field(default_factory=dict)
+    level_up_results: dict[str, dict] = Field(default_factory=dict)
+
+
+class GameplayState(DomainModel):
+    schema_version: Literal[1] = 1
+    rules: RulesProfile = Field(default_factory=RulesProfile)
+    world: WorldState = Field(default_factory=WorldState)
+    controllers: dict[str, CharacterController] = Field(default_factory=dict)
+    adjudication: AdjudicationState = Field(default_factory=AdjudicationState)
+    rests: RestState = Field(default_factory=RestState)
+    progression: ProgressionState = Field(default_factory=ProgressionState)

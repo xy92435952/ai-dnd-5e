@@ -1,12 +1,14 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { charactersApi, gameApi } from '../api/client'
 import {
   BackIcon, ShieldIcon, HeartIcon, DiceD20Icon,
   BookIcon, ClassIcon, MagicIcon,
 } from '../components/Icons'
-import Portrait from '../components/Portrait'
-import { classKey } from '../components/Crests'
+import EntityMedallion from '../components/EntityMedallion'
+import CharacterPortrait from '../components/CharacterPortrait'
+import CharacterAppearanceSettings from '../components/CharacterAppearanceSettings'
+import { genderLabel, portraitAsset } from '../utils/characterArt'
 import { Divider } from '../components/Ornaments'
 import InventoryPanel from '../components/inventory/InventoryPanel'
 import MagicInitiateChoiceFields from '../components/feats/MagicInitiateChoiceFields'
@@ -104,6 +106,7 @@ export default function CharacterSheet() {
     maneuvers: [],
   })
   const [levelUpBusy, setLevelUpBusy] = useState(false)
+  const levelUpRetry = useRef(null)
   const [levelUpNotice, setLevelUpNotice] = useState('')
   const [error, setError] = useState('')
 
@@ -265,7 +268,16 @@ export default function CharacterSheet() {
     }
 
     try {
+      if (char.advancement?.mode === 'milestone') {
+        payload.expected_level = char.level
+        const fingerprint = JSON.stringify([char.id, payload])
+        if (levelUpRetry.current?.fingerprint !== fingerprint) {
+          levelUpRetry.current = { fingerprint, requestId: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}` }
+        }
+        payload.request_id = levelUpRetry.current.requestId
+      }
       const result = await charactersApi.levelUp(char.id, payload)
+      levelUpRetry.current = null
       if (result?.character) setChar(result.character)
       resetLevelUpSelections()
       setLevelUpNotice('Level up complete')
@@ -373,11 +385,12 @@ export default function CharacterSheet() {
         {/* ── Identity Section ── */}
         <section className="panel-ornate character-sheet-identity-card" aria-label="角色身份">
           <div className="character-sheet-identity-row">
-            <Portrait cls={classKey(char.char_class)} size="lg" />
+            {portraitAsset(char) ? <CharacterPortrait entity={char} className="appearance-sheet-portrait" /> : <EntityMedallion entity={char} size="xl" />}
             <div className="character-sheet-identity-body">
               <div className="display-title character-sheet-name">{char.name}</div>
               <div className="eyebrow character-sheet-identity-meta">
                 {char.race} · {char.char_class} · Lv{char.level}
+                {' · '}{genderLabel(char)}
                 {char.subclass && ` · ${char.subclass}`}
               </div>
               {char.background && (
@@ -388,6 +401,7 @@ export default function CharacterSheet() {
               )}
             </div>
           </div>
+          <CharacterAppearanceSettings key={char.id} character={char} onSaved={updated => setChar(previous => ({ ...previous, ...updated }))} />
         </section>
 
         {/* ── Core Stats Row ── */}
@@ -525,6 +539,13 @@ export default function CharacterSheet() {
         />
 
         <LevelUpPanel
+          advancement={char.advancement}
+          onImportProgression={async () => {
+            try {
+              await gameApi.importProgression(char.advancement.session_id || searchParams.get('sessionId'))
+              await loadCharacter()
+            } catch (error) { setError(error.message) }
+          }}
           spellPlan={levelUpSpellPlan}
           abilityPlan={levelUpAbilityPlan}
           featPlan={levelUpFeatPlan}
@@ -763,6 +784,8 @@ export default function CharacterSheet() {
 // ── Sub-components ────────────────────────────────────────
 
 function LevelUpPanel({
+  advancement,
+  onImportProgression,
   spellPlan,
   abilityPlan,
   featPlan,
@@ -823,6 +846,7 @@ function LevelUpPanel({
   const hasCompletedFightingStyleChoice = !hasFightingStyleChoices || Boolean(selections.fightingStyleName)
   const hasCompletedManeuverChoice = !hasManeuverChoices || selectedManeuverCount === maneuverPlan.requiredChoices
   const canSubmitLevelUp = hasCompletedAsiChoice
+    && advancement?.available !== false
     && hasCompletedSubclassChoice
     && hasCompletedFightingStyleChoice
     && hasCompletedManeuverChoice
@@ -837,6 +861,12 @@ function LevelUpPanel({
       aria-label={`Level Up ${plan.currentLevel} to ${plan.nextLevel}`}
     >
       <SectionTitle>Level Up</SectionTitle>
+      {advancement?.mode === 'milestone' && <p role="status">
+        {advancement.available ? `已获得成长里程碑，可成长至 ${advancement.level_cap} 级。`
+          : advancement.configured ? '完成下一阶段成长里程碑后开放升级。' : '本战役尚未配置成长里程碑，当前等级保持不变。'}
+      </p>}
+      {advancement?.mode === 'character_creation' && <p>角色创建阶段：可调整起始等级，加入战役后按成长里程碑升级。</p>}
+      {advancement?.can_import && <button className="btn-fantasy" onClick={onImportProgression}>载入模组中的成长里程碑</button>}
 
       <div className={`character-sheet-level-up-header${hasProgressionChoices ? ' has-progress' : ''}`}>
         <div className="character-sheet-level-up-summary">

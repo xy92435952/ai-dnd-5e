@@ -15,9 +15,11 @@ import {
 
 export function useCombatDerivedState({
   combat,
+  session,
   room,
   myCharacterId,
   playerId,
+  controlledCharacterIds,
   selectedTarget,
   showThreat,
   aoePreview,
@@ -34,12 +36,22 @@ export function useCombatDerivedState({
   viewHeight,
 }) {
   const { entity_positions: entityPositions = {}, entities = {} } = combat || {}
-  const effectivePlayerId = room && myCharacterId ? myCharacterId : playerId
-  const controlledCharacter = effectivePlayerId ? entities[effectivePlayerId] : null
+  const effectivePlayerId = Array.isArray(controlledCharacterIds)
+    ? playerId : (room && myCharacterId ? myCharacterId : playerId)
+  const controlledCharacter = useMemo(() => {
+    const entity = effectivePlayerId ? entities[effectivePlayerId] : null
+    if (!entity) return null
+    const sheet = [session?.player, ...(session?.companions || [])]
+      .find(character => character?.id === effectivePlayerId)
+    // Combat entities contain current tactical values, while the session sheet
+    // carries equipment and class detail. Match by ID so switching control never
+    // borrows the primary hero's inventory.
+    return sheet ? { ...sheet, ...entity } : entity
+  }, [effectivePlayerId, entities, session])
 
   const isMyTurnMP = useMemo(() =>
-    isMyCombatTurn({ room, combat, myCharacterId }),
-  [room, combat, myCharacterId])
+    isMyCombatTurn({ room, combat, myCharacterId, controlledCharacterIds }),
+  [room, combat, myCharacterId, controlledCharacterIds])
 
   const currentTurnLabel = useMemo(() =>
     getCurrentTurnLabel({ room, combat }),
@@ -77,7 +89,7 @@ export function useCombatDerivedState({
   })
   const currentTurnEntry = combat?.turn_order?.[combat?.current_turn_index ?? 0]
   const isPlayerTurn = isPlayerCombatTurn(combat)
-  const canActThisTurn = canActInCombatTurn({ room, combat, myCharacterId })
+  const canActThisTurn = canActInCombatTurn({ room, combat, myCharacterId, controlledCharacterIds, actorId: effectivePlayerId })
   const { walls, hazards, objectives, terrainDetails } = buildGridTerrainSets(combat?.grid_data || {})
   const selectedTargetEntity = selectedTarget ? entities[selectedTarget] : null
   const initiativeChips = buildInitiativeChips({

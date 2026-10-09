@@ -1,0 +1,37 @@
+.world-art-page{max-width:1320px;margin:auto;padding:36px 28px;color:#ebe0ca}
+.world-art-page>header{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;border-bottom:1px solid #8b754866;padding-bottom:22px}
+.world-art-page h1{font-size:30px;margin:10px 0}
+.world-art-eyebrow{color:#d4bc89;letter-spacing:2px;font-size:12px}
+.world-art-page p{color:#c2c6b9;font-size:15px;line-height:1.75}
+.world-art-page nav,.world-art-page footer{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.world-art-page a{color:#e4c68e}
+.world-art-workbench{display:grid;grid-template-columns:minmax(200px,.8fr) minmax(0,1.2fr);gap:32px;padding:28px 0}
+.world-art-preview .character-portrait{height:510px;max-height:65vh}
+.world-art-preview .character-portrait img{object-fit:contain}
+.world-art-tokens{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:16px}
+.world-art-config label,.world-art-filters label{display:flex;flex-direction:column;gap:6px;margin:10px 0;color:#e5d5b5;font-size:14px}
+.world-art-page input,.world-art-page select,.world-art-page textarea{font:inherit;min-height:44px;color:#eee1c6;background:#152427;border:1px solid #857348;border-radius:6px;padding:10px;width:100%;min-width:0}
+.world-art-page textarea{font:12px/1.6 monospace;resize:vertical}
+.world-art-actions{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.world-art-page summary{cursor:pointer;padding:10px 0}
+.world-art-filters{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.world-art-filters>label{flex:1;min-width:200px}
+.world-art-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
+.world-art-grid button{padding:0;overflow:hidden;background:#172528;color:#ece0c7;border:1px solid #83734c77;border-radius:8px;cursor:pointer}
+.world-art-grid button[aria-pressed=true]{border:2px solid #e3c276}
+.world-art-grid img{width:100%;height:auto;aspect-ratio:2/3;display:block}
+.world-art-grid strong{display:block;padding:12px 6px;font-size:14px}
+.world-art-page :focus-visible{outline:3px solid #ecd28d;outline-offset:3px}
+.world-art-pagination{justify-content:center;padding:20px}
+.world-art-page footer{border-top:1px solid #8b754866;margin-top:24px;padding-top:20px}
+@media(max-width:900px){.world-art-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:620px){.world-art-page{padding:22px 16px}
+.world-art-page h1{font-size:25px}
+.world-art-workbench{grid-template-columns:1fr;gap:12px}
+.world-art-preview .character-portrait{height:340px;max-height:45vh}
+.world-art-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.world-art-filters{gap:5px}
+.world-art-filters>label{min-width:100%}
+}
+

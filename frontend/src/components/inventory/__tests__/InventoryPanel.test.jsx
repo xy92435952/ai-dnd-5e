@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { charactersApi } from '../../../api/client'
 import InventoryPanel from '../InventoryPanel'
 
@@ -616,4 +616,17 @@ describe('InventoryPanel', () => {
 
     expect(screen.getByText('x3')).toHaveClass('inventory-item-tag')
   })
+})
+
+
+it('does not apply a delayed inventory result to a different character', async () => {
+  let finish
+  charactersApi.useItem.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+  const onChange = vi.fn()
+  const first = { id: 'first', equipment: { gear: [{ name: 'Healing Potion', consumable: true }] } }
+  const view = render(<InventoryPanel character={first} onCharacterChange={onChange} />)
+  fireEvent.click(screen.getByRole('button', { name: '使用' }))
+  view.rerender(<InventoryPanel character={{ id: 'second', equipment: {} }} onCharacterChange={onChange} />)
+  await act(async () => { finish({ character_snapshot: { ...first, hp_current: 10 } }) })
+  expect(onChange).not.toHaveBeenCalled()
 })

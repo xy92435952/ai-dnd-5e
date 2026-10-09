@@ -146,6 +146,8 @@ GEN_USER = """以下 <module_info>...</module_info> 和 <role_slots>...</role_sl
     "slot": 职能槽编号,
     "name": "符合模组世界观的角色名字",
     "race": "种族（标准DnD 5e种族）",
+    "gender": "male / female / custom / unspecified，与角色设定一致；不确定时用 unspecified",
+    "gender_label": "仅 custom 时填写角色自定义性别，否则留空",
     "class": "职业",
     "subclass": "子职业",
     "level": 等级,

@@ -1,4 +1,6 @@
 import axios from 'axios'
+import { createCharacterCommands } from './characterCommands'
+import { createAdventureCommands } from './adventureCommands'
 
 const api = axios.create({
   baseURL: '/api',
@@ -27,7 +29,9 @@ api.interceptors.response.use(
       }
     }
     const msg = err.response?.data?.detail || err.message || '请求失败'
-    return Promise.reject(new Error(msg))
+    const error = new Error(typeof msg === 'string' ? msg : '请求内容无效，请刷新后重试')
+    error.status = err.response?.status
+    return Promise.reject(error)
   }
 )
 
@@ -53,14 +57,26 @@ export const modulesApi = {
   delete: (id) => api.delete(`/modules/${id}`),
 }
 
+const characterCommands = createCharacterCommands(api)
+const adventureCommands = createAdventureCommands(api)
+
 // ── 角色 ──────────────────────────────────────────────────
 export const charactersApi = {
+  updateAppearance: (id, data) => api.patch(`/characters/${id}/appearance`, data),
+  portraitBlob: id => api.get(`/characters/portraits/${id}`, { responseType: 'blob' }),
+  portraitLibrary: () => api.get('/characters/portraits/library'),
+  deletePortrait: id => api.delete(`/characters/portraits/${id}`),
+  uploadPortrait: file => {
+    const form = new FormData()
+    form.append('file', file)
+    return api.post('/characters/portraits/upload', form)
+  },
   options:        () => api.get('/characters/options'),
   create:         (data) => api.post('/characters/create', data),
   generateParty:  (data) => api.post('/characters/generate-party', data),
   get:            (id) => api.get(`/characters/${id}`),
   prepareSpells:  (id, preparedSpells) =>
-    api.patch(`/characters/${id}/prepared-spells`, { prepared_spells: preparedSpells }),
+    characterCommands.run(id, 'patch', 'prepared-spells', { prepared_spells: preparedSpells }),
 }
 
 // ── 游戏 ──────────────────────────────────────────────────
@@ -84,7 +100,7 @@ export const gameApi = {
    * @param {string} id
    * @returns {Promise<SessionDetail>}
    */
-  getSession:     (id) => api.get(`/game/sessions/${id}`),
+  getSession: async id => adventureCommands.reconcile(id, await api.get(`/game/sessions/${id}`)),
 
   deleteSession:  (id) => api.delete(`/game/sessions/${id}`),
 
@@ -93,7 +109,10 @@ export const gameApi = {
    * @param {{session_id: string, action_text: string, action_source?: 'human_input'|'ai_generated_choice'|'system_action'|'ai_takeover', idempotency_key?: string}} data
    * @returns {Promise<PlayerActionResponse>}
    */
-  action: (data) => api.post('/game/action', data),
+  action: data => data.combat_id ? api.post('/game/action', data) : adventureCommands.run(data),
+  pendingAction: adventureCommands.pending,
+  recoverAction: adventureCommands.recover,
+  acknowledgeUnknownAction: adventureCommands.acknowledgeUnknown,
 
   /**
    * 技能检定（本地掷骰，联动 needs_check）
@@ -108,8 +127,11 @@ export const gameApi = {
    * @param {'long'|'short'} restType
    * @returns {Promise<RestResponse>}
    */
-  rest: (sessionId, restType = 'long') =>
-    api.post(`/game/sessions/${sessionId}/rest?rest_type=${restType}`),
+  rest: (sessionId, restType = 'long', options = {}) =>
+    api.post(`/game/sessions/${sessionId}/rest?rest_type=${restType}`, options),
+  restHitDie: (sessionId, restId, options) =>
+    api.post(`/game/sessions/${sessionId}/rest/${restId}/hit-die`, options),
+  importProgression: sessionId => api.post(`/game/sessions/${sessionId}/progression/import`),
 
   // 战役档案
   saveCheckpoint: (sessionId) => api.post(`/game/sessions/${sessionId}/checkpoint`),
@@ -128,18 +150,21 @@ export const gameApi = {
     api.post(`/game/sessions/${sessionId}/encounter-template/select`, {
       template_id: templateId,
     }),
-  useExplorationReaction: (sessionId, reactionType, characterId = null) =>
+  useExplorationReaction: (sessionId, reactionType, characterId = null, promptId = null) =>
     api.post(`/game/sessions/${sessionId}/exploration-reaction`, {
       reaction_type: reactionType,
       ...(characterId ? { character_id: characterId } : {}),
+      ...(promptId ? { prompt_id: promptId } : {}),
     }),
+  setCharacterController: (sessionId, characterId, kind, policy = 'assist') =>
+    api.post(`/game/sessions/${sessionId}/characters/${characterId}/controller`, { kind, policy }),
 
   /**
    * 多人模式：让 AI 替断线的当前发言者出招（仅 last_seen > 30s 的离线玩家）
    * @param {string} sessionId
    * @returns {Promise<PlayerActionResponse>}
    */
-  aiTakeover: (sessionId) => api.post(`/game/sessions/${sessionId}/ai-takeover`),
+  aiTakeover: (sessionId, request = {}) => api.post(`/game/sessions/${sessionId}/ai-takeover`, request),
 
   /**
    * 战斗
@@ -155,25 +180,22 @@ export const gameApi = {
       is_offhand:  isOffhand,
       ...(expectedTurnToken ? { expected_turn_token: expectedTurnToken } : {}),
     }),
-  attackRoll: (sessionId, entityId, targetId, actionType = 'melee', isOffhand = false, d20Value = null, expectedTurnToken = null, weaponName = null, secondD20Value = null, options = {}) =>
+  attackRoll: (sessionId, intent) =>
     api.post(`/game/combat/${sessionId}/attack-roll`, {
-      entity_id:   entityId,
-      target_id:   targetId,
-      action_type: actionType,
-      is_offhand:  isOffhand,
-      ...(weaponName ? { weapon_name: weaponName } : {}),
-      ...(d20Value != null ? { d20_value: d20Value } : {}),
-      ...(secondD20Value != null ? { second_d20_value: secondD20Value } : {}),
-      ...(options.useLucky ? { use_lucky: true } : {}),
-      ...(options.luckyD20Value != null ? { lucky_d20_value: options.luckyD20Value } : {}),
-      ...(options.useBardicInspiration ? { use_bardic_inspiration: true } : {}),
-      ...(options.bardicInspirationRoll != null ? { bardic_inspiration_roll: options.bardicInspirationRoll } : {}),
-      ...(expectedTurnToken ? { expected_turn_token: expectedTurnToken } : {}),
+      request_id: intent.request_id,
+      combat_id: intent.combat_id,
+      expected_turn_token: intent.expected_turn_token,
+      entity_id: intent.entity_id,
+      target_id: intent.target_id,
+      action_type: intent.action_type || 'melee',
+      is_offhand: Boolean(intent.is_offhand),
+      weapon_name: intent.weapon_name || null,
+      use_lucky: Boolean(intent.use_lucky),
+      use_bardic_inspiration: Boolean(intent.use_bardic_inspiration),
     }),
-  damageRoll: (sessionId, pendingAttackId, damageValues = null) =>
+  damageRoll: (sessionId, pendingAttackId) =>
     api.post(`/game/combat/${sessionId}/damage-roll`, {
       pending_attack_id: pendingAttackId,
-      ...(damageValues ? { damage_values: damageValues } : {}),
     }),
   aiTurn:       (sessionId, expectedTurnToken = null) =>
     api.post(
@@ -192,35 +214,28 @@ export const gameApi = {
       to_y: toY,
       ...(expectedTurnToken ? { expected_turn_token: expectedTurnToken } : {}),
     }),
-  castSpell: (sessionId, casterId, spellName, spellLevel, targetIds, expectedTurnToken = null, options = {}) =>
+  castSpell: (sessionId, intent) =>
     api.post(`/game/combat/${sessionId}/spell`, {
-      caster_id: casterId,
-      spell_name: spellName,
-      spell_level: spellLevel,
-      target_id: Array.isArray(targetIds) ? targetIds[0] : targetIds,
-      target_ids: Array.isArray(targetIds) ? targetIds : (targetIds ? [targetIds] : []),
-      ...(options.useBardicInspiration ? { use_bardic_inspiration: true } : {}),
-      ...(options.bardicInspirationRoll != null ? { bardic_inspiration_roll: options.bardicInspirationRoll } : {}),
-      ...(options.bardicTargetId != null ? { bardic_target_id: options.bardicTargetId } : {}),
-      ...(expectedTurnToken ? { expected_turn_token: expectedTurnToken } : {}),
+      request_id: intent.request_id, combat_id: intent.combat_id,
+      expected_turn_token: intent.expected_turn_token, caster_id: intent.caster_id,
+      spell_name: intent.spell_name, spell_level: intent.spell_level,
+      target_id: intent.target_id || null, target_ids: intent.target_ids || [],
+      ...(intent.aoe_center != null ? { aoe_center: intent.aoe_center } : {}),
+      use_bardic_inspiration: Boolean(intent.use_bardic_inspiration),
+      bardic_target_id: intent.bardic_target_id || null,
     }),
-  spellRoll: (sessionId, casterId, spellName, spellLevel, targetId, targetIds, expectedTurnToken = null, d20Value = null, secondD20Value = null) =>
+  spellRoll: (sessionId, intent) =>
     api.post(`/game/combat/${sessionId}/spell-roll`, {
-      caster_id: casterId,
-      spell_name: spellName,
-      spell_level: spellLevel,
-      target_id: targetId || null,
-      target_ids: targetIds || [],
-      ...(d20Value != null ? { d20_value: d20Value } : {}),
-      ...(secondD20Value != null ? { second_d20_value: secondD20Value } : {}),
-      ...(expectedTurnToken ? { expected_turn_token: expectedTurnToken } : {}),
+      request_id: intent.request_id, combat_id: intent.combat_id,
+      expected_turn_token: intent.expected_turn_token, caster_id: intent.caster_id,
+      spell_name: intent.spell_name, spell_level: intent.spell_level,
+      target_id: intent.target_id || null, target_ids: intent.target_ids || [],
+      ...(intent.aoe_center != null ? { aoe_center: intent.aoe_center } : {}),
     }),
-  spellConfirm: (sessionId, pendingSpellId, damageValues = null, options = {}) =>
+  spellConfirm: (sessionId, pendingSpellId, options = {}) =>
     api.post(`/game/combat/${sessionId}/spell-confirm`, {
       pending_spell_id: pendingSpellId,
-      ...(damageValues ? { damage_values: damageValues } : {}),
       ...(options.useBardicInspiration ? { use_bardic_inspiration: true } : {}),
-      ...(options.bardicInspirationRoll != null ? { bardic_inspiration_roll: options.bardicInspirationRoll } : {}),
       ...(options.bardicTargetId != null ? { bardic_target_id: options.bardicTargetId } : {}),
     }),
   endConcentration: (sessionId, characterId) =>
@@ -234,43 +249,32 @@ export const gameApi = {
     }),
   removeCondition: (sessionId, entityId, condition, isEnemy = false) =>
     api.post(`/game/combat/${sessionId}/condition/remove`, { entity_id: entityId, condition, is_enemy: isEnemy }),
-  deathSave: (sessionId, characterId, d20Value = null, options = {}) =>
+  deathSave: (sessionId, intent) =>
     api.post(`/game/combat/${sessionId}/death-save`, {
-      character_id: characterId,
-      ...(d20Value != null ? { d20_value: d20Value } : {}),
-      ...(options.useBardicInspiration ? { use_bardic_inspiration: true } : {}),
-      ...(options.bardicInspirationRoll != null ? { bardic_inspiration_roll: options.bardicInspirationRoll } : {}),
+      character_id: intent.character_id, combat_id: intent.combat_id,
+      expected_turn_token: intent.expected_turn_token,
+      use_bardic_inspiration: Boolean(intent.use_bardic_inspiration),
     }),
-  endTurn: (sessionId, expectedTurnToken = null, options = {}) =>
-    api.post(
-      `/game/combat/${sessionId}/end-turn`,
-      (expectedTurnToken || options.useBardicInspiration || options.bardicInspirationRoll != null)
-        ? {
-            ...(expectedTurnToken ? { expected_turn_token: expectedTurnToken } : {}),
-            ...(options.useBardicInspiration ? { use_bardic_inspiration: true } : {}),
-            ...(options.bardicInspirationRoll != null ? { bardic_inspiration_roll: options.bardicInspirationRoll } : {}),
-          }
-        : undefined,
-    ),
-  delayTurn: (sessionId, expectedTurnToken = null, afterEntityId = null) => {
-    const payload = {
-      ...(expectedTurnToken ? { expected_turn_token: expectedTurnToken } : {}),
-      ...(afterEntityId ? { after_entity_id: afterEntityId } : {}),
-    }
-    return api.post(
-      `/game/combat/${sessionId}/delay-turn`,
-      Object.keys(payload).length ? payload : undefined,
-    )
-  },
+  endTurn: (sessionId, expectedTurnToken, options) =>
+    api.post(`/game/combat/${sessionId}/end-turn`, {
+      expected_turn_token: expectedTurnToken,
+      combat_id: options.combatId, request_id: options.requestId,
+      use_bardic_inspiration: Boolean(options.useBardicInspiration),
+    }),
+  delayTurn: (sessionId, expectedTurnToken, afterEntityId, context) =>
+    api.post(`/game/combat/${sessionId}/delay-turn`, {
+      expected_turn_token: expectedTurnToken,
+      combat_id: context.combatId, request_id: context.requestId,
+      after_entity_id: afterEntityId || null,
+    }),
 
   // 神圣斩击 (Paladin Divine Smite)
-  smite: (sessionId, slotLevel, targetIsUndead = false, damageValues = null, targetId = null, isCrit = null) =>
+  smite: (sessionId, intent) =>
     api.post(`/game/combat/${sessionId}/smite`, {
-      slot_level: slotLevel,
-      target_is_undead: targetIsUndead,
-      ...(damageValues ? { damage_values: damageValues } : {}),
-      ...(targetId ? { target_id: targetId } : {}),
-      ...(isCrit != null ? { is_crit: isCrit } : {}),
+      character_id: intent.character_id, combat_id: intent.combat_id,
+      expected_turn_token: intent.expected_turn_token,
+      pending_smite_id: intent.pending_smite_id,
+      decline: Boolean(intent.decline), slot_level: intent.slot_level ?? null,
     }),
 
   // 职业特性 (Class Features)
@@ -293,49 +297,40 @@ export const gameApi = {
       reaction_type: reactionType,
       ...(targetId ? { target_id: targetId } : {}),
       ...(characterId ? { character_id: characterId } : {}),
-      ...(options.cuttingWordsRoll != null ? { cutting_words_roll: options.cuttingWordsRoll } : {}),
-      ...(options.bardicInspirationRoll != null ? { bardic_inspiration_roll: options.bardicInspirationRoll } : {}),
+      ...(options.pendingReactionId ? { pending_reaction_id: options.pendingReactionId, combat_id: options.combatId } : {}),
+      ...(options.pendingSpellId ? { pending_spell_id: options.pendingSpellId } : {}),
     }),
 
   // 擒抱/推撞 (Grapple/Shove)
-  useLegendaryAction: (sessionId, actorId, actionId = null, targetId = null) => {
+  useLegendaryAction: (sessionId, actorId, actionId = null, targetId = null, context = {}) => {
     const targetIds = Array.isArray(targetId) ? targetId.filter(Boolean) : []
     return api.post(`/game/combat/${sessionId}/legendary-action`, {
+      ...context,
       actor_id: actorId,
       ...(actionId ? { action_id: actionId } : {}),
       ...(targetIds.length ? { target_ids: targetIds } : {}),
       ...(!targetIds.length && targetId ? { target_id: targetId } : {}),
     })
   },
-  skipLegendaryAction: (sessionId) =>
-    api.post(`/game/combat/${sessionId}/legendary-action/skip`),
-  useLairAction: (sessionId, sourceId, actionId = null, targetId = null) => {
+  skipLegendaryAction: (sessionId, context) =>
+    api.post(`/game/combat/${sessionId}/legendary-action/skip`, context),
+  useLairAction: (sessionId, sourceId, actionId = null, targetId = null, context = {}) => {
     const targetIds = Array.isArray(targetId) ? targetId.filter(Boolean) : []
     return api.post(`/game/combat/${sessionId}/lair-action`, {
+      ...context,
       ...(sourceId ? { source_id: sourceId } : {}),
       ...(actionId ? { action_id: actionId } : {}),
       ...(targetIds.length ? { target_ids: targetIds } : {}),
       ...(!targetIds.length && targetId ? { target_id: targetId } : {}),
     })
   },
-  skipLairAction: (sessionId) =>
-    api.post(`/game/combat/${sessionId}/lair-action/skip`),
+  skipLairAction: (sessionId, context) =>
+    api.post(`/game/combat/${sessionId}/lair-action/skip`, context),
 
-  grappleShove: (sessionId, actionType, targetId, shoveType = 'prone', options = {}) =>
-    api.post(`/game/combat/${sessionId}/grapple-shove`, {
-      action_type: actionType,
-      target_id: targetId,
-      shove_type: shoveType,
-      ...(options.useCuttingWords ? { use_cutting_words: true } : {}),
-      ...(options.cuttingWordsRoll != null ? { cutting_words_roll: options.cuttingWordsRoll } : {}),
-    }),
-  grappleEscape: (sessionId, options = {}) =>
-    api.post(`/game/combat/${sessionId}/grapple-escape`, {
-      ...(options.sourceId ? { source_id: options.sourceId } : {}),
-      ...(options.skill ? { skill: options.skill } : {}),
-      ...(options.useCuttingWords ? { use_cutting_words: true } : {}),
-      ...(options.cuttingWordsRoll != null ? { cutting_words_roll: options.cuttingWordsRoll } : {}),
-    }),
+  grappleShove: (sessionId, payload) =>
+    api.post(`/game/combat/${sessionId}/grapple-shove`, payload),
+  grappleEscape: (sessionId, payload) =>
+    api.post(`/game/combat/${sessionId}/grapple-escape`, payload),
 
   // 法术列表
   getSpells:         () => api.get('/game/spells'),
@@ -349,12 +344,13 @@ export const gameApi = {
    */
   getSkillBar: (sessionId, entityId) =>
     api.get(`/game/combat/${sessionId}/skill-bar`, entityId ? { params: { entity_id: entityId } } : undefined),
-  predict: (sessionId, attackerId, targetId, actionKey = 'atk', isRanged = false) =>
+  predict: (sessionId, attackerId, targetId, actionKey = 'atk', isRanged = false, weaponName = null) =>
     api.post(`/game/combat/${sessionId}/predict`, {
       attacker_id: attackerId,
       target_id: targetId,
       action_key: actionKey,
       is_ranged: isRanged,
+      weapon_name: weaponName,
     }),
   inspectEnemy: (sessionId, payload) =>
     api.post(`/game/combat/${sessionId}/inspect`, payload),
@@ -362,8 +358,8 @@ export const gameApi = {
 
 // ── 多人联机房间 ─────────────────────────────────────────
 export const roomsApi = {
-  create:     (moduleId, saveName, maxPlayers = 4, dmStyle = 'classic') =>
-    api.post('/game/rooms/create', { module_id: moduleId, save_name: saveName, max_players: maxPlayers, dm_style: dmStyle }),
+  create:     (moduleId, saveName, maxPlayers = 4, dmStyle = 'classic', rules) =>
+    api.post('/game/rooms/create', { module_id: moduleId, save_name: saveName, max_players: maxPlayers, dm_style: dmStyle, ...(rules ? { rules } : {}) }),
   join:       (roomCode) =>
     api.post('/game/rooms/join', { room_code: roomCode }),
   leave:      (sessionId) => api.post(`/game/rooms/${sessionId}/leave`),
@@ -395,15 +391,18 @@ export const roomsApi = {
   focusGroup: (sessionId, groupId) =>
     api.post(`/game/rooms/${sessionId}/groups/focus`, { group_id: groupId }),
   get:        (sessionId) => api.get(`/game/rooms/${sessionId}`),
+  characterSetup: (sessionId) => api.get(`/game/rooms/${sessionId}/character-setup`),
   members:    (sessionId) => api.get(`/game/rooms/${sessionId}/members`),
 }
 
 // ── 角色额外操作 ─────────────────────────────────────────
 Object.assign(charactersApi, {
+  pendingCommand: characterCommands.pending,
+  recoverCommand: characterCommands.recover,
   updateEquipment: (charId, equipment) =>
     api.patch(`/characters/${charId}/equipment-bulk`, { equipment }),
   equipItem: (charId, itemName, itemCategory, equip = true) =>
-    api.patch(`/characters/${charId}/equipment`, {
+    characterCommands.run(charId, 'patch', 'equipment', {
       item_name: itemName,
       item_category: itemCategory,
       equip,
@@ -411,26 +410,26 @@ Object.assign(charactersApi, {
   getShopInventory: (characterId = null) =>
     api.get('/characters/shop/inventory', characterId ? { params: { character_id: characterId } } : undefined),
   buyItem: (charId, itemName, itemCategory, quantity = 1) =>
-    api.post(`/characters/${charId}/shop/buy`, {
+    characterCommands.run(charId, 'post', 'shop/buy', {
       item_name: itemName,
       item_category: itemCategory,
       quantity,
     }),
   sellItem: (charId, itemName, itemCategory, itemIndex = 0) =>
-    api.post(`/characters/${charId}/shop/sell`, {
+    characterCommands.run(charId, 'post', 'shop/sell', {
       item_name: itemName,
       item_category: itemCategory,
       item_index: itemIndex,
     }),
   transferItem: (charId, targetCharacterId, itemName, itemCategory, itemIndex = 0) =>
-    api.post(`/characters/${charId}/transfer-item`, {
+    characterCommands.run(charId, 'post', 'transfer-item', {
       target_character_id: targetCharacterId,
       item_name: itemName,
       item_category: itemCategory,
       item_index: itemIndex,
     }),
   useItem: (charId, itemName, options = {}) =>
-    api.post(`/characters/${charId}/use-item`, { item_name: itemName, ...options }),
+    characterCommands.run(charId, 'post', 'use-item', { item_name: itemName, ...options }),
   levelUp: (charId, choices = {}) =>
     api.post(`/characters/${charId}/level-up`, choices),
   updateGold: (charId, amount, reason = '') =>

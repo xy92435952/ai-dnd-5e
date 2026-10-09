@@ -33,7 +33,8 @@ async def _create_ready_module(db_session, *, user_id: str, module_id: str = "ha
 
 
 async def test_single_player_happy_path_login_module_character_adventure_combat_rest_checkpoint(
-    client,
+    combat_turn_intent,
+    combat_attack_intent, combat_server_dice, client,
     db_session,
     monkeypatch,
 ):
@@ -109,16 +110,33 @@ async def test_single_player_happy_path_login_module_character_adventure_combat_
     assert restored_data["game_state"]["dm_style"] == "classic"
     assert any(log["content"].startswith("[开场]") for log in restored_data["logs"])
 
-    skill_check = await client.post("/game/skill-check", headers=headers, json={
-        "session_id": session_id,
-        "character_id": character["id"],
-        "skill": "运动",
-        "dc": 13,
-        "d20_value": 12,
-    })
+    from unittest.mock import AsyncMock
+    with monkeypatch.context() as check_patch:
+        check_patch.setattr(lc.langgraph_client, "call_dm_agent", AsyncMock(return_value={
+            "success": True, "result": json.dumps({
+                "narrative": "The mechanism resists your attempt to lift it.",
+                "needs_check": {"required": True, "check_type": "运动", "dc": 13},
+                "state_delta": {},
+            }),
+        }))
+        declaration = await client.post("/game/action", headers=headers, json={
+            "session_id": session_id, "action_text": "I lift the gate mechanism.",
+        })
+        assert declaration.status_code == 200, declaration.text
+        check_id = declaration.json()["needs_check"]["check_id"]
+        check_patch.setattr(dice.random, "randint", lambda low, high: 12)
+        skill_check = await client.post("/game/skill-check", headers=headers, json={
+            "session_id": session_id, "character_id": character["id"], "check_id": check_id,
+        })
     assert skill_check.status_code == 200, skill_check.text
     assert skill_check.json()["success"] is True
     assert skill_check.json()["proficient"] is True
+
+    continuation = await client.post("/game/action", headers=headers, json={
+        "session_id": session_id, "action_text": "Continue", "resolution_id": check_id,
+    })
+    assert continuation.status_code == 200, continuation.text
+    assert continuation.json().get("retryable") is not True
 
     async def fake_call_dm_agent(**kwargs):
         return {
@@ -173,28 +191,22 @@ async def test_single_player_happy_path_login_module_character_adventure_combat_
     assert move_resp.status_code == 200, move_resp.text
     assert move_resp.json()["positions"][character["id"]] == {"x": 3, "y": 3}
 
-    attack_resp = await client.post(f"/game/combat/{session_id}/attack-roll", headers=headers, json={
-        "entity_id": character["id"],
-        "target_id": enemy_id,
-        "action_type": "ranged",
-        "d20_value": 18,
-    })
+    combat_server_dice(d20=[18])
+    attack_resp = await client.post(f"/game/combat/{session_id}/attack-roll", headers=headers, json=await combat_attack_intent(session_id, {"entity_id": character["id"], "target_id": enemy_id, "action_type": "ranged"}))
     assert attack_resp.status_code == 200, attack_resp.text
     attack = attack_resp.json()
     assert attack["hit"] is True
     assert attack["pending_attack_id"]
 
-    damage_resp = await client.post(f"/game/combat/{session_id}/damage-roll", headers=headers, json={
-        "pending_attack_id": attack["pending_attack_id"],
-        "damage_values": [4],
-    })
+    combat_server_dice(damage=[4])
+    damage_resp = await client.post(f"/game/combat/{session_id}/damage-roll", headers=headers, json={"pending_attack_id": attack["pending_attack_id"]})
     assert damage_resp.status_code == 200, damage_resp.text
     damage = damage_resp.json()
     assert damage["target_id"] == enemy_id
     assert damage["target_new_hp"] < combat["entities"][enemy_id]["hp_current"]
     assert damage["combat_over"] is False
 
-    end_turn_resp = await client.post(f"/game/combat/{session_id}/end-turn", headers=headers, json={})
+    end_turn_resp = await client.post(f"/game/combat/{session_id}/end-turn", headers=headers, json=await combat_turn_intent(session_id, {}))
     assert end_turn_resp.status_code == 200, end_turn_resp.text
     assert end_turn_resp.json()["next_turn_index"] == 1
 

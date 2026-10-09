@@ -5,12 +5,16 @@ import { MemoryRouter } from 'react-router-dom'
 const {
   modulesListMock,
   moduleDeleteMock,
+  moduleUploadMock,
+  moduleGetMock,
   sessionsListMock,
   sessionDeleteMock,
   getTutorialProgressMock,
 } = vi.hoisted(() => ({
   modulesListMock: vi.fn(),
   moduleDeleteMock: vi.fn(),
+  moduleUploadMock: vi.fn(),
+  moduleGetMock: vi.fn(),
   sessionsListMock: vi.fn(),
   sessionDeleteMock: vi.fn(),
   getTutorialProgressMock: vi.fn(),
@@ -19,8 +23,8 @@ const {
 vi.mock('../../api/client', () => ({
   modulesApi: {
     list: modulesListMock,
-    upload: vi.fn(),
-    get: vi.fn(),
+    upload: moduleUploadMock,
+    get: moduleGetMock,
     delete: moduleDeleteMock,
   },
   gameApi: {
@@ -181,6 +185,20 @@ describe('Home responsive shell', () => {
     expect(screen.getByText('还没有存档，选择一个模组开始冒险吧')).toHaveClass('home-empty-text')
     expect(container.querySelectorAll('.home-empty-icon')).toHaveLength(1)
 
+    cleanup()
+  })
+
+  it('makes an imported JSON package playable immediately without polling', async () => {
+    moduleUploadMock.mockResolvedValue({ id: 'authored', name: '雾港最后的灯火', status: 'done' })
+    moduleGetMock.mockResolvedValue({ id: 'authored', name: '雾港最后的灯火', parse_status: 'done', level_min: 1, level_max: 2, recommended_party_size: 4 })
+    renderHome()
+    const picker = (await screen.findByRole('button', { name: '上传新模组' })).querySelector('input')
+    expect(picker.accept).toContain('.json')
+    const file = new File(['{}'], 'beacon.json', { type: 'application/json' })
+    fireEvent.change(picker, { target: { files: [file] } })
+    expect(await screen.findByText('雾港最后的灯火')).toBeInTheDocument()
+    expect(moduleUploadMock).toHaveBeenCalledWith(file)
+    expect(moduleGetMock).toHaveBeenCalledWith('authored')
     cleanup()
   })
 

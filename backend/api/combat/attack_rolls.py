@@ -3,6 +3,7 @@ api.combat.attack_rolls — two-step attack and damage roll endpoints.
 """
 from datetime import datetime
 
+from services.combat_reaction_command_service import assert_no_pending_reaction
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,7 +11,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from database import get_db
 from models import Character, CombatState, GameLog
-from api.deps import assert_can_act, assert_character_in_session, get_session_or_404, get_user_id
+from api.deps import assert_can_act, assert_character_in_session, assert_session_access, get_session_or_404, get_user_id
 from api.combat._shared import (
     _assert_expected_turn_token,
     _get_ts,
@@ -24,6 +25,7 @@ from services.combat_attack_damage_service import (
     find_pending_attack,
     resolve_pending_attack_damage,
 )
+from services.combat_smite_service import build_pending_smite, can_offer_smite
 from services.combat_smite_target_service import target_gets_divine_smite_extra_damage
 from services.combat_temporary_hp_service import apply_generic_temporary_hp_to_character
 from api.combat.schemas import AttackRollRequest, DamageRollRequest
@@ -35,29 +37,16 @@ from services.combat_thrown_recovery_service import (
     public_thrown_recovery_pool,
     record_recoverable_thrown_weapon,
 )
-from services.state_revision_service import commit_revisioned
+from services.state_revision_service import commit_revisioned, combat_revision_after_commit
+from services.combat_command_service import (
+    assert_no_pending_smite, assert_no_pending_attack, assert_no_pending_spell, combat_receipt, remember_combat_response, replay_combat_response,
+)
 from schemas.combat_responses import CombatActionResult
 from schemas.ws_events import CombatUpdate
 
-router = APIRouter(prefix="/game", tags=["combat"])
+from api.combat.mutation_route import CombatMutationRoute
 
-
-def _build_pending_smite(
-    *,
-    target_id: str,
-    target_name: str,
-    is_crit: bool,
-    source: str,
-    target_is_undead_or_fiend: bool = False,
-) -> dict:
-    return {
-        "target_id": target_id,
-        "target_name": target_name,
-        "is_crit": bool(is_crit),
-        "source": source,
-        "used": False,
-        "target_is_undead_or_fiend": bool(target_is_undead_or_fiend),
-    }
+router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRoute)
 
 
 @router.post("/combat/{session_id}/attack-roll", response_model=CombatActionResult)
@@ -72,6 +61,16 @@ async def attack_roll(
     不掷伤害骰、不扣 HP。结果暂存到 turn_states.pending_attack 供 /damage-roll 使用。
     """
     session = await get_session_or_404(session_id, db)
+    await assert_session_access(session, user_id, db)
+    receipt_key = f"attack:{req.request_id}"
+    payload = req.model_dump(exclude={"d20_value", "second_d20_value", "lucky_d20_value", "bardic_inspiration_roll"})
+    record = combat_receipt(session, receipt_key)
+    if record:
+        await assert_can_act(session, user_id, record.actor_character_id, db,
+                             require_current_turn=False, allow_incapacitated=True)
+        return replay_combat_response(record, payload)
+    from services.combat_boss_command_service import assert_no_pending_boss_window
+    assert_no_pending_boss_window(session)
     if not session.combat_active:
         raise HTTPException(400, "当前不在战斗中")
     # 多人联机：校验该用户有权操作攻击者
@@ -82,7 +81,13 @@ async def attack_roll(
     if not combat:
         raise HTTPException(404, "战斗状态不存在")
 
+    if str(combat.id) != req.combat_id:
+        raise HTTPException(409, "攻击所属战斗已经变化，请刷新")
     _assert_expected_turn_token(combat, req.expected_turn_token, detail_prefix="Attack roll")
+    assert_no_pending_attack(combat)
+    assert_no_pending_spell(combat)
+    assert_no_pending_smite(combat)
+    await assert_no_pending_reaction(db, combat)
 
     await db.refresh(session)
     player    = await db.get(Character, req.entity_id)
@@ -104,16 +109,20 @@ async def attack_roll(
             action_type=req.action_type,
             is_offhand=req.is_offhand,
             weapon_name=req.weapon_name,
-            d20_value=req.d20_value,
-            second_d20_value=req.second_d20_value,
+            d20_value=None,
+            second_d20_value=None,
             use_lucky=req.use_lucky,
-            lucky_d20_value=req.lucky_d20_value,
+            lucky_d20_value=None,
             use_bardic_inspiration=req.use_bardic_inspiration,
-            bardic_inspiration_roll=req.bardic_inspiration_roll,
+            bardic_inspiration_roll=None,
             enemies=enemies,
         )
     except CombatAttackRollError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
+    prepared.pending_attack.update(combat_id=str(combat.id), turn_token=req.expected_turn_token)
+    if not prepared.attack_roll_result["hit"]:
+        prepared.turn_state.pop("pending_attack", None)
+    _save_ts(combat, player_id, prepared.turn_state)
     if prepared.weapon_resource and prepared.weapon_resource.get("recoverable"):
         recovery_state = record_recoverable_thrown_weapon(
             session.game_state,
@@ -185,26 +194,9 @@ async def attack_roll(
         dice_result=attack_prepare_result,
     ))
 
-    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
-    await _broadcast_combat(
-        session,
-        combat,
-        CombatUpdate(
-            actor_id=str(player_id),
-            actor_name=prepared.attacker_name,
-            narration=narration,
-            action="attack_roll",
-            target_id=prepared.pending_attack.get("target_id"),
-            target_name=prepared.target_name,
-            attack_result=attack_prepare_result["attack"],
-            dice_result=attack_prepare_result,
-            special_action=attack_prepare_result,
-            weapon_resource=prepared.weapon_resource,
-        ),
-        db=db,
-    )
-
-    return {
+    response = {
+        "combat_id": str(combat.id),
+        "combat_revision": combat_revision_after_commit(db, session),
         "action":           "attack_roll",
         "d20":              attack_roll_result["d20"],
         "attack_bonus":     attack_roll_result["attack_bonus"],
@@ -246,6 +238,29 @@ async def attack_roll(
         "dice_result":      attack_prepare_result,
         "special_action":   attack_prepare_result,
     }
+    remember_combat_response(session, key=receipt_key, combat_id=str(combat.id), actor_id=player_id,
+                             payload=payload, response=response)
+
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+    await _broadcast_combat(
+        session,
+        combat,
+        CombatUpdate(
+            actor_id=str(player_id),
+            actor_name=prepared.attacker_name,
+            narration=narration,
+            action="attack_roll",
+            target_id=prepared.pending_attack.get("target_id"),
+            target_name=prepared.target_name,
+            attack_result=attack_prepare_result["attack"],
+            dice_result=attack_prepare_result,
+            special_action=attack_prepare_result,
+            weapon_resource=prepared.weapon_resource,
+        ),
+        db=db,
+    )
+
+    return response
 
 
 @router.post("/combat/{session_id}/damage-roll", response_model=CombatActionResult)
@@ -260,6 +275,14 @@ async def damage_roll(
     必须在 /attack-roll 命中后调用。
     """
     session = await get_session_or_404(session_id, db)
+    await assert_session_access(session, user_id, db)
+    receipt_key = f"damage:{req.pending_attack_id}"
+    payload = {"pending_attack_id": req.pending_attack_id}
+    record = combat_receipt(session, receipt_key)
+    if record:
+        await assert_can_act(session, user_id, record.actor_character_id, db,
+                             require_current_turn=False, allow_incapacitated=True)
+        return replay_combat_response(record, payload)
     if not session.combat_active:
         raise HTTPException(400, "当前不在战斗中")
 
@@ -269,6 +292,9 @@ async def damage_roll(
         raise HTTPException(404, "战斗状态不存在")
 
     await db.refresh(session)
+    assert_no_pending_spell(combat)
+    assert_no_pending_smite(combat)
+    await assert_no_pending_reaction(db, combat)
     state   = session.game_state or {}
     enemies = list(state.get("enemies", []))
 
@@ -282,15 +308,13 @@ async def damage_roll(
         raise HTTPException(404, "未找到待处理的攻击检定，可能已过期或 ID 错误")
 
     # 多人联机：校验该用户有权操作该 pending_attack 的攻击者
-    await assert_can_act(session, user_id, attacker_entity_id, db)
+    await assert_can_act(session, user_id, attacker_entity_id, db, allow_incapacitated=True)
 
     if not pending["hit"]:
-        # Miss — just clean up pending and return
-        ts = _get_ts(combat, attacker_entity_id)
-        ts.pop("pending_attack", None)
-        _save_ts(combat, attacker_entity_id, ts)
-        await db.commit()
         raise HTTPException(400, "该攻击未命中，无法掷伤害骰")
+    if pending.get("combat_id") and pending["combat_id"] != str(combat.id):
+        raise HTTPException(409, "待结算攻击不属于当前战斗")
+    _assert_expected_turn_token(combat, pending.get("turn_token"), detail_prefix="Damage roll")
 
     player = await db.get(Character, attacker_entity_id)
     if not player:
@@ -306,7 +330,7 @@ async def damage_roll(
         attacker_entity_id=attacker_entity_id,
         pending=pending,
         enemies=enemies,
-        damage_values=req.damage_values,
+        damage_values=None,
         has_ally_adjacent_to=_has_ally_adjacent_to,
     )
 
@@ -418,10 +442,13 @@ async def damage_roll(
         enemies=enemies,
         check_combat_over=svc.check_combat_over,
     )
-    can_smite = damage_resolution.player_class in ("Paladin",) and not combat_over
+    smite_target = next((enemy for enemy in enemies if str(enemy.get("id")) == str(damage_resolution.target_id)), None)
+    can_smite = can_offer_smite(player, is_ranged=pending.get("is_ranged", False),
+        target=smite_target, combat_over=combat_over)
     ts = _get_ts(combat, attacker_entity_id)
     if can_smite:
-        ts["pending_smite"] = _build_pending_smite(
+        ts["pending_smite"] = build_pending_smite(
+            combat,
             target_id=damage_resolution.target_id,
             target_name=damage_resolution.target_name,
             is_crit=damage_resolution.is_crit,
@@ -433,6 +460,56 @@ async def damage_roll(
     else:
         ts.pop("pending_smite", None)
     _save_ts(combat, attacker_entity_id, ts)
+
+    response = {
+        "combat_id": str(combat.id),
+        "combat_revision": combat_revision_after_commit(db, session),
+        "damage_dice":          damage_resolution.damage_dice_expr,
+        "damage_rolls":         damage_resolution.damage_rolls,
+        "critical_damage_rolls": damage_resolution.damage_roll_result.get("critical_rolls", []),
+        "damage_modifier":      damage_resolution.dmg_mod,
+        "damage_total":         damage_resolution.damage_roll_result["total"],
+        "damage_roll":          damage_resolution.damage_roll_result,
+        "crit_extra":           damage_resolution.crit_extra,
+        "damage_type":          damage_resolution.damage_type,
+        "sneak_attack_dice":    (
+            damage_resolution.sneak_attack_dice
+            if damage_resolution.sneak_attack_applied
+            else None
+        ),
+        "sneak_attack":         damage_resolution.sneak_attack_applied,
+        "sneak_attack_damage":  (
+            damage_resolution.sneak_attack_damage
+            if damage_resolution.sneak_attack_applied
+            else 0
+        ),
+        "dueling_bonus":        damage_resolution.dueling_bonus,
+        "rage_bonus":           damage_resolution.rage_bonus,
+        "feat_bonus":           damage_resolution.feat_power_bonus_dmg,
+        "extra_damage_notes":   damage_resolution.extra_damage_notes,
+        "defender_interception": damage_resolution.attack_roll_result.get("defender_interception"),
+        "total_damage":         damage_resolution.total_damage,
+        "damage_before_resistance": damage_resolution.damage_before_resistance,
+        "damage_after_resistance": damage_resolution.damage_after_resistance,
+        "resistance_applied":   damage_resolution.resistance_applied,
+        "resistance_sources":   list(damage_resolution.resistance_sources),
+        "target_new_hp":        target_new_hp,
+        "target_state":         target_state,
+        "target_id":            damage_resolution.target_id,
+        "target_name":          damage_resolution.target_name,
+        "narration":            narration,
+        "combat_over":          combat_over,
+        "outcome":              outcome,
+        "can_smite":            can_smite,
+        "is_crit":              damage_resolution.is_crit,
+        "concentration_check":  conc_log.dice_result if conc_log else None,
+        "thrown_weapon_recovery_pool": public_thrown_recovery_pool(
+            (session.game_state or {}).get("thrown_weapon_recovery_pool")
+        ),
+        "turn_state":           ts,
+    }
+    remember_combat_response(session, key=receipt_key, combat_id=str(combat.id), actor_id=attacker_entity_id,
+                             payload=payload, response=response)
 
     await commit_revisioned(
         db,
@@ -479,45 +556,4 @@ async def damage_roll(
         db=db,
     )
 
-    return {
-        "damage_dice":          damage_resolution.damage_dice_expr,
-        "damage_rolls":         damage_resolution.damage_rolls,
-        "damage_modifier":      damage_resolution.dmg_mod,
-        "damage_total":         damage_resolution.damage_roll_result["total"],
-        "crit_extra":           damage_resolution.crit_extra,
-        "damage_type":          damage_resolution.damage_type,
-        "sneak_attack_dice":    (
-            damage_resolution.sneak_attack_dice
-            if damage_resolution.sneak_attack_applied
-            else None
-        ),
-        "sneak_attack_damage":  (
-            damage_resolution.sneak_attack_damage
-            if damage_resolution.sneak_attack_applied
-            else 0
-        ),
-        "dueling_bonus":        damage_resolution.dueling_bonus,
-        "rage_bonus":           damage_resolution.rage_bonus,
-        "feat_bonus":           damage_resolution.feat_power_bonus_dmg,
-        "extra_damage_notes":   damage_resolution.extra_damage_notes,
-        "defender_interception": damage_resolution.attack_roll_result.get("defender_interception"),
-        "total_damage":         damage_resolution.total_damage,
-        "damage_before_resistance": damage_resolution.damage_before_resistance,
-        "damage_after_resistance": damage_resolution.damage_after_resistance,
-        "resistance_applied":   damage_resolution.resistance_applied,
-        "resistance_sources":   list(damage_resolution.resistance_sources),
-        "target_new_hp":        target_new_hp,
-        "target_state":         target_state,
-        "target_id":            damage_resolution.target_id,
-        "target_name":          damage_resolution.target_name,
-        "narration":            narration,
-        "combat_over":          combat_over,
-        "outcome":              outcome,
-        "can_smite":            can_smite,
-        "is_crit":              damage_resolution.is_crit,
-        "concentration_check":  conc_log.dice_result if conc_log else None,
-        "thrown_weapon_recovery_pool": public_thrown_recovery_pool(
-            (session.game_state or {}).get("thrown_weapon_recovery_pool")
-        ),
-        "turn_state":           ts,
-    }
+    return response

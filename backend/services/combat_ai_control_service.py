@@ -51,7 +51,5 @@ async def user_can_drive_ai_combat(
 ) -> bool:
     if not user_id:
         return False
-    if not session.is_multiplayer:
-        return True
     driver_user_id = await ai_combat_driver_user_id(db, session)
     return bool(driver_user_id and str(driver_user_id) == str(user_id))

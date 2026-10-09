@@ -11,7 +11,7 @@ from services.combat_attack_modifier_service import (
     WeaponDamageDice,
 )
 from services.combat_action_rules_service import CombatActionRuleError, validate_can_take_action
-from services.combat_ammunition_service import consume_attack_weapon_resource
+from services.combat_ammunition_service import consume_attack_weapon_resource, choose_attack_weapon, WeaponResourceUse
 from services.combat_attack_roll_service import (
     CombatAttackRollError,
     apply_d20_override,
@@ -39,7 +39,7 @@ from services.combat_turn_state_service import (
     record_mobile_opportunity_safe_target,
     save_turn_state,
 )
-from services.combat_two_weapon_service import validate_two_weapon_fighting_equipment
+from services.combat_two_weapon_service import other_light_weapons, select_offhand_weapon
 from services.bardic_inspiration_service import (
     BardicInspirationError,
     apply_bardic_inspiration_to_attack_roll,
@@ -120,8 +120,7 @@ async def prepare_attack_roll(
         is_offhand=is_offhand,
         is_bonus_action_attack=is_martial_arts,
     )
-    if is_offhand:
-        validate_two_weapon_fighting_equipment(player)
+    offhand_weapon = select_offhand_weapon(player, turn_state, weapon_name) if is_offhand else None
 
     target = await resolve_attack_target(db, target_id, enemies, allow_auto_enemy=False, session=session)
     if not target:
@@ -149,14 +148,21 @@ async def prepare_attack_roll(
     if not in_range:
         raise CombatAttackRollError(400, range_error or "目标不在攻击范围内")
 
-    if is_martial_arts:
+    if is_offhand and not is_ranged:
+        weapon_resource_use = WeaponResourceUse(weapon=offhand_weapon, weapon_name=offhand_weapon.get("name"))
+        weapon_resource = None
+    elif is_martial_arts:
         weapon_resource_use = None
         weapon_resource = None
     else:
+        if not is_bonus_action_attack:
+            selected = choose_attack_weapon(player.equipment, is_ranged=is_ranged, weapon_name=weapon_name)
+            eligible = other_light_weapons(player, selected)
+            turn_state["offhand_weapons"] = [*(turn_state.get("offhand_weapons") or []), *eligible]
         weapon_resource_use = consume_attack_weapon_resource(
             player,
             is_ranged=is_ranged,
-            weapon_name=weapon_name,
+            weapon_name=offhand_weapon.get("name") if offhand_weapon else weapon_name,
         )
         weapon_resource = weapon_resource_use.to_dict() or None
 
@@ -177,6 +183,12 @@ async def prepare_attack_roll(
     attacker_disadvantage = bool(attacker_disadvantage_sources)
     defense_advantage = bool(defense_advantage_sources)
     defense_disadvantage = bool(defense_disadvantage_sources)
+    assassinate = bool(player_derived.get("subclass_effects", {}).get("assassinate"))
+    target_index = next((i for i, entry in enumerate(getattr(combat, "turn_order", None) or [])
+                         if str(entry.get("character_id")) == str(resolved_target_id)), None)
+    if assassinate and combat.round_number == 1 and target_index is not None and target_index >= combat.current_turn_index:
+        attacker_advantage = True
+        attacker_advantage_sources = _append_unique(attacker_advantage_sources, "assassinate before target's first turn")
     if "prone" in target_conditions and distance > 1:
         non_prone_conditions = [condition for condition in target_conditions if condition != "prone"]
         defense_advantage_sources, defense_disadvantage_sources = get_defense_modifier_sources(
@@ -281,6 +293,13 @@ async def prepare_attack_roll(
         roll_state=roll_state,
     )
     if use_lucky:
+        from services.dnd_dice import roll_dice
+        server_lucky_roll = roll_dice("1d20")["total"] if lucky_d20_value is None else None
+        original_d20_rolls = list(attack_roll_result.get("d20_rolls") or [attack_roll_result["d20"]])
+        if server_lucky_roll is not None:
+            # The optional Lucky choice uses the best available die. Keep the
+            # actual extra roll in the receipt even when the original is better.
+            lucky_d20_value = max([server_lucky_roll, attack_roll_result["d20"], *(attack_roll_result.get("d20_rolls") or [])])
         try:
             lucky = spend_lucky_point(
                 player,
@@ -290,12 +309,22 @@ async def prepare_attack_roll(
             )
         except LuckyFeatError as exc:
             raise CombatAttackRollError(exc.status_code, exc.detail) from exc
+        if server_lucky_roll is not None:
+            lucky["rolled_d20"] = server_lucky_roll
         attack_roll_result = apply_lucky_to_attack_roll(
             attack_roll_result,
             lucky=lucky,
             crit_threshold=crit_threshold,
         )
+        if server_lucky_roll is not None:
+            attack_roll_result["d20_rolls"] = [*original_d20_rolls, server_lucky_roll]
     if use_bardic_inspiration:
+        if bardic_inspiration_roll is None:
+            from services.dnd_dice import roll_dice
+            die = str((player.class_resources or {}).get("bardic_inspiration", {}).get("die") or "d6").lower()
+            if die not in {"d6", "d8", "d10", "d12"}:
+                raise CombatAttackRollError(400, "无效的诗人激励骰")
+            bardic_inspiration_roll = roll_dice(f"1{die}")["total"]
         try:
             bardic_inspiration = spend_bardic_inspiration(
                 player,
@@ -324,6 +353,8 @@ async def prepare_attack_roll(
         and not attack_roll_result.get("is_crit")
     ):
         attack_roll_result = {**attack_roll_result, "is_crit": True, "forced_crit": "incapacitated_target"}
+    if assassinate and "surprised" in target_conditions and attack_roll_result.get("hit"):
+        attack_roll_result = {**attack_roll_result, "is_crit": True, "forced_crit": "assassinate"}
     if "guiding_bolt" in target_conditions:
         await consume_guiding_bolt_condition(
             db,
@@ -375,7 +406,7 @@ async def prepare_attack_roll(
         dmg_mod=weapon_damage.dmg_mod,
         weapon_resource=weapon_resource,
         is_martial_arts=is_martial_arts,
-        damage_type="bludgeoning" if is_martial_arts else None,
+        damage_type="bludgeoning" if is_martial_arts else (weapon_resource_use.weapon or {}).get("damage_type"),
     )
     if defender_interception:
         pending_attack["defender_interception"] = defender_interception

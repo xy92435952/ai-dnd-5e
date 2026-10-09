@@ -1,6 +1,7 @@
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
+from schemas.gameplay import RulesProfile
 
 
 class CreateSessionRequest(BaseModel):
@@ -9,30 +10,39 @@ class CreateSessionRequest(BaseModel):
     companion_ids: list[str]
     save_name: Optional[str] = None
     dm_style: Optional[str] = None
+    rules: RulesProfile = Field(default_factory=RulesProfile)
 
 
 class PlayerActionRequest(BaseModel):
     session_id: str
+    character_id: Optional[str] = None
     action_text: str
     action_source: Literal["human_input", "ai_generated_choice", "system_action", "ai_takeover"] = "human_input"
     idempotency_key: Optional[str] = Field(default=None, max_length=80)
+    resolution_id: Optional[str] = Field(default=None, max_length=100)
+    combat_id: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    expected_turn_token: Optional[str] = Field(default=None, min_length=1, max_length=200)
 
 
 class SkillCheckRequest(BaseModel):
     session_id: str
     character_id: str
-    skill: str
-    dc: int
-    d20_value: Optional[int] = None
-    second_d20_value: Optional[int] = None
+    check_id: Optional[str] = Field(default=None, max_length=100)
+    # Legacy clients may echo these, but cannot override the saved proposal.
+    skill: Optional[str] = None
+    dc: Optional[int] = Field(default=None, ge=0, le=100)
+    d20_value: Optional[int] = Field(default=None, ge=1, le=20)
+    second_d20_value: Optional[int] = Field(default=None, ge=1, le=20)
     use_lucky: bool = False
-    lucky_d20_value: Optional[int] = None
+    lucky_d20_value: Optional[int] = Field(default=None, ge=1, le=20)
     use_bardic_inspiration: bool = False
-    bardic_inspiration_roll: Optional[int] = None
+    bardic_inspiration_roll: Optional[int] = Field(default=None, ge=1, le=12)
 
 
 class AITakeoverRequest(BaseModel):
-    session_id: str
+    session_id: Optional[str] = None  # Legacy payload; the route owns the session ID.
+    character_id: Optional[str] = None
+    request_id: Optional[str] = Field(default=None, min_length=1, max_length=100)
 
 
 class ClaimLootRequest(BaseModel):
@@ -48,3 +58,24 @@ class SelectEncounterTemplateRequest(BaseModel):
 class ExplorationReactionRequest(BaseModel):
     reaction_type: Literal["feather_fall", "decline"]
     character_id: Optional[str] = None
+    prompt_id: Optional[str] = Field(default=None, min_length=1, max_length=300)
+
+
+class RestRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    request_id: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    proposal_id: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    decision: Literal["agree", "cancel"] = "agree"
+    hit_dice: dict[str, Annotated[int, Field(strict=True, ge=0, le=20)]] = Field(default_factory=dict)
+
+
+class RestHitDieRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    character_id: str
+    request_id: str = Field(min_length=1, max_length=100)
+
+
+class CharacterControlRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["human", "ai"]
+    policy: Literal["assist", "automatic"] = "assist"

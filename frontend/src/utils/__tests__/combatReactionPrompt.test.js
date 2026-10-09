@@ -9,7 +9,34 @@ import {
   resolveReactionPromptTargetId,
 } from '../combatReactionPrompt'
 
+it('uses server resistance settlement for raw-damage HP previews', () => {
+  const prompt = { resolution_stage: 'before_damage', damage_basis: 'raw_v1',
+    incoming_damage: 12, damage_without_reaction: 6, target_hp_before_damage: 5,
+    target_temporary_hp_before_damage: 1,
+    available_reactions: [{ type: 'uncanny_dodge', name: '灵巧闪避', damage_prevented: 3, damage_after_reaction: 3 }],
+    options: [{ type: 'uncanny_dodge', label: '灵巧闪避' }] }
+  const option = normalizeReactionOptions(prompt)[0]
+  expect(option.hp_outcome.hp_without_reaction).toBe(0)
+  expect(option.hp_outcome.hp_after_reaction).toBe(3)
+  expect(getReactionPromptContext(prompt)).toContain('抗性结算后为 6 点')
+})
+
 describe('combatReactionPrompt', () => {
+  it('accounts for temporary HP before predicting a prevented knockout', () => {
+    const result = getReactionOptionOutcome({ target_hp_before_damage: 4,
+      target_temporary_hp_before_damage: 3, incoming_damage: 9 }, { damage_prevented: 4 })
+    expect(result.hp_without_reaction).toBe(0)
+    expect(result.hp_after_reaction).toBe(2)
+  })
+
+  it('describes post-damage reactions without promising to undo that damage', () => {
+    const prompt = { resolution_stage: 'after_damage', attacker_name: 'Goblin',
+      incoming_damage: 4, target_hp_before_damage: 8, target_hp_after_damage: 7 }
+    expect(getReactionPromptContext(prompt)).toBe('Goblin 的攻击已造成 4 点伤害，可选择受伤后的反应')
+    expect(getReactionOptionOutcome(prompt, { damage_prevented: 4 })).toBeNull()
+    expect(getReactionPromptMeta(prompt)).toContain('HP 8 -> 7')
+  })
+
   it('identifies whether a prompt belongs to the controlled character', () => {
     expect(isReactionPromptForCharacter({ reactor_character_id: 'char-1' }, 'char-1')).toBe(true)
     expect(isReactionPromptForCharacter({ reactor_character_id: 'char-1' }, 'char-2')).toBe(false)
@@ -96,11 +123,11 @@ describe('combatReactionPrompt', () => {
       hp_before: 8,
       incoming_damage: 12,
       hp_without_reaction: 0,
-      hp_after_reaction: 7,
+      hp_after_reaction: 3,
       no_reaction_label: '不反应 HP 8 -> 0',
-      reaction_label: '使用后 HP 8 -> 7',
+      reaction_label: '使用后 HP 8 -> 3',
       risk_label: '可避免倒地',
-      hp_preview: '不反应 HP 8 -> 0；使用后 HP 8 -> 7',
+      hp_preview: '不反应 HP 8 -> 0；使用后 HP 8 -> 3',
     })
   })
 

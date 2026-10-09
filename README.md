@@ -2,7 +2,7 @@
 
 基于 DnD 5e 规则的 AI 跑团平台。玩家上传模组、创建角色，AI 担任地下城主和队友；支持单人冒险、多人房间、网格战斗、自然语言战斗行动和本地规则结算。
 
-> 当前文档快照：2026-07-16（已验证实现基线：`c8b2c86`）
+> 当前文档快照：2026-10-08（接手基线：`563c1a7`，加本地 P1 修复）
 > 当前阶段：状态可靠性 Batch 1–3 已在本地落地。幂等租约、锁/慢连接回收、`/game/action` 原子完成，以及状态 revision、WebSocket 事件顺序与 HTTP 刷新恢复均已有回归覆盖；公开发布仍取决于待发布提交对应的 Stage 8 完整证据链。
 
 ## 当前能力
@@ -19,7 +19,9 @@
 
 ## 当前发布状态
 
-- 当前本地验证建立在 `c8b2c86 fix: close abandoned room lifecycle races` 上；自动废弃等候房清理会在房间 presence 锁内完成最终在线/成员复查，HTTP join/rejoin 与最终 start 提交共享同一把锁，并以一个 `session_revision` 提交解散、标记终止事件、逐房间隔离失败。
+- 2026-10-08：五个战斗写接口统一要求登录并校验会话访问；后端 Python 3.12 和传递依赖已锁定；空库 Alembic 建表、旧库校验接入和 SQLite/PostgreSQL 迁移已有回归覆盖。完整后端、前端测试及本地启动验证通过，具体记录见 `AGENTS.md`；当前修改尚未构成公开部署验证。
+
+- 此前状态可靠性验证建立在 `c8b2c86 fix: close abandoned room lifecycle races` 上；自动废弃等候房清理会在房间 presence 锁内完成最终在线/成员复查，HTTP join/rejoin 与最终 start 提交共享同一把锁，并以一个 `session_revision` 提交解散、标记终止事件、逐房间隔离失败。
 - State Reliability Batch 3 已通过本地全量 pytest、Vitest、严格 lint、Vite build、OpenAPI/type 同步、Alembic 单一 head 和 Stage 8 本地矩阵/WS proxy 检查。
 - Stage 8 已具备本地矩阵完整性门禁、完整证据 manifest 校验和公开 API/WebSocket 烟测脚本。
 - 公开烟测已支持注册临时访客、双客户端进房、发言权交接，以及通过确定性种子尝试多人战斗同步。
@@ -30,16 +32,23 @@
 
 ## 快速启动
 
+后端统一使用 **CPython 3.12**（本机、CI、Docker），依赖安装读取完整锁定的 `backend/requirements.txt`。Windows 可运行根目录 `start.bat`：它使用 Python 3.12/uv 建环境、安装锁定依赖、迁移数据库后启动服务，不会强制结束占用端口的其他进程。只准备环境可运行 `powershell -File scripts/start-local.ps1 -SetupOnly`。
+
+已有其他设备的数据库需要先备份，再按 [迁移接入说明](backend/alembic/README.md) 校验版本。新机器拉取 Git 不会包含 `.env`、存档、上传模组或向量库。
+
 ### 后端
 
 ```bash
 cd backend
-python3 -m venv .venv
+python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+pip check
 
 cp .env.example .env
-# 编辑 .env，填入 OpenAI 兼容 LLM 配置
+# 编辑 .env，填入 LLM 配置及独立 JWT_SECRET
+# 生成密钥：python -c "import secrets; print(secrets.token_urlsafe(48))"
+python -m alembic upgrade head
 ```
 
 `.env` 最小示例：
@@ -71,7 +80,7 @@ python -m uvicorn main:app --host 127.0.0.1 --port 8002
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -91,15 +100,28 @@ git pull
 
 cd backend
 pip install -r requirements.txt
+pip check
+python -m alembic upgrade head
 
 cd ../frontend
-npm install
+npm ci
 npm run build
 ```
 
 纯前端改动构建完成后 nginx 通常不需要重启。后端代码同步部署后，需要按服务器当前方式重启后端服务。
 
 更完整的生产部署清单见 [doc/DEPLOY.md](doc/DEPLOY.md)。
+
+### 更新后端依赖
+
+`requirements.in` 维护直接依赖意图，`requirements.txt` 锁定直接与传递依赖，并保留 Windows/Linux 平台条件（包括 Linux 的 uvloop）。不要直接运行无约束升级覆盖锁文件。
+
+```bash
+cd backend
+uv pip compile requirements.in --python-version 3.12 --universal --output-file requirements.txt --no-annotate --upgrade
+```
+
+更新后从空虚拟环境安装，运行 `pip check`、完整 pytest 和 SQLite/PostgreSQL 迁移回归，再同时提交两个 requirements 文件。`sqlalchemy[asyncio]` 必须保留，确保异步驱动所需的 greenlet 被安装。
 
 ## 项目结构
 
@@ -210,7 +232,7 @@ npm --prefix frontend test
 npm --prefix frontend run build
 ```
 
-Windows 如果 Python 启动器名为 `py`，将上述 `python -m pytest` 换成 `py -m pytest`；也可以先激活自己的虚拟环境，命令仍保持环境无关。
+Windows 先激活 `backend\.venv\Scripts\Activate.ps1`，或直接使用 `backend\.venv\Scripts\python.exe -m pytest backend/tests -q`，避免调用系统里其他版本的 Python。
 
 当前已知情况：
 

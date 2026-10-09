@@ -75,6 +75,13 @@ function mergeConditions(current = [], payload = {}) {
 
 export function mergeConsumableUseResult(session, payload) {
   if (!session?.player || !payload) return session
+  if (payload.character_snapshot) {
+    const fresh = payload.character_snapshot
+    return { ...session,
+      player: session.player.id === fresh.id ? { ...session.player, ...fresh } : session.player,
+      companions: (session.companions || []).map(char => char.id === fresh.id ? { ...char, ...fresh } : char),
+    }
+  }
   const player = session.player
   const mergeTargetState = entity => (
     payload.target_character_id === entity?.id && payload.death_saves

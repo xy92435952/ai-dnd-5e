@@ -59,6 +59,9 @@ def action_payload_fingerprint(
     action_text: str,
     action_source: str,
     session_id: str,
+    character_id: str | None = None,
+    combat_id: str | None = None,
+    expected_turn_token: str | None = None,
 ) -> str:
     payload = {
         "session_id": session_id,
@@ -66,6 +69,10 @@ def action_payload_fingerprint(
         "action_text": action_text,
         "action_source": action_source,
     }
+    if character_id is not None:
+        payload["character_id"] = character_id
+    if combat_id is not None or expected_turn_token is not None:
+        payload.update(combat_id=combat_id, expected_turn_token=expected_turn_token)
     encoded = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
@@ -100,6 +107,20 @@ def get_cached_action_response(
             )
         raise HTTPException(409, "Action is already in progress; retry with the same idempotency key after it completes")
     return None
+
+
+def action_receipt_status(session: Session, *, key: str, user_id: str) -> str:
+    """Read an actor's delivery status without replaying or exposing narrative."""
+    record = _get_record(session, key)
+    if not record:
+        return "not_found"
+    if record.get("user_id") != user_id:
+        raise HTTPException(403, "不能读取其他玩家的行动回执")
+    if record.get("status") in {"completed", "completed_tombstone"}:
+        return "completed"
+    if record.get("status") == "pending":
+        return "unknown" if _is_pending_record_expired(record) else "pending"
+    return "unknown"
 
 
 def mark_action_pending(

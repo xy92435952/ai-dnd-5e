@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import select, literal_column
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.deps import assert_character_access, assert_module_access, assert_session_access, can_user_see_log, char_brief, get_session_or_404, get_user_id, serialize_log
@@ -20,6 +20,9 @@ from services.loot_service import build_loot_pool_from_module, ensure_loot_state
 from services.module_content import get_first_scene_description, get_module_content
 from services.room_group_service import ensure_multiplayer_state
 from services.combat_thrown_recovery_service import public_thrown_recovery_pool
+from services.gameplay_domain import initialize_gameplay, public_gameplay_state
+from services.world_state_service import initialize_module_world
+from services.progression_service import initialize_module_progression
 
 router = APIRouter(prefix="/game", tags=["game"])
 
@@ -70,6 +73,10 @@ async def create_session(
     player = await db.get(Character, req.player_character_id)
     if player:
         player.session_id = session.id
+
+    initialize_gameplay(session, await roster.party(), rules=req.rules)
+    initialize_module_world(session, parsed)
+    initialize_module_progression(session, parsed, await roster.party())
 
     db.add(GameLog(
         session_id=session.id,
@@ -126,21 +133,31 @@ async def get_session(
     player = await roster.player()
     controlled_player = player
     if session.is_multiplayer:
-        if member and member.character_id:
-            controlled_player = await db.get(Character, member.character_id) or player
+        controlled_player = await db.get(Character, member.character_id) if member and member.character_id else None
     module = await db.get(Module, session.module_id) if session.module_id else None
-    companions = [char_brief(character) for character in await roster.companions()]
+    from services.character_control_service import character_operator, pending_control_projection
+    from services.gameplay_domain import controller_for
+    party = await roster.party()
+    from services.character_preparation_service import preparation_status
+    def party_brief(character):
+        return {**char_brief(character), "session_id": session.id,
+                "preparation": preparation_status(session, character)}
+    companions = [party_brief(character) for character in party if not controlled_player or character.id != controlled_player.id]
+    controlled_ids = [character.id for character in party if await character_operator(db, session, character) == user_id]
     parsed = get_module_content(module)
 
+    # Old SQLite saves have second-resolution timestamps. rowid preserves their
+    # insertion order; UUIDs cannot recover causality from timestamp ties.
+    log_tiebreaker = literal_column("game_logs.rowid") if db.bind.dialect.name == "sqlite" else GameLog.id
     log_result = await db.execute(
         select(GameLog)
         .where(GameLog.session_id == session_id)
-        .order_by(GameLog.created_at.desc())
+        .order_by(GameLog.created_at.desc(), log_tiebreaker.desc())
         .limit(50)
     )
     logs = list(reversed(log_result.scalars().all()))
     game_state = ensure_location_graph_state(
-        session.game_state or {},
+        await pending_control_projection(db, session),
         parsed,
     )
     game_state = ensure_loot_state(
@@ -156,26 +173,37 @@ async def get_session(
     public_state = public_game_state(
         public_state,
         session.campaign_state,
-        viewer_character_id=controlled_player.id if controlled_player else None,
+        viewer_character_id=set(controlled_ids),
         viewer_user_id=user_id,
     )
+    public_state["gameplay"] = public_gameplay_state(
+        session, viewer_character_id=set(controlled_ids),
+    )
+    public_state["gameplay"]["controllers"] = {
+        str(character.id): controller_for(session, character).model_dump(mode="json") for character in party
+    }
+    from services.entity_visual_service import public_npc_portraits
+    public_state["npcs"] = public_npc_portraits(parsed, public_state["gameplay"],
+        viewer_character_id=set(controlled_ids))
     return {
         "session_id": session.id,
         "session_revision": int(session.session_revision or 0),
         "combat_revision": int(session.combat_revision or 0),
         "save_name": session.save_name,
+        "is_multiplayer": bool(session.is_multiplayer),
+        "controlled_character_ids": controlled_ids,
         "module_id": session.module_id,
         "module_name": module.name if module else None,
         "current_scene": session.current_scene,
         "combat_active": session.combat_active,
         "game_state": public_state,
-        "player": char_brief(controlled_player) if controlled_player else None,
+        "player": party_brief(controlled_player) if controlled_player else None,
         "companions": companions,
         "logs": [
             public_log_entry(
                 serialize_log(log),
                 session.campaign_state,
-                viewer_character_id=controlled_player.id if controlled_player else None,
+                viewer_character_id=set(controlled_ids),
             )
             for log in logs
             if can_user_see_log(log, user_id)

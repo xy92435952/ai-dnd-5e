@@ -37,6 +37,8 @@ def build_companion_character(payload: dict, *, fallback_level: int) -> Characte
     )
 
     return Character(
+        gender=payload.get('gender') if payload.get('gender') in ('male', 'female', 'custom') else 'unspecified',
+        gender_label=str(payload.get('gender_label') or '')[:40] if payload.get('gender') == 'custom' else '',
         is_player=False,
         name=payload.get("name", "未知冒险者"),
         race=companion_race,

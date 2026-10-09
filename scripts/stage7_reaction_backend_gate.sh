@@ -6,6 +6,8 @@ if [ "$SCRIPT_DIR" = "$0" ]; then
   SCRIPT_DIR=.
 fi
 ROOT_DIR="$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)"
+PRIMARY_UNIX_PYTHON="$ROOT_DIR/backend/.venv/bin/python"
+PRIMARY_WINDOWS_PYTHON="$ROOT_DIR/backend/.venv/Scripts/python.exe"
 BACKEND_PYTEST="$ROOT_DIR/backend/.venv-codex/bin/pytest"
 BACKEND_VENV_PYTHON="$ROOT_DIR/backend/.venv-codex/Scripts/python.exe"
 BACKEND_PYTHON="$ROOT_DIR/.codex-test-artifacts/backend-venv/Scripts/python.exe"
@@ -34,7 +36,13 @@ backend/tests/integration/test_multiplayer_ws_realtime.py::test_multiplayer_coun
 
 cd "$ROOT_DIR"
 
-if [ -x "$BACKEND_PYTEST" ]; then
+if [ -x "$PRIMARY_UNIX_PYTHON" ]; then
+  # shellcheck disable=SC2086
+  "$PRIMARY_UNIX_PYTHON" -m pytest $TARGETS -q
+elif [ -x "$PRIMARY_WINDOWS_PYTHON" ]; then
+  # shellcheck disable=SC2086
+  "$PRIMARY_WINDOWS_PYTHON" -m pytest $TARGETS -q
+elif [ -x "$BACKEND_PYTEST" ]; then
   # shellcheck disable=SC2086
   "$BACKEND_PYTEST" $TARGETS -q
 elif [ -x "$BACKEND_PYTHON" ]; then

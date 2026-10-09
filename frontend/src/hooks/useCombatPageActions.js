@@ -6,10 +6,10 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { gameApi } from '../api/client'
-import { rollDice3D } from '../utils/diceRoller'
+import { useCombatCheckActions } from './useCombatCheckActions'
 import { buildSpellAoePreview, getAoePreviewCenterKey, getCombatTurnToken, getSkillUnavailableReason } from '../utils/combat'
 import { buildAiTurnDiceResult } from '../utils/combatAiTurnLogs'
-import { createCombatSkillClickHandler, getCuttingWordsAbilityCheckOption } from '../utils/combatSkillActions'
+import { createCombatSkillClickHandler } from '../utils/combatSkillActions'
 import { formatCombatError } from '../utils/combatErrors'
 import { buildHazardDiceResult, formatHazardLog } from '../utils/combatHazards'
 import { buildCombatResultImpactSummary, buildCombatStateChangeSummary } from '../utils/combatLog'
@@ -275,6 +275,7 @@ export function useCombatPageActions({
   helpMode = false,
   isProcessing,
   setIsProcessing,
+  processingRef,
   canActThisTurn,
   selectedTarget,
   entities = {},
@@ -283,7 +284,6 @@ export function useCombatPageActions({
   setError,
   setCombat,
   setTurnState,
-  setClassResources,
   setReactionPrompt,
   setLairActionPrompt,
   setLegendaryActionPrompt,
@@ -481,10 +481,16 @@ export function useCombatPageActions({
         break
       case 'room_state_updated':
         setRoom(prev => mergeRealtimeRoomEvent(prev, event))
+        onLoadCombat()
+        break
+      case 'gameplay_updated':
+        onLoadCombat()
+        void onLoadRoom?.({ preserveOnError: true })
         break
       case 'member_left':
       case 'host_transferred':
         setRoom(prev => mergeRealtimeRoomEvent(prev, event))
+        onLoadCombat()
         void onLoadRoom?.({ preserveOnError: true })
         break
       case 'member_offline':
@@ -511,6 +517,23 @@ export function useCombatPageActions({
     onCombatEnded,
     actorId,
   ])
+
+  const { handleCheckAction, handleRecoverCheck, checkNeedsRecovery } = useCombatCheckActions({
+    sessionId, combat, actorId, actor, canActThisTurn, isProcessing, processingRef,
+    setIsProcessing, setError, onLoadCombat, showDice, addLog,
+    chooseCuttingWords: ({ die, faces, actionType, targetId }) => new Promise((resolve) => {
+      const target = targetId ? (entities?.[targetId] || combat?.entities?.[targetId]) : null
+      cuttingWordsConfirmResolverRef.current?.(false)
+      cuttingWordsConfirmResolverRef.current = resolve
+      setCuttingWordsConfirm({
+        actionType,
+        die,
+        faces,
+        targetId,
+        targetName: target?.name || targetId || 'target',
+      })
+    }),
+  })
 
   const onSkillClick = createCombatSkillClickHandler({
     getIsProcessing: () => isProcessing,
@@ -542,7 +565,6 @@ export function useCombatPageActions({
     sessionId,
     loadCombatSnapshot: onLoadCombat,
     setTurnState,
-    setClassResources,
     addLog,
     setHelpMode,
     handleDash,
@@ -551,24 +573,7 @@ export function useCombatPageActions({
     handleHealingPotion,
     handleClassFeature,
     getTurnToken: () => getCombatTurnToken(combat),
-    getCuttingWordsAbilityCheckOption: () => getCuttingWordsAbilityCheckOption({
-      ...(actor || {}),
-      turn_state: combat?.turn_states?.[actorId],
-    }),
-    confirmCuttingWordsAbilityCheck: ({ die, faces, actionType, targetId }) => new Promise((resolve) => {
-      const target = targetId ? (entities?.[targetId] || combat?.entities?.[targetId]) : null
-      cuttingWordsConfirmResolverRef.current?.(false)
-      cuttingWordsConfirmResolverRef.current = resolve
-      setCuttingWordsConfirm({
-        actionType,
-        die,
-        faces,
-        targetId,
-        targetName: target?.name || targetId || 'target',
-      })
-    }),
-    rollCuttingWordsDie: (faces) => rollDice3D(faces, 1),
-    showDice,
+    handleCheckAction,
     getActorId: () => actorId,
     beginReadyMove: ({ actorId: readyActorId, targetId, trigger, triggerMatch, conditionText }) => {
       setReadyMoveDraft({
@@ -822,41 +827,8 @@ export function useCombatPageActions({
       setError('Inspect requires your available action.')
       return false
     }
-    try {
-      setIsProcessing?.(true)
-      const result = await gameApi.inspectEnemy(sessionId, {
-        character_id: playerId,
-        target_id: selectedTarget,
-        skill,
-        expected_turn_token: getCombatTurnToken(combat),
-      })
-      if (result?.combat) await onLoadCombat?.({ throwOnError: true, scheduleAi: false })
-      if (result?.turn_state) setTurnState(result.turn_state)
-      const total = result?.check?.total
-      const dc = result?.dc
-      const outcome = result?.success ? 'success' : 'failed'
-      addLog?.('system', `Inspect ${target.name}: ${total} vs DC ${dc} (${outcome})`, 'dice')
-      return true
-    } catch (e) {
-      setError(formatCombatError(e))
-      return false
-    } finally {
-      setIsProcessing?.(false)
-    }
-  }, [
-    addLog,
-    canActThisTurn,
-    combat,
-    entities,
-    isProcessing,
-    onLoadCombat,
-    playerId,
-    selectedTarget,
-    sessionId,
-    setError,
-    setIsProcessing,
-    setTurnState,
-  ])
+    return handleCheckAction({ kind: 'inspect', targetId: selectedTarget, skill })
+  }, [canActThisTurn, entities, handleCheckAction, isProcessing, playerId, selectedTarget, setError])
 
   const handleSpellHover = useCallback((spell) => {
     if (spell && spell.aoe) {
@@ -880,6 +852,8 @@ export function useCombatPageActions({
     handleMoveTo,
     handleHelpTarget,
     handleInspectTarget,
+    handleRecoverCheck,
+    checkNeedsRecovery,
     handleSpellHover,
     cuttingWordsConfirm,
     confirmCuttingWordsCheck,

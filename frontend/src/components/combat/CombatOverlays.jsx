@@ -19,6 +19,8 @@ function formatCuttingWordsAction(actionType) {
 
 export default function CombatOverlays({
   smitePrompt,
+  smiteRetryPending,
+  isProcessing,
   playerSpellSlots,
   onSmite,
   onCancelSmite,
@@ -43,6 +45,7 @@ export default function CombatOverlays({
   onUseManeuver,
   onCloseManeuver,
   reactionPrompt,
+  reactionRetryPending,
   cuttingWordsConfirm,
   lairActionPrompt,
   legendaryActionPrompt,
@@ -68,6 +71,11 @@ export default function CombatOverlays({
     <>
       <SmitePrompt
         open={!!smitePrompt?.show}
+        isCrit={smitePrompt?.isCrit}
+        targetIsUndeadOrFiend={smitePrompt?.targetIsUndeadOrFiend}
+        retryPending={smiteRetryPending}
+        busy={isProcessing}
+        error={error}
         playerSpellSlots={playerSpellSlots}
         onSmite={onSmite}
         onCancel={onCancelSmite}
@@ -104,6 +112,9 @@ export default function CombatOverlays({
 
       <ReactionPrompt
         prompt={reactionPrompt}
+        retryPending={reactionRetryPending}
+        busy={isProcessing}
+        error={error}
         currentCharacterId={currentCharacterId}
         onReact={onReact}
         onCancel={onCancelReaction}

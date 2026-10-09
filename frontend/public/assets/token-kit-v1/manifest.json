@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "source": "frontend/src/data/tokenMarks.json",
+  "kind": "project-native SVG; no image generation",
+  "assets": [
+    {
+      "id": "ally",
+      "label": "友方",
+      "file": "ally.svg"
+    },
+    {
+      "id": "enemy",
+      "label": "敌方",
+      "file": "enemy.svg"
+    },
+    {
+      "id": "current",
+      "label": "当前回合",
+      "file": "current.svg"
+    },
+    {
+      "id": "target",
+      "label": "选中目标",
+      "file": "target.svg"
+    },
+    {
+      "id": "dying",
+      "label": "濒死",
+      "file": "dying.svg"
+    },
+    {
+      "id": "stable",
+      "label": "稳定",
+      "file": "stable.svg"
+    },
+    {
+      "id": "dead",
+      "label": "已倒下",
+      "file": "dead.svg"
+    }
+  ]
+}

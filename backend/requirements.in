@@ -1,0 +1,42 @@
+fastapi>=0.115.5
+uvicorn[standard]>=0.32.1
+sqlalchemy[asyncio]>=2.0.36
+aiosqlite>=0.20.0      # 本地开发 SQLite 兼容
+asyncpg>=0.30.0        # PostgreSQL 异步驱动（SQLAlchemy 生产环境）
+psycopg[binary]>=3.1   # PostgreSQL 驱动（LangGraph checkpoint 需要）
+python-multipart>=0.0.18
+Pillow==12.3.0
+httpx>=0.28.0
+python-dotenv>=1.0.1
+pydantic>=2.10.3
+pydantic-settings>=2.6.1
+
+# 文件解析
+pymupdf==1.25.1
+python-docx==1.1.2
+markdown==3.7
+
+# 工具
+aiofiles==24.1.0
+
+# LangGraph + LLM
+langgraph>=0.4
+langgraph-checkpoint-sqlite>=3.0    # 本地开发
+langgraph-checkpoint-postgres>=2.0  # 生产环境
+langchain-openai>=0.3
+langchain-core>=0.3
+
+# 本地 RAG 向量库
+chromadb>=0.6
+
+# 用户认证
+pyjwt>=2.8
+bcrypt>=4.0
+
+# 数据库迁移
+alembic>=1.14  # version_table_impl supports historical long revision IDs
+
+# 测试
+pytest>=8.3
+pytest-asyncio>=0.24
+anyio>=4.0                 # httpx TestClient 底层

@@ -23,7 +23,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-export function useDialogueFlow({ addLog }) {
+export function useDialogueFlow({ addLog, recordSegments = true }) {
   const [dialogueMode, setDialogueMode] = useState('chat')   // 'chat' | 'stage'
   const [showHistory,  setShowHistory]  = useState(false)    // 对话史册视图独立开关
   const [dialogueQueue, setDialogueQueue] = useState([])     // {speaker, role, text}[]
@@ -88,7 +88,7 @@ export function useDialogueFlow({ addLog }) {
     }
     // 字已打完 → 当前段入 log，推进下一段
     const seg = dialogueQueue[dialogueIdx]
-    if (seg) {
+    if (seg && recordSegments) {
       const extra = {}
       if (seg.visibility) extra.visibility = seg.visibility
       if (seg.table_reason) extra.table_reason = seg.table_reason
@@ -117,12 +117,24 @@ export function useDialogueFlow({ addLog }) {
     } else {
       setDialogueIdx(next)
     }
-  }, [dialogueMode, dialogueIdx, dialogueQueue, typingDone, addLog])
+  }, [dialogueMode, dialogueIdx, dialogueQueue, typingDone, addLog, recordSegments])
 
   // 空格 / 回车推进
+  // Only expose this shortcut when logs are already retained by the caller.
+  const finishPresentation = useCallback(() => {
+    if (recordSegments) return
+    if (typingTimerRef.current) clearTimeout(typingTimerRef.current)
+    setDialogueMode('chat')
+    setDialogueQueue([])
+    setDialogueIdx(0)
+    setTypingText('')
+    setTypingDone(true)
+  }, [recordSegments])
+
   useEffect(() => {
     if (dialogueMode !== 'stage') return
     const onKey = (e) => {
+      if (e.target?.closest?.('input, textarea, select, button, summary, [role="button"], [contenteditable="true"], [role="dialog"]')) return
       if (e.code === 'Space' || e.code === 'Enter') {
         e.preventDefault()
         advance()
@@ -143,6 +155,7 @@ export function useDialogueFlow({ addLog }) {
     // 动作
     enterStage,
     advance,
+    finishPresentation: recordSegments ? undefined : finishPresentation,
     setShowHistory,
     // 仅兜底场景使用（一般不需要）
     setDialogueMode,

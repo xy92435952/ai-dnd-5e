@@ -13,6 +13,8 @@ export default function CharacterCreateStepSkillsGrid({ skillConfig, chosenSkill
             key={skill}
             className={`skill-card ${sel ? 'sel' : ''} ${dis ? 'dis' : ''}`}
             role="listitem"
+            tabIndex={dis ? -1 : 0}
+            onKeyDown={e => { if (e.target === e.currentTarget && !dis && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleSkill(skill) } }}
             aria-label={`${skill} ${ABILITY_ZH[skillData?.ability] || skillData?.ability || ''}`}
             data-selected={sel ? 'true' : 'false'}
             data-disabled={dis ? 'true' : 'false'}

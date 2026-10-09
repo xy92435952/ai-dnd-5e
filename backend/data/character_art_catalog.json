@@ -1,0 +1,197 @@
+{
+  "version": 1,
+  "assets": [
+    {
+      "id": "fighter-male-v1",
+      "class": "fighter",
+      "gender": "male",
+      "race": "human",
+      "label": "战士 · 男性",
+      "path": "/assets/character-library-v1/fighter-male-v1.webp"
+    },
+    {
+      "id": "fighter-female-v1",
+      "class": "fighter",
+      "gender": "female",
+      "race": "human",
+      "label": "战士 · 女性",
+      "path": "/assets/character-library-v1/fighter-female-v1.webp"
+    },
+    {
+      "id": "paladin-male-v1",
+      "class": "paladin",
+      "gender": "male",
+      "race": "human",
+      "label": "圣武士 · 男性",
+      "path": "/assets/character-library-v1/paladin-male-v1.webp"
+    },
+    {
+      "id": "paladin-female-v1",
+      "class": "paladin",
+      "gender": "female",
+      "race": "human",
+      "label": "圣武士 · 女性",
+      "path": "/assets/character-library-v1/paladin-female-v1.webp"
+    },
+    {
+      "id": "barbarian-male-v1",
+      "class": "barbarian",
+      "gender": "male",
+      "race": "human",
+      "label": "野蛮人 · 男性",
+      "path": "/assets/character-library-v1/barbarian-male-v1.webp"
+    },
+    {
+      "id": "barbarian-female-v1",
+      "class": "barbarian",
+      "gender": "female",
+      "race": "human",
+      "label": "野蛮人 · 女性",
+      "path": "/assets/character-library-v1/barbarian-female-v1.webp"
+    },
+    {
+      "id": "ranger-male-v1",
+      "class": "ranger",
+      "gender": "male",
+      "race": "human",
+      "label": "游侠 · 男性",
+      "path": "/assets/character-library-v1/ranger-male-v1.webp"
+    },
+    {
+      "id": "ranger-female-v1",
+      "class": "ranger",
+      "gender": "female",
+      "race": "human",
+      "label": "游侠 · 女性",
+      "path": "/assets/character-library-v1/ranger-female-v1.webp"
+    },
+    {
+      "id": "rogue-male-v1",
+      "class": "rogue",
+      "gender": "male",
+      "race": "human",
+      "label": "游荡者 · 男性",
+      "path": "/assets/character-library-v1/rogue-male-v1.webp"
+    },
+    {
+      "id": "rogue-female-v1",
+      "class": "rogue",
+      "gender": "female",
+      "race": "human",
+      "label": "游荡者 · 女性",
+      "path": "/assets/character-library-v1/rogue-female-v1.webp"
+    },
+    {
+      "id": "monk-male-v1",
+      "class": "monk",
+      "gender": "male",
+      "race": "human",
+      "label": "武僧 · 男性",
+      "path": "/assets/character-library-v1/monk-male-v1.webp"
+    },
+    {
+      "id": "monk-female-v1",
+      "class": "monk",
+      "gender": "female",
+      "race": "human",
+      "label": "武僧 · 女性",
+      "path": "/assets/character-library-v1/monk-female-v1.webp"
+    },
+    {
+      "id": "cleric-male-v1",
+      "class": "cleric",
+      "gender": "male",
+      "race": "human",
+      "label": "牧师 · 男性",
+      "path": "/assets/character-library-v1/cleric-male-v1.webp"
+    },
+    {
+      "id": "cleric-female-v1",
+      "class": "cleric",
+      "gender": "female",
+      "race": "human",
+      "label": "牧师 · 女性",
+      "path": "/assets/character-library-v1/cleric-female-v1.webp"
+    },
+    {
+      "id": "druid-male-v1",
+      "class": "druid",
+      "gender": "male",
+      "race": "human",
+      "label": "德鲁伊 · 男性",
+      "path": "/assets/character-library-v1/druid-male-v1.webp"
+    },
+    {
+      "id": "druid-female-v1",
+      "class": "druid",
+      "gender": "female",
+      "race": "human",
+      "label": "德鲁伊 · 女性",
+      "path": "/assets/character-library-v1/druid-female-v1.webp"
+    },
+    {
+      "id": "bard-male-v1",
+      "class": "bard",
+      "gender": "male",
+      "race": "human",
+      "label": "吟游诗人 · 男性",
+      "path": "/assets/character-library-v1/bard-male-v1.webp"
+    },
+    {
+      "id": "bard-female-v1",
+      "class": "bard",
+      "gender": "female",
+      "race": "human",
+      "label": "吟游诗人 · 女性",
+      "path": "/assets/character-library-v1/bard-female-v1.webp"
+    },
+    {
+      "id": "wizard-male-v1",
+      "class": "wizard",
+      "gender": "male",
+      "race": "human",
+      "label": "法师 · 男性",
+      "path": "/assets/character-library-v1/wizard-male-v1.webp"
+    },
+    {
+      "id": "wizard-female-v1",
+      "class": "wizard",
+      "gender": "female",
+      "race": "human",
+      "label": "法师 · 女性",
+      "path": "/assets/character-library-v1/wizard-female-v1.webp"
+    },
+    {
+      "id": "sorcerer-male-v1",
+      "class": "sorcerer",
+      "gender": "male",
+      "race": "human",
+      "label": "术士 · 男性",
+      "path": "/assets/character-library-v1/sorcerer-male-v1.webp"
+    },
+    {
+      "id": "sorcerer-female-v1",
+      "class": "sorcerer",
+      "gender": "female",
+      "race": "human",
+      "label": "术士 · 女性",
+      "path": "/assets/character-library-v1/sorcerer-female-v1.webp"
+    },
+    {
+      "id": "warlock-male-v1",
+      "class": "warlock",
+      "gender": "male",
+      "race": "human",
+      "label": "邪术师 · 男性",
+      "path": "/assets/character-library-v1/warlock-male-v1.webp"
+    },
+    {
+      "id": "warlock-female-v1",
+      "class": "warlock",
+      "gender": "female",
+      "race": "human",
+      "label": "邪术师 · 女性",
+      "path": "/assets/character-library-v1/warlock-female-v1.webp"
+    }
+  ]
+}

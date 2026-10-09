@@ -3,7 +3,7 @@ from typing import Any
 from services.combat_concentration_effect_service import discard_condition_sources
 
 
-def tick_character_conditions(char) -> list[str]:
+def tick_character_conditions(char, *, elapsed_rounds: int = 1) -> list[str]:
     """Decrease active character condition durations and remove expired conditions."""
     durations = dict(char.condition_durations or {})
     conditions = list(char.conditions or [])
@@ -13,7 +13,11 @@ def tick_character_conditions(char) -> list[str]:
     for condition in list(durations.keys()):
         if condition not in active_conditions:
             continue
-        remaining = _decrement_duration_value(durations[condition])
+        # End-of-turn ticks must not expire effects whose boundary is turn start.
+        # Larger elapsed-time ticks (travel/rest) still expire these normally.
+        if elapsed_rounds == 1 and _expires_at_turn_start(condition, durations[condition]):
+            continue
+        remaining = _decrement_duration_value(durations[condition], elapsed_rounds=elapsed_rounds)
         if remaining is None:
             continue
         if _duration_expired(remaining):
@@ -27,6 +31,34 @@ def tick_character_conditions(char) -> list[str]:
 
     char.condition_durations = durations
     char.conditions = conditions
+    return removed
+
+
+def _expires_at_turn_start(condition: str, value: Any) -> bool:
+    return condition == "shield_spell" or (isinstance(value, dict) and value.get("expires_on") == "turn_start")
+
+
+def expire_turn_start_conditions(char, *, turn_token: str) -> list[str]:
+    """Expire prior-turn effects, preserving one just cast in this same turn.
+
+    Numeric Shield durations from old saves use the same boundary. Other legacy
+    conditions retain their existing end-of-turn behavior.
+    """
+    durations = dict(char.condition_durations or {})
+    conditions = list(char.conditions or [])
+    removed = []
+    for condition in conditions:
+        value = durations.get(condition)
+        if not _expires_at_turn_start(condition, value):
+            continue
+        if isinstance(value, dict) and value.get("applied_turn_token") == turn_token:
+            continue
+        removed.append(condition)
+        durations.pop(condition, None)
+        discard_condition_sources(char, condition)
+    if removed:
+        char.conditions = [condition for condition in conditions if condition not in removed]
+        char.condition_durations = durations
     return removed
 
 
@@ -57,20 +89,20 @@ def tick_enemy_conditions(enemy: dict[str, Any]) -> list[str]:
     return removed
 
 
-def _decrement_duration_value(value: Any) -> Any | None:
+def _decrement_duration_value(value: Any, *, elapsed_rounds: int = 1) -> Any | None:
     if isinstance(value, bool):
         return None
     if isinstance(value, int):
-        return value - 1
+        return value - elapsed_rounds
     if isinstance(value, float):
-        return value - 1
+        return value - elapsed_rounds
     if isinstance(value, dict):
         for key in ("duration", "duration_rounds", "durationRounds", "rounds", "turns"):
             if key not in value or isinstance(value.get(key), bool):
                 continue
             try:
                 updated = dict(value)
-                updated[key] = int(value[key]) - 1
+                updated[key] = int(value[key]) - elapsed_rounds
                 return updated
             except (TypeError, ValueError):
                 continue

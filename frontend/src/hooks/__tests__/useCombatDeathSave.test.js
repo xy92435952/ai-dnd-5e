@@ -20,7 +20,8 @@ import { useCombatDeathSave } from '../useCombatDeathSave'
 
 describe('useCombatDeathSave', () => {
   beforeEach(() => {
-    vi.clearAllMocks()
+    vi.resetAllMocks()
+    sessionStorage.clear()
     rollDice3DMock.mockResolvedValue({ total: 20, rolls: [20] })
     deathSaveMock.mockResolvedValue({
       character_id: 'char-1',
@@ -46,6 +47,8 @@ describe('useCombatDeathSave', () => {
     const deps = {
       sessionId: 'sess-1',
       playerId: 'char-1',
+      combat: { combat_id: 'b', round_number: 1, current_turn_index: 0, turn_order: [{ character_id: 'char-1' }] },
+      loadCombatSnapshot: vi.fn(),
       isProcessing: false,
       processingRef,
       setIsProcessing: vi.fn(),
@@ -59,16 +62,16 @@ describe('useCombatDeathSave', () => {
     return { deps, processingRef, ...renderHook(() => useCombatDeathSave(deps)) }
   }
 
-  it('rolls d20, calls death-save endpoint, and merges life state into combat/session', async () => {
+  it('displays server d20, calls death-save endpoint, and merges life state into combat/session', async () => {
     const { result, deps, processingRef } = renderDeathSave()
 
     await act(async () => {
       await result.current()
     })
 
-    expect(rollDice3DMock).toHaveBeenCalledWith(20)
-    expect(deps.showDice).toHaveBeenCalledWith({ faces: 20, result: 20, label: '死亡豁免' })
-    expect(deathSaveMock).toHaveBeenCalledWith('sess-1', 'char-1', 20)
+    expect(rollDice3DMock).not.toHaveBeenCalled()
+    expect(deps.showDice).toHaveBeenCalledWith({ source: 'server', faces: 20, result: 20, rolls: [20], label: '死亡豁免' })
+    expect(deathSaveMock).toHaveBeenCalledWith('sess-1', { character_id: 'char-1', combat_id: 'b', expected_turn_token: '1:0:char-1', use_bardic_inspiration: false })
 
     const combatUpdater = deps.setCombat.mock.calls[0][0]
     expect(combatUpdater({
@@ -157,9 +160,9 @@ describe('useCombatDeathSave', () => {
       await result.current()
     })
 
-    expect(rollDice3DMock).toHaveBeenNthCalledWith(1, 20)
-    expect(rollDice3DMock).toHaveBeenNthCalledWith(2, 8)
+    expect(rollDice3DMock).not.toHaveBeenCalled()
     expect(deps.showDice).toHaveBeenCalledWith({
+      source: 'server', rolls: [4],
       faces: 8,
       result: 4,
       label: 'Bardic Inspiration d8',
@@ -167,9 +170,7 @@ describe('useCombatDeathSave', () => {
     })
     expect(deathSaveMock).toHaveBeenCalledWith(
       'sess-1',
-      'char-1',
-      6,
-      { useBardicInspiration: true, bardicInspirationRoll: 4 },
+      { character_id: 'char-1', combat_id: 'b', expected_turn_token: '1:0:char-1', use_bardic_inspiration: true },
     )
     expect(setUseBardicDeathSave).toHaveBeenCalledWith(false)
     expect(setClassResources).toHaveBeenCalledWith(expect.any(Function))
@@ -207,4 +208,30 @@ describe('useCombatDeathSave', () => {
     expect(deathSaveMock).not.toHaveBeenCalled()
     expect(deps.setIsProcessing).not.toHaveBeenCalled()
   })
+  it('blocks duplicate clicks while the server is resolving', async () => {
+    let finish
+    deathSaveMock.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const { result } = renderDeathSave()
+    await act(async () => {
+      const pending = result.current()
+      await result.current()
+      finish({ d20: 11, outcome: 'success', death_saves: { successes: 1, failures: 0 } })
+      await pending
+    })
+    expect(deathSaveMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the original Bardic choice after a lost response and remount', async () => {
+    deathSaveMock.mockRejectedValueOnce(new Error('lost response'))
+    const first = renderDeathSave({ useBardicDeathSave: true,
+      classResources: { bardic_inspiration: { die: 'd8', uses_remaining: 1 } } })
+    await act(() => first.result.current())
+    first.unmount()
+    const next = renderDeathSave({ useBardicDeathSave: false })
+    await act(() => next.result.current())
+    expect(deathSaveMock.mock.calls[1]).toEqual(deathSaveMock.mock.calls[0])
+    expect(deathSaveMock.mock.calls[1][1].use_bardic_inspiration).toBe(true)
+    expect(rollDice3DMock).not.toHaveBeenCalled()
+  })
+
 })

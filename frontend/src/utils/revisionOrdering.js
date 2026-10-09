@@ -13,6 +13,7 @@ const SESSION_EVENT_TYPES = new Set([
   'dm_speak_turn',
   'room_state_updated',
   'exploration_reaction_prompt',
+  'gameplay_updated',
 ])
 
 const COMBAT_EVENT_TYPES = new Set([

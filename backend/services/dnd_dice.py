@@ -179,14 +179,14 @@ def roll_advantage(notation: str = "1d20") -> dict:
     """掷骰取高（优势）"""
     r1, r2 = roll_dice(notation), roll_dice(notation)
     chosen = r1 if r1["total"] >= r2["total"] else r2
-    return {**chosen, "advantage": True, "other_roll": (r2 if chosen is r1 else r1)["total"]}
+    return {**chosen, "advantage": True, "raw_rolls": [r1["total"], r2["total"]], "other_roll": (r2 if chosen is r1 else r1)["total"]}
 
 
 def roll_disadvantage(notation: str = "1d20") -> dict:
     """掷骰取低（劣势）"""
     r1, r2 = roll_dice(notation), roll_dice(notation)
     chosen = r1 if r1["total"] <= r2["total"] else r2
-    return {**chosen, "disadvantage": True, "other_roll": (r2 if chosen is r1 else r1)["total"]}
+    return {**chosen, "disadvantage": True, "raw_rolls": [r1["total"], r2["total"]], "other_roll": (r2 if chosen is r1 else r1)["total"]}
 
 
 def roll_attack(
@@ -206,6 +206,8 @@ def roll_attack(
     derived  = attacker.get("derived", {})
     atk_bonus = derived.get("ranged_attack_bonus" if is_ranged else "attack_bonus", 3)
     target_ac = target.get("derived", {}).get("ac", 13)
+    if "shield_spell" in (target.get("conditions") or []):
+        target_ac += 5
 
     if advantage and not disadvantage:
         d20_result = roll_advantage("1d20")
@@ -227,6 +229,12 @@ def roll_attack(
     hit          = (not is_fumble) and (is_crit or attack_total >= target_ac)
 
     return {
+        **({
+            "d20_rolls": d20_result.get("raw_rolls", [d20, d20_result["other_roll"]]),
+            "selected_d20": d20,
+            "other_roll": d20_result["other_roll"],
+            "d20_selection": "advantage" if advantage else "disadvantage",
+        } if "other_roll" in d20_result else {}),
         "d20":          d20,
         "attack_bonus": atk_bonus,
         "condition_modifier": condition_modifier,
@@ -313,22 +321,27 @@ def roll_skill_check(
     disadvantage: bool = False,
     d20_roller: Callable[[str], dict] | None = None,
     modifier_roller: Callable[[str], dict] | None = None,
+    ability_override: str | None = None,
 ) -> dict:
     """
     技能检定（正确检查角色是否熟练该技能）
     """
+    from services.skill_names import normalize_skill_name
+    canonical_skill = normalize_skill_name(skill)
     disadvantage_reasons = get_ability_check_disadvantage_reasons(character)
     exhaustion_disadvantage = "exhaustion" in disadvantage_reasons
     disadvantage = disadvantage or bool(disadvantage_reasons)
     derived  = character.get("derived", {})
     prof     = derived.get("proficiency_bonus", 2)
     mods     = derived.get("ability_modifiers", {})
-    ability  = SKILL_ABILITY_MAP.get(skill, skill if skill in {"str", "dex", "con", "int", "wis", "cha"} else "wis")
+    ability  = SKILL_ABILITY_MAP.get(canonical_skill, canonical_skill if canonical_skill in {"str", "dex", "con", "int", "wis", "cha"} else "wis")
+    if ability_override in {"str", "dex", "con", "int", "wis", "cha"}:
+        ability = ability_override
     mod      = mods.get(ability, _ability_score_modifier(character, ability))
 
     # 检查实际熟练（必须在角色数据里有 proficient_skills）
     proficient_skills = character.get("proficient_skills", [])
-    is_proficient     = skill in proficient_skills
+    is_proficient     = canonical_skill in {normalize_skill_name(name) for name in proficient_skills}
     total_mod         = mod + (prof if is_proficient else 0)
 
     if advantage and not disadvantage:

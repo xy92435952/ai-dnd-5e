@@ -1,9 +1,11 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react'
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { modulesApi, charactersApi, gameApi, roomsApi } from '../api/client'
 import { useGameStore } from '../store/gameStore'
-import Portrait from '../components/Portrait'
-import { classKey } from '../components/Crests'
+import EntityMedallion from '../components/EntityMedallion'
+import { defaultPortrait } from '../utils/characterArt'
+import { creationStepIssues, recommendedStandardArray } from '../utils/characterCreateGuidance'
+import '../styles/ui-completion.css'
 import LegendForge from '../components/LegendForge'
 import {
   CharacterCreateInfoModal as InfoModal,
@@ -15,6 +17,8 @@ import CharacterCreateStepEquipment from '../components/character-create/Charact
 import CharacterCreateStepSpells from '../components/character-create/CharacterCreateStepSpells'
 import CharacterCreateStepFeats from '../components/character-create/CharacterCreateStepFeats'
 import CharacterCreateStepParty from '../components/character-create/CharacterCreateStepParty'
+import RulesPanel from '../components/RulesPanel'
+import { defaultRulesProfile } from '../data/rulesProfile'
 import { DM_STYLES, DEFAULT_DM_STYLE, getDmStyle } from '../data/dmStyles'
 import {
   SCORE_COSTS,
@@ -41,8 +45,17 @@ export default function CharacterCreate() {
     spellcaster_classes:[],
   })
   const [step, setStep] = useState(1)
+  const stepPanelRef = useRef(null)
+  const previousStepRef = useRef(step)
+  useEffect(() => {
+    if (previousStepRef.current === step) return
+    previousStepRef.current = step
+    stepPanelRef.current?.focus({ preventScroll: true })
+    stepPanelRef.current?.scrollIntoView?.({ block: 'start' })
+  }, [step])
 
   const [form, setForm] = useState({
+    gender: 'unspecified', gender_label: '', portrait: defaultPortrait(),
     name:'', race:'', char_class:'', subclass:'', level:1,
     background:'', alignment:'中立善良',
     multiclassEnabled:false, multiclass_class:'', multiclass_level:1,
@@ -73,9 +86,12 @@ export default function CharacterCreate() {
   const [partySize,       setPartySize]       = useState(4)
   const [companions,      setLocalCompanions] = useState([])
   const [dmStyle,         setDmStyle]         = useState(DEFAULT_DM_STYLE)
+  const [rules, setRules] = useState(defaultRulesProfile)
   const [generatingParty, setGeneratingParty] = useState(false)
+  const generatingPartyRef = useRef(false)
   const [savedCharId,     setSavedCharId]     = useState(null)
   const [saving,          setSaving]          = useState(false)
+  const [appearanceBusy, setAppearanceBusy] = useState(false)
   const [error,           setError]           = useState('')
   // 传奇铸造仪式：创建完成"开始冒险"时弹出 → 4.2s 后 navigate
   const [forgeOpen,       setForgeOpen]       = useState(false)
@@ -85,27 +101,35 @@ export default function CharacterCreate() {
   const openModal  = (type, itemKey) => setModal({ type, itemKey })
   const closeModal = () => setModal({ type:'', itemKey:'' })
 
+  const loadRequestRef = useRef(0)
   const loadData = useCallback(async () => {
+    const request = ++loadRequestRef.current
+    setModule(null)
+    setError('')
     try {
       const [mod, opts] = await Promise.all([
-        modulesApi.get(moduleId),
+        roomSessionId ? roomsApi.characterSetup(roomSessionId) : modulesApi.get(moduleId),
         charactersApi.options(),
       ])
+      if (request !== loadRequestRef.current) return
+      if (mod.id !== moduleId) throw new Error('房间与模组不匹配，请返回重新创建角色。')
       setModule(mod)
       setSelectedModule(mod)
       setOptions(normalizeCharacterOptions(opts))
       setForm(f => ({ ...f, level: mod.level_min || 1 }))
-      setPartySize(mod.recommended_party_size || 4)
+      setPartySize(Math.min(4, Math.max(1, Number(mod.recommended_party_size) || 4)))
     } catch (e) {
-      setError(e.message)
+      if (request === loadRequestRef.current) setError(e.message || '无法加载建角信息，请重试。')
     }
-  }, [moduleId, setSelectedModule])
+  }, [moduleId, roomSessionId, setSelectedModule])
 
   useEffect(() => {
     loadData()
+    return () => { loadRequestRef.current += 1 }
   }, [loadData])
   useEffect(() => {
     setChosenSkills([]); setChosenCantrips([]); setChosenSpells([])
+    setEquipChoice(0); setFightingStyle('')
     setForm(f => ({ ...f, subclass:'' }))
   }, [form.char_class])
 
@@ -143,6 +167,15 @@ export default function CharacterCreate() {
     multiReqs, multiReqMet, step1Valid, step2Valid, step3Valid, step4Valid, stepFeatValid,
     showSubclass, subclassOptions, steps: STEPS,
   } = model
+  const stepIssues = creationStepIssues({ form, model, chosenSkills, chosenCantrips, chosenSpells })
+  const currentIssues = stepIssues[step] || []
+  const incompleteSteps = Object.entries(stepIssues).filter(([, issues]) => issues.length)
+  const recommendation = recommendedStandardArray(classEnKey)
+  const applyRecommendedAbilities = () => {
+    if (!recommendation) return
+    setScoreMethod('standard')
+    setStandardAssigned(recommendation)
+  }
   useEffect(() => {
     setChosenCantrips((prev) => {
       const next = pruneUnavailableChoices(prev, availableCantrips, cantripCount)
@@ -165,7 +198,12 @@ export default function CharacterCreate() {
   }
   const assignStandard = (ab, idx) => {
     if (Object.entries(standardAssigned).some(([a,i]) => a!==ab && i===idx)) return
-    setStandardAssigned(p => ({ ...p, [ab]: idx }))
+    setStandardAssigned(previous => {
+      const next = { ...previous }
+      if (next[ab] === idx) delete next[ab]
+      else next[ab] = idx
+      return next
+    })
   }
 
   const toggleSkill   = sk => setChosenSkills(p   => p.includes(sk) ? p.filter(x=>x!==sk) : p.length>=skillConfig.count ? p : [...p,sk])
@@ -197,7 +235,11 @@ export default function CharacterCreate() {
       }
       const char = await charactersApi.create({
         module_id:         moduleId,
+        ...(roomSessionId ? { room_session_id: roomSessionId } : {}),
         name:              form.name,
+        gender:            form.gender,
+        gender_label:      form.gender_label,
+        portrait:          form.portrait,
         race:              form.race,
         char_class:        form.char_class,
         subclass:          form.subclass || null,
@@ -231,26 +273,41 @@ export default function CharacterCreate() {
         return
       }
 
-      // 单人模式：继续生成队伍流程
+      // Choose party composition before requesting any AI companions.
+      setLocalCompanions([])
+      setCompanions([])
       setStep(partyStep)
-      await handleGenerateParty(char.id)
     } catch (e) { setError(e.message) }
     finally { setSaving(false) }
   }
 
   const handleGenerateParty = async (charId) => {
+    if (partySize === 1 || generatingPartyRef.current || !(charId || savedCharId)) return
+    generatingPartyRef.current = true
     setGeneratingParty(true)
+    setError('')
     try {
       const result = await charactersApi.generateParty({
         module_id: moduleId, player_character_id: charId || savedCharId, party_size: partySize,
       })
+      if (result.companions?.length !== partySize - 1) throw new Error('生成的队友数量与选择不符，请重试。')
       setLocalCompanions(result.companions)
       setCompanions(result.companions)
     } catch (e) { setError(`队伍生成失败: ${e.message}`) }
-    finally { setGeneratingParty(false) }
+    finally { generatingPartyRef.current = false; setGeneratingParty(false) }
   }
 
+  const handlePartySizeChange = (size) => {
+    if (generatingPartyRef.current || ![1, 2, 3, 4].includes(size) || size === partySize) return
+    setPartySize(size)
+    setLocalCompanions([])
+    setCompanions([])
+    setError('')
+  }
+  const partyReady = Boolean(savedCharId) && companions.length === partySize - 1
+
   const handleStartAdventure = async () => {
+    if (!partyReady || generatingParty || saving) return
     setSaving(true)
     try {
       const result = await gameApi.createSession({
@@ -258,6 +315,7 @@ export default function CharacterCreate() {
         companion_ids: companions.map(c => c.id),
         save_name: `${form.name}的冒险`,
         dm_style: dmStyle,
+        rules,
       })
       // 先触发"传奇诞生"仪式（4.2s），结束后 navigate
       setForgeTargetPath(`/adventure/${result.session_id}`)
@@ -269,8 +327,16 @@ export default function CharacterCreate() {
   }
 
   if (!module) return (
-    <main className="create-loading-shell" aria-label="角色创建加载中">
-      <p className="create-loading-text" role="status">加载模组信息...</p>
+    <main className="create-loading-shell" aria-label={error ? '角色创建加载失败' : '角色创建加载中'}>
+      {error ? (
+        <div className="panel create-error" role="alert">
+          <p className="create-error-text">{error}</p>
+          <button type="button" className="btn" onClick={loadData}>重新加载</button>
+          <button type="button" className="btn" onClick={() => navigate(roomSessionId ? `/room/${roomSessionId}` : '/')}>
+            {roomSessionId ? '返回房间' : '返回首页'}
+          </button>
+        </div>
+      ) : <p className="create-loading-text" role="status">加载模组信息...</p>}
     </main>
   )
 
@@ -280,6 +346,8 @@ export default function CharacterCreate() {
     STEPS,
     form,
     setForm,
+    appearanceBusy,
+    setAppearanceBusy,
     options,
     classEnKey,
     classInfo,
@@ -341,7 +409,7 @@ export default function CharacterCreate() {
     chosenSpells,
     setChosenSpells,
     partySize,
-    setPartySize,
+    setPartySize: handlePartySizeChange,
     companions,
     generatingParty,
     error,
@@ -399,7 +467,7 @@ export default function CharacterCreate() {
         {/* 右侧实时英雄预览 */}
         {form.char_class && (
           <aside className="hero-preview" aria-label={`英雄预览：${form.name || '未命名英雄'}`}>
-            <Portrait cls={classKey(form.char_class)} size="md" />
+            <EntityMedallion entity={form} size="md" />
             <div>
               <div className="name">{form.name || '未命名英雄'}</div>
               <div className="sub">{form.race || '—'} · {form.char_class || '—'} · Lv {form.level}</div>
@@ -431,7 +499,7 @@ export default function CharacterCreate() {
       </nav>
 
       {/* 主内容 · 羊皮纸卷轴 */}
-      <section className="create-scroll" aria-label="角色创建当前步骤">
+      <section className="create-scroll" aria-label="角色创建当前步骤" ref={stepPanelRef} tabIndex={-1}>
         <div className="scroll-ornament top">✦ ❧ ✦</div>
 
       {error && (
@@ -440,16 +508,24 @@ export default function CharacterCreate() {
         </div>
       )}
 
+      {step === 1 && <aside className="create-starter"><strong>初次冒险？选一个起点</strong><p>填入人类与职业，姓名、性别和背景由你决定；后续每一步都可调整。</p>
+        {[['战士', 'Fighter', '近战战士'], ['法师', 'Wizard', '施法学徒']].map(([zh, en, label]) => {
+          const cls = options.classes.find(value => value === zh || value === en)
+          const race = options.races.find(value => value === '人类' || value === 'Human')
+          return <button type="button" className="btn-ghost" key={en} disabled={!cls || !race} onClick={() => setForm(value => ({ ...value, race, char_class: cls, multiclassEnabled: false }))}>{label}</button>
+        })}</aside>}
+      {step === 2 && recommendation && <aside className="create-starter"><p>可采用偏向当前职业的标准数组，再自行调整。近战、远程等不同玩法仍可重新分配。</p><button type="button" className="btn-ghost" onClick={applyRecommendedAbilities}>采用职业推荐属性</button></aside>}
       {step === 1 && <CharacterCreateStepBasics ctx={ctx} />}
       {step === 2 && <CharacterCreateStepAbilities ctx={ctx} />}
       {step === 3 && <CharacterCreateStepSkills ctx={ctx} />}
       {step === 4 && <CharacterCreateStepEquipment ctx={ctx} />}
-      {step === 5 && <CharacterCreateStepSpells ctx={ctx} />}
+      {step === model.spellStep && <CharacterCreateStepSpells ctx={ctx} />}
       {step === featStep && needsASI && <CharacterCreateStepFeats ctx={ctx} />}
       {step === partyStep && <CharacterCreateStepParty ctx={ctx} />}
 
       {step === styleStep && !isMultiplayerCreate && (
         <div className="step-pane">
+          <RulesPanel rules={rules} onChange={setRules} />
           <div className="step-title">✦ 选择你的 DM 风格 ✦</div>
           <div className="step-sub">
             这个选择会在冒险创建时锁定，之后不能更改。它会影响叙事语气、节奏、选项设计和队友反应。
@@ -487,6 +563,9 @@ export default function CharacterCreate() {
         </div>
       )}
 
+        {currentIssues.length > 0 && <div className="create-step-guidance" id="create-step-guidance" role="status"><strong>完成本步还需要：</strong><ul>{currentIssues.map(issue => <li key={issue}>{issue}</li>)}</ul></div>}
+        {step === 2 && scoreMethod === 'pointbuy' && pointsLeft > 0 && <p className="create-step-guidance">还有 {pointsLeft} 点未分配。可以继续保留，也可以使用上方推荐属性作为起点。</p>}
+        {step === partyStep - 1 && incompleteSteps.some(([key]) => Number(key) !== step) && <aside className="create-step-guidance">前面的选择仍有缺项：{incompleteSteps.filter(([key]) => Number(key) !== step).map(([key, issues]) => <button type="button" className="btn-ghost" key={key} onClick={() => setStep(Number(key))}>返回{STEPS[Number(key) - 1]}：{issues.join('、')}</button>)}</aside>}
         <div className="scroll-ornament bottom">✦ ❧ ✦</div>
       </section>{/* end create-scroll */}
 
@@ -495,7 +574,7 @@ export default function CharacterCreate() {
         <button
           type="button"
           className="btn-ghost create-nav-back"
-          disabled={step === 1}
+          disabled={step === 1 || generatingParty || saving}
           onClick={() => setStep(s => Math.max(1, s - 1))}
         >◀ 上一步</button>
         <div className="step-counter">
@@ -509,26 +588,28 @@ export default function CharacterCreate() {
           <button
             type="button"
             className="btn-gold create-nav-action create-nav-start"
-            disabled={!dmStyle || companions.length === 0 || generatingParty || saving}
+            disabled={!dmStyle || !partyReady || generatingParty || saving}
             onClick={handleStartAdventure}
           >{saving ? '✦ 准备中… ✦' : '✦ 开始冒险 ✦'}</button>
         ) : step === partyStep - 1 ? (
           // 倒数第二步 = "装备选择"（或施法的"法术选择"等）
-          // 单人：触发创建 + 生成队伍
+          // 单人：保存角色后选择独行或 AI 队伍
           // 多人：触发创建 + 认领到房间 + 返回房间页
           <button
             type="button"
             className="btn-gold create-nav-action create-nav-confirm"
-            disabled={saving || !step1Valid || !step2Valid || !step3Valid || !step4Valid || !stepFeatValid}
+            disabled={saving || appearanceBusy || !step1Valid || !step2Valid || !step3Valid || !step4Valid || !stepFeatValid}
             onClick={handleSaveAndContinue}
           >{saving
-            ? (isMultiplayerCreate ? '✦ 加入房间中… ✦' : '✦ 生成队伍中… ✦')
-            : (isMultiplayerCreate ? '✦ 确认并返回房间 ✦' : '✦ 确认并生成队伍 ▶ ✦')
+            ? (isMultiplayerCreate ? '✦ 加入房间中… ✦' : '✦ 保存角色中… ✦')
+            : (isMultiplayerCreate ? '✦ 确认并返回房间 ✦' : '✦ 确认并选择队伍 ▶ ✦')
           }</button>
         ) : (
           <button
             type="button"
             className="btn-gold create-nav-action create-nav-next"
+            aria-describedby={currentIssues.length ? 'create-step-guidance' : undefined}
+            disabled={appearanceBusy || currentIssues.length > 0 || (step === partyStep && (!partyReady || generatingParty || saving))}
             onClick={() => setStep(s => Math.min(STEPS.length, s + 1))}
           >{STEPS[step] || '下一步'} ▶</button>
         )}

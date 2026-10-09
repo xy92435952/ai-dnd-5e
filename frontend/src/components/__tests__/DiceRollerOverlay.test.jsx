@@ -70,6 +70,13 @@ describe('normalizeDiceRollResult', () => {
     expect(container.querySelector('.dice-result-badge-text')).toHaveTextContent('大成功')
     expect(screen.getByText('点击任意处关闭')).toHaveClass('dice-result-dismiss-hint')
   })
+  it.each([1, 20])('does not label ordinary ability d20=%s as an automatic outcome', async (result) => {
+    const { container } = render(<DiceRollerOverlay />)
+    useGameStore.getState().showDice({ faces: 20, result, checkType: 'ability', source: 'server' })
+    await screen.findByText(String(result))
+    expect(container.querySelector('.dice-result-badge')).toBeNull()
+  })
+
   it('renders prompt shell chrome through stable classes and keeps rolling state visible after throw', async () => {
     useGameStore.setState({ combatActive: true })
 

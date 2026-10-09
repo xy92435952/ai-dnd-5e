@@ -19,6 +19,7 @@ function DeathSaveDots({ count = 0, tone }) {
 
 export default function CombatDeathSavePanel({
   character,
+  turnState = {},
   isPlayerTurn,
   isProcessing,
   syncBlocked = false,
@@ -33,12 +34,16 @@ export default function CombatDeathSavePanel({
   const saves = character?.death_saves || {}
   const successes = saves.successes || 0
   const failures = saves.failures || 0
-  const canRoll = lifeState === 'dying' && isPlayerTurn && !isProcessing && !syncBlocked
+  const awaitingNextTurn = Boolean(turnState.death_save_resolved_token) || turnState.turn_start_hp > 0
+    || (turnState.turn_start_life_state != null && turnState.turn_start_life_state !== 'dying')
+  const canRoll = !awaitingNextTurn && lifeState === 'dying' && isPlayerTurn && !isProcessing && !syncBlocked
   const bardic = getBardicInspiration(classResources || character)
   const canToggleBardic = Boolean(bardic) && canRoll && typeof onToggleBardicDeathSave === 'function'
   const title = lifeState === 'stable' ? '已稳定' : '濒死豁免'
   const disabledReason = lifeState === 'stable'
     ? '角色已稳定'
+    : awaitingNextTurn
+      ? '等待下一回合'
     : syncBlocked
       ? '等待战斗同步恢复'
       : isProcessing

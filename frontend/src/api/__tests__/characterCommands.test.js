@@ -1,0 +1,81 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createCharacterCommands } from '../characterCommands'
+
+const snapshot = {
+  id: 'hero', session_id: 'campaign', hp_current: 2,
+  command_context: { expected_session_revision: 7, combat_id: 'battle', expected_turn_token: '1:0:hero' },
+}
+const intent = { item_name: 'Healing Potion', target_character_id: 'ally' }
+
+describe('campaign character command recovery', () => {
+  beforeEach(() => sessionStorage.clear())
+
+  it('retries the same saved request after remount, returns current character rather than historical state', async () => {
+    const api = { get: vi.fn().mockResolvedValue(snapshot), post: vi.fn().mockRejectedValue(new Error('connection lost')) }
+    const commands = createCharacterCommands(api)
+    await expect(commands.run('hero', 'post', 'use-item', intent)).rejects.toThrow('connection lost')
+    const original = api.post.mock.calls[0]
+    expect(original[1]).toMatchObject({ ...intent, ...snapshot.command_context, request_id: expect.any(String) })
+    api.get.mockResolvedValue({ ...snapshot, hp_current: 1 })
+    api.post.mockResolvedValue({ hp_after: 10, turn_state: { action_used: true }, equipment: { gear: [] } })
+    const reloaded = createCharacterCommands(api)
+    const result = await reloaded.recover('hero')
+    expect(api.post.mock.calls[1]).toEqual(original)
+    expect(result.character_snapshot.hp_current).toBe(1)
+    expect(result.turn_state).toBeUndefined()
+    expect(reloaded.pending('hero')).toBeNull()
+  })
+
+  it('retains the original command when its result arrived but refreshing the character failed', async () => {
+    const api = { get: vi.fn().mockResolvedValueOnce(snapshot).mockRejectedValueOnce(new Error('read failed')),
+      post: vi.fn().mockResolvedValue({ hp_after: 8 }) }
+    const commands = createCharacterCommands(api)
+    await expect(commands.run('hero', 'post', 'use-item', intent)).rejects.toThrow('read failed')
+    expect(commands.pending('hero')).toBeTruthy()
+    api.get.mockResolvedValue({ ...snapshot, hp_current: 8 })
+    await commands.recover('hero')
+    expect(api.post.mock.calls[1]).toEqual(api.post.mock.calls[0])
+    expect(commands.pending('hero')).toBeNull()
+  })
+
+  it('blocks another purchase or item selection until the uncertain command is recovered', async () => {
+    const api = { get: vi.fn().mockResolvedValue(snapshot), post: vi.fn().mockRejectedValue(new Error('lost')) }
+    const commands = createCharacterCommands(api)
+    await expect(commands.run('hero', 'post', 'use-item', intent)).rejects.toThrow('lost')
+    await expect(commands.run('hero', 'post', 'shop/buy', { item_name: 'Rope' })).rejects.toThrow('确认角色操作结果')
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  it('blocks two clicks before React can render the busy state', async () => {
+    let resolve
+    const api = { get: vi.fn().mockImplementationOnce(() => new Promise(done => { resolve = done })).mockResolvedValue(snapshot),
+      post: vi.fn().mockResolvedValue({}) }
+    const commands = createCharacterCommands(api)
+    const first = commands.run('hero', 'post', 'use-item', intent)
+    await expect(commands.run('hero', 'post', 'use-item', intent)).rejects.toThrow('正在确认')
+    resolve(snapshot)
+    await first
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([400, 403, 409, 422])('clears a confirmed %s rejection so the player can refresh and choose again', async status => {
+    const api = { get: vi.fn().mockResolvedValue(snapshot), post: vi.fn().mockRejectedValue(Object.assign(new Error('rejected'), { status })) }
+    const commands = createCharacterCommands(api)
+    await expect(commands.run('hero', 'post', 'use-item', intent)).rejects.toThrow('rejected')
+    expect(commands.pending('hero')).toBeNull()
+  })
+
+  it.each([408, 429, 500])('retains an uncertain %s response', async status => {
+    const api = { get: vi.fn().mockResolvedValue(snapshot), post: vi.fn().mockRejectedValue(Object.assign(new Error('retry'), { status })) }
+    const commands = createCharacterCommands(api)
+    await expect(commands.run('hero', 'post', 'use-item', intent)).rejects.toThrow('retry')
+    expect(commands.pending('hero')).toBeTruthy()
+  })
+
+  it('binds combat use to the turn the player clicked, even if the preflight read sees the next turn', async () => {
+    const api = { get: vi.fn().mockResolvedValue(snapshot), post: vi.fn().mockResolvedValue({}) }
+    const commands = createCharacterCommands(api)
+    await commands.run('hero', 'post', 'use-item', { ...intent, expected_turn_token: 'old-turn' })
+    expect(api.post.mock.calls[0][1].expected_turn_token).toBe('old-turn')
+  })
+})

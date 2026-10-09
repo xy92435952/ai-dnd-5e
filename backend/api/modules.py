@@ -12,6 +12,7 @@ from services.module_parser import extract_text, get_file_type, is_allowed_file,
 from services.langgraph_client import langgraph_client as dify_client
 from services.local_rag_uploader import rag_uploader
 from services.module_content import get_module_content, normalize_module_content
+from services.authored_module_service import parse_authored_module, authored_rag_chunks
 from api.deps import assert_module_access, get_user_id
 from schemas.module_responses import ModuleListItem, ModuleDetail, ModuleUploadResponse
 
@@ -25,9 +26,9 @@ async def upload_module(
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
 ):
-    """上传模组文件，异步解析"""
-    if not is_allowed_file(file.filename):
-        raise HTTPException(400, "不支持的文件格式，请上传 PDF / DOCX / MD / TXT")
+    """Import a validated JSON package, or parse a prose document asynchronously."""
+    if not file.filename or not is_allowed_file(file.filename):
+        raise HTTPException(400, "不支持的文件格式，请上传 PDF / DOCX / MD / TXT / JSON 模组包")
 
     # 检查文件大小
     content = await file.read()
@@ -37,6 +38,11 @@ async def upload_module(
 
     # 保存文件
     file_type = get_file_type(file.filename)
+    authored = parse_authored_module(content) if file_type == "json" else None
+    parsed = authored.content.model_dump(mode="json") if authored else None
+    if authored:
+        parsed.update(name=authored.name, ruleset_id=authored.ruleset_id,
+                      authored_schema_version=authored.schema_version)
     file_id = str(uuid.uuid4())
     save_name = f"{file_id}.{file_type}"
     save_path = Path(settings.upload_dir) / save_name
@@ -45,7 +51,7 @@ async def upload_module(
         await f.write(content)
 
     # 去掉扩展名作为模组名
-    module_name = Path(file.filename).stem
+    module_name = authored.name if authored else Path(file.filename).stem
 
     # 创建数据库记录
     module = Module(
@@ -54,16 +60,23 @@ async def upload_module(
         name=module_name,
         file_path=str(save_path),
         file_type=file_type,
-        parse_status="processing",
+        parse_status="done" if authored else "processing",
+        parsed_content=parsed,
+        level_min=parsed["level_min"] if authored else 1,
+        level_max=parsed["level_max"] if authored else 5,
+        recommended_party_size=parsed["recommended_party_size"] if authored else 4,
     )
     db.add(module)
     await db.commit()
     await db.refresh(module)
 
     # 后台解析
-    background_tasks.add_task(_parse_module_bg, file_id, str(save_path), file_type)
+    if authored:
+        background_tasks.add_task(rag_uploader.upload_module_chunks, file_id, authored_rag_chunks(parsed))
+    else:
+        background_tasks.add_task(_parse_module_bg, file_id, str(save_path), file_type)
 
-    return {"id": module.id, "name": module.name, "status": "processing"}
+    return {"id": module.id, "name": module.name, "status": module.parse_status}
 
 
 async def _parse_module_bg(module_id: str, file_path: str, file_type: str):

@@ -124,7 +124,7 @@ def resolve_grapple(
             "运动", dc=0,
         )
     return {
-        "success": atk_check["total"] >= def_check["total"],
+        "success": atk_check["total"] > def_check["total"],
         "attacker_roll": atk_check,
         "target_roll": def_check,
     }

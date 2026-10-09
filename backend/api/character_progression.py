@@ -1,8 +1,15 @@
+from services.character_mutation_service import commit_character_changes
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.deps import assert_character_write_access
-from models import Character
+from models import Character, Session, GameLog
+from services.gameplay_lock import gameplay_session_lock
+from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+from services.adjudication_service import assert_no_pending_adjudication
+from services.progression_service import character_advancement
+from services.rest_service import close_hit_dice_window
+from services.state_revision_service import commit_revisioned
 from schemas.character_requests import ExhaustionRequest, LevelUpRequest, PreparedSpellsRequest
 from services.character_feat_service import magic_initiate_spell_options
 from services.character_leveling_service import CharacterLevelingError, build_level_up_update
@@ -55,8 +62,10 @@ async def update_character_prepared_spells(
     except CharacterSpellError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
 
-    char.prepared_spells = result["prepared_spells"]
-    await db.commit()
+    from services.character_preparation_service import apply_preparation
+    session = await db.get(Session, char.session_id) if char.session_id else None
+    result = await apply_preparation(db, session, char, result)
+    await commit_character_changes(db)
     return result
 
 
@@ -67,12 +76,46 @@ async def level_up_character(
     req: LevelUpRequest,
     user_id: str | None = None,
 ) -> dict:
+    character = await db.get(Character, character_id)
+    if not character:
+        raise HTTPException(404, "角色不存在")
+    bound_session_id = character.session_id
+    async with gameplay_session_lock(bound_session_id or f"character:{character_id}"):
+        await db.refresh(character)
+        if character.session_id != bound_session_id:
+            raise HTTPException(409, "角色所在战役已改变，请刷新")
+        return await _level_up_character_locked(db=db, character_id=character_id, req=req, user_id=user_id)
+
+
+async def _level_up_character_locked(*, db, character_id, req, user_id):
     char = await db.get(Character, character_id)
     if not char:
         raise HTTPException(404, "角色不存在")
 
     if user_id is not None:
         await assert_character_write_access(char, user_id, db)
+
+    session = await db.get(Session, char.session_id) if char.session_id else None
+    payload = req.model_dump()
+    if session:
+        state = read_gameplay_state(session)
+        cached = state.progression.level_up_results.get(req.request_id or "")
+        if cached:
+            if cached["character_id"] != char.id or cached["payload"] != payload:
+                raise HTTPException(409, "升级请求编号已用于其他选择")
+            return cached["response"]
+        if session.combat_active:
+            raise HTTPException(409, "请先结束战斗再升级")
+        assert_no_pending_adjudication(session)
+        if not character_advancement(session, char)["available"]:
+            raise HTTPException(409, "尚未获得下一等级的成长里程碑")
+        if not req.request_id or req.expected_level is None:
+            raise HTTPException(400, "战役升级需要请求编号和当前等级，请更新客户端")
+    if req.expected_level is not None and req.expected_level != char.level:
+        raise HTTPException(409, "角色等级已变化，请刷新后重新选择")
+    old_level = char.level
+    old_hp = char.hp_current
+    old_hit_dice = old_level if char.hit_dice_remaining is None else char.hit_dice_remaining
 
     try:
         update = build_level_up_update(
@@ -121,13 +164,14 @@ async def level_up_character(
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     char.level = update["new_level"]
+    char.hit_dice_remaining = min(char.level, old_hit_dice + 1)
     char.ability_scores = update["ability_scores"]
     char.proficient_saves = update["proficient_saves"]
     char.subclass = update["subclass"]
     char.fighting_style = update["fighting_style"]
     char.feats = update["feats"]
     char.derived = update["derived"]
-    char.hp_current = update["hp_current"]
+    char.hp_current = update["hp_current"] if old_hp > 0 else 0
     char.spell_slots = update["spell_slots"]
     char.class_resources = update["class_resources"]
     char.known_spells = update["known_spells"]
@@ -136,10 +180,8 @@ async def level_up_character(
         char.prepared_spells = update["known_spells"]
     clamp_current_hp_to_effective_max(char)
 
-    await db.commit()
-    await db.refresh(char)
-    return {
-        "character": serialize_character(char),
+    response = {
+        "character": {**serialize_character(char), "advancement": character_advancement(session, char)},
         "level_up_details": {
             "old_level": update["old_level"],
             "new_level": update["new_level"],
@@ -158,6 +200,22 @@ async def level_up_character(
             "preparation_type": update["preparation_type"],
         },
     }
+    if session:
+        close_hit_dice_window(session)
+        state = read_gameplay_state(session)
+        state.progression.level_up_results[req.request_id] = {"character_id": char.id, "payload": payload, "response": response}
+        for key in list(state.progression.level_up_results)[:-40]:
+            del state.progression.level_up_results[key]
+        write_gameplay_state(session, state)
+        db.add(GameLog(session_id=session.id, role="system", log_type="system", content=f"{char.name} 通过成长里程碑从 {old_level} 级升至 {char.level} 级。"))
+        await commit_revisioned(db, session, session_changed=True, combat_changed=False)
+        if session.is_multiplayer:
+            from schemas.ws_events import GameplayUpdated
+            from services.ws_manager import ws_manager
+            await ws_manager.broadcast(session.id, GameplayUpdated(reason="advancement").with_revisions(session_revision=session.session_revision))
+    else:
+        await commit_character_changes(db)
+    return response
 
 
 async def update_character_exhaustion(
@@ -195,7 +253,7 @@ async def update_character_exhaustion(
     else:
         effective_hp_max = clamp_current_hp_to_effective_max(char)
 
-    await db.commit()
+    await commit_character_changes(db)
 
     effects = get_exhaustion_effects(new_level)
     return {

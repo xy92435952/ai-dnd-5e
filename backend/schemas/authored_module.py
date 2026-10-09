@@ -1,0 +1,107 @@
+"""Versioned author input, separate from legacy AI-parsed module dictionaries."""
+from typing import Any, Literal
+
+from pydantic import Field, model_validator
+
+from schemas.gameplay import DomainModel, MilestoneDefinition, WorldState
+from schemas.scene_visual import SceneVisual
+from schemas.entity_visual import EntityVisual
+
+
+class AuthoredScene(DomainModel):
+    id: str | None = Field(default=None, min_length=1, max_length=80, pattern=r"^[a-zA-Z0-9_-]+$")
+    name: str = Field(min_length=1, max_length=200)
+    description: str = Field(min_length=1, max_length=20000)
+    order: int = Field(ge=0)
+    visual: SceneVisual | None = None
+
+
+class AuthoredContent(DomainModel):
+    setting: str = Field(min_length=1, max_length=20000)
+    plot_summary: str = Field(min_length=1, max_length=20000)
+    tone: str = Field(default="标准冒险", max_length=200)
+    level_min: int = Field(default=1, ge=1, le=20)
+    level_max: int = Field(default=5, ge=1, le=20)
+    recommended_party_size: int = Field(default=4, ge=1, le=6)
+    class_restrictions: list[str] = Field(default_factory=list, max_length=30)
+    scenes: list[AuthoredScene] = Field(min_length=1, max_length=100)
+    npcs: list[dict[str, Any]] = Field(default_factory=list, max_length=100)
+    monsters: list[dict[str, Any]] = Field(default_factory=list, max_length=100)
+    key_rewards: list[str | dict[str, Any]] = Field(default_factory=list, max_length=100)
+    magic_items: list[dict[str, Any]] = Field(default_factory=list, max_length=100)
+    gameplay_world: WorldState = Field(default_factory=WorldState)
+    gameplay_milestones: list[MilestoneDefinition] = Field(default_factory=list, max_length=100)
+
+    @model_validator(mode="after")
+    def validate_authoring(self):
+        if self.level_max < self.level_min:
+            raise ValueError("level_max must be at least level_min")
+        if [s.order for s in self.scenes] != sorted({s.order for s in self.scenes}):
+            raise ValueError("scenes must have unique ascending order values")
+        scene_ids = [scene.id or f"scene_{index}" for index, scene in enumerate(self.scenes)]
+        if len(set(scene_ids)) != len(scene_ids):
+            raise ValueError("scene ids must be unique, including generated scene_N ids")
+        world = self.gameplay_world
+        if world.clock.elapsed_minutes or world.clock.last_long_rest_started:
+            raise ValueError("an adventure starts at minute zero, without rest history")
+        for collection in (world.entities, world.facts, world.events):
+            if len(collection) > 500:
+                raise ValueError("world collections are limited to 500 entries")
+            if any(key != value.id for key, value in collection.items()):
+                raise ValueError("world dictionary keys must match entry ids")
+        records = [*world.entities.values(), *world.facts.values(), *world.events.values()]
+        entities = list(world.entities.values())
+        for section in (self.npcs, self.monsters):
+            art_ids = []
+            for item in section:
+                identity = item.get("entity_id") if section is self.npcs else item.get("id")
+                if identity is not None:
+                    if not isinstance(identity, str) or not identity.strip() or len(identity) > 100:
+                        raise ValueError("entity identity must be a non-empty string of at most 100 characters")
+                    art_ids.append(identity)
+                if item.get("visual") is not None:
+                    visual = EntityVisual.model_validate(item["visual"])
+                    if visual.visibility.scope == "characters" or visual.visibility.character_ids:
+                        raise ValueError("authored art visibility must be party or dm")
+                    item["visual"] = visual.model_dump(mode="json", exclude_none=True)
+                    identity = item.get("entity_id") if section is self.npcs else item.get("id")
+                    if not isinstance(identity, str) or not identity.strip() or len(identity) > 100:
+                        raise ValueError("illustrated NPCs need entity_id; illustrated monsters need id")
+                if section is self.npcs and item.get("entity_id") is not None:
+                    target = world.entities.get(item["entity_id"])
+                    if target is None or target.kind != "npc":
+                        raise ValueError("NPC entity_id must refer to an authored NPC world entity")
+            if len(set(art_ids)) != len(art_ids):
+                raise ValueError("entity ids must be unique within their collection")
+        for event in world.events.values():
+            if event.fired:
+                raise ValueError("authored events cannot already be fired")
+            for entries in (event.effects.entities, event.effects.facts):
+                if len({entry.id for entry in entries}) != len(entries):
+                    raise ValueError("event effects cannot contain duplicate ids")
+                records.extend(entries)
+            entities.extend(event.effects.entities)
+        locations = {entity.id for entity in entities if entity.kind == "location"}
+        if any(entity.location_id and entity.location_id not in locations for entity in entities):
+            raise ValueError("location_id must refer to an authored location")
+        ids = [milestone.id for milestone in self.gameplay_milestones]
+        if len(set(ids)) != len(ids):
+            raise ValueError("milestone ids must be unique")
+        for milestone in self.gameplay_milestones:
+            records.append(milestone)
+            if milestone.target_level > self.level_max:
+                raise ValueError("milestone target_level exceeds module level_max")
+            for requirement in milestone.requirements:
+                if requirement.kind == "entity_state" and not requirement.field:
+                    raise ValueError("entity_state requirements need a field")
+        if any(record.visibility.scope == "characters" or record.visibility.character_ids for record in records):
+            raise ValueError("authored visibility must be party or dm; character ids belong to a save")
+        return self
+
+
+class AuthoredModule(DomainModel):
+    format: Literal["ai-dnd-5e.module"]
+    schema_version: Literal[1]
+    ruleset_id: Literal["dnd5e-2014"]
+    name: str = Field(min_length=1, max_length=200)
+    content: AuthoredContent

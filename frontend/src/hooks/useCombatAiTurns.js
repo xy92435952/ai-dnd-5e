@@ -63,6 +63,7 @@ export function useCombatAiTurns({
           break
         }
         setReactionPrompt(null)
+        if (fresh.reaction_pending) break
 
         if (fresh.current_turn_index === lastTurnIndex) {
           console.warn('AI turn index not advancing, breaking loop')

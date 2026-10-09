@@ -11,7 +11,11 @@ from api.character_progression import (
 )
 from api.deps import assert_character_access, get_user_id
 from database import get_db
-from models import Character
+from services.character_mutation_service import campaign_character_write
+from models import Character, CombatState, Session
+from services.gameplay_lock import gameplay_session_lock
+from services.combat_death_save_service import turn_token
+from services.progression_service import character_advancement
 from schemas.character_requests import (
     CreateCharacterRequest,
     ExhaustionRequest,
@@ -47,7 +51,8 @@ async def create_character(
     user_id: str = Depends(get_user_id),
 ):
     """创建玩家角色（含种族加值、熟练校验）"""
-    return await _create_player_character(db=db, req=req, user_id=user_id)
+    async with gameplay_session_lock('portrait-assets'):
+        return await _create_player_character(db=db, req=req, user_id=user_id)
 
 
 @router.post("/generate-party", response_model=GeneratePartyResponse)
@@ -71,10 +76,31 @@ async def get_character(
     if not char:
         raise HTTPException(404, "角色不存在")
     await assert_character_access(char, user_id, db)
-    return serialize_character(char)
+    async with gameplay_session_lock(char.session_id or f"character:{character_id}"):
+        await db.refresh(char)
+        await assert_character_access(char, user_id, db)
+        session = await db.get(Session, char.session_id) if char.session_id else None
+        if session:
+            await db.refresh(session)
+        advancement = character_advancement(session, char)
+        if session and not advancement.get("configured"):
+            from models import Module
+            from services.module_content import get_module_content
+            content = get_module_content(await db.get(Module, session.module_id))
+            advancement["can_import"] = bool(content.get("gameplay_milestones")) and user_id == (session.host_user_id if session.is_multiplayer else session.user_id)
+        combat = await db.scalar(select(CombatState).where(CombatState.session_id == session.id)
+                                 .order_by(CombatState.created_at.desc())) if session and session.combat_active else None
+        context = {"expected_session_revision": int(session.session_revision or 0),
+                   "combat_id": str(combat.id) if combat else None,
+                   "expected_turn_token": turn_token(combat) if combat else None,
+                   "combat_active": bool(session.combat_active)} if session else None
+        from services.character_preparation_service import preparation_status
+        return {**serialize_character(char), "advancement": advancement, "command_context": context,
+                "preparation": preparation_status(session, char)}
 
 
 @router.patch("/{character_id}/prepared-spells", response_model=PreparedSpellsResult)
+@campaign_character_write()
 async def update_prepared_spells(
     character_id: str,
     req: PreparedSpellsRequest,
@@ -107,6 +133,7 @@ async def level_up(
 
 
 @router.patch("/{character_id}/exhaustion", response_model=ExhaustionUpdateResult)
+@campaign_character_write("manual")
 async def update_exhaustion(
     character_id: str,
     req: ExhaustionRequest,

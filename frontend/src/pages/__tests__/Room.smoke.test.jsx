@@ -25,6 +25,7 @@ const {
     max_players: 4,
     is_multiplayer: true,
     game_started: false,
+    rules: { ruleset_id: 'dnd5e-2014', version: 1, house_rules: { ability_check_critical_outcomes: true } },
     dm_style: {
       label: '战术叙事',
       summary: '强调阵位与抉择。',
@@ -130,6 +131,11 @@ describe('Room multiplayer lobby', () => {
     expect(roomCode?.querySelector('.room-code-label')).toHaveTextContent('房间码')
     expect(roomCode?.querySelector('.room-code-value')).toHaveTextContent(roomFixture.room_code)
     expect(screen.getByRole('button', { name: '复制房间码' })).toHaveClass('room-code-copy')
+    const rulesSummary = screen.getByText(/本团规则 · D&D 5e 2014/ )
+    expect(rulesSummary).toHaveTextContent('探索暴击房规开启')
+    fireEvent.click(rulesSummary)
+    expect(screen.getByText('探索检定大成功／大失败房规：已开启')).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /探索属性检定自然/ })).not.toBeInTheDocument()
     const dmStyle = screen.getByRole('note', { name: 'DM 风格' })
     expect(dmStyle).toHaveClass('room-dm-style')
     expect(dmStyle.querySelector('.room-dm-style-label')).toHaveTextContent('DM 风格：战术叙事')

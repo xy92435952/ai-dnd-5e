@@ -48,11 +48,13 @@ export function buildCombatPreviewRows({ prediction = null, skill = null, player
   const rows = []
 
   if (prediction) {
+    if (prediction.weapon_name) rows.push({ label: '武器', value: prediction.weapon_name })
     rows.push({ label: '命中率', value: formatPercent(prediction.hit_rate), tone: prediction.advantage ? 'good' : prediction.disadvantage ? 'bad' : 'neutral' })
     if (prediction.crit_rate !== undefined) rows.push({ label: '暴击率', value: formatPercent(prediction.crit_rate) })
     rows.push({ label: '伤害', value: formatDamagePreview(prediction) })
     const damageRange = formatDamageRange(prediction)
     if (damageRange) rows.push({ label: '伤害范围', value: damageRange })
+    if (prediction.preview_note) rows.push({ label: '预览范围', value: prediction.preview_note })
 
     const targetAc = prediction.target_ac ?? prediction.target?.ac ?? target?.ac
     const effectiveAc = prediction.effective_target_ac ?? targetAc
@@ -486,9 +488,22 @@ export function applyWeaponResourceToCombat(combat, entityId, resource = null) {
   }
 }
 
-export function getEquippedWeaponResourceSummary(character = null) {
+export function getEquippedWeaponResourceSummary(character = null, selectedWeaponName = '') {
   const weapons = character?.equipment?.weapons || []
   if (!Array.isArray(weapons) || weapons.length === 0) return null
+
+  if (selectedWeaponName) {
+    const selected = weapons.find(weapon => weapon?.name === selectedWeaponName)
+    if (!selected) return null
+    const label = selected.zh || selected.name
+    if (selected.ammo !== undefined) return { label, value: `弹药 ${selected.ammo}` }
+    if (hasThrownProperty(selected)) {
+      const remaining = weapons.filter(weapon => weapon?.name === selectedWeaponName)
+        .reduce((sum, weapon) => sum + Number(weapon.quantity ?? 1), 0)
+      return { label, value: `投掷 ${remaining}` }
+    }
+    return null
+  }
 
   const ammoWeapon = weapons.find(weapon => weapon?.equipped && weapon?.ammo !== undefined)
     || weapons.find(weapon => weapon?.ammo !== undefined)
@@ -771,7 +786,11 @@ export function getPlayerTurnState(combat, playerId) {
 /**
  * 多人战斗中判断当前回合是否归当前用户控制的角色。
  */
-export function isMyCombatTurn({ room, combat, myCharacterId }) {
+export function isMyCombatTurn({ room, combat, myCharacterId, controlledCharacterIds }) {
+  if (Array.isArray(controlledCharacterIds)) {
+    const current = combat?.turn_order?.[combat.current_turn_index ?? 0]
+    return current?.is_player === true && controlledCharacterIds.includes(current.character_id)
+  }
   if (!room) return true
   if (!combat?.turn_order?.length) return false
   const cur = combat.turn_order[combat.current_turn_index || 0]
@@ -781,13 +800,18 @@ export function isMyCombatTurn({ room, combat, myCharacterId }) {
 /**
  * 当前登录用户是否能主动操作本回合。
  */
-export function canActInCombatTurn({ room, combat, myCharacterId }) {
+export function canActInCombatTurn({ room, combat, myCharacterId, controlledCharacterIds, actorId }) {
+  if (Array.isArray(controlledCharacterIds)) {
+    const current = combat?.turn_order?.[combat.current_turn_index ?? 0]
+    return isMyCombatTurn({ combat, controlledCharacterIds }) && current.character_id === actorId
+  }
   if (!room) return isPlayerCombatTurn(combat)
   return isMyCombatTurn({ room, combat, myCharacterId })
 }
 
 export function getAiCombatTurnDriverUserId(room) {
   if (!room) return null
+  if (Object.hasOwn(room, 'ai_driver_user_id')) return room.ai_driver_user_id
   const members = Array.isArray(room.members)
     ? room.members.filter(member => member?.user_id)
     : []
@@ -819,7 +843,10 @@ export function getCurrentTurnLabel({ room, combat }) {
   if (!room || !combat?.turn_order?.length) return ''
   const cur = combat.turn_order[combat.current_turn_index || 0]
   if (!cur) return ''
-  const member = (room.members || []).find(mb => mb.character_id === cur.character_id)
+  const controller = combat.entities?.[cur.character_id]?.controller
+  if (controller?.kind === 'ai') return `当前回合：${cur.name}（AI 托管）`
+  const member = (room.members || []).find(mb => controller?.user_id
+    ? mb.user_id === controller.user_id : mb.character_id === cur.character_id)
   if (member) return `当前回合：${member.display_name}（${cur.name}）`
   return `当前回合：${cur.name}（AI 托管）`
 }

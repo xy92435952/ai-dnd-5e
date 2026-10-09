@@ -4,12 +4,16 @@ import { MemoryRouter, Routes, Route } from 'react-router-dom'
 
 const {
   moduleGetMock,
+  roomSetupMock,
+  claimCharMock,
   optionsMock,
   createMock,
   generatePartyMock,
   createSessionMock,
 } = vi.hoisted(() => ({
   moduleGetMock: vi.fn(),
+  roomSetupMock: vi.fn(),
+  claimCharMock: vi.fn(),
   optionsMock: vi.fn(),
   createMock: vi.fn(),
   generatePartyMock: vi.fn(),
@@ -29,7 +33,8 @@ vi.mock('../../api/client', () => ({
     createSession: createSessionMock,
   },
   roomsApi: {
-    claimChar: vi.fn(),
+    characterSetup: roomSetupMock,
+    claimChar: claimCharMock,
   },
 }))
 
@@ -82,16 +87,6 @@ vi.mock('../../components/character-create/CharacterCreateStepFeats', () => ({
   default: () => <div data-testid="mock-feats">专长占位</div>,
 }))
 
-vi.mock('../../components/character-create/CharacterCreateStepParty', () => ({
-  default: ({ ctx }) => (
-    <div data-testid="mock-party">
-      <button type="button" onClick={() => ctx.setStep(ctx.styleStep)}>
-        前往 DM 风格
-      </button>
-    </div>
-  ),
-}))
-
 import CharacterCreate from '../CharacterCreate'
 
 function makeOptions(overrides = {}) {
@@ -129,6 +124,7 @@ function renderCreate(route = '/setup/mod-1') {
     <MemoryRouter initialEntries={[route]}>
       <Routes>
         <Route path="/setup/:moduleId" element={<CharacterCreate />} />
+        <Route path="/room/:sessionId" element={<div data-testid="room-route">room loaded</div>} />
         <Route path="/adventure/:sessionId" element={<div data-testid="adventure-route">adventure loaded</div>} />
       </Routes>
     </MemoryRouter>,
@@ -163,6 +159,11 @@ describe('CharacterCreate shell polish', () => {
       level_max: 3,
       recommended_party_size: 4,
     })
+    roomSetupMock.mockResolvedValue({
+      id: 'mod-1', name: 'A Very Long Candlekeep Forge Module Name',
+      level_min: 1, level_max: 3, recommended_party_size: 4,
+    })
+    claimCharMock.mockResolvedValue({ claimed: true })
     optionsMock.mockResolvedValue(makeOptions())
     createMock.mockResolvedValue({
       id: 'char-1',
@@ -203,11 +204,48 @@ describe('CharacterCreate shell polish', () => {
     cleanup()
   })
 
+  it('loads room-safe creation data and submits the room context before claiming the character', async () => {
+    renderCreate('/setup/mod-1?roomSession=room-1')
+    await fillAndAdvanceToConfirm()
+    expect(roomSetupMock).toHaveBeenCalledWith('room-1')
+    expect(moduleGetMock).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /确认并返回房间/ }))
+    await screen.findByTestId('room-route')
+    expect(createMock).toHaveBeenCalledWith(expect.objectContaining({ module_id: 'mod-1', room_session_id: 'room-1' }))
+    expect(claimCharMock).toHaveBeenCalledWith('room-1', 'char-1')
+    expect(generatePartyMock).not.toHaveBeenCalled()
+    cleanup()
+  })
+
+  it('shows a room loading error with retry instead of an endless spinner', async () => {
+    roomSetupMock.mockRejectedValueOnce(new Error('暂时无法连接房间'))
+    renderCreate('/setup/mod-1?roomSession=room-1')
+    expect(await screen.findByRole('alert')).toHaveTextContent('暂时无法连接房间')
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '返回房间' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: '重新加载' }))
+    await screen.findByText('A Very Long Candlekeep Forge Module Name')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(roomSetupMock).toHaveBeenCalledTimes(2)
+    expect(moduleGetMock).not.toHaveBeenCalled()
+    cleanup()
+  })
+
+  it('rejects a module mismatch and returns to the original room', async () => {
+    roomSetupMock.mockResolvedValueOnce({ id: 'other-module', name: 'Other' })
+    renderCreate('/setup/mod-1?roomSession=room-1')
+    expect(await screen.findByRole('alert')).toHaveTextContent('房间与模组不匹配')
+    fireEvent.click(screen.getByRole('button', { name: '返回房间' }))
+    await screen.findByTestId('room-route')
+    expect(createMock).not.toHaveBeenCalled()
+    cleanup()
+  })
+
   it('shows hero preview, confirm action, and DM style shell without changing creation contracts', async () => {
     const { container } = renderCreate()
     await fillAndAdvanceToConfirm()
 
-    const confirm = screen.getByRole('button', { name: /确认并生成队伍/ })
+    const confirm = screen.getByRole('button', { name: /确认并选择队伍/ })
     expect(confirm).toHaveClass('create-nav-confirm')
     fireEvent.click(confirm)
 
@@ -219,14 +257,14 @@ describe('CharacterCreate shell polish', () => {
         char_class: '战士',
         proficient_skills: [],
       }))
-      expect(generatePartyMock).toHaveBeenCalledWith(expect.objectContaining({
-        module_id: 'mod-1',
-        player_character_id: 'char-1',
-        party_size: 4,
-      }))
+      expect(generatePartyMock).not.toHaveBeenCalled()
     })
 
-    fireEvent.click(await screen.findByRole('button', { name: '前往 DM 风格' }))
+    fireEvent.click(await screen.findByRole('button', { name: '2 人' }))
+    fireEvent.click(screen.getByRole('button', { name: '生成 AI 队友' }))
+    await waitFor(() => expect(generatePartyMock).toHaveBeenCalledWith(expect.objectContaining({ party_size: 2 })))
+    await waitFor(() => expect(screen.getByRole('button', { name: /DM\s*风格.*▶/ })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: /DM\s*风格.*▶/ }))
 
     const styles = screen.getByRole('list', { name: 'DM 风格选项' })
     expect(styles).toHaveClass('create-dm-style-grid')
@@ -242,6 +280,9 @@ describe('CharacterCreate shell polish', () => {
     expect(container.querySelector('.create-dm-style-current')).toHaveAttribute('data-style-key', 'epic_crpg')
     expect(container.querySelector('.create-dm-style-current')).toHaveTextContent('史诗 CRPG')
 
+    const criticalRule = screen.getByRole('checkbox', { name: /探索属性检定自然/ })
+    expect(criticalRule).not.toBeChecked()
+    fireEvent.click(criticalRule)
     const start = screen.getByRole('button', { name: /开始冒险/ })
     expect(start).toHaveClass('create-nav-start')
     fireEvent.click(start)
@@ -252,6 +293,7 @@ describe('CharacterCreate shell polish', () => {
         companion_ids: ['ally-1'],
         save_name: 'Mira的冒险',
         dm_style: 'epic_crpg',
+        rules: { ruleset_id: 'dnd5e-2014', version: 1, house_rules: { ability_check_critical_outcomes: true } },
       }))
     })
     fireEvent.click(await screen.findByTestId('legend-forge'))
@@ -260,17 +302,67 @@ describe('CharacterCreate shell polish', () => {
     cleanup()
   })
 
+  it('starts a one-character adventure without requesting AI companions', async () => {
+    renderCreate()
+    await fillAndAdvanceToConfirm()
+    fireEvent.click(screen.getByRole('button', { name: /确认并选择队伍/ }))
+    fireEvent.click(await screen.findByRole('button', { name: '1 人' }))
+    expect(screen.getByText('你将独自冒险，由 AI 地下城主主持游戏。')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '生成 AI 队友' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /DM\s*风格.*▶/ }))
+    fireEvent.click(screen.getByRole('button', { name: /开始冒险/ }))
+    await waitFor(() => expect(createSessionMock).toHaveBeenCalledWith(expect.objectContaining({
+      player_character_id: 'char-1', companion_ids: [],
+      rules: { ruleset_id: 'dnd5e-2014', version: 1, house_rules: { ability_check_critical_outcomes: false } },
+    })))
+    expect(generatePartyMock).not.toHaveBeenCalled()
+    cleanup()
+  })
+
+  it('clears generated companions when switching to solo and requires regeneration for a different size', async () => {
+    renderCreate()
+    await fillAndAdvanceToConfirm()
+    fireEvent.click(screen.getByRole('button', { name: /确认并选择队伍/ }))
+    fireEvent.click(await screen.findByRole('button', { name: '2 人' }))
+    fireEvent.click(screen.getByRole('button', { name: '生成 AI 队友' }))
+    await screen.findByText('Kara')
+    fireEvent.click(screen.getByRole('button', { name: '3 人' }))
+    expect(screen.queryByText('Kara')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /DM\s*风格.*▶/ })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '1 人' }))
+    fireEvent.click(screen.getByRole('button', { name: /DM\s*风格.*▶/ }))
+    fireEvent.click(screen.getByRole('button', { name: /开始冒险/ }))
+    await waitFor(() => expect(createSessionMock).toHaveBeenCalledWith(expect.objectContaining({ companion_ids: [] })))
+    expect(generatePartyMock).toHaveBeenCalledTimes(1)
+    cleanup()
+  })
+
+  it('allows retry after companion generation fails while preserving the solo option', async () => {
+    generatePartyMock.mockRejectedValueOnce(new Error('provider unavailable'))
+    renderCreate()
+    await fillAndAdvanceToConfirm()
+    fireEvent.click(screen.getByRole('button', { name: /确认并选择队伍/ }))
+    fireEvent.click(await screen.findByRole('button', { name: '2 人' }))
+    fireEvent.click(screen.getByRole('button', { name: '生成 AI 队友' }))
+    await waitFor(() => expect(screen.getAllByRole('alert')[0]).toHaveTextContent('provider unavailable'))
+    expect(screen.getByRole('button', { name: /DM\s*风格.*▶/ })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '生成 AI 队友' }))
+    await screen.findByText('Kara')
+    expect(screen.getByRole('button', { name: /DM\s*风格.*▶/ })).toBeEnabled()
+    cleanup()
+  })
+
   it('renders a stable error alert when character creation fails', async () => {
     createMock.mockRejectedValue(new Error('创建失败'))
     renderCreate()
     await fillAndAdvanceToConfirm()
 
-    fireEvent.click(screen.getByRole('button', { name: /确认并生成队伍/ }))
+    fireEvent.click(screen.getByRole('button', { name: /确认并选择队伍/ }))
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveClass('create-error')
     expect(alert.querySelector('.create-error-text')).toHaveTextContent('! 创建失败')
-    expect(screen.getByRole('button', { name: /确认并生成队伍/ })).toHaveClass('create-nav-confirm')
+    expect(screen.getByRole('button', { name: /确认并选择队伍/ })).toHaveClass('create-nav-confirm')
 
     cleanup()
   })

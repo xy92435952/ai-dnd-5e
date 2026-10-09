@@ -48,8 +48,8 @@ def build_skill_bar(player: Any) -> list[dict[str, Any]]:
         bar.append({
             "k": "action_surge", "label": "行动激发", "glyph": "⚡",
             "cost": "免费", "key": "2", "kind": "bonus",
-            "available": action_surge_left > 0,
-            "reason": None if action_surge_left > 0 else "本长休已用完",
+            "available": level >= 2 and action_surge_left > 0,
+            "reason": "战士 2 级解锁" if level < 2 else None if action_surge_left > 0 else "次数已用完，短休或长休后恢复",
         })
     elif cls == "Barbarian":
         rage_left = resources.get("rage_remaining", 2)

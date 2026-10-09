@@ -1,6 +1,21 @@
 import { getPlayerTurnState } from './combat'
 import { resolveReactionPromptTargetId } from './combatReactionPrompt'
 
+export function selectCombatCharacter(combat, session) {
+  const party = [session?.player, ...(session?.companions || [])].filter(Boolean)
+  // Old snapshots expose only the primary sheet; an explicit empty list grants no control.
+  const ids = session?.controlled_character_ids ?? [session?.player?.id].filter(Boolean)
+  const currentId = combat?.turn_order?.[combat.current_turn_index ?? 0]?.character_id
+  const reactionId = ids.find(id => getPendingReactionPrompt(getPlayerTurnState(combat, id), id))
+  const attackId = ids.find(id => getPlayerTurnState(combat, id)?.pending_attack?.hit)
+  const spellId = ids.find(id => getPlayerTurnState(combat, id)?.pending_spell)
+  const smiteId = ids.find(id => getPlayerTurnState(combat, id)?.pending_smite && !getPlayerTurnState(combat, id).pending_smite.used)
+  const id = attackId || smiteId || reactionId || spellId
+    || (ids.includes(currentId) ? currentId : null)
+    || (ids.includes(session?.player?.id) ? session.player.id : ids[0])
+  return party.find(character => character.id === id) || null
+}
+
 export function applyCombatSessionSnapshot({
   combatData,
   sessionData,
@@ -17,6 +32,7 @@ export function applyCombatSessionSnapshot({
   setPlayerSubclassEffects,
   setTurnState,
   setReactionPrompt,
+  setSmitePrompt,
   setLairActionPrompt,
   setLegendaryActionPrompt,
   setLogs,
@@ -24,29 +40,35 @@ export function applyCombatSessionSnapshot({
   setCombat(combatData)
   setSession(sessionData)
 
-  const player = sessionData?.player
+  const player = selectCombatCharacter(combatData, sessionData)
   const playerId = player?.id
   setPlayerId(playerId)
 
-  if (player?.spell_slots) setPlayerSpellSlots(player.spell_slots)
-  if (player?.known_spells) setPlayerKnownSpells(player.known_spells)
-  if (player?.cantrips) setPlayerCantrips(player.cantrips)
-  if (player?.char_class) setPlayerClass(player.char_class)
-  if (player?.level) setPlayerLevel(player.level)
-  if (player?.class_resources) setClassResources(player.class_resources || {})
-  if (player?.subclass) setPlayerSubclass(player.subclass)
-  if (player?.derived?.subclass_effects) setPlayerSubclassEffects(player.derived.subclass_effects)
+  setPlayerSpellSlots(player?.spell_slots || {})
+  setPlayerKnownSpells(player?.known_spells || [])
+  setPlayerCantrips(player?.cantrips || [])
+  setPlayerClass(player?.char_class || '')
+  setPlayerLevel(player?.level || 1)
+  setClassResources(player?.class_resources || {})
+  setPlayerSubclass(player?.subclass || '')
+  setPlayerSubclassEffects(player?.derived?.subclass_effects || {})
 
   let pendingReaction = null
+  const playerTurnState = getPlayerTurnState(combatData, playerId)
+  setTurnState(playerTurnState)
+  const smite = playerTurnState?.pending_smite
+  setSmitePrompt?.(smite && !smite.used ? {
+    show: true, targetId: smite.target_id, isCrit: Boolean(smite.is_crit),
+    pendingSmiteId: smite.pending_smite_id, turnToken: smite.turn_token,
+    targetIsUndeadOrFiend: Boolean(smite.target_is_undead_or_fiend),
+  } : null)
   if (playerId) {
-    const playerTurnState = getPlayerTurnState(combatData, playerId)
-    setTurnState(playerTurnState)
     pendingReaction = resolveCombatReactionPrompt({
       turnState: playerTurnState,
       playerId,
     })
-    if (setReactionPrompt) setReactionPrompt(pendingReaction)
   }
+  if (setReactionPrompt) setReactionPrompt(pendingReaction)
 
   const lairActionPrompt = combatData?.lair_action_prompt || null
   const legendaryActionPrompt = lairActionPrompt
@@ -132,8 +154,8 @@ export function getPendingReactionPrompt(turnState, playerId) {
   if (turnState.reaction_used) return null
 
   const attackReaction = turnState.pending_attack_reaction
-  if (attackReaction?.trigger === 'incoming_attack') {
-    const targetId = attackReaction.target_id || attackReaction.attacker_id || null
+  if (attackReaction?.trigger === 'incoming_attack' && attackReaction.can_react !== false) {
+    const targetId = attackReaction.attacker_id || attackReaction.target_id || null
     return normalizePendingReactionPrompt({
       ...attackReaction,
       reactor_character_id: attackReaction.reactor_character_id || playerId,
@@ -142,7 +164,7 @@ export function getPendingReactionPrompt(turnState, playerId) {
   }
 
   const spellReaction = turnState.pending_spell_reaction
-  if (spellReaction?.trigger === 'spell_cast') {
+  if (spellReaction?.trigger === 'spell_cast' && spellReaction.can_react !== false) {
     const targetId = spellReaction.target_id || spellReaction.caster_id || null
     return normalizePendingReactionPrompt({
       ...spellReaction,

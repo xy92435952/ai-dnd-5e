@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react'
+import { useCombatBossFlow } from './useCombatBossFlow'
 import { useCombatAiTurns } from './useCombatAiTurns'
 import { useCombatAttackFlow } from './useCombatAttackFlow'
 import { useCombatLoader } from './useCombatLoader'
@@ -43,6 +44,9 @@ export function useCombatFlowHandlers({
     setPlayerId,
     setTurnState,
     smitePrompt,
+    reactionPrompt,
+    legendaryActionPrompt,
+    lairActionPrompt,
     setSmitePrompt,
     setPlayerClass,
     setPlayerLevel,
@@ -110,6 +114,7 @@ export function useCombatFlowHandlers({
   })
 
   const continueAfterLegendaryWindow = useCallback((combatState = combat) => {
+    if (combatState?.reaction_pending || combatState?.legendary_action_prompt || combatState?.lair_action_prompt) return
     const nextEntry = combatState?.turn_order?.[combatState.current_turn_index]
     if (canDriveAiTurnsNow() && !isSyncBlocked() && nextEntry && !nextEntry.is_player) {
       aiTimer.current = setTimeout(() => {
@@ -136,6 +141,7 @@ export function useCombatFlowHandlers({
   }, [actorId, setReactionPrompt, setTurnState])
 
   const { loadCombat, loadSessionSnapshot } = useCombatLoader({
+    setSmitePrompt,
     sessionId,
     initiativeShown,
     aiTimer,
@@ -168,7 +174,7 @@ export function useCombatFlowHandlers({
   })
   loadCombatRef.current = loadCombat
 
-  const { handleEndTurn, handleDelayTurn } = useCombatTurnControls({
+  const { handleEndTurn, handleDelayTurn, handleRecoverTurn, turnNeedsRecovery } = useCombatTurnControls({
     sessionId,
     combat,
     isProcessing,
@@ -198,7 +204,8 @@ export function useCombatFlowHandlers({
     canDriveAiTurnsNow,
   })
 
-  const handleAttack = useCombatAttackFlow({
+  const { handleAttack, attackNeedsRecovery } = useCombatAttackFlow({
+    loadCombatSnapshot,
     sessionId,
     playerId: actorId,
     selectedTarget,
@@ -227,7 +234,8 @@ export function useCombatFlowHandlers({
     setClassResources,
   })
 
-  const handleCastSpell = useCombatSpellFlow({
+  const { handleCastSpell, spellNeedsRecovery, spellWaiting } = useCombatSpellFlow({
+    loadCombatSnapshot,
     sessionId,
     playerId: actorId,
     selectedTarget,
@@ -285,151 +293,13 @@ export function useCombatFlowHandlers({
     setIsProcessing,
   ])
 
-  const handleLegendaryAction = useCallback(async (legendaryActorId, actionId = null, targetId = null) => {
-    if (!legendaryActorId || isProcessing || processingRef.current) return
-    setLegendaryActionPrompt(null)
-    processingRef.current = true
-    setIsProcessing(true)
-    setError('')
-    try {
-      const result = await gameApi.useLegendaryAction(sessionId, legendaryActorId, actionId, targetId)
-      addLog({
-        role: 'system',
-        content: result.narration || result.log_msg || '传奇动作',
-        log_type: 'combat',
-        dice_result: result.dice_result || result.legendary_action || null,
-        state_changes: buildCombatStateChangeSummary(result),
-      })
-      setCombat(prev => applyActionResultEntityStates(prev, result))
-      const refreshed = await loadCombat({ throwOnError: true, scheduleAi: false })
-      const fresh = refreshed?.combat || null
-      if (restoreReactionPromptFromSnapshot(fresh)) return
-      if (fresh) {
-        continueAfterLegendaryWindow(fresh)
-      } else {
-        continueAfterLegendaryWindow()
-      }
-    } catch (e) {
-      setError(formatCombatError(e))
-    } finally {
-      processingRef.current = false
-      setIsProcessing(false)
-    }
-  }, [
-    addLog,
-    continueAfterLegendaryWindow,
-    isProcessing,
-    loadCombat,
-    processingRef,
-    restoreReactionPromptFromSnapshot,
-    sessionId,
-    setCombat,
-    setError,
-    setIsProcessing,
-    setLegendaryActionPrompt,
-  ])
-
-  const handleSkipLegendaryAction = useCallback(async () => {
-    if (isProcessing || processingRef.current) return
-    processingRef.current = true
-    setIsProcessing(true)
-    setError('')
-    try {
-      await gameApi.skipLegendaryAction(sessionId)
-      setLegendaryActionPrompt(null)
-      const refreshed = await loadCombat({ throwOnError: true, scheduleAi: false })
-      continueAfterLegendaryWindow(refreshed?.combat || combat)
-    } catch (e) {
-      setError(formatCombatError(e))
-    } finally {
-      processingRef.current = false
-      setIsProcessing(false)
-    }
-  }, [
-    continueAfterLegendaryWindow,
-    isProcessing,
-    loadCombat,
-    processingRef,
-    combat,
-    sessionId,
-    setError,
-    setIsProcessing,
-    setLegendaryActionPrompt,
-  ])
-
-  const handleLairAction = useCallback(async (sourceId, actionId = null, targetId = null) => {
-    if (isProcessing || processingRef.current) return
-    setLairActionPrompt(null)
-    processingRef.current = true
-    setIsProcessing(true)
-    setError('')
-    try {
-      const result = await gameApi.useLairAction(sessionId, sourceId, actionId, targetId)
-      addLog({
-        role: 'system',
-        content: result.narration || result.log_msg || '巢穴动作',
-        log_type: 'combat',
-        dice_result: result.dice_result || result.lair_action || null,
-        state_changes: buildCombatStateChangeSummary(result),
-      })
-      setCombat(prev => applyActionResultEntityStates(prev, result))
-      const refreshed = await loadCombat({ throwOnError: true, scheduleAi: false })
-      const fresh = refreshed?.combat || null
-      if (restoreReactionPromptFromSnapshot(fresh)) return
-      if (fresh) {
-        continueAfterLegendaryWindow(fresh)
-      } else {
-        continueAfterLegendaryWindow()
-      }
-    } catch (e) {
-      setError(formatCombatError(e))
-    } finally {
-      processingRef.current = false
-      setIsProcessing(false)
-    }
-  }, [
-    addLog,
-    continueAfterLegendaryWindow,
-    isProcessing,
-    loadCombat,
-    processingRef,
-    restoreReactionPromptFromSnapshot,
-    sessionId,
-    setCombat,
-    setError,
-    setIsProcessing,
-    setLairActionPrompt,
-  ])
-
-  const handleSkipLairAction = useCallback(async () => {
-    if (isProcessing || processingRef.current) return
-    processingRef.current = true
-    setIsProcessing(true)
-    setError('')
-    try {
-      await gameApi.skipLairAction(sessionId)
-      setLairActionPrompt(null)
-      const refreshed = await loadCombat({ throwOnError: true, scheduleAi: false })
-      continueAfterLegendaryWindow(refreshed?.combat || combat)
-    } catch (e) {
-      setError(formatCombatError(e))
-    } finally {
-      processingRef.current = false
-      setIsProcessing(false)
-    }
-  }, [
-    continueAfterLegendaryWindow,
-    isProcessing,
-    loadCombat,
-    processingRef,
-    combat,
-    sessionId,
-    setError,
-    setIsProcessing,
-    setLairActionPrompt,
-  ])
+  const bossFlow = useCombatBossFlow({ sessionId, combat, legendaryActionPrompt, lairActionPrompt,
+    isProcessing, processingRef, setIsProcessing, setError, setLegendaryActionPrompt,
+    setLairActionPrompt, setCombatOver, loadCombat, restoreReactionPromptFromSnapshot,
+    continueAfterLegendaryWindow, canDriveAiTurnsNow, addLog })
 
   const handleDeathSave = useCombatDeathSave({
+    combat, setTurnState, loadCombatSnapshot,
     sessionId,
     playerId: actorId,
     isProcessing,
@@ -455,6 +325,7 @@ export function useCombatFlowHandlers({
     handleDisengage,
   } = useCombatPlayerActions({
     sessionId,
+    loadCombatSnapshot,
     playerId: actorId,
     combat,
     isProcessing,
@@ -474,15 +345,25 @@ export function useCombatFlowHandlers({
 
   const {
     handleSmite,
+    handleCancelSmite,
+    smiteRetryPending,
+    smiteRecoveryPrompt,
+    smiteNeedsRecovery,
     handleReaction,
     handleCancelReaction,
+    reactionRetryPending,
+    reactionRecoveryPrompt,
+    reactionNeedsRecovery,
     handleManeuver,
   } = useCombatSpecialActions({
     sessionId,
+    combat,
+    playerId: actorId,
     selectedTarget,
     isProcessing,
     canActThisTurn,
     smitePrompt,
+    reactionPrompt,
     playerSubclassEffects,
     processingRef,
     setIsProcessing,
@@ -497,7 +378,7 @@ export function useCombatFlowHandlers({
     setLegendaryActionPrompt,
     setCombatOver,
     triggerAiTurn,
-    loadCombatSnapshot: loadCombat,
+    loadCombatSnapshot,
     showDice,
     addLog,
   })
@@ -508,7 +389,12 @@ export function useCombatFlowHandlers({
     loadSessionSnapshot,
     handleEndTurn,
     handleDelayTurn,
+    handleRecoverTurn,
+    turnNeedsRecovery,
     handleAttack,
+    attackNeedsRecovery,
+    spellNeedsRecovery,
+    spellWaiting,
     handleCastSpell,
     handleEndConcentration,
     handleDeathSave,
@@ -518,12 +404,16 @@ export function useCombatFlowHandlers({
     handleDash,
     handleDisengage,
     handleSmite,
+    handleCancelSmite,
+    smiteRetryPending,
+    smiteRecoveryPrompt,
+    smiteNeedsRecovery,
     handleReaction,
     handleCancelReaction,
-    handleLegendaryAction,
-    handleSkipLegendaryAction,
-    handleLairAction,
-    handleSkipLairAction,
+    reactionRetryPending,
+    reactionRecoveryPrompt,
+    reactionNeedsRecovery,
+    ...bossFlow,
     handleManeuver,
   }
 }

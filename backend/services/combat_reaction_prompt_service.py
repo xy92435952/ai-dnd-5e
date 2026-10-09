@@ -1,0 +1,212 @@
+"""Pure incoming-attack reaction choices shared by live prompts and saved snapshots."""
+from types import SimpleNamespace
+from services.combat_resistance_service import resolve_incoming_damage
+from services.combat_action_rules_service import can_take_reaction
+from services.dnd_rules import _normalize_class
+from services.combat_reaction_service import (
+    calculate_absorb_elements_prevention, get_cutting_words_die,
+    character_knows_absorb_elements, choose_absorb_elements_slot,
+    calculate_shield_prevention, calculate_uncanny_dodge_prevention,
+)
+
+def _actor_snapshot_for_attack_reaction(player, pending_reaction: dict):
+    if not pending_reaction or pending_reaction.get("trigger") != "incoming_attack":
+        return player
+    hp_before = pending_reaction.get("target_hp_before_damage")
+    if not isinstance(hp_before, int):
+        hp_before = getattr(player, "hp_current", 0)
+    return {
+        "hp_current": hp_before,
+        "death_saves": None,
+        "conditions": pending_reaction.get(
+            "target_conditions_before_damage",
+            getattr(player, "conditions", None) or [],
+        ),
+    }
+
+
+def build_reaction_prompt(
+    player_check,
+    player_ts: dict,
+    target_id,
+    actor_name: str,
+    actor_id: str,
+    total_damage: int,
+    result_obj,
+):
+    """Build the reaction prompt shown when the player is targeted."""
+    if not player_check:
+        return False, False, None
+
+    if str(target_id) != str(player_check.id):
+        return False, False, None
+
+    if player_ts.get("reaction_used"):
+        return True, False, None
+    pending_reaction = player_ts.get("pending_attack_reaction") or {}
+    if not can_take_reaction(_actor_snapshot_for_attack_reaction(player_check, pending_reaction)):
+        return True, False, None
+
+    p_derived_r = player_check.derived or {}
+    p_cls = _normalize_class(player_check.char_class)
+    p_level = player_check.level or 1
+    known_spells = set(player_check.known_spells or []) | set(player_check.prepared_spells or [])
+    p_slots = dict(player_check.spell_slots or {})
+    available_reactions = []
+
+    if ("Shield" in known_spells or "shield" in known_spells) and p_slots.get("1st", 0) > 0:
+        shield_preview = calculate_shield_prevention(pending_reaction)
+        available_reactions.append({
+            "id": "shield",
+            "name": "Shield",
+            "type": "shield",
+            "cost": "1st-level spell slot",
+            "slot_level": "1st",
+            "slots_remaining": p_slots.get("1st", 0),
+            "effect": "+5 AC（持续到你的下个回合开始）",
+            "resulting_ac": p_derived_r.get("ac", 10) + 5,
+            "damage_prevented": shield_preview["damage_prevented"],
+            "blocked_attacks": shield_preview["blocked_attacks"],
+        })
+
+    absorb_slot = choose_absorb_elements_slot(p_slots)
+    absorb_preview = calculate_absorb_elements_prevention(pending_reaction)
+    if (
+        character_knows_absorb_elements(player_check)
+        and absorb_slot
+        and absorb_preview["damage_prevented"] > 0
+    ):
+        slot_key, slot_level = absorb_slot
+        available_reactions.append({
+            "id": "absorb_elements",
+            "name": "Absorb Elements",
+            "type": "absorb_elements",
+            "cost": f"{slot_key} spell slot",
+            "slot_level": slot_key,
+            "slot_level_number": slot_level,
+            "slots_remaining": p_slots.get(slot_key, 0),
+            "effect": (
+                f"Gain resistance to {absorb_preview['damage_type']} and reduce this hit "
+                f"from {absorb_preview['original_damage']} to {absorb_preview['reduced_damage']}; "
+                f"next melee hit deals +{slot_level}d6 {absorb_preview['damage_type']}."
+            ),
+            "damage_type": absorb_preview["damage_type"],
+            "damage_prevented": absorb_preview["damage_prevented"],
+            "reduced_damage": absorb_preview["reduced_damage"],
+            "extra_damage_dice": f"{slot_level}d6",
+        })
+
+    if p_cls == "Rogue" and p_level >= 5:
+        dodge_preview = calculate_uncanny_dodge_prevention(pending_reaction)
+        available_reactions.append({
+            "id": "uncanny_dodge",
+            "name": "Uncanny Dodge",
+            "type": "uncanny_dodge",
+            "cost": "reaction",
+            "effect": f"将此次攻击的伤害减半（{dodge_preview['original_damage']} → {dodge_preview['reduced_damage']}）",
+            "reduced_damage": dodge_preview["reduced_damage"],
+            "damage_prevented": dodge_preview["damage_prevented"],
+        })
+
+    cutting_die = get_cutting_words_die(player_check)
+    if cutting_die:
+        attack_total = result_obj.attack_roll.get("attack_total", 0) if result_obj else 0
+        incoming_damage = int((pending_reaction or {}).get("incoming_damage") or total_damage or 0)
+        available_reactions.append({
+            "id": "cutting_words",
+            "name": "Cutting Words",
+            "type": "cutting_words",
+            "cost": f"reaction + Bardic Inspiration {cutting_die}",
+            "die": cutting_die,
+            "effect": (
+                f"Roll {cutting_die} and subtract it from the attack "
+                f"({attack_total} vs AC{p_derived_r.get('ac', 10)})."
+            ),
+        })
+        if incoming_damage > 0:
+            available_reactions.append({
+                "id": "cutting_words_damage",
+                "name": "Cutting Words: Damage",
+                "type": "cutting_words_damage",
+                "cost": f"reaction + Bardic Inspiration {cutting_die}",
+                "die": cutting_die,
+                "damage_roll_before": incoming_damage,
+                "effect": (
+                    f"Roll {cutting_die} and subtract it from the damage "
+                    f"roll ({incoming_damage} damage)."
+                ),
+            })
+
+    if can_take_reaction(player_check) and ("Hellish Rebuke" in known_spells or "hellish_rebuke" in known_spells) and p_slots.get("1st", 0) > 0:
+        available_reactions.append({
+            "id": "hellish_rebuke",
+            "name": "Hellish Rebuke",
+            "type": "hellish_rebuke",
+            "cost": "1st-level spell slot",
+            "slot_level": "1st",
+            "slots_remaining": p_slots.get("1st", 0),
+            "effect": "对攻击者造成 2d10 火焰伤害（DEX豁免成功减半）",
+            "damage_dice": "2d10",
+        })
+
+    stage = pending_reaction.get("resolution_stage")
+    if stage == "before_damage":
+        available_reactions = [item for item in available_reactions if item["type"] != "hellish_rebuke"]
+    elif stage == "after_damage":
+        available_reactions = [item for item in available_reactions if item["type"] == "hellish_rebuke"]
+
+    if not available_reactions:
+        return True, False, None
+
+    damage_without_reaction = total_damage
+    if pending_reaction.get("damage_basis") == "raw_v1":
+        damage_without_reaction = resolve_incoming_damage(player_check, pending_reaction)
+        for reaction in available_reactions:
+            if reaction["type"] not in {"shield", "uncanny_dodge", "absorb_elements"}:
+                continue
+            preview_actor = player_check
+            if reaction["type"] == "absorb_elements":
+                preview_actor = SimpleNamespace(derived=player_check.derived, char_class=player_check.char_class,
+                    class_resources=player_check.class_resources,
+                    conditions=[*(player_check.conditions or []), f"{reaction['damage_type']}_resistance"])
+            after = resolve_incoming_damage(preview_actor, pending_reaction,
+                reaction_type=reaction["type"],
+                damage_prevented=reaction.get("damage_prevented", 0),
+                hit_blocked=bool(reaction.get("blocked_attacks")))
+            reaction["damage_after_reaction"] = after
+            reaction["damage_prevented"] = max(0, damage_without_reaction - after)
+            if reaction["type"] == "absorb_elements":
+                reaction["effect"] = (f"获得{reaction['damage_type']}抗性，本次伤害 {damage_without_reaction} → {after}；"
+                    f"下次近战命中附加 {reaction['slot_level_number']}d6 同类伤害")
+
+    return True, True, {
+        "pending_reaction_id": pending_reaction.get("pending_reaction_id"),
+        "resolution_stage": stage,
+        "can_react": True,
+        "reaction_used": player_ts.get("reaction_used", False),
+        "attack_roll": result_obj.attack_roll.get("attack_total", 0) if result_obj else 0,
+        "player_ac": p_derived_r.get("ac", 10),
+        "incoming_damage": total_damage,
+        "damage_basis": pending_reaction.get("damage_basis"),
+        "damage_without_reaction": damage_without_reaction,
+        "target_hp_before_damage": pending_reaction.get("target_hp_before_damage"),
+        "target_hp_after_damage": (pending_reaction.get("events") or [{}])[-1].get("hp_after"),
+        "target_temporary_hp_before_damage": pending_reaction.get("target_temporary_hp_before_damage"),
+        "target_wild_shape_hp_before_damage": pending_reaction.get("target_wild_shape_hp_before_damage"),
+        "attacker_name": actor_name,
+        "attacker_id": actor_id,
+        "reactor_character_id": str(player_check.id),
+        "target_id": actor_id,
+        "spell_slots": p_slots,
+        "available_reactions": available_reactions,
+        "options": [
+            {
+                "type": reaction["type"],
+                "target_id": actor_id,
+                "character_id": str(player_check.id),
+                "label": f"{reaction['name']} - {reaction.get('effect', '')}".strip(" -"),
+            }
+            for reaction in available_reactions
+        ],
+    }
+

@@ -30,6 +30,8 @@ function AdventureToolButton({
 
 export default function AdventureBottomHud({
   allMembers,
+  activeId,
+  controllers,
   questLine,
   clues,
   npcUpdates,
@@ -49,7 +51,7 @@ export default function AdventureBottomHud({
 
   return (
     <div className="adventure-bottom-hud" role="region" aria-label="Adventure status">
-      <AdventurePartyHud allMembers={allMembers} onOpenCharacter={onOpenCharacter} />
+      <AdventurePartyHud allMembers={allMembers} activeId={activeId} controllers={controllers} onOpenCharacter={onOpenCharacter} />
       <AdventureQuestHud
         questLine={questLine}
         clues={clues}

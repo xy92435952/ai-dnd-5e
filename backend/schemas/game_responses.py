@@ -18,6 +18,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from pydantic import BaseModel, ConfigDict
+from schemas.character_appearance import Gender, CharacterPortrait
 
 
 # ─── 通用嵌套结构 ────────────────────────────────────────────
@@ -25,6 +26,10 @@ from pydantic import BaseModel, ConfigDict
 class CharacterBrief(BaseModel):
     """对应 api.deps.char_brief(Character) 的返回。"""
     model_config = ConfigDict(extra="allow")
+    gender: Gender = 'unspecified'
+    gender_label: str = ''
+    portrait: CharacterPortrait = CharacterPortrait()
+    appearance_revision: int = 0
 
     id: str
     name: str
@@ -102,6 +107,7 @@ class SessionDetail(BaseModel):
     game_state: dict[str, Any] = {}
     player: Optional[CharacterBrief] = None
     companions: list[CharacterBrief] = []
+    controlled_character_ids: list[str] = []
     logs: list[GameLogEntry] = []
     campaign_state: dict[str, Any] = {}
     # 多人联机字段（单人模式下可能不存在，故全部可选）
@@ -144,6 +150,9 @@ class SkillCheckResult(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     d20: int
+    check_id: Optional[str] = None
+    character_id: Optional[str] = None
+    replayed: bool = False
     other_roll: Optional[int] = None
     modifier: int
     total: int
@@ -160,6 +169,7 @@ class CharacterRestResult(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     name: str
+    character_id: Optional[str] = None
     hp_recovered: int
     hp_current: int
     hp_max: Optional[int] = None
@@ -176,6 +186,8 @@ class CharacterRestResult(BaseModel):
     ordinary_healing_blocked: bool = False
     # 短休专属（长休不带）
     hit_die_roll:    Optional[int] = None
+    hit_die_rolls: list[int] = []
+    ineligible_reason: Optional[str] = None
     con_mod:         Optional[int] = None
     no_hit_dice:     Optional[bool] = None
     no_healing_needed: Optional[bool] = None
@@ -188,6 +200,11 @@ class RestResponse(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     rest_type: str
+    rest_id: Optional[str] = None
+    status: str = "completed"
+    elapsed_minutes: Optional[int] = None
+    world_time_minutes: Optional[int] = None
+    pending_rest: Optional[dict[str, Any]] = None
     interrupted: bool = False
     interruption_reason: Optional[str] = None
     characters: list[CharacterRestResult] = []
@@ -219,7 +236,9 @@ class CombatStateResponse(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     session_id: str
+    combat_id: Optional[str] = None
     combat_revision: int = 0
+    reaction_pending: bool = False
     turn_order: list[Any] = []
     current_turn_index: int = 0
     round_number: int = 1
@@ -289,8 +308,14 @@ class CharacterDetail(BaseModel):
     Brief 只给 DM 上下文用（精简），Detail 给前端创角 / 角色面板（完整）。
     """
     model_config = ConfigDict(extra="allow")
+    gender: Gender = 'unspecified'
+    gender_label: str = ''
+    portrait: CharacterPortrait = CharacterPortrait()
+    appearance_revision: int = 0
 
     id: str
+    session_id: Optional[str] = None
+    command_context: Optional[dict[str, Any]] = None
     is_player: bool
     name: str
     race: str

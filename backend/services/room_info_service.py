@@ -8,12 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from models import Session
 from services.dm_styles import serialize_dm_style
+from services.gameplay_domain import read_gameplay_state
 from services.room_ai_companion_service import list_ai_companions
 from services.room_group_service import ensure_multiplayer_state
 from services.room_lifecycle_service import is_game_started
 from services.room_member_service import list_members
 from services.room_start_service import get_start_ready_user_ids
 from services.room_vote_service import ensure_room_votes
+from services.combat_ai_control_service import ai_combat_driver_user_id
 
 
 async def get_room_info(
@@ -36,6 +38,7 @@ async def get_room_info(
         "module_id": session.module_id,
         "save_name": session.save_name,
         "host_user_id": session.host_user_id,
+        "ai_driver_user_id": await ai_combat_driver_user_id(db, session),
         "max_players": session.max_players,
         "is_multiplayer": session.is_multiplayer,
         "game_started": is_game_started(session),
@@ -51,6 +54,7 @@ async def get_room_info(
         "room_votes": room_votes,
         "start_ready_user_ids": get_start_ready_user_ids(session, members),
         "dm_style": serialize_dm_style((session.game_state or {}).get("dm_style")),
+        "rules": read_gameplay_state(session).rules.model_dump(),
         "created_at": session.created_at,
     }
     return project_room_info_for_viewer(room, viewer_user_id=viewer_user_id)

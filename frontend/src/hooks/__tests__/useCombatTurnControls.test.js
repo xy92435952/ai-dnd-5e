@@ -52,6 +52,7 @@ describe('useCombatTurnControls', () => {
       isSyncBlocked: vi.fn(() => false),
       ...overrides,
     }
+    deps.combat = { combat_id: 'battle-1', ...deps.combat }
     return { deps, processingRef, aiTimer, ...renderHook(() => useCombatTurnControls(deps)) }
   }
 
@@ -75,7 +76,7 @@ describe('useCombatTurnControls', () => {
       await result.current.handleEndTurn()
     })
 
-    expect(endTurnMock).toHaveBeenCalledWith('sess-1', '1:0:char-1')
+    expect(endTurnMock).toHaveBeenCalledWith('sess-1', '1:0:char-1', expect.objectContaining({ combatId: 'battle-1', requestId: expect.any(String) }))
     expect(deps.addLog).toHaveBeenCalledWith({
       role: 'system',
       content: '迟缓结束',
@@ -151,6 +152,8 @@ describe('useCombatTurnControls', () => {
         save: {
           bardic_inspiration: {
             spent: true,
+            die: 'd8',
+            roll: 4,
             uses_remaining: 0,
           },
         },
@@ -179,22 +182,20 @@ describe('useCombatTurnControls', () => {
       await result.current.handleEndTurn()
     })
 
-    expect(rollDice3DMock).toHaveBeenCalledWith(8)
+    expect(rollDice3DMock).not.toHaveBeenCalled()
     expect(showDice).toHaveBeenCalledWith({
+      source: 'server',
       faces: 8,
       result: 4,
       label: 'Bardic Inspiration d8',
       count: 1,
     })
     expect(endTurnMock).toHaveBeenCalledWith('sess-1', '1:0:char-1', {
-      useBardicInspiration: true,
-      bardicInspirationRoll: 4,
+      combatId: 'battle-1', requestId: expect.any(String), useBardicInspiration: true,
     })
     expect(setUseBardicEndSave).toHaveBeenCalledWith(false)
-    const updater = setClassResources.mock.calls[0][0]
-    expect(updater({ bardic_inspiration: { die: 'd8', uses_remaining: 1 } })).toEqual({
-      bardic_inspiration: { die: 'd8', uses_remaining: 0 },
-    })
+    expect(setClassResources).not.toHaveBeenCalled() // Resources come from the fresh snapshot.
+
   })
 
   it('sets player turn state when the fresh next turn is a player', async () => {
@@ -244,7 +245,7 @@ describe('useCombatTurnControls', () => {
       await result.current.handleDelayTurn()
     })
 
-    expect(delayTurnMock).toHaveBeenCalledWith('sess-1', '1:0:char-1', null)
+    expect(delayTurnMock).toHaveBeenCalledWith('sess-1', '1:0:char-1', null, expect.objectContaining({ combatId: 'battle-1', requestId: expect.any(String) }))
     expect(endTurnMock).not.toHaveBeenCalled()
     expect(deps.addLog).toHaveBeenCalledWith({
       role: 'system',
@@ -289,7 +290,7 @@ describe('useCombatTurnControls', () => {
       await result.current.handleDelayTurn('enemy-1')
     })
 
-    expect(delayTurnMock).toHaveBeenCalledWith('sess-1', '1:0:char-1', 'enemy-1')
+    expect(delayTurnMock).toHaveBeenCalledWith('sess-1', '1:0:char-1', 'enemy-1', expect.objectContaining({ combatId: 'battle-1', requestId: expect.any(String) }))
     expect(deps.addLog).toHaveBeenCalledWith(expect.objectContaining({
       content: 'Delay Hero 延迟行动，将回合移到 Goblin Guard 之后。',
       dice_result: expect.objectContaining({
@@ -358,7 +359,7 @@ describe('useCombatTurnControls', () => {
       await result.current.handleDelayTurn()
     })
 
-    expect(delayTurnMock).toHaveBeenCalledWith('sess-1', '1:0:enemy-1', null)
+    expect(delayTurnMock).toHaveBeenCalledWith('sess-1', '1:0:enemy-1', null, expect.objectContaining({ combatId: 'battle-1', requestId: expect.any(String) }))
     expect(deps.addLog).toHaveBeenCalledWith(expect.objectContaining({
       content: 'Delay Enemy 延迟行动，将回合移到本轮末尾。',
       dice_result: expect.objectContaining({
@@ -401,6 +402,7 @@ describe('useCombatTurnControls', () => {
       lair_action_prompt: lairPrompt,
     })
     getCombatMock.mockResolvedValue({
+      lair_action_prompt: lairPrompt,
       current_turn_index: 1,
       turn_order: [
         { character_id: 'char-1', is_player: true },
@@ -414,7 +416,6 @@ describe('useCombatTurnControls', () => {
       await result.current.handleEndTurn()
     })
 
-    expect(setLairActionPrompt).toHaveBeenCalledWith(null)
     expect(setLegendaryActionPrompt).toHaveBeenCalledWith(null)
     expect(setLairActionPrompt).toHaveBeenCalledWith(lairPrompt)
     expect(aiTimer.current).toBeNull()
@@ -434,6 +435,7 @@ describe('useCombatTurnControls', () => {
       legendary_action_prompt: legendaryPrompt,
     })
     getCombatMock.mockResolvedValue({
+      legendary_action_prompt: legendaryPrompt,
       current_turn_index: 1,
       turn_order: [
         { character_id: 'char-1', is_player: true },
@@ -538,7 +540,7 @@ describe('useCombatTurnControls', () => {
       await result.current.handleEndTurn()
     })
 
-    expect(endTurnMock).toHaveBeenCalledWith('sess-1', '1:0:char-1')
+    expect(endTurnMock).toHaveBeenCalledWith('sess-1', '1:0:char-1', expect.objectContaining({ combatId: 'battle-1', requestId: expect.any(String) }))
     expect(aiTimer.current).toBeNull()
     await act(async () => {
       await vi.advanceTimersByTimeAsync(600)
@@ -546,7 +548,7 @@ describe('useCombatTurnControls', () => {
     expect(deps.triggerAiTurn).not.toHaveBeenCalled()
   })
 
-  it('refreshes combat and stops quietly when ending turn with a stale token', async () => {
+  it('refreshes combat and clears a rejected stale command', async () => {
     const freshCombat = {
       current_turn_index: 1,
       turn_order: [
@@ -554,7 +556,7 @@ describe('useCombatTurnControls', () => {
         { character_id: 'enemy-1', is_player: false },
       ],
     }
-    endTurnMock.mockRejectedValue(new Error('End turn token is stale; refresh combat state'))
+    endTurnMock.mockRejectedValue(Object.assign(new Error('End turn token is stale; refresh combat state'), { status: 409 }))
     getCombatMock.mockResolvedValue(freshCombat)
 
     const { result, deps, processingRef } = renderControls()
@@ -563,13 +565,87 @@ describe('useCombatTurnControls', () => {
       await result.current.handleEndTurn()
     })
 
-    expect(endTurnMock).toHaveBeenCalledWith('sess-1', '1:0:char-1')
+    expect(endTurnMock).toHaveBeenCalledWith('sess-1', '1:0:char-1', expect.objectContaining({ combatId: 'battle-1', requestId: expect.any(String) }))
     expect(getCombatMock).toHaveBeenCalledWith('sess-1')
     expect(deps.loadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
     expect(deps.setCombat).not.toHaveBeenCalledWith(freshCombat)
     expect(deps.setError).toHaveBeenCalledWith('')
-    expect(deps.setError).not.toHaveBeenCalledWith(expect.stringContaining('stale'))
+    expect(deps.setError).toHaveBeenCalledWith('战斗状态已经更新，请稍等刷新后再操作。')
+    expect(result.current.turnNeedsRecovery).toBe(false)
     expect(processingRef.current).toBe(false)
     expect(deps.setIsProcessing).toHaveBeenLastCalledWith(false)
   })
+  it('replays the original choice after remount even when the turn and Bardic selection changed', async () => {
+    endTurnMock.mockRejectedValueOnce(new Error('network lost'))
+    const first = renderControls({
+      classResources: { bardic_inspiration: { die: 'd8', uses_remaining: 1 } },
+      useBardicEndSave: true,
+    })
+    await act(async () => { await first.result.current.handleEndTurn() })
+    expect(first.result.current.turnNeedsRecovery).toBe(true)
+    const original = endTurnMock.mock.calls[0]
+    first.unmount()
+    endTurnMock.mockResolvedValue({ next_turn_index: 1, round_number: 1 })
+    const fresh = { current_turn_index: 0, round_number: 3,
+      turn_order: [{ character_id: 'char-1', is_player: true }],
+      turn_states: { 'char-1': { action_used: false } } }
+    getCombatMock.mockResolvedValue(fresh)
+    const resumed = renderControls({ canActThisTurn: false, useBardicEndSave: false,
+      combat: { combat_id: 'battle-1', current_turn_index: 1,
+        turn_order: [{ character_id: 'char-1' }, { character_id: 'enemy-1' }] } })
+    expect(resumed.result.current.turnNeedsRecovery).toBe(true)
+    await act(async () => { await resumed.result.current.handleRecoverTurn() })
+    expect(endTurnMock.mock.calls[1]).toEqual(original)
+    expect(resumed.deps.setCombat).not.toHaveBeenCalled()
+    expect(resumed.deps.setTurnState).toHaveBeenCalledWith({ action_used: false })
+    expect(resumed.result.current.turnNeedsRecovery).toBe(false)
+  })
+
+  it('keeps a committed request pending until refresh succeeds without duplicating its log', async () => {
+    endTurnMock.mockResolvedValue({ next_turn_index: 1, round_number: 1,
+      expired_conditions: ['Poison ended'], legendary_action_prompt: { window_id: 'old' } })
+    const fresh = { current_turn_index: 0, turn_order: [{ character_id: 'enemy-1', is_player: false }],
+      legendary_action_prompt: { window_id: 'new' } }
+    const loadCombat = vi.fn().mockRejectedValueOnce(new Error('refresh lost'))
+      .mockResolvedValueOnce({ combat: fresh })
+    const setLegendaryActionPrompt = vi.fn()
+    const view = renderControls({ loadCombat, setLegendaryActionPrompt })
+    await act(async () => { await view.result.current.handleEndTurn() })
+    expect(view.result.current.turnNeedsRecovery).toBe(true)
+    await act(async () => { await view.result.current.handleDelayTurn('enemy-1') })
+    expect(delayTurnMock).not.toHaveBeenCalled()
+    expect(endTurnMock.mock.calls[1]).toEqual(endTurnMock.mock.calls[0])
+    expect(view.deps.addLog).toHaveBeenCalledTimes(1)
+    expect(setLegendaryActionPrompt).toHaveBeenCalledWith({ window_id: 'new' })
+    expect(setLegendaryActionPrompt).not.toHaveBeenCalledWith({ window_id: 'old' })
+    expect(view.aiTimer.current).toBeNull()
+    expect(view.result.current.turnNeedsRecovery).toBe(false)
+  })
+
+  it('does not apply an old completion receipt over a new combat', async () => {
+    endTurnMock.mockResolvedValue({ combat_over: true, outcome: 'victory' })
+    getCombatMock.mockResolvedValue({ combat_id: 'new-battle', current_turn_index: 0,
+      turn_order: [{ character_id: 'char-1', is_player: true }], turn_states: {} })
+    const view = renderControls()
+    await act(async () => { await view.result.current.handleEndTurn() })
+    expect(view.deps.loadCombat).toHaveBeenCalled()
+    expect(view.deps.setCombatOver).not.toHaveBeenCalled()
+    expect(view.deps.setCombat).not.toHaveBeenCalled()
+  })
+
+  it('blocks a second submission before React rerenders and keeps one request id', async () => {
+    let resolveEnd
+    endTurnMock.mockImplementationOnce(() => new Promise(resolve => { resolveEnd = resolve }))
+    getCombatMock.mockResolvedValue({ current_turn_index: 0, turn_order: [{ character_id: 'char-1', is_player: true }] })
+    const view = renderControls()
+    await act(async () => {
+      const pending = view.result.current.handleEndTurn()
+      await view.result.current.handleEndTurn()
+      expect(endTurnMock).toHaveBeenCalledTimes(1)
+      resolveEnd({ next_turn_index: 1 })
+      await pending
+    })
+    expect(view.result.current.turnNeedsRecovery).toBe(false)
+  })
+
 })

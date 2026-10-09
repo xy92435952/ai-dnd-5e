@@ -14,6 +14,7 @@ describe('restPreview', () => {
       spell_slots: { '1st': 0, '2nd': 1 },
       derived: { spell_slots_max: { '1st': 3, '2nd': 2 } },
       conditions: ['poisoned', 'blinded'],
+      condition_durations: { poisoned: 10 },
       death_saves: { successes: 1, failures: 1, stable: false },
     }]
 

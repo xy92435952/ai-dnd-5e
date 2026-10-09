@@ -1,0 +1,59 @@
+{
+  "version": 2,
+  "assets": [
+    {
+      "id": "woodland-v1",
+      "environment": "woodland",
+      "label": "温带林地",
+      "library": "scene-library-v1"
+    },
+    {
+      "id": "settlement-v1",
+      "environment": "settlement",
+      "label": "石木聚落",
+      "library": "scene-library-v1"
+    },
+    {
+      "id": "stone-interior-v1",
+      "environment": "stone",
+      "label": "石砌厅堂",
+      "library": "scene-library-v1"
+    },
+    {
+      "id": "tavern-v1",
+      "environment": "tavern",
+      "label": "酒馆",
+      "library": "scene-library-v2"
+    },
+    {
+      "id": "harbor-v1",
+      "environment": "harbor",
+      "label": "港口码头",
+      "library": "scene-library-v2"
+    },
+    {
+      "id": "room-v1",
+      "environment": "room",
+      "label": "普通室内",
+      "library": "scene-library-v2"
+    },
+    {
+      "id": "cave-v1",
+      "environment": "cave",
+      "label": "自然洞穴",
+      "library": "scene-library-v2"
+    },
+    {
+      "id": "underground-v1",
+      "environment": "underground",
+      "label": "地下通道",
+      "library": "scene-library-v2"
+    },
+    {
+      "id": "camp-v1",
+      "environment": "camp",
+      "label": "野外营地",
+      "library": "scene-library-v2"
+    }
+  ]
+}

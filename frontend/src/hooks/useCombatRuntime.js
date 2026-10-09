@@ -10,6 +10,7 @@ import { useCombatReconnectRefresh } from './useCombatReconnectRefresh'
 import { COMBAT_GRID } from '../utils/combatPage'
 import { canDriveAiCombatTurns } from '../utils/combat'
 import { eventRevisionDomain } from '../utils/revisionOrdering'
+import { selectCombatCharacter } from '../utils/combatSession'
 
 export function useCombatRuntime({
   sessionId,
@@ -94,7 +95,9 @@ export function useCombatRuntime({
   const { logs, logsEndRef, addLog } = log
   const syncBlockedRef = useRef(false)
   const isSyncBlocked = useCallback(() => syncBlockedRef.current, [])
-  const controlledPlayerId = room && myCharacterId ? myCharacterId : playerId
+  const controlledCharacterIds = session?.controlled_character_ids
+  const controlledPlayerId = Array.isArray(controlledCharacterIds)
+    ? playerId : (room && myCharacterId ? myCharacterId : playerId)
   const canDriveAiTurns = canDriveAiCombatTurns({ room, myUserId })
   const aiAuthorityRef = useRef(canDriveAiTurns)
   aiAuthorityRef.current = canDriveAiTurns
@@ -147,17 +150,20 @@ export function useCombatRuntime({
     sessionId,
     playerId: controlledPlayerId,
     selectedTarget,
-    playerClass,
     isRanged,
+    selectedWeaponName: targeting.selectedWeaponName,
+    revision: combat?.combat_revision ?? session?.combat_revision ?? 0,
   })
 
   const derived = useCombatDerivedState({
     combat,
+    session,
     room,
     myCharacterId,
     playerId: controlledPlayerId,
     selectedTarget,
     showThreat,
+    controlledCharacterIds,
     aoePreview,
     aoeHover,
     aoeLockedCenter,
@@ -188,6 +194,14 @@ export function useCombatRuntime({
     isSyncBlocked,
   })
   const loadCombat = flow.loadCombat
+  const snapshotActorId = selectCombatCharacter(combat, session)?.id
+  useEffect(() => {
+    // Realtime combat updates can move initiative or issue a reaction for another
+    // owned sheet. Reload the paired session snapshot to switch its resources too.
+    if (combat && Array.isArray(controlledCharacterIds) && snapshotActorId !== playerId) {
+      void loadCombat({ scheduleAi: false })
+    }
+  }, [combat, controlledCharacterIds, snapshotActorId, playerId, loadCombat])
 
   const {
     onWsEvent,
@@ -195,6 +209,8 @@ export function useCombatRuntime({
     handleMoveTo,
     handleHelpTarget,
     handleInspectTarget,
+    handleRecoverCheck,
+    checkNeedsRecovery,
     handleSpellHover,
     cuttingWordsConfirm,
     confirmCuttingWordsCheck,
@@ -208,7 +224,8 @@ export function useCombatRuntime({
     helpMode,
     isProcessing,
     setIsProcessing,
-    canActThisTurn: derived.canActThisTurn,
+    processingRef,
+    canActThisTurn: derived.canActThisTurn && !flow.attackNeedsRecovery && !flow.spellNeedsRecovery && !flow.smiteNeedsRecovery && !flow.reactionNeedsRecovery && !flow.bossNeedsRecovery,
     selectedTarget,
     entities: derived.entities,
     entityPositions: derived.entityPositions,
@@ -305,12 +322,46 @@ export function useCombatRuntime({
       setError(combatSyncBlockedReason)
       return undefined
     }
+    if (checkNeedsRecovery && fn === handleRecoverCheck) return fn?.(...args)
+    if (flow.turnNeedsRecovery) {
+      // A receipt may predate the current actor's pending work. Reconfirm it
+      // before allowing new actions without resolving or replacing that work.
+      if (fn === flow.handleRecoverTurn) return fn?.(...args)
+      setError('请先重试确认上次结束／延后回合的结果。')
+      return
+    }
+    if (checkNeedsRecovery) {
+      setError('请先取回上次擒抱／推撞／挣脱／检视的结果。')
+      return
+    }
+    if (flow.bossNeedsRecovery && ![flow.handleLegendaryAction, flow.handleSkipLegendaryAction,
+      flow.handleLairAction, flow.handleSkipLairAction].includes(fn)) {
+      setError('请先重试确认刚才的传奇／巢穴动作。')
+      return
+    }
+    if (flow.attackNeedsRecovery && fn !== flow.handleAttack) {
+      setError('请先继续结算攻击')
+      return undefined
+    }
+    if (flow.spellNeedsRecovery && ![flow.handleCastSpell, flow.handleReaction, flow.handleCancelReaction].includes(fn)) {
+      setError('请先继续结算法术')
+      return undefined
+    }
+    if (flow.smiteNeedsRecovery && ![flow.handleSmite, flow.handleCancelSmite].includes(fn)) {
+      setError('请先选择使用或放弃本次神圣斩击')
+      return undefined
+    }
+    if (flow.reactionNeedsRecovery && ![flow.handleReaction, flow.handleCancelReaction].includes(fn)) {
+      setError('请先完成待处理反应选择')
+      return undefined
+    }
     return fn?.(...args)
   }
 
   return {
     session,
     setSession,
+    reloadCombat: loadCombat,
     playerClass,
     playerSubclass,
     playerLevel,
@@ -338,8 +389,10 @@ export function useCombatRuntime({
     setUseBardicSpellSave,
     reactionPrompt,
     cuttingWordsConfirm,
-    legendaryActionPrompt,
-    lairActionPrompt,
+    legendaryActionPrompt: canDriveAiTurns && flow.bossRecoveryPrompt
+      ? (flow.bossRecoveryKind === 'legendary' ? flow.bossRecoveryPrompt : null) : legendaryActionPrompt,
+    lairActionPrompt: canDriveAiTurns && flow.bossRecoveryPrompt
+      ? (flow.bossRecoveryKind === 'lair' ? flow.bossRecoveryPrompt : null) : lairActionPrompt,
     prediction,
     logs,
     logsEndRef,
@@ -350,7 +403,19 @@ export function useCombatRuntime({
     combatSyncBlockedReason,
     canDriveAiTurns,
     loadSessionSnapshot: flow.loadSessionSnapshot,
+    reactionRecoveryPrompt: flow.reactionRecoveryPrompt,
+    reactionRetryPending: flow.reactionRetryPending,
+    smiteRecoveryPrompt: flow.smiteRecoveryPrompt,
+    smiteRetryPending: flow.smiteRetryPending,
+    turnNeedsRecovery: flow.turnNeedsRecovery,
+    checkNeedsRecovery,
+    attackNeedsRecovery: flow.attackNeedsRecovery,
+    spellNeedsRecovery: flow.spellNeedsRecovery,
+    spellWaiting: flow.spellWaiting,
     actions: {
+      handleRecoverTurn: guardCombatAction(flow.handleRecoverTurn),
+      handleRecoverCheck: guardCombatAction(handleRecoverCheck),
+      handleAttack: guardCombatAction(flow.handleAttack),
       onSkillClick: guardCombatAction(onSkillClick),
       handleMoveTo: guardCombatAction(handleMoveTo),
       handleHelpTarget: guardCombatAction(handleHelpTarget),
@@ -364,6 +429,7 @@ export function useCombatRuntime({
       handleEndConcentration: guardCombatAction(flow.handleEndConcentration),
       handleDeathSave: guardCombatAction(flow.handleDeathSave),
       handleSmite: guardCombatAction(flow.handleSmite),
+      handleCancelSmite: guardCombatAction(flow.handleCancelSmite),
       handleReaction: guardCombatAction(flow.handleReaction),
       handleCancelReaction: guardCombatAction(flow.handleCancelReaction),
       handleLegendaryAction: guardCombatAction(flow.handleLegendaryAction),

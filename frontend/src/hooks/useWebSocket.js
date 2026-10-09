@@ -44,6 +44,16 @@ const STATUS_CONNECTED = {
 
 function buildClosedStatus(event) {
   const code = event?.code || null
+  if (code === 4000) {
+    return {
+      state: 'replaced',
+      label: '已在其他页面连接',
+      detail: '请在最新打开的页面继续。关闭其他游戏页面并刷新，可在这里接回同步。',
+      canRetry: false,
+      retryInMs: null,
+      closeCode: code,
+    }
+  }
   if (code === 4401) {
     return {
       state: 'auth_error',
@@ -168,8 +178,13 @@ export function useWebSocket(sessionId, onEvent) {
     }
 
     wsRef.current = ws
+    // A closed socket can deliver queued events after StrictMode remounts or a
+    // room switch. Those events must not tear down the replacement's heartbeat
+    // or schedule another connection using the new room's connect callback.
+    const isCurrentSocket = () => wsRef.current === ws && !closedByUserRef.current
 
     ws.onopen = () => {
+      if (!isCurrentSocket()) return
       setConnected(true)
       setStatus(STATUS_CONNECTED)
       retryCountRef.current = 0
@@ -182,6 +197,7 @@ export function useWebSocket(sessionId, onEvent) {
     }
 
     ws.onmessage = (e) => {
+      if (!isCurrentSocket()) return
       try {
         const event = JSON.parse(e.data)
         onEventRef.current?.(event)
@@ -191,6 +207,7 @@ export function useWebSocket(sessionId, onEvent) {
     }
 
     ws.onclose = (e) => {
+      if (!isCurrentSocket()) return
       setConnected(false)
       cleanup()
       if (closedByUserRef.current) {
@@ -211,6 +228,7 @@ export function useWebSocket(sessionId, onEvent) {
     }
 
     ws.onerror = (err) => {
+      if (!isCurrentSocket()) return
       console.warn('[WS] error:', err)
       setStatus(prev => prev.state === 'connected' ? prev : {
         state: 'unavailable',

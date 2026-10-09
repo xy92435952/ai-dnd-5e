@@ -31,6 +31,37 @@ def validate_two_weapon_fighting_equipment(actor: Any | None) -> None:
         raise CombatAttackRollError(400, error)
 
 
+def other_light_weapons(actor, used_weapon):
+    """Capture the other hand before a thrown main-hand weapon leaves inventory."""
+    if not used_weapon or not _is_light_melee_weapon(used_weapon):
+        return []
+    equipment = getattr(actor, "equipment", None) or {}
+    if _has_equipped_shield(equipment):
+        return []
+    weapons = _equipped_weapons(equipment)
+    if used_weapon not in weapons:
+        return []
+    weapons.remove(used_weapon)
+    return [dict(weapon) for weapon in weapons if _is_light_melee_weapon(weapon)]
+
+
+def select_offhand_weapon(actor, turn_state, weapon_name=None):
+    equipment = getattr(actor, "equipment", None) or {}
+    if _has_equipped_shield(equipment):
+        raise CombatAttackRollError(400, TWO_WEAPON_REQUIRED_MESSAGE)
+    held = _equipped_weapons(equipment)
+    candidates = turn_state.get("offhand_weapons")
+    if candidates is None:
+        # Older in-progress saves did not record the main-hand weapon. Retain
+        # their attack, treating the first equipped weapon as their main hand.
+        validate_two_weapon_fighting_equipment(actor)
+        candidates = other_light_weapons(actor, held[0])
+    for candidate in candidates:
+        if candidate in held and (not weapon_name or candidate.get("name") == weapon_name):
+            return dict(candidate)
+    raise CombatAttackRollError(400, "副手攻击需要本回合先用轻型近战武器攻击，再使用另一只手的轻型近战武器")
+
+
 def _equipped_weapons(equipment: dict[str, Any]) -> list[dict[str, Any]]:
     return [
         weapon

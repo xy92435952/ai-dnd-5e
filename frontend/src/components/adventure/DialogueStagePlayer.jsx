@@ -1,5 +1,8 @@
 import StageBubble from './StageBubble'
 import CompanionReactionPanel from './CompanionReactionPanel'
+import CharacterPortrait from '../CharacterPortrait'
+import { publicSpeaker } from '../../utils/publicSpeaker'
+import '../../styles/world-people.css'
 
 export default function DialogueStagePlayer({
   dialogueQueue,
@@ -7,9 +10,12 @@ export default function DialogueStagePlayer({
   typingText,
   typingDone,
   onAdvanceDialogue,
+  people = [],
+  companions = [],
 }) {
   if (!dialogueQueue[dialogueIdx]) return null
   const currentSegment = dialogueQueue[dialogueIdx]
+  const speakerEntity = publicSpeaker(currentSegment, people, companions)
   const progressText = `${dialogueIdx + 1} / ${dialogueQueue.length}`
   const advanceHint = typingDone ? '▸ 点击继续（空格/回车）' : '… 打字中（点击跳过）'
   const speaker = currentSegment.speaker || (currentSegment.role === 'dm' ? 'DM' : 'NPC')
@@ -30,6 +36,7 @@ export default function DialogueStagePlayer({
       className="dialogue-stage-player"
       aria-label={`${speaker}剧场对白，${progressText}，${typingDone ? '点击继续' : '点击跳过打字'}`}
     >
+      {speakerEntity && <div className="dialogue-speaker-portrait"><CharacterPortrait entity={speakerEntity} /></div>}
       <StageBubble seg={currentSegment} typingText={typingText} typingDone={typingDone} />
       <CompanionReactionPanel
         reactions={currentSegment.companionReactions}

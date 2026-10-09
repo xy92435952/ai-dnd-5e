@@ -1,0 +1,163 @@
+{
+  "schema_version": 1,
+  "pack_id": "scene-library-v1",
+  "created_at": "2026-10-09",
+  "status": "integrated-adventure-backdrop",
+  "provenance": {
+    "method": "built-in image_gen",
+    "external_reference_images": [],
+    "prompts": "prompts.json"
+  },
+  "shared_rules": {
+    "purpose": "environment mood illustration",
+    "tactical_map": false,
+    "reveals_hidden_state": false,
+    "selection": "Use explicit author selection or confirmed public environment tags. Unknown locations use a neutral background.",
+    "interaction": "Image details do not create interactable objects, navigation, collision, visibility or cover.",
+    "production_next_step": "Adventure loads one matching WebP through srcset; PNG originals remain available in the asset gallery."
+  },
+  "assets": [
+    {
+      "id": "woodland-v1",
+      "label": "林地",
+      "tags": [
+        "temperate",
+        "woodland",
+        "clearing"
+      ],
+      "use": "公开可见的温带森林、林间空地",
+      "avoid": "沙漠、雪原、热带雨林、异界",
+      "filename": "woodland-v1.png",
+      "public_url": "/assets/scene-library-v1/woodland-v1.png",
+      "mime": "image/png",
+      "width": 1672,
+      "height": 941,
+      "bytes": 3268278,
+      "sha256": "a6a0291c44c447ecff15c53dacd7c08079d969a02c97b5150e4cc8b40fd97417",
+      "object_position": "50% 50%",
+      "decorative": true,
+      "variant": "neutral-light",
+      "source_format": "original PNG",
+      "web_variants": [
+        {
+          "filename": "woodland-v1-640.webp",
+          "width": 640,
+          "height": 360,
+          "bytes": 57484,
+          "mime": "image/webp",
+          "public_url": "/assets/scene-library-v1/woodland-v1-640.webp"
+        },
+        {
+          "filename": "woodland-v1-1280.webp",
+          "width": 1280,
+          "height": 720,
+          "bytes": 186764,
+          "mime": "image/webp",
+          "public_url": "/assets/scene-library-v1/woodland-v1-1280.webp"
+        }
+      ]
+    },
+    {
+      "id": "settlement-v1",
+      "label": "聚落",
+      "tags": [
+        "settlement",
+        "timber",
+        "stone"
+      ],
+      "use": "公开可见的石木村镇或居民区",
+      "avoid": "沙漠、雪地、现代城市；不得将画中井或建筑自动注册为可交互物",
+      "filename": "settlement-v1.png",
+      "public_url": "/assets/scene-library-v1/settlement-v1.png",
+      "mime": "image/png",
+      "width": 1672,
+      "height": 941,
+      "bytes": 2776974,
+      "sha256": "899e4a957342d65220608376d629b0f14440183c8b4850ea0484e276be8b7e3b",
+      "object_position": "50% 50%",
+      "decorative": true,
+      "variant": "neutral-light",
+      "source_format": "original PNG",
+      "web_variants": [
+        {
+          "filename": "settlement-v1-640.webp",
+          "width": 640,
+          "height": 360,
+          "bytes": 45064,
+          "mime": "image/webp",
+          "public_url": "/assets/scene-library-v1/settlement-v1-640.webp"
+        },
+        {
+          "filename": "settlement-v1-1280.webp",
+          "width": 1280,
+          "height": 720,
+          "bytes": 135100,
+          "mime": "image/webp",
+          "public_url": "/assets/scene-library-v1/settlement-v1-1280.webp"
+        }
+      ]
+    },
+    {
+      "id": "stone-interior-v1",
+      "label": "石砌厅堂",
+      "tags": [
+        "stone",
+        "hall",
+        "ruins"
+      ],
+      "use": "公开可见的人工石构厅堂、拱廊、遗迹",
+      "avoid": "自然洞穴、木屋、通用地下城；不得推断可通行门洞",
+      "filename": "stone-interior-v1.png",
+      "public_url": "/assets/scene-library-v1/stone-interior-v1.png",
+      "mime": "image/png",
+      "width": 1672,
+      "height": 941,
+      "bytes": 2522251,
+      "sha256": "6de435965c22c0fd5962fe46b6ae39207487f7f901a5453f7d23c6556cd92785",
+      "object_position": "50% 50%",
+      "decorative": true,
+      "variant": "neutral-light",
+      "source_format": "original PNG",
+      "web_variants": [
+        {
+          "filename": "stone-interior-v1-640.webp",
+          "width": 640,
+          "height": 360,
+          "bytes": 30248,
+          "mime": "image/webp",
+          "public_url": "/assets/scene-library-v1/stone-interior-v1-640.webp"
+        },
+        {
+          "filename": "stone-interior-v1-1280.webp",
+          "width": 1280,
+          "height": 720,
+          "bytes": 94052,
+          "mime": "image/webp",
+          "public_url": "/assets/scene-library-v1/stone-interior-v1-1280.webp"
+        }
+      ]
+    }
+  ],
+  "references": [
+    {
+      "name": "Alchemy RPG",
+      "url": "https://alchemyrpg.com/",
+      "lesson": "场景叙事与氛围组织"
+    },
+    {
+      "name": "Owlbear Rodeo",
+      "url": "https://docs.owlbear.rodeo/docs/getting-started/",
+      "lesson": "地图、棋子和简洁的桌面交互"
+    },
+    {
+      "name": "Foundry VTT",
+      "url": "https://foundryvtt.com/article/canvas-layers/",
+      "lesson": "背景、天气、角色和规则分层"
+    },
+    {
+      "name": "Roll20",
+      "url": "https://help.roll20.net/hc/en-us/articles/360039734913-Tabletop-Overview",
+      "lesson": "独立素材类型与通用桌面"
+    }
+  ]
+}

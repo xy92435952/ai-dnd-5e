@@ -47,7 +47,14 @@ export default function LegendaryActionPrompt({
         )}
 
         <div className="reaction-prompt-actions" role="group" aria-label={isLair ? '可用巢穴动作' : '可用传奇动作'}>
-          {actions.length > 0 ? (
+          {prompt.retry_pending ? (
+            <>
+              <p role="status">正在确认刚才的选择。重试会取回同一次操作的结果。</p>
+              <button type="button" className="btn-gold reaction-prompt-action" onClick={() => onUse?.()}>
+                {prompt.retry_label || '重试确认'}
+              </button>
+            </>
+          ) : actions.length > 0 ? (
             <div className="legendary-action-prompt-list" role="list" aria-label={isLair ? '巢穴动作选项' : '传奇动作选项'}>
               {actions.map(action => {
                 const targetRef = Array.isArray(action.target_ids) && action.target_ids.length
@@ -73,9 +80,9 @@ export default function LegendaryActionPrompt({
               {isLair ? '当前没有可用巢穴动作。' : '当前没有可用传奇动作。'}
             </div>
           )}
-          <button type="button" className="btn-ghost reaction-prompt-decline" onClick={() => onSkip?.(prompt)}>
+          {!prompt.retry_pending && <button type="button" className="btn-ghost reaction-prompt-decline" onClick={() => onSkip?.(prompt)}>
             {skipLabel}
-          </button>
+          </button>}
         </div>
       </section>
     </div>

@@ -1,6 +1,5 @@
 import { useCallback } from 'react'
 import { charactersApi, gameApi } from '../api/client'
-import { rollDice3D } from '../utils/diceRoller'
 import { applyActionResultEntityStates, applyPlayerHpUpdate, getCombatTurnToken } from '../utils/combat'
 import { formatCombatError } from '../utils/combatErrors'
 import { buildCombatStateChangeSummary } from '../utils/combatLog'
@@ -10,17 +9,10 @@ import {
   normalizeInventoryItem,
 } from '../utils/inventory'
 
-const FEATURE_DICE = {
-  second_wind: { faces: 10, count: 1, label: '活力恢复' },
-  ki_flurry: { faces: 20, count: 1, label: '疾风连击' },
-  portent: { faces: 20, count: 1, label: '预言骰' },
-  bardic_inspiration: { faces: 6, count: 1, label: '灵感骰' },
-  shadow_step: { faces: 20, count: 1, label: '暗影步' },
-}
-
 export function useCombatPlayerActions({
   sessionId,
   playerId,
+  loadCombatSnapshot,
   combat,
   isProcessing,
   canActThisTurn = true,
@@ -37,7 +29,7 @@ export function useCombatPlayerActions({
   addLog,
 }) {
   const runSimpleAction = useCallback(async (actionText, fallbackNarration) => {
-    if (!canActThisTurn || !isPlayerTurn(combat) || isProcessing) return
+    if (!canActThisTurn || !isPlayerTurn(combat) || isProcessing || processingRef.current) return
     processingRef.current = true
     setIsProcessing(true)
     try {
@@ -74,15 +66,13 @@ export function useCombatPlayerActions({
     setIsProcessing(true)
     setError('')
     try {
-      const featureDice = featureName === 'bardic_inspiration' ? null : FEATURE_DICE[featureName]
-      if (featureDice) {
-        const { total } = await rollDice3D(featureDice.faces, featureDice.count)
-        showDice({ faces: featureDice.faces, result: total, label: featureDice.label, count: featureDice.count })
-      }
-
       const result = Object.keys(params || {}).length
         ? await gameApi.classFeature(sessionId, featureName, params)
         : await gameApi.classFeature(sessionId, featureName)
+      // Other legacy feature metadata may be a DC or HP amount, not a die roll.
+      if (['second_wind', 'portent'].includes(featureName) && result.dice_roll) {
+        showDice({ ...result.dice_roll, source: 'server', count: 1 })
+      }
       addLog({
         role: 'player',
         content: result.narration,
@@ -131,8 +121,8 @@ export function useCombatPlayerActions({
   ])
 
   const handleHealingPotion = useCallback(async () => {
-    if (!canActThisTurn || !isPlayerTurn(combat) || isProcessing) return
-    const player = session?.player
+    if (!canActThisTurn || !isPlayerTurn(combat) || isProcessing || processingRef.current) return
+    const player = [session?.player, ...(session?.companions || [])].find(char => char?.id === playerId) || session?.player
     if (!player?.id) {
       setError('找不到当前角色，无法使用治疗药剂')
       return
@@ -152,9 +142,14 @@ export function useCombatPlayerActions({
       const result = await charactersApi.useItem(player.id, potion.name, {
         session_id: sessionId,
         use_in_combat: true,
+        combat_id: combat?.combat_id || combat?.id,
+        expected_turn_token: getCombatTurnToken(combat),
       })
-      setSession?.(mergeConsumableUseResult(session, result))
-      if (result.turn_state) setTurnState(result.turn_state)
+      if (loadCombatSnapshot) await loadCombatSnapshot({ throwOnError: true, scheduleAi: true })
+      else {
+        setSession?.(mergeConsumableUseResult(session, result))
+        if (result.turn_state) setTurnState(result.turn_state)
+      }
       addLog({
         role: 'player',
         content: getInventoryUseSuccessText(potion, result),
@@ -172,6 +167,8 @@ export function useCombatPlayerActions({
     }
   }, [
     addLog,
+    playerId,
+    loadCombatSnapshot,
     canActThisTurn,
     combat,
     isPlayerTurn,

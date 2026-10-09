@@ -50,17 +50,13 @@ describe('DialogueChoices', () => {
 
     fireEvent.click(choice)
 
-    expect(setPendingCheck).toHaveBeenCalledWith({
-      check_type: '运动',
-      dc: 12,
-      character_id: 'player-1',
-      context: '撬开铁门',
-    })
-    expect(onAction).not.toHaveBeenCalled()
+    expect(setPendingCheck).not.toHaveBeenCalled()
+    expect(onAction).toHaveBeenCalledWith('撬开铁门', { actionSource: 'ai_generated_choice' })
   })
 
   it('supports top-level check metadata in the click path', () => {
     const setPendingCheck = vi.fn()
+    const onAction = vi.fn()
 
     render(
       <DialogueChoices
@@ -72,7 +68,7 @@ describe('DialogueChoices', () => {
         }]}
         player={makePlayer()}
         setPendingCheck={setPendingCheck}
-        onAction={vi.fn()}
+        onAction={onAction}
         disabled={false}
       />,
     )
@@ -86,12 +82,8 @@ describe('DialogueChoices', () => {
 
     fireEvent.click(choice)
 
-    expect(setPendingCheck).toHaveBeenCalledWith({
-      check_type: '奥秘',
-      dc: 15,
-      character_id: 'player-1',
-      context: '辨认符文',
-    })
+    expect(setPendingCheck).not.toHaveBeenCalled()
+    expect(onAction).toHaveBeenCalledWith('辨认符文', { actionSource: 'ai_generated_choice' })
   })
 
   it('renders visible intent badges for different choice types', () => {

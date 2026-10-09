@@ -11,6 +11,9 @@ from sqlalchemy.orm.exc import StaleDataError
 
 from models import Character, Session, SessionMember, User
 from services import room_group_state_utils
+from services.character_control_service import set_character_control, reconcile_control_change
+from services.gameplay_lock import serialized_gameplay_mutation
+from services.gameplay_domain import controller_for
 from services.room_audit_service import add_room_audit_log
 from services.state_revision_service import (
     RevisionStamp,
@@ -47,6 +50,7 @@ def _record_offline_for_user(session: Session, user_id: str) -> None:
     flag_modified(session, "game_state")
 
 
+@serialized_gameplay_mutation
 async def claim_character(
     db: AsyncSession,
     user_id: str,
@@ -65,13 +69,16 @@ async def claim_character(
       - 角色属于别的 session
       - 角色已被**别的活跃 SessionMember** 绑（在线 / 离线但还没触发 leave）
     """
+    session = await db.get(Session, session_id)
     member = await get_member(db, session_id, user_id)
-    if not member:
+    if not session or not member:
         raise HTTPException(403, "你不在该房间中")
 
     char = await db.get(Character, character_id)
     if not char:
         raise HTTPException(404, "角色不存在")
+    if char.session_id is None and char.user_id and char.user_id != user_id:
+        raise HTTPException(403, "不能认领其他账号创建的角色")
     if char.session_id is not None and char.session_id != session_id:
         raise HTTPException(404, "角色不属于该房间")
 
@@ -85,19 +92,25 @@ async def claim_character(
     if other and other.user_id != user_id:
         raise HTTPException(409, "该角色已被其他玩家认领")
 
+    previous_control = controller_for(session, char)
+    if previous_control.kind == "human" and previous_control.user_id != user_id:
+        raise HTTPException(403, "不能认领其他玩家正在控制的角色")
+    control_changed = member.character_id != character_id or previous_control.kind != "human" or previous_control.user_id != user_id
+
     if member.character_id and member.character_id != character_id:
         prev = await db.get(Character, member.character_id)
         if prev:
+            set_character_control(session, prev, user_id=None)
             prev.user_id = None
             prev.is_player = False
 
+    set_character_control(session, char, user_id=user_id)
     member.character_id = character_id
     char.user_id = user_id
     char.is_player = True
     char.session_id = session_id
-    session = await db.get(Session, session_id)
-    if session:
-        _clear_start_ready_for_user(session, user_id)
+    _clear_start_ready_for_user(session, user_id)
+    combat_changed = await reconcile_control_change(db, session) if control_changed else False
     add_room_audit_log(
         db,
         session_id=session_id,
@@ -110,12 +123,13 @@ async def claim_character(
         db,
         session,
         session_changed=True,
-        combat_changed=False,
+        combat_changed=combat_changed,
     )
     await db.refresh(member)
     return member
 
 
+@serialized_gameplay_mutation
 async def kick_member(
     db: AsyncSession,
     actor_user_id: str,
@@ -185,6 +199,7 @@ async def kick_member(
     if target.character_id:
         char = await db.get(Character, target.character_id)
         if char:
+            set_character_control(session, char, user_id=None)
             char.user_id = None
             char.is_player = False
 
@@ -257,11 +272,12 @@ async def kick_member(
     )
 
     await room_vote_service.ensure_room_votes(db, session_id, commit=False)
+    combat_changed = await reconcile_control_change(db, session)
     await commit_revisioned(
         db,
         session,
         session_changed=True,
-        combat_changed=False,
+        combat_changed=combat_changed,
     )
     return {
         "kicked": target_user_id,
@@ -272,6 +288,7 @@ async def kick_member(
     }
 
 
+@serialized_gameplay_mutation
 async def transfer_host(
     db: AsyncSession,
     actor_user_id: str,
@@ -295,6 +312,7 @@ async def transfer_host(
     actor.role = "player"
     target.role = "host"
     session.host_user_id = new_host_user_id
+    combat_changed = await reconcile_control_change(db, session)
     add_room_audit_log(
         db,
         session_id=session_id,
@@ -307,7 +325,7 @@ async def transfer_host(
         db,
         session,
         session_changed=True,
-        combat_changed=False,
+        combat_changed=combat_changed,
     )
     return {"new_host_user_id": new_host_user_id}
 
@@ -324,6 +342,7 @@ async def list_members(
         .where(SessionMember.session_id == session_id)
         .order_by(SessionMember.joined_at.asc())
     )
+    from services.character_appearance_service import appearance_fields
     out = []
     now = datetime.utcnow()
     threshold = now - timedelta(seconds=OFFLINE_THRESHOLD_SECONDS)
@@ -338,6 +357,7 @@ async def list_members(
             "role": member.role,
             "character_id": member.character_id,
             "character_name": char.name if char else None,
+            "character_appearance": {**appearance_fields(char), "char_class": char.char_class} if char else None,
             "is_online": member.last_seen_at is not None and member.last_seen_at >= threshold,
             "seconds_since_seen": seconds_since_seen,
             "joined_at": member.joined_at,

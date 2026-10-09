@@ -1,356 +1,147 @@
-import { useCallback } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { gameApi } from '../api/client'
-import { rollDice3D } from '../utils/diceRoller'
 import {
-  applyActionResultEntityStates,
-  collectSpellCastTargetIds,
-  getCombatTurnToken,
-  getMagicInitiateSpellCastInfo,
-  getSpellCastDisabledReason,
-  parseDiceNotation,
-  spellRequiresAttackRoll,
+  applyActionResultEntityStates, collectSpellCastTargetIds, getCombatTurnToken,
+  getMagicInitiateSpellCastInfo, getSpellCastDisabledReason, parseDiceNotation,
 } from '../utils/combat'
 import { formatCombatError } from '../utils/combatErrors'
 import { buildCombatResultImpactSummary, buildCombatStateChangeSummary } from '../utils/combatLog'
-import { selectD20Roll } from '../utils/d20Roll'
 import { getBardicInspiration } from '../utils/bardicInspiration'
 
-function buildSpellAttackD20Plan(prediction = null) {
-  const hasAdvantage = Boolean(prediction?.advantage)
-  const hasDisadvantage = Boolean(prediction?.disadvantage)
-  if (hasAdvantage && !hasDisadvantage) {
-    return { count: 2, mode: 'advantage', label: '法术攻击检定（优势）' }
-  }
-  if (hasDisadvantage && !hasAdvantage) {
-    return { count: 2, mode: 'disadvantage', label: '法术攻击检定（劣势）' }
-  }
-  return { count: 1, mode: 'normal', label: '法术攻击检定' }
+function readCommand(key) {
+  try { return JSON.parse(sessionStorage.getItem(key)) } catch { return null }
 }
-
-function spellAttackIsRangedForPrediction(spell = {}) {
-  const text = `${spell.name || ''} ${spell.name_en || ''} ${spell.desc || ''} ${spell.description || ''}`.toLowerCase()
-  if (/melee spell attack|近战法术攻击|近战法术/.test(text)) return false
-  return true
-}
-
-async function refreshSpellAttackPredictionForRoll({
-  sessionId,
-  playerId,
-  targetId,
-  spell,
-  prediction,
-}) {
-  if (!targetId || typeof gameApi.predict !== 'function') return prediction
-
+function saveCommand(key, command) {
   try {
-    return await gameApi.predict(
-      sessionId,
-      playerId,
-      targetId,
-      'atk',
-      spellAttackIsRangedForPrediction(spell),
-    ) || prediction
-  } catch {
-    return prediction
-  }
+    if (command) sessionStorage.setItem(key, JSON.stringify(command))
+    else sessionStorage.removeItem(key)
+  } catch { /* In-memory retries remain available. */ }
 }
-
-function getCombatEntity(combat, entityId) {
-  if (!entityId) return null
-  return combat?.entities?.[entityId]
-    || (combat?.player?.id === entityId ? combat.player : null)
-    || null
-}
-
-function spellHasSavingThrow(spell = {}) {
-  return Boolean(spell?.save || spell?.save_ability || spell?.saving_throw)
-}
-
-function resolveBardicSpellSaveTargetId({ targetIds = [], selectedTarget = null }) {
-  const normalizedTargets = (targetIds || []).map(String)
-  if (selectedTarget != null && normalizedTargets.includes(String(selectedTarget))) {
-    return String(selectedTarget)
-  }
-  return normalizedTargets.length === 1 ? normalizedTargets[0] : null
-}
-
-async function buildBardicSpellSaveOptions({
-  spell,
-  targetIds,
-  selectedTarget,
-  combat,
-  useBardicSpellSave,
-  setUseBardicSpellSave,
-  showDice,
-}) {
-  if (!useBardicSpellSave || !spellHasSavingThrow(spell)) return {}
-
-  const bardicTargetId = resolveBardicSpellSaveTargetId({ targetIds, selectedTarget })
-  const bardic = getBardicInspiration(getCombatEntity(combat, bardicTargetId))
-  if (!bardicTargetId || !bardic) {
-    setUseBardicSpellSave?.(false)
-    return {}
-  }
-
-  const bardicDice = await rollDice3D(bardic.faces)
-  const bardicRoll = bardicDice.total
-  showDice?.({ faces: bardic.faces, result: bardicRoll, label: `Bardic Inspiration ${bardic.die}`, count: 1 })
-  return {
-    useBardicInspiration: true,
-    bardicInspirationRoll: bardicRoll,
-    bardicTargetId,
-  }
+function confirmationOptions(pending) {
+  const saved = pending?.confirmation_payload
+  return saved ? { useBardicInspiration: saved.use_bardic_inspiration, bardicTargetId: saved.bardic_target_id } : {}
 }
 
 export function useCombatSpellFlow({
-  sessionId,
-  playerId,
-  selectedTarget,
-  aoeHover = null,
-  isProcessing,
-  canActThisTurn = true,
-  processingRef,
-  setIsProcessing,
-  setSpellModalOpen,
-  setError,
-  setTurnState,
-  setCombat,
-  setPlayerSpellSlots,
-  playerSpellSlots = null,
-  setClassResources,
-  addLog,
-  setSelectedTarget,
-  setCombatOver,
-  showDice,
-  combat,
-  prediction = null,
-  useBardicSpellSave = false,
-  setUseBardicSpellSave = null,
+  sessionId, playerId, selectedTarget, aoeHover = null, isProcessing,
+  canActThisTurn = true, processingRef, setIsProcessing, setSpellModalOpen,
+  setError, setTurnState, setCombat, setPlayerSpellSlots, playerSpellSlots = null,
+  setClassResources, addLog, setSelectedTarget, setCombatOver, showDice, combat,
+  useBardicSpellSave = false, setUseBardicSpellSave, loadCombatSnapshot,
 }) {
-  return useCallback(async (spell, level) => {
-    if (!playerId || !canActThisTurn || isProcessing) return
-    const slotLabel = (lvl) => ['1st','2nd','3rd','4th','5th','6th','7th','8th','9th'][lvl-1] || `${lvl}th`
-    const caster = (playerId ? combat?.entities?.[playerId] : null) || combat?.player || null
-    const available = playerSpellSlots
-      ? (lvl) => (playerSpellSlots?.[slotLabel(lvl)] || 0) + (
-        getMagicInitiateSpellCastInfo({ spell, character: caster, castLevel: lvl }).canUse ? 1 : 0
-      )
-      : null
-    const blockedReason = getSpellCastDisabledReason({
-      spell,
-      level,
-      available,
-      selectedTarget,
-      playerId,
-      combat,
-      aoeHover,
-    })
-    if (blockedReason) {
-      setError(blockedReason)
-      return
-    }
-    const targetIds = collectSpellCastTargetIds({
-      spell,
-      selectedTarget,
-      playerId,
-      combat,
-      aoeHover,
-      level,
-    })
+  const key = `combat-spell:${sessionId}:${playerId}:${combat?.combat_id}`
+  const [retry, setRetry] = useState(null)
+  const command = retry?.key === key ? retry.command : readCommand(key)
+  const pending = combat?.turn_states?.[playerId]?.pending_spell || command?.pending
+  const activeKey = useRef(key)
+  const flight = useRef(null)
+  activeKey.current = key
+  const remember = useCallback(value => {
+    saveCommand(key, value)
+    setRetry({ key, command: value })
+  }, [key])
 
+  const handleCastSpell = useCallback(async (spell, level) => {
+    if (!playerId || isProcessing || processingRef.current) return
+    let saved = command
+    if (!pending && !saved) {
+      if (!spell || !canActThisTurn || !combat?.combat_id) return
+      const caster = combat?.entities?.[playerId] || combat?.player
+      const slotLabel = lvl => ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'][lvl - 1]
+      const available = playerSpellSlots ? lvl => (playerSpellSlots[slotLabel(lvl)] || 0)
+        + (getMagicInitiateSpellCastInfo({ spell, character: caster, castLevel: lvl }).canUse ? 1 : 0) : null
+      const blocked = getSpellCastDisabledReason({ spell, level, available, selectedTarget, playerId, combat, aoeHover })
+      if (blocked) { setError(blocked); return }
+      const targetIds = collectSpellCastTargetIds({ spell, selectedTarget, playerId, combat, aoeHover, level })
+      const bardicTarget = targetIds.includes(selectedTarget) ? selectedTarget : (targetIds.length === 1 ? targetIds[0] : null)
+      const bardicEntity = combat?.entities?.[bardicTarget] || (caster?.id === bardicTarget ? caster : null)
+      const useBardic = Boolean(useBardicSpellSave && (spell.save || spell.save_ability || spell.saving_throw)
+        && bardicTarget && getBardicInspiration(bardicEntity))
+      if (useBardicSpellSave && !useBardic) setUseBardicSpellSave?.(false)
+      saved = { intent: {
+        request_id: crypto.randomUUID(), combat_id: combat.combat_id,
+        expected_turn_token: getCombatTurnToken(combat), caster_id: playerId,
+        spell_name: spell.name, spell_level: level, target_id: targetIds[0] || null, target_ids: targetIds,
+      }, options: useBardic ? { useBardicInspiration: true, bardicTargetId: bardicTarget } : {} }
+      remember(saved)
+    }
     processingRef.current = true
+    const operation = Symbol('spell')
+    flight.current = operation
     setIsProcessing(true)
     setSpellModalOpen(false)
     setError('')
-
+    let refresh = true
+    const stillActive = () => activeKey.current === key
     try {
-      const needsSpellAttackRoll = spellRequiresAttackRoll(spell) && targetIds.length === 1
-      let spellAttackD20 = null
-      let secondSpellAttackD20 = null
-      if (needsSpellAttackRoll) {
-        const effectivePrediction = await refreshSpellAttackPredictionForRoll({
-          sessionId,
-          playerId,
-          targetId: targetIds[0],
-          spell,
-          prediction,
-        })
-        const d20Plan = buildSpellAttackD20Plan(effectivePrediction)
-        const attackRoll = await rollDice3D(20, d20Plan.count)
-        const selectedD20 = selectD20Roll(attackRoll, d20Plan.mode)
-        spellAttackD20 = selectedD20.d20
-        secondSpellAttackD20 = selectedD20.secondD20
-        showDice({
-          faces: 20,
-          result: selectedD20.selected ?? spellAttackD20,
-          label: d20Plan.label,
-          count: d20Plan.count,
-        })
+      let prepared = pending
+      if (!prepared) {
+        prepared = await gameApi.spellRoll(sessionId, saved.intent)
+        saved = { ...saved, pending: prepared }
+        remember(saved)
+        if (!stillActive()) return
+        const attack = prepared.attack_roll
+        if (attack) showDice?.({ source: 'server', faces: 20, result: attack.d20,
+          rolls: attack.d20_rolls || [attack.d20], count: attack.d20_rolls?.length || 1, label: '法术攻击检定' })
       }
-
-      const rollResult = await gameApi.spellRoll(
-        sessionId, playerId, spell.name, level,
-        targetIds[0] || null, targetIds, getCombatTurnToken(combat), spellAttackD20, secondSpellAttackD20,
-      )
-
-      if (rollResult.turn_state) setTurnState(rollResult.turn_state)
-
-      const targetDesc = (rollResult.targets || []).map(t => t.name).join('、') || ''
-      if (rollResult.spell_attack_required && rollResult.hit === false) {
-        const attack = rollResult.attack_roll || {}
-        addLog({
-          role: 'player',
-          content: `${spell.name}${targetDesc ? ` -> ${targetDesc}` : ''} spell attack missed (${attack.attack_total ?? '-'} vs AC${attack.target_ac ?? '-'})`,
-          log_type: 'combat',
-          dice_result: { attack: { ...attack, hit: false } },
-          rule_result: 'spell attack missed',
-        })
-        const confirmResult = await gameApi.spellConfirm(sessionId, rollResult.pending_spell_id, null)
-        if (confirmResult.turn_state) setTurnState(confirmResult.turn_state)
-        setPlayerSpellSlots(confirmResult.remaining_slots || {})
-        if (confirmResult.caster_state?.class_resources || confirmResult.actor_state?.class_resources || confirmResult.class_resources) {
-          setClassResources?.(
-            confirmResult.caster_state?.class_resources
-            || confirmResult.actor_state?.class_resources
-            || confirmResult.class_resources,
-          )
-        }
-        setSelectedTarget(null)
-        processingRef.current = false
-        setIsProcessing(false)
+      saved = { ...saved, pending: prepared, options: saved?.options || confirmationOptions(prepared) }
+      remember(saved)
+      const result = await gameApi.spellConfirm(sessionId, prepared.pending_spell_id, saved.options)
+      if (result.action === 'reaction_prompt') {
+        remember({ ...saved, waiting: true })
         return
       }
-      const diceInfo = rollResult.damage_dice || rollResult.heal_dice || ''
-      if (diceInfo) {
-        addLog({
-          role: 'system',
-          content: `${spell.name}${targetDesc ? ` → ${targetDesc}` : ''} — 掷骰 ${diceInfo}`,
-          log_type: 'system',
-        })
+      remember(null)
+      refresh = !result.combat_over
+      if (!stillActive()) return
+      // Old receipts restore the result through the paired snapshot, never stale resources.
+      if (!command) {
+        setCombat(previous => result.combat_revision < (previous?.combat_revision || 0)
+          ? previous : applyActionResultEntityStates(previous, result))
+        if (result.turn_state) setTurnState(result.turn_state)
+        if (result.remaining_slots) setPlayerSpellSlots(result.remaining_slots)
+        const resources = result.caster_state?.class_resources || result.actor_state?.class_resources || result.class_resources
+        if (resources) setClassResources?.(resources)
       }
-
-      setTimeout(async () => {
-        try {
-          const diceStr = rollResult.damage_dice || rollResult.heal_dice || ''
-          const { count: diceCount, faces: diceFaces } = parseDiceNotation(diceStr, { defaultFaces: 6 })
-          let spellRolls = null
-          if (diceStr) {
-            const { total: spellTotal, rolls: spellDiceRolls } = await rollDice3D(diceFaces, diceCount)
-            spellRolls = spellDiceRolls
-            showDice({ faces: diceFaces, result: spellTotal, label: spell.name, count: diceCount })
-          }
-
-          const bardicSpellSaveOptions = await buildBardicSpellSaveOptions({
-            spell,
-            targetIds,
-            selectedTarget,
-            combat,
-            useBardicSpellSave,
-            setUseBardicSpellSave,
-            showDice,
-          })
-          const confirmArgs = [sessionId, rollResult.pending_spell_id, spellRolls]
-          if (Object.keys(bardicSpellSaveOptions).length > 0) {
-            confirmArgs.push(bardicSpellSaveOptions)
-          }
-          const confirmResult = await gameApi.spellConfirm(...confirmArgs)
-
-          setCombat(prev => applyActionResultEntityStates(prev, confirmResult))
-
-          if (confirmResult.turn_state) setTurnState(confirmResult.turn_state)
-          setPlayerSpellSlots(confirmResult.remaining_slots || {})
-          if (confirmResult.caster_state?.class_resources || confirmResult.actor_state?.class_resources || confirmResult.class_resources) {
-            setClassResources?.(
-              confirmResult.caster_state?.class_resources
-              || confirmResult.actor_state?.class_resources
-              || confirmResult.class_resources,
-            )
-          }
-          if (confirmResult.target_state?.save?.bardic_inspiration?.spent) {
-            setUseBardicSpellSave?.(false)
-          }
-          const impactSummary = buildCombatResultImpactSummary(confirmResult)
-          addLog({
-            role: 'player',
-            content: confirmResult.narration,
-            log_type: 'combat',
-            dice_result: confirmResult.dice_result || confirmResult.log_dice_result || null,
-            ...(impactSummary.length > 0 ? { impact_summary: impactSummary } : {}),
-            state_changes: buildCombatStateChangeSummary(confirmResult, {
-              targetName: targetDesc,
-            }),
-          })
-          setSelectedTarget(null)
-
-          if (confirmResult.wild_magic_check) {
-            const wmc = confirmResult.wild_magic_check
-            if (wmc.forced) {
-              addLog({
-                role: 'system',
-                content: `🌀 混沌反噬！${confirmResult.wild_magic_surge?.effect || '野蛮魔法涌动！'}`,
-                log_type: 'system',
-              })
-              if (wmc.surge_roll) {
-                const { total: surgeD20 } = await rollDice3D(20)
-                showDice({ faces: 20, result: surgeD20, label: `涌动效果 #${wmc.surge_roll}` })
-              }
-            } else {
-              const { total: surgeCheck } = await rollDice3D(20)
-              const triggered = surgeCheck === 1
-              showDice({ faces: 20, result: surgeCheck, label: triggered ? '🌀 野蛮魔法涌动！' : '野蛮魔法检测' })
-
-              if (triggered && confirmResult.wild_magic_surge) {
-                addLog({
-                  role: 'system',
-                  content: `🌀 野蛮魔法涌动！d20=${surgeCheck} — ${confirmResult.wild_magic_surge.effect}`,
-                  log_type: 'system',
-                })
-              } else {
-                addLog({
-                  role: 'system',
-                  content: `🎲 野蛮魔法检测: d20=${surgeCheck}（安全，未触发涌动）`,
-                  log_type: 'system',
-                })
-              }
-            }
-          }
-
-          if (confirmResult.combat_over) { setCombatOver(confirmResult.outcome) }
-        } catch (e2) {
-          setError(formatCombatError(e2))
-        } finally {
-          processingRef.current = false
-          setIsProcessing(false)
-        }
-      }, 1200)
-    } catch (e) {
-      setError(formatCombatError(e))
-      processingRef.current = false
-      setIsProcessing(false)
+      const detail = result.dice_detail || {}
+      for (const die of [detail.base_roll, ...(detail.extra_rolls || []), ...(detail.crit_rolls || [])].filter(Boolean)) {
+        const { faces } = parseDiceNotation(die.notation || prepared.damage_dice || prepared.heal_dice || '1d6')
+        showDice?.({ source: 'server', faces, result: die.total, rolls: die.rolls,
+          count: die.rolls?.length || 1, label: prepared.spell_name || saved?.intent?.spell_name || '法术结算' })
+      }
+      if (result.target_state?.save?.bardic_inspiration?.spent) setUseBardicSpellSave?.(false)
+      const impact = buildCombatResultImpactSummary(result)
+      addLog({ role: 'player', content: result.narration, log_type: 'combat',
+        dice_result: result.dice_result || result.log_dice_result || null,
+        ...(impact.length ? { impact_summary: impact } : {}), state_changes: buildCombatStateChangeSummary(result) })
+      const wild = result.wild_magic_check
+      if (wild) {
+        if (typeof wild.d20 === 'number') showDice?.({ source: 'server', faces: 20, result: wild.d20,
+          rolls: [wild.d20], count: 1, label: '野蛮魔法检测' })
+        addLog({ role: 'system', log_type: 'system', content: wild.triggered || wild.forced
+          ? `野蛮魔法涌动${wild.surge_roll ? ` #${wild.surge_roll}` : ''}：${result.wild_magic_surge?.effect || '已结算'}`
+          : `野蛮魔法检测：d20=${wild.d20}，未触发涌动` })
+      }
+      setSelectedTarget(null)
+      if (result.combat_over) setCombatOver(result.outcome)
+    } catch (error) {
+      const status = error.response?.status ?? error.status
+      if (status >= 400 && status < 500 && status !== 408 && status !== 429) remember(null)
+      if (stillActive()) setError(formatCombatError(error))
+    } finally {
+      if (refresh && stillActive()) {
+        try { await loadCombatSnapshot?.({ throwOnError: true, scheduleAi: false }) }
+        catch (error) { setError(formatCombatError(error)) }
+      }
+      if (flight.current === operation) {
+        processingRef.current = false
+        setIsProcessing(false)
+      }
     }
-  }, [
-    addLog,
-    canActThisTurn,
-    combat,
-    isProcessing,
-    playerId,
-    playerSpellSlots,
-    processingRef,
-    prediction,
-    selectedTarget,
-    aoeHover,
-    sessionId,
-    setCombat,
-    setCombatOver,
-    setError,
-    setClassResources,
-    setIsProcessing,
-    setPlayerSpellSlots,
-    setSelectedTarget,
-    setSpellModalOpen,
-    setTurnState,
-    showDice,
-    setUseBardicSpellSave,
-    useBardicSpellSave,
-  ])
+  }, [sessionId, playerId, selectedTarget, aoeHover, isProcessing, canActThisTurn, processingRef,
+    setIsProcessing, setSpellModalOpen, setError, setTurnState, setCombat, setPlayerSpellSlots, playerSpellSlots,
+    setClassResources, addLog, setSelectedTarget, setCombatOver, showDice, combat, useBardicSpellSave,
+    setUseBardicSpellSave, loadCombatSnapshot, key, command, pending, remember])
+
+  return { handleCastSpell, spellNeedsRecovery: Boolean(command || pending), spellWaiting: Boolean(command?.waiting) }
 }

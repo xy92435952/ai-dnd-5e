@@ -2,14 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import AdventurePartyHud from '../AdventurePartyHud'
 
-vi.mock('../../Portrait', () => ({
-  default: ({ className }) => <div className={className} data-testid="portrait" />,
-}))
-
-vi.mock('../../Crests', () => ({
-  classKey: () => 'fighter',
-}))
-
 describe('AdventurePartyHud', () => {
   it('exposes party health and character-sheet actions as a named status list', () => {
     const onOpenCharacter = vi.fn()
@@ -58,7 +50,7 @@ describe('AdventurePartyHud', () => {
     expect(within(current).getByText('Tired Hero HP 6/6')).toHaveClass('party-slot-hp-label')
     expect(currentItem.querySelector('.party-slot')).toHaveClass('active')
     expect(currentItem.querySelector('.party-slot-avatar')).toBeInTheDocument()
-    expect(within(currentItem).getByTestId('portrait')).toHaveClass('party-slot-portrait')
+    expect(currentItem.querySelector('[data-crest="fighter"]')).toBeInTheDocument()
 
     const bloodied = within(party).getByRole('button', {
       name: 'Bloodied Mage，Bloodied Mage HP 2/10',
@@ -66,6 +58,7 @@ describe('AdventurePartyHud', () => {
     const bloodiedItem = bloodied.closest('.party-slot-item')
     expect(bloodiedItem.querySelector('.party-slot')).toHaveClass('low')
     expect(bloodiedItem.querySelector('.avatar-crack')).toBeInTheDocument()
+    expect(bloodiedItem.querySelector('[data-crest="wizard"]')).toHaveAttribute('data-wounded', 'true')
     const bloodiedHpFill = bloodiedItem.querySelector('.party-slot-hp-fill')
     expect(bloodiedHpFill).toBeInTheDocument()
     expect(bloodiedHpFill).toHaveStyle({ '--party-slot-hp-width': '20%' })

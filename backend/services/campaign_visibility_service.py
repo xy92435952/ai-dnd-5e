@@ -3,8 +3,12 @@ from __future__ import annotations
 from copy import deepcopy
 import re
 from typing import Any
+from types import SimpleNamespace
 
 from services.exploration_reaction_service import project_game_state_exploration_reaction
+from services.character_visibility import CharacterView, viewer_matches_character as _viewer_matches_character
+from services.gameplay_domain import public_gameplay_state
+from services.entity_visual_service import public_entity_portrait
 
 
 HIDDEN_STATUS_VALUES = {
@@ -83,13 +87,30 @@ def public_game_state(
     game_state: dict[str, Any] | None,
     campaign_state: dict[str, Any] | None,
     *,
-    viewer_character_id: str | None = None,
+    viewer_character_id: CharacterView = None,
     viewer_user_id: str | None = None,
 ) -> dict[str, Any]:
     if not isinstance(game_state, dict):
         return {}
 
     public_state = deepcopy(game_state)
+    # Cached responses and request fingerprints are internal recovery data. A
+    # response may contain a private action or check, even after last_turn moves on.
+    public_state.pop("action_idempotency", None)
+    if "gameplay" in public_state:
+        public_state["gameplay"] = public_gameplay_state(
+            SimpleNamespace(game_state=game_state), viewer_character_id=viewer_character_id,
+        )
+    known_facts = ((public_state.get("gameplay") or {}).get("world") or {}).get("facts", {})
+    for enemy in public_state.get("enemies") or []:
+        if not isinstance(enemy, dict):
+            continue
+        portrait = public_entity_portrait(enemy.pop("visual", None),
+            viewer_character_id=viewer_character_id, known_fact_ids=known_facts)
+        enemy.pop("portrait", None)
+        enemy.pop("source_monster_id", None)
+        if portrait:
+            enemy["portrait"] = portrait
     public_state.pop("active_lair_action_prompt", None)
     public_state.pop("active_legendary_action_prompt", None)
     _sanitize_trap_state_feather_fall(public_state, viewer_character_id=viewer_character_id)
@@ -105,6 +126,12 @@ def public_game_state(
         hidden_clue_identities = set()
     last_turn = public_state.get("last_turn")
     if isinstance(last_turn, dict):
+        pending = last_turn.get("needs_check") or {}
+        if pending.get("check_id") and (
+            not viewer_user_id or last_turn.get("last_actor_user_id") != viewer_user_id
+        ):
+            last_turn["needs_check"] = None
+            last_turn["player_choices"] = []
         sanitized_last_turn = _sanitize_value(
             last_turn,
             key="last_turn",
@@ -122,7 +149,7 @@ def public_game_state(
 def _sanitize_trap_state_feather_fall(
     game_state: dict[str, Any],
     *,
-    viewer_character_id: str | None,
+    viewer_character_id: CharacterView,
 ) -> None:
     trap_states = game_state.get("trap_states")
     if not isinstance(trap_states, dict):
@@ -146,7 +173,7 @@ def public_log_entry(
     log_entry: dict[str, Any] | None,
     campaign_state: dict[str, Any] | None,
     *,
-    viewer_character_id: str | None = None,
+    viewer_character_id: CharacterView = None,
 ) -> dict[str, Any]:
     if not isinstance(log_entry, dict):
         return {}
@@ -163,7 +190,7 @@ def public_log_entry(
 def _public_ready_action_log_entry(
     log_entry: dict[str, Any],
     *,
-    viewer_character_id: str | None,
+    viewer_character_id: CharacterView,
 ) -> dict[str, Any]:
     entry = deepcopy(log_entry)
     dice = entry.get("dice_result")
@@ -317,14 +344,6 @@ def _redact_enemy_inspect_payload(value: dict[str, Any]) -> dict[str, Any]:
     if isinstance(value.get("check"), dict):
         clean["check"] = deepcopy(value["check"])
     return clean
-
-
-def _viewer_matches_character(viewer_character_id: str | None, character_id: Any) -> bool:
-    return (
-        viewer_character_id is not None
-        and character_id is not None
-        and str(viewer_character_id) == str(character_id)
-    )
 
 
 def public_text(

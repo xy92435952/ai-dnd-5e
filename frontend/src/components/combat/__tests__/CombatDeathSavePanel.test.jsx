@@ -129,4 +129,13 @@ describe('CombatDeathSavePanel', () => {
     expect(button).toHaveAttribute('title', '等待战斗同步恢复')
     expect(screen.getByRole('status')).toHaveTextContent('等待战斗同步恢复后进行死亡豁免。')
   })
+  it('waits for the next turn after a resolved save or a mid-turn knockout', () => {
+    const character = { hp_current: 0, is_player: true, death_saves: { successes: 1, failures: 0 } }
+    const { rerender } = render(<CombatDeathSavePanel character={character} isPlayerTurn
+      turnState={{ death_save_resolved_token: '1:0:p' }} />)
+    expect(screen.getByRole('button', { name: '掷死亡豁免' })).toBeDisabled()
+    rerender(<CombatDeathSavePanel character={character} isPlayerTurn turnState={{ turn_start_hp: 12 }} />)
+    expect(screen.getByRole('button', { name: '掷死亡豁免' })).toBeDisabled()
+  })
+
 })

@@ -63,15 +63,16 @@ async def dying_combat(db_session, sample_session, sample_character):
 
 
 async def test_death_save_natural_20_revives_with_1hp(
-    client, db_session, sample_session, sample_character, sample_user, dying_combat,
+    combat_attack_intent, combat_server_dice, client, db_session, sample_session, sample_character, sample_user, dying_combat,
 ):
     """自然 20 → 立即复活到 1 HP（5e 规则）。"""
     headers = await _auth_headers(client, sample_user)
 
+    combat_server_dice(d20=[20])
     r = await client.post(
         f"/game/combat/{sample_session.id}/death-save",
         headers=headers,
-        json={"character_id": sample_character.id, "d20_value": 20},
+        json=await combat_attack_intent(sample_session.id, {"character_id": sample_character.id}),
     )
     assert r.status_code == 200, r.text
 
@@ -99,18 +100,26 @@ async def test_death_save_natural_20_revives_with_1hp(
 
 
 async def test_death_save_three_successes_stabilize(
-    client, db_session, sample_session, sample_character, sample_user, dying_combat,
+    combat_turn_intent,
+    combat_attack_intent, combat_server_dice, client, db_session, sample_session, sample_character, sample_user, dying_combat,
 ):
     """连续 3 次 d20≥10 → 稳定（stable=True，不再继续掷）。"""
     headers = await _auth_headers(client, sample_user)
 
-    for _ in range(3):
+    dying_combat.turn_order = [dying_combat.turn_order[0]]
+    await db_session.commit()
+    for step in range(3):
+        combat_server_dice(d20=[15])
         r = await client.post(
             f"/game/combat/{sample_session.id}/death-save",
             headers=headers,
-            json={"character_id": sample_character.id, "d20_value": 15},  # 必成功
+            json=await combat_attack_intent(sample_session.id, {"character_id": sample_character.id}),  # 必成功
         )
         assert r.status_code == 200, r.text
+        if step < 2:
+            advanced = await client.post(f"/game/combat/{sample_session.id}/end-turn", headers=headers, json=await combat_turn_intent(sample_session.id))
+            assert advanced.status_code == 200, advanced.text
+            await db_session.refresh(dying_combat)
 
     await db_session.refresh(sample_character)
     ds = sample_character.death_saves or {}
@@ -125,18 +134,26 @@ async def test_death_save_three_successes_stabilize(
 
 
 async def test_death_save_three_failures_kills(
-    client, db_session, sample_session, sample_character, sample_user, dying_combat,
+    combat_turn_intent,
+    combat_attack_intent, combat_server_dice, client, db_session, sample_session, sample_character, sample_user, dying_combat,
 ):
     """连续 3 次 d20<10 → 角色死亡（hp 仍 0 + failures=3）。"""
     headers = await _auth_headers(client, sample_user)
 
-    for _ in range(3):
+    dying_combat.turn_order = [dying_combat.turn_order[0]]
+    await db_session.commit()
+    for step in range(3):
+        combat_server_dice(d20=[5])
         r = await client.post(
             f"/game/combat/{sample_session.id}/death-save",
             headers=headers,
-            json={"character_id": sample_character.id, "d20_value": 5},  # 必失败
+            json=await combat_attack_intent(sample_session.id, {"character_id": sample_character.id}),  # 必失败
         )
         assert r.status_code == 200, r.text
+        if step < 2:
+            advanced = await client.post(f"/game/combat/{sample_session.id}/end-turn", headers=headers, json=await combat_turn_intent(sample_session.id))
+            assert advanced.status_code == 200, advanced.text
+            await db_session.refresh(dying_combat)
 
     await db_session.refresh(sample_character)
     ds = sample_character.death_saves or {}
@@ -145,16 +162,17 @@ async def test_death_save_three_failures_kills(
 
 
 async def test_dead_character_cannot_keep_rolling_death_saves(
-    client, db_session, sample_session, sample_character, sample_user, dying_combat,
+    combat_attack_intent, combat_server_dice, client, db_session, sample_session, sample_character, sample_user, dying_combat,
 ):
     headers = await _auth_headers(client, sample_user)
     sample_character.death_saves = {"successes": 0, "failures": 3, "stable": False}
     await db_session.commit()
 
+    combat_server_dice(d20=[20])
     response = await client.post(
         f"/game/combat/{sample_session.id}/death-save",
         headers=headers,
-        json={"character_id": sample_character.id, "d20_value": 20},
+        json=await combat_attack_intent(sample_session.id, {"character_id": sample_character.id}),
     )
 
     assert response.status_code == 400
@@ -162,15 +180,16 @@ async def test_dead_character_cannot_keep_rolling_death_saves(
 
 
 async def test_death_save_natural_1_counts_two_failures(
-    client, db_session, sample_session, sample_character, sample_user, dying_combat,
+    combat_attack_intent, combat_server_dice, client, db_session, sample_session, sample_character, sample_user, dying_combat,
 ):
     """自然 1 算 2 次失败（5e 规则）。一次自然 1 → failures=2。"""
     headers = await _auth_headers(client, sample_user)
 
+    combat_server_dice(d20=[1])
     r = await client.post(
         f"/game/combat/{sample_session.id}/death-save",
         headers=headers,
-        json={"character_id": sample_character.id, "d20_value": 1},
+        json=await combat_attack_intent(sample_session.id, {"character_id": sample_character.id}),
     )
     assert r.status_code == 200, r.text
 
@@ -180,7 +199,7 @@ async def test_death_save_natural_1_counts_two_failures(
 
 
 async def test_death_save_bardic_inspiration_can_turn_failure_into_success(
-    client, db_session, sample_session, sample_character, sample_user, dying_combat,
+    combat_attack_intent, combat_server_dice, client, db_session, sample_session, sample_character, sample_user, dying_combat,
 ):
     headers = await _auth_headers(client, sample_user)
     sample_character.class_resources = {
@@ -193,15 +212,11 @@ async def test_death_save_bardic_inspiration_can_turn_failure_into_success(
     }
     await db_session.commit()
 
+    combat_server_dice(d20=[6], damage=[4])
     response = await client.post(
         f"/game/combat/{sample_session.id}/death-save",
         headers=headers,
-        json={
-            "character_id": sample_character.id,
-            "d20_value": 6,
-            "use_bardic_inspiration": True,
-            "bardic_inspiration_roll": 4,
-        },
+        json=await combat_attack_intent(sample_session.id, {"character_id": sample_character.id, "use_bardic_inspiration": True}),
     )
 
     assert response.status_code == 200, response.text
@@ -235,8 +250,8 @@ async def test_death_save_bardic_inspiration_can_turn_failure_into_success(
 
 
 @pytest.mark.parametrize("life_state", ["dying", "stable", "dead"])
-async def test_zero_hp_character_cannot_take_combat_actions(
-    life_state, client, db_session, sample_session, sample_character, sample_user, dying_combat,
+async def test_zero_hp_character_cannot_take_combat_actions(combat_turn_intent, combat_reaction_intent, combat_smite_intent,
+    combat_attack_intent, combat_server_dice, life_state, client, db_session, sample_session, sample_character, sample_user, dying_combat,
 ):
     headers = await _auth_headers(client, sample_user)
     sample_character.hp_current = 0
@@ -249,6 +264,7 @@ async def test_zero_hp_character_cannot_take_combat_actions(
     }[life_state]
     await db_session.commit()
 
+    combat_server_dice(d20=[12])
     requests = [
         (
             "move",
@@ -263,7 +279,7 @@ async def test_zero_hp_character_cannot_take_combat_actions(
             client.post(
                 f"/game/combat/{sample_session.id}/attack-roll",
                 headers=headers,
-                json={"entity_id": sample_character.id, "target_id": "goblin-1", "d20_value": 12},
+                json=await combat_attack_intent(sample_session.id, {"entity_id": sample_character.id, "target_id": "goblin-1"}),
             ),
         ),
         (
@@ -271,7 +287,7 @@ async def test_zero_hp_character_cannot_take_combat_actions(
             client.post(
                 f"/game/combat/{sample_session.id}/action",
                 headers=headers,
-                json={"action_text": "attack", "target_id": "goblin-1"},
+                json=await combat_attack_intent(sample_session.id, {"action_text": "attack", "target_id": "goblin-1"}),
             ),
         ),
         (
@@ -279,12 +295,7 @@ async def test_zero_hp_character_cannot_take_combat_actions(
             client.post(
                 f"/game/combat/{sample_session.id}/spell",
                 headers=headers,
-                json={
-                    "caster_id": sample_character.id,
-                    "spell_name": "cure-wounds",
-                    "spell_level": 1,
-                    "target_id": sample_character.id,
-                },
+                json=await combat_attack_intent(sample_session.id, {"caster_id": sample_character.id, "spell_name": "cure-wounds", "spell_level": 1, "target_id": sample_character.id}),
             ),
         ),
         (
@@ -292,12 +303,7 @@ async def test_zero_hp_character_cannot_take_combat_actions(
             client.post(
                 f"/game/combat/{sample_session.id}/spell-roll",
                 headers=headers,
-                json={
-                    "caster_id": sample_character.id,
-                    "spell_name": "cure-wounds",
-                    "spell_level": 1,
-                    "target_id": sample_character.id,
-                },
+                json=await combat_attack_intent(sample_session.id, {"caster_id": sample_character.id, "spell_name": "cure-wounds", "spell_level": 1, "target_id": sample_character.id}),
             ),
         ),
         (
@@ -305,7 +311,7 @@ async def test_zero_hp_character_cannot_take_combat_actions(
             client.post(
                 f"/game/combat/{sample_session.id}/reaction",
                 headers=headers,
-                json={"reaction_type": "shield", "character_id": sample_character.id},
+                json=await combat_reaction_intent(sample_session.id, {'reaction_type': 'shield', 'character_id': sample_character.id}),
             ),
         ),
         (
@@ -313,7 +319,7 @@ async def test_zero_hp_character_cannot_take_combat_actions(
             client.post(
                 f"/game/combat/{sample_session.id}/smite",
                 headers=headers,
-                json={"slot_level": 1, "target_id": "goblin-1"},
+                json=await combat_smite_intent(sample_session.id, {'slot_level': 1, 'target_id': 'goblin-1'}),
             ),
         ),
         (
@@ -321,7 +327,7 @@ async def test_zero_hp_character_cannot_take_combat_actions(
             client.post(
                 f"/game/combat/{sample_session.id}/grapple-shove",
                 headers=headers,
-                json={"action_type": "grapple", "target_id": "goblin-1"},
+                json=await combat_turn_intent(sample_session.id, {"action_type": "grapple", "target_id": "goblin-1"}),
             ),
         ),
         (
@@ -345,12 +351,13 @@ async def test_zero_hp_character_cannot_take_combat_actions(
     for label, request in requests:
         response = await request
         assert response.status_code == 400, f"{label}: {response.status_code} {response.text}"
-        expected_text = "cannot react" if label == "reaction" else "cannot act"
+        expected_text = "fresh confirmed weapon hit" if label == "smite" else "cannot react" if label == "reaction" else "cannot act"
         assert expected_text in response.text
 
 
-async def test_zero_hp_character_can_end_turn_to_avoid_stalling_combat(
-    client, db_session, sample_session, sample_character, sample_user, dying_combat,
+async def test_zero_hp_character_must_resolve_death_save_before_ending_turn(
+    combat_turn_intent,
+    combat_attack_intent, combat_server_dice, client, db_session, sample_session, sample_character, sample_user, dying_combat,
 ):
     headers = await _auth_headers(client, sample_user)
     sample_character.hp_current = 0
@@ -360,22 +367,30 @@ async def test_zero_hp_character_can_end_turn_to_avoid_stalling_combat(
     response = await client.post(
         f"/game/combat/{sample_session.id}/end-turn",
         headers=headers,
+        json=await combat_turn_intent(sample_session.id),
     )
 
+    assert response.status_code == 409, response.text
+    combat_server_dice(d20=[15])
+    saved = await client.post(f"/game/combat/{sample_session.id}/death-save", headers=headers,
+        json=await combat_attack_intent(sample_session.id, {"character_id": sample_character.id}))
+    assert saved.status_code == 200, saved.text
+    response = await client.post(f"/game/combat/{sample_session.id}/end-turn", headers=headers, json=await combat_turn_intent(sample_session.id))
     assert response.status_code == 200, response.text
     await db_session.refresh(dying_combat)
     assert dying_combat.current_turn_index == 1
 
 
 async def test_dying_character_can_still_roll_death_save_after_action_gate(
-    client, sample_session, sample_character, sample_user, dying_combat,
+    combat_attack_intent, combat_server_dice, client, sample_session, sample_character, sample_user, dying_combat,
 ):
     headers = await _auth_headers(client, sample_user)
 
+    combat_server_dice(d20=[15])
     response = await client.post(
         f"/game/combat/{sample_session.id}/death-save",
         headers=headers,
-        json={"character_id": sample_character.id, "d20_value": 15},
+        json=await combat_attack_intent(sample_session.id, {"character_id": sample_character.id}),
     )
 
     assert response.status_code == 200, response.text
@@ -383,8 +398,10 @@ async def test_dying_character_can_still_roll_death_save_after_action_gate(
 
 
 async def test_grapple_shove_can_spend_cutting_words_on_target_contested_check(
-    client, db_session, sample_session, sample_character, sample_user, dying_combat, monkeypatch,
+    combat_turn_intent,     client, db_session, sample_session, sample_character, sample_user, dying_combat, monkeypatch,
+    combat_server_dice,
 ):
+    combat_server_dice(damage=[3])
     import services.combat_grapple_service as grapple_service
 
     sample_character.char_class = "Bard"
@@ -428,12 +445,12 @@ async def test_grapple_shove_can_spend_cutting_words_on_target_contested_check(
     response = await client.post(
         f"/game/combat/{sample_session.id}/grapple-shove",
         headers=headers,
-        json={
+        json=await combat_turn_intent(sample_session.id, {
             "action_type": "grapple",
             "target_id": "goblin-1",
             "use_cutting_words": True,
-            "cutting_words_roll": 3,
-        },
+
+        }),
     )
 
     assert response.status_code == 200, response.text
@@ -458,9 +475,12 @@ async def test_grapple_shove_can_spend_cutting_words_on_target_contested_check(
     assert "grappled" in goblin.get("conditions", [])
 
 
+
 async def test_grapple_escape_can_spend_cutting_words_on_source_contested_check(
-    client, db_session, sample_session, sample_character, sample_user, dying_combat, monkeypatch,
+    combat_turn_intent,     client, db_session, sample_session, sample_character, sample_user, dying_combat, monkeypatch,
+    combat_server_dice,
 ):
+    combat_server_dice(damage=[3])
     import api.combat.grapples as grapples
 
     sample_character.char_class = "Bard"
@@ -505,12 +525,12 @@ async def test_grapple_escape_can_spend_cutting_words_on_source_contested_check(
     response = await client.post(
         f"/game/combat/{sample_session.id}/grapple-escape",
         headers=headers,
-        json={
+        json=await combat_turn_intent(sample_session.id, {
             "source_id": "goblin-1",
             "skill": "athletics",
             "use_cutting_words": True,
-            "cutting_words_roll": 3,
-        },
+
+        }),
     )
 
     assert response.status_code == 200, response.text
@@ -534,8 +554,9 @@ async def test_grapple_escape_can_spend_cutting_words_on_source_contested_check(
     assert "grappled" not in sample_character.conditions
 
 
+
 async def test_incapacitating_condition_blocks_combat_action(
-    client, db_session, sample_session, sample_character, sample_user, dying_combat,
+    combat_attack_intent, combat_server_dice, client, db_session, sample_session, sample_character, sample_user, dying_combat,
 ):
     headers = await _auth_headers(client, sample_user)
     sample_character.hp_current = 12
@@ -543,10 +564,11 @@ async def test_incapacitating_condition_blocks_combat_action(
     sample_character.conditions = ["unconscious"]
     await db_session.commit()
 
+    combat_server_dice(d20=[12])
     response = await client.post(
         f"/game/combat/{sample_session.id}/attack-roll",
         headers=headers,
-        json={"entity_id": sample_character.id, "target_id": "goblin-1", "d20_value": 12},
+        json=await combat_attack_intent(sample_session.id, {"entity_id": sample_character.id, "target_id": "goblin-1"}),
     )
 
     assert response.status_code == 400
@@ -554,7 +576,7 @@ async def test_incapacitating_condition_blocks_combat_action(
 
 
 async def test_charmed_character_cannot_attack_recorded_charmer(
-    client, db_session, sample_session, sample_character, sample_user, dying_combat,
+    combat_turn_intent,     combat_attack_intent, combat_server_dice, client, db_session, sample_session, sample_character, sample_user, dying_combat,
 ):
     headers = await _auth_headers(client, sample_user)
     sample_character.hp_current = 12
@@ -576,10 +598,11 @@ async def test_charmed_character_cannot_attack_recorded_charmer(
     }
     await db_session.commit()
 
+    combat_server_dice(d20=[12])
     attack_roll_response = await client.post(
         f"/game/combat/{sample_session.id}/attack-roll",
         headers=headers,
-        json={"entity_id": sample_character.id, "target_id": "goblin-1", "d20_value": 12},
+        json=await combat_attack_intent(sample_session.id, {"entity_id": sample_character.id, "target_id": "goblin-1"}),
     )
     assert attack_roll_response.status_code == 400
     assert "charmed" in attack_roll_response.text
@@ -587,7 +610,7 @@ async def test_charmed_character_cannot_attack_recorded_charmer(
     direct_response = await client.post(
         f"/game/combat/{sample_session.id}/action",
         headers=headers,
-        json={"action_text": "attack", "target_id": "goblin-1"},
+        json=await combat_attack_intent(sample_session.id, {"action_text": "attack", "target_id": "goblin-1"}),
     )
     assert direct_response.status_code == 400
     assert "charmed" in direct_response.text
@@ -596,21 +619,16 @@ async def test_charmed_character_cannot_attack_recorded_charmer(
         grapple_response = await client.post(
             f"/game/combat/{sample_session.id}/grapple-shove",
             headers=headers,
-            json={"action_type": action_type, "target_id": "goblin-1"},
+            json=await combat_turn_intent(sample_session.id, {"action_type": action_type, "target_id": "goblin-1"}),
         )
         assert grapple_response.status_code == 400
         assert "charmed" in grapple_response.text
 
+    combat_server_dice(d20=[12])
     spell_roll_response = await client.post(
         f"/game/combat/{sample_session.id}/spell-roll",
         headers=headers,
-        json={
-            "caster_id": sample_character.id,
-            "spell_name": "火焰射线",
-            "spell_level": 0,
-            "target_id": "goblin-1",
-            "d20_value": 12,
-        },
+        json=await combat_attack_intent(sample_session.id, {"caster_id": sample_character.id, "spell_name": "火焰射线", "spell_level": 0, "target_id": "goblin-1"}),
     )
     assert spell_roll_response.status_code == 400
     assert "charmed" in spell_roll_response.text
@@ -618,12 +636,7 @@ async def test_charmed_character_cannot_attack_recorded_charmer(
     direct_spell_response = await client.post(
         f"/game/combat/{sample_session.id}/spell",
         headers=headers,
-        json={
-            "caster_id": sample_character.id,
-            "spell_name": "神圣烈焰",
-            "spell_level": 0,
-            "target_id": "goblin-1",
-        },
+        json=await combat_attack_intent(sample_session.id, {"caster_id": sample_character.id, "spell_name": "神圣烈焰", "spell_level": 0, "target_id": "goblin-1"}),
     )
     assert direct_spell_response.status_code == 400
     assert "charmed" in direct_spell_response.text
@@ -637,7 +650,7 @@ async def test_charmed_character_cannot_attack_recorded_charmer(
 
 
 async def test_attack_roll_lucky_spends_point_and_stores_pending_attack(
-    client, db_session, sample_session, sample_character, sample_user, dying_combat,
+    combat_attack_intent, combat_server_dice, client, db_session, sample_session, sample_character, sample_user, dying_combat,
 ):
     headers = await _auth_headers(client, sample_user)
     sample_character.hp_current = 12
@@ -658,16 +671,11 @@ async def test_attack_roll_lucky_spends_point_and_stores_pending_attack(
     }
     await db_session.commit()
 
+    combat_server_dice(d20=[2, 18])
     response = await client.post(
         f"/game/combat/{sample_session.id}/attack-roll",
         headers=headers,
-        json={
-            "entity_id": sample_character.id,
-            "target_id": "goblin-1",
-            "d20_value": 2,
-            "use_lucky": True,
-            "lucky_d20_value": 18,
-        },
+        json=await combat_attack_intent(sample_session.id, {"entity_id": sample_character.id, "target_id": "goblin-1", "use_lucky": True}),
     )
 
     assert response.status_code == 200, response.text
@@ -681,6 +689,7 @@ async def test_attack_roll_lucky_spends_point_and_stores_pending_attack(
         "context": "attack_roll",
         "d20_before": 2,
         "d20_after": 18,
+        "rolled_d20": 18,
         "lucky_points_remaining": 0,
     }
     assert data["dice_result"]["attack"]["lucky"] == data["lucky"]
@@ -696,7 +705,7 @@ async def test_attack_roll_lucky_spends_point_and_stores_pending_attack(
 
 
 async def test_attack_roll_bardic_inspiration_spends_die_and_stores_pending_attack(
-    client, db_session, sample_session, sample_character, sample_user, dying_combat,
+    combat_attack_intent, combat_server_dice, client, db_session, sample_session, sample_character, sample_user, dying_combat,
 ):
     headers = await _auth_headers(client, sample_user)
     sample_character.hp_current = 12
@@ -723,16 +732,11 @@ async def test_attack_roll_bardic_inspiration_spends_die_and_stores_pending_atta
     }
     await db_session.commit()
 
+    combat_server_dice(d20=[6], damage=[2])
     response = await client.post(
         f"/game/combat/{sample_session.id}/attack-roll",
         headers=headers,
-        json={
-            "entity_id": sample_character.id,
-            "target_id": "goblin-1",
-            "d20_value": 6,
-            "use_bardic_inspiration": True,
-            "bardic_inspiration_roll": 2,
-        },
+        json=await combat_attack_intent(sample_session.id, {"entity_id": sample_character.id, "target_id": "goblin-1", "use_bardic_inspiration": True}),
     )
 
     assert response.status_code == 200, response.text
@@ -800,7 +804,7 @@ async def test_incapacitating_condition_blocks_basic_combat_actions(
     assert dying_combat.turn_states[sample_character.id]["action_used"] is False
 
 
-async def test_incapacitating_condition_blocks_reaction(
+async def test_incapacitating_condition_blocks_reaction(combat_reaction_intent,
     client, db_session, sample_session, sample_character, sample_user, dying_combat,
 ):
     headers = await _auth_headers(client, sample_user)
@@ -812,7 +816,7 @@ async def test_incapacitating_condition_blocks_reaction(
     response = await client.post(
         f"/game/combat/{sample_session.id}/reaction",
         headers=headers,
-        json={"reaction_type": "shield", "character_id": sample_character.id},
+        json=await combat_reaction_intent(sample_session.id, {'reaction_type': 'shield', 'character_id': sample_character.id}),
     )
 
     assert response.status_code == 400
@@ -820,82 +824,59 @@ async def test_incapacitating_condition_blocks_reaction(
     assert "stunned" in response.text
 
 
-async def test_incapacitating_condition_blocks_pending_attack_confirmation(
-    client, db_session, sample_session, sample_character, sample_user, dying_combat,
+async def test_confirmed_attack_finishes_if_attacker_later_incapacitated(
+    combat_attack_intent, combat_server_dice, client, db_session, sample_session, sample_character, sample_user, dying_combat,
 ):
     headers = await _auth_headers(client, sample_user)
-    pending_attack_id = "pending-stunned-attack"
     sample_character.hp_current = 12
     sample_character.death_saves = None
+    await db_session.commit()
+    combat_server_dice(d20=[15])
+    attack = await client.post(f"/game/combat/{sample_session.id}/attack-roll", headers=headers,
+                               json=await combat_attack_intent(sample_session.id, {"entity_id": sample_character.id, "target_id": "goblin-1"}))
+    assert attack.status_code == 200 and attack.json()["hit"], attack.text
+    pending_attack_id = attack.json()["pending_attack_id"]
     sample_character.conditions = ["stunned"]
-    dying_combat.turn_states = {
-        sample_character.id: {
-            "action_used": False,
-            "bonus_action_used": False,
-            "reaction_used": False,
-            "movement_used": 0,
-            "movement_max": 6,
-            "base_movement_max": 6,
-            "pending_attack": {
-                "pending_attack_id": pending_attack_id,
-                "hit": True,
-            },
-        }
-    }
     await db_session.commit()
 
+    combat_server_dice(damage=[4])
     response = await client.post(
         f"/game/combat/{sample_session.id}/damage-roll",
         headers=headers,
-        json={"pending_attack_id": pending_attack_id, "damage_values": [4]},
+        json={"pending_attack_id": pending_attack_id},
     )
 
-    assert response.status_code == 400
-    assert "cannot act" in response.text
-    assert "stunned" in response.text
-
-    await db_session.refresh(dying_combat)
-    turn_state = dying_combat.turn_states[sample_character.id]
-    assert turn_state["pending_attack"]["pending_attack_id"] == pending_attack_id
+    assert response.status_code == 200, response.text
+    assert response.json()["target_new_hp"] == 0
+    assert "pending_attack" not in response.json()["turn_state"]
 
 
-async def test_incapacitating_condition_blocks_pending_spell_confirmation(
-    client, db_session, sample_session, sample_character, sample_user, dying_combat,
+async def test_prepared_spell_confirmation_finishes_after_caster_becomes_incapacitated(
+    combat_attack_intent, combat_server_dice, client, db_session, sample_session, sample_character, sample_user, dying_combat,
 ):
     headers = await _auth_headers(client, sample_user)
-    pending_spell_id = "pending-paralyzed-spell"
     sample_character.hp_current = 12
     sample_character.death_saves = None
-    sample_character.conditions = ["paralyzed"]
-    dying_combat.turn_states = {
-        sample_character.id: {
-            "action_used": False,
-            "bonus_action_used": False,
-            "reaction_used": False,
-            "movement_used": 0,
-            "movement_max": 6,
-            "base_movement_max": 6,
-            "pending_spell": {
-                "pending_spell_id": pending_spell_id,
-                "spell_name": "fire-bolt",
-            },
-        }
-    }
+    sample_character.conditions = []
+    sample_character.spell_slots = {"1st": 2}
+    # Keep a surviving enemy so the persisted turn state can be inspected.
+    sample_session.game_state = {**sample_session.game_state, "enemies": [{
+        "id": "goblin-1", "name": "Target", "hp_current": 100, "derived": {"hp_max": 100, "ac": 12}}]}
     await db_session.commit()
-
-    response = await client.post(
-        f"/game/combat/{sample_session.id}/spell-confirm",
-        headers=headers,
-        json={"pending_spell_id": pending_spell_id, "damage_values": [4]},
-    )
-
-    assert response.status_code == 400
-    assert "cannot act" in response.text
-    assert "paralyzed" in response.text
-
+    prepared = await client.post(f"/game/combat/{sample_session.id}/spell-roll", headers=headers,
+        json=await combat_attack_intent(sample_session.id, {"caster_id": sample_character.id,
+            "spell_name": "魔法飞弹", "spell_level": 1, "target_id": "goblin-1"}))
+    assert prepared.status_code == 200, prepared.text
+    sample_character.conditions = ["paralyzed"]
+    await db_session.commit()
+    combat_server_dice(damage=[2])
+    response = await client.post(f"/game/combat/{sample_session.id}/spell-confirm", headers=headers,
+        json={"pending_spell_id": prepared.json()["pending_spell_id"]})
+    assert response.status_code == 200, response.text
     await db_session.refresh(dying_combat)
-    turn_state = dying_combat.turn_states[sample_character.id]
-    assert turn_state["pending_spell"]["pending_spell_id"] == pending_spell_id
+    await db_session.refresh(sample_character)
+    assert "pending_spell" not in dying_combat.turn_states[sample_character.id]
+    assert sample_character.spell_slots == {"1st": 1}
 
 
 async def test_zero_hp_character_cannot_make_exploration_skill_check(
@@ -1095,7 +1076,7 @@ async def aoe_combat(db_session, sample_session, sample_character):
 
 
 async def test_aoe_heal_targets_self_plus_companions(
-    client, db_session, sample_session, sample_character, sample_user, aoe_combat,
+    combat_attack_intent, client, db_session, sample_session, sample_character, sample_user, aoe_combat,
 ):
     """治疗类法术（cure-wounds 单目标，但端点支持 target_ids 多目标）→ 受伤队友 HP 增加。"""
     headers = await _auth_headers(client, sample_user)
@@ -1108,12 +1089,7 @@ async def test_aoe_heal_targets_self_plus_companions(
     r = await client.post(
         f"/game/combat/{sample_session.id}/spell",
         headers=headers,
-        json={
-            "caster_id":   sample_character.id,
-            "spell_name":  "cure-wounds",
-            "spell_level": 1,
-            "target_ids":  [sample_character.id],
-        },
+        json=await combat_attack_intent(sample_session.id, {"caster_id": sample_character.id, "spell_name": "cure-wounds", "spell_level": 1, "target_ids": [sample_character.id]}),
     )
     # 法术系统对 spell_name 拼写敏感；只断言不抛 500（任何 4xx 表示业务校验，OK）
     assert r.status_code != 500, r.text

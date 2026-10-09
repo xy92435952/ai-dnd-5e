@@ -175,6 +175,12 @@ class RoomStateUpdated(_BaseEvent):
         return self
 
 
+class GameplayUpdated(_BaseEvent):
+    """Invalidate the viewer-scoped session snapshot after a world/rest change."""
+    type: Literal["gameplay_updated"] = "gameplay_updated"
+    reason: str
+
+
 class ExplorationReactionPrompt(_BaseEvent):
     """Private exploration-mode reaction prompt for the prompted viewer only."""
     type: Literal["exploration_reaction_prompt"] = "exploration_reaction_prompt"
@@ -306,7 +312,7 @@ WSEvent = Union[
     AiCompanionsFilled, MemberKicked, HostTransferred, CharacterClaimed,
     MemberOnline, MemberOffline, Typing, WSError,
     DMThinkingStart, DMResponded, DMSpeakTurn, RoomStateUpdated,
-    ExplorationReactionPrompt,
+    ExplorationReactionPrompt, GameplayUpdated,
     CombatUpdate, TurnChanged, EntityMoved,
 ]
 
@@ -316,7 +322,7 @@ WS_EVENT_TYPES = frozenset({
     "ai_companions_filled", "member_kicked", "host_transferred", "character_claimed",
     "member_online", "member_offline", "typing", "error",
     "dm_thinking_start", "dm_responded", "dm_speak_turn", "room_state_updated",
-    "exploration_reaction_prompt",
+    "exploration_reaction_prompt", "gameplay_updated",
     "combat_update", "turn_changed", "entity_moved",
 })
 
@@ -330,7 +336,7 @@ __all__ = [
     "MemberOnline", "MemberOffline", "Typing", "WSError",
     # DM
     "DMThinkingStart", "DMResponded", "DMSpeakTurn", "RoomStateUpdated",
-    "ExplorationReactionPrompt",
+    "ExplorationReactionPrompt", "GameplayUpdated",
     # 战斗
     "CombatUpdate", "TurnChanged", "EntityMoved",
 ]

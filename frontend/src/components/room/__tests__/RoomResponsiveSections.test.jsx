@@ -8,10 +8,6 @@ vi.mock('../../Portrait', () => ({
   default: () => <div data-testid="portrait" />,
 }))
 
-vi.mock('../../Crests', () => ({
-  classKey: () => 'fighter',
-}))
-
 describe('Room responsive section wrappers', () => {
   it('exposes stable wrappers for narrow lobby layouts', () => {
     const { container } = render(

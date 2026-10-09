@@ -1,0 +1,188 @@
+"""Party rest agreement and atomic benefits on the shared campaign clock."""
+from uuid import uuid4
+
+from fastapi import HTTPException
+
+from models import GameLog
+from schemas.gameplay import RestPlan, HitDiceWindow
+from schemas.game_requests import RestRequest
+from services.adjudication_service import assert_no_pending_adjudication
+from services.character_roster import CharacterRoster
+from services.gameplay_domain import controller_for, read_gameplay_state, write_gameplay_state
+from services.state_revision_service import commit_revisioned
+from services.world_state_service import advance_world_time
+from services.character_rest_service import advance_character_time, spend_hit_dice
+from services.combat_ai_control_service import ai_combat_driver_user_id
+
+
+async def rest_controllers(db, session, party) -> dict[str, str]:
+    owners = {}
+    ai_operator = await ai_combat_driver_user_id(db, session)
+    for character in party:
+        control = controller_for(session, character)
+        owners[character.id] = (
+            control.user_id if control.kind == "human"
+            else ai_operator
+        )
+    return owners
+
+
+def _pending_response(plan):
+    return {"rest_type": plan.rest_type, "status": "awaiting_consent", "rest_id": plan.id,
+            "pending_rest": plan.model_dump(mode="json"), "characters": [], "interrupted": False}
+
+
+def _remember_result(state, rest_id, response):
+    state.rests.pending = None
+    state.rests.results[rest_id] = response
+    for key in list(state.rests.results)[:-8]:
+        del state.rests.results[key]
+
+
+def close_hit_dice_window(session, *, keep_preparation=False):
+    state = read_gameplay_state(session)
+    if state.rests.hit_dice_window or (state.rests.preparation_windows and not keep_preparation):
+        state.rests.hit_dice_window = None
+        if not keep_preparation:
+            state.rests.preparation_windows.clear()
+        write_gameplay_state(session, state)
+
+
+async def spend_rest_hit_die(*, db, session, user_id, rest_id, request):
+    party = await CharacterRoster(db, session).party()
+    if (await rest_controllers(db, session, party)).get(request.character_id) != user_id:
+        raise HTTPException(403, "不能替其他玩家消耗生命骰")
+    state = read_gameplay_state(session)
+    cached = state.rests.hit_dice_results.get(request.request_id)
+    if cached:
+        if cached["character_id"] != request.character_id or cached["rest_id"] != rest_id:
+            raise HTTPException(409, "生命骰请求编号已被其他操作使用")
+        return cached
+    window = state.rests.hit_dice_window
+    if session.combat_active or not window or window.rest_id != rest_id or request.character_id not in window.character_ids or window.world_time_minutes != state.world.clock.elapsed_minutes:
+        raise HTTPException(409, "本次短休已结束，不能继续消耗生命骰")
+    assert_no_pending_adjudication(session)
+    character = next(c for c in party if c.id == request.character_id)
+    result = spend_hit_dice(character, 1)
+    if not result["hit_dice_spent"]:
+        raise HTTPException(409, "当前角色不能消耗生命骰：生命值已满、骰子不足或无法接受治疗")
+    result.update(rest_id=rest_id, world_time_minutes=window.world_time_minutes)
+    state.rests.hit_dice_results[request.request_id] = result
+    for key in list(state.rests.hit_dice_results)[:-80]:
+        del state.rests.hit_dice_results[key]
+    write_gameplay_state(session, state)
+    db.add(GameLog(session_id=session.id, role="system", log_type="dice", dice_result=result,
+                   content=f"{character.name} 消耗一颗生命骰，恢复 {result['hp_recovered']} HP。"))
+    await commit_revisioned(db, session, session_changed=True, combat_changed=False)
+    return result
+
+
+async def take_party_rest(*, db, session, user_id: str, rest_type: str, request: RestRequest,
+                          interrupted: bool = False, interruption_reason: str | None = None):
+    from api.game_routes.campaign import _apply_rest_to_character, _interrupted_rest_result
+
+    state = read_gameplay_state(session)
+    replay_id = request.proposal_id or request.request_id
+    if replay_id and replay_id in state.rests.results:
+        cached = state.rests.results[replay_id]
+        if cached["rest_type"] != rest_type:
+            raise HTTPException(409, "休息编号已用于另一种休息")
+        return cached
+    party = await CharacterRoster(db, session).party()
+    owners = await rest_controllers(db, session, party)
+    required_users = sorted(set(owners.values()) - {None})
+    if user_id not in required_users:
+        raise HTTPException(403, "只有队伍角色的控制者可以决定休息")
+    plan = state.rests.pending
+    if request.decision == "cancel":
+        if not plan or request.proposal_id != plan.id:
+            raise HTTPException(409, "休息提议已失效，请刷新")
+        response = {"rest_type": plan.rest_type, "rest_id": plan.id, "status": "cancelled", "characters": [], "interrupted": False}
+        _remember_result(state, plan.id, response)
+        write_gameplay_state(session, state)
+        await commit_revisioned(db, session, session_changed=True, combat_changed=False)
+        return response
+    if session.combat_active:
+        raise HTTPException(409, "战斗中无法休息")
+    assert_no_pending_adjudication(session, allow_rest=True)
+    if not state.world.rest_conditions.rest_allowed:
+        raise HTTPException(409, "当前环境不允许完成休息")
+    if rest_type == "long" and not state.world.rest_conditions.can_sleep:
+        raise HTTPException(409, "当前环境无法完成所需睡眠，不能获得长休收益")
+    if plan:
+        if request.proposal_id != plan.id and request.request_id != plan.id:
+            raise HTTPException(409, "队伍已有休息提议，请先确认或取消")
+        if plan.rest_type != rest_type or sorted(plan.character_ids) != sorted(owners) or plan.required_user_ids != required_users or plan.started_at_minute != state.world.clock.elapsed_minutes:
+            raise HTTPException(409, "队伍或世界状态已改变，请取消旧休息提议")
+    else:
+        if request.proposal_id:
+            raise HTTPException(409, "休息提议不存在或已过期")
+        plan = RestPlan(id=request.request_id or str(uuid4()), rest_type=rest_type,
+                        started_at_minute=state.world.clock.elapsed_minutes,
+                        character_ids=list(owners), required_user_ids=required_users)
+    for character_id, count in request.hit_dice.items():
+        character = next((c for c in party if c.id == character_id), None)
+        if character is None or owners.get(character_id) != user_id:
+            raise HTTPException(403, "不能替其他玩家选择生命骰")
+        available = character.level if character.hit_dice_remaining is None else character.hit_dice_remaining
+        if rest_type != "short" or isinstance(count, bool) or count < 0 or count > available:
+            raise HTTPException(400, "生命骰数量无效或不足")
+    # Repeated agreements cannot silently change someone else's resource choice.
+    plan.hit_dice.update(request.hit_dice)
+    if user_id not in plan.accepted_user_ids:
+        plan.accepted_user_ids.append(user_id)
+    if set(plan.required_user_ids) != set(plan.accepted_user_ids):
+        state.rests.hit_dice_window = None
+        state.rests.pending = plan
+        write_gameplay_state(session, state)
+        await commit_revisioned(db, session, session_changed=True, combat_changed=False)
+        return _pending_response(plan)
+
+    ineligible = {}
+    if rest_type == "long":
+        for character in party:
+            previous = state.world.clock.last_long_rest_started.get(character.id)
+            if character.hp_current < 1:
+                ineligible[character.id] = "开始长休时至少需要 1 点生命值"
+            elif previous is not None and plan.started_at_minute - previous < 1440:
+                ineligible[character.id] = "24 小时内不能再次获得长休收益"
+        if len(ineligible) == len(party) and not interrupted:
+            raise HTTPException(409, next(iter(ineligible.values())))
+    state.rests.pending = plan
+    write_gameplay_state(session, state)
+    timing = advance_world_time(session, 0 if interrupted else (480 if rest_type == "long" else 60), source_action_id=plan.id, resting=True, requires_sleep=rest_type == "long")
+    interrupted = interrupted or timing["interrupted"]
+    state = read_gameplay_state(session)
+    results = []
+    for character in party:
+        expired = advance_character_time(character, timing["elapsed_minutes"])
+        if interrupted or character.id in ineligible:
+            result = _interrupted_rest_result(character, rest_type)
+            result["ineligible_reason"] = ineligible.get(character.id)
+        else:
+            if rest_type == "long" and character.concentration:
+                from services.combat_concentration_effect_service import set_concentration_with_cleanup
+                await set_concentration_with_cleanup(db, session, character, None)
+            result = _apply_rest_to_character(
+                character, rest_type, hit_dice_to_spend=plan.hit_dice.get(character.id, 0),
+                reduce_exhaustion=state.world.rest_conditions.food_available and state.world.rest_conditions.water_available,
+            )
+            if rest_type == "long":
+                state.world.clock.last_long_rest_started[character.id] = plan.started_at_minute
+                from services.character_preparation_service import grant_preparation
+                grant_preparation(state, character, f"long_rest:{plan.id}")
+        result["conditions_removed"] = list(dict.fromkeys(expired + result.get("conditions_removed", [])))
+        results.append({"character_id": character.id, **result})
+    response = {"rest_type": rest_type, "rest_id": plan.id, "status": "interrupted" if interrupted else "completed",
+                "interrupted": interrupted, "interruption_reason": interruption_reason or ("世界事件阻止休息完成" if interrupted else None),
+                "characters": results, **{key: value for key, value in timing.items() if key not in {"event_ids", "interrupted"}}}
+    _remember_result(state, plan.id, response)
+    state.rests.hit_dice_window = HitDiceWindow(rest_id=plan.id, character_ids=plan.character_ids, world_time_minutes=timing["world_time_minutes"]) if rest_type == "short" and not interrupted else None
+    write_gameplay_state(session, state)
+    db.add(GameLog(session_id=session.id, role="system", log_type="system", content=(
+        f"队伍{'休息被打断' if interrupted else '完成长休' if rest_type == 'long' else '完成短休'}，经过 {timing['elapsed_minutes']} 分钟。"
+    )))
+    from services.progression_service import evaluate_milestones
+    evaluate_milestones(session, party)
+    await commit_revisioned(db, session, session_changed=True, combat_changed=False)
+    return response

@@ -1,10 +1,10 @@
 import asyncio
-from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from services.combat_reaction_command_service import assert_no_pending_reaction
+from fastapi import APIRouter, Body, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from api.deps import assert_can_act, assert_session_access, char_brief, get_session_or_404, get_user_id
+from api.deps import assert_can_act, assert_session_access, get_session_or_404, get_user_id
 from api.game_routes.action_multiplayer import (
     assert_current_speaker as _assert_current_speaker,
     handle_multiplayer_table_only_result as _handle_multiplayer_table_only_result,
@@ -13,24 +13,24 @@ from api.game_routes.action_multiplayer import (
 )
 from api.game_routes.action_runtime import (
     broadcast_dm_thinking as _broadcast_dm_thinking,
-    get_session_member as _get_session_member,
     load_latest_combat_state as _load_latest_combat_state,
-    load_recent_log_contents as _load_recent_log_contents,
     maybe_block_combat_input as _maybe_block_combat_input,
 )
 from database import get_db
 from models import Character, GameLog, Module, Session
-from schemas.game_requests import PlayerActionRequest
+from schemas.game_requests import AITakeoverRequest, PlayerActionRequest
 from schemas.game_responses import PlayerActionResponse
 from services.character_roster import CharacterRoster
 from services.game_action_source_service import normalize_action_source
 from services.game_combat_action_service import execute_natural_language_combat_action
 from services.game_exploration_service import execute_exploration_action
+from services.adjudication_service import assert_no_pending_adjudication, continuation_text, finish_check, require_check
+from services.gameplay_lock import gameplay_session_lock
+from services.rest_service import close_hit_dice_window
 from services.game_multiplayer_service import (
     apply_multiplayer_room_decision,
     broadcast_multiplayer_room_state,
 )
-from services.langgraph_client import langgraph_client
 from services.smoke_scenario_seed import (
     is_stage8_public_combat_sync_action,
     try_execute_stage7_5_seed_action,
@@ -52,6 +52,26 @@ from services.game_action_idempotency_service import (
 router = APIRouter(prefix="/game", tags=["game"])
 
 
+@router.get("/sessions/{session_id}/action-receipt")
+async def get_action_receipt(
+    session_id: str,
+    key: str,
+    db: AsyncSession = Depends(get_db),
+    user_id: str = Depends(get_user_id),
+) -> dict[str, str]:
+    from services.game_action_idempotency_service import action_receipt_status
+    session = await get_session_or_404(session_id, db)
+    await assert_session_access(session, user_id, db)
+    status = action_receipt_status(session, key=key, user_id=user_id)
+    if status == "unknown":
+        # Expiration alone cannot prove the worker stopped. Wait for the shared
+        # writer queue, then re-read before allowing manual review of an orphan.
+        async with gameplay_session_lock(session_id):
+            await db.refresh(session)
+            status = action_receipt_status(session, key=key, user_id=user_id)
+    return {"status": status}
+
+
 @router.post("/action", response_model=PlayerActionResponse)
 async def player_action(
     req: PlayerActionRequest,
@@ -59,7 +79,69 @@ async def player_action(
     user_id: str = Depends(get_user_id),
 ):
     """玩家行动统一入口：战斗自然语言分支 + 探索 DM Agent 分支。"""
+    async with gameplay_session_lock(req.session_id):
+        return await _player_action_locked(req, db, user_id)
+
+
+async def _player_action_locked(req, db, user_id):
     try:
+        session = await get_session_or_404(req.session_id,db)
+        await assert_session_access(session,user_id,db)
+        key = normalize_idempotency_key(req.idempotency_key)
+        if key and not req.resolution_id:
+            cached = get_cached_action_response(session, key=key, fingerprint=action_payload_fingerprint(
+                session_id=session.id, user_id=user_id, action_text=req.action_text,
+                action_source=req.action_source, character_id=req.character_id,
+                combat_id=req.combat_id, expected_turn_token=req.expected_turn_token,
+            ))
+            if cached is not None:
+                if cached.get("actor_character_id"):
+                    await assert_can_act(session, user_id, cached["actor_character_id"], db,
+                                         require_current_turn=False, allow_incapacitated=True)
+                return cached
+        if session.combat_active:
+            from services.combat_boss_command_service import assert_no_pending_boss_window
+            assert_no_pending_boss_window(session)
+            from services.combat_command_service import assert_no_pending_smite, assert_no_pending_attack, assert_no_pending_spell
+            current_combat = await _load_latest_combat_state(db, session.id)
+            if current_combat:
+                assert_no_pending_attack(current_combat)
+                assert_no_pending_smite(current_combat)
+                await assert_no_pending_reaction(db, current_combat)
+                assert_no_pending_spell(current_combat)
+                if not key or not req.combat_id or not req.expected_turn_token:
+                    raise HTTPException(422, "战斗文字行动需要请求 ID、战斗 ID 和回合令牌")
+                from api.combat._shared import _assert_expected_turn_token
+                if str(current_combat.id) != req.combat_id:
+                    raise HTTPException(409, "行动所属战斗已经变化，请刷新")
+                _assert_expected_turn_token(current_combat, req.expected_turn_token, detail_prefix="Combat intent")
+        elif req.combat_id:
+            raise HTTPException(409, "原战斗已经结束，请刷新")
+
+        key = normalize_idempotency_key(req.idempotency_key)
+        if req.resolution_id:
+            from services.character_control_service import reconcile_pending_control
+            await reconcile_pending_control(db, session)
+            record = require_check(session,req.resolution_id,user_id=user_id)
+            if req.character_id and req.character_id != record.actor_character_id:
+                raise HTTPException(409, "续接角色与原检定不一致")
+            await assert_can_act(session,user_id,record.actor_character_id,db,require_current_turn=False)
+            if record.phase == "completed":
+                return record.response
+            if record.phase != "resolved":
+                raise HTTPException(409,"请先投掷并结算当前检定")
+            req = req.model_copy(update={"action_text":continuation_text(record),"action_source":"system_action"})
+        elif not session.combat_active:
+            if key:
+                cached = get_cached_action_response(session,key=key,fingerprint=action_payload_fingerprint(
+                    session_id=session.id,user_id=user_id,action_text=req.action_text,action_source=req.action_source,
+                    character_id=req.character_id, combat_id=req.combat_id, expected_turn_token=req.expected_turn_token,
+                ))
+                if cached is not None:
+                    return cached
+            if req.action_source == "system_action":
+                raise HTTPException(400,"检定续接必须提供服务端的 resolution_id")
+            assert_no_pending_adjudication(session)
         key = normalize_idempotency_key(req.idempotency_key)
         if key:
             return await _run_player_action_idempotently(req=req, db=db, user_id=user_id, key=key)
@@ -106,16 +188,19 @@ async def _run_player_action_idempotently(
     session = await get_session_or_404(req.session_id, db)
     await assert_session_access(session, user_id, db)
     session_id = session.id
-    action_source = normalize_action_source(session, req.action_text, req.action_source)
     fingerprint = action_payload_fingerprint(
         session_id=session_id,
         user_id=user_id,
         action_text=req.action_text,
-        action_source=action_source,
+        action_source=req.action_source,
+        character_id=req.character_id, combat_id=req.combat_id, expected_turn_token=req.expected_turn_token,
     )
 
     async with action_idempotency_lock(session_id, user_id, key):
         await db.refresh(session)
+        if req.resolution_id:
+            from services.character_control_service import reconcile_pending_control
+            await reconcile_pending_control(db, session)
         cached = get_cached_action_response(session, key=key, fingerprint=fingerprint)
         if cached is not None:
             return cached
@@ -177,6 +262,9 @@ async def _run_player_action(
     multiplayer_decision = None
 
     async def prepare_action_commit(response: dict) -> None:
+        close_hit_dice_window(session)
+        if req.resolution_id:
+            finish_check(session,req.resolution_id,response)
         if session.is_multiplayer:
             clear_dm_thinking_state(session, actor_user_id=user_id)
         if before_commit:
@@ -184,12 +272,17 @@ async def _run_player_action(
 
     if session.is_multiplayer:
         await room_service.update_heartbeat(db, session.id, user_id)
-        player = await _resolve_multiplayer_player(db, session, user_id)
+        player = (
+            await db.get(Character, require_check(session, req.resolution_id, user_id=user_id).actor_character_id)
+            if req.resolution_id else await db.get(Character, req.character_id) if req.character_id
+            else await _resolve_multiplayer_player(db, session, user_id)
+        )
         if not session.combat_active:
             if player:
                 await assert_can_act(session, user_id, player.id, db, require_current_turn=False)
-            _assert_current_speaker(session, user_id)
-            if not is_stage8_public_combat_sync_action(req.action_text):
+            if not req.resolution_id:
+                _assert_current_speaker(session, user_id)
+            if not req.resolution_id and not is_stage8_public_combat_sync_action(req.action_text):
                 multiplayer_decision = await _run_multiplayer_table_gate(
                     db=db,
                     session=session,
@@ -221,18 +314,28 @@ async def _run_player_action(
             party_groups=party_groups,
         )
     else:
-        player = await db.get(Character, session.player_character_id)
+        player = await db.get(Character, (
+            require_check(session, req.resolution_id, user_id=user_id).actor_character_id
+            if req.resolution_id else req.character_id or session.player_character_id
+        ))
         if not session.combat_active and player:
             await assert_can_act(session, user_id, player.id, db, require_current_turn=False)
 
     roster = CharacterRoster(db, session)
     characters = await roster.party()
+    if player is None or player.id not in {c.id for c in characters}:
+        raise HTTPException(403, "行动角色不在本队伍中")
+    if action_source == "ai_generated_choice":
+        choice_actor = ((session.game_state or {}).get("last_turn") or {}).get("last_actor_character_id")
+        if choice_actor and choice_actor != player.id:
+            raise HTTPException(409, "这些选项属于上一位行动角色，请为当前角色重新声明行动")
     combat_state = await _load_latest_combat_state(db, session.id) if session.combat_active else None
 
     db.add(GameLog(
         session_id=req.session_id,
         role="player",
         content=req.action_text,
+        visibility=(require_check(session,req.resolution_id,user_id=user_id).visibility if req.resolution_id else None),
         log_type="narrative" if not session.combat_active else "combat",
     ))
 
@@ -258,6 +361,7 @@ async def _run_player_action(
                 player=player,
                 characters=characters,
                 action_text=req.action_text,
+                user_id=user_id,
                 before_commit=prepare_action_commit,
             )
             await clear_dm_thinking(db, session, actor_user_id=user_id, broadcast_room=True)
@@ -342,90 +446,21 @@ async def _run_player_action(
         after_success=after_multiplayer_success if multiplayer_decision else None,
         after_commit=after_multiplayer_commit if multiplayer_decision else None,
         before_commit=prepare_action_commit,
+        continuation_check_id=req.resolution_id,
     )
 
 
 @router.post("/sessions/{session_id}/ai-takeover", response_model=PlayerActionResponse)
 async def ai_takeover_action(
     session_id: str,
+    req: AITakeoverRequest = Body(default_factory=AITakeoverRequest),
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
 ):
-    """替离线的当前发言者 AI 代演一句，然后走完整探索 DM 流程。"""
-    session = await get_session_or_404(session_id, db)
-    await assert_session_access(session, user_id, db)
-    if not session.is_multiplayer:
-        raise HTTPException(400, "仅多人模式可用")
-    if session.combat_active:
-        raise HTTPException(400, "战斗中由先攻顺序自动处理 AI 行动，无需手动代演")
-
-    if not await _get_session_member(db, session.id, user_id):
-        raise HTTPException(403, "你不在该房间中")
-    await room_service.update_heartbeat(db, session.id, user_id)
-
-    speaker_uid = ((session.game_state or {}).get("multiplayer", {}) or {}).get("current_speaker_user_id")
-    if not speaker_uid:
-        raise HTTPException(400, "当前没有发言者")
-    if speaker_uid == user_id:
-        raise HTTPException(400, "你就是当前发言者，请直接出招")
-
-    speaker_member = await _get_session_member(db, session.id, speaker_uid)
-    if not speaker_member or not speaker_member.character_id:
-        raise HTTPException(400, "当前发言者没有绑定角色")
-
-    threshold = datetime.utcnow() - timedelta(seconds=room_service.OFFLINE_THRESHOLD_SECONDS)
-    if speaker_member.last_seen_at and speaker_member.last_seen_at >= threshold:
-        raise HTTPException(409, "该玩家仍在线，无法触发 AI 代演（请等他出招或转发言权）")
-
-    speaker_char = await db.get(Character, speaker_member.character_id)
-    if not speaker_char:
-        raise HTTPException(404, "speaker 的角色已被删除")
-
-    await assert_can_act(session, speaker_uid, speaker_char.id, db, require_current_turn=False)
-
-    module = await db.get(Module, session.module_id)
-    roster = CharacterRoster(db, session)
-    characters = [speaker_char] + await roster.companions()
-    recent_contents = await _load_recent_log_contents(db, session_id)
-    action_text = await langgraph_client.generate_takeover_action(
-        character=char_brief(speaker_char),
-        scene=session.current_scene or "",
-        recent_logs=recent_contents,
-    )
-
-    db.add(GameLog(
-        session_id=session_id,
-        role="player",
-        content=f"[AI 代演] {action_text}",
-        log_type="narrative",
-    ))
-    dm_thinking = await start_dm_thinking(
-        db,
-        session,
-        actor_user_id=speaker_uid,
-        action_text=action_text,
-    )
-    party_groups = ((session.game_state or {}).get("multiplayer", {}) or {}).get("party_groups") or []
-    await _broadcast_dm_thinking(
-        session.id,
-        speaker_uid,
-        action_text,
-        dm_thinking=dm_thinking,
-        party_groups=party_groups,
-    )
-
-    return await execute_exploration_action(
-        db=db,
-        session=session,
-        module=module,
-        characters=characters,
-        actor=speaker_char,
-        actor_user_id=speaker_uid,
-        action_text=action_text,
-        action_source="ai_takeover",
-        is_takeover=True,
-        takeover_by_user_id=user_id,
-    )
+    from services.exploration_takeover_service import execute_takeover
+    async with gameplay_session_lock(session_id):
+        session = await get_session_or_404(session_id, db)
+        return await execute_takeover(db=db, session=session, user_id=user_id, request=req)
 
 
 async def _broadcast_deterministic_action_result(

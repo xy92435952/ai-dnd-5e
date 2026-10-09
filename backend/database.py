@@ -48,6 +48,13 @@ async def init_db():
 
 async def _ensure_compat_schema(conn) -> None:
     """Apply tiny idempotent schema patches for older deployed databases."""
+    character_columns = await conn.run_sync(_table_columns, 'characters')
+    for name, definition in {
+        'gender': 'VARCHAR(20)', 'gender_label': 'VARCHAR(40)',
+        'portrait': 'JSON', 'appearance_revision': 'INTEGER NOT NULL DEFAULT 0',
+    }.items():
+        if name not in character_columns:
+            await _add_column_if_missing(conn, 'characters', name, definition)
     game_log_columns = await conn.run_sync(_table_columns, "game_logs")
     missing_game_log_columns = {
         "visibility": "JSON",

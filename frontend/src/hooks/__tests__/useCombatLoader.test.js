@@ -477,6 +477,21 @@ describe('useCombatLoader', () => {
     expect(deps.triggerAiTurn).not.toHaveBeenCalled()
   })
 
+  it('waits for a private guest reaction and resumes the same enemy turn once cleared', async () => {
+    const combat = { round_number: 2, current_turn_index: 0, reaction_pending: true,
+      turn_order: [{ character_id: 'enemy-1', is_player: false }], turn_states: {} }
+    getCombatMock.mockResolvedValue(combat)
+    getSessionMock.mockResolvedValue({ player: { id: 'char-1' }, logs: [] })
+    const { result, deps, aiTimer } = renderLoader()
+    await act(async () => { await result.current.loadCombat() })
+    expect(aiTimer.current).toBeNull()
+    expect(deps.setReactionPrompt).toHaveBeenCalledWith(null)
+    getCombatMock.mockResolvedValue({ ...combat, reaction_pending: false })
+    await act(async () => { await result.current.loadCombat() })
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(deps.triggerAiTurn).toHaveBeenCalledOnce()
+  })
+
   it('clears stale boss prompts while loading a combat snapshot without prompt fields', async () => {
     getCombatMock.mockResolvedValue({
       round_number: 2,
@@ -662,7 +677,7 @@ describe('useCombatLoader', () => {
     aiTimer.current = setTimeout(() => {}, 1000)
 
     await act(async () => {
-      await result.current.loadCombat()
+      expect(await result.current.loadCombat()).toEqual({ combat: null, combatEnded: true })
     })
 
     expect(aiTimer.current).toBeNull()

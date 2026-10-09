@@ -2,14 +2,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import AdventureBottomHud from '../AdventureBottomHud'
 
-vi.mock('../../Portrait', () => ({
-  default: () => <div data-testid="portrait" />,
-}))
-
-vi.mock('../../Crests', () => ({
-  classKey: () => 'fighter',
-}))
-
 const members = [
   {
     id: 'char-1',

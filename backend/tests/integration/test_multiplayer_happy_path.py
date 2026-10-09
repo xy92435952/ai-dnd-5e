@@ -77,8 +77,8 @@ async def _ready_all(client, session_id: str, users: list[dict]) -> None:
         assert response.status_code == 200, response.text
 
 
-async def test_four_player_multiplayer_happy_path_room_to_combat_reaction_and_end(
-    client,
+async def test_four_player_multiplayer_happy_path_room_to_combat_reaction_and_end(combat_reaction_intent,
+    combat_attack_intent, combat_server_dice, client,
     db_session,
     sample_module,
     monkeypatch,
@@ -221,28 +221,18 @@ async def test_four_player_multiplayer_happy_path_room_to_combat_reaction_and_en
     current_turn = combat_payload["turn_order"][combat_payload["current_turn_index"]]
     assert current_turn["character_id"] == characters[0]["id"]
 
-    bad_attack = await client.post(f"/game/combat/{session_id}/attack-roll", headers=_h(users[2]["token"]), json={
-        "entity_id": characters[2]["id"],
-        "target_id": enemy["id"],
-        "action_type": "ranged",
-        "d20_value": 18,
-    })
+    combat_server_dice(d20=[18])
+    bad_attack = await client.post(f"/game/combat/{session_id}/attack-roll", headers=_h(users[2]["token"]), json=await combat_attack_intent(session_id, {"entity_id": characters[2]["id"], "target_id": enemy["id"], "action_type": "ranged"}))
     assert bad_attack.status_code == 403
     assert "不是你的回合" in bad_attack.text
 
-    attack = await client.post(f"/game/combat/{session_id}/attack-roll", headers=_h(users[0]["token"]), json={
-        "entity_id": characters[0]["id"],
-        "target_id": enemy["id"],
-        "action_type": "ranged",
-        "d20_value": 18,
-    })
+    combat_server_dice(d20=[18])
+    attack = await client.post(f"/game/combat/{session_id}/attack-roll", headers=_h(users[0]["token"]), json=await combat_attack_intent(session_id, {"entity_id": characters[0]["id"], "target_id": enemy["id"], "action_type": "ranged"}))
     assert attack.status_code == 200, attack.text
     assert attack.json()["hit"] is True
 
-    damage = await client.post(f"/game/combat/{session_id}/damage-roll", headers=_h(users[0]["token"]), json={
-        "pending_attack_id": attack.json()["pending_attack_id"],
-        "damage_values": [4],
-    })
+    combat_server_dice(damage=[4])
+    damage = await client.post(f"/game/combat/{session_id}/damage-roll", headers=_h(users[0]["token"]), json={"pending_attack_id": attack.json()["pending_attack_id"]})
     assert damage.status_code == 200, damage.text
     assert damage.json()["target_new_hp"] < enemy["hp_current"]
 
@@ -272,11 +262,7 @@ async def test_four_player_multiplayer_happy_path_room_to_combat_reaction_and_en
     assert ai_body["player_can_react"] is False
     assert ai_body["reaction_prompt"] is None
 
-    reaction = await client.post(f"/game/combat/{session_id}/reaction", headers=_h(users[1]["token"]), json={
-        "reaction_type": "shield",
-        "target_id": enemy["id"],
-        "character_id": characters[1]["id"],
-    })
+    reaction = await client.post(f"/game/combat/{session_id}/reaction", headers=_h(users[1]["token"]), json=await combat_reaction_intent(session_id, {'reaction_type': 'shield', 'target_id': enemy['id'], 'character_id': characters[1]['id']}))
     assert reaction.status_code == 200, reaction.text
     assert reaction.json()["reaction_effect"]["damage_prevented"] == 4
     assert reaction.json()["turn_state"]["reaction_used"] is True

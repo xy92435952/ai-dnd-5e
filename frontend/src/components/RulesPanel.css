@@ -1,0 +1,16 @@
+.rules-panel {
+  min-width: 0;
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid var(--border-color, #756442);
+  border-radius: 8px;
+  text-align: left;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.rules-panel summary { cursor: pointer; }
+.rules-panel p { margin: 0.5rem 0; }
+.rules-panel-choice { display: flex; align-items: flex-start; gap: 0.6rem; }
+.rules-panel-choice input { flex: 0 0 auto; margin-top: 0.4rem; accent-color: #c9a45c; }
+.rules-panel-note { opacity: 0.85; }
+.rules-panel ul { padding-left: 1.3rem; }

@@ -38,12 +38,15 @@ async def prepare_combat_item_action(
         raise CombatItemActionError(404, "会话不存在")
 
     character = await db.get(Character, character_id)
+    if character is None or character.session_id != session.id:
+        raise CombatItemActionError(400, "角色不属于这场战役")
     if character:
         reasons = get_incapacitating_reasons(character)
         if reasons:
             raise CombatItemActionError(400, f"Character cannot act while {', '.join(reasons)}")
 
-    combat_result = await db.execute(select(CombatState).where(CombatState.session_id == session_id))
+    combat_result = await db.execute(select(CombatState).where(CombatState.session_id == session_id)
+                                     .order_by(CombatState.created_at.desc()))
     combat = combat_result.scalars().first()
     if not combat:
         raise CombatItemActionError(404, "战斗状态不存在")
@@ -77,7 +80,7 @@ def validate_combat_item_action(
         raise CombatItemActionError(400, "现在不是该角色的回合")
 
     turn_state = get_turn_state(combat, character_id)
-    if turn_state.get("action_used"):
+    if turn_state.get("action_used") or int(turn_state.get("attacks_made") or 0) > 0:
         raise CombatItemActionError(400, "本回合行动已用尽，请使用「结束回合」")
 
     return turn_state

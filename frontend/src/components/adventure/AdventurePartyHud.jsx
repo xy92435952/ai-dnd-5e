@@ -1,31 +1,18 @@
-import Portrait from '../Portrait'
-import { classKey } from '../Crests'
+import EntityMedallion from '../EntityMedallion'
+import { characterHealth, characterIdentity } from '../../utils/adventurePresentation'
 
-export default function AdventurePartyHud({ allMembers, onOpenCharacter }) {
+export default function AdventurePartyHud({ allMembers, activeId, controllers = {}, onOpenCharacter }) {
   return (
     <div className="party-hud" role="list" aria-label="冒险队伍状态">
       {allMembers.map((p, idx) => {
-        const derived = p.derived || {}
-        const hpMax = p.hp_max || derived.hp_max || p.hp_current || 1
-        const pct = Math.max(0, Math.min(100, (p.hp_current / hpMax) * 100))
+        const { max: hpMax, percent: pct } = characterHealth(p)
         const tone = pct < 34 ? 'low' : pct < 67 ? 'mid' : ''
-        const active = p.isPlayer
-        const ck = classKey(p.char_class)
+        const active = activeId ? p.id === activeId : p.isPlayer
         const hpLabel = `${p.name} HP ${p.hp_current}/${hpMax}`
         const slotLabel = `${p.name}${active ? ' 当前角色' : ''}，${hpLabel}`
         const canOpenCharacter = Boolean(p.id && onOpenCharacter)
         return (
           <div key={p.id || idx} className="party-slot-item" role="listitem">
-            <div className={`party-slot ${active ? 'active' : ''} ${tone}`} aria-hidden="true">
-              <div className="frame" />
-              <div className="party-slot-avatar">
-                <Portrait cls={ck} size="sm" className="party-slot-portrait" />
-                {pct > 0 && pct <= 25 && <span className="avatar-crack" />}
-              </div>
-              <div className="hp-micro" aria-hidden="true">
-                <div className="party-slot-hp-fill" style={{ '--party-slot-hp-width': `${pct}%` }} />
-              </div>
-            </div>
             <button
               type="button"
               className="party-slot-action"
@@ -35,6 +22,19 @@ export default function AdventurePartyHud({ allMembers, onOpenCharacter }) {
               disabled={!canOpenCharacter}
               onClick={() => canOpenCharacter && onOpenCharacter(p.id)}
             >
+            <div className={`party-slot ${active ? 'active' : ''} ${tone}`} aria-hidden="true">
+              <div className="frame" />
+              <div className="party-slot-avatar">
+                <EntityMedallion entity={p} size="sm" wounded={pct < 34} />
+                {pct > 0 && pct <= 25 && <span className="avatar-crack" />}
+              </div>
+              <div className="hp-micro" aria-hidden="true">
+                <div className="party-slot-hp-fill" style={{ '--party-slot-hp-width': `${pct}%` }} />
+              </div>
+            </div>
+              <span className="party-card-copy" aria-hidden="true"><strong>{p.name}</strong><span>{characterIdentity(p)}</span>
+                <span className="party-card-meta">{controllers[p.id]?.kind === 'ai' ? 'AI 托管' : controllers[p.id]?.kind === 'human' ? '真人控制' : '队伍成员'}{active ? ' · 当前行动' : ''}</span>
+              </span>
               <span className="party-slot-hp-label">{hpLabel}</span>
             </button>
           </div>

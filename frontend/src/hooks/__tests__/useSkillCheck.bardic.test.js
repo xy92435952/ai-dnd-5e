@@ -25,13 +25,11 @@ describe('useSkillCheck Bardic Inspiration', () => {
     vi.clearAllMocks()
   })
 
-  it('rolls and spends Bardic Inspiration when the pending check opts in', async () => {
+  it('submits Bardic intent and consumes the server result only once', async () => {
     const addLog = vi.fn()
     const onBardicInspirationSpent = vi.fn()
-    rollDice3D
-      .mockResolvedValueOnce({ total: 10, rolls: [10] })
-      .mockResolvedValueOnce({ total: 5, rolls: [5] })
     gameApi.skillCheck.mockResolvedValue({
+      check_id: 'check-1',
       d20: 10,
       modifier: 5,
       total: 20,
@@ -55,6 +53,7 @@ describe('useSkillCheck Bardic Inspiration', () => {
 
     act(() => {
       result.current.setPendingCheck({
+        check_id: 'check-1',
         check_type: 'Athletics',
         dc: 20,
         use_bardic_inspiration: true,
@@ -65,19 +64,17 @@ describe('useSkillCheck Bardic Inspiration', () => {
       await result.current.rollPending()
     })
 
-    expect(rollDice3D).toHaveBeenNthCalledWith(1, 20, 1)
-    expect(rollDice3D).toHaveBeenNthCalledWith(2, 8)
+    expect(rollDice3D).not.toHaveBeenCalled()
     expect(gameApi.skillCheck).toHaveBeenCalledWith({
       session_id: 'sess-1',
       character_id: 'char-1',
-      skill: 'Athletics',
-      dc: 20,
-      d20_value: 10,
-      second_d20_value: null,
+      check_id: 'check-1',
       use_bardic_inspiration: true,
-      bardic_inspiration_roll: 5,
     })
     expect(onBardicInspirationSpent).toHaveBeenCalledWith(0)
+    await act(async () => { await result.current.rollPending() })
+    expect(gameApi.skillCheck).toHaveBeenCalledTimes(1)
+    expect(onBardicInspirationSpent).toHaveBeenCalledTimes(1)
     expect(addLog).toHaveBeenCalledWith(
       'dice',
       expect.stringContaining('Bardic d8+5'),

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from typing import Any
+from uuid import uuid4
+from services.dnd_dice import roll_dice
 
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -144,12 +146,12 @@ def character_can_use_cutting_words(character: Any) -> bool:
     return "lore" in subclass or "知识" in subclass
 
 
-def spend_cutting_words_resource(character: Any, *, cutting_words_roll: Any) -> dict[str, Any]:
+def spend_cutting_words_resource(character: Any, *, cutting_words_roll: Any = None) -> dict[str, Any]:
     die = get_cutting_words_die(character)
     if not die:
         raise CuttingWordsError("Cutting Words is not available.")
     faces = _parse_die_faces(die)
-    roll = _normalize_cutting_words_roll(cutting_words_roll, faces)
+    roll = roll_dice(f"1d{faces}")["total"] if cutting_words_roll is None else _normalize_cutting_words_roll(cutting_words_roll, faces)
     resources = dict(getattr(character, "class_resources", None) or {})
     remaining = _coerce_non_negative_int(resources.get("bardic_inspiration_remaining", 0))
     if remaining <= 0:
@@ -262,12 +264,13 @@ def build_pending_attack_reaction(
     attacker_name: str,
     target_id: str,
     attack_events: list[dict[str, Any]] | None,
+    allow_zero_damage: bool = False,
 ) -> dict[str, Any] | None:
-    """Capture server-side attack facts for reactions resolved after AI damage."""
+    """Capture server-side hit facts; legacy captures may already have applied damage."""
     normalized_events = []
     for event in attack_events or []:
         damage = int(event.get("damage") or 0)
-        if damage <= 0:
+        if damage < 0 or (damage == 0 and not allow_zero_damage):
             continue
         normalized = {
             "attack_total": int(event.get("attack_total") or 0),
@@ -334,6 +337,7 @@ def build_pending_attack_reaction(
     )
 
     return {
+        "pending_reaction_id": str(uuid4()),
         "trigger": "incoming_attack",
         "attacker_id": str(attacker_id),
         "attacker_name": attacker_name,
@@ -418,6 +422,7 @@ def build_pending_spell_reaction(
     decided_reason: str,
 ) -> dict[str, Any]:
     return {
+        "pending_reaction_id": str(uuid4()),
         "trigger": "spell_cast",
         "caster_id": str(caster_id),
         "caster_name": caster_name,
@@ -771,6 +776,10 @@ def _restore_wild_shape_hp_snapshot(
 def restore_prevented_damage(character, pending_reaction: dict[str, Any] | None, damage_prevented: int) -> dict[str, int]:
     """Retroactively restore HP without exceeding the pre-attack HP snapshot."""
     before_hp = int(character.hp_current or 0)
+    if (pending_reaction or {}).get("resolution_stage") == "before_damage":
+        # New hits are unapplied. The command will settle the remaining damage
+        # once; legacy saves below still need their already-applied HP restored.
+        return {"hp_before_reaction": before_hp, "hp_after_reaction": before_hp, "hp_restored": 0}
     before_temporary_hp = get_temporary_hp(character)
     before_wild_shape_hp = get_wild_shape_hp(character)
     hp_max = get_effective_hp_max(character, (character.derived or {}).get("hp_max", before_hp))

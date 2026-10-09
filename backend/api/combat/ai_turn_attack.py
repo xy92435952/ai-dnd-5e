@@ -8,14 +8,11 @@ from models import Character, GameLog, CombatState
 from api.combat._shared import (
     _get_ts, _save_ts, _ai_move_toward,
     _check_attack_range, _has_ally_adjacent_to,
-    _do_concentration_check, _tick_conditions_char, _tick_conditions_enemy,
     _resolve_opportunity_attacks,
-    _set_active_ai_control_prompt,
     svc,
 )
-from api.combat.ai_turn_utils import advance_ai_turn, build_reaction_prompt, tick_ai_actor_conditions
+from api.combat.ai_turn_utils import advance_ai_turn, tick_ai_actor_conditions
 from services.combat_ai_attack_service import (
-    apply_character_damage_resistance,
     choose_ai_attack_target,
     infer_ai_is_ranged,
     target_is_dodging,
@@ -27,7 +24,6 @@ from services.combat_ai_movement_service import (
     choose_skirmisher_reposition,
 )
 from services.combat_damage_bonus_service import apply_sustained_damage_effects
-from services.combat_concentration_effect_service import clear_concentration_effects_for_caster
 from services.combat_defender_reaction_service import apply_defender_interception
 from services.combat_guiding_bolt_service import consume_guiding_bolt_condition
 from services.combat_movement_rules_service import (
@@ -40,21 +36,17 @@ from services.combat_ready_action_service import (
     matching_ready_action_actor_ids_for_movement,
     resolve_ready_actions_for_movement,
 )
-from services.combat_ready_spell_concentration_service import clear_ready_spell_for_lost_concentration
-from services.combat_reaction_service import build_pending_attack_reaction
+from services.combat_incoming_attack_service import (
+    capture_incoming_hit, offer_incoming_reaction, settle_incoming_hit,
+)
 from services.combat_temporary_hp_service import (
     apply_generic_temporary_hp_to_character,
-    apply_armor_of_agathys_retaliation_to_enemy,
     build_character_target_state,
-    get_armor_of_agathys_retaliation_damage,
 )
 from services.state_revision_service import commit_revisioned
 from services.dnd_rules import (
     roll_dice,
     _normalize_class,
-    apply_character_damage,
-    get_temporary_hp,
-    get_wild_shape_hp,
 )
 
 
@@ -80,6 +72,7 @@ async def handle_ai_attack_action(
     decided_target_id: str | None,
     decided_reason: str,
     decision: dict,
+    resume_attack: dict | None = None,
 ):
     """Resolve the remaining AI turn as an attack/default action."""
     target_data = choose_ai_attack_target(
@@ -100,11 +93,17 @@ async def handle_ai_attack_action(
     target_state = None
     total_damage = 0
     all_narrations = []
-    target_attack_events = []
     ready_action_results = []
     opportunity_attacks = []
     skirmisher_reposition = None
     state = session.game_state or {}
+    concentration_checks = []
+    preserved_ready_states = (resume_attack or {}).get("preserved_ready_states") or {}
+    attack_offset = int((resume_attack or {}).get("attacks_completed", 0))
+    if resume_attack:
+        actor_state = _get_ts(combat, actor_id)
+        actor_state.pop("ai_attack_continuation", None)
+        _save_ts(combat, actor_id, actor_state)
 
     ai_class = ""
     ai_level = 1
@@ -128,6 +127,11 @@ async def handle_ai_attack_action(
     elif is_enemy and e:
         actor_ts = _get_ts(combat, actor_id)
         num_attacks = max(1, int(actor_ts.get("attacks_max") or e.get("multiattack") or e.get("attacks_max") or 1))
+    if resume_attack:
+        num_attacks = int(resume_attack["total_attacks"])
+        if attack_offset >= num_attacks:
+            target_data = None
+            target_id = resume_attack.get("target_id")
 
     result_obj = None
     first_attack_roll = None
@@ -148,8 +152,6 @@ async def handle_ai_attack_action(
             ai_target_derived["ac"] = target_derived.get("ac", 10) + ai_cover
 
         target_char_for_shield = await db.get(Character, target_id) if target_id else None
-        if target_char_for_shield and "shield_spell" in (target_char_for_shield.conditions or []):
-            ai_target_derived["ac"] = ai_target_derived.get("ac", 10) + 5
 
         ai_is_ranged = infer_ai_is_ranged(
             archer=achar,
@@ -283,7 +285,7 @@ async def handle_ai_attack_action(
                 db,
                 turn_order,
                 next_index,
-                preserve_turn_states=_ready_action_preserved_turn_states(ready_action_results),
+                preserve_turn_states={**preserved_ready_states, **_ready_action_preserved_turn_states(ready_action_results)},
             )
             flag_modified(session, "game_state")
             flag_modified(combat, "entity_positions")
@@ -344,8 +346,8 @@ async def handle_ai_attack_action(
                 save_turn_state_func=_save_ts,
             )
 
-        attacks_attempted = 0
-        for atk_idx in range(num_attacks):
+        attacks_attempted = attack_offset
+        for atk_idx in range(attack_offset, num_attacks):
             attacks_attempted += 1
             result_obj = svc.resolve_melee_attack(
                 attacker_derived=actor_derived,
@@ -432,14 +434,7 @@ async def handle_ai_attack_action(
                             target_enemy_data.get("vulnerabilities", []),
                         )
                 else:
-                    tchar_for_resistance = await db.get(Character, target_id)
-                    if tchar_for_resistance:
-                        weapon_damage_type = actor_derived.get("damage_type", "bludgeoning")
-                        atk_damage, _resistance_applied = apply_character_damage_resistance(
-                            tchar_for_resistance,
-                            atk_damage,
-                            weapon_damage_type,
-                        )
+                    weapon_damage_type = actor_derived.get("damage_type", "bludgeoning")
                 sustained = apply_sustained_damage_effects(
                     damage=atk_damage,
                     extra_damage_notes=extra_damage_notes,
@@ -450,6 +445,7 @@ async def handle_ai_attack_action(
                     enemies=enemies,
                     weapon_damage_type=weapon_damage_type,
                     apply_damage_with_resistance=svc.apply_damage_with_resistance,
+                    is_crit=bool(result_obj.attack_roll.get("is_crit")),
                 )
                 atk_damage = sustained.damage
                 extra_damage_notes = sustained.extra_damage_notes
@@ -467,58 +463,37 @@ async def handle_ai_attack_action(
                 else:
                     tchar = await db.get(Character, target_id)
                     if tchar:
-                        hp_before_damage = tchar.hp_current
-                        temporary_hp_before_damage = get_temporary_hp(tchar)
-                        wild_shape_hp_before_damage = get_wild_shape_hp(tchar)
-                        class_resources_before_damage = dict(tchar.class_resources or {})
-                        conditions_before_damage = list(tchar.conditions or [])
-                        condition_durations_before_damage = dict(tchar.condition_durations or {})
-                        armor_retaliation_damage = (
-                            get_armor_of_agathys_retaliation_damage(tchar)
-                            if is_enemy and not ai_is_ranged
-                            else 0
-                        )
-                        damage_result = apply_character_damage(
-                            tchar,
-                            atk_damage,
-                            is_critical=result_obj.attack_roll.get("is_crit", False),
-                        )
-                        retaliation = None
-                        if is_enemy and not ai_is_ranged:
-                            retaliation = apply_armor_of_agathys_retaliation_to_enemy(
-                                defender=tchar,
-                                attacker_enemy=e,
-                                enemies=enemies,
-                                melee_hit=True,
-                                retaliation_damage=armor_retaliation_damage,
-                            )
-                            if retaliation:
-                                state["enemies"] = enemies
-                                session.game_state = dict(state)
-                                flag_modified(session, "game_state")
-                        applied_damage = atk_damage
+                        pending_hit = capture_incoming_hit(tchar, attacker_id=actor_id,
+                            attacker_name=actor_name, attack_roll=result_obj.attack_roll,
+                            damage=atk_damage, damage_type=weapon_damage_type, is_ranged=ai_is_ranged,
+                            damage_components=sustained.damage_components)
+                        before_prompt = await offer_incoming_reaction(db, session, combat, tchar, pending_hit)
+                        if before_prompt:
+                            return await _pause_ai_attack(db, session, combat, actor_id, actor_name,
+                                tchar, result_obj, before_prompt, attacks_attempted, num_attacks,
+                                decision, decided_reason, total_damage, all_narrations,
+                                ready_action_results, opportunity_attacks, concentration_checks, preserved_ready_states)
+                        if pending_hit:
+                            settled = await settle_incoming_hit(db, session, combat, tchar, pending_hit)
+                            applied_damage = settled["damage"]
+                            target_state = settled["target_state"]
+                            if settled["concentration_check"]:
+                                concentration_checks.append(settled["concentration_check"])
+                            if settled["reaction_prompt"]:
+                                all_narrations.append(svc._build_narration(actor_name, tchar.name,
+                                    result_obj.attack_roll, settled["damage"]))
+                                return await _pause_ai_attack(db, session, combat, actor_id, actor_name,
+                                    tchar, result_obj, settled["reaction_prompt"], attacks_attempted,
+                                    num_attacks, decision, decided_reason, total_damage + settled["damage"],
+                                    all_narrations, ready_action_results, opportunity_attacks, concentration_checks, preserved_ready_states)
+                            # Concentration cleanup/retaliation may replace game_state.
+                            state = session.game_state or {}
+                            enemies = list(state.get("enemies", enemies))
+                            e = next((item for item in enemies if str(item.get("id")) == str(actor_id)), e)
+                        else:
+                            target_state = build_character_target_state(tchar)
                         target_new_hp = tchar.hp_current
-                        target_state = build_character_target_state(tchar)
-                        if retaliation:
-                            target_state["retaliation"] = retaliation
                         target_name = tchar.name
-                        if tchar.is_player and applied_damage > 0:
-                            target_attack_events.append({
-                                "attack_total": result_obj.attack_roll.get("attack_total", 0),
-                                "target_ac": result_obj.attack_roll.get("target_ac", target_derived.get("ac", 10)),
-                                "damage": applied_damage,
-                                "damage_type": weapon_damage_type,
-                                "hp_before": hp_before_damage,
-                                "hp_after": target_new_hp,
-                                "temporary_hp_before": temporary_hp_before_damage,
-                                "temporary_hp_after": damage_result["temporary_hp_after"],
-                                "wild_shape_hp_before": wild_shape_hp_before_damage,
-                                "wild_shape_hp_after": damage_result["wild_shape_hp_after"],
-                                "class_resources_before": class_resources_before_damage,
-                                "conditions_before": conditions_before_damage,
-                                "condition_durations_before": condition_durations_before_damage,
-                                "hit": True,
-                            })
 
             total_damage += applied_damage
             attack_narration = svc._build_narration(actor_name, target_name or target_data.get("name", "?"), result_obj.attack_roll, applied_damage)
@@ -540,7 +515,7 @@ async def handle_ai_attack_action(
                     )
                     all_narrations.append(f"{actor_name} 获得 {_temp_hp} 临时HP（黑暗祝福）")
 
-            if target_new_hp is not None and target_new_hp <= 0:
+            if (target_new_hp is not None and target_new_hp <= 0) or (is_enemy and e and int(e.get("hp_current", 0)) <= 0):
                 break
 
         if attacks_attempted:
@@ -552,6 +527,7 @@ async def handle_ai_attack_action(
             actor_ts_after_attack["action_used"] = True
             _save_ts(combat, actor_id, actor_ts_after_attack)
 
+    if target_id and (not is_enemy or not e or int(e.get("hp_current", 0)) > 0):
         reposition = choose_skirmisher_reposition(
             actor=e if is_enemy else None,
             party=all_characters,
@@ -575,7 +551,7 @@ async def handle_ai_attack_action(
             all_narrations.append(f"↩ {actor_name} 游击撤步 {reposition['steps'] * 5}ft，拉开距离")
 
     if not all_narrations:
-        all_narrations.append(f"{actor_name} 没有找到目标，跳过回合。")
+        all_narrations.append(f"{actor_name} 的攻击已结算。" if resume_attack else f"{actor_name} 没有找到目标，跳过回合。")
 
     mechanical_narration = " | ".join(all_narrations) if len(all_narrations) > 1 else all_narrations[0]
     result_obj = first_attack_roll
@@ -589,35 +565,6 @@ async def handle_ai_attack_action(
     }]
     vivid_results = await narrate_batch(batch_actions)
     narration = vivid_results[0] if vivid_results[0] else mechanical_narration
-
-    conc_log = None
-    if result_obj and result_obj.attack_roll.get("hit") and is_enemy and target_id:
-        tchar_conc = await db.get(Character, target_id)
-        if tchar_conc:
-            conc_log = await _do_concentration_check(tchar_conc, total_damage, session_id)
-            if conc_log and conc_log.dice_result and conc_log.dice_result.get("broke"):
-                broken_spell_name = conc_log.dice_result.get("spell_name")
-                concentration_effect_updates = await clear_concentration_effects_for_caster(
-                    db,
-                    session,
-                    tchar_conc.id,
-                    spell_name=broken_spell_name,
-                )
-                ready_spell_clear = await clear_ready_spell_for_lost_concentration(
-                    db,
-                    session,
-                    tchar_conc,
-                    concentration_spell_name=broken_spell_name,
-                    reason="concentration_lost",
-                    triggered_by=actor_id,
-                )
-                if target_state is None:
-                    target_state = build_character_target_state(tchar_conc)
-                target_state["concentration"] = None
-                if concentration_effect_updates:
-                    target_state["concentration_effect_updates"] = concentration_effect_updates
-                if ready_spell_clear and ready_spell_clear.ready_action_failed:
-                    target_state["ready_action_failed"] = ready_spell_clear.ready_action_failed
 
     ai_tick_logs = tick_ai_actor_conditions(
         session_id=session_id,
@@ -639,8 +586,6 @@ async def handle_ai_attack_action(
     ))
     for tl in ai_tick_logs:
         db.add(tl)
-    if conc_log:
-        db.add(conc_log)
 
     advance_result = await advance_ai_turn(
         combat,
@@ -648,7 +593,7 @@ async def handle_ai_attack_action(
         db,
         turn_order,
         next_index,
-        preserve_turn_states=_ready_action_preserved_turn_states(ready_action_results),
+        preserve_turn_states={**preserved_ready_states, **_ready_action_preserved_turn_states(ready_action_results)},
     )
 
     player_check = await db.get(Character, session.player_character_id)
@@ -676,51 +621,10 @@ async def handle_ai_attack_action(
         except Exception:
             pass
 
-    target_player = None
-    if is_enemy and target_id:
-        target_player = await db.get(Character, target_id)
-        if target_player and not target_player.is_player:
-            target_player = None
-    player_targeted = target_player is not None
+    player_targeted = bool(is_enemy and target_id and await db.get(Character, target_id))
     player_can_react = False
     reaction_prompt = None
     response_advance_result = dict(advance_result or {})
-    if player_targeted and target_player:
-        player_ts = _get_ts(combat, target_player.id)
-        pending_reaction = build_pending_attack_reaction(
-            attacker_id=actor_id,
-            attacker_name=actor_name,
-            target_id=target_player.id,
-            attack_events=target_attack_events,
-        )
-        if pending_reaction:
-            player_ts["pending_attack_reaction"] = pending_reaction
-        player_can_react, has_prompt, reaction_prompt = build_reaction_prompt(
-            target_player, player_ts, target_id, actor_name, actor_id, total_damage, result_obj
-        )
-        if not has_prompt:
-            reaction_prompt = None
-        if pending_reaction:
-            if reaction_prompt:
-                if response_advance_result.get("lair_action_prompt"):
-                    pending_reaction["deferred_lair_action"] = {
-                        "current_index": (combat.current_turn_index - 1) % max(len(turn_order), 1),
-                        "next_index": combat.current_turn_index or 0,
-                        "round_started": (combat.current_turn_index or 0) == 0,
-                    }
-                    state = dict(session.game_state or {})
-                    state.pop("lair_action_prompted_round", None)
-                    session.game_state = state
-                    flag_modified(session, "game_state")
-                    _set_active_ai_control_prompt(session)
-                    response_advance_result["lair_action_prompt"] = None
-                if response_advance_result.get("legendary_action_prompt"):
-                    pending_reaction["deferred_legendary_action_prompt"] = response_advance_result.get(
-                        "legendary_action_prompt"
-                    )
-                    response_advance_result["legendary_action_prompt"] = None
-            player_ts["pending_attack_reaction"] = pending_reaction
-            _save_ts(combat, target_player.id, player_ts)
 
     await commit_revisioned(
         db,
@@ -737,7 +641,8 @@ async def handle_ai_attack_action(
         "target_id": target_id,
         "target_new_hp": target_new_hp,
         "target_state": target_state,
-        "concentration_check": conc_log.dice_result if conc_log else None,
+        "concentration_check": concentration_checks[-1] if concentration_checks else None,
+        "concentration_checks": concentration_checks,
         "player_targeted": player_targeted,
         "player_can_react": player_can_react,
         "reaction_prompt": reaction_prompt,
@@ -751,6 +656,30 @@ async def handle_ai_attack_action(
         "opportunity_attacks": _flatten_opportunity_attacks(opportunity_attacks),
         **response_advance_result,
     }
+
+
+async def _pause_ai_attack(db, session, combat, actor_id, actor_name, target, result,
+                          prompt, completed, total, decision, reason, damage, narrations,
+                          ready_results, opportunities, concentration_checks, preserved_ready_states):
+    actor_state = _get_ts(combat, actor_id)
+    actor_state.update({"action_used": True, "attacks_made": completed,
+        "ai_attack_continuation": {"attacks_completed": completed, "total_attacks": total,
+            "target_id": target.id, "decision": decision, "reason": reason,
+            "preserved_ready_states": {**preserved_ready_states, **_ready_action_preserved_turn_states(ready_results)}}})
+    _save_ts(combat, actor_id, actor_state)
+    text = " | ".join([*narrations, f"{actor_name} 的第 {completed} 次攻击等待 {target.name} 的反应选择。"])
+    db.add(GameLog(session_id=session.id, role="enemy", content=text, log_type="combat",
+        dice_result={"attack": result.attack_roll, "damage": damage, "awaiting_reaction": True}))
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+    return {"actor_id": actor_id, "actor_name": actor_name, "narration": text,
+        "attack_result": result.attack_roll, "damage": damage, "target_id": target.id,
+        "target_new_hp": target.hp_current, "target_state": build_character_target_state(target),
+        "player_targeted": True, "player_can_react": True, "reaction_prompt": prompt,
+        "next_turn_index": combat.current_turn_index, "round_number": combat.round_number,
+        "combat_over": False, "outcome": None, "entity_positions": dict(combat.entity_positions or {}),
+        "ready_action_results": ready_results, "opportunity_attacks": _flatten_opportunity_attacks(opportunities),
+        "concentration_checks": concentration_checks,
+        "concentration_check": concentration_checks[-1] if concentration_checks else None}
 
 
 def _first_movement_stop(opportunity_attacks: list[dict]) -> dict | None:

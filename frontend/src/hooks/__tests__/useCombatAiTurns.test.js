@@ -65,6 +65,15 @@ describe('useCombatAiTurns', () => {
     expect(aiTurnMock).not.toHaveBeenCalled()
   })
 
+  it('waits for another player without needing their private prompt', async () => {
+    getCombatMock.mockResolvedValue({ reaction_pending: true, current_turn_index: 0,
+      turn_order: [{ character_id: 'enemy-1', is_player: false }], turn_states: {} })
+    const { result, deps } = renderAiTurns()
+    await act(async () => { await result.current.triggerAiTurn() })
+    expect(aiTurnMock).not.toHaveBeenCalled()
+    expect(deps.addLog).not.toHaveBeenCalled()
+  })
+
   it('applies an ai result, waits, then stops when the next fresh combat is a player turn', async () => {
     getCombatMock
       .mockResolvedValueOnce({

@@ -33,10 +33,10 @@ describe('App scenic backdrop', () => {
     localStorage.clear()
   })
 
-  it('renders the scenic backdrop chrome through classes on non-core routes', () => {
+  it('renders the scenic backdrop chrome through classes on non-core routes', async () => {
     const { container } = renderAt('/')
 
-    expect(screen.getByText('Home page')).toBeInTheDocument()
+    expect(await screen.findByText('Home page')).toBeInTheDocument()
     const backdrop = container.querySelector('.scenic-backdrop')
     expect(backdrop).toBeInTheDocument()
     expect(backdrop).toHaveAttribute('data-core-route', 'false')
@@ -45,17 +45,17 @@ describe('App scenic backdrop', () => {
     expect(document.body).toHaveAttribute('data-theme', 'bg3')
   })
 
-  it('dims the scenic backdrop through route state on Adventure and Combat routes', () => {
+  it('dims the scenic backdrop through route state on Adventure and Combat routes', async () => {
     let view = renderAt('/adventure/session-1')
 
-    expect(screen.getByText('Adventure page')).toBeInTheDocument()
+    expect(await screen.findByText('Adventure page')).toBeInTheDocument()
     expect(view.container.querySelector('.scenic-backdrop')).toHaveAttribute('data-core-route', 'true')
     expect(view.container.querySelector('.scenic-backdrop')).not.toHaveAttribute('style')
 
     view.unmount()
     view = renderAt('/combat/session-1')
 
-    expect(screen.getByText('Combat page')).toBeInTheDocument()
+    expect(await screen.findByText('Combat page')).toBeInTheDocument()
     expect(view.container.querySelector('.scenic-backdrop')).toHaveAttribute('data-core-route', 'true')
     expect(view.container.querySelector('.scenic-backdrop')).not.toHaveAttribute('style')
   })

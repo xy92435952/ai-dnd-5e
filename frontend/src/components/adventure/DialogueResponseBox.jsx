@@ -12,6 +12,7 @@ export default function DialogueResponseBox({
   onExplorationReaction,
   choices,
   player,
+  rules,
   setPendingCheck,
   onAction,
   input,
@@ -21,8 +22,10 @@ export default function DialogueResponseBox({
   room,
   isMySpeakTurn,
   multiplayerSyncBlocked = false,
+  actionBlockedReason = '',
 }) {
-  const disabled = isLoading || multiplayerSyncBlocked || (room && !isMySpeakTurn)
+  const actionPending = isLoading || multiplayerSyncBlocked || Boolean(actionBlockedReason)
+  const disabled = actionPending || (room && !isMySpeakTurn)
 
   if (pendingCheck) {
     return (
@@ -30,7 +33,8 @@ export default function DialogueResponseBox({
         pendingCheck={pendingCheck}
         checkRolling={checkRolling}
         onDiceRoll={onDiceRoll}
-        disabled={disabled}
+        disabled={actionPending}
+        disabledReason={isLoading ? '地下城主正在回应' : actionBlockedReason}
         player={player}
         onToggleLucky={() => setPendingCheck(prev => prev ? { ...prev, use_lucky: !prev.use_lucky } : prev)}
         onToggleBardicInspiration={() => setPendingCheck(prev => prev ? { ...prev, use_bardic_inspiration: !prev.use_bardic_inspiration } : prev)}
@@ -42,7 +46,7 @@ export default function DialogueResponseBox({
     return (
       <ExplorationReactionPrompt
         prompt={pendingExplorationReaction}
-        disabled={isLoading || multiplayerSyncBlocked}
+        disabled={actionPending}
         onResolve={onExplorationReaction}
       />
     )
@@ -62,7 +66,7 @@ export default function DialogueResponseBox({
       <DialogueChoices
         choices={choices}
         player={player}
-        setPendingCheck={setPendingCheck}
+        rules={rules}
         onAction={onAction}
         disabled={disabled}
       />
@@ -84,6 +88,7 @@ export default function DialogueResponseBox({
         room={room}
         isMySpeakTurn={isMySpeakTurn}
         multiplayerSyncBlocked={multiplayerSyncBlocked}
+        actionBlockedReason={actionBlockedReason}
       />
     </section>
   )

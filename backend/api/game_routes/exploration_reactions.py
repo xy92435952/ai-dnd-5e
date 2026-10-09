@@ -19,6 +19,9 @@ from services.exploration_reaction_service import (
 )
 from services.state_applicator import StateApplicator
 from services.state_revision_service import commit_revisioned
+from services.character_control_service import reconcile_pending_control
+from services.gameplay_lock import serialized_gameplay_mutation
+from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 
 
 router = APIRouter(prefix="/game", tags=["game"])
@@ -28,17 +31,34 @@ router = APIRouter(prefix="/game", tags=["game"])
     "/sessions/{session_id}/exploration-reaction",
     response_model=PlayerActionResponse,
 )
+@serialized_gameplay_mutation
 async def use_exploration_reaction(
     session_id: str,
     req: ExplorationReactionRequest,
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
 ):
+    return await resolve_exploration_reaction_locked(session_id, req, db, user_id)
+
+
+async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, before_commit=None):
     session = await get_session_or_404(session_id, db)
     member = await assert_session_access(session, user_id, db)
+    cached = read_gameplay_state(session).adjudication.reactions.get(req.prompt_id or "")
+    if cached:
+        reactor = await db.get(Character, cached["character_id"])
+        if not reactor:
+            raise HTTPException(404, "反应角色不存在")
+        await assert_can_act(session, user_id, reactor.id, db, require_current_turn=False, allow_incapacitated=True)
+        if cached["reaction_type"] != req.reaction_type or (req.character_id and req.character_id != reactor.id):
+            raise HTTPException(409, "同一反应不能重复更改决定")
+        return cached["response"]
+    await reconcile_pending_control(db, session)
     pending = pending_exploration_reaction(session)
     if not pending:
         raise HTTPException(409, "No pending exploration reaction")
+    if req.prompt_id and req.prompt_id != pending.get("id"):
+        raise HTTPException(409, "反应提示已改变，请刷新后决定")
 
     controlled_character_id = (
         member.character_id
@@ -68,6 +88,7 @@ async def use_exploration_reaction(
         reactor.id,
         db,
         require_current_turn=False,
+        allow_incapacitated=req.reaction_type == "decline",
     )
 
     accept = req.reaction_type == "feather_fall"
@@ -110,26 +131,8 @@ async def use_exploration_reaction(
             commit=False,
         )
 
-    revision = await commit_revisioned(
-        db,
-        session,
-        session_changed=True,
-        combat_changed=False,
-    )
-
-    if session.is_multiplayer:
-        await _broadcast_exploration_reaction_result(
-            db=db,
-            session=session,
-            actor_user_id=user_id,
-            next_user=next_user,
-            session_revision=revision.session_revision,
-            narrative=narrative,
-            dice_display=dice_display,
-        )
-
     reaction_effect = result.get("feather_fall") or result.get("reaction_declined")
-    return {
+    response = {
         "type": "exploration_reaction",
         "action": "reaction" if accept else "reaction_declined",
         "reaction_type": "feather_fall",
@@ -148,6 +151,38 @@ async def use_exploration_reaction(
         "exploration_reaction_prompt": None,
         "errors": [],
     }
+    state = read_gameplay_state(session)
+    state.adjudication.reactions[pending["id"]] = {
+        "character_id": reactor_id, "reaction_type": req.reaction_type, "response": response,
+    }
+    for takeover in state.adjudication.takeovers.values():
+        if takeover.get("pending_reaction_id") == pending["id"]:
+            takeover.update(phase="completed", response=response, pending_reaction_id=None)
+    for key in list(state.adjudication.reactions)[:-32]:
+        del state.adjudication.reactions[key]
+    write_gameplay_state(session, state)
+    if before_commit:
+        await before_commit(response)
+
+    revision = await commit_revisioned(
+        db,
+        session,
+        session_changed=True,
+        combat_changed=False,
+    )
+
+    if session.is_multiplayer:
+        await _broadcast_exploration_reaction_result(
+            db=db,
+            session=session,
+            actor_user_id=user_id,
+            next_user=next_user,
+            session_revision=revision.session_revision,
+            narrative=narrative,
+            dice_display=dice_display,
+        )
+
+    return response
 
 
 def _reaction_narrative(

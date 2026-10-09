@@ -1,10 +1,12 @@
+import RulesPanel from '../components/RulesPanel'
 /**
- * Adventure — CRPG 剧场式对话冒险（design v0.10）
+ * Adventure — 以处境、叙事和下一步行动为中心的冒险界面
  *
  * 布局：
  *   顶部章节条（自动存档 / 章节名 / 快捷按钮）
- *   中部舞台（背景 + 两侧大 silhouette + 中央粒子）
- *   对话气泡（旁白 + NPC 发言 + 编号选项 + 自由输入）
+ *   当前处境（目标 / 地点 / 时间 / 行动角色）
+ *   近期叙事与行动区（历史折叠 / 可跳过演出 / 编号选项 / 自由输入）
+ *   按需展开的队伍协作工具，以及等待、恢复和休息结果反馈
  *   底部 HUD（队伍头像 + 目标与线索 + 密语/卷宗）
  *
  * 保留原有业务逻辑：
@@ -15,7 +17,7 @@
  *   - pendingCheck 检定流
  *   - PrepareSpellsModal / JournalModal / RestModal（保留定义）
  */
-import { useEffect, useRef, useCallback, useState } from 'react'
+import { useEffect, useRef, useCallback, useState, useSyncExternalStore } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { gameApi } from '../api/client'
 import { useGameStore } from '../store/gameStore'
@@ -33,6 +35,8 @@ import { useAdventureDerivedState, useAdventureUiState } from '../hooks/useAdven
 import { useDialogueWsSync } from '../hooks/useDialogueWsSync'
 import { useRevisionedSync } from '../hooks/useRevisionedSync'
 import RestModal from '../components/adventure/RestModal'
+import PartyControlPanel from '../components/adventure/PartyControlPanel'
+import AdventureActionRecovery from '../components/adventure/AdventureActionRecovery'
 import JournalModal from '../components/adventure/JournalModal'
 import CheckpointModal from '../components/adventure/CheckpointModal'
 import LootModal from '../components/adventure/LootModal'
@@ -40,7 +44,12 @@ import LocationMapModal from '../components/adventure/LocationMapModal'
 import PrepareSpellsModal from '../components/adventure/PrepareSpellsModal'
 import MultiplayerSpeakBar from '../components/adventure/MultiplayerSpeakBar'
 import AdventureTopBar from '../components/adventure/AdventureTopBar'
-import AdventureStage from '../components/adventure/AdventureStage'
+import AdventureSituation from '../components/adventure/AdventureSituation'
+import AdventurePeople from '../components/adventure/AdventurePeople'
+import AdventureProgress from '../components/adventure/AdventureProgress'
+import AdventureRestResult from '../components/adventure/AdventureRestResult'
+import '../styles/adventure-decision.css'
+import '../styles/adventure-art.css'
 import DialoguePanel from '../components/adventure/DialoguePanel'
 import AdventureBottomHud from '../components/adventure/AdventureBottomHud'
 import MultiplayerPartyPanel from '../components/adventure/MultiplayerPartyPanel'
@@ -48,13 +57,17 @@ import MultiplayerTableNotice from '../components/adventure/MultiplayerTableNoti
 import MultiplayerTimelinePanel from '../components/adventure/MultiplayerTimelinePanel'
 import { buildDialogueQueue as buildDialogueQueueFromText } from '../utils/dialogue'
 import { getRestoredExplorationReactionPrompt, getRestoredTurnState, prepareOpeningStage } from '../utils/adventureSessionLoaded'
-import { updateLuckyPointsRemaining } from '../utils/lucky'
-import { updateBardicInspirationUses } from '../utils/bardicInspiration'
+
+const subscribeActionRecovery = callback => {
+  window.addEventListener('adventure-action-change', callback)
+  return () => window.removeEventListener('adventure-action-change', callback)
+}
 
 export default function Adventure() {
   const { sessionId } = useParams()
   const navigate = useNavigate()
   const { isLoading, setIsLoading } = useGameStore()
+  const [restResult, setRestResult] = useState(null)
 
   // session / player / companions + loadSession 都在 useAdventureSession 里
   // logs 留给 Adventure 自己（因为 addLog 在太多地方被调用，state 留在这里最简单）
@@ -84,8 +97,12 @@ export default function Adventure() {
   const [mapOpen, setMapOpen] = useState(false)
   const [journalFocus, setJournalFocus] = useState('')
   const [encounterSelectingId, setEncounterSelectingId] = useState('')
+  const [selectedActorId, setSelectedActorId] = useState(null)
+  const takeoverRequest = useRef(null)
 
   const { userId: myUserId } = useUser()
+  const pendingAction = useSyncExternalStore(subscribeActionRecovery,
+    () => gameApi.pendingAction?.(sessionId, myUserId) || null)
   const revisionSync = useRevisionedSync(sessionId)
 
   // ════════════════════════════════════════════════════════
@@ -108,7 +125,8 @@ export default function Adventure() {
     showHistory, setShowHistory,
     enterStage: enterDialogueStage,
     advance: advanceDialogue,
-  } = useDialogueFlow({ addLog })
+    finishPresentation,
+  } = useDialogueFlow({ addLog, recordSegments: false })
 
   // 防止同一 session 在客户端反复触发"开场剧场"（loadSession 会在 mount /
   // WS 重连 / dm_responded 多次调用，没有这个 ref 每次都 enterDialogueStage 一遍）
@@ -151,20 +169,11 @@ export default function Adventure() {
     onError: (e) => setError(e.message),
     revisionSync,
   })
-  const handleLuckySpent = useCallback((remaining) => {
-    setPlayer(prev => updateLuckyPointsRemaining(prev, remaining))
-    setSession(prev => prev ? {
-      ...prev,
-      player: updateLuckyPointsRemaining(prev.player, remaining),
-    } : prev)
-  }, [setPlayer, setSession])
-  const handleBardicInspirationSpent = useCallback((remaining) => {
-    setPlayer(prev => updateBardicInspirationUses(prev, remaining))
-    setSession(prev => prev ? {
-      ...prev,
-      player: updateBardicInspirationUses(prev.player, remaining),
-    } : prev)
-  }, [setPlayer, setSession])
+  const partyCharacters = [player, ...(companions || [])].filter(Boolean)
+  const controlledIds = session?.controlled_character_ids ?? partyCharacters.map(character => character.id)
+  const actingCharacter = partyCharacters.find(character => character.id === selectedActorId && controlledIds.includes(character.id))
+    || partyCharacters.find(character => controlledIds.includes(character.id))
+  const controllers = session?.game_state?.gameplay?.controllers || {}
 
   // 5. 多人 room 状态（只在 session 明确为多人时加载，单人 Demo 不产生 403 噪音）
   const { room, setRoom, refreshRoom } = useAdventureRoom(sessionId, {
@@ -175,11 +184,12 @@ export default function Adventure() {
   // 6. 技能检定（依赖 player.id）
   const { pendingCheck, setPendingCheck, checkRolling, rollPending } = useSkillCheck({
     sessionId,
-    playerId: player?.id,
-    player,
+    playerId: actingCharacter?.id,
+    player: actingCharacter,
+    characters: partyCharacters,
     addLog,
-    onLuckySpent: handleLuckySpent,
-    onBardicInspirationSpent: handleBardicInspirationSpent,
+    onLuckySpent: loadSession,
+    onBardicInspirationSpent: loadSession,
   })
 
   // 7. 把 DM 响应拼成剧场队列（HTTP 响应和 WS dm_responded 都用这个）
@@ -212,7 +222,10 @@ export default function Adventure() {
   const multiplayerSyncBlocked = isMultiplayerSession && (
     !room || !wsConnected || sessionRevisionBlocked
   )
-  const actionBlockedReason = !multiplayerSyncBlocked
+  const gameplayBlocked = multiplayerSyncBlocked || Boolean(pendingAction)
+  const actionBlockedReason = pendingAction
+    ? '请先确认上一行动的结果，再继续冒险。'
+    : !multiplayerSyncBlocked
     ? ''
     : !room
       ? '正在加载最新房间状态，请稍候再发言。'
@@ -268,19 +281,22 @@ export default function Adventure() {
   }, [])
 
   // 8. UI 副作用 effect
-  useEffect(() => { logsEndRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [logs, pendingCheck])
+  // Keep the player's scroll position while new logs and room updates arrive.
 
   const {
     handleAction,
     handleDiceRoll,
     handleRest,
+    handleRestHitDie,
     handleGenerateJournal,
     handlePrepareSpells,
     handleCheckpoint,
     handleExplorationReaction,
   } = useAdventureActions({
+    onRestResult: setRestResult,
     sessionId,
     playerId: player?.id,
+    actorId: actingCharacter?.id,
     isLoading,
     input,
     inputRef,
@@ -305,10 +321,48 @@ export default function Adventure() {
     actionBlockedReason,
   })
 
+  const handleChangeControl = async (characterId, kind) => {
+    if (gameplayBlocked || isLoading) return
+    setError('')
+    setIsLoading(true)
+    try {
+      await gameApi.setCharacterController(sessionId, characterId, kind)
+      if (kind === 'human') setSelectedActorId(characterId)
+      await loadSession()
+      if (room) await refreshRoom({ preserveOnError: true })
+    } catch (e) { setError(e.message) }
+    finally { setIsLoading(false) }
+  }
+
+  const handleAiTakeover = async (characterId = null) => {
+    if (gameplayBlocked || isLoading) { if (gameplayBlocked) setError(actionBlockedReason); return }
+    if (!takeoverRequest.current || takeoverRequest.current.characterId !== characterId) {
+      takeoverRequest.current = { characterId, requestId: globalThis.crypto?.randomUUID?.() || `takeover-${Date.now()}` }
+    }
+    setError('')
+    setIsLoading(true)
+    try {
+      const resp = await gameApi.aiTakeover(sessionId, {
+        request_id: takeoverRequest.current.requestId,
+        ...(characterId ? { character_id: characterId } : {}),
+      })
+      if (resp.retryable) setError(resp.narrative || '代演尚未完成，请重试续接。')
+      else takeoverRequest.current = null
+      if (!wsConnected && resp?.narrative) {
+        const queue = buildDialogueQueue(resp.narrative, resp.companion_reactions, companions)
+        if (queue.length > 0) enterDialogueStage(queue)
+      }
+      await loadSession()
+      if (room) await refreshRoom({ preserveOnError: true })
+      if (resp.combat_triggered) navigate(`/combat/${sessionId}`)
+    } catch (e) { setError(e.message || '无法触发 AI 代演') }
+    finally { setIsLoading(false) }
+  }
+
   const handleOpenJournal = useCallback((focus = '') => {
     setJournalFocus(focus)
     setJournalOpen(true)
-    if (!journalText && !multiplayerSyncBlocked) handleGenerateJournal()
+    if (!focus && !journalText && !multiplayerSyncBlocked) handleGenerateJournal()
   }, [handleGenerateJournal, journalText, multiplayerSyncBlocked, setJournalOpen])
 
   // 打字机效果 + 空格推进 + advanceDialogue 全部抽到 useDialogueFlow
@@ -324,13 +378,12 @@ export default function Adventure() {
     companionSignals,
     locationGraph,
     allMembers,
-    latestDmLine,
   } = useAdventureDerivedState({ session, player, companions, logs })
 
   const handleSelectEncounterTemplate = async (templateId) => {
     if (!templateId) return
-    if (multiplayerSyncBlocked) {
-      setError(encounterSelectBlockedReason)
+    if (gameplayBlocked) {
+      setError(actionBlockedReason || encounterSelectBlockedReason)
       return
     }
     setEncounterSelectingId(templateId)
@@ -355,9 +408,13 @@ export default function Adventure() {
   // 早期 loading 状态
   if (!session) return (
     <div className="adventure-loading-shell">
-      <div className="panel-ornate adventure-loading-panel" role="status" aria-live="polite">
+      {error ? <div className="panel-ornate adventure-loading-panel" role="alert">
+        <strong>暂时无法载入冒险</strong><p>{error}</p>
+        <button className="btn-fantasy" onClick={() => { setError(''); void loadSession() }}>重新载入</button>
+        <button className="btn-ghost" onClick={() => navigate('/')}>返回主页</button>
+      </div> : <div className="panel-ornate adventure-loading-panel" role="status" aria-live="polite">
         ✦ 召唤冒险中… ✦
-      </div>
+      </div>}
     </div>
   )
 
@@ -377,7 +434,7 @@ export default function Adventure() {
   return (
     <main className="adventure-page" aria-label="冒险主界面">
       <DiceRollerOverlay />
-      {prepareOpen && player && <PrepareSpellsModal player={player} onSave={handlePrepareSpells} onClose={() => setPrepareOpen(false)} />}
+      {prepareOpen && player && <PrepareSpellsModal player={player} onSave={handlePrepareSpells} onRecovered={async () => { await loadSession(); setPrepareOpen(false) }} onClose={() => setPrepareOpen(false)} />}
       {checkpointOpen && (
         <CheckpointModal
           sessionId={sessionId}
@@ -403,7 +460,7 @@ export default function Adventure() {
         <LootModal
           sessionId={sessionId}
           player={player}
-          disabled={multiplayerSyncBlocked}
+          disabled={gameplayBlocked}
           disabledReason="房间正在重新同步，请恢复连接后再分配战利品。"
           onClaimed={async (result) => {
             const name = result?.claimed?.name || 'reward'
@@ -417,7 +474,7 @@ export default function Adventure() {
         <LocationMapModal
           graph={locationGraph}
           selectingTemplateId={encounterSelectingId}
-          disabled={multiplayerSyncBlocked}
+          disabled={gameplayBlocked}
           disabledReason={encounterSelectBlockedReason}
           onSelectEncounter={handleSelectEncounterTemplate}
           onClose={() => setMapOpen(false)}
@@ -425,8 +482,20 @@ export default function Adventure() {
       )}
       {restOpen && (
         <RestModal
+          worldState={session?.game_state?.gameplay?.world}
+          myUserId={myUserId}
           party={allMembers}
+          pendingRest={session?.game_state?.gameplay?.pending_rest}
+          controlledIds={session?.controlled_character_ids ?? (room ? allMembers.filter(member => {
+            const controller = session?.game_state?.gameplay?.controllers?.[member.id]
+            if (controller?.kind === 'human') return controller.user_id === myUserId
+            if (controller?.kind === 'ai') return (room.ai_driver_user_id || room.host_user_id) === myUserId
+            return member.id === player?.id || (!member.is_player && (room.ai_driver_user_id || room.host_user_id) === myUserId)
+          }).map(member => member.id) : undefined)}
           onRest={handleRest}
+          hitDiceWindow={session?.game_state?.gameplay?.hit_dice_window}
+          onSpendHitDie={handleRestHitDie}
+          disabled={isLoading || gameplayBlocked}
           onClose={() => setRestOpen(false)}
         />
       )}
@@ -441,38 +510,15 @@ export default function Adventure() {
         isMySpeakTurn={isMySpeakTurn}
         currentSpeakerUid={currentSpeakerUid}
         currentSpeakerName={currentSpeakerName}
+        controllers={controllers}
         onSkipTurn={() => {
-          if (multiplayerSyncBlocked) {
+          if (gameplayBlocked) {
             setError(actionBlockedReason)
             return
           }
           wsSend({ type: 'speak_done' })
         }}
-        onAiTakeover={async () => {
-          if (multiplayerSyncBlocked) {
-            setError(actionBlockedReason)
-            return
-          }
-          setError('')
-          setIsLoading(true)
-          try {
-            const resp = await gameApi.aiTakeover(sessionId)
-            if (!wsConnected && resp?.narrative) {
-              const queue = buildDialogueQueue(resp.narrative, resp.companion_reactions, companions)
-              if (queue.length > 0) enterDialogueStage(queue)
-              await loadSession()
-            }
-            try {
-              await refreshRoom({ preserveOnError: true })
-            } catch {
-              // Room refresh is best-effort; WS or the next session load can repair it.
-            }
-          } catch (e) {
-            setError(e.message || '无法触发 AI 代演')
-          } finally {
-            setIsLoading(false)
-          }
-        }}
+        onAiTakeover={() => handleAiTakeover()}
       />
 
       <AdventureTopBar
@@ -480,21 +526,21 @@ export default function Adventure() {
         player={player}
         isLoading={isLoading}
         canPrepareSpells={canPrepareSpells}
-        syncBlocked={multiplayerSyncBlocked}
+        syncBlocked={gameplayBlocked}
         syncBlockedReason={actionBlockedReason}
         onHome={() => navigate('/')}
         onCheckpoint={() => {
-          if (multiplayerSyncBlocked) { setError(actionBlockedReason); return }
+          if (gameplayBlocked) { setError(actionBlockedReason); return }
           setCheckpointOpen(true)
         }}
         onShowHistory={() => setShowHistory(true)}
         onOpenJournal={() => handleOpenJournal()}
         onOpenRest={() => {
-          if (multiplayerSyncBlocked) { setError(actionBlockedReason); return }
+          if (gameplayBlocked) { setError(actionBlockedReason); return }
           setRestOpen(true)
         }}
         onOpenPrepare={() => {
-          if (multiplayerSyncBlocked) { setError(actionBlockedReason); return }
+          if (gameplayBlocked) { setError(actionBlockedReason); return }
           setPrepareOpen(true)
         }}
         onOpenCharacter={() => navigate(`/character/${player.id}?sessionId=${sessionId}`)}
@@ -503,23 +549,56 @@ export default function Adventure() {
       {/* ═══ 主舞台区 ═══ */}
       <section className="adventure-main-stack" aria-label="冒险行动区">
 
-        <AdventureStage
-          dialogueMode={dialogueMode}
-          currentSeg={dialogueQueue[dialogueIdx]}
-          companions={companions}
-          player={player}
-          hasDmContent={!!latestDmLine}
-          sceneVibe={sceneVibe}
-          isLoading={isLoading}
-        />
+        <AdventureSituation session={session} quest={questLine} scene={sceneVibe}
+          actor={actingCharacter || player} controllers={controllers} pendingCheck={pendingCheck} />
+        {isLoading && <AdventureProgress resolved={pendingCheck?.phase === 'resolved'} hasAction={Boolean(pendingAction)} />}
+        <AdventureRestResult result={restResult} onClose={() => setRestResult(null)} />
 
+        {session?.game_state?.gameplay?.pending_rest && (
+          <div className="rest-selection-status" role="status">
+            <span>队伍正在确认休息，确认或取消后继续行动。</span>
+            <button className="btn-fantasy" onClick={() => setRestOpen(true)}>查看休息提议</button>
+          </div>
+        )}
+        <div className="adventure-rules-strip"><RulesPanel rules={session?.game_state?.gameplay?.rules} /></div>
+        {!isLoading && <AdventureActionRecovery
+          key={`${sessionId}:${myUserId}`}
+          sessionId={sessionId}
+          pending={pendingAction}
+          disabled={isLoading || multiplayerSyncBlocked}
+          onError={setError}
+          onRecovered={async result => {
+            await loadSession({ throwOnError: true })
+            if (room) await refreshRoom({ preserveOnError: true })
+            if (result?.status === 'not_committed' && !result.command?.resolution_id) {
+              setInput(previous => previous || result.command.action_text)
+            }
+            if (result?.status === 'rejected') setError(result.message)
+          }}
+        />}
+        <PartyControlPanel
+          party={partyCharacters}
+          selectedId={actingCharacter?.id}
+          controllers={controllers}
+          controlledIds={controlledIds}
+          editableIds={session?.is_multiplayer ? [player?.id].filter(Boolean) : partyCharacters.map(character => character.id)}
+          disabled={isLoading || gameplayBlocked}
+          pending={Boolean(pendingCheck || pendingExplorationReaction)}
+          onSelect={id => { setSelectedActorId(id); setChoices([]) }}
+          onChangeControl={handleChangeControl}
+          onAiAction={handleAiTakeover}
+        />
         <DialoguePanel
+          people={session?.game_state?.npcs || []}
+          companions={partyCharacters}
+          rules={session?.game_state?.gameplay?.rules}
           dialogueMode={dialogueMode}
           dialogueQueue={dialogueQueue}
           dialogueIdx={dialogueIdx}
           typingText={typingText}
           typingDone={typingDone}
           onAdvanceDialogue={advanceDialogue}
+          onFinishDialogue={finishPresentation}
           logs={logs}
           logsEndRef={logsEndRef}
           pendingCheck={pendingCheck}
@@ -528,7 +607,7 @@ export default function Adventure() {
           onDiceRoll={handleDiceRoll}
           onExplorationReaction={handleExplorationReaction}
           choices={choices}
-          player={player}
+          player={partyCharacters.find(character => character.id === pendingCheck?.character_id) || actingCharacter || player}
           setPendingCheck={setPendingCheck}
           onAction={handleAction}
           input={input}
@@ -538,8 +617,16 @@ export default function Adventure() {
           room={room}
           isMySpeakTurn={isMySpeakTurn}
           multiplayerSyncBlocked={multiplayerSyncBlocked}
+          actionBlockedReason={actionBlockedReason}
         />
 
+        <AdventurePeople people={session?.game_state?.npcs || []} onDraft={text => {
+          setInput(previous => previous ? `${previous}\n${text}` : text)
+          finishPresentation()
+          requestAnimationFrame(() => { inputRef.current?.focus(); inputRef.current?.scrollIntoView({ block: 'center' }) })
+        }} />
+        {room && <details className="adventure-table-tools">
+          <summary>队伍协作与时间线 <span>分队、共同计划、近期行动</span></summary>
         <MultiplayerTableNotice
           room={room}
           myUserId={myUserId}
@@ -552,7 +639,7 @@ export default function Adventure() {
           myUserId={myUserId}
           isMySpeakTurn={isMySpeakTurn}
           isLoading={isLoading}
-          syncBlocked={multiplayerSyncBlocked}
+          syncBlocked={gameplayBlocked}
           syncBlockedReason={actionBlockedReason}
           onRoomUpdated={() => {
             void refreshRoom({ preserveOnError: true })
@@ -565,9 +652,12 @@ export default function Adventure() {
           logs={logs}
           myUserId={myUserId}
         />
+        </details>}
 
         <AdventureBottomHud
           allMembers={allMembers}
+          activeId={actingCharacter?.id}
+          controllers={controllers}
           questLine={questLine}
           clues={clues}
           npcUpdates={npcUpdates}
@@ -585,6 +675,7 @@ export default function Adventure() {
       {error && (
         <div className="adventure-error-toast" role="alert" aria-live="assertive">
           ⚠ {error}
+          <button className="btn-ghost" onClick={() => setError('')} aria-label="关闭错误提示">×</button>
         </div>
       )}
     </main>

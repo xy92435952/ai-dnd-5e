@@ -50,7 +50,7 @@ describe('CharacterCreateStepAbilities', () => {
 
     const strengthPlaque = screen.getByText('STR').closest('.ability-plaque')
     expect(strengthPlaque).toHaveTextContent('基础 12')
-    fireEvent.click(within(strengthPlaque).getByRole('button', { name: '−' }))
+    fireEvent.click(within(strengthPlaque).getByRole('button', { name: '降低力量' }))
     expect(ctx.adjustScore).toHaveBeenCalledWith('str', -1)
   })
 
@@ -63,7 +63,7 @@ describe('CharacterCreateStepAbilities', () => {
     expect(pointsBar).toHaveStyle({ '--ability-points-fill-width': '92.5925925925926%' })
 
     const strengthPlaque = screen.getByText('STR').closest('.ability-plaque')
-    fireEvent.click(within(strengthPlaque).getByRole('button', { name: '+' }))
+    fireEvent.click(within(strengthPlaque).getByRole('button', { name: '提高力量' }))
     expect(ctx.adjustScore).toHaveBeenCalledWith('str', 1)
   })
 

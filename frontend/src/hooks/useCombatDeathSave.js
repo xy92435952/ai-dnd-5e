@@ -1,13 +1,15 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { gameApi } from '../api/client'
-import { rollDice3D } from '../utils/diceRoller'
-import { applyActionResultEntityStates } from '../utils/combat'
+import { applyActionResultEntityStates, getCombatTurnToken } from '../utils/combat'
 import { getBardicInspiration } from '../utils/bardicInspiration'
 import { formatCombatError } from '../utils/combatErrors'
 import { buildCombatStateChangeSummary } from '../utils/combatLog'
 
 export function useCombatDeathSave({
   sessionId,
+  combat,
+  setTurnState,
+  loadCombatSnapshot,
   playerId,
   isProcessing,
   canActThisTurn = true,
@@ -23,32 +25,40 @@ export function useCombatDeathSave({
   setUseBardicDeathSave = null,
   setClassResources = null,
 }) {
+  const key = `death-save:${sessionId}:${combat?.combat_id}:${getCombatTurnToken(combat)}:${playerId}`
+  const requestRef = useRef(null)
+  const activeKey = useRef(key)
+  activeKey.current = key
   return useCallback(async () => {
-    if (!playerId || !canActThisTurn || isProcessing) return
+    if (!playerId || !combat?.combat_id || !canActThisTurn || isProcessing || processingRef.current) return
 
     processingRef.current = true
     setIsProcessing(true)
     setError('')
     try {
-      const { total: d20 } = await rollDice3D(20)
-      showDice({ faces: 20, result: d20, label: '死亡豁免' })
-
-      const bardic = getBardicInspiration(classResources)
-      const bardicEnabled = Boolean(useBardicDeathSave) && Boolean(bardic)
-      let bardicRoll = null
-      if (bardicEnabled) {
-        const bardicDice = await rollDice3D(bardic.faces)
-        bardicRoll = bardicDice.total
-        showDice({ faces: bardic.faces, result: bardicRoll, label: `Bardic Inspiration ${bardic.die}`, count: 1 })
-      } else if (useBardicDeathSave && typeof setUseBardicDeathSave === 'function') {
-        setUseBardicDeathSave(false)
+      let intent = requestRef.current?.key === key ? requestRef.current.intent : null
+      if (!intent) {
+        try { intent = JSON.parse(sessionStorage.getItem(key)) } catch { /* storage optional */ }
       }
-
-      const deathSaveArgs = [sessionId, playerId, d20]
-      if (bardicEnabled) {
-        deathSaveArgs.push({ useBardicInspiration: true, bardicInspirationRoll: bardicRoll })
+      if (!intent) {
+        const enabled = Boolean(useBardicDeathSave && getBardicInspiration(classResources))
+        intent = { character_id: playerId, combat_id: combat.combat_id,
+          expected_turn_token: getCombatTurnToken(combat), use_bardic_inspiration: enabled }
+        if (useBardicDeathSave && !enabled) setUseBardicDeathSave?.(false)
       }
-      const result = await gameApi.deathSave(...deathSaveArgs)
+      requestRef.current = { key, intent }
+      try { sessionStorage.setItem(key, JSON.stringify(intent)) } catch { /* storage optional */ }
+      const result = await gameApi.deathSave(sessionId, intent)
+      try { sessionStorage.removeItem(key) } catch { /* storage optional */ }
+      requestRef.current = null
+      if (activeKey.current !== key) return
+      showDice({ source: 'server', faces: 20, result: result.d20, rolls: [result.d20], label: '死亡豁免' })
+      if (result.bardic_inspiration?.spent) {
+        const bardic = result.bardic_inspiration
+        showDice({ source: 'server', faces: Number(bardic.die.slice(1)), result: bardic.roll,
+          rolls: [bardic.roll], label: `Bardic Inspiration ${bardic.die}`, count: 1 })
+      }
+      if (result.turn_state) setTurnState?.(result.turn_state)
       if (result.bardic_inspiration?.spent) {
         if (typeof setClassResources === 'function') {
           setClassResources(prev => ({
@@ -109,12 +119,22 @@ export function useCombatDeathSave({
         }),
       })
     } catch (e) {
-      setError(formatCombatError(e))
+      const status = e.response?.status ?? e.status
+      if (status >= 400 && status < 500 && status !== 408 && status !== 429) {
+        try { sessionStorage.removeItem(key) } catch { /* storage optional */ }
+        requestRef.current = null
+      }
+      if (activeKey.current === key) setError(formatCombatError(e))
     } finally {
+      if (activeKey.current === key) {
+        try { await loadCombatSnapshot?.({ throwOnError: true, scheduleAi: false }) }
+        catch (error) { setError(formatCombatError(error)) }
+      }
       processingRef.current = false
       setIsProcessing(false)
     }
   }, [
+    combat, key, setTurnState, loadCombatSnapshot,
     addLog,
     canActThisTurn,
     classResources,

@@ -16,6 +16,7 @@ from services.langgraph_client import langgraph_client
 from services.exploration_reaction_service import project_exploration_reaction_prompt
 from services.state_applicator import StateApplicator
 from services.state_revision_service import commit_revisioned
+from services.adjudication_service import check_prompt, choice_check_proposal, register_pending_check, require_check
 
 
 async def execute_exploration_action(
@@ -34,6 +35,8 @@ async def execute_exploration_action(
     after_success=None,
     after_commit=None,
     before_commit=None,
+    continuation_check_id: str | None = None,
+    turn_user_id: str | None = None,
 ) -> dict:
     """Run the shared exploration DM flow used by /game/action and AI takeover."""
     builder = ContextBuilder(
@@ -52,14 +55,21 @@ async def execute_exploration_action(
     thinking_cleared_for_success = False
     try:
         try:
-            dm_result = await asyncio.wait_for(
-                langgraph_client.call_dm_agent(
-                    **inputs,
-                    action_source=action_source,
-                    conversation_id=session.id,
-                ),
-                timeout=max(0.1, float(settings.dm_agent_timeout_seconds)),
-            )
+            proposal = choice_check_proposal(session,action_text) if action_source == "ai_generated_choice" else None
+            if proposal:
+                dm_result = {"success":True,"result":json.dumps({
+                    "action_type":"skill_check","narrative":f"你准备尝试：{action_text}。请进行{proposal['check_type']}检定。",
+                    "needs_check":proposal,"state_delta":{},"player_choices":[],
+                },ensure_ascii=False)}
+            else:
+                dm_result = await asyncio.wait_for(
+                    langgraph_client.call_dm_agent(
+                        **inputs,
+                        action_source=action_source,
+                        conversation_id=session.id,
+                    ),
+                    timeout=max(0.1, float(settings.dm_agent_timeout_seconds)),
+                )
         except asyncio.TimeoutError as exc:
             await db.rollback()
             return _build_llm_failure_response(
@@ -75,6 +85,17 @@ async def execute_exploration_action(
             return _build_llm_failure_response(dm_result.get("error", "Unknown DM agent error"))
 
         multiplayer_visibility = getattr(after_success, "multiplayer_visibility", {}) if after_success else {}
+        if continuation_check_id:
+            record = require_check(session,continuation_check_id,user_id=actor_user_id)
+            multiplayer_visibility = record.visibility
+            try:
+                returned = json.loads(dm_result["result"])
+                if (returned.get("needs_check") or {}).get("required"):
+                    await db.rollback()
+                    return _build_llm_failure_response("DM attempted to reroll a resolved check",code="invalid_adjudication",message="检定结果已保存，DM 尚未完成结果叙述，请重试续接。")
+            except (ValueError,TypeError,AttributeError):
+                await db.rollback()
+                return _build_llm_failure_response("Invalid continuation output")
         multiplayer_table_reason = getattr(after_success, "multiplayer_table_reason", "") if after_success else ""
         multiplayer_table_decision = getattr(after_success, "multiplayer_table_decision", {}) if after_success else {}
         _attach_multiplayer_table_metadata(
@@ -91,6 +112,7 @@ async def execute_exploration_action(
             characters=characters,
             combat_state=combat_state,
             actor_user_id=actor_user_id,
+            source_action_id=continuation_check_id,
         )
 
         if applied.combat_triggered:
@@ -105,10 +127,20 @@ async def execute_exploration_action(
         if after_success:
             await after_success()
 
+        if (applied.needs_check or {}).get("required"):
+            if actor is None:
+                raise ValueError("A pending check must belong to an acting character")
+            record = register_pending_check(
+                session,applied.needs_check,character_id=actor.id,user_id=actor_user_id,
+                action_text=action_text,visibility=multiplayer_visibility,
+            )
+            applied.needs_check = check_prompt(record)
+
         _persist_last_turn(
             session=session,
             applied=applied,
             actor_user_id=actor_user_id,
+            actor_character_id=actor.id if actor else None,
             is_takeover=is_takeover,
             takeover_by_user_id=takeover_by_user_id,
         )
@@ -118,13 +150,14 @@ async def execute_exploration_action(
             and not session.combat_active
             and not applied.combat_triggered
             and not applied.exploration_reaction_prompt
+            and not (applied.needs_check or {}).get("required")
         ):
             from api.ws import _advance_speaker
 
             next_speaker_user_id = await _advance_speaker(
                 db,
                 session.id,
-                actor_user_id,
+                turn_user_id or actor_user_id,
                 commit=False,
             )
         response = {
@@ -133,7 +166,7 @@ async def execute_exploration_action(
             "companion_reactions": applied.companion_reactions,
             "dice_display": applied.dice_display,
             "player_choices": [] if is_takeover else applied.player_choices,
-            "needs_check": None if is_takeover else applied.needs_check,
+            "needs_check": applied.needs_check,
             "combat_triggered": applied.combat_triggered,
             "combat_ended": applied.combat_ended,
             "combat_end_result": applied.combat_end_result,
@@ -248,6 +281,7 @@ def _persist_last_turn(
     session: Session,
     applied,
     actor_user_id: str,
+    actor_character_id: str | None,
     is_takeover: bool,
     takeover_by_user_id: Optional[str],
 ) -> None:
@@ -256,6 +290,7 @@ def _persist_last_turn(
         "player_choices": applied.player_choices or [],
         "needs_check": applied.needs_check if (applied.needs_check and applied.needs_check.get("required")) else None,
         "last_actor_user_id": actor_user_id,
+        "last_actor_character_id": actor_character_id,
         "action_type": applied.action_type,
         "ts": datetime.utcnow().isoformat(),
     }

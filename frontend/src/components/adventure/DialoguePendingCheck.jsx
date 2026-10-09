@@ -6,11 +6,13 @@ export default function DialoguePendingCheck({
   checkRolling,
   onDiceRoll,
   disabled = false,
+  disabledReason = '',
   player = null,
   onToggleLucky = null,
   onToggleBardicInspiration = null,
 }) {
   const luckyRemaining = getLuckyPointsRemaining(player)
+  const resolved = pendingCheck.phase === 'resolved'
   const luckyActive = Boolean(pendingCheck.use_lucky)
   const canToggleLucky = luckyRemaining > 0 && !checkRolling && !disabled && typeof onToggleLucky === 'function'
   const bardic = getBardicInspiration(player)
@@ -25,7 +27,7 @@ export default function DialoguePendingCheck({
       <p className="dialogue-pending-check-context">
         {pendingCheck.context || '请投骰决定结果'}
       </p>
-      {(luckyRemaining > 0 || bardic) && (
+      {!resolved && (luckyRemaining > 0 || bardic) && (
         <div className="dialogue-pending-check-modifiers" role="group" aria-label="检定资源修正">
           {luckyRemaining > 0 && (
             <button
@@ -58,7 +60,7 @@ export default function DialoguePendingCheck({
         onClick={onDiceRoll}
         disabled={checkRolling || disabled}
       >
-        {checkRolling ? '✦ 骰子翻滚中… ✦' : disabled ? '✦ 等待同步恢复 ✦' : '✦ 投掷 d20 ✦'}
+        {checkRolling ? '✦ 检定结算中… ✦' : disabled ? (disabledReason || '✦ 等待同步恢复 ✦') : resolved ? '✦ 继续叙述检定结果 ✦' : '✦ 投掷 d20 ✦'}
       </button>
     </section>
   )

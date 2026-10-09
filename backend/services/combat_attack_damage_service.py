@@ -102,6 +102,7 @@ async def resolve_pending_attack_damage(
         dmg_mod=dmg_mod,
         is_crit=is_crit,
         damage_values=damage_values,
+        damage_dice=pending.get("damage_dice"),
     )
 
     damage, extra_damage_notes, dueling_bonus, rage_bonus, feat_power_bonus_dmg = apply_basic_damage_bonuses(
@@ -122,13 +123,11 @@ async def resolve_pending_attack_damage(
     if player_class == "Rogue":
         positions = dict(combat.entity_positions or {})
         roster = CharacterRoster(db, session)
-        ally_list = [{"id": session.player_character_id, "hp_current": player.hp_current}]
-        for companion in await roster.companions():
-            ally_list.append({"id": companion.id, "hp_current": companion.hp_current})
+        ally_list = [{"id": character.id, "hp_current": character.hp_current} for character in await roster.party()]
     else:
         positions = {}
 
-    damage_type = player_derived.get("damage_type", "钝击")
+    damage_type = pending.get("damage_type") or player_derived.get("damage_type", "钝击")
     damage_extras = resolve_damage_extras(
         damage=damage,
         extra_damage_notes=extra_damage_notes,

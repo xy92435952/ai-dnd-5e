@@ -5,7 +5,9 @@ export function useCombatLog(initialLogs = []) {
   const logsEndRef = useRef(null)
 
   useEffect(() => {
-    logsEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+    // Keep new entries visible without moving the battlefield or page focus.
+    const container = logsEndRef.current?.parentElement
+    if (container) container.scrollTop = container.scrollHeight
   }, [logs])
 
   const addLog = useCallback((entry) => {

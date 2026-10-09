@@ -12,21 +12,29 @@ from services.module_content import get_module_content
 from services.room_lifecycle_service import is_game_started
 from services.room_member_service import list_members_raw
 from services.state_revision_service import commit_revisioned
+from services.gameplay_domain import initialize_gameplay
+from services.gameplay_lock import serialized_gameplay_mutation
+from services.character_control_service import is_ai_controlled
+from services.character_appearance_service import appearance_fields
 
 
 async def list_ai_companions(
     db: AsyncSession,
     session_id: str,
 ) -> List[dict]:
-    """列出该房间的 AI 队友（session_id 匹配 + is_player=False）。"""
+    """List current AI-controlled party members, including delegated player sheets."""
+    session = await db.get(Session, session_id)
     result = await db.execute(
         select(Character)
-        .where(Character.session_id == session_id, Character.is_player == False)
+        .where(Character.session_id == session_id)
         .order_by(Character.id.asc())
     )
     out = []
     for c in result.scalars().all():
+        if not session or not is_ai_controlled(session, c):
+            continue
         out.append({
+            **appearance_fields(c),
             "id": c.id,
             "name": c.name,
             "race": c.race,
@@ -38,6 +46,7 @@ async def list_ai_companions(
     return out
 
 
+@serialized_gameplay_mutation
 async def fill_with_ai_companions(
     db: AsyncSession,
     actor_user_id: str,
@@ -69,7 +78,9 @@ async def fill_with_ai_companions(
 
     existing_ai = await list_ai_companions(db, session_id)
     target_total = session.max_players or 4
-    need = target_total - len(members) - len(existing_ai)
+    # A delegated player's sheet still occupies their member's seat.
+    claimed_ids = {m.character_id for m in members if m.character_id}
+    need = target_total - len(members) - sum(c["id"] not in claimed_ids for c in existing_ai)
     if need <= 0:
         return {"generated": 0, "companions": existing_ai, "already_full": True}
 
@@ -113,6 +124,8 @@ async def fill_with_ai_companions(
         spell_slots = dict(derived.get("spell_slots_max", {}))
 
         companion = Character(
+            gender=c.get('gender') if c.get('gender') in ('male', 'female', 'custom') else 'unspecified',
+            gender_label=str(c.get('gender_label') or '')[:40] if c.get('gender') == 'custom' else '',
             session_id=session_id,
             is_player=False,
             user_id=None,
@@ -140,6 +153,7 @@ async def fill_with_ai_companions(
         db.add(companion)
         await db.flush()
         new_ids.append(companion.id)
+        initialize_gameplay(session, [companion])
 
     if new_ids:
         await commit_revisioned(

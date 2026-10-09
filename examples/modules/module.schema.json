@@ -1,0 +1,902 @@
+{
+  "$defs": {
+    "AuthoredContent": {
+      "additionalProperties": false,
+      "properties": {
+        "setting": {
+          "maxLength": 20000,
+          "minLength": 1,
+          "title": "Setting",
+          "type": "string"
+        },
+        "plot_summary": {
+          "maxLength": 20000,
+          "minLength": 1,
+          "title": "Plot Summary",
+          "type": "string"
+        },
+        "tone": {
+          "default": "标准冒险",
+          "maxLength": 200,
+          "title": "Tone",
+          "type": "string"
+        },
+        "level_min": {
+          "default": 1,
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Level Min",
+          "type": "integer"
+        },
+        "level_max": {
+          "default": 5,
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Level Max",
+          "type": "integer"
+        },
+        "recommended_party_size": {
+          "default": 4,
+          "maximum": 6,
+          "minimum": 1,
+          "title": "Recommended Party Size",
+          "type": "integer"
+        },
+        "class_restrictions": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 30,
+          "title": "Class Restrictions",
+          "type": "array"
+        },
+        "scenes": {
+          "items": {
+            "$ref": "#/$defs/AuthoredScene"
+          },
+          "maxItems": 100,
+          "minItems": 1,
+          "title": "Scenes",
+          "type": "array"
+        },
+        "npcs": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object",
+            "properties": {
+              "entity_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "visual": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/EntityVisual"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "if": {
+              "required": [
+                "visual"
+              ],
+              "properties": {
+                "visual": {
+                  "type": "object"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "entity_id"
+              ],
+              "properties": {
+                "entity_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                }
+              }
+            }
+          },
+          "maxItems": 100,
+          "title": "Npcs",
+          "type": "array"
+        },
+        "monsters": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object",
+            "properties": {
+              "id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "visual": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/EntityVisual"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "if": {
+              "required": [
+                "visual"
+              ],
+              "properties": {
+                "visual": {
+                  "type": "object"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "id"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                }
+              }
+            }
+          },
+          "maxItems": 100,
+          "title": "Monsters",
+          "type": "array"
+        },
+        "key_rewards": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "additionalProperties": true,
+                "type": "object"
+              }
+            ]
+          },
+          "maxItems": 100,
+          "title": "Key Rewards",
+          "type": "array"
+        },
+        "magic_items": {
+          "items": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "maxItems": 100,
+          "title": "Magic Items",
+          "type": "array"
+        },
+        "gameplay_world": {
+          "$ref": "#/$defs/WorldState"
+        },
+        "gameplay_milestones": {
+          "items": {
+            "$ref": "#/$defs/MilestoneDefinition"
+          },
+          "maxItems": 100,
+          "title": "Gameplay Milestones",
+          "type": "array"
+        }
+      },
+      "required": [
+        "setting",
+        "plot_summary",
+        "scenes"
+      ],
+      "title": "AuthoredContent",
+      "type": "object"
+    },
+    "AuthoredScene": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "minLength": 1,
+              "pattern": "^[a-zA-Z0-9_-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Id"
+        },
+        "name": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "description": {
+          "maxLength": 20000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "order": {
+          "minimum": 0,
+          "title": "Order",
+          "type": "integer"
+        },
+        "visual": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SceneVisual"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "order"
+      ],
+      "title": "AuthoredScene",
+      "type": "object"
+    },
+    "FactVisibility": {
+      "additionalProperties": false,
+      "properties": {
+        "scope": {
+          "default": "party",
+          "enum": [
+            "party",
+            "characters",
+            "dm"
+          ],
+          "title": "Scope",
+          "type": "string"
+        },
+        "character_ids": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Character Ids",
+          "type": "array"
+        }
+      },
+      "title": "FactVisibility",
+      "type": "object"
+    },
+    "MilestoneDefinition": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "target_level": {
+          "maximum": 20,
+          "minimum": 2,
+          "title": "Target Level",
+          "type": "integer"
+        },
+        "requirements": {
+          "items": {
+            "$ref": "#/$defs/MilestoneRequirement"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "title": "Requirements",
+          "type": "array"
+        },
+        "visibility": {
+          "$ref": "#/$defs/FactVisibility"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "target_level",
+        "requirements"
+      ],
+      "title": "MilestoneDefinition",
+      "type": "object"
+    },
+    "MilestoneRequirement": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "fact",
+            "entity_state",
+            "quest_status",
+            "world_flag"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "subject_id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Subject Id",
+          "type": "string"
+        },
+        "field": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Field"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        }
+      },
+      "required": [
+        "kind",
+        "subject_id"
+      ],
+      "title": "MilestoneRequirement",
+      "type": "object"
+    },
+    "RestConditions": {
+      "additionalProperties": false,
+      "properties": {
+        "rest_allowed": {
+          "default": true,
+          "title": "Rest Allowed",
+          "type": "boolean"
+        },
+        "can_sleep": {
+          "default": true,
+          "title": "Can Sleep",
+          "type": "boolean"
+        },
+        "food_available": {
+          "default": true,
+          "title": "Food Available",
+          "type": "boolean"
+        },
+        "water_available": {
+          "default": true,
+          "title": "Water Available",
+          "type": "boolean"
+        }
+      },
+      "title": "RestConditions",
+      "type": "object"
+    },
+    "SceneVisual": {
+      "additionalProperties": false,
+      "properties": {
+        "environment": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "enum": [
+            null,
+            "neutral",
+            "camp",
+            "cave",
+            "harbor",
+            "room",
+            "settlement",
+            "stone",
+            "tavern",
+            "underground",
+            "woodland"
+          ],
+          "title": "Environment"
+        },
+        "asset_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "enum": [
+            null,
+            "none",
+            "camp-v1",
+            "cave-v1",
+            "harbor-v1",
+            "room-v1",
+            "settlement-v1",
+            "stone-interior-v1",
+            "tavern-v1",
+            "underground-v1",
+            "woodland-v1"
+          ],
+          "title": "Asset Id"
+        }
+      },
+      "title": "SceneVisual",
+      "type": "object"
+    },
+    "WorldClock": {
+      "additionalProperties": false,
+      "properties": {
+        "elapsed_minutes": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Elapsed Minutes",
+          "type": "integer"
+        },
+        "last_long_rest_started": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Last Long Rest Started",
+          "type": "object"
+        }
+      },
+      "title": "WorldClock",
+      "type": "object"
+    },
+    "WorldEntity": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "location",
+            "object",
+            "npc"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "location_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Location Id"
+        },
+        "state": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "State",
+          "type": "object"
+        },
+        "visibility": {
+          "$ref": "#/$defs/FactVisibility"
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "name"
+      ],
+      "title": "WorldEntity",
+      "type": "object"
+    },
+    "WorldEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "due_minute": {
+          "minimum": 0,
+          "title": "Due Minute",
+          "type": "integer"
+        },
+        "description": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "interrupts_rest": {
+          "default": false,
+          "title": "Interrupts Rest",
+          "type": "boolean"
+        },
+        "visibility": {
+          "$ref": "#/$defs/FactVisibility"
+        },
+        "effects": {
+          "$ref": "#/$defs/WorldPatch"
+        },
+        "fired": {
+          "default": false,
+          "title": "Fired",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "due_minute",
+        "description"
+      ],
+      "title": "WorldEvent",
+      "type": "object"
+    },
+    "WorldFact": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "subject_id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Subject Id",
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 1000,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "visibility": {
+          "$ref": "#/$defs/FactVisibility"
+        },
+        "source_action_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Action Id"
+        },
+        "updated_at_minute": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Updated At Minute",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "subject_id",
+        "text"
+      ],
+      "title": "WorldFact",
+      "type": "object"
+    },
+    "WorldPatch": {
+      "additionalProperties": false,
+      "properties": {
+        "entities": {
+          "items": {
+            "$ref": "#/$defs/WorldEntity"
+          },
+          "maxItems": 30,
+          "title": "Entities",
+          "type": "array"
+        },
+        "facts": {
+          "items": {
+            "$ref": "#/$defs/WorldFact"
+          },
+          "maxItems": 30,
+          "title": "Facts",
+          "type": "array"
+        },
+        "rest_conditions": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RestConditions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "WorldPatch",
+      "type": "object"
+    },
+    "WorldState": {
+      "additionalProperties": false,
+      "properties": {
+        "clock": {
+          "$ref": "#/$defs/WorldClock"
+        },
+        "entities": {
+          "additionalProperties": {
+            "$ref": "#/$defs/WorldEntity"
+          },
+          "title": "Entities",
+          "type": "object"
+        },
+        "facts": {
+          "additionalProperties": {
+            "$ref": "#/$defs/WorldFact"
+          },
+          "title": "Facts",
+          "type": "object"
+        },
+        "events": {
+          "additionalProperties": {
+            "$ref": "#/$defs/WorldEvent"
+          },
+          "title": "Events",
+          "type": "object"
+        },
+        "rest_conditions": {
+          "$ref": "#/$defs/RestConditions"
+        }
+      },
+      "title": "WorldState",
+      "type": "object"
+    },
+    "PortraitCrop": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "default": 0.5,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "default": 0,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Y",
+          "type": "number"
+        },
+        "zoom": {
+          "default": 1.8,
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Zoom",
+          "type": "number"
+        }
+      },
+      "title": "PortraitCrop",
+      "type": "object"
+    },
+    "EntityVisual": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": {
+          "enum": [
+            "barbarian-female-v1",
+            "barbarian-male-v1",
+            "bard-female-v1",
+            "bard-male-v1",
+            "cleric-female-v1",
+            "cleric-male-v1",
+            "druid-female-v1",
+            "druid-male-v1",
+            "fighter-female-v1",
+            "fighter-male-v1",
+            "monk-female-v1",
+            "monk-male-v1",
+            "monster-bandit-v1",
+            "monster-boar-v1",
+            "monster-brown-bear-v1",
+            "monster-bugbear-v1",
+            "monster-cultist-v1",
+            "monster-dire-wolf-v1",
+            "monster-gelatinous-cube-v1",
+            "monster-ghost-v1",
+            "monster-ghoul-v1",
+            "monster-giant-bat-v1",
+            "monster-giant-rat-v1",
+            "monster-giant-spider-v1",
+            "monster-gnoll-v1",
+            "monster-goblin-v1",
+            "monster-hobgoblin-v1",
+            "monster-kobold-v1",
+            "monster-mimic-v1",
+            "monster-ogre-v1",
+            "monster-orc-v1",
+            "monster-owlbear-v1",
+            "monster-skeleton-v1",
+            "monster-troll-v1",
+            "monster-wolf-v1",
+            "monster-zombie-v1",
+            "npc-blacksmith-v1",
+            "npc-farmer-v1",
+            "npc-guard-v1",
+            "npc-hunter-v1",
+            "npc-innkeeper-v1",
+            "npc-mercenary-v1",
+            "npc-merchant-v1",
+            "npc-messenger-v1",
+            "npc-noble-v1",
+            "npc-priest-v1",
+            "npc-sailor-v1",
+            "npc-scholar-v1",
+            "paladin-female-v1",
+            "paladin-male-v1",
+            "ranger-female-v1",
+            "ranger-male-v1",
+            "rogue-female-v1",
+            "rogue-male-v1",
+            "sorcerer-female-v1",
+            "sorcerer-male-v1",
+            "warlock-female-v1",
+            "warlock-male-v1",
+            "wizard-female-v1",
+            "wizard-male-v1"
+          ],
+          "maxLength": 100,
+          "title": "Asset Id",
+          "type": "string"
+        },
+        "crop": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PortraitCrop"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "visibility": {
+          "$ref": "#/$defs/FactVisibility"
+        },
+        "requires_fact": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Requires Fact"
+        }
+      },
+      "required": [
+        "asset_id"
+      ],
+      "title": "EntityVisual",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": "ai-dnd-5e.module",
+      "title": "Format",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "ruleset_id": {
+      "const": "dnd5e-2014",
+      "title": "Ruleset Id",
+      "type": "string"
+    },
+    "name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "content": {
+      "$ref": "#/$defs/AuthoredContent"
+    }
+  },
+  "required": [
+    "format",
+    "schema_version",
+    "ruleset_id",
+    "name",
+    "content"
+  ],
+  "title": "AuthoredModule",
+  "type": "object"
+}

@@ -6,7 +6,8 @@
  * class list plus subclass expanded spells, while spellbook/known casters keep
  * their narrower source lists.
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import CharacterCommandRecovery from '../inventory/CharacterCommandRecovery'
 import { charactersApi } from '../../api/client'
 import { getClassEnKey } from '../../utils/characterCreate'
 import Overlay from './Overlay'
@@ -109,7 +110,10 @@ function preparationTypeLabel(type) {
   return '角色法术'
 }
 
-export default function PrepareSpellsModal({ player, onSave, onClose }) {
+export default function PrepareSpellsModal({ player, onSave, onClose, onRecovered }) {
+  const savingRef = useRef(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
   const derived = player.derived || {}
   const mods = derived.ability_modifiers || {}
   const spellMod = derived.spell_ability ? (mods[derived.spell_ability] || 0) : 0
@@ -122,6 +126,7 @@ export default function PrepareSpellsModal({ player, onSave, onClose }) {
   )
   const maxPrepared = maxPreparedSpells(player, classKey, spellMod, preparationType)
   const knownCasterLocked = preparationType === 'known'
+  const preparationBlocked = Boolean(player.preparation && !player.preparation.available && !knownCasterLocked)
   const typeLabel = preparationTypeLabel(preparationType)
 
   const [selected, setSelected] = useState(new Set(player.prepared_spells || []))
@@ -155,7 +160,7 @@ export default function PrepareSpellsModal({ player, onSave, onClose }) {
   }, [availableSpellNames, knownCasterLocked, options])
 
   const toggle = (spell) => setSelected(prev => {
-    if (knownCasterLocked) return prev
+    if (knownCasterLocked || preparationBlocked || saving) return prev
     const next = new Set(prev)
     if (next.has(spell)) next.delete(spell)
     else if (next.size < maxPrepared) next.add(spell)
@@ -188,6 +193,9 @@ export default function PrepareSpellsModal({ player, onSave, onClose }) {
         <b>{availableSpellNames.length} 个可选法术</b>
         {knownCasterLocked && <em>已知施法者无需每日准备</em>}
       </div>
+      <p>{preparationBlocked ? player.preparation.reason : '完成长休后更换每日法术；准备时间为所选法术环级合计的分钟数，期间世界仍会推进。'}</p>
+      {error && <p role="alert">{error}</p>}
+      <CharacterCommandRecovery characterId={player.id} onRecovered={onRecovered} onError={setError} />
 
       <div className="prepare-spell-list" aria-label="可准备法术列表" aria-live="polite">
         {availableSpellNames.map(spell => {
@@ -197,7 +205,7 @@ export default function PrepareSpellsModal({ player, onSave, onClose }) {
             <button
               key={spell}
               onClick={() => toggle(spell)}
-              disabled={knownCasterLocked || !canSelect}
+              disabled={knownCasterLocked || preparationBlocked || saving || !canSelect}
               aria-pressed={selectedSpell}
               className={`btn-fantasy prepare-spell-option ${selectedSpell ? 'selected' : ''} ${!canSelect ? 'capped' : ''}`}
             >
@@ -216,7 +224,16 @@ export default function PrepareSpellsModal({ player, onSave, onClose }) {
         <button
           aria-label="保存准备法术"
           className="btn-gold"
-          onClick={() => onSave(knownCasterLocked ? availableSpellNames : [...selected])}
+          disabled={preparationBlocked || saving}
+          onClick={async () => {
+            if (savingRef.current) return
+            savingRef.current = true
+            setSaving(true)
+            setError('')
+            try { await onSave(knownCasterLocked ? availableSpellNames : [...selected]) }
+            catch (failure) { setError(failure.message) }
+            finally { savingRef.current = false; setSaving(false) }
+          }}
         >
           确认（{selected.size}/{maxPrepared}）
         </button>

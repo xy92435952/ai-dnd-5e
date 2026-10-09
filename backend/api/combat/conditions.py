@@ -27,7 +27,9 @@ from services.combat_condition_immunity_service import is_condition_immune
 from services.dnd_rules import get_life_state
 from services.state_revision_service import commit_revisioned
 
-router = APIRouter(prefix="/game", tags=["combat"])
+from api.combat.mutation_route import CombatMutationRoute
+
+router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRoute)
 
 
 @router.post("/combat/{session_id}/condition/add", response_model=ConditionUpdateResult)

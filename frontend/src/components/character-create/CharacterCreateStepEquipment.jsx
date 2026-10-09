@@ -40,6 +40,8 @@ export default function CharacterCreateStepEquipment({ ctx }) {
             <div
               key={idx}
               className={`equip-card ${sel ? 'sel' : ''}`}
+              role="button" tabIndex={0} aria-pressed={sel}
+              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setEquipChoice(idx) } }}
               onClick={() => setEquipChoice(idx)}
             >
               <div className="equip-head">

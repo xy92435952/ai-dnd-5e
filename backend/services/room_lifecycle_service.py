@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from api.deps import assert_module_access
+from services.character_control_service import set_character_control, reconcile_control_change
+from services.gameplay_lock import serialized_gameplay_mutation
 from models import Character, Module, Session, SessionMember
 from services import room_group_service
 from services import room_group_state_utils
@@ -21,6 +23,8 @@ from services.room_audit_service import add_room_audit_log
 from services.room_member_service import count_members, get_member
 from services.state_revision_service import commit_revisioned
 from services.ws_manager import ws_manager
+from services.gameplay_domain import initialize_gameplay
+from schemas.gameplay import RulesProfile
 
 
 ROOM_CODE_CHARS = "23456789"
@@ -47,6 +51,7 @@ async def create_room(
     save_name: Optional[str],
     max_players: int,
     dm_style: Optional[str] = None,
+    rules: RulesProfile | None = None,
 ) -> Session:
     """创建多人房间。创建者自动成为 host。"""
     module = await db.get(Module, module_id)
@@ -91,6 +96,7 @@ async def create_room(
     )
     db.add(session)
     await db.flush()
+    initialize_gameplay(session, rules=rules)
 
     host_member = SessionMember(
         session_id=session.id,
@@ -163,6 +169,7 @@ async def join_room(
         return session, member, True
 
 
+@serialized_gameplay_mutation
 async def leave_room(
     db: AsyncSession,
     user_id: str,
@@ -182,6 +189,7 @@ async def leave_room(
     if member.character_id:
         char = await db.get(Character, member.character_id)
         if char:
+            set_character_control(session, char, user_id=None)
             char.user_id = None
             char.is_player = False
     await db.delete(member)
@@ -229,11 +237,12 @@ async def leave_room(
             remaining_user_ids=remaining_user_ids,
             preferred_speaker_user_id=transfer_to,
         )
+        combat_changed = await reconcile_control_change(db, session)
         await commit_revisioned(
             db,
             session,
             session_changed=True,
-            combat_changed=False,
+            combat_changed=combat_changed,
         )
         return {"left": user_id, "host_transferred_to": transfer_to,
                 "room_dissolved": transfer_to is None}
@@ -243,11 +252,12 @@ async def leave_room(
         removed_user_id=user_id,
         remaining_user_ids=remaining_user_ids,
     )
+    combat_changed = await reconcile_control_change(db, session)
     await commit_revisioned(
         db,
         session,
         session_changed=True,
-        combat_changed=False,
+        combat_changed=combat_changed,
     )
     return {"left": user_id, "host_transferred_to": None, "room_dissolved": False}
 

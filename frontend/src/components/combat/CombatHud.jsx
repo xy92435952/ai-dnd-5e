@@ -10,6 +10,8 @@ import CombatHudIntentSummary from './CombatHudIntentSummary'
 
 export default function CombatHud({
   session,
+  combat,
+  onRefresh,
   playerClass,
   playerSubclass,
   playerLevel,
@@ -17,6 +19,7 @@ export default function CombatHud({
   skillBar,
   selectedTarget,
   entities,
+  tokenLabels = {},
   prediction,
   logs,
   logsEndRef,
@@ -58,10 +61,13 @@ export default function CombatHud({
   onForceEndCombat,
 }) {
   return (
-    <div className="combat-hud" role="region" aria-label="Combat command HUD">
+    <div className="combat-hud" id="combat-command-hud" role="region" aria-label="Combat command HUD">
+      <a className="token-skip-link" href="#combat-battlefield">返回战场 ↑</a>
       <div className="combat-hud-left">
         <CombatHudPips turnState={turnState} />
         <CombatHudPortrait
+          tokenLabel={tokenLabels[controlledCharacter?.id || session?.player?.id]}
+          selectedWeaponName={selectedWeaponName}
           session={session}
           character={controlledCharacter}
           playerClass={playerClass}
@@ -112,6 +118,7 @@ export default function CombatHud({
           onEndConcentration={onEndConcentration}
         />
         <CombatDeathSavePanel
+          turnState={turnState}
           character={controlledCharacter || session?.player}
           isPlayerTurn={isPlayerTurn}
           isProcessing={isProcessing}
@@ -122,6 +129,9 @@ export default function CombatHud({
           onDeathSave={onDeathSave}
         />
         <CombatQuickInventory
+          combat={combat}
+          controlledCharacter={controlledCharacter}
+          onRefresh={onRefresh}
           session={session}
           turnState={turnState}
           isPlayerTurn={isPlayerTurn}

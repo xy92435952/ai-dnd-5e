@@ -1,0 +1,97 @@
+"""Read/upgrade versioned gameplay state without mutating legacy saves on reads.
+
+Only explicit service writes persist a projection. Existing game_state keys remain
+untouched. Public snapshots must use public_gameplay_state, never the raw payload.
+"""
+from fastapi import HTTPException
+from pydantic import ValidationError
+from sqlalchemy.orm.attributes import flag_modified
+
+from services.character_visibility import CharacterView, viewer_character_ids
+
+from schemas.gameplay import CharacterController, GameplayState, RulesProfile
+
+
+def read_gameplay_state(session) -> GameplayState:
+    raw = (session.game_state or {}).get("gameplay")
+    if raw is None:
+        return GameplayState()
+    try:
+        return GameplayState.model_validate(raw)
+    except ValidationError as exc:
+        raise HTTPException(409, "存档的游戏规则或状态版本不受支持，请先升级或修复存档") from exc
+
+
+def write_gameplay_state(session, state: GameplayState) -> None:
+    validated = GameplayState.model_validate(state.model_dump())
+    session.game_state = {**(session.game_state or {}), "gameplay": validated.model_dump(mode="json")}
+    flag_modified(session, "game_state")
+
+
+def controller_for(session, character, *, state: GameplayState | None = None) -> CharacterController:
+    state = state or read_gameplay_state(session)
+    configured = state.controllers.get(str(character.id))
+    if configured is not None:
+        return configured
+    owner = getattr(character, "user_id", None)
+    if getattr(character, "is_player", False):
+        if not owner and not getattr(session, "is_multiplayer", False):
+            owner = getattr(session, "user_id", None)
+        if owner:
+            return CharacterController(kind="human", user_id=str(owner), owner_user_id=str(owner))
+    return CharacterController(kind="ai", policy="assist", owner_user_id=str(owner) if owner else None)
+
+
+def initialize_gameplay(session, characters=(), *, rules: RulesProfile | None = None) -> GameplayState:
+    state = read_gameplay_state(session)
+    if rules is not None:
+        if "gameplay" in (session.game_state or {}) and state.rules != rules:
+            raise HTTPException(409, "进行中的战役不能隐式切换规则")
+        state.rules = rules
+    for character in characters:
+        if str(character.id) not in state.controllers:
+            from services.character_preparation_service import grant_preparation
+            grant_preparation(state, character, "initial")
+        state.controllers.setdefault(str(character.id), controller_for(session, character, state=state))
+    write_gameplay_state(session, state)
+    return state
+
+
+def public_gameplay_state(session, *, viewer_character_id: CharacterView = None) -> dict:
+    state = read_gameplay_state(session)
+    def visible(item):
+        return item.visibility.scope == "party" or (
+            item.visibility.scope == "characters"
+            and viewer_character_id is not None
+            and bool(viewer_character_ids(viewer_character_id).intersection(item.visibility.character_ids))
+        )
+    state.world.entities = {k: v for k, v in state.world.entities.items() if visible(v)}
+    state.world.facts = {k: v for k, v in state.world.facts.items() if visible(v)}
+    # Future event descriptions/effects can reveal the module's hidden timeline.
+    state.world.events = {}
+    # Cached checks may contain private narrative. Restore through actor-scoped
+    # last_turn, never through the public world snapshot.
+    public = state.model_dump(mode="json", exclude={"adjudication", "rests", "progression"})
+    public["pending_rest"] = state.rests.pending.model_dump(mode="json") if state.rests.pending else None
+    public["hit_dice_window"] = state.rests.hit_dice_window.model_dump(mode="json") if state.rests.hit_dice_window else None
+    public["progression"] = {
+        "mode": "milestone",
+        "milestones": [{"id": item.id, "title": item.title, "target_level": item.target_level,
+                        "achieved": item.id in state.progression.awards}
+                       for item in state.progression.milestones.values() if visible(item)],
+        "level_caps": state.progression.level_caps,
+    }
+    return public
+
+
+def apply_ability_check_profile(result: dict, rules: RulesProfile) -> dict:
+    result = dict(result)
+    result["ruleset_id"] = rules.ruleset_id
+    result["house_rule"] = None
+    if result.get("auto_fail"):
+        result["success"] = False
+    if rules.house_rules.ability_check_critical_outcomes and not result.get("auto_fail"):
+        if result.get("d20") in {1, 20}:
+            result["success"] = result["d20"] == 20
+            result["house_rule"] = "ability_check_critical_outcomes"
+    return result

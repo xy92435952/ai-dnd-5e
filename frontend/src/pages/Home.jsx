@@ -51,8 +51,9 @@ export default function Home() {
     setUploading(true); setUploadError(''); setHomeActionError(''); setHomeConfirmAction(null)
     try {
       const result = await modulesApi.upload(file)
-      setModules(prev => [{ ...result, file_type: file.name.split('.').pop() }, ...prev])
-      pollModuleStatus(result.id)
+      const imported = result.status === 'done' ? await modulesApi.get(result.id) : result
+      setModules(prev => [{ ...imported, parse_status: imported.parse_status || result.status, file_type: file.name.split('.').pop() }, ...prev])
+      if (result.status !== 'done') pollModuleStatus(result.id)
     } catch (err) { setUploadError(err.message) }
     finally { setUploading(false); e.target.value = '' }
   }
@@ -164,6 +165,7 @@ export default function Home() {
         <div className="home-header-actions">
           <button className="btn-ghost" onClick={() => navigate('/lobby')}>☰ 多人房间</button>
           <button className="btn-ghost" onClick={() => navigate('/gallery')}>❖ 职业图鉴</button>
+          <button className="btn-ghost" onClick={() => navigate('/scene-art')}>▧ 场景素材</button>
           <button className="btn-ghost" onClick={handleLogout}>⎋ 退出</button>
         </div>
       </header>
@@ -265,7 +267,7 @@ export default function Home() {
             tabIndex={0}
             aria-label="上传新模组"
           >
-            <input id="file-input" type="file" accept=".pdf,.docx,.doc,.md,.markdown,.txt"
+            <input id="file-input" type="file" accept=".pdf,.docx,.doc,.md,.markdown,.txt,.json"
               ref={fileInputRef}
               className="home-upload-input"
               onChange={handleFileUpload} />
@@ -275,7 +277,7 @@ export default function Home() {
               <>
                 <div className="home-upload-icon" aria-hidden="true">✦</div>
                 <p className="home-upload-title">点击上传新模组</p>
-                <p className="home-upload-formats">支持 PDF · DOCX · Markdown · TXT</p>
+                <p className="home-upload-formats">支持 PDF · DOCX · Markdown · TXT · JSON 模组包</p>
               </>
             )}
           </div>

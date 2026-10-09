@@ -1,4 +1,5 @@
 from typing import Any
+from services.character_appearance_service import appearance_fields
 
 from services.dnd_rules import get_effective_derived, get_effective_hp_base, get_life_state
 
@@ -7,7 +8,9 @@ def serialize_character(char: Any) -> dict:
     derived = get_effective_derived(char)
     base_hp_max = get_effective_hp_base(char, char.derived or {})
     return {
+        **appearance_fields(char),
         "id": char.id,
+        "session_id": getattr(char, "session_id", None),
         "is_player": char.is_player,
         "name": char.name,
         "race": char.race,

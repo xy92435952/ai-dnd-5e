@@ -3,6 +3,10 @@ import { buildCombatRuleTags } from '../../utils/combatRuleTags'
 import { formatTacticalRole, getTacticalRoleHint } from '../../utils/combatTacticalContext'
 import { buildConditionImpactTags, buildConditionSummaries } from '../../utils/conditionRules'
 import { buildEnemyInspectModel } from '../../utils/enemyInspect'
+import EntityMedallion from '../EntityMedallion'
+import { getCombatLifeState } from '../../utils/combat'
+import CharacterPortrait from '../CharacterPortrait'
+import { portraitAsset } from '../../utils/characterArt'
 
 export default function TargetCard({
   entity,
@@ -10,6 +14,7 @@ export default function TargetCard({
   canInspect = false,
   inspectBusy = false,
   onInspect = null,
+  tokenLabel = '',
 }) {
   if (!entity) return null
 
@@ -28,7 +33,9 @@ export default function TargetCard({
     <div className={wrapClassName}>
       <section className="target-card" aria-label={`当前目标 ${entity.name}`}>
         <div className="target-head">
+          <EntityMedallion entity={entity} size="sm" lifeState={getCombatLifeState(entity)} />
           <span className="name">{entity.name}</span>
+          {tokenLabel && <span className="token-code" data-side={entity.is_enemy ? 'enemy' : 'ally'}>{tokenLabel}</span>}
           <span className="tag">{targetRoleLabel}</span>
         </div>
         <div className="target-summary-strip" role="list" aria-label={`目标摘要 ${entity.name}`}>
@@ -112,6 +119,7 @@ export default function TargetCard({
 
         {inspect && (
           <aside className="enemy-inspect-sheet" aria-label={`敌人检视 ${entity.name}`}>
+            {portraitAsset(entity) && <details className="enemy-portrait-detail"><summary>查看目标立绘</summary><CharacterPortrait entity={entity} /></details>}
             <div className="enemy-inspect-head">
               <span>检视</span>
               <b>{inspect.revealLabel}</b>

@@ -158,6 +158,11 @@ export interface ExplorationReactionPrompt extends WSEventEnvelope {
   prompt: Record<string, unknown>
 }
 
+export interface GameplayUpdated extends WSEventEnvelope {
+  type: 'gameplay_updated'
+  reason: string
+}
+
 // ─── 战斗 ────────────────────────────────────────────────
 
 export interface CombatUpdate extends WSEventEnvelope {
@@ -293,6 +298,7 @@ export type WSEvent =
   | DMSpeakTurn
   | RoomStateUpdated
   | ExplorationReactionPrompt
+  | GameplayUpdated
   | CombatUpdate
   | TurnChanged
   | EntityMoved

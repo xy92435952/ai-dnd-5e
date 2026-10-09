@@ -11,12 +11,15 @@ export default function ReactionPrompt({
   currentCharacterId = null,
   onReact,
   onCancel,
+  retryPending = false,
+  busy = false,
+  error,
 }) {
   const promptDomId = useId()
 
   if (!prompt) return null
 
-  const canReact = isReactionPromptForCharacter(prompt, currentCharacterId)
+  const canReact = retryPending || isReactionPromptForCharacter(prompt, currentCharacterId)
   const options = normalizeReactionOptions(prompt)
   const meta = getReactionPromptMeta(prompt)
   const context = getReactionPromptContext(prompt)
@@ -64,19 +67,21 @@ export default function ReactionPrompt({
           <span>等待你的裁定</span>
         </div>
 
+        {error && <p role="alert">{error}</p>}
+        {retryPending && <div role="status">
+          上次反应选择尚未确认，重试会取回原结果。
+          <button className="btn-gold" disabled={busy} onClick={() => onReact()}>重试上次反应</button>
+        </div>}
         <div className="reaction-prompt-actions" role="group" aria-label="可用反应">
-          {options.length > 0 ? options.map((opt, i) => (
+          {!retryPending && (options.length > 0 ? options.map((opt, i) => (
             <button
               key={`${opt.type}-${i}`}
               className="btn-gold reaction-prompt-action"
               title={reactionActionTitle(opt)}
-              onClick={() => {
-                if (opt.type === 'cutting_words' || opt.type === 'cutting_words_damage' || opt.type === 'bardic_spell_save') {
-                  onReact(opt.type, opt.target_id, opt.character_id || prompt.reactor_character_id, opt)
-                } else {
-                  onReact(opt.type, opt.target_id, opt.character_id || prompt.reactor_character_id)
-                }
-              }}
+              disabled={busy}
+              onClick={() => onReact(opt.type, opt.target_id, opt.character_id || prompt.reactor_character_id,
+                { ...opt, pending_spell_id: prompt.pending_spell_id,
+                  pending_reaction_id: prompt.pending_reaction_id, combat_id: prompt.combat_id })}
             >
               <span>{opt.label}</span>
               {opt.cost && <small>{opt.cost}</small>}
@@ -88,8 +93,8 @@ export default function ReactionPrompt({
             <div className="reaction-prompt-empty" role="status">
               当前没有可用反应，只能放弃反应窗口。
             </div>
-          )}
-          <button className="btn-ghost reaction-prompt-decline" onClick={() => onCancel?.(prompt)}>
+          ))}
+          <button disabled={busy || retryPending} className="btn-ghost reaction-prompt-decline" onClick={() => onCancel?.(prompt)}>
             放弃反应
           </button>
         </div>

@@ -95,6 +95,16 @@ vi.mock('../useCombatReconnectRefresh', () => ({
 import { useCombatRuntime } from '../useCombatRuntime'
 
 describe('useCombatRuntime', () => {
+  it('reloads paired resources when a realtime prompt selects another controlled character', () => {
+    renderRuntime({ page: {
+      session: { player: { id: 'hero-1' }, companions: [{ id: 'caster' }], controlled_character_ids: ['hero-1', 'caster'] },
+      combat: { turn_order: [{ character_id: 'hero-1', is_player: true }], turn_states: {
+        caster: { pending_spell_reaction: { trigger: 'spell_cast', caster_id: 'enemy' } },
+      } },
+    } })
+    expect(loadCombatMock).toHaveBeenCalledWith({ scheduleAi: false })
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     captures.pageActionsArgs = null

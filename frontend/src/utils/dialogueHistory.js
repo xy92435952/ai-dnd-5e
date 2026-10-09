@@ -1,4 +1,5 @@
 import { formatAdventureDiceLog } from './adventureDiceLog'
+import { presentAdventureLog } from './adventureLogPresentation'
 
 function hasDiceResult(log) {
   return log?.dice_result !== null && log?.dice_result !== undefined
@@ -64,7 +65,7 @@ export function logsToHistoryEntries(logs = [], player) {
     if (!l) continue
     const role = l.role || ''
     const logType = l.log_type || ''
-    const content = String(l.content || '').trim()
+    const content = presentAdventureLog(l.content, role).trim()
     const dicePayload = hasDiceResult(l)
     if (!content && !dicePayload) continue
 

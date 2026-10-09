@@ -35,6 +35,7 @@ describe('useCombatPlayerActions', () => {
       narration: '你恢复了体力',
       turn_state: { bonus_action_used: true },
       class_resources: { second_wind_used: true },
+      dice_roll: { faces: 10, result: 8, label: 'Second Wind 1d10+1' },
       hp_current: 9,
     })
     useItemMock.mockResolvedValue({
@@ -106,18 +107,19 @@ describe('useCombatPlayerActions', () => {
     expect(deps.setIsProcessing).toHaveBeenLastCalledWith(false)
   })
 
-  it('rolls feature dice before calling classFeature and applies player hp', async () => {
+  it('shows the actual server feature result and applies player hp', async () => {
     const { result, deps } = renderActions()
 
     await act(async () => {
       await result.current.handleClassFeature('second_wind')
     })
 
-    expect(rollDice3DMock).toHaveBeenCalledWith(10, 1)
+    expect(rollDice3DMock).not.toHaveBeenCalled()
     expect(deps.showDice).toHaveBeenCalledWith({
+      source: 'server',
       faces: 10,
-      result: 6,
-      label: '活力恢复',
+      result: 8,
+      label: 'Second Wind 1d10+1',
       count: 1,
     })
     expect(classFeatureMock).toHaveBeenCalledWith('sess-1', 'second_wind')
@@ -129,6 +131,26 @@ describe('useCombatPlayerActions', () => {
         'char-1': { id: 'char-1', hp_current: 4 },
       },
     }).entities['char-1'].hp_current).toBe(9)
+  })
+
+  it.each(['shadow_step', 'ki_flurry'])('does not invent a displayed roll for %s', async (feature) => {
+    classFeatureMock.mockResolvedValueOnce({
+      narration: 'Feature applied.',
+      dice_roll: { faces: 20, result: 20, label: 'Legacy feature metadata' },
+    })
+    const { result, deps } = renderActions()
+    await act(async () => { await result.current.handleClassFeature(feature) })
+    expect(rollDice3DMock).not.toHaveBeenCalled()
+    expect(deps.showDice).not.toHaveBeenCalled()
+  })
+
+  it('does not display a feature result before a failed server response', async () => {
+    classFeatureMock.mockRejectedValueOnce(new Error('Network unavailable'))
+    const { result, deps } = renderActions()
+    await act(async () => { await result.current.handleClassFeature('second_wind') })
+    expect(rollDice3DMock).not.toHaveBeenCalled()
+    expect(deps.showDice).not.toHaveBeenCalled()
+    expect(deps.setClassResources).not.toHaveBeenCalled()
   })
 
   it('passes class feature params through to the API', async () => {
@@ -186,6 +208,8 @@ describe('useCombatPlayerActions', () => {
     expect(useItemMock).toHaveBeenCalledWith('char-1', 'Healing Potion', {
       session_id: 'sess-1',
       use_in_combat: true,
+      combat_id: undefined,
+      expected_turn_token: '1:0:char-1',
     })
     expect(deps.setTurnState).toHaveBeenCalledWith({ action_used: true })
     expect(deps.addLog).toHaveBeenCalledWith({
@@ -202,6 +226,20 @@ describe('useCombatPlayerActions', () => {
     }))
     expect(processingRef.current).toBe(false)
     expect(deps.setIsProcessing).toHaveBeenLastCalledWith(false)
+  })
+
+  it('uses the controlled actor and only reloads the current combat state after a receipt', async () => {
+    const loadCombatSnapshot = vi.fn().mockResolvedValue({ combat: {} })
+    const { result, deps } = renderActions({ playerId: 'ally', loadCombatSnapshot,
+      session: { player: { id: 'char-1', equipment: { gear: [] } }, companions: [
+        { id: 'ally', name: 'Ally', equipment: { gear: [{ name: 'Healing Potion' }] } },
+      ] },
+    })
+    await act(async () => { await result.current.handleHealingPotion() })
+    expect(useItemMock).toHaveBeenCalledWith('ally', 'Healing Potion', expect.any(Object))
+    expect(loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: true })
+    expect(deps.setSession).not.toHaveBeenCalled()
+    expect(deps.setTurnState).not.toHaveBeenCalled()
   })
 
   it('shows a local error when no healing potion is available', async () => {

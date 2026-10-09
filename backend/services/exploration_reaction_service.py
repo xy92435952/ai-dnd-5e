@@ -4,6 +4,9 @@ from copy import deepcopy
 from datetime import datetime
 from typing import Any
 
+from services.character_visibility import CharacterView, viewer_matches_character
+from uuid import uuid4
+
 from sqlalchemy.orm.attributes import flag_modified
 
 from models.character import Character
@@ -28,6 +31,7 @@ def maybe_create_feather_fall_prompt(
     target: Character,
     characters: list[Character],
     trigger_actor_user_id: str | None = None,
+    operator_user_ids: dict[str, str | None] | None = None,
 ) -> dict[str, Any] | None:
     """Roll a fall trap once and persist a private Feather Fall prompt when possible."""
     if not is_fall_damage_event(trap):
@@ -45,7 +49,7 @@ def maybe_create_feather_fall_prompt(
         "damage_type": resolution.get("damage_type"),
     }
     for caster in characters:
-        reactor_user_id = _reaction_user_id(session, caster)
+        reactor_user_id = operator_user_ids.get(str(caster.id)) if operator_user_ids is not None else _reaction_user_id(session, caster)
         if session.is_multiplayer and not reactor_user_id:
             continue
         option = build_feather_fall_reaction_option(
@@ -118,7 +122,7 @@ def pending_exploration_reaction(session: Session) -> dict[str, Any] | None:
 def project_exploration_reaction_prompt(
     prompt: dict[str, Any] | None,
     *,
-    viewer_character_id: str | None = None,
+    viewer_character_id: CharacterView = None,
     viewer_user_id: str | None = None,
 ) -> dict[str, Any] | None:
     if not isinstance(prompt, dict):
@@ -135,7 +139,7 @@ def project_exploration_reaction_prompt(
 def project_game_state_exploration_reaction(
     game_state: dict[str, Any],
     *,
-    viewer_character_id: str | None = None,
+    viewer_character_id: CharacterView = None,
     viewer_user_id: str | None = None,
 ) -> None:
     prompt = game_state.get(PENDING_EXPLORATION_REACTION_KEY)
@@ -221,15 +225,13 @@ def user_can_answer_exploration_reaction(
 def _viewer_can_see_prompt(
     prompt: dict[str, Any],
     *,
-    viewer_character_id: str | None,
+    viewer_character_id: CharacterView,
     viewer_user_id: str | None,
 ) -> bool:
     reactor_character_id = prompt.get("reactor_character_id")
     reactor_user_id = prompt.get("reactor_user_id")
     return (
-        reactor_character_id is not None
-        and viewer_character_id is not None
-        and str(reactor_character_id) == str(viewer_character_id)
+        viewer_matches_character(viewer_character_id, reactor_character_id)
     ) or (
         reactor_user_id is not None
         and viewer_user_id is not None
@@ -238,8 +240,10 @@ def _viewer_can_see_prompt(
 
 
 def _reaction_user_id(session: Session, caster: Character) -> str | None:
-    if getattr(caster, "user_id", None):
-        return str(caster.user_id)
+    from services.gameplay_domain import controller_for
+    control = controller_for(session, caster)
+    if control.kind == "human":
+        return control.user_id
     if not session.is_multiplayer and session.user_id:
         return str(session.user_id)
     return None
@@ -258,5 +262,6 @@ def _pending_reaction_id(
         str(resolution.get("trap_id") or "trap"),
         str(target.id),
         str(caster.id),
+        str(uuid4()),
     ]
     return ":".join(pieces)

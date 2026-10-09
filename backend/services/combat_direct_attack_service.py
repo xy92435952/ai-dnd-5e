@@ -417,8 +417,7 @@ async def _apply_direct_sneak_attack(
     ally_list = [{"id": session.player_character_id, "hp_current": player.hp_current}] if session and player else []
     if session:
         roster = CharacterRoster(db, session)
-        for companion in await roster.companions():
-            ally_list.append({"id": companion.id, "hp_current": companion.hp_current})
+        ally_list = [{"id": character.id, "hp_current": character.hp_current} for character in await roster.party()]
 
     ally_adjacent = has_ally_adjacent_to(
         target_id,

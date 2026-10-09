@@ -124,6 +124,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/characters/portraits/library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Portrait Library */
+        get: operations["portrait_library_characters_portraits_library_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/characters/portraits/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload Portrait */
+        post: operations["upload_portrait_characters_portraits_upload_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/characters/portraits/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Portrait */
+        get: operations["get_portrait_characters_portraits__asset_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Portrait */
+        delete: operations["delete_portrait_characters_portraits__asset_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/characters/shop/inventory": {
         parameters: {
             query?: never;
@@ -179,6 +231,23 @@ export interface paths {
          * @description Track ammunition for ranged weapons.
          */
         patch: operations["update_ammo_characters__character_id__ammo_patch"];
+        trace?: never;
+    };
+    "/characters/{character_id}/appearance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Appearance */
+        patch: operations["update_appearance_characters__character_id__appearance_patch"];
         trace?: never;
     };
     "/characters/{character_id}/equipment": {
@@ -430,11 +499,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Combat Action
-         * @description 玩家战斗行动（攻击 / 闪避 / 冲刺 / 脱离接战 / 协助）。
-         *     本端点不再自动推进回合——玩家需明确调用 /end-turn 结束回合。
-         */
+        /** Combat Action */
         post: operations["combat_action_game_combat__session_id__action_post"];
         delete?: never;
         options?: never;
@@ -599,10 +664,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Death Saving Throw
-         * @description Resolve a DnD 5e death saving throw for a 0-HP character.
-         */
+        /** Death Saving Throw */
         post: operations["death_saving_throw_game_combat__session_id__death_save_post"];
         delete?: never;
         options?: never;
@@ -755,10 +817,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Skip Lair Action
-         * @description Persistently skip the active Lair Action window without applying effects.
-         */
+        /** Skip Lair Action */
         post: operations["skip_lair_action_game_combat__session_id__lair_action_skip_post"];
         delete?: never;
         options?: never;
@@ -777,7 +836,7 @@ export interface paths {
         put?: never;
         /**
          * Use Legendary Action
-         * @description Resolve a non-damage Legendary Action window and spend its resource.
+         * @description Resolve a Legendary Action and spend its resource in the same transaction.
          */
         post: operations["use_legendary_action_game_combat__session_id__legendary_action_post"];
         delete?: never;
@@ -795,10 +854,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Skip Legendary Action
-         * @description Persistently skip the active Legendary Action window without spending resources.
-         */
+        /** Skip Legendary Action */
         post: operations["skip_legendary_action_game_combat__session_id__legendary_action_skip_post"];
         delete?: never;
         options?: never;
@@ -975,13 +1031,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Cast Spell
-         * @description 施放法术（消耗法术位，计算升环效果）
-         *     - 单目标：传 target_id
-         *     - AoE 多目标：传 target_ids（空列表 = 命中所有存活敌人）
-         *     - AoE 带豁免：每个目标各自豁免，成功者伤害减半
-         */
+        /** Cast Spell */
         post: operations["cast_spell_game_combat__session_id__spell_post"];
         delete?: never;
         options?: never;
@@ -1075,6 +1125,23 @@ export interface paths {
         };
         /** Get Room */
         get: operations["get_room_game_rooms__session_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/game/rooms/{session_id}/character-setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Character Setup */
+        get: operations["get_character_setup_game_rooms__session_id__character_setup_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1355,6 +1422,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/game/sessions/{session_id}/action-receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Action Receipt */
+        get: operations["get_action_receipt_game_sessions__session_id__action_receipt_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/game/sessions/{session_id}/ai-takeover": {
         parameters: {
             query?: never;
@@ -1364,11 +1448,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Ai Takeover Action
-         * @description 替离线的当前发言者 AI 代演一句，然后走完整探索 DM 流程。
-         */
+        /** Ai Takeover Action */
         post: operations["ai_takeover_action_game_sessions__session_id__ai_takeover_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/game/sessions/{session_id}/characters/{character_id}/controller": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change Controller */
+        post: operations["change_controller_game_sessions__session_id__characters__character_id__controller_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1487,6 +1585,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/game/sessions/{session_id}/progression/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Progression
+         * @description Explicitly adopt authored milestones for an existing save, preserving its level.
+         */
+        post: operations["import_progression_game_sessions__session_id__progression_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/game/sessions/{session_id}/rest": {
         parameters: {
             query?: never;
@@ -1498,9 +1616,26 @@ export interface paths {
         put?: never;
         /**
          * Take Rest
-         * @description 长休/短休，恢复 HP、法术位、生命骰和职业资源。
+         * @description Agree to a rest, then advance shared time and apply each character's choices.
          */
         post: operations["take_rest_game_sessions__session_id__rest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/game/sessions/{session_id}/rest/{rest_id}/hit-die": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rest Hit Die */
+        post: operations["rest_hit_die_game_sessions__session_id__rest__rest_id__hit_die_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1516,10 +1651,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Skill Check
-         * @description 执行技能检定（正确检查角色是否熟练）
-         */
+        /** Skill Check */
         post: operations["skill_check_game_skill_check_post"];
         delete?: never;
         options?: never;
@@ -1615,7 +1747,7 @@ export interface paths {
         put?: never;
         /**
          * Upload Module
-         * @description 上传模组文件，异步解析
+         * @description Import a validated JSON package, or parse a prose document asynchronously.
          */
         post: operations["upload_module_modules_upload_post"];
         delete?: never;
@@ -1652,6 +1784,15 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AITakeoverRequest */
+        AITakeoverRequest: {
+            /** Character Id */
+            character_id?: string | null;
+            /** Request Id */
+            request_id?: string | null;
+            /** Session Id */
+            session_id?: string | null;
+        };
         /** AITurnRequest */
         AITurnRequest: {
             /** Expected Turn Token */
@@ -1674,10 +1815,25 @@ export interface components {
         };
         /** AiCompanionInfo */
         AiCompanionInfo: {
+            /**
+             * Appearance Revision
+             * @default 0
+             */
+            appearance_revision: number;
             /** Base Hp Max */
             base_hp_max?: number | null;
             /** Char Class */
             char_class?: string | null;
+            /**
+             * Gender
+             * @default unspecified
+             */
+            gender: string;
+            /**
+             * Gender Label
+             * @default
+             */
+            gender_label: string;
             /** Hp Max */
             hp_max?: number | null;
             /** Id */
@@ -1686,6 +1842,10 @@ export interface components {
             level?: number | null;
             /** Name */
             name: string;
+            /** Portrait */
+            portrait?: {
+                [key: string]: unknown;
+            } | null;
             /** Race */
             race?: string | null;
         };
@@ -1713,6 +1873,42 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** AppearanceResult */
+        AppearanceResult: {
+            /** Appearance Revision */
+            appearance_revision: number;
+            /**
+             * Gender
+             * @default unspecified
+             * @enum {string}
+             */
+            gender: "unspecified" | "male" | "female" | "custom";
+            /**
+             * Gender Label
+             * @default
+             */
+            gender_label: string;
+            /** Id */
+            id: string;
+            portrait?: components["schemas"]["CharacterPortrait"];
+        };
+        /** AppearanceUpdate */
+        AppearanceUpdate: {
+            /** Expected Appearance Revision */
+            expected_appearance_revision: number;
+            /**
+             * Gender
+             * @default unspecified
+             * @enum {string}
+             */
+            gender: "unspecified" | "male" | "female" | "custom";
+            /**
+             * Gender Label
+             * @default
+             */
+            gender_label: string;
+            portrait?: components["schemas"]["CharacterPortrait"];
+        };
         /** AttackRollRequest */
         AttackRollRequest: {
             /**
@@ -1722,12 +1918,14 @@ export interface components {
             action_type: string;
             /** Bardic Inspiration Roll */
             bardic_inspiration_roll?: number | null;
+            /** Combat Id */
+            combat_id: string;
             /** D20 Value */
             d20_value?: number | null;
             /** Entity Id */
             entity_id: string;
             /** Expected Turn Token */
-            expected_turn_token?: string | null;
+            expected_turn_token: string;
             /**
              * Is Offhand
              * @default false
@@ -1735,6 +1933,8 @@ export interface components {
             is_offhand: boolean;
             /** Lucky D20 Value */
             lucky_d20_value?: number | null;
+            /** Request Id */
+            request_id: string;
             /** Second D20 Value */
             second_d20_value?: number | null;
             /** Target Id */
@@ -1757,8 +1957,26 @@ export interface components {
             /** File */
             file: string;
         };
+        /** Body_upload_portrait_characters_portraits_upload_post */
+        Body_upload_portrait_characters_portraits_upload_post: {
+            /** File */
+            file: string;
+        };
+        /** BossWindowRequest */
+        BossWindowRequest: {
+            /** Combat Id */
+            combat_id: string;
+            /** Window Id */
+            window_id: string;
+        };
         /** BuyItemRequest */
         BuyItemRequest: {
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Session Revision */
+            expected_session_revision?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
             /** Item Category */
             item_category: string;
             /** Item Name */
@@ -1768,6 +1986,8 @@ export interface components {
              * @default 1
              */
             quantity: number;
+            /** Request Id */
+            request_id?: string | null;
         };
         /**
          * CharacterBrief
@@ -1776,6 +1996,11 @@ export interface components {
         CharacterBrief: {
             /** Ac */
             ac: number;
+            /**
+             * Appearance Revision
+             * @default 0
+             */
+            appearance_revision: number;
             /** Base Hp Max */
             base_hp_max?: number | null;
             /**
@@ -1819,6 +2044,17 @@ export interface components {
             };
             /** Fighting Style */
             fighting_style?: string | null;
+            /**
+             * Gender
+             * @default unspecified
+             * @enum {string}
+             */
+            gender: "unspecified" | "male" | "female" | "custom";
+            /**
+             * Gender Label
+             * @default
+             */
+            gender_label: string;
             /** Hp Current */
             hp_current: number;
             /** Hp Max */
@@ -1838,6 +2074,17 @@ export interface components {
             life_state?: string | null;
             /** Name */
             name: string;
+            /**
+             * @default {
+             *       "crop": {
+             *         "x": 0.5,
+             *         "y": 0,
+             *         "zoom": 1.8
+             *       },
+             *       "source": "auto"
+             *     }
+             */
+            portrait: components["schemas"]["CharacterPortrait"];
             /**
              * Proficient Saves
              * @default []
@@ -1860,6 +2107,20 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** CharacterControlRequest */
+        CharacterControlRequest: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "human" | "ai";
+            /**
+             * Policy
+             * @default assist
+             * @enum {string}
+             */
+            policy: "assist" | "automatic";
+        };
         /**
          * CharacterDetail
          * @description 对应 api.characters._serialize_character 返回。和 CharacterBrief 的区别：
@@ -1877,6 +2138,11 @@ export interface components {
             ac: number;
             /** Alignment */
             alignment?: string | null;
+            /**
+             * Appearance Revision
+             * @default 0
+             */
+            appearance_revision: number;
             /** Background */
             background?: string | null;
             /** Backstory */
@@ -1906,6 +2172,10 @@ export interface components {
             };
             /** Combat Preference */
             combat_preference?: string | null;
+            /** Command Context */
+            command_context?: {
+                [key: string]: unknown;
+            } | null;
             /** Concentration */
             concentration?: string | null;
             /**
@@ -1945,6 +2215,17 @@ export interface components {
             feats: unknown[];
             /** Fighting Style */
             fighting_style?: string | null;
+            /**
+             * Gender
+             * @default unspecified
+             * @enum {string}
+             */
+            gender: "unspecified" | "male" | "female" | "custom";
+            /**
+             * Gender Label
+             * @default
+             */
+            gender_label: string;
             /** Hp Current */
             hp_current: number;
             /** Hp Max */
@@ -1974,6 +2255,17 @@ export interface components {
             /** Personality */
             personality?: string | null;
             /**
+             * @default {
+             *       "crop": {
+             *         "x": 0.5,
+             *         "y": 0,
+             *         "zoom": 1.8
+             *       },
+             *       "source": "auto"
+             *     }
+             */
+            portrait: components["schemas"]["CharacterPortrait"];
+            /**
              * Prepared Spells
              * @default []
              */
@@ -1990,6 +2282,8 @@ export interface components {
             proficient_skills: string[];
             /** Race */
             race: string;
+            /** Session Id */
+            session_id?: string | null;
             /** Speech Style */
             speech_style?: string | null;
             /**
@@ -2070,6 +2364,18 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** CharacterPortrait */
+        CharacterPortrait: {
+            /** Asset Id */
+            asset_id?: string | null;
+            crop?: components["schemas"]["PortraitCrop"];
+            /**
+             * Source
+             * @default auto
+             * @enum {string}
+             */
+            source: "auto" | "builtin" | "upload" | "emblem";
+        };
         /**
          * CharacterRestResult
          * @description 单个角色的休息结果。长休 / 短休字段是并集。
@@ -2077,6 +2383,8 @@ export interface components {
         CharacterRestResult: {
             /** Base Hp Max */
             base_hp_max?: number | null;
+            /** Character Id */
+            character_id?: string | null;
             /** Class Resources */
             class_resources?: {
                 [key: string]: unknown;
@@ -2113,12 +2421,19 @@ export interface components {
             hit_dice_total?: number | null;
             /** Hit Die Roll */
             hit_die_roll?: number | null;
+            /**
+             * Hit Die Rolls
+             * @default []
+             */
+            hit_die_rolls: number[];
             /** Hp Current */
             hp_current: number;
             /** Hp Max */
             hp_max?: number | null;
             /** Hp Recovered */
             hp_recovered: number;
+            /** Ineligible Reason */
+            ineligible_reason?: string | null;
             /** Name */
             name: string;
             /** No Healing Needed */
@@ -2187,6 +2502,10 @@ export interface components {
              * @default 普通攻击
              */
             action_text: string;
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Entity Id */
+            entity_id?: string | null;
             /** Expected Turn Token */
             expected_turn_token?: string | null;
             /**
@@ -2199,8 +2518,12 @@ export interface components {
              * @default false
              */
             is_ranged: boolean;
+            /** Request Id */
+            request_id?: string | null;
             /** Target Id */
             target_id?: string | null;
+            /** Weapon Name */
+            weapon_name?: string | null;
         };
         /**
          * CombatActionResult
@@ -2243,12 +2566,16 @@ export interface components {
         CombatInspectRequest: {
             /** Character Id */
             character_id: string;
+            /** Combat Id */
+            combat_id: string;
             /** D20 Value */
             d20_value?: number | null;
             /** Dc */
             dc?: number | null;
             /** Expected Turn Token */
-            expected_turn_token?: string | null;
+            expected_turn_token: string;
+            /** Request Id */
+            request_id: string;
             /** Second D20 Value */
             second_d20_value?: number | null;
             /**
@@ -2264,6 +2591,8 @@ export interface components {
          * @description 对应 api.combat.info.get_combat_state 的返回。
          */
         CombatStateResponse: {
+            /** Combat Id */
+            combat_id?: string | null;
             /**
              * Combat Revision
              * @default 0
@@ -2303,6 +2632,11 @@ export interface components {
             legendary_action_prompt?: {
                 [key: string]: unknown;
             } | null;
+            /**
+             * Reaction Pending
+             * @default false
+             */
+            reaction_pending: boolean;
             /**
              * Round Number
              * @default 1
@@ -2394,6 +2728,17 @@ export interface components {
             /** Fighting Style */
             fighting_style?: string | null;
             /**
+             * Gender
+             * @default unspecified
+             * @enum {string}
+             */
+            gender: "unspecified" | "male" | "female" | "custom";
+            /**
+             * Gender Label
+             * @default
+             */
+            gender_label: string;
+            /**
              * Known Spells
              * @default []
              */
@@ -2413,6 +2758,7 @@ export interface components {
             name: string;
             /** Personality */
             personality?: string | null;
+            portrait?: components["schemas"]["CharacterPortrait"];
             /**
              * Proficient Skills
              * @default []
@@ -2420,6 +2766,8 @@ export interface components {
             proficient_skills: string[];
             /** Race */
             race: string;
+            /** Room Session Id */
+            room_session_id?: string | null;
             /** Speech Style */
             speech_style?: string | null;
             /** Subclass */
@@ -2436,6 +2784,7 @@ export interface components {
             max_players: number;
             /** Module Id */
             module_id: string;
+            rules?: components["schemas"]["RulesProfile"];
             /** Save Name */
             save_name?: string | null;
         };
@@ -2458,6 +2807,7 @@ export interface components {
             module_id: string;
             /** Player Character Id */
             player_character_id: string;
+            rules?: components["schemas"]["RulesProfile"];
             /** Save Name */
             save_name?: string | null;
         };
@@ -2486,8 +2836,12 @@ export interface components {
             bardic_inspiration_roll?: number | null;
             /** Character Id */
             character_id: string;
+            /** Combat Id */
+            combat_id: string;
             /** D20 Value */
             d20_value?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token: string;
             /**
              * Use Bardic Inspiration
              * @default false
@@ -2529,8 +2883,12 @@ export interface components {
         DelayTurnRequest: {
             /** After Entity Id */
             after_entity_id?: string | null;
+            /** Combat Id */
+            combat_id: string;
             /** Expected Turn Token */
-            expected_turn_token?: string | null;
+            expected_turn_token: string;
+            /** Request Id */
+            request_id: string;
         };
         /** EndConcentrationRequest */
         EndConcentrationRequest: {
@@ -2541,8 +2899,12 @@ export interface components {
         EndTurnRequest: {
             /** Bardic Inspiration Roll */
             bardic_inspiration_roll?: number | null;
+            /** Combat Id */
+            combat_id: string;
             /** Expected Turn Token */
-            expected_turn_token?: string | null;
+            expected_turn_token: string;
+            /** Request Id */
+            request_id: string;
             /**
              * Use Bardic Inspiration
              * @default false
@@ -2636,15 +2998,23 @@ export interface components {
         };
         /** EquipmentUpdateRequest */
         EquipmentUpdateRequest: {
+            /** Combat Id */
+            combat_id?: string | null;
             /**
              * Equip
              * @default true
              */
             equip: boolean;
+            /** Expected Session Revision */
+            expected_session_revision?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
             /** Item Category */
             item_category: string;
             /** Item Name */
             item_name: string;
+            /** Request Id */
+            request_id?: string | null;
         };
         /** ExhaustionRequest */
         ExhaustionRequest: {
@@ -2688,6 +3058,8 @@ export interface components {
         ExplorationReactionRequest: {
             /** Character Id */
             character_id?: string | null;
+            /** Prompt Id */
+            prompt_id?: string | null;
             /**
              * Reaction Type
              * @enum {string}
@@ -2794,8 +3166,14 @@ export interface components {
         };
         /** GrappleEscapeRequest */
         GrappleEscapeRequest: {
+            /** Combat Id */
+            combat_id: string;
             /** Cutting Words Roll */
             cutting_words_roll?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token: string;
+            /** Request Id */
+            request_id: string;
             /** Skill */
             skill?: string | null;
             /** Source Id */
@@ -2810,8 +3188,14 @@ export interface components {
         GrappleShoveRequest: {
             /** Action Type */
             action_type: string;
+            /** Combat Id */
+            combat_id: string;
             /** Cutting Words Roll */
             cutting_words_roll?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token: string;
+            /** Request Id */
+            request_id: string;
             /**
              * Shove Type
              * @default prone
@@ -2829,6 +3213,14 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HouseRules */
+        HouseRules: {
+            /**
+             * Ability Check Critical Outcomes
+             * @default false
+             */
+            ability_check_critical_outcomes: boolean;
         };
         /** JoinRoomRequest */
         JoinRoomRequest: {
@@ -2855,12 +3247,16 @@ export interface components {
         LairActionRequest: {
             /** Action Id */
             action_id?: string | null;
+            /** Combat Id */
+            combat_id: string;
             /** Source Id */
             source_id?: string | null;
             /** Target Id */
             target_id?: string | null;
             /** Target Ids */
             target_ids?: string[] | null;
+            /** Window Id */
+            window_id: string;
         };
         /** LegendaryActionRequest */
         LegendaryActionRequest: {
@@ -2868,10 +3264,14 @@ export interface components {
             action_id?: string | null;
             /** Actor Id */
             actor_id: string;
+            /** Combat Id */
+            combat_id: string;
             /** Target Id */
             target_id?: string | null;
             /** Target Ids */
             target_ids?: string[] | null;
+            /** Window Id */
+            window_id: string;
         };
         /** LevelUpRequest */
         LevelUpRequest: {
@@ -2879,6 +3279,8 @@ export interface components {
             ability_score_increases?: {
                 [key: string]: unknown;
             } | null;
+            /** Expected Level */
+            expected_level?: number | null;
             /** Feat Choice */
             feat_choice?: {
                 [key: string]: unknown;
@@ -2900,6 +3302,8 @@ export interface components {
              * @default []
              */
             maneuver_choices: string[];
+            /** Request Id */
+            request_id?: string | null;
             /**
              * Spell Replacements
              * @default []
@@ -2959,6 +3363,10 @@ export interface components {
         };
         /** MemberInfo */
         MemberInfo: {
+            /** Character Appearance */
+            character_appearance?: {
+                [key: string]: unknown;
+            } | null;
             /** Character Id */
             character_id?: string | null;
             /** Character Name */
@@ -3121,8 +3529,16 @@ export interface components {
             action_source: "human_input" | "ai_generated_choice" | "system_action" | "ai_takeover";
             /** Action Text */
             action_text: string;
+            /** Character Id */
+            character_id?: string | null;
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
             /** Idempotency Key */
             idempotency_key?: string | null;
+            /** Resolution Id */
+            resolution_id?: string | null;
             /** Session Id */
             session_id: string;
         };
@@ -3207,6 +3623,33 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** PortraitCrop */
+        PortraitCrop: {
+            /**
+             * X
+             * @default 0.5
+             */
+            x: number;
+            /**
+             * Y
+             * @default 0
+             */
+            y: number;
+            /**
+             * Zoom
+             * @default 1.8
+             */
+            zoom: number;
+        };
+        /** PortraitUploadResult */
+        PortraitUploadResult: {
+            /** Asset Id */
+            asset_id: string;
+            /** Height */
+            height: number;
+            /** Width */
+            width: number;
+        };
         /** PredictRequest */
         PredictRequest: {
             /**
@@ -3223,11 +3666,21 @@ export interface components {
             is_ranged: boolean;
             /** Target Id */
             target_id: string;
+            /** Weapon Name */
+            weapon_name?: string | null;
         };
         /** PreparedSpellsRequest */
         PreparedSpellsRequest: {
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Session Revision */
+            expected_session_revision?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
             /** Prepared Spells */
             prepared_spells: string[];
+            /** Request Id */
+            request_id?: string | null;
         };
         /**
          * PreparedSpellsResult
@@ -3248,9 +3701,15 @@ export interface components {
             /** Bardic Inspiration Roll */
             bardic_inspiration_roll?: number | null;
             /** Character Id */
-            character_id?: string | null;
+            character_id: string;
+            /** Combat Id */
+            combat_id?: string | null;
             /** Cutting Words Roll */
             cutting_words_roll?: number | null;
+            /** Pending Reaction Id */
+            pending_reaction_id?: string | null;
+            /** Pending Spell Id */
+            pending_spell_id?: string | null;
             /** Reaction Type */
             reaction_type: string;
             /** Target Id */
@@ -3312,6 +3771,30 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** RestHitDieRequest */
+        RestHitDieRequest: {
+            /** Character Id */
+            character_id: string;
+            /** Request Id */
+            request_id: string;
+        };
+        /** RestRequest */
+        RestRequest: {
+            /**
+             * Decision
+             * @default agree
+             * @enum {string}
+             */
+            decision: "agree" | "cancel";
+            /** Hit Dice */
+            hit_dice?: {
+                [key: string]: number;
+            };
+            /** Proposal Id */
+            proposal_id?: string | null;
+            /** Request Id */
+            request_id?: string | null;
+        };
         /** RestResponse */
         RestResponse: {
             /**
@@ -3319,6 +3802,8 @@ export interface components {
              * @default []
              */
             characters: components["schemas"]["CharacterRestResult"][];
+            /** Elapsed Minutes */
+            elapsed_minutes?: number | null;
             /**
              * Interrupted
              * @default false
@@ -3326,10 +3811,39 @@ export interface components {
             interrupted: boolean;
             /** Interruption Reason */
             interruption_reason?: string | null;
+            /** Pending Rest */
+            pending_rest?: {
+                [key: string]: unknown;
+            } | null;
+            /** Rest Id */
+            rest_id?: string | null;
             /** Rest Type */
             rest_type: string;
+            /**
+             * Status
+             * @default completed
+             */
+            status: string;
+            /** World Time Minutes */
+            world_time_minutes?: number | null;
         } & {
             [key: string]: unknown;
+        };
+        /**
+         * RoomCharacterSetup
+         * @description Only public creation constraints; never include the adventure contents.
+         */
+        RoomCharacterSetup: {
+            /** Id */
+            id: string;
+            /** Level Max */
+            level_max: number;
+            /** Level Min */
+            level_min: number;
+            /** Name */
+            name: string;
+            /** Recommended Party Size */
+            recommended_party_size: number;
         };
         /** RoomInfo */
         RoomInfo: {
@@ -3340,6 +3854,8 @@ export interface components {
              * @default []
              */
             ai_companions: components["schemas"]["AiCompanionInfo"][];
+            /** Ai Driver User Id */
+            ai_driver_user_id?: string | null;
             /** Created At */
             created_at?: string | null;
             /** Current Speaker User Id */
@@ -3397,6 +3913,7 @@ export interface components {
             room_votes: {
                 [key: string]: unknown;
             }[];
+            rules?: components["schemas"]["RulesProfile"];
             /** Save Name */
             save_name: string | null;
             /** Session Id */
@@ -3417,6 +3934,22 @@ export interface components {
              */
             start_ready_user_ids: string[];
         };
+        /** RulesProfile */
+        RulesProfile: {
+            house_rules?: components["schemas"]["HouseRules"];
+            /**
+             * Ruleset Id
+             * @default dnd5e-2014
+             * @constant
+             */
+            ruleset_id: "dnd5e-2014";
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+        };
         /** SelectEncounterTemplateRequest */
         SelectEncounterTemplateRequest: {
             /** Template Id */
@@ -3424,6 +3957,12 @@ export interface components {
         };
         /** SellItemRequest */
         SellItemRequest: {
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Session Revision */
+            expected_session_revision?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
             /** Item Category */
             item_category: string;
             /**
@@ -3433,6 +3972,8 @@ export interface components {
             item_index: number;
             /** Item Name */
             item_name: string;
+            /** Request Id */
+            request_id?: string | null;
         };
         /**
          * SessionDetail
@@ -3461,6 +4002,11 @@ export interface components {
              * @default []
              */
             companions: components["schemas"]["CharacterBrief"][];
+            /**
+             * Controlled Character Ids
+             * @default []
+             */
+            controlled_character_ids: string[];
             /** Current Scene */
             current_scene?: string | null;
             /**
@@ -3614,10 +4160,12 @@ export interface components {
             bardic_inspiration_roll?: number | null;
             /** Character Id */
             character_id: string;
+            /** Check Id */
+            check_id?: string | null;
             /** D20 Value */
             d20_value?: number | null;
             /** Dc */
-            dc: number;
+            dc?: number | null;
             /** Lucky D20 Value */
             lucky_d20_value?: number | null;
             /** Second D20 Value */
@@ -3625,7 +4173,7 @@ export interface components {
             /** Session Id */
             session_id: string;
             /** Skill */
-            skill: string;
+            skill?: string | null;
             /**
              * Use Bardic Inspiration
              * @default false
@@ -3647,6 +4195,10 @@ export interface components {
              * @default false
              */
             advantage: boolean;
+            /** Character Id */
+            character_id?: string | null;
+            /** Check Id */
+            check_id?: string | null;
             /** D20 */
             d20: number;
             /**
@@ -3663,6 +4215,11 @@ export interface components {
              * @default false
              */
             proficient: boolean;
+            /**
+             * Replayed
+             * @default false
+             */
+            replayed: boolean;
             /** Success */
             success: boolean;
             /** Total */
@@ -3672,15 +4229,25 @@ export interface components {
         };
         /** SmiteRequest */
         SmiteRequest: {
+            /** Character Id */
+            character_id: string;
+            /** Combat Id */
+            combat_id: string;
             /** Damage Values */
             damage_values?: number[] | null;
+            /**
+             * Decline
+             * @default false
+             */
+            decline: boolean;
+            /** Expected Turn Token */
+            expected_turn_token: string;
             /** Is Crit */
             is_crit?: boolean | null;
-            /**
-             * Slot Level
-             * @default 1
-             */
-            slot_level: number;
+            /** Pending Smite Id */
+            pending_smite_id: string;
+            /** Slot Level */
+            slot_level?: number | null;
             /** Target Id */
             target_id?: string | null;
             /**
@@ -3722,8 +4289,12 @@ export interface components {
             bardic_target_id?: string | null;
             /** Caster Id */
             caster_id: string;
+            /** Combat Id */
+            combat_id: string;
             /** Expected Turn Token */
-            expected_turn_token?: string | null;
+            expected_turn_token: string;
+            /** Request Id */
+            request_id: string;
             /**
              * Spell Level
              * @default 1
@@ -3747,10 +4318,14 @@ export interface components {
             aoe_center?: string | null;
             /** Caster Id */
             caster_id: string;
+            /** Combat Id */
+            combat_id: string;
             /** D20 Value */
             d20_value?: number | null;
             /** Expected Turn Token */
-            expected_turn_token?: string | null;
+            expected_turn_token: string;
+            /** Request Id */
+            request_id: string;
             /** Second D20 Value */
             second_d20_value?: number | null;
             /**
@@ -3793,6 +4368,12 @@ export interface components {
         };
         /** TransferItemRequest */
         TransferItemRequest: {
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Session Revision */
+            expected_session_revision?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
             /** Item Category */
             item_category: string;
             /**
@@ -3802,13 +4383,23 @@ export interface components {
             item_index: number;
             /** Item Name */
             item_name: string;
+            /** Request Id */
+            request_id?: string | null;
             /** Target Character Id */
             target_character_id: string;
         };
         /** UseItemRequest */
         UseItemRequest: {
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Session Revision */
+            expected_session_revision?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
             /** Item Name */
             item_name: string;
+            /** Request Id */
+            request_id?: string | null;
             /** Session Id */
             session_id?: string | null;
             /** Target Character Id */
@@ -4013,6 +4604,119 @@ export interface operations {
             };
         };
     };
+    portrait_library_characters_portraits_library_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortraitUploadResult"][];
+                };
+            };
+        };
+    };
+    upload_portrait_characters_portraits_upload_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_portrait_characters_portraits_upload_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PortraitUploadResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_portrait_characters_portraits__asset_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_portrait_characters_portraits__asset_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_shop_inventory_characters_shop_inventory_get: {
         parameters: {
             query?: {
@@ -4097,6 +4801,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AmmoUpdateResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_appearance_characters__character_id__appearance_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppearanceUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppearanceResult"];
                 };
             };
             /** @description Validation Error */
@@ -4848,7 +5587,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["DelayTurnRequest"];
             };
@@ -4914,7 +5653,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: {
+        requestBody: {
             content: {
                 "application/json": components["schemas"]["EndTurnRequest"];
             };
@@ -5089,7 +5828,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BossWindowRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -5155,7 +5898,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BossWindowRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -5644,6 +6391,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RoomInfo"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_character_setup_game_rooms__session_id__character_setup_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RoomCharacterSetup"];
                 };
             };
             /** @description Validation Error */
@@ -6211,9 +6989,11 @@ export interface operations {
             };
         };
     };
-    ai_takeover_action_game_sessions__session_id__ai_takeover_post: {
+    get_action_receipt_game_sessions__session_id__action_receipt_get: {
         parameters: {
-            query?: never;
+            query: {
+                key: string;
+            };
             header?: never;
             path: {
                 session_id: string;
@@ -6228,7 +7008,80 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    ai_takeover_action_game_sessions__session_id__ai_takeover_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AITakeoverRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": components["schemas"]["PlayerActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_controller_game_sessions__session_id__characters__character_id__controller_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CharacterControlRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -6471,13 +7324,9 @@ export interface operations {
             };
         };
     };
-    take_rest_game_sessions__session_id__rest_post: {
+    import_progression_game_sessions__session_id__progression_import_post: {
         parameters: {
-            query?: {
-                rest_type?: string;
-                interrupted?: boolean;
-                interruption_reason?: string | null;
-            };
+            query?: never;
             header?: never;
             path: {
                 session_id: string;
@@ -6492,7 +7341,82 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    take_rest_game_sessions__session_id__rest_post: {
+        parameters: {
+            query?: {
+                rest_type?: string;
+                interrupted?: boolean;
+                interruption_reason?: string | null;
+            };
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RestRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": components["schemas"]["RestResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rest_hit_die_game_sessions__session_id__rest__rest_id__hit_die_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+                rest_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestHitDieRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

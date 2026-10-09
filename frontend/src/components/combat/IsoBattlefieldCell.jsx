@@ -5,6 +5,7 @@ export default function IsoBattlefieldCell({
   onMouseEnter,
   onMouseLeave,
   title = '',
+  ariaLabel = '',
   interactive = false,
   disabledReason = '',
   children,
@@ -18,6 +19,7 @@ export default function IsoBattlefieldCell({
       role={interactive || isDisabled ? 'button' : undefined}
       tabIndex={interactive && !isDisabled ? 0 : undefined}
       aria-disabled={isDisabled || undefined}
+      aria-label={disabledReason || ariaLabel || title || undefined}
       title={disabledReason || title}
       onClick={isDisabled ? undefined : onClick}
       onKeyDown={(event) => {

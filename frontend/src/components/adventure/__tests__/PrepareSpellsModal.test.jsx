@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
 const { charactersOptionsMock } = vi.hoisted(() => ({
   charactersOptionsMock: vi.fn(),
@@ -76,7 +76,7 @@ describe('PrepareSpellsModal', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Divine Favor' }))
     const actions = screen.getByRole('group', { name: '准备法术操作' })
-    fireEvent.click(within(actions).getByRole('button', { name: '保存准备法术' }))
+    await act(async () => fireEvent.click(within(actions).getByRole('button', { name: '保存准备法术' })))
 
     expect(onSave).toHaveBeenCalledWith(['Divine Favor'])
   })
@@ -141,7 +141,7 @@ describe('PrepareSpellsModal', () => {
     expect(screen.getByRole('status')).toHaveTextContent('已知施法者')
     expect(screen.getByRole('status')).toHaveTextContent('已知施法者无需每日准备')
 
-    fireEvent.click(screen.getByLabelText('保存准备法术'))
+    await act(async () => fireEvent.click(screen.getByLabelText('保存准备法术')))
 
     expect(onSave).toHaveBeenCalledWith(['Hex', 'Armor of Agathys'])
   })
@@ -181,8 +181,35 @@ describe('PrepareSpellsModal', () => {
     expect(screen.getByRole('button', { name: 'Wrathful Smite' })).toHaveClass('capped')
     expect(screen.getByRole('status')).toHaveTextContent('4/4')
 
-    fireEvent.click(screen.getByLabelText('保存准备法术'))
+    await act(async () => fireEvent.click(screen.getByLabelText('保存准备法术')))
 
     expect(onSave).toHaveBeenCalledWith(['Bless', 'Command', 'Cure Wounds', 'Shield of Faith'])
   })
+  it('explains a closed preparation window and prevents changes', async () => {
+    charactersOptionsMock.mockResolvedValue({ spell_preparation_type: { Wizard: 'spellbook' } })
+    const { onSave } = renderModal({ id: 'wizard', char_class: 'Wizard', known_spells: ['Shield'],
+      preparation: { available: false, reason: '需要完成有效长休' } })
+    expect(await screen.findByRole('button', { name: 'Shield' })).toBeDisabled()
+    expect(screen.getByText('需要完成有效长休')).toBeInTheDocument()
+    expect(screen.getByLabelText('保存准备法术')).toBeDisabled()
+    fireEvent.click(screen.getByLabelText('保存准备法术'))
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
+  it('keeps one save in flight and reports an error without closing the list', async () => {
+    charactersOptionsMock.mockResolvedValue({ spell_preparation_type: { Wizard: 'spellbook' } })
+    let rejectSave
+    const onSave = vi.fn(() => new Promise((resolve, reject) => { rejectSave = reject }))
+    const { onClose } = renderModal({ id: 'wizard', char_class: 'Wizard', known_spells: ['Shield'],
+      preparation: { available: true } }, onSave)
+    fireEvent.click(await screen.findByRole('button', { name: 'Shield' }))
+    fireEvent.click(screen.getByLabelText('保存准备法术'))
+    fireEvent.click(screen.getByLabelText('保存准备法术'))
+    expect(onSave).toHaveBeenCalledTimes(1)
+    expect(screen.getByLabelText('保存准备法术')).toBeDisabled()
+    await act(async () => rejectSave(new Error('连接中断，请确认原操作')))
+    expect(screen.getByRole('alert')).toHaveTextContent('连接中断，请确认原操作')
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
 })

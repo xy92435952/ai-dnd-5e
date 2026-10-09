@@ -9,10 +9,8 @@ import {
 /**
  * 3D 骰子动画覆盖层 — @3d-dice/dice-box (Fantastic Dice)
  *
- * Phase 14 设计：
- *   - 前端物理模拟的骰子结果即为实际游戏数值
- *   - 玩家需要点击才投掷骰子（增强沉浸感）
- *   - 骰子落定面 = 显示数值 = 后端使用数值
+ * 探索检定展示服务端已结算的结果，不在展示阶段重新随机。
+ * 旧战斗流程仍使用 dicePrompt 驱动物理投掷，后续迁移至统一结算。
  */
 
 // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -85,8 +83,9 @@ export default function DiceRollerOverlay() {
   const result = resultData.result || resultData.total || 0
   const label = resultData.label || ''
   const count = promptData.count || 1
-  const isCrit = faces === 20 && result === 20
-  const isFumble = faces === 20 && result === 1
+  const criticalOutcomes = resultData.checkType !== 'ability' || resultData.criticalOutcomes
+  const isCrit = criticalOutcomes && faces === 20 && result === 20
+  const isFumble = criticalOutcomes && faces === 20 && result === 1
   const numColor = isCrit ? '#22c55e' : isFumble ? '#ef4444' : combatActive ? '#f87171' : '#f5e280'
 
   return (

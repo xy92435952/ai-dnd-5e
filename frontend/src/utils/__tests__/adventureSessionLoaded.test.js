@@ -69,7 +69,7 @@ describe('getRestoredExplorationReactionPrompt', () => {
 })
 
 describe('prepareOpeningStage', () => {
-  it('extracts a single opening narrative into theatre queue and removes the source log', () => {
+  it('plays an opening narrative while retaining the authoritative source log', () => {
     const openingTriggered = new Set()
     const result = prepareOpeningStage({
       session_id: 's1',
@@ -82,7 +82,7 @@ describe('prepareOpeningStage', () => {
       openingTriggered,
     })
 
-    expect(result.displayLogs).toEqual([])
+    expect(result.displayLogs).toEqual([{ id: 'l1', role: 'dm', log_type: 'narrative', content: '[开场] 你站在矿洞口。' }])
     expect(result.openingQueue).toEqual([
       { speaker: 'DM', role: 'dm', text: '你站在矿洞口。', color: 'gold' },
     ])

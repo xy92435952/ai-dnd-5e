@@ -3,6 +3,12 @@ import { render, screen, within } from '@testing-library/react'
 import CombatHudPortrait from '../CombatHudPortrait'
 
 describe('CombatHudPortrait', () => {
+  it('shows ammunition for the selected weapon rather than the first ranged weapon', () => {
+    render(<CombatHudPortrait selectedWeaponName="Light Crossbow" character={{ name: 'Hero', hp_current: 12,
+      equipment: { weapons: [{ name: 'Shortbow', ammo: 20 }, { name: 'Light Crossbow', zh: '轻弩', ammo: 18 }] } }} />)
+    expect(screen.getByLabelText('武器资源 轻弩 弹药 18')).toBeInTheDocument()
+    expect(screen.queryByText('Shortbow')).not.toBeInTheDocument()
+  })
   it('renders effective top-level hp max when exhaustion reduces the max', () => {
     render(
       <CombatHudPortrait

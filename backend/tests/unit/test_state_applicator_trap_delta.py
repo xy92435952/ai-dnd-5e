@@ -233,11 +233,12 @@ async def test_state_applicator_applies_trap_trigger_delta(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_state_applicator_trap_trigger_can_apply_feather_fall():
+@pytest.mark.parametrize("in_combat", [True, False])
+async def test_state_applicator_trap_trigger_can_apply_feather_fall(in_combat):
     session = Session(
         id="session-1",
         module_id="module-1",
-        combat_active=True,
+        combat_active=in_combat,
         game_state={},
     )
     session.combat_state = CombatState(
@@ -313,6 +314,11 @@ async def test_state_applicator_trap_trigger_can_apply_feather_fall():
     )
 
     assert target.hp_current == 9
+    if not in_combat:
+        assert caster.spell_slots["1st"] == 1
+        assert applied.exploration_reaction_prompt["reactor_character_id"] == caster.id
+        assert not session.combat_state.turn_states["bard-1"].get("reaction_used")
+        return
     assert caster.spell_slots["1st"] == 0
     assert session.combat_state.turn_states["bard-1"]["reaction_used"] is True
     trap_state = session.game_state["trap_states"]["pit"]

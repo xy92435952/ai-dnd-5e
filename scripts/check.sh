@@ -6,13 +6,19 @@ if [ "$SCRIPT_DIR" = "$0" ]; then
   SCRIPT_DIR=.
 fi
 ROOT_DIR="$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)"
+PRIMARY_UNIX_PYTHON="$ROOT_DIR/backend/.venv/bin/python"
+PRIMARY_WINDOWS_PYTHON="$ROOT_DIR/backend/.venv/Scripts/python.exe"
 BACKEND_PYTEST="$ROOT_DIR/backend/.venv-codex/bin/pytest"
 BACKEND_UNIX_PYTHON="$ROOT_DIR/backend/.venv-codex/bin/python"
 BACKEND_PYTHON="$ROOT_DIR/.codex-test-artifacts/backend-venv/Scripts/python.exe"
 BACKEND_VENV_PYTHON="$ROOT_DIR/backend/.venv-codex/Scripts/python.exe"
 
 run_backend_pytest() {
-  if [ -x "$BACKEND_PYTEST" ]; then
+  if [ -x "$PRIMARY_UNIX_PYTHON" ]; then
+    "$PRIMARY_UNIX_PYTHON" -m pytest "$@"
+  elif [ -x "$PRIMARY_WINDOWS_PYTHON" ]; then
+    "$PRIMARY_WINDOWS_PYTHON" -m pytest "$@"
+  elif [ -x "$BACKEND_PYTEST" ]; then
     "$BACKEND_PYTEST" "$@"
   elif [ -x "$BACKEND_PYTHON" ]; then
     "$BACKEND_PYTHON" -m pytest "$@"
@@ -24,7 +30,11 @@ run_backend_pytest() {
 }
 
 run_backend_python() {
-  if [ -x "$BACKEND_UNIX_PYTHON" ]; then
+  if [ -x "$PRIMARY_UNIX_PYTHON" ]; then
+    "$PRIMARY_UNIX_PYTHON" "$@"
+  elif [ -x "$PRIMARY_WINDOWS_PYTHON" ]; then
+    "$PRIMARY_WINDOWS_PYTHON" "$@"
+  elif [ -x "$BACKEND_UNIX_PYTHON" ]; then
     "$BACKEND_UNIX_PYTHON" "$@"
   elif [ -x "$BACKEND_PYTHON" ]; then
     "$BACKEND_PYTHON" "$@"

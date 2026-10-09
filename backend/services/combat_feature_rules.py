@@ -37,10 +37,9 @@ def calc_divine_smite_damage(
     target_is_undead: bool = False,
     is_crit: bool = False,
 ) -> dict:
-    dice_count = 1 + slot_level
+    dice_count = min(1 + slot_level, 5)
     if target_is_undead:
         dice_count += 1
-    dice_count = min(dice_count, 6)
     base_dice_count = dice_count
     if is_crit:
         dice_count *= 2

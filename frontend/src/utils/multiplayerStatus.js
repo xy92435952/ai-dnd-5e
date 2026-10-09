@@ -18,11 +18,12 @@ export function getCombatTurnStatusText({ isMyTurnMP, controllerName }) {
   return 'AI 托管行动中 · 你正在观战'
 }
 
-export function getCombatTurnControllerStatus({ room, currentTurnCharacterId, isMyTurnMP }) {
+export function getCombatTurnControllerStatus({ room, currentTurnCharacterId, isMyTurnMP, controller }) {
   if (!room || !currentTurnCharacterId) {
     return { controllerName: '', isOnline: false, secondsSinceSeen: null, label: '' }
   }
-  const member = (room.members || []).find(item => item.character_id === currentTurnCharacterId)
+  const member = controller?.kind === 'ai' ? null : (room.members || []).find(item => controller?.user_id
+    ? item.user_id === controller.user_id : item.character_id === currentTurnCharacterId)
   if (!member) {
     return {
       controllerName: '',

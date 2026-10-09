@@ -52,7 +52,7 @@ class ContextBuilder:
     async def build(self, player_action: str, current_actor_id: Optional[str] = None) -> dict:
         game_state = self._build_game_state(current_actor_id)
         module_context = self._build_module_context()
-        campaign_memory = self._build_campaign_memory()
+        campaign_memory = self._build_campaign_memory(player_action)
         retrieved_context = await self._build_retrieved_context(player_action)
 
         return {
@@ -84,8 +84,8 @@ class ContextBuilder:
             ensure_ascii=False,
         )
 
-    def _build_campaign_memory(self) -> str:
-        return _build_campaign_memory_text(self.session)
+    def _build_campaign_memory(self, player_action: str = "") -> str:
+        return _build_campaign_memory_text(self.session, player_action=player_action)
 
     async def _build_retrieved_context(self, player_action: str) -> str:
         return await _build_retrieved_context_text(

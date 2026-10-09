@@ -94,10 +94,10 @@ def apply_damage_with_resistance(
     normalized_vulnerabilities = _normalized_damage_types(vulnerabilities)
     normalized_resistances = _normalized_damage_types(resistances)
 
-    if normalized_type in normalized_immunities:
+    if normalized_type in normalized_immunities or "all" in normalized_immunities:
         return 0
-    if normalized_type in normalized_vulnerabilities:
-        return base_damage * 2
-    if normalized_type in normalized_resistances:
-        return base_damage // 2
+    if normalized_type in normalized_resistances or "all" in normalized_resistances:
+        base_damage //= 2
+    if normalized_type in normalized_vulnerabilities or "all" in normalized_vulnerabilities:
+        base_damage *= 2
     return base_damage

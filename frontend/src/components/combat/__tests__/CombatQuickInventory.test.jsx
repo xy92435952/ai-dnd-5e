@@ -6,14 +6,17 @@ import CombatQuickInventory from '../CombatQuickInventory'
 vi.mock('../../../api/client', () => ({
   charactersApi: {
     useItem: vi.fn(),
+    pendingCommand: vi.fn(() => null),
+    recoverCommand: vi.fn(),
   },
 }))
 
-describe('CombatQuickInventory', () => {
-  beforeEach(() => {
+beforeEach(() => {
     vi.clearAllMocks()
+    charactersApi.pendingCommand.mockReturnValue(null)
   })
 
+describe('CombatQuickInventory', () => {
   it('stays hidden when the player has no consumables', () => {
     const { container } = render(
       <CombatQuickInventory
@@ -308,4 +311,41 @@ describe('CombatQuickInventory', () => {
     expect(button).toHaveAttribute('title', '正在结算或同步战斗')
     expect(screen.getByRole('status')).toHaveTextContent('正在结算或同步战斗')
   })
+})
+
+
+it('uses the controlled companion and refreshes combat without merging a historical receipt', async () => {
+  const onRefresh = vi.fn().mockResolvedValue({ combat: { round_number: 2 } })
+  const onSessionChange = vi.fn()
+  const onTurnStateChange = vi.fn()
+  charactersApi.useItem.mockResolvedValue({ hp_after: 20, turn_state: { action_used: true } })
+  render(<CombatQuickInventory session={{ session_id: 's', player: { id: 'owner' }, companions: [] }}
+    controlledCharacter={{ id: 'ally', equipment: { gear: [{ name: 'Healing Potion', consumable: true }] } }}
+    combat={{ combat_id: 'battle', round_number: 1, current_turn_index: 0, turn_order: [{ character_id: 'ally' }] }}
+    onRefresh={onRefresh} onSessionChange={onSessionChange} onTurnStateChange={onTurnStateChange} />)
+  fireEvent.click(screen.getByRole('button', { name: /使用/ }))
+  await waitFor(() => expect(onRefresh).toHaveBeenCalled())
+  expect(charactersApi.useItem).toHaveBeenCalledWith('ally', 'Healing Potion', {
+    session_id: 's', use_in_combat: true, combat_id: 'battle', expected_turn_token: '1:0:ally',
+  })
+  expect(onSessionChange).not.toHaveBeenCalled()
+  expect(onTurnStateChange).not.toHaveBeenCalled()
+})
+
+it('can recover an earlier item result with an empty inventory outside the actor turn', async () => {
+  charactersApi.pendingCommand.mockReturnValue('saved-command')
+  charactersApi.recoverCommand.mockResolvedValue({ hp_after: 9 })
+  const onRefresh = vi.fn().mockResolvedValue({ combat: null, combatEnded: true })
+  render(<CombatQuickInventory session={{ player: { id: 'hero', equipment: { gear: [] } } }}
+    isPlayerTurn={false} turnState={{ action_used: true }} onRefresh={onRefresh} />)
+  fireEvent.click(screen.getByRole('button', { name: '确认角色操作结果' }))
+  await waitFor(() => expect(onRefresh).toHaveBeenCalled())
+  expect(charactersApi.recoverCommand).toHaveBeenCalledWith('hero')
+  charactersApi.pendingCommand.mockReturnValue(null)
+})
+
+it('disables item use after the first attack of Extra Attack', () => {
+  render(<CombatQuickInventory session={{ player: { id: 'hero', equipment: { gear: [{ name: 'Healing Potion', consumable: true }] } } }}
+    turnState={{ action_used: false, attacks_made: 1 }} />)
+  expect(screen.getByRole('button', { name: /使用/ })).toBeDisabled()
 })

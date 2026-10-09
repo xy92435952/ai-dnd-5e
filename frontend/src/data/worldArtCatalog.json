@@ -1,0 +1,632 @@
+{
+  "version": 1,
+  "created": "2026-10-09",
+  "purpose": "art-library-preview",
+  "assets": [
+    {
+      "id": "monster-goblin-v1",
+      "kind": "monster",
+      "key": "goblin",
+      "label": "哥布林",
+      "family": "goblinoid",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-goblin-v1.webp",
+      "crop": {
+        "x": 0.55,
+        "y": 0,
+        "zoom": 2.3
+      },
+      "description": "哥布林通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "085fa573a5b4707641c927c13e712d0385dfedea86b042f19881d8f2beb5b78d"
+    },
+    {
+      "id": "monster-hobgoblin-v1",
+      "kind": "monster",
+      "key": "hobgoblin",
+      "label": "大地精",
+      "family": "goblinoid",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-hobgoblin-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0.01,
+        "zoom": 2.4
+      },
+      "description": "大地精通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "0091197f6942b67a304dce436a072e49816c3c719dc124e6042b1171f64d2994"
+    },
+    {
+      "id": "monster-bugbear-v1",
+      "kind": "monster",
+      "key": "bugbear",
+      "label": "熊地精",
+      "family": "goblinoid",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-bugbear-v1.webp",
+      "crop": {
+        "x": 0.55,
+        "y": 0.01,
+        "zoom": 2.3
+      },
+      "description": "熊地精通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "fd05f76a60a756059f16404b1cd6ef48a8de784a12c422ac099e816f43431957"
+    },
+    {
+      "id": "monster-kobold-v1",
+      "kind": "monster",
+      "key": "kobold",
+      "label": "狗头人",
+      "family": "humanoid",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-kobold-v1.webp",
+      "crop": {
+        "x": 0.55,
+        "y": 0.015,
+        "zoom": 2.25
+      },
+      "description": "狗头人通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "164d1bea8fb5e505d2f3a850f77ada099b8ccb71dcc7ba0a9d7750328ab7fa7a"
+    },
+    {
+      "id": "monster-orc-v1",
+      "kind": "monster",
+      "key": "orc",
+      "label": "兽人",
+      "family": "humanoid",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-orc-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0,
+        "zoom": 2.2
+      },
+      "description": "兽人通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "25d883463b39b2b789e0bef87d5e2a298a8f1eae6d5f69214bb60d02ff2fe4c2"
+    },
+    {
+      "id": "monster-gnoll-v1",
+      "kind": "monster",
+      "key": "gnoll",
+      "label": "豺狼人",
+      "family": "humanoid",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-gnoll-v1.webp",
+      "crop": {
+        "x": 0.6,
+        "y": 0.015,
+        "zoom": 2.2
+      },
+      "description": "豺狼人通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "6c0b25f4174b9aff452d852e8efb5e94829c71f0e497f2ffabb23b74399674cb"
+    },
+    {
+      "id": "monster-skeleton-v1",
+      "kind": "monster",
+      "key": "skeleton",
+      "label": "骷髅",
+      "family": "undead",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-skeleton-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0,
+        "zoom": 2
+      },
+      "description": "骷髅通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "b4af1ce7503831b226becb19c8b64df4ce2c08e1f1b8d3247225c7070f7727a3"
+    },
+    {
+      "id": "monster-zombie-v1",
+      "kind": "monster",
+      "key": "zombie",
+      "label": "僵尸",
+      "family": "undead",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-zombie-v1.webp",
+      "crop": {
+        "x": 0.54,
+        "y": 0,
+        "zoom": 2
+      },
+      "description": "僵尸通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "c090a6e107a26f4f9385cf078131065994b8ed9d25499f3bbe0c9a12d8486263"
+    },
+    {
+      "id": "monster-ghoul-v1",
+      "kind": "monster",
+      "key": "ghoul",
+      "label": "食尸鬼",
+      "family": "undead",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-ghoul-v1.webp",
+      "crop": {
+        "x": 0.7,
+        "y": 0.05,
+        "zoom": 2
+      },
+      "description": "食尸鬼通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "bae40fb81e415e9a4d6e2ec5cf642a63179fff5bc62e8a68a81637bb6b1e67d6"
+    },
+    {
+      "id": "monster-ghost-v1",
+      "kind": "monster",
+      "key": "ghost",
+      "label": "幽魂",
+      "family": "undead",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-ghost-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0,
+        "zoom": 1.8
+      },
+      "description": "幽魂通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "cc9e69f929848a7375fd902cba06f53b10ff15092e65ad2119189b198eefd555"
+    },
+    {
+      "id": "monster-wolf-v1",
+      "kind": "monster",
+      "key": "wolf",
+      "label": "狼",
+      "family": "beast",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-wolf-v1.webp",
+      "crop": {
+        "x": 0.83,
+        "y": 0.1,
+        "zoom": 1.9
+      },
+      "description": "狼通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "9b95d027176f5d27b218ba97db21b69e8ee00442848c23749d0b0756819aa6b1"
+    },
+    {
+      "id": "monster-dire-wolf-v1",
+      "kind": "monster",
+      "key": "dire-wolf",
+      "label": "恐狼",
+      "family": "beast",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-dire-wolf-v1.webp",
+      "crop": {
+        "x": 0.78,
+        "y": 0.08,
+        "zoom": 1.9
+      },
+      "description": "恐狼通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "b914871d487fd7d8a018699faeafffc1edd66dc6ec7bc58ff061daf504e11a86"
+    },
+    {
+      "id": "monster-giant-rat-v1",
+      "kind": "monster",
+      "key": "giant-rat",
+      "label": "巨鼠",
+      "family": "beast",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-giant-rat-v1.webp",
+      "crop": {
+        "x": 0.9,
+        "y": 0.18,
+        "zoom": 1.7
+      },
+      "description": "巨鼠通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "456f3185a7a012631fe7e420218fccdca41d2829b2d6fd19e3add3f4dcf7fb75"
+    },
+    {
+      "id": "monster-giant-bat-v1",
+      "kind": "monster",
+      "key": "giant-bat",
+      "label": "巨蝙蝠",
+      "family": "beast",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-giant-bat-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0.18,
+        "zoom": 1.15
+      },
+      "description": "巨蝙蝠通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "38da0966d74a9b9fc770b78827e1a8a74207d8dce9a7e362589ef352eda778b6"
+    },
+    {
+      "id": "monster-giant-spider-v1",
+      "kind": "monster",
+      "key": "giant-spider",
+      "label": "巨蜘蛛",
+      "family": "beast",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-giant-spider-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0.45,
+        "zoom": 1.1
+      },
+      "description": "巨蜘蛛通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "5db6fbe6a3838d2b686e288099ed29bb8ce4cf704aabfa6cd84fd80c696d0207"
+    },
+    {
+      "id": "monster-brown-bear-v1",
+      "kind": "monster",
+      "key": "brown-bear",
+      "label": "棕熊",
+      "family": "beast",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-brown-bear-v1.webp",
+      "crop": {
+        "x": 0.7,
+        "y": 0.1,
+        "zoom": 1.8
+      },
+      "description": "棕熊通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "308d61d03b4b02404280c74b43e57c364012c51019e962551995c8aea46a03d5"
+    },
+    {
+      "id": "monster-boar-v1",
+      "kind": "monster",
+      "key": "boar",
+      "label": "野猪",
+      "family": "beast",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-boar-v1.webp",
+      "crop": {
+        "x": 0.88,
+        "y": 0.2,
+        "zoom": 1.7
+      },
+      "description": "野猪通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "bd937b7ff0f17d643518fea0abb8a37b5d23198a15c7f499323eb1d15eac97da"
+    },
+    {
+      "id": "monster-ogre-v1",
+      "kind": "monster",
+      "key": "ogre",
+      "label": "食人魔",
+      "family": "giant",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-ogre-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0.015,
+        "zoom": 2.2
+      },
+      "description": "食人魔通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "64a7a70aa38673221f8143aec650ff8e80d68fb943310476a770410fe5ac0dfa"
+    },
+    {
+      "id": "monster-troll-v1",
+      "kind": "monster",
+      "key": "troll",
+      "label": "巨魔",
+      "family": "giant",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-troll-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0.01,
+        "zoom": 2.2
+      },
+      "description": "巨魔通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "3e24f366cde3527cb4b0ba5596c44b046a0b58855017b279847c77679fcb5c7b"
+    },
+    {
+      "id": "monster-gelatinous-cube-v1",
+      "kind": "monster",
+      "key": "gelatinous-cube",
+      "label": "胶质方块",
+      "family": "ooze",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-gelatinous-cube-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0.5,
+        "zoom": 1
+      },
+      "description": "胶质方块通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "a9af6a94b73fbdb0655f09f783e2b650e6a9f7fbb1f5f87e45e74636734d7448"
+    },
+    {
+      "id": "monster-mimic-v1",
+      "kind": "monster",
+      "key": "mimic",
+      "label": "拟形怪",
+      "family": "monstrosity",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-mimic-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0.25,
+        "zoom": 1.1
+      },
+      "description": "拟形怪通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "d5cf214e5fd16b197f7b176018f2327ceb5747ce423e054bba1e3c520fdf6570"
+    },
+    {
+      "id": "monster-owlbear-v1",
+      "kind": "monster",
+      "key": "owlbear",
+      "label": "枭熊",
+      "family": "monstrosity",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-owlbear-v1.webp",
+      "crop": {
+        "x": 0.98,
+        "y": 0.34,
+        "zoom": 2.1
+      },
+      "description": "枭熊通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; revision 2 edit of this project's own generated owlbear portrait; no external artwork",
+      "sha256": "34b4a01da88439c70d2867ccc791e099e5f3f610430a372e6d40177a227c24ab",
+      "revision": 2
+    },
+    {
+      "id": "monster-bandit-v1",
+      "kind": "monster",
+      "key": "bandit",
+      "label": "盗匪",
+      "family": "humanoid",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-bandit-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0,
+        "zoom": 1.8
+      },
+      "description": "盗匪通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "6a3420635f4a93cfad05f419aa3be87a3028a2286805e2b57d9da0228b01c5fc"
+    },
+    {
+      "id": "monster-cultist-v1",
+      "kind": "monster",
+      "key": "cultist",
+      "label": "邪教徒",
+      "family": "humanoid",
+      "gender": "unspecified",
+      "path": "/assets/world-library-v1/monster-cultist-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0,
+        "zoom": 1.8
+      },
+      "description": "邪教徒通用基础外观。用于遭遇选型，具体能力、体型与敌友关系以模组规则为准。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "9978e2fcfced33240fecaf769965476de0636a79cf0e89613f931f934d71d34d"
+    },
+    {
+      "id": "npc-guard-v1",
+      "kind": "npc",
+      "key": "guard",
+      "label": "城镇守卫",
+      "family": "civilian",
+      "gender": "female",
+      "race": "human",
+      "path": "/assets/world-library-v1/npc-guard-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0,
+        "zoom": 1.8
+      },
+      "description": "用于守门、巡逻与护送场景；是否友善由当前故事决定。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "913d15d964eb139b9d5942f4df57cc6d2b79a37df2b17afe66515803c1bb2bbf"
+    },
+    {
+      "id": "npc-innkeeper-v1",
+      "kind": "npc",
+      "key": "innkeeper",
+      "label": "酒馆老板",
+      "family": "civilian",
+      "gender": "male",
+      "race": "human",
+      "path": "/assets/world-library-v1/npc-innkeeper-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0,
+        "zoom": 1.8
+      },
+      "description": "提供食宿、传闻或委托的酒馆经营者基础形象。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "be24a4822f88fcae7e5d9677bd2404bf867f2011dd47d71e3f1e0bd4e53e0338"
+    },
+    {
+      "id": "npc-merchant-v1",
+      "kind": "npc",
+      "key": "merchant",
+      "label": "杂货商人",
+      "family": "civilian",
+      "gender": "female",
+      "race": "human",
+      "path": "/assets/world-library-v1/npc-merchant-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0,
+        "zoom": 1.8
+      },
+      "description": "适用于杂货铺、集市摊位和旅途商队。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "ac59e8d812a4adcb0f0f5286aa22fde4b5f5ee56d6fdf9effff213bb875c6358"
+    },
+    {
+      "id": "npc-blacksmith-v1",
+      "kind": "npc",
+      "key": "blacksmith",
+      "label": "铁匠",
+      "family": "civilian",
+      "gender": "male",
+      "race": "dwarf",
+      "path": "/assets/world-library-v1/npc-blacksmith-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0,
+        "zoom": 1.8
+      },
+      "description": "矮人工匠基础形象，可用于修理、装备交易或城镇故事。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "7b55d5e34b004b12fa032acedb2a09344597f9c30215c099d66c5d4dd004c305"
+    },
+    {
+      "id": "npc-priest-v1",
+      "kind": "npc",
+      "key": "priest",
+      "label": "神殿祭司",
+      "family": "civilian",
+      "gender": "female",
+      "race": "human",
+      "path": "/assets/world-library-v1/npc-priest-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0,
+        "zoom": 1.8
+      },
+      "description": "适用于神殿、乡间祠堂与仪式场景；不固定具体神祇。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "40f989a66b008c28f58328d7544506aac53c3dde8682cf925fa4e373a9527d7a"
+    },
+    {
+      "id": "npc-scholar-v1",
+      "kind": "npc",
+      "key": "scholar",
+      "label": "学者",
+      "family": "civilian",
+      "gender": "male",
+      "race": "human",
+      "path": "/assets/world-library-v1/npc-scholar-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0,
+        "zoom": 1.8
+      },
+      "description": "适用于图书馆、考古研究、翻译和知识咨询。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "3db91bcdba59a1e4896b5934cdb3d691ff471adfba5b2fc3578fec74e9e4ac4c"
+    },
+    {
+      "id": "npc-noble-v1",
+      "kind": "npc",
+      "key": "noble",
+      "label": "贵族",
+      "family": "civilian",
+      "gender": "female",
+      "race": "human",
+      "path": "/assets/world-library-v1/npc-noble-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0,
+        "zoom": 1.8
+      },
+      "description": "适用于领主、资助人、社交场合或政治委托。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "547c7ecb8f2d58d74b15a42d266e488d82d66595459d5f76dac9bc742d52bbca"
+    },
+    {
+      "id": "npc-hunter-v1",
+      "kind": "npc",
+      "key": "hunter",
+      "label": "猎人",
+      "family": "civilian",
+      "gender": "female",
+      "race": "half-elf",
+      "path": "/assets/world-library-v1/npc-hunter-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0,
+        "zoom": 1.8
+      },
+      "description": "半精灵猎人基础形象，可用于林地向导与野外消息来源。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "271793b57292b1aaf2dca97cdb8b10320edec8935feeebf0885757b4092c873e"
+    },
+    {
+      "id": "npc-sailor-v1",
+      "kind": "npc",
+      "key": "sailor",
+      "label": "水手",
+      "family": "civilian",
+      "gender": "male",
+      "race": "human",
+      "path": "/assets/world-library-v1/npc-sailor-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0,
+        "zoom": 1.8
+      },
+      "description": "适用于码头、航海、渡船与船上事件。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "d99c1162e8f3cb59b07443227af3e49df9af95cf444e2c57bfd4a031743ec09c"
+    },
+    {
+      "id": "npc-farmer-v1",
+      "kind": "npc",
+      "key": "farmer",
+      "label": "村民农夫",
+      "family": "civilian",
+      "gender": "male",
+      "race": "halfling",
+      "path": "/assets/world-library-v1/npc-farmer-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0.015,
+        "zoom": 2.3
+      },
+      "description": "半身人农夫基础形象，可用于村落居民、见闻与日常委托。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "562df21517681a0f976bfa934d4543a6e65d9b5d9938b3392cf332322823ef79"
+    },
+    {
+      "id": "npc-messenger-v1",
+      "kind": "npc",
+      "key": "messenger",
+      "label": "信使",
+      "family": "civilian",
+      "gender": "female",
+      "race": "human",
+      "path": "/assets/world-library-v1/npc-messenger-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0,
+        "zoom": 1.8
+      },
+      "description": "适用于递送信件、传令、商路消息与紧急求助。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "3301fb477a7c397deffff15220725b13f3defe11f054ca1028a2c01075c0165d"
+    },
+    {
+      "id": "npc-mercenary-v1",
+      "kind": "npc",
+      "key": "mercenary",
+      "label": "佣兵",
+      "family": "civilian",
+      "gender": "male",
+      "race": "human",
+      "path": "/assets/world-library-v1/npc-mercenary-v1.webp",
+      "crop": {
+        "x": 0.5,
+        "y": 0,
+        "zoom": 1.8
+      },
+      "description": "适用于护卫、雇佣剑士与退役老兵；阵营由故事决定。",
+      "provenance": "built-in image_gen; original generation without reference images",
+      "sha256": "3d5b85f75af235cde4f0f6312e5582c0282d8119a589f11d823660fbae6c6796"
+    }
+  ]
+}

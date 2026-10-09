@@ -9,10 +9,9 @@ from database import get_db
 from models import Character, CombatState, GameLog
 from api.deps import (
     assert_can_act,
-    assert_character_can_act,
-    assert_optional_session_access,
+    assert_session_access,
     entity_snapshot,
-    get_optional_user_id,
+    get_user_id,
     get_session_or_404,
 )
 from api.combat._shared import _broadcast_combat, _get_ts, svc
@@ -27,7 +26,9 @@ from services.state_revision_service import commit_revisioned
 from schemas.combat_responses import CombatActionResult
 from schemas.ws_events import CombatUpdate
 
-router = APIRouter(prefix="/game", tags=["combat"])
+from api.combat.mutation_route import CombatMutationRoute
+
+router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRoute)
 
 
 @router.post("/combat/{session_id}/class-feature", response_model=CombatActionResult)
@@ -35,7 +36,7 @@ async def use_class_feature(
     session_id: str,
     req: ClassFeatureRequest,
     db: AsyncSession = Depends(get_db),
-    user_id: str | None = Depends(get_optional_user_id),
+    user_id: str = Depends(get_user_id),
 ):
     """
     使用职业战斗特性：
@@ -47,13 +48,9 @@ async def use_class_feature(
     - cunning_action_hide: Rogue 2+, 附赠行动隐匿
     """
     session = await get_session_or_404(session_id, db)
-    await assert_optional_session_access(session, user_id, db)
+    await assert_session_access(session, user_id, db)
     if not session.combat_active:
         raise HTTPException(400, "当前不在战斗中")
-
-    player = await db.get(Character, session.player_character_id)
-    if not player:
-        raise HTTPException(404, "玩家角色不存在")
 
     combat_result = await db.execute(select(CombatState).where(CombatState.session_id == session_id))
     combat = combat_result.scalars().first()
@@ -61,7 +58,7 @@ async def use_class_feature(
         raise HTTPException(404, "战斗状态不存在")
 
     player_id = session.player_character_id
-    if session.is_multiplayer and combat.turn_order:
+    if combat.turn_order:
         try:
             current = combat.turn_order[combat.current_turn_index or 0]
             current_id = current.get("character_id") if isinstance(current, dict) else None
@@ -69,14 +66,10 @@ async def use_class_feature(
                 player_id = current_id
         except (IndexError, AttributeError):
             pass
-    if user_id:
-        await assert_can_act(session, user_id, player_id, db)
-    else:
-        await assert_character_can_act(player_id, db)
-    if player_id != session.player_character_id:
-        player = await db.get(Character, player_id)
-        if not player:
-            raise HTTPException(404, "Player character not found")
+    await assert_can_act(session, user_id, player_id, db)
+    player = await db.get(Character, player_id)
+    if not player:
+        raise HTTPException(404, "Player character not found")
 
     target = None
     if req.target_id:

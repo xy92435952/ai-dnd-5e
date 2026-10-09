@@ -8,6 +8,60 @@ import {
 import { buildCombatLogView } from '../combatLog'
 
 describe('applyCombatSessionSnapshot', () => {
+  it('selects the owned unfinished hit and restores the saved smite window', () => {
+    const setters = createSetters({ setSmitePrompt: vi.fn() })
+    const combatData = { turn_order: [{ character_id: 'wizard' }], turn_states: {
+      paladin: { pending_attack: { hit: true } },
+      wizard: { pending_spell_reaction: { trigger: 'spell_cast' } },
+    } }
+    const sessionData = { player: { id: 'wizard' }, companions: [{ id: 'paladin' }],
+      controlled_character_ids: ['wizard', 'paladin'] }
+    expect(applyCombatSessionSnapshot({ combatData, sessionData, ...setters }).playerId).toBe('paladin')
+    expect(setters.setSmitePrompt).toHaveBeenLastCalledWith(null)
+    combatData.turn_order = [{ character_id: 'paladin' }]
+    combatData.turn_states = { paladin: { pending_smite: { target_id: 'enemy', is_crit: true, used: false } } }
+    applyCombatSessionSnapshot({ combatData, sessionData, ...setters })
+    expect(setters.setSmitePrompt).toHaveBeenLastCalledWith(expect.objectContaining({ show: true, targetId: 'enemy', isCrit: true }))
+    combatData.turn_states.paladin.pending_smite.used = true
+    applyCombatSessionSnapshot({ combatData, sessionData, ...setters })
+    expect(setters.setSmitePrompt).toHaveBeenLastCalledWith(null)
+  })
+
+  it('follows the second controlled hero and clears the previous spellcaster resources', () => {
+    const setters = createSetters()
+    const result = applyCombatSessionSnapshot({
+      combatData: { current_turn_index: 0, turn_order: [{ character_id: 'fighter', is_player: true }] },
+      sessionData: {
+        player: { id: 'wizard', char_class: 'Wizard', spell_slots: { '1st': 2 } },
+        companions: [{ id: 'fighter', char_class: 'Fighter', level: 2 }],
+        controlled_character_ids: ['wizard', 'fighter'],
+      },
+      ...setters,
+    })
+    expect(result.playerId).toBe('fighter')
+    expect(setters.setPlayerClass).toHaveBeenCalledWith('Fighter')
+    expect(setters.setPlayerSpellSlots).toHaveBeenCalledWith({})
+    expect(setters.setPlayerKnownSpells).toHaveBeenCalledWith([])
+    expect(setters.setPlayerSubclassEffects).toHaveBeenCalledWith({})
+  })
+
+  it('selects an owned reactor before the active actor, and clears the actor after control is lost', () => {
+    const setters = createSetters()
+    const combatData = {
+      turn_order: [{ character_id: 'fighter', is_player: true }],
+      turn_states: { wizard: { pending_spell_reaction: { trigger: 'spell_cast', caster_id: 'enemy' } } },
+    }
+    const sessionData = {
+      player: { id: 'fighter' }, companions: [{ id: 'wizard', spell_slots: { '3rd': 1 } }],
+      controlled_character_ids: ['fighter', 'wizard'],
+    }
+    expect(applyCombatSessionSnapshot({ combatData, sessionData, ...setters }).playerId).toBe('wizard')
+    expect(setters.setReactionPrompt).toHaveBeenLastCalledWith(expect.objectContaining({ reactor_character_id: 'wizard' }))
+    expect(applyCombatSessionSnapshot({ combatData, sessionData: { ...sessionData, controlled_character_ids: [] }, ...setters }).playerId).toBeUndefined()
+    expect(setters.setReactionPrompt).toHaveBeenLastCalledWith(null)
+    expect(setters.setTurnState).toHaveBeenLastCalledWith(null)
+  })
+
   function createSetters(overrides = {}) {
     return {
       setCombat: vi.fn(),

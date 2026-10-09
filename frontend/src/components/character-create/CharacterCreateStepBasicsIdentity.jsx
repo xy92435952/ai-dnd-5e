@@ -19,8 +19,9 @@ export default function CharacterCreateStepBasicsIdentity({ ctx }) {
   return (
     <>
       <div className="create-field">
-        <label className="lbl">英雄之名</label>
+        <label className="lbl" htmlFor="hero-name">英雄之名</label>
         <input
+          id="hero-name"
           className="input-fantasy"
           placeholder="输入你的名字…"
           value={form.name}
@@ -40,6 +41,8 @@ export default function CharacterCreateStepBasicsIdentity({ ctx }) {
               <div
                 key={r}
                 className={`race-card ${sel ? 'sel' : ''}`}
+                role="button" tabIndex={0} aria-pressed={sel}
+                onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setForm(f => ({ ...f, race: r })) } }}
                 onClick={() => setForm(f => ({ ...f, race: r }))}
               >
                 <div className="race-name">{r}</div>
@@ -83,6 +86,8 @@ export default function CharacterCreateStepBasicsIdentity({ ctx }) {
               <div
                 key={c}
                 className={`class-card ${sel ? 'sel' : ''}`}
+                role="button" tabIndex={0} aria-pressed={sel}
+                onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setForm(f => ({ ...f, char_class: c, subclass: '' })) } }}
                 onClick={() => setForm(f => ({ ...f, char_class: c, subclass: '' }))}
               >
                 <Portrait cls={classKey(c)} size="sm" className="create-basics-class-portrait" />

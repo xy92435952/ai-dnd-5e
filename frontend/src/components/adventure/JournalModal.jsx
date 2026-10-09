@@ -433,6 +433,7 @@ function Pill({ children, tone = 'default' }) {
 export default function JournalModal({ session, room, text, loading, initialSection = '', onGenerate, onClose }) {
   const journal = buildJournalSections(session, room)
   const companionsSectionRef = useRef(null)
+  const cluesSectionRef = useRef(null)
   const dossierSummary = [
     { label: '任务', count: journal.quests.length, tone: journal.quests.length ? 'active' : 'default' },
     { label: '时间线', count: journal.timeline.length, tone: journal.timeline.length ? 'active' : 'default' },
@@ -442,8 +443,8 @@ export default function JournalModal({ session, room, text, loading, initialSect
   ]
 
   useEffect(() => {
-    if (initialSection !== 'companions') return
-    const target = companionsSectionRef.current
+    const target = initialSection === 'companions' ? companionsSectionRef.current
+      : initialSection === 'clues' ? cluesSectionRef.current : null
     if (!target) return
     if (typeof target.scrollIntoView === 'function') {
       target.scrollIntoView({ block: 'start' })
@@ -605,7 +606,7 @@ export default function JournalModal({ session, room, text, loading, initialSect
           ))}
         </Section>
 
-        <Section title="线索" count={journal.clues.length}>
+        <Section title="线索" count={journal.clues.length} sectionRef={cluesSectionRef} sectionKey="clues">
           {journal.clues.length === 0 ? <EmptyLine>暂无线索记录</EmptyLine> : journal.clues.map((clue, index) => (
             <article key={`${clue.text}-${index}`} className="journal-card compact">
               <div className="journal-card-head">

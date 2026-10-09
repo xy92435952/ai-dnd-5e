@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from services.dnd_rules import normalize_condition
+from services.combat_grapple_rules_service import grapple_sources
 
 
 BLOCKING_TERRAIN = {
@@ -126,18 +127,7 @@ def _is_grappled_by(target: dict[str, Any], actor_id: str) -> bool:
     conditions = [normalize_condition(item) for item in target.get("conditions") or []]
     if "grappled" not in conditions:
         return False
-    metadata = _condition_metadata(target.get("condition_durations") or {}, "grappled")
-    source_id = metadata.get("source_id") or metadata.get("sourceId") or metadata.get("source")
-    return source_id is not None and str(source_id) == str(actor_id)
-
-
-def _condition_metadata(durations: dict[str, Any], condition: str) -> dict[str, Any]:
-    canonical = normalize_condition(condition)
-    for key, value in (durations or {}).items():
-        if normalize_condition(str(key)) != canonical:
-            continue
-        return dict(value) if isinstance(value, dict) else {"source_id": value}
-    return {}
+    return str(actor_id) in grapple_sources(target.get("condition_durations"))
 
 
 def _is_adjacent(a: dict[str, Any] | None, b: dict[str, Any] | None) -> bool:

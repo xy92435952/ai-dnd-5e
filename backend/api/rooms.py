@@ -17,7 +17,7 @@ from schemas.room_schemas import (
     KickMemberRequest, TransferHostRequest,
     SetGroupRequest, SubmitGroupActionRequest, ClearGroupActionsRequest,
     FocusGroupRequest, SetGroupReadinessRequest, SetStartReadyRequest,
-    CreateRoomResponse, JoinRoomResponse, RoomInfo, MemberInfo,
+    CreateRoomResponse, JoinRoomResponse, RoomInfo, MemberInfo, RoomCharacterSetup,
 )
 from schemas.ws_events import (
     MemberJoined, MemberLeft, RoomDissolved, GameStarted,
@@ -43,6 +43,7 @@ async def create_room(
         save_name=req.save_name,
         max_players=req.max_players,
         dm_style=req.dm_style,
+        rules=req.rules,
     )
     return CreateRoomResponse(
         session_id=session.id,
@@ -361,6 +362,24 @@ async def focus_group(
 
 
 # ── 查询 ─────────────────────────────────────────────
+
+@router.get("/{session_id}/character-setup", response_model=RoomCharacterSetup)
+async def get_character_setup(
+    session_id: str,
+    db: AsyncSession = Depends(get_db),
+    user_id: str = Depends(get_user_id),
+):
+    from services.room_character_setup_service import require_room_module
+
+    module = await require_room_module(db, session_id, user_id)
+    return RoomCharacterSetup(
+        id=module.id,
+        name=module.name,
+        level_min=module.level_min or 1,
+        level_max=module.level_max or 5,
+        recommended_party_size=module.recommended_party_size or 4,
+    )
+
 
 @router.get("/{session_id}", response_model=RoomInfo)
 async def get_room(

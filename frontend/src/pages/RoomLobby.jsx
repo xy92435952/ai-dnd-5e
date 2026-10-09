@@ -11,6 +11,8 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { modulesApi, roomsApi } from '../api/client'
 import { Divider } from '../components/Ornaments'
 import { DM_STYLES, DEFAULT_DM_STYLE } from '../data/dmStyles'
+import RulesPanel from '../components/RulesPanel'
+import { defaultRulesProfile } from '../data/rulesProfile'
 
 export default function RoomLobby() {
   const nav = useNavigate()
@@ -21,6 +23,7 @@ export default function RoomLobby() {
   const [saveName, setSaveName] = useState('')
   const [maxPlayers, setMaxPlayers] = useState(4)
   const [dmStyle, setDmStyle] = useState(DEFAULT_DM_STYLE)
+  const [rules, setRules] = useState(defaultRulesProfile)
   const [roomCode, setRoomCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(() => (
@@ -40,7 +43,7 @@ export default function RoomLobby() {
     if (!moduleId) { setError('请先选择模组'); return }
     setError(''); setBusy(true)
     try {
-      const r = await roomsApi.create(moduleId, saveName.trim() || null, maxPlayers, dmStyle)
+      const r = await roomsApi.create(moduleId, saveName.trim() || null, maxPlayers, dmStyle, rules)
       nav(`/room/${r.session_id}`)
     } catch (e) {
       setError(e.message)
@@ -109,6 +112,7 @@ export default function RoomLobby() {
               {[2, 3, 4].map(n => <option key={n} value={n}>{n} 人</option>)}
             </select>
 
+            <RulesPanel rules={rules} onChange={setRules} />
             <Label>DM 风格（开始后不可更改）</Label>
             <div className="room-lobby-dm-style-list" role="list" aria-label="DM 风格选项">
               {DM_STYLES.map(style => {

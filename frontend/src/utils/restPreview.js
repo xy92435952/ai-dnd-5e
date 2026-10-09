@@ -1,17 +1,3 @@
-const LONG_REST_REDUCED_CONDITIONS = new Set([
-  'exhaustion',
-  'poisoned',
-  'frightened',
-  'charmed',
-  'unconscious',
-  'stunned',
-  'restrained',
-  'grappled',
-  'prone',
-  'incapacitated',
-  'paralyzed',
-])
-
 const PACT_CLASSES = ['warlock', '邪术师']
 
 function asObject(value) {
@@ -49,7 +35,13 @@ function getSlotRestores(character, restType) {
 
 function getLongRestConditionChanges(character) {
   const conditions = Array.isArray(character?.conditions) ? character.conditions : []
-  return conditions.filter(condition => LONG_REST_REDUCED_CONDITIONS.has(condition))
+  return conditions.filter(condition => {
+    if (condition === 'exhaustion') return true
+    const duration = character?.condition_durations?.[condition]
+    const rounds = typeof duration === 'number' ? duration
+      : duration?.duration ?? duration?.duration_rounds ?? duration?.durationRounds ?? duration?.rounds ?? duration?.turns
+    return typeof rounds === 'number' && rounds <= 4800
+  })
 }
 
 function hasDeathSaves(character) {
@@ -68,7 +60,9 @@ export function buildRestPreview(characters = [], restType = 'long') {
     const conditionChanges = restType === 'long' ? getLongRestConditionChanges(character) : []
 
     const effects = []
-    if (restType === 'long') {
+    if (restType === 'long' && hpCurrent < 1) {
+      effects.push('开始长休时至少需要 1 点生命值；当前不能获得长休收益')
+    } else if (restType === 'long') {
       if (missingHp > 0) {
         effects.push(`HP 恢复到 ${hpMax}/${hpMax}`)
       } else {

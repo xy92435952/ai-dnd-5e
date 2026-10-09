@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import CharacterCommandRecovery from '../inventory/CharacterCommandRecovery'
+import { getCombatTurnToken } from '../../utils/combat'
 import { charactersApi } from '../../api/client'
 import {
   getInventoryItemLabel,
@@ -10,8 +12,16 @@ import {
   stackInventoryItems,
 } from '../../utils/inventory'
 
+const subscribeCommands = callback => {
+  window.addEventListener('character-command-change', callback)
+  return () => window.removeEventListener('character-command-change', callback)
+}
+
 export default function CombatQuickInventory({
   session,
+  combat,
+  controlledCharacter,
+  onRefresh,
   turnState,
   isPlayerTurn = true,
   disabled = false,
@@ -19,21 +29,34 @@ export default function CombatQuickInventory({
   onTurnStateChange,
   onError,
 }) {
+  const busyRef = useRef(false)
   const [busyName, setBusyName] = useState('')
   const [message, setMessage] = useState('')
-  const player = session?.player
+  const actorFromParty = controlledCharacter
+    ? [session?.player, ...(session?.companions || [])].find(char => char?.id === controlledCharacter.id)
+    : session?.player
+  const player = controlledCharacter ? { ...actorFromParty, ...controlledCharacter,
+    equipment: controlledCharacter.equipment || actorFromParty?.equipment } : actorFromParty
+  const generation = useRef(0)
+  useEffect(() => {
+    generation.current += 1
+    busyRef.current = false
+    setBusyName('')
+    return () => { generation.current += 1 }
+  }, [player?.id])
+  const pendingCommand = useSyncExternalStore(subscribeCommands, () => charactersApi.pendingCommand?.(player?.id) || null)
   const useTargets = useMemo(() => {
     if (!player?.id) return []
     const seen = new Set([player.id])
     return [
       { id: player.id, name: player.name || '自己' },
-      ...(session?.companions || []).filter(member => {
+      ...[session?.player, ...(session?.companions || [])].filter(member => {
         if (!member?.id || seen.has(member.id)) return false
         seen.add(member.id)
         return true
       }).map(member => ({ id: member.id, name: member.name })),
     ]
-  }, [player?.id, player?.name, session?.companions])
+  }, [player?.id, player?.name, session?.player, session?.companions])
   const consumables = useMemo(() => {
     const gear = player?.equipment?.gear || []
     return stackInventoryItems(
@@ -43,10 +66,9 @@ export default function CombatQuickInventory({
     )
   }, [player?.equipment])
 
-  if (!player?.id) return null
-  if (consumables.length === 0 && !message) return null
+  if (!player?.id || (!consumables.length && !message && !pendingCommand)) return null
 
-  const actionUsed = Boolean(turnState?.action_used)
+  const actionUsed = Boolean(turnState?.action_used || turnState?.attacks_made)
   const waitingTurn = !isPlayerTurn
   const busy = Boolean(busyName)
   const disabledReason = disabled
@@ -65,22 +87,32 @@ export default function CombatQuickInventory({
   }
 
   const handleUseConsumable = async (item, targetCharacterId = null) => {
-    if (controlsDisabled) return
+    if (controlsDisabled || busyRef.current) return
+    busyRef.current = true
+    const activeGeneration = generation.current
     setBusyName(item.name)
     setMessage('')
     try {
       const payload = await charactersApi.useItem(player.id, item.name, {
         session_id: session?.session_id,
         use_in_combat: true,
+        ...(combat ? { combat_id: combat.combat_id || combat.id, expected_turn_token: getCombatTurnToken(combat) } : {}),
         ...(targetCharacterId ? { target_character_id: targetCharacterId } : {}),
       })
-      onSessionChange?.(mergeConsumableUseResult(session, payload))
-      if (payload.turn_state) onTurnStateChange?.(payload.turn_state)
+      if (activeGeneration !== generation.current) return
+      if (onRefresh) await onRefresh({ throwOnError: true, scheduleAi: true })
+      else {
+        onSessionChange?.(mergeConsumableUseResult(session, payload))
+        if (payload.turn_state) onTurnStateChange?.(payload.turn_state)
+      }
       setMessage(getInventoryUseSuccessText(item, payload))
     } catch (e) {
-      onError?.(e.message || '使用物品失败')
+      if (activeGeneration === generation.current) onError?.(e.message || '使用物品失败')
     } finally {
-      setBusyName('')
+      if (activeGeneration === generation.current) {
+        busyRef.current = false
+        setBusyName('')
+      }
     }
   }
 
@@ -90,6 +122,11 @@ export default function CombatQuickInventory({
       aria-label="战斗快捷物品"
       aria-busy={busy ? 'true' : 'false'}
     >
+      <CharacterCommandRecovery characterId={player.id} onRecovered={async payload => {
+        if (onRefresh) await onRefresh({ throwOnError: true, scheduleAi: true })
+        else onSessionChange?.(mergeConsumableUseResult(session, payload))
+        setMessage('操作结果已确认')
+      }} onError={onError} />
       <div className="combat-quick-inventory-title">
         快捷物品
       </div>

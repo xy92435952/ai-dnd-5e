@@ -163,15 +163,15 @@ export default function AdventureQuestHud({
       <span className="quest-hud-label clues">❖ 线索 {visibleClues.length}</span>
       <div className="quest-clue-list" role="list" aria-label="公开线索">
         {visibleClues.map((c, i) => (
-          <span key={i} className={`quest-clue-item${c.is_new ? ' new' : ''}`} role="listitem">
-            {i > 0 ? '· ' : ''}{c.text}
-            {c.is_new && (
-              <span className="quest-new-badge">
-                NEW
-              </span>
-            )}
-          </span>
+          <div key={c.id || i} className={`quest-clue-item${c.is_new ? ' new' : ''}`} role="listitem">
+            <span className="quest-clue-card-heading"><span aria-hidden="true">◇</span> 线索 {String(i + 1).padStart(2, '0')}
+              {c.is_new && <span className="quest-new-badge">新发现</span>}
+            </span>
+            <span className="quest-clue-card-text">{c.text}</span>
+            {onOpenJournal && <button type="button" className="quest-clue-open" aria-label={`在卷宗中查看线索：${c.text}`} onClick={() => onOpenJournal('clues')}>在卷宗中查看 ↗</button>}
+          </div>
         ))}
+        {visibleClues.length === 0 && <p className="quest-clue-empty">探索与交谈获得的公开线索会记录在这里。</p>}
       </div>
       {(npcUpdates.length > 0 || keyDecisions.length > 0) && (
         <>

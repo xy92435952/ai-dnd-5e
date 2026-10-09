@@ -1,0 +1,123 @@
+import { useState } from 'react'
+import { charactersApi } from '../api/client'
+import { CHARACTER_ART, BUILTIN_ART, GENDERS, changeGender, chooseBuiltin, defaultPortrait, portraitAsset, portraitCrop } from '../utils/characterArt'
+import CharacterPortrait from './CharacterPortrait'
+import EntityMedallion from './EntityMedallion'
+import { classKey } from './Crests'
+import '../styles/character-art.css'
+
+const ART_CLASSES = [...new Map(CHARACTER_ART.map(item => [item.class, item.label.split(' · ')[0]]))]
+const PAGE_SIZE = 8
+
+export default function CharacterAppearanceEditor({ value, onChange, disabled = false, onBusyChange }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [library, setLibrary] = useState(null)
+  const [classFilter, setClassFilter] = useState('current')
+  const [genderFilter, setGenderFilter] = useState('all')
+  const [page, setPage] = useState(0)
+  const [artKind, setArtKind] = useState('character')
+  const locked = disabled || busy
+  const portrait = value.portrait || defaultPortrait()
+  const asset = portraitAsset(value)
+  const selectedClass = classFilter === 'current' ? classKey(value.char_class, 'unknown') : classFilter
+  const filteredArt = BUILTIN_ART.filter(item => (item.kind || 'character') === artKind
+    && (artKind !== 'character' || selectedClass === 'all' || item.class === selectedClass)
+    && (genderFilter === 'all' || item.gender === genderFilter))
+  const pageCount = Math.max(1, Math.ceil(filteredArt.length / PAGE_SIZE))
+  const currentPage = Math.min(page, pageCount - 1)
+  const visibleArt = filteredArt.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE)
+  const update = fields => onChange({ ...value, ...fields })
+  const run = async action => {
+    setBusy(true); onBusyChange?.(true); setError('')
+    try { await action() } catch (e) { setError(e.message || '图片操作失败，请重试') }
+    finally { setBusy(false); onBusyChange?.(false) }
+  }
+  const upload = event => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+    if (file.size > 5 * 1024 * 1024) { setError('图片不能超过 5 MB'); return }
+    void run(async () => {
+      const result = await charactersApi.uploadPortrait(file)
+      update({ portrait: { ...defaultPortrait(), source: 'upload', asset_id: result.asset_id } })
+      setLibrary(previous => previous ? [result, ...previous] : [result])
+    })
+  }
+  return <section className="appearance-editor" aria-label="性别与角色形象" aria-busy={busy}>
+    <div className="appearance-heading"><div><h3>你的角色形象</h3><p>选一张基础立绘，或导入属于自己的冒险者。</p></div></div>
+    <div className="appearance-layout">
+      <div className="appearance-preview">
+        <CharacterPortrait entity={value} />
+        <div className="appearance-small-previews"><CharacterPortrait entity={value} cropped /><EntityMedallion entity={value} size="lg" /><EntityMedallion entity={value} size="sm" /></div>
+        <p>同一张立绘用于角色卡、头像与战场棋子</p>
+      </div>
+      <div className="appearance-options">
+        <label className="appearance-field">角色性别
+          <select value={value.gender || 'unspecified'} disabled={locked} onChange={e => onChange(changeGender(value, e.target.value))}>
+            {GENDERS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </label>
+        {value.gender === 'custom' && <label className="appearance-field">自定义性别
+          <input maxLength={40} value={value.gender_label || ''} disabled={locked} onChange={e => update({ gender_label: e.target.value })} placeholder="按你的角色设定填写" />
+        </label>}
+        <div className="appearance-modes">
+          <button type="button" disabled={locked} aria-pressed={portrait.source === 'auto'} onClick={() => update({ portrait: defaultPortrait() })}>按职业与性别匹配</button>
+          <button type="button" disabled={locked} aria-pressed={portrait.source === 'emblem'} onClick={() => update({ portrait: { ...defaultPortrait(), source: 'emblem' } })}>使用职业徽章</button>
+        </div>
+        <p className="appearance-hint">人类基础包覆盖十二职业，各有男女形象。其他种族可暂用或导入自设。明确标注男女的图会同步性别；生物图保留你的身份设定，立绘不改变种族、职业或能力。</p>
+        <div className="appearance-filters">
+          <label className="appearance-field">素材类型<select value={artKind} disabled={locked} onChange={e => { setArtKind(e.target.value); setGenderFilter('all'); setPage(0) }}>
+            <option value="character">冒险者立绘</option><option value="npc">NPC 人物</option><option value="monster">生物与敌人</option>
+          </select></label>
+          {artKind === 'character' && <label className="appearance-field">浏览职业<select value={classFilter} disabled={locked} onChange={e => { setClassFilter(e.target.value); setPage(0) }}>
+            <option value="current">当前职业</option><option value="all">全部职业</option>
+            {ART_CLASSES.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select></label>}
+          <label className="appearance-field">浏览形象<select value={genderFilter} disabled={locked} onChange={e => { setGenderFilter(e.target.value); setPage(0) }}>
+            <option value="all">全部形象</option><option value="male">男性</option><option value="female">女性</option><option value="unspecified">未指定性别</option>
+          </select></label>
+        </div>
+        <p className="appearance-hint" aria-live="polite">{asset?.label ? `当前形象：${asset.kind ? '' : '人类 · '}${asset.label}。` : ''}符合筛选：{filteredArt.length} 张</p>
+        <div className="appearance-gallery" aria-label="内置立绘">
+          {visibleArt.map(item => <button type="button" key={item.id} disabled={locked} aria-label={item.label} aria-pressed={asset?.id === item.id}
+            onClick={() => onChange(chooseBuiltin(value, item))}>
+            <img src={item.path} alt="" loading="lazy" /><span>{item.label}</span>
+          </button>)}
+        </div>
+        {filteredArt.length === 0 && <p className="appearance-hint">{!value.char_class && classFilter === 'current' ? '先选择角色职业，即可查看对应立绘；也可切换「全部职业」提前挑选。' : '暂无此职业的基础立绘，可切换「全部职业」挑选，或导入自设。'}</p>}
+        {pageCount > 1 && <nav className="appearance-pagination" aria-label="立绘翻页">
+          <button type="button" disabled={locked || currentPage === 0} onClick={() => setPage(currentPage - 1)}>上一页</button>
+          <span>第 {currentPage + 1} / {pageCount} 页</span>
+          <button type="button" disabled={locked || currentPage === pageCount - 1} onClick={() => setPage(currentPage + 1)}>下一页</button>
+        </nav>}
+        <div className="appearance-upload">
+          <label>导入自设<input type="file" accept="image/png,image/jpeg,image/webp" disabled={locked} onChange={upload} /></label>
+          <p>PNG / JPEG / WebP，最多 5 MB，至少 64×64。自设图片保留你填写的性别。</p>
+          <button type="button" disabled={locked} onClick={() => run(async () => setLibrary(await charactersApi.portraitLibrary()))}>我的自设图片</button>
+        </div>
+        {library && <div className="appearance-library" aria-label="我的自设图片">
+          {library.length === 0 && <p>尚未导入图片。</p>}
+          {library.map((item, index) => <div key={item.asset_id}>
+            <button type="button" disabled={locked} aria-label={`使用自设 ${index + 1}`} aria-pressed={portrait.asset_id === item.asset_id}
+              onClick={() => update({ portrait: { ...defaultPortrait(), source: 'upload', asset_id: item.asset_id } })}>
+              <EntityMedallion entity={{ portrait: { source: 'upload', asset_id: item.asset_id } }} size="lg" />
+            </button>
+            <button type="button" disabled={locked || portrait.asset_id === item.asset_id} onClick={() => run(async () => {
+              await charactersApi.deletePortrait(item.asset_id)
+              setLibrary(previous => previous.filter(entry => entry.asset_id !== item.asset_id))
+            })} aria-label={`删除未使用自设 ${index + 1}`}>删除未使用</button>
+          </div>)}
+        </div>}
+        {asset && <fieldset className="appearance-crop" disabled={locked}><legend>头像与棋子裁切</legend>
+          {[['x', '水平位置', 0, 1, .01], ['y', '垂直位置', 0, 1, .01], ['zoom', '放大', 1, 3, .05]].map(([key, label, min, max, step]) =>
+            <label key={key}>{label}<input type="range" min={min} max={max} step={step} value={portraitCrop(value)[key]}
+              onChange={e => update({ portrait: { ...portrait, crop: { ...portraitCrop(value), [key]: Number(e.target.value) } } })} /></label>)}
+          <button type="button" onClick={() => update({ portrait: { ...portrait, crop: { ...(asset.crop || defaultPortrait().crop) } } })}>重置裁切</button>
+        </fieldset>}
+        {busy && <p role="status">正在处理图片…</p>}
+        {error && <p role="alert" className="appearance-error">{error}</p>}
+      </div>
+    </div>
+  </section>
+}

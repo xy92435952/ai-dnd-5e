@@ -15,7 +15,9 @@ from schemas.ws_events import CombatUpdate
 from services.combat_maneuver_service import CombatManeuverError, resolve_maneuver
 from services.state_revision_service import commit_revisioned
 
-router = APIRouter(prefix="/game", tags=["combat"])
+from api.combat.mutation_route import CombatMutationRoute
+
+router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRoute)
 
 
 @router.post("/combat/{session_id}/maneuver", response_model=CombatActionResult)

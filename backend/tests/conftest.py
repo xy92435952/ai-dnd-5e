@@ -32,7 +32,118 @@ from httpx import AsyncClient, ASGITransport
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
 
 
+@pytest.fixture
+def combat_server_dice(monkeypatch):
+    """Choose server RNG in boundary tests, without putting outcomes in HTTP JSON."""
+    from collections import deque
+    from services import dnd_dice
+    original = dnd_dice.random.randint
+    queues = {}
+    last = {}
+
+    def configure(*, d20=None, damage=None):
+        monkeypatch.setattr(dnd_dice.random, "randint", randint)
+        queues.clear()
+        last.clear()
+        for name, values in (("d20", d20), ("damage", damage)):
+            if values:
+                queues[name] = deque(values)
+
+    def randint(low, high):
+        name = "d20" if high == 20 else "damage"
+        if queues.get(name):
+            last[name] = queues[name].popleft()
+        value = last.get(name)
+        if value is None:
+            return original(low, high)
+        assert low <= value <= high, (name, value, low, high)
+        return value
+
+    monkeypatch.setattr(dnd_dice.random, "randint", randint)
+    return configure
+
+
+@pytest.fixture
+def combat_attack_intent(db_session):
+    """Build a valid command envelope for existing combat HTTP scenario tests."""
+    from uuid import uuid4
+    from sqlalchemy import select
+    from models import CombatState
+
+    async def build(session_id, payload):
+        combat = await db_session.scalar(select(CombatState).where(CombatState.session_id == session_id))
+        assert combat is not None
+        current = combat.turn_order[combat.current_turn_index]
+        return {
+            "request_id": str(uuid4()), "combat_id": str(combat.id),
+            "expected_turn_token": f"{combat.round_number}:{combat.current_turn_index}:{current['character_id']}",
+            **payload,
+        }
+    return build
+
+
+@pytest.fixture
+def combat_turn_intent(db_session):
+    """Bind an explicit test command to the current DB combat, like the client snapshot."""
+    from uuid import uuid4
+    from sqlalchemy import select
+    from models import CombatState
+    from services.combat_death_save_service import turn_token
+
+    async def build(session_id, payload=None):
+        combat = await db_session.scalar(select(CombatState).where(CombatState.session_id == session_id)
+                                         .order_by(CombatState.created_at.desc()))
+        assert combat is not None
+        await db_session.refresh(combat)
+        return {"request_id": str(uuid4()), "combat_id": str(combat.id),
+                "expected_turn_token": turn_token(combat), **(payload or {})}
+    return build
+
+
 # ── 全局：mock LangGraph 客户端 ───────────────────────────────────
+@pytest.fixture
+def combat_smite_intent(db_session):
+    from sqlalchemy import select
+    from models import CombatState
+    from services.combat_smite_service import pending_smite_id, smite_turn_token
+
+    async def build(session_id, payload):
+        combat = await db_session.scalar(select(CombatState).where(CombatState.session_id == session_id))
+        assert combat is not None
+        await db_session.refresh(combat)
+        actor = payload.get("character_id") or combat.turn_order[combat.current_turn_index]["character_id"]
+        pending = (combat.turn_states or {}).get(actor, {}).get("pending_smite") or {}
+        return {"character_id": actor, "combat_id": str(combat.id),
+            "expected_turn_token": smite_turn_token(combat),
+            "pending_smite_id": pending_smite_id(combat, actor, pending), **payload}
+    return build
+
+
+@pytest.fixture
+def combat_reaction_intent(db_session):
+    from sqlalchemy import select
+    from models import CombatState, Session
+    from services.combat_reaction_command_service import reaction_identity
+    last_ids = {}
+
+    async def build(session_id, payload):
+        if payload.get("pending_spell_id"):
+            return payload
+        combat = await db_session.scalar(select(CombatState).where(CombatState.session_id == session_id))
+        if combat:
+            await db_session.refresh(combat)
+        session = await db_session.get(Session, session_id)
+        actor = payload.get("character_id") or session.player_character_id
+        state = (combat.turn_states or {}).get(actor, {}) if combat else {}
+        pending = state.get("pending_spell_reaction") or state.get("pending_attack_reaction")
+        key = (session_id, actor)
+        if pending:
+            last_ids[key] = reaction_identity(combat, actor, pending)
+        return {"character_id": actor, "combat_id": str(combat.id) if combat else "completed",
+            "pending_reaction_id": last_ids.get(key, "no-pending-trigger"), **payload}
+    return build
+
+
 # 在 import chain 加载前就把这几个 async 方法替换掉，避免真实 LLM 调用。
 # 注意：这些 patch 覆盖整个测试 session，通过 autouse fixture 应用。
 
@@ -137,6 +248,17 @@ def _mock_llm_layer():
 
     import services.llm as llm_module
     patches.append(patch.object(llm_module, "get_llm", lambda *args, **kwargs: _FakeLLM()))
+    # This module may have been imported during collection, before get_llm was
+    # patched. Replace its bound import too so combat tests never call a provider.
+    import services.combat_narrator as combat_narrator
+    patches.append(patch.object(combat_narrator, "get_llm", lambda *args, **kwargs: _FakeLLM()))
+
+    # Integration tests exercise DM orchestration without initializing Chroma or
+    # downloading its embedding model. Tests of retrieval can inject their own
+    # service into ContextBuilder; keep the real retrieval factory unchanged.
+    import services.context_builder as context_builder
+    from services.rag_service import RagService
+    patches.append(patch.object(context_builder, "get_rag_service", RagService))
 
     for p in patches:
         p.start()
@@ -287,6 +409,42 @@ async def client(app):
 
 # ── Seed data fixtures ───────────────────────────────────────────
 
+@pytest.fixture
+def declare_check(db_session):
+    """Persist a DM proposal before exercising the public check endpoint."""
+    async def declare(session, *, skill="运动", dc=10, character=None, user_id=None):
+        from models import Character, Session as GameSession
+        from services.adjudication_service import check_prompt, register_pending_check
+        if isinstance(session, str):
+            session = await db_session.get(GameSession, session)
+        character = character or await db_session.get(Character, session.player_character_id)
+        record = register_pending_check(
+            session, {"check_type": skill, "dc": dc},
+            character_id=character.id, user_id=user_id or character.user_id or session.user_id,
+            action_text="A declared action under test",
+        )
+        session.game_state = {**session.game_state, "last_turn": {
+            "needs_check": check_prompt(record), "last_actor_user_id": record.actor_user_id,
+        }}
+        await db_session.commit()
+        return record
+    return declare
+
+
+@pytest.fixture
+def server_dice(monkeypatch):
+    """Control server randomness without accepting client-supplied dice."""
+    def configure(*values):
+        from services import dnd_dice
+        from api.game_routes import checks
+        rolls = iter(values)
+        def roll(notation):
+            value = next(rolls)
+            return {"rolls": [value], "total": value, "notation": notation}
+        monkeypatch.setattr(dnd_dice, "roll_dice", roll)
+        monkeypatch.setattr(checks, "roll_dice", roll)
+    return configure
+
 @pytest_asyncio.fixture
 async def sample_user(db_session):
     """插入一个测试用户并返回 ORM 对象。"""
@@ -302,6 +460,42 @@ async def sample_user(db_session):
     await db_session.commit()
     await db_session.refresh(u)
     return u
+
+
+@pytest.fixture
+def boss_window_intent(db_session):
+    """Bind old mechanical tests to a window; new admission tests use real turns.
+
+    declare=True is explicit fixture setup for tests that exercise effect resolution
+    without advancing initiative. It is never part of production request handling.
+    """
+    async def bind(session_id, kind, payload=None, *, declare=False):
+        from sqlalchemy import select
+        from models import CombatState, Session as GameSession
+        from api.combat._shared import _active_ai_control_prompt_payload, _set_active_ai_control_prompt
+        from services.combat_legendary_action_service import build_legendary_action_prompt, build_lair_action_prompt
+        from services.character_roster import CharacterRoster
+        from api.deps import entity_snapshot
+        session = await db_session.get(GameSession, session_id, populate_existing=True)
+        combat = await db_session.scalar(select(CombatState).where(CombatState.session_id == session_id)
+                                         .order_by(CombatState.created_at.desc()).execution_options(populate_existing=True))
+        payload = dict(payload or {})
+        prompt = _active_ai_control_prompt_payload(session)[f"{kind}_action_prompt"]
+        if prompt is None and declare:
+            enemies = list((session.game_state or {}).get("enemies", []))
+            targets = [entity_snapshot(char) for char in await CharacterRoster(db_session, session).party()]
+            trigger = payload.get("target_id") or next(iter(payload.get("target_ids") or []), None) or session.player_character_id
+            kwargs = {"trigger_entity_id": trigger, "positions": dict(combat.entity_positions or {}), "target_candidates": targets}
+            if kind == "legendary":
+                prompt = build_legendary_action_prompt([enemy for enemy in enemies if enemy["id"] == payload.get("actor_id")], **kwargs)
+            else:
+                prompt = build_lair_action_prompt(session.game_state, enemies, round_number=combat.round_number, **kwargs)
+            assert prompt, (kind, payload)
+            _set_active_ai_control_prompt(session, combat=combat, **{f"{kind}_action_prompt": prompt})
+            await db_session.commit()
+        assert prompt, f"No {kind} window; the test must end a turn or explicitly declare its fixture."
+        return {**payload, "combat_id": combat.id, "window_id": prompt["window_id"]}
+    return bind
 
 
 @pytest_asyncio.fixture

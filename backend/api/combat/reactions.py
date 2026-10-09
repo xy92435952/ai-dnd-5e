@@ -16,8 +16,8 @@ from database import get_db
 from models import Character, Session, GameLog, CombatState, Module
 from api.deps import (
     get_session_or_404, entity_snapshot, serialize_combat,
-    get_optional_user_id, assert_can_act, assert_character_can_act,
-    assert_character_in_session, assert_optional_session_access,
+    get_user_id, assert_can_act,
+    assert_character_in_session, assert_session_access,
     broadcast_to_session, current_turn_user_id,
 )
 from services.combat_service import CombatService
@@ -56,11 +56,15 @@ from services.combat_temporary_hp_service import build_character_target_state
 from services.combat_ai_spell_service import consume_ai_spell_slot, consume_named_spell_slot
 from services.combat_action_rules_service import CombatActionRuleError, validate_can_take_reaction
 from services.combat_outcome_service import check_and_cleanup_combat_outcome
+from services.combat_incoming_attack_service import settle_incoming_hit
 from services.character_roster import CharacterRoster
 from services.state_revision_service import commit_revisioned
+from services.combat_reaction_command_service import require_reaction_trigger
+from services.combat_command_service import remember_combat_response, replay_for_current_operator, assert_no_pending_spell, assert_no_pending_attack, assert_no_pending_smite
+from services.combat_spell_application_service import roll_server_bardic_spell_save
 
 from api.combat._shared import (
-    _DEFAULT_TS, svc,
+    _DEFAULT_TS, svc, _assert_expected_turn_token,
     _get_ts, _save_ts, _reset_ts,
     _broadcast_combat, _calc_entity_turn_limits,
     _project_ai_control_prompts_for_user,
@@ -79,7 +83,9 @@ from api.combat.schemas import (
 from schemas.combat_responses import CombatActionResult
 from schemas.ws_events import CombatUpdate
 
-router = APIRouter(prefix="/game", tags=["combat"])
+from api.combat.mutation_route import CombatMutationRoute
+
+router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRoute)
 
 
 def _actor_snapshot_for_attack_reaction(player, pending_reaction: dict):
@@ -95,16 +101,6 @@ def _actor_snapshot_for_attack_reaction(player, pending_reaction: dict):
             "target_conditions_before_damage",
             getattr(player, "conditions", None) or [],
         ),
-    }
-
-
-def _reaction_already_resolved(req: ReactionRequest, ts: dict) -> dict:
-    return {
-        "action": "reaction_already_resolved",
-        "reaction_type": req.reaction_type,
-        "narration": "",
-        "turn_state": ts,
-        "reaction_effect": {"already_resolved": True},
     }
 
 
@@ -149,7 +145,9 @@ async def _resolve_bardic_spell_save_reaction(
 ) -> dict:
     pending_reaction = ts.get(PENDING_BARDIC_SPELL_SAVE_REACTION_KEY) or {}
     if pending_reaction.get("trigger") != "spell_save":
-        return _reaction_already_resolved(req, ts)
+        raise HTTPException(409, "反应已经结束，请使用原触发事件的选择取回回执")
+    if not req.pending_spell_id or req.pending_spell_id != pending_reaction.get("pending_spell_id"):
+        raise HTTPException(409, "豁免选择不属于当前待处理法术，请刷新")
     if req.target_id and str(req.target_id) != str(pending_reaction.get("target_id")):
         raise HTTPException(400, "Bardic spell-save reaction target mismatch.")
 
@@ -161,9 +159,12 @@ async def _resolve_bardic_spell_save_reaction(
         ts.pop(PENDING_BARDIC_SPELL_SAVE_REACTION_KEY, None)
         _save_ts(combat, player_id, ts)
         await db.commit()
-        return _reaction_already_resolved(req, ts)
+        raise HTTPException(409, "反应已经结束，请使用原触发事件的选择取回回执")
     if str(caster_entity_id) != str(pending_reaction.get("caster_id")):
         raise HTTPException(400, "Bardic spell-save reaction caster mismatch.")
+    if pending.get("combat_id") and pending["combat_id"] != str(combat.id):
+        raise HTTPException(409, "待处理法术不属于当前战斗")
+    _assert_expected_turn_token(combat, pending.get("turn_token"), detail_prefix="Spell save decision")
 
     caster = await db.get(Character, caster_entity_id)
     if not caster:
@@ -176,6 +177,8 @@ async def _resolve_bardic_spell_save_reaction(
         raise HTTPException(400, f"Unknown spell: {spell_name}")
 
     try:
+        bardic_roll = await roll_server_bardic_spell_save(db, target_ids=pending.get("target_ids") or [],
+            spell=spell, use_bardic_inspiration=use_bardic_inspiration, bardic_target_id=str(player_id))
         confirmed = await confirm_pending_spell(
             db,
             session_id=session_id,
@@ -186,10 +189,10 @@ async def _resolve_bardic_spell_save_reaction(
             spell=spell,
             state=session.game_state or {},
             enemies=list((session.game_state or {}).get("enemies", [])),
-            damage_values=pending_reaction.get("damage_values"),
+            damage_values=None,
             session=session,
             use_bardic_inspiration=use_bardic_inspiration,
-            bardic_inspiration_roll=req.bardic_inspiration_roll if use_bardic_inspiration else None,
+            bardic_inspiration_roll=bardic_roll,
             bardic_target_id=str(player_id) if use_bardic_inspiration else None,
             spell_service_obj=spell_service,
             check_combat_outcome_func=check_and_cleanup_combat_outcome,
@@ -244,6 +247,8 @@ async def _resolve_bardic_spell_save_reaction(
         reaction_effect["class_resources"] = player.class_resources or {}
 
     response_payload = {
+        "combat_id": str(combat.id),
+        "combat_revision": int(session.combat_revision or 0) + 1,
         "action": "spell",
         "reaction_type": BARDIC_SPELL_SAVE_REACTION_TYPE,
         "reaction_effect": reaction_effect,
@@ -279,6 +284,19 @@ async def _resolve_bardic_spell_save_reaction(
         "wild_magic_surge": confirmed.wild_magic_surge,
         "wild_magic_check": confirmed.wild_magic_check,
     }
+
+    remember_combat_response(session, key=f"spell-reaction:{req.pending_spell_id}:{player_id}",
+        combat_id=str(combat.id), actor_id=player_id, payload=spell_reaction_payload(req), response=response_payload)
+    confirmation_payload = pending.get("confirmation_payload")
+    if confirmation_payload:
+        # The caster may reconnect after another player answered. Its original
+        # confirm request now returns the final result rather than a stale wait.
+        caster_response = {**response_payload, "turn_state": confirmed.turn_state,
+            "class_resources": (confirmed.caster_state or {}).get("class_resources")}
+        for field in ("reaction_type", "reaction_effect", "caster_turn_state"):
+            caster_response.pop(field, None)
+        remember_combat_response(session, key=f"spell-confirm:{req.pending_spell_id}",
+            combat_id=str(combat.id), actor_id=caster_entity_id, payload=confirmation_payload, response=caster_response)
 
     await commit_revisioned(
         db,
@@ -323,12 +341,16 @@ async def _resolve_bardic_spell_save_reaction(
     return await _project_ai_control_prompts_for_user(db, session, user_id, response_payload)
 
 
+def spell_reaction_payload(req):
+    return req.model_dump(exclude={"cutting_words_roll", "bardic_inspiration_roll", "pending_reaction_id", "combat_id"})
+
+
 @router.post("/combat/{session_id}/reaction", response_model=CombatActionResult)
 async def use_reaction(
     session_id: str,
     req: ReactionRequest,
     db: AsyncSession = Depends(get_db),
-    user_id: str | None = Depends(get_optional_user_id),
+    user_id: str = Depends(get_user_id),
 ):
     """
     Player uses reaction during enemy turn.
@@ -336,7 +358,20 @@ async def use_reaction(
     Called by frontend when an enemy attack or spell cast offers a reaction prompt.
     """
     session = await get_session_or_404(session_id, db)
-    await assert_optional_session_access(session, user_id, db)
+    await assert_session_access(session, user_id, db)
+    reaction_payload = req.model_dump(exclude={"cutting_words_roll", "bardic_inspiration_roll"})
+    receipt_key = f"reaction:{req.pending_reaction_id}"
+    if not req.pending_spell_id:
+        replay = await replay_for_current_operator(db, session, user_id, receipt_key, reaction_payload)
+        if replay is not None:
+            return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
+    if req.pending_spell_id:
+        if not req.character_id:
+            raise HTTPException(422, "豁免选择必须指定角色")
+        replay = await replay_for_current_operator(db, session, user_id,
+            f"spell-reaction:{req.pending_spell_id}:{req.character_id}", spell_reaction_payload(req))
+        if replay is not None:
+            return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
     if not session.combat_active:
         raise HTTPException(400, "当前不在战斗中")
 
@@ -345,32 +380,17 @@ async def use_reaction(
     if not combat:
         raise HTTPException(404, "战斗状态不存在")
 
-    player_id = req.character_id or session.player_character_id
-    if session.is_multiplayer and not req.character_id:
-        if not user_id:
-            raise HTTPException(401, "Login required for multiplayer combat")
-        from models import SessionMember
-        member_result = await db.execute(
-            select(SessionMember).where(
-                SessionMember.session_id == session_id,
-                SessionMember.user_id == user_id,
-            )
-        )
-        member = member_result.scalar_one_or_none()
-        if member and member.character_id:
-            player_id = member.character_id
-
-    if user_id:
-        await assert_can_act(
-            session,
-            user_id,
-            player_id,
-            db,
-            require_current_turn=False,
-            allow_incapacitated=True,
-        )
-    else:
-        await assert_character_can_act(player_id, db, allow_incapacitated=True)
+    assert_no_pending_attack(combat)
+    assert_no_pending_smite(combat)
+    player_id = req.character_id
+    await assert_can_act(
+        session,
+        user_id,
+        player_id,
+        db,
+        require_current_turn=False,
+        allow_incapacitated=True,
+    )
 
     player = await db.get(Character, player_id)
     if not player:
@@ -386,14 +406,21 @@ async def use_reaction(
         req.reaction_type == "decline"
         and pending_bardic_spell_save_reaction.get("trigger") == "spell_save"
     )
+    if req.pending_spell_id and not (is_bardic_spell_save or is_bardic_spell_save_decline):
+        raise HTTPException(409, "未找到该法术的待处理豁免选择")
     if not (is_bardic_spell_save or is_bardic_spell_save_decline):
-        try:
-            validate_can_take_reaction(_actor_snapshot_for_attack_reaction(player, pending_reaction))
-        except CombatActionRuleError as exc:
-            raise HTTPException(exc.status_code, exc.detail) from exc
+        assert_no_pending_spell(combat)
+        if req.reaction_type != "decline":
+            try:
+                validate_can_take_reaction(player if req.reaction_type == "hellish_rebuke"
+                    else _actor_snapshot_for_attack_reaction(player, pending_reaction))
+            except CombatActionRuleError as exc:
+                raise HTTPException(exc.status_code, exc.detail) from exc
+        _, bound_target_id = require_reaction_trigger(combat, player_id, req, ts)
+        req.target_id = bound_target_id
 
     if ts.get("reaction_used") and not (is_bardic_spell_save or is_bardic_spell_save_decline):
-        return _reaction_already_resolved(req, ts)
+        raise HTTPException(409, "反应已经结束，请使用原触发事件的选择取回回执")
 
     p_class = _normalize_class(player.char_class)
     p_level = player.level
@@ -407,17 +434,20 @@ async def use_reaction(
         "cutting_words_damage",
     }
     if req.reaction_type in attack_reaction_types and not _has_pending_attack_reaction(ts):
-        return _reaction_already_resolved(req, ts)
+        raise HTTPException(409, "反应已经结束，请使用原触发事件的选择取回回执")
     if req.reaction_type == "counterspell" and not _has_pending_spell_reaction(ts):
-        return _reaction_already_resolved(req, ts)
+        raise HTTPException(409, "反应已经结束，请使用原触发事件的选择取回回执")
     if is_bardic_spell_save and not _has_pending_bardic_spell_save_reaction(ts):
-        return _reaction_already_resolved(req, ts)
+        raise HTTPException(409, "反应已经结束，请使用原触发事件的选择取回回执")
 
     state = session.game_state or {}
     enemies = list(state.get("enemies", []))
     narration = ""
     reaction_effect = {}
     reaction_target_name = ""
+    damaged_enemy_state = None
+    settled_incoming = None
+    combat_over, outcome = False, None
     lair_action_prompt = None
     legendary_action_prompt = None
 
@@ -437,7 +467,7 @@ async def use_reaction(
 
     if req.reaction_type == "decline":
         if not pending_reaction and not pending_spell_reaction:
-            return _reaction_already_resolved(req, ts)
+            raise HTTPException(409, "反应已经结束，请使用原触发事件的选择取回回执")
         if pending_reaction:
             lair_action_prompt = await build_deferred_lair_action_prompt(
                 combat,
@@ -453,7 +483,35 @@ async def use_reaction(
             ts.pop("pending_spell_reaction", None)
         ts.pop("pending_attack_reaction", None)
         _save_ts(combat, player_id, ts)
-        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+        if pending_reaction.get("resolution_stage") == "before_damage":
+            settled_incoming = await settle_incoming_hit(db, session, combat, player, pending_reaction)
+            settled_incoming.pop("reaction_prompt", None)  # private prompt is projected through turn_states
+            ts = _get_ts(combat, player_id)
+            enemies = list((session.game_state or {}).get("enemies", []))
+            combat_over, outcome = await check_and_cleanup_combat_outcome(db, session=session,
+                session_id=session_id, enemies=enemies, check_combat_over=svc.check_combat_over)
+            narration = f"{player.name} 放弃本次防御反应，承受 {settled_incoming['damage']} 点伤害。"
+            db.add(GameLog(session_id=session_id, role="system", content=narration, log_type="combat",
+                dice_result={"type": "incoming_attack", **settled_incoming}))
+        response = {
+            "action": "reaction_declined",
+            "pending_reaction_id": req.pending_reaction_id,
+            "combat_id": str(combat.id),
+            "combat_revision": int(session.combat_revision or 0) + 1,
+            "reaction_type": req.reaction_type,
+            "narration": narration,
+            "turn_state": ts,
+            "target_state": settled_incoming["target_state"] if settled_incoming else None,
+            "actor_state": settled_incoming["target_state"] if settled_incoming else None,
+            "reaction_effect": {"incoming_attack": settled_incoming} if settled_incoming else None,
+            "combat_over": combat_over,
+            "outcome": outcome,
+            "lair_action_prompt": lair_action_prompt,
+            "legendary_action_prompt": legendary_action_prompt,
+        }
+        remember_combat_response(session, key=receipt_key, combat_id=str(combat.id), actor_id=player_id,
+                                 payload=reaction_payload, response=response)
+        await commit_revisioned(db, session, session_changed=bool(combat_over), combat_changed=True)
         await _broadcast_combat(
             session,
             combat,
@@ -463,19 +521,17 @@ async def use_reaction(
                 action="reaction_declined",
                 reaction_type=req.reaction_type,
                 target_id=req.target_id,
+                narration=narration,
+                target_state=settled_incoming["target_state"] if settled_incoming else None,
+                actor_state=settled_incoming["target_state"] if settled_incoming else None,
+                combat_over=combat_over,
+                outcome=outcome,
                 lair_action_prompt=lair_action_prompt,
                 legendary_action_prompt=legendary_action_prompt,
             ),
             db=db,
         )
-        return await _project_ai_control_prompts_for_user(db, session, user_id, {
-            "action": "reaction_declined",
-            "reaction_type": req.reaction_type,
-            "narration": "",
-            "turn_state": ts,
-            "lair_action_prompt": lair_action_prompt,
-            "legendary_action_prompt": legendary_action_prompt,
-        })
+        return await _project_ai_control_prompts_for_user(db, session, user_id, response)
 
     if req.reaction_type == "shield":
         # Shield spell: AC+5 until next turn, costs 1st level slot
@@ -496,7 +552,10 @@ async def use_reaction(
             conditions.append("shield_spell")
         player.conditions = conditions
         durations = dict(player.condition_durations or {})
-        durations["shield_spell"] = 1  # Expires at start of next turn
+        from services.combat_death_save_service import turn_token
+        durations["shield_spell"] = {
+            "rounds": 1, "expires_on": "turn_start", "applied_turn_token": turn_token(combat),
+        }
         player.condition_durations = durations
 
         old_ac = derived.get("ac", 10)
@@ -593,7 +652,7 @@ async def use_reaction(
         try:
             cutting_words = spend_cutting_words_resource(
                 player,
-                cutting_words_roll=req.cutting_words_roll,
+                cutting_words_roll=None,
             )
         except CuttingWordsError as exc:
             raise HTTPException(400, str(exc)) from exc
@@ -638,7 +697,7 @@ async def use_reaction(
         try:
             cutting_words = spend_cutting_words_resource(
                 player,
-                cutting_words_roll=req.cutting_words_roll,
+                cutting_words_roll=None,
             )
         except CuttingWordsError as exc:
             raise HTTPException(400, str(exc)) from exc
@@ -676,6 +735,13 @@ async def use_reaction(
         known = set(player.known_spells or []) | set(player.prepared_spells or [])
         if "Hellish Rebuke" not in known and "hellish_rebuke" not in known:
             raise HTTPException(400, "You have not learned Hellish Rebuke")
+        attacker = next((enemy for enemy in enemies if str(enemy.get("id")) == str(req.target_id)), None)
+        if not attacker or int(attacker.get("hp_current", 0) or 0) <= 0:
+            raise HTTPException(400, "Hellish Rebuke requires its living attacking enemy")
+        eligibility = resolve_counterspell_eligibility(reactor=player, caster_id=req.target_id,
+            combat=combat, caster_conditions=attacker.get("conditions", []))
+        if not eligibility["can_counterspell"]:
+            raise HTTPException(400, "Hellish Rebuke requires seeing the attacker within 60 feet")
         slots = dict(player.spell_slots or {})
         if slots.get("1st", 0) <= 0:
             raise HTTPException(400, "没有可用的1环法术位")
@@ -712,11 +778,19 @@ async def use_reaction(
                         reason="reaction_save",
                     )
                     damage_result = calculate_hellish_rebuke_damage(rebuke_damage, save_detail)
+                    damage_result["damage_before_resistance"] = damage_result["damage_dealt"]
+                    damage_result["damage_dealt"] = svc.apply_damage_with_resistance(
+                        damage_result["damage_dealt"], "fire", e.get("resistances", []),
+                        e.get("immunities", []), e.get("vulnerabilities", []))
                     e["hp_current"] = svc.apply_damage(
                         e["hp_current"], damage_result["damage_dealt"],
                         e.get("derived", {}).get("hp_max", 10),
                     )
                     target_name = e["name"]
+                    damaged_enemy_state = {"target_id": str(e["id"]), "target_name": target_name,
+                        "hp_current": e["hp_current"], "new_hp": e["hp_current"],
+                        "conditions": e.get("conditions", []), "condition_durations": e.get("condition_durations", {}),
+                        "life_state": "dead" if e["hp_current"] <= 0 else "alive", "is_enemy": True}
             state["enemies"] = enemies
             session.game_state = dict(state); flag_modified(session, "game_state")
 
@@ -732,10 +806,16 @@ async def use_reaction(
         reaction_effect = {
             "damage_dealt": damage_result["damage_dealt"],
             "rolled_damage": damage_result["rolled_damage"],
+            "damage_roll": rebuke_roll,
+            "damage_type": "fire",
+            "damage_before_resistance": damage_result.get("damage_before_resistance"),
             "save_success": damage_result["save_success"],
             "save": save_detail,
             "target": target_name,
         }
+
+        combat_over, outcome = await check_and_cleanup_combat_outcome(db, session=session,
+            session_id=session_id, enemies=enemies, check_combat_over=svc.check_combat_over)
 
     elif req.reaction_type == "counterspell":
         if pending_spell_reaction.get("trigger") != "spell_cast":
@@ -831,6 +911,17 @@ async def use_reaction(
     else:
         raise HTTPException(400, f"未知反应类型：{req.reaction_type}")
 
+    if pending_reaction.get("resolution_stage") == "before_damage":
+        settled_incoming = await settle_incoming_hit(db, session, combat, player, pending_reaction,
+            damage_prevented=reaction_effect.get("damage_prevented", 0),
+            reaction_type=req.reaction_type,
+            hit_blocked=bool(reaction_effect.get("blocked_attacks") or reaction_effect.get("blocked_attack")))
+        settled_incoming.pop("reaction_prompt", None)
+        reaction_effect["incoming_attack"] = settled_incoming
+        enemies = list((session.game_state or {}).get("enemies", []))
+        combat_over, outcome = await check_and_cleanup_combat_outcome(db, session=session,
+            session_id=session_id, enemies=enemies, check_combat_over=svc.check_combat_over)
+
     # LLM vivid narration for reactions
     vivid = await narrate_action(
         actor_name=player.name, actor_class=p_class,
@@ -864,8 +955,55 @@ async def use_reaction(
         dice_result=reaction_result,
     ))
     target_state = build_character_target_state(player)
+    if settled_incoming:
+        target_state = settled_incoming["target_state"]
     target_state["target_name"] = player.name
-    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+    ts = _get_ts(combat, player_id)
+    actor_state = target_state
+    if damaged_enemy_state:
+        target_state = damaged_enemy_state
+    # 反应骰子动画
+    reaction_dice = None
+    if req.reaction_type == "hellish_rebuke":
+        reaction_dice = {"faces": 10, "result": rebuke_roll["total"], "rolls": rebuke_roll["rolls"], "label": "地狱斥责 2d10", "count": 2}
+
+    if req.reaction_type in {"cutting_words", "cutting_words_damage"}:
+        cutting_words = reaction_effect.get("cutting_words") or {}
+        try:
+            faces = int(str(cutting_words.get("die") or "d6").lstrip("dD"))
+        except (TypeError, ValueError):
+            faces = 6
+        reaction_dice = {
+            "faces": faces,
+            "result": cutting_words.get("roll"),
+            "rolls": [cutting_words.get("roll")],
+            "label": "Cutting Words",
+            "count": 1,
+        }
+
+    response = {
+        "action": "reaction",
+        "pending_reaction_id": req.pending_reaction_id,
+        "combat_id": str(combat.id),
+        "combat_revision": int(session.combat_revision or 0) + 1,
+        "reaction_type": req.reaction_type,
+        "narration": narration,
+        "turn_state": ts,
+        "reaction_effect": reaction_effect,
+        "target_state": target_state,
+        "actor_state": actor_state,
+        "combat_over": combat_over,
+        "outcome": outcome,
+        "remaining_slots": player.spell_slots or {},
+        "dice_result": reaction_result,
+        "special_action": reaction_result,
+        "dice_roll": reaction_dice,
+        "lair_action_prompt": lair_action_prompt,
+        "legendary_action_prompt": legendary_action_prompt,
+    }
+    remember_combat_response(session, key=receipt_key, combat_id=str(combat.id), actor_id=player_id,
+                             payload=reaction_payload, response=response)
+    await commit_revisioned(db, session, session_changed=bool(combat_over), combat_changed=True)
     await _broadcast_combat(
         session,
         combat,
@@ -879,7 +1017,9 @@ async def use_reaction(
             target_id=req.target_id,
             target_name=reaction_target_name,
             target_state=target_state,
-            actor_state=target_state,
+            actor_state=actor_state,
+            combat_over=combat_over,
+            outcome=outcome,
             remaining_slots=player.spell_slots or {},
             dice_result=reaction_result,
             special_action=reaction_result,
@@ -889,38 +1029,7 @@ async def use_reaction(
         db=db,
     )
 
-    # 反应骰子动画
-    reaction_dice = None
-    if req.reaction_type == "hellish_rebuke":
-        reaction_dice = {"faces": 10, "result": reaction_effect.get("damage_dealt", 0), "label": "地狱斥责 2d10", "count": 2}
-
-    if req.reaction_type in {"cutting_words", "cutting_words_damage"}:
-        cutting_words = reaction_effect.get("cutting_words") or {}
-        try:
-            faces = int(str(cutting_words.get("die") or "d6").lstrip("dD"))
-        except (TypeError, ValueError):
-            faces = 6
-        reaction_dice = {
-            "faces": faces,
-            "result": cutting_words.get("roll"),
-            "label": "Cutting Words",
-            "count": 1,
-        }
-
-    return await _project_ai_control_prompts_for_user(db, session, user_id, {
-        "action": "reaction",
-        "reaction_type": req.reaction_type,
-        "narration": narration,
-        "turn_state": ts,
-        "reaction_effect": reaction_effect,
-        "target_state": target_state,
-        "remaining_slots": player.spell_slots or {},
-        "dice_result": reaction_result,
-        "special_action": reaction_result,
-        "dice_roll": reaction_dice,
-        "lair_action_prompt": lair_action_prompt,
-        "legendary_action_prompt": legendary_action_prompt,
-    })
+    return await _project_ai_control_prompts_for_user(db, session, user_id, response)
 
 
 # ── 擒抱/推撞 (Grapple/Shove, P1-4) ────────────────────────

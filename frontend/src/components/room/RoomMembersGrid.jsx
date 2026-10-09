@@ -1,5 +1,4 @@
-import Portrait from '../Portrait'
-import { classKey } from '../Crests'
+import EntityMedallion from '../EntityMedallion'
 
 export default function RoomMembersGrid({
   members,
@@ -34,7 +33,7 @@ export default function RoomMembersGrid({
             data-online={member.is_online ? 'true' : 'false'}
           >
             <div className="room-member-portrait">
-              <Portrait cls={classKey(member.character_name ? 'fighter' : 'dm')} size="md" />
+              <EntityMedallion entity={member.character_appearance || {}} size="md" />
               <span className="room-member-online-dot" aria-hidden="true" />
             </div>
             <div className="room-member-body">

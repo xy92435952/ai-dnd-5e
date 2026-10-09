@@ -10,7 +10,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
-from models import Character, Session, CombatState, SessionMember
+from models import Character, Session, CombatState
+from services.character_visibility import CharacterView, viewer_matches_character as _viewer_matches_character
+from services.combat_smite_service import project_pending_smites
+from services.combat_reaction_command_service import project_pending_reactions, has_pending_reaction
 from api.deps import entity_snapshot, serialize_combat, broadcast_to_session
 from services.combat_service import CombatService
 from services.combat_concentration_service import do_concentration_check as _do_concentration_check
@@ -91,13 +94,14 @@ def _release_turn_advance_lock(session_id: str) -> bool:
 
 def _active_ai_control_prompt_payload(session: Session) -> dict:
     """Return persisted lair/legendary prompt fields for direct combat refresh."""
+    from services.combat_boss_command_service import identify_boss_prompt
     state = session.game_state or {}
     lair_prompt = state.get(_ACTIVE_LAIR_PROMPT_KEY)
     legendary_prompt = None if lair_prompt else state.get(_ACTIVE_LEGENDARY_PROMPT_KEY)
     return {
-        "lair_action_prompt": lair_prompt if isinstance(lair_prompt, dict) else None,
+        "lair_action_prompt": identify_boss_prompt(lair_prompt, session_id=session.id),
         "legendary_action_prompt": (
-            legendary_prompt if isinstance(legendary_prompt, dict) else None
+            identify_boss_prompt(legendary_prompt, session_id=session.id)
         ),
     }
 
@@ -107,9 +111,14 @@ def _set_active_ai_control_prompt(
     *,
     lair_action_prompt: dict | None = None,
     legendary_action_prompt: dict | None = None,
+    combat=None,
 ) -> None:
     """Persist the one active monster-control window that may survive refresh."""
     state = dict(session.game_state or {})
+    from services.combat_boss_command_service import identify_boss_prompt
+    for prompt in (lair_action_prompt, legendary_action_prompt):
+        if prompt:
+            prompt.update(identify_boss_prompt(prompt, session_id=session.id, combat=combat))
     if lair_action_prompt:
         state[_ACTIVE_LAIR_PROMPT_KEY] = lair_action_prompt
         state.pop(_ACTIVE_LEGENDARY_PROMPT_KEY, None)
@@ -132,13 +141,18 @@ async def _build_combat_snapshot(
     session: Session,
     combat: CombatState,
     *,
-    viewer_character_id: str | None = None,
+    viewer_character_id: CharacterView = None,
 ) -> dict:
     """Return the full combat payload consumed by HTTP and realtime clients."""
     state = session.game_state or {}
     enemies = state.get("enemies", []) or []
     entities: dict = {}
     seen_character_ids: set[str] = set()
+    from services.character_control_service import is_ai_controlled
+    from services.gameplay_domain import controller_for
+    from services.gameplay_domain import public_gameplay_state
+    from services.entity_visual_service import public_entity_portrait
+    known_facts = public_gameplay_state(session, viewer_character_id=viewer_character_id)["world"]["facts"]
 
     async def add_character(character_id: str | None = None, character: Character | None = None) -> None:
         if character is None and character_id:
@@ -147,6 +161,8 @@ async def _build_combat_snapshot(
             return
         cid = str(character.id)
         entities[cid] = entity_snapshot(character, is_enemy=False)
+        entities[cid]["is_player"] = not is_ai_controlled(session, character)
+        entities[cid]["controller"] = controller_for(session, character).model_dump(mode="json")
         seen_character_ids.add(cid)
 
     roster = CharacterRoster(db, session)
@@ -186,14 +202,25 @@ async def _build_combat_snapshot(
             enemy,
             viewer_character_id=viewer_character_id,
         ))
+        portrait = public_entity_portrait(enemy.get("visual"),
+            viewer_character_id=viewer_character_id, known_fact_ids=known_facts)
+        if portrait:
+            enemy_snapshot["portrait"] = portrait
         entities[str(enemy_id)] = enemy_snapshot
 
+    projected_states = await project_pending_reactions(db, combat, project_pending_smites(combat))
     return {
         **serialize_combat(combat),
+        "reaction_pending": has_pending_reaction(projected_states),
+        "turn_order": [
+            {**entry, "is_player": entities[entry["character_id"]]["is_player"]}
+            if entry.get("character_id") in seen_character_ids else dict(entry)
+            for entry in combat.turn_order or []
+        ],
         "combat_revision": int(session.combat_revision or 0),
         "entities": entities,
         "turn_states": _project_turn_states_for_viewer(
-            combat.turn_states or {},
+            projected_states,
             viewer_character_id=viewer_character_id,
             public_ready_action_actor_ids={str(enemy.get("id")) for enemy in enemies if enemy.get("id")},
         ),
@@ -220,6 +247,9 @@ async def _broadcast_combat(
 
     单人模式静默跳过。
     """
+    from services.state_revision_service import COMBAT_BATCH_KEY
+    if db is not None and db.sync_session.info.get(COMBAT_BATCH_KEY):
+        return
     if not session.is_multiplayer:
         return
 
@@ -308,7 +338,7 @@ async def _send_combat_payload(
 def _project_turn_states_for_viewer(
     turn_states: dict,
     *,
-    viewer_character_id: str | None,
+    viewer_character_id: CharacterView,
     public_ready_action_actor_ids: set[str] | None = None,
 ) -> dict:
     private_keys = {
@@ -319,6 +349,7 @@ def _project_turn_states_for_viewer(
         "pending_spell_reaction",
         "pending_bardic_spell_save_reaction",
         "resume_spell_reaction",
+        "ai_attack_continuation",
     }
     projected: dict = {}
     public_ready_action_actor_ids = public_ready_action_actor_ids or set()
@@ -326,7 +357,7 @@ def _project_turn_states_for_viewer(
         if not isinstance(state, dict):
             projected[entity_id] = state
             continue
-        if viewer_character_id is not None and str(entity_id) == str(viewer_character_id):
+        if _viewer_matches_character(viewer_character_id, entity_id):
             projected[entity_id] = state
             continue
         public_state = {
@@ -413,7 +444,7 @@ def _inject_current_entity_id(payload: dict, combat: CombatState | None) -> dict
 def _project_combat_event_for_viewer(
     payload: dict,
     *,
-    viewer_character_id: str | None,
+    viewer_character_id: CharacterView,
     viewer_can_drive_ai_combat: bool = True,
 ) -> dict:
     projected = payload
@@ -696,28 +727,15 @@ def _payload_has_ai_control_prompt(payload: dict) -> bool:
     )
 
 
-def _viewer_matches_character(viewer_character_id: str | None, character_id: str | None) -> bool:
-    return (
-        viewer_character_id is not None
-        and character_id is not None
-        and str(viewer_character_id) == str(character_id)
-    )
-
-
 async def _viewer_character_ids_by_user(
     db: AsyncSession,
     session: Session,
-) -> dict[str, str | None]:
-    if session.is_multiplayer:
-        result = await db.execute(
-            select(SessionMember.user_id, SessionMember.character_id)
-            .where(SessionMember.session_id == session.id)
-        )
-        return {
-            str(user_id): str(character_id) if character_id else None
-            for user_id, character_id in result.all()
-        }
-    if session.user_id and session.player_character_id:
-        return {str(session.user_id): str(session.player_character_id)}
-    return {}
+) -> dict[str, set[str]]:
+    from services.character_control_service import character_operator
 
+    result: dict[str, set[str]] = {}
+    for character in await CharacterRoster(db, session).party():
+        operator = await character_operator(db, session, character)
+        if operator:
+            result.setdefault(str(operator), set()).add(str(character.id))
+    return result

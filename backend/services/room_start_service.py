@@ -10,6 +10,10 @@ from services.room_lifecycle_service import is_game_started
 from services.room_member_service import list_members_raw
 from services.state_revision_service import commit_revisioned
 from services.ws_manager import ws_manager
+from services.character_roster import CharacterRoster
+from services.gameplay_domain import initialize_gameplay
+from services.world_state_service import initialize_module_world
+from services.progression_service import initialize_module_progression
 
 
 def get_start_ready_user_ids(session: Session, members) -> list[str]:
@@ -119,6 +123,9 @@ async def start_game(
         session.game_state = state
         flag_modified(session, "game_state")
 
+        initialize_gameplay(session, await CharacterRoster(db, session).party())
+        initialize_module_world(session, parsed)
+        initialize_module_progression(session, parsed, await CharacterRoster(db, session).party())
         await commit_revisioned(
             db,
             session,

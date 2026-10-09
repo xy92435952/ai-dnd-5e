@@ -108,9 +108,10 @@ async def test_player_action_succeeds(client, sample_session, sample_user):
     assert data["narrative"].startswith("（测试叙事）") or data["narrative"]
 
 
-async def test_skill_check_endpoint(client, sample_session, sample_user, sample_character):
+async def test_skill_check_endpoint(client, sample_session, sample_user, sample_character, declare_check):
     """本地计算，不用 LLM。"""
     headers = await _auth_headers(client, sample_user)
+    await declare_check(sample_session, dc=10)
     r = await client.post("/game/skill-check", headers=headers, json={
         "session_id":   sample_session.id,
         "character_id": sample_character.id,

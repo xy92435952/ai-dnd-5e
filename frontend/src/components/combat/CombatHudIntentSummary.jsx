@@ -75,6 +75,12 @@ export default function CombatHudIntentSummary({
         )}
       </div>
 
+      {prediction?.weapon_name && <div className="combat-intent-weapon-preview" aria-label="当前武器伤害预览">
+        <strong>{prediction.weapon_name}</strong>
+        <span>{prediction.damage_dice} · 基础伤害 {prediction.damage_min}–{prediction.damage_max} {prediction.damage_type}</span>
+        <small>额外伤害、抗性与反应以实际结算为准</small>
+      </div>}
+
       {ruleChips.length > 0 && (
         <div className="combat-intent-rules" role="list" aria-label="目标规则摘要">
           {ruleChips.map(chip => (

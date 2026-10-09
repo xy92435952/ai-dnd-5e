@@ -1,12 +1,10 @@
 """Combat enemy inspection endpoint."""
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from api.combat._shared import (
-    _assert_expected_turn_token,
     _broadcast_combat,
     _build_combat_snapshot,
     _get_ts,
@@ -15,7 +13,7 @@ from api.combat._shared import (
 from api.combat.schemas import CombatInspectRequest
 from api.deps import assert_can_act, assert_character_in_session, get_session_or_404, get_user_id
 from database import get_db
-from models import Character, CombatState, GameLog
+from models import Character, GameLog
 from schemas.ws_events import CombatUpdate
 from services.dnd_rules import roll_skill_check
 from services.enemy_inspect_service import (
@@ -24,8 +22,11 @@ from services.enemy_inspect_service import (
     normalize_inspect_skill,
 )
 from services.state_revision_service import commit_revisioned
+from services.combat_turn_command_service import prepare_turn_command, remember_turn_command
 
-router = APIRouter(prefix="/game", tags=["combat"])
+from api.combat.mutation_route import CombatMutationRoute
+
+router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRoute)
 
 
 @router.post("/combat/{session_id}/inspect")
@@ -36,15 +37,10 @@ async def inspect_enemy(
     user_id: str = Depends(get_user_id),
 ):
     session = await get_session_or_404(session_id, db)
-    if not session.combat_active:
-        raise HTTPException(400, "Current session is not in combat")
+    combat, replay = await prepare_turn_command(db, session, req, user_id=user_id, kind="inspect")
+    if replay is not None:
+        return replay
     await assert_can_act(session, user_id, req.character_id, db)
-
-    combat_result = await db.execute(select(CombatState).where(CombatState.session_id == session_id))
-    combat = combat_result.scalars().first()
-    if not combat:
-        raise HTTPException(404, "Combat state not found")
-    _assert_expected_turn_token(combat, req.expected_turn_token, detail_prefix="Inspect")
 
     character = await db.get(Character, req.character_id)
     if not character:
@@ -58,12 +54,12 @@ async def inspect_enemy(
         raise HTTPException(404, "Enemy not found")
 
     turn_state = _get_ts(combat, req.character_id)
-    if turn_state.get("action_used"):
+    if turn_state.get("action_used") or turn_state.get("attacks_made", 0):
         raise HTTPException(400, "Action already used")
 
     skill = normalize_inspect_skill(req.skill)
-    dc = req.dc if req.dc is not None else default_enemy_inspect_dc(target)
-    check = _roll_inspect_check(character, skill, dc, req.d20_value, req.second_d20_value)
+    dc = default_enemy_inspect_dc(target)
+    check = _roll_inspect_check(character, skill, dc)
 
     enemies, inspected_enemy, revealed_stats = apply_enemy_inspect_result(
         enemies,
@@ -117,6 +113,23 @@ async def inspect_enemy(
         dice_result=inspect_result,
     ))
 
+    response = {
+        "action": "enemy_inspect",
+        "target_id": req.target_id,
+        "target_name": target_name,
+        "skill": skill,
+        "dc": dc,
+        "check": check,
+        "success": bool(check.get("success")),
+        "revealed_stats": revealed_stats,
+        "turn_state": turn_state,
+        "enemy": actor_enemy_snapshot,
+        "combat": combat_snapshot,
+        "inspect_result": inspect_result,
+        "dice_result": inspect_result,
+        "special_action": inspect_result,
+    }
+    remember_turn_command(session, req, kind="inspect", actor_id=character.id, response=response)
     await commit_revisioned(db, session, session_changed=False, combat_changed=True)
     await db.refresh(session)
     await _broadcast_combat(
@@ -136,32 +149,15 @@ async def inspect_enemy(
         db=db,
     )
 
-    return {
-        "action": "enemy_inspect",
-        "target_id": req.target_id,
-        "target_name": target_name,
-        "skill": skill,
-        "dc": dc,
-        "check": check,
-        "success": bool(check.get("success")),
-        "revealed_stats": revealed_stats,
-        "turn_state": turn_state,
-        "enemy": actor_enemy_snapshot,
-        "combat": combat_snapshot,
-        "inspect_result": inspect_result,
-        "dice_result": inspect_result,
-        "special_action": inspect_result,
-    }
+    return response
 
 
 def _roll_inspect_check(
     character: Character,
     skill: str,
     dc: int,
-    d20_value: int | None,
-    second_d20_value: int | None,
 ) -> dict:
-    result = roll_skill_check(
+    return roll_skill_check(
         character={
             "derived": character.derived or {},
             "proficient_skills": character.proficient_skills or [],
@@ -171,24 +167,3 @@ def _roll_inspect_check(
         skill=skill,
         dc=dc,
     )
-    if d20_value is None:
-        return result
-
-    modifier = result["modifier"]
-    condition_modifier = result.get("condition_modifier", 0) or 0
-    d20 = d20_value
-    other_roll = None
-    if second_d20_value is not None and result.get("advantage") != result.get("disadvantage"):
-        if result.get("advantage"):
-            d20 = max(d20_value, second_d20_value)
-        elif result.get("disadvantage"):
-            d20 = min(d20_value, second_d20_value)
-        other_roll = second_d20_value if d20 == d20_value else d20_value
-    total = d20 + modifier + condition_modifier
-    return {
-        **result,
-        "d20": d20,
-        "other_roll": other_roll,
-        "total": total,
-        "success": total >= dc,
-    }

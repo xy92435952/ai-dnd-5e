@@ -300,6 +300,7 @@ async def test_init_combat_adds_minions_for_underbudget_encounter_template(
     sample_session,
     sample_module,
     sample_character,
+    monkeypatch,
 ):
     from types import SimpleNamespace
 
@@ -327,10 +328,19 @@ async def test_init_combat_adds_minions_for_underbudget_encounter_template(
     flag_modified(sample_session, "game_state")
     party = [
         sample_character,
-        SimpleNamespace(id="pc-2", name="Ally 2", derived={"initiative": 1}, is_player=True, level=1),
-        SimpleNamespace(id="pc-3", name="Ally 3", derived={"initiative": 1}, is_player=True, level=1),
-        SimpleNamespace(id="pc-4", name="Ally 4", derived={"initiative": 1}, is_player=True, level=1),
+        SimpleNamespace(id="pc-2", name="Ally 2", derived={"initiative": 1}, is_player=True, level=1,
+                        hp_current=10, conditions=[], condition_durations={}),
+        SimpleNamespace(id="pc-3", name="Ally 3", derived={"initiative": 1}, is_player=True, level=1,
+                        hp_current=10, conditions=[], condition_durations={}),
+        SimpleNamespace(id="pc-4", name="Ally 4", derived={"initiative": 1}, is_player=True, level=1,
+                        hp_current=10, conditions=[], condition_durations={}),
     ]
+    # Exercise a companion's start snapshot every time, not just when it happens
+    # to win a random initiative roll.
+    monkeypatch.setattr("services.game_combat_setup_service.roll_initiative", lambda actors: sorted(
+        [{**actor, "character_id": actor["id"], "d20": 10} for actor in actors],
+        key=lambda actor: actor["character_id"] != "pc-2",
+    ))
 
     await init_combat(
         session=sample_session,

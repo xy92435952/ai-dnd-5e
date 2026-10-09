@@ -99,10 +99,10 @@ class TestDivineSmite:
         assert r["dice"] == "2d8"
         assert 2 <= r["damage"] <= 16  # 2d8 范围
 
-    def test_lv5_slot_caps_at_6d8(self):
-        """5 环位 vs 普通敌人 = 6d8。"""
+    def test_lv5_slot_caps_at_5d8(self):
+        """5 环位 vs 普通敌人封顶 5d8。"""
         r = svc.calc_divine_smite_damage(slot_level=5, target_is_undead=False)
-        assert r["dice"] == "6d8"
+        assert r["dice"] == "5d8"
 
     def test_undead_adds_1d8(self):
         """undead/fiend 额外 +1d8（1 环位变 3d8）。"""

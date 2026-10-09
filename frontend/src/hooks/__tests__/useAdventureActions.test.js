@@ -57,6 +57,26 @@ beforeEach(() => {
 
 
 describe('useAdventureActions', () => {
+  it('clears a stale error and presents the authoritative rest result', async () => {
+    const restResult = { status: 'interrupted', rest_type: 'short', interrupted: true, elapsed_minutes: 27, interruption_reason: '雾潮抵达', characters: [] }
+    gameApi.rest.mockResolvedValueOnce(restResult)
+    const deps = makeDeps({ onRestResult: vi.fn() })
+    const { result } = renderHook(() => useAdventureActions(deps))
+    await act(async () => { await result.current.handleRest('short') })
+    expect(deps.setError).toHaveBeenCalledWith('')
+    expect(deps.onRestResult).toHaveBeenCalledWith(restResult)
+    expect(deps.addLog).toHaveBeenCalledWith('system', expect.stringContaining('经过 27 分钟'), 'system')
+    expect(deps.loadSession).toHaveBeenCalledOnce()
+  })
+  it('restores a free-action draft after an HTTP failure without clearing pending checks', async () => {
+    gameApi.action.mockRejectedValueOnce(new Error('DM output rejected'))
+    const deps = makeDeps()
+    const { result } = renderHook(() => useAdventureActions(deps))
+    await act(async () => { await result.current.handleAction() })
+    expect(deps.setInput).toHaveBeenLastCalledWith(deps.input)
+    expect(deps.setPendingCheck).not.toHaveBeenCalled()
+  })
+
   it('refreshes full session snapshots through the injected guarded loader', async () => {
     gameApi.action.mockResolvedValue({
       type: 'exploration',
@@ -273,13 +293,13 @@ describe('useAdventureActions', () => {
     })
     const deps = makeDeps()
     const { result } = renderHook(() => useAdventureActions(deps))
-    const prompt = { reactor_character_id: 'bard-1' }
+    const prompt = { id: 'fall-1', reactor_character_id: 'bard-1' }
 
     await act(async () => {
       await result.current.handleExplorationReaction('feather_fall', prompt)
     })
 
-    expect(gameApi.useExplorationReaction).toHaveBeenCalledWith('sess-1', 'feather_fall', 'bard-1')
+    expect(gameApi.useExplorationReaction).toHaveBeenCalledWith('sess-1', 'feather_fall', 'bard-1', 'fall-1')
     expect(deps.setPendingExplorationReaction).toHaveBeenCalledWith(null)
     expect(deps.addLog).toHaveBeenCalledWith(
       'dice',
@@ -312,13 +332,13 @@ describe('useAdventureActions', () => {
     })
     const deps = makeDeps()
     const { result } = renderHook(() => useAdventureActions(deps))
-    const prompt = { reactor_character_id: 'bard-1' }
+    const prompt = { id: 'fall-1', reactor_character_id: 'bard-1' }
 
     await act(async () => {
       await result.current.handleExplorationReaction('decline', prompt)
     })
 
-    expect(gameApi.useExplorationReaction).toHaveBeenCalledWith('sess-1', 'decline', 'bard-1')
+    expect(gameApi.useExplorationReaction).toHaveBeenCalledWith('sess-1', 'decline', 'bard-1', 'fall-1')
     expect(deps.setPendingExplorationReaction).toHaveBeenCalledWith(null)
     expect(deps.addLog).toHaveBeenCalledWith(
       'dice',
@@ -343,13 +363,13 @@ describe('useAdventureActions', () => {
       }),
     })
     const { result } = renderHook(() => useAdventureActions(deps))
-    const prompt = { reactor_character_id: 'bard-1' }
+    const prompt = { id: 'fall-1', reactor_character_id: 'bard-1' }
 
     await act(async () => {
       await result.current.handleExplorationReaction('decline', prompt)
     })
 
-    expect(gameApi.useExplorationReaction).toHaveBeenCalledWith('sess-1', 'decline', 'bard-1')
+    expect(gameApi.useExplorationReaction).toHaveBeenCalledWith('sess-1', 'decline', 'bard-1', 'fall-1')
     expect(deps.loadSession).toHaveBeenCalledTimes(1)
     expect(gameApi.getSession).not.toHaveBeenCalled()
     expect(deps.setPendingExplorationReaction).not.toHaveBeenCalled()

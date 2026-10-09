@@ -16,6 +16,10 @@ class Character(Base):
     user_id    = Column(String, ForeignKey("users.id"), nullable=True, index=True)
     is_player  = Column(Boolean, default=True)
     name       = Column(String(100), nullable=False)
+    gender = Column(String(20), nullable=True)
+    gender_label = Column(String(40), nullable=True)
+    portrait = Column(JSON, nullable=True)
+    appearance_revision = Column(Integer, nullable=False, default=0, server_default='0')
 
     # ── 基础属性 ───────────────────────────────────────────
     race       = Column(String(50),  nullable=False)

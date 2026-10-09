@@ -1,232 +1,91 @@
-/**
- * useSkillCheck 单元测试 — 检定状态机 + 服务调用 + 音效副作用。
- *
- * 外部依赖（mock）：gameApi.skillCheck / rollDice3D / juice.JuiceAudio / juice.shake
- */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
-
-// vi.mock 提升到文件顶部 —— 必须用 factory 函数
-vi.mock('../../api/client', () => ({
-  gameApi: {
-    skillCheck: vi.fn(),
-  },
-}))
-vi.mock('../../utils/diceRoller', () => ({
-  rollDice3D: vi.fn(),
-}))
-vi.mock('../../juice', () => ({
-  JuiceAudio: { crit: vi.fn(), miss: vi.fn(), unlock: vi.fn() },
-  shake:      vi.fn(),
-}))
-
+vi.mock('../../api/client', () => ({ gameApi: { skillCheck: vi.fn() } }))
+vi.mock('../../juice', () => ({ JuiceAudio: { crit: vi.fn(), miss: vi.fn(), unlock: vi.fn() } }))
 import { gameApi } from '../../api/client'
-import { rollDice3D } from '../../utils/diceRoller'
 import { JuiceAudio } from '../../juice'
+import { useGameStore } from '../../store/gameStore'
 import { useSkillCheck } from '../useSkillCheck'
 
-
-function createHook(extra = {}) {
+const check = { check_id: 'check-1', check_type: '运动', dc: 15, character_id: 'char-1', context: '推开门' }
+const outcome = { check_id: 'check-1', d20: 17, modifier: 4, total: 21, dc: 15, success: true, proficient: true, context: '推开门' }
+function mount(extra = {}) {
   const addLog = vi.fn()
-  const view = renderHook(() => useSkillCheck({
-    sessionId: 'sess-1',
-    playerId:  'char-1',
-    addLog,
-    ...extra,
-  }))
-  return { addLog, ...view }
+  const view = renderHook(() => useSkillCheck({ sessionId: 'sess-1', playerId: 'char-1', addLog, ...extra }))
+  return { ...view, addLog }
 }
+beforeEach(() => { vi.clearAllMocks(); gameApi.skillCheck.mockResolvedValue(outcome) })
 
-
-beforeEach(() => {
-  vi.clearAllMocks()
-})
-
-
-describe('useSkillCheck', () => {
-  it('初始 pendingCheck=null, checkRolling=false', () => {
-    const { result } = createHook()
-    expect(result.current.pendingCheck).toBeNull()
-    expect(result.current.checkRolling).toBe(false)
-  })
-
-  it('rollPending 在没 pendingCheck 时直接返回 null', async () => {
-    const { result } = createHook()
-    let val
-    await act(async () => { val = await result.current.rollPending() })
-    expect(val).toBeNull()
-    expect(rollDice3D).not.toHaveBeenCalled()
+describe('authoritative skill checks', () => {
+  it('does nothing without a pending check', async () => {
+    const { result } = mount()
+    let next
+    await act(async () => { next = await result.current.rollPending() })
+    expect(next).toBeNull()
     expect(gameApi.skillCheck).not.toHaveBeenCalled()
   })
-
-  it('rollPending 走完成功流程：调 API、写 log、返回 autoMsg', async () => {
-    rollDice3D.mockResolvedValue({ total: 17 })
-    gameApi.skillCheck.mockResolvedValue({
-      d20: 17, modifier: 4, total: 21, success: true, proficient: true,
-    })
-
-    const { result, addLog } = createHook()
-    act(() => { result.current.setPendingCheck({ check_type: '运动', dc: 15, context: '推开门' }) })
-
-    let autoMsg
-    await act(async () => { autoMsg = await result.current.rollPending() })
-
-    // gameApi 用 hook 传入的参数被调
-    expect(gameApi.skillCheck).toHaveBeenCalledWith({
-      session_id:   'sess-1',
-      character_id: 'char-1',
-      skill:        '运动',
-      dc:           15,
-      d20_value:    17,
-      second_d20_value: null,
-    })
-    // 写了一条 dice log
-    expect(addLog).toHaveBeenCalledWith(
-      'dice',
-      expect.stringContaining('成功'),
-      'dice',
-      expect.objectContaining({ dice_result: expect.any(Object) }),
-    )
-    // 返回 autoMsg 含 context
-    expect(autoMsg).toContain('运动检定 成功')
-    expect(autoMsg).toContain('推开门')
-    // pending 清空、rolling 复位
-    expect(result.current.pendingCheck).toBeNull()
+  it('sends only the check identity and displays the returned dice', async () => {
+    const { result, addLog } = mount()
+    act(() => result.current.setPendingCheck(check))
+    let next
+    await act(async () => { next = await result.current.rollPending() })
+    expect(gameApi.skillCheck).toHaveBeenCalledWith({ session_id: 'sess-1', character_id: 'char-1', check_id: 'check-1' })
+    expect(next).toEqual({ resolutionId: 'check-1', actionText: expect.stringContaining('运动检定 成功') })
+    expect(useGameStore.getState().diceRoll).toMatchObject({ result: 17, source: 'server', checkType: 'ability' })
+    expect(addLog).toHaveBeenCalledWith('dice', expect.stringContaining('成功'), 'dice', { dice_result: outcome })
+    expect(result.current.pendingCheck).toMatchObject({ phase: 'resolved', result: outcome })
     expect(result.current.checkRolling).toBe(false)
   })
-
-  it('rollPending 开启 Lucky 时额外掷 d20 并提交消费字段', async () => {
-    const onLuckySpent = vi.fn()
-    rollDice3D
-      .mockResolvedValueOnce({ total: 2, rolls: [2] })
-      .mockResolvedValueOnce({ total: 18, rolls: [18] })
-    gameApi.skillCheck.mockResolvedValue({
-      d20: 18,
-      modifier: 4,
-      total: 22,
-      success: true,
-      proficient: true,
-      lucky: {
-        spent: true,
-        d20_before: 2,
-        d20_after: 18,
-        lucky_points_remaining: 0,
-      },
-    })
-
-    const { result, addLog } = createHook({
-      player: { class_resources: { lucky_points_remaining: 1 } },
-      onLuckySpent,
-    })
-    act(() => { result.current.setPendingCheck({ check_type: '运动', dc: 15, use_lucky: true }) })
-
-    await act(async () => { await result.current.rollPending() })
-
-    expect(rollDice3D).toHaveBeenNthCalledWith(1, 20, 1)
-    expect(rollDice3D).toHaveBeenNthCalledWith(2, 20)
-    expect(gameApi.skillCheck).toHaveBeenCalledWith({
-      session_id:   'sess-1',
-      character_id: 'char-1',
-      skill:        '运动',
-      dc:           15,
-      d20_value:    2,
-      second_d20_value: null,
-      use_lucky: true,
-      lucky_d20_value: 18,
-    })
-    expect(onLuckySpent).toHaveBeenCalledWith(0)
-    expect(addLog).toHaveBeenCalledWith(
-      'dice',
-      expect.stringContaining('Lucky 2->18'),
-      'dice',
-      expect.objectContaining({ dice_result: expect.any(Object) }),
-    )
+  it('resumes a committed check without rerolling after a failed narration', async () => {
+    const { result } = mount()
+    act(() => result.current.setPendingCheck({ ...check, phase: 'resolved', result: outcome }))
+    let next
+    await act(async () => { next = await result.current.rollPending() })
+    expect(next.resolutionId).toBe('check-1')
+    expect(gameApi.skillCheck).not.toHaveBeenCalled()
   })
-
-  it('自然 20：触发 crit 音效', async () => {
-    rollDice3D.mockResolvedValue({ total: 20 })
-    gameApi.skillCheck.mockResolvedValue({
-      d20: 20, modifier: 2, total: 22, success: true, proficient: false,
-    })
-    const { result } = createHook()
-    act(() => { result.current.setPendingCheck({ check_type: '感知', dc: 12 }) })
+  it('keeps the original check on network failure so retry uses the same ID', async () => {
+    gameApi.skillCheck.mockRejectedValue(new Error('offline'))
+    const { result, addLog } = mount()
+    act(() => result.current.setPendingCheck(check))
     await act(async () => { await result.current.rollPending() })
-    expect(JuiceAudio.crit).toHaveBeenCalled()
-  })
-
-  it('rollPending 在日志里显示服务端判定的优势/劣势', async () => {
-    rollDice3D.mockResolvedValue({ total: 9 })
-    gameApi.skillCheck.mockResolvedValue({
-      d20: 9,
-      modifier: 4,
-      total: 13,
-      success: false,
-      proficient: true,
-      disadvantage: true,
-      advantage: false,
-    })
-
-    const { result, addLog } = createHook()
-    act(() => { result.current.setPendingCheck({ check_type: '运动', dc: 15 }) })
-    await act(async () => { await result.current.rollPending() })
-
-    expect(addLog).toHaveBeenCalledWith(
-      'dice',
-      expect.stringContaining('[劣势]'),
-      'dice',
-      expect.objectContaining({ dice_result: expect.any(Object) }),
-    )
-  })
-
-  it('rollPending 因玩家力竭投 2d20 并把两颗骰子交给后端取低', async () => {
-    rollDice3D.mockResolvedValue({ total: 19, rolls: [15, 4] })
-    gameApi.skillCheck.mockResolvedValue({
-      d20: 4,
-      other_roll: 15,
-      modifier: 4,
-      total: 8,
-      success: false,
-      proficient: true,
-      disadvantage: true,
-      advantage: false,
-    })
-
-    const { result, addLog } = createHook({
-      player: { condition_durations: { exhaustion_level: 1 } },
-    })
-    act(() => { result.current.setPendingCheck({ check_type: '运动', dc: 15 }) })
-    await act(async () => { await result.current.rollPending() })
-
-    expect(rollDice3D).toHaveBeenCalledWith(20, 2)
-    expect(gameApi.skillCheck).toHaveBeenCalledWith({
-      session_id:   'sess-1',
-      character_id: 'char-1',
-      skill:        '运动',
-      dc:           15,
-      d20_value:    15,
-      second_d20_value: 4,
-    })
-    expect(addLog).toHaveBeenCalledWith(
-      'dice',
-      expect.stringContaining('d20=4/15'),
-      'dice',
-      expect.objectContaining({ dice_result: expect.any(Object) }),
-    )
-  })
-
-  it('API 抛异常：autoMsg 返回 null，写 system log，pending 也被清', async () => {
-    rollDice3D.mockResolvedValue({ total: 10 })
-    gameApi.skillCheck.mockRejectedValue(new Error('网络错误'))
-
-    const { result, addLog } = createHook()
-    act(() => { result.current.setPendingCheck({ check_type: '隐匿', dc: 10 }) })
-
-    let autoMsg
-    await act(async () => { autoMsg = await result.current.rollPending() })
-
-    expect(autoMsg).toBeNull()
-    expect(addLog).toHaveBeenCalledWith('system', expect.stringContaining('检定失败'), 'system')
-    expect(result.current.pendingCheck).toBeNull()
+    expect(result.current.pendingCheck).toEqual(check)
     expect(result.current.checkRolling).toBe(false)
+    expect(addLog).toHaveBeenCalledWith('system', expect.stringContaining('offline'), 'system')
+  })
+  it('can adopt a stored legacy check while never submitting a dice value', async () => {
+    const { result } = mount()
+    act(() => result.current.setPendingCheck({ check_type: '运动', dc: 15, context: '推开门' }))
+    await act(async () => { await result.current.rollPending() })
+    expect(gameApi.skillCheck).toHaveBeenCalledWith({ session_id: 'sess-1', character_id: 'char-1', skill: '运动', dc: 15 })
+  })
+  it('submits resource choices and adopts server resource counts', async () => {
+    const onLuckySpent = vi.fn(), onBardicInspirationSpent = vi.fn()
+    gameApi.skillCheck.mockResolvedValue({ ...outcome, lucky: { spent: true, d20_before: 2, d20_after: 17, lucky_points_remaining: 1 }, bardic_inspiration: { spent: true, die: 'd6', roll: 3, uses_remaining: 0 } })
+    const { result } = mount({ player: { feats: [{ name: 'Lucky' }], class_resources: { lucky_points_remaining: 2, bardic_inspiration: { die: 'd6', uses_remaining: 1 } } }, onLuckySpent, onBardicInspirationSpent })
+    act(() => result.current.setPendingCheck({ ...check, use_lucky: true, use_bardic_inspiration: true }))
+    await act(async () => { await result.current.rollPending() })
+    expect(gameApi.skillCheck).toHaveBeenCalledWith({ session_id: 'sess-1', character_id: 'char-1', check_id: 'check-1', use_lucky: true, use_bardic_inspiration: true })
+    expect(onLuckySpent).toHaveBeenCalledWith(1)
+    expect(onBardicInspirationSpent).toHaveBeenCalledWith(0)
+  })
+  it('does not turn a natural twenty failure into a critical success', async () => {
+    gameApi.skillCheck.mockResolvedValue({ ...outcome, d20: 20, total: 24, dc: 25, success: false })
+    const { result } = mount()
+    act(() => result.current.setPendingCheck({ ...check, dc: 25 }))
+    let next
+    await act(async () => { next = await result.current.rollPending() })
+    expect(next.actionText).toContain('失败')
+    expect(JuiceAudio.crit).not.toHaveBeenCalled()
+    expect(JuiceAudio.miss).toHaveBeenCalled()
+    expect(useGameStore.getState().diceRoll.criticalOutcomes).toBe(false)
+  })
+  it('displays both server rolls for advantage', async () => {
+    gameApi.skillCheck.mockResolvedValue({ ...outcome, advantage: true, other_roll: 3 })
+    const { result, addLog } = mount()
+    act(() => result.current.setPendingCheck({ ...check, advantage: true }))
+    await act(async () => { await result.current.rollPending() })
+    expect(useGameStore.getState().diceRoll).toMatchObject({ result: 17, otherRoll: 3, count: 2 })
+    expect(addLog.mock.calls[0][1]).toContain('d20=17/3')
   })
 })

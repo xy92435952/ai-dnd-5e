@@ -21,11 +21,15 @@ export default function MultiplayerSpeakBar({
   isMySpeakTurn,
   currentSpeakerUid,
   currentSpeakerName,
+  controllers = {},
   onSkipTurn,
   onAiTakeover,
 }) {
   if (!room) return null
-  const statusText = getSpeakTurnStatusText({ isMySpeakTurn, currentSpeakerName })
+  const speakerMember = (room.members || []).find(member => member.user_id === currentSpeakerUid)
+  const aiSpeaker = controllers[speakerMember?.character_id]?.kind === 'ai'
+  const statusText = aiSpeaker ? `${speakerMember.character_name || '当前角色'}由 AI 托管 · 等待代演行动`
+    : getSpeakTurnStatusText({ isMySpeakTurn, currentSpeakerName })
   const speakerStatus = getSpeakerOnlineStatus(room, currentSpeakerUid)
   const takeoverStatus = getAiTakeoverStatus({ room, currentSpeakerUid, isMySpeakTurn })
   const canTakeover = takeoverStatus.canTakeover && wsConnected
@@ -45,7 +49,6 @@ export default function MultiplayerSpeakBar({
           : ''
     : ''
   const myMember = (room.members || []).find(member => member.user_id === myUserId)
-  const speakerMember = (room.members || []).find(member => member.user_id === currentSpeakerUid)
   const myCharacterName = myMember?.character_name || player?.name || (myMember?.character_id ? '已绑定角色' : '未绑定角色')
   const speakerLabel = currentSpeakerName || '等待同步'
   const speakerCharacterName = speakerMember?.character_name || (speakerMember?.character_id ? '已绑定角色' : '')
@@ -72,8 +75,9 @@ export default function MultiplayerSpeakBar({
             {syncNotice}
           </span>
         )}
-        <span title="你当前控制的角色" className="multiplayer-speak-chip character">
+        <span title={controllers[myMember?.character_id]?.kind === 'ai' ? '你绑定的角色当前由 AI 托管' : '你当前控制的角色'} className="multiplayer-speak-chip character">
           角色 {myCharacterName}
+          {controllers[myMember?.character_id]?.kind === 'ai' && ' · AI 托管'}
         </span>
         {currentSpeakerUid && (
           <span
@@ -81,6 +85,7 @@ export default function MultiplayerSpeakBar({
             className={`multiplayer-speak-chip speaker${speakerStatus.isOnline ? ' online' : ' offline'}`}
           >
             发言 {speakerIdentity} · {speakerStatus.label}
+            {aiSpeaker && ' · AI 托管'}
           </span>
         )}
         {takeoverHint && (

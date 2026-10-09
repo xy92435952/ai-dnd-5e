@@ -1,7 +1,9 @@
 import { formatTacticalRole, getTacticalRoleHint } from '../../utils/combatTacticalContext'
 import { buildConditionSummaries } from '../../utils/conditionRules'
+import EntityMedallion from '../EntityMedallion'
+import { tokenLifeLabel } from '../../utils/entityVisual'
 
-export default function InitiativeRibbon({ initiativeChips = [], onSelectTarget = () => {} }) {
+export default function InitiativeRibbon({ initiativeChips = [], onSelectTarget = () => {}, tokenLabels = {}, selectedTarget = null }) {
   const activeIndex = initiativeChips.findIndex(chip => chip.isCur)
   const nextIndex = getNextLivingIndex(initiativeChips, activeIndex)
 
@@ -37,16 +39,20 @@ export default function InitiativeRibbon({ initiativeChips = [], onSelectTarget 
                 onClick={() => !dead && onSelectTarget(t.character_id)}
                 disabled={dead}
                 aria-current={isCur ? 'true' : undefined}
-                aria-label={`${name}，先攻 ${t.initiative ?? '?'}，${turnStateLabel}${roleAria}${conditionAria}${lowLabel}${deadLabel}`}
+                aria-pressed={selectedTarget === t.character_id}
+                aria-label={`${name}，先攻 ${t.initiative ?? '?'}，${turnStateLabel}${roleAria}${conditionAria}${lowLabel}${deadLabel}${tokenLabels[t.character_id] ? `，棋子 ${tokenLabels[t.character_id]}` : ''}`}
               >
                 <div className="init-no" aria-label={`先攻值 ${t.initiative ?? '?'}`}>{t.initiative ?? '?'}</div>
                 <div className="turn-order-meta">
                   <span className={`turn-order-badge ${isCur ? 'now' : isNext ? 'next' : ''}`}>{turnLabel}</span>
                   {roleLabel && <span className="turn-order-role" title={roleTitle}>{roleLabel}</span>}
                 </div>
-                <div className="avatar">
-                  {(name || '?').slice(0, 1)}{dead && 'x'}
-                  {low && !dead && <span className="avatar-crack" />}
+                <div className="avatar entity-avatar">
+                  <EntityMedallion entity={{ ...ent, is_enemy: t.is_enemy }} size="sm" lifeState={lifeState || (dead ? 'dead' : 'alive')} wounded={low && !dead} />
+                </div>
+                <div className="unit-token-label">
+                  {tokenLabels[t.character_id] && <span className="token-code" data-side={t.is_enemy ? 'enemy' : 'ally'}>{tokenLabels[t.character_id]}</span>}
+                  {tokenLifeLabel(lifeState) && <span className="unit-life-label">{tokenLifeLabel(lifeState)}</span>}
                 </div>
                 <div className="unit-name">{name.slice(0, 4)}</div>
                 <div className="hp-tick">

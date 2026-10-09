@@ -18,6 +18,7 @@ from api.character_inventory_shop import (
 )
 from api.character_inventory_use_item import use_character_item as _use_character_item
 from database import get_db
+from services.character_mutation_service import campaign_character_write
 from schemas.character_requests import (
     AmmoRequest,
     BuyItemRequest,
@@ -51,6 +52,7 @@ async def get_shop_inventory(
 
 
 @router.patch("/{character_id}/gold", response_model=GoldUpdateResult)
+@campaign_character_write("manual")
 async def update_gold(
     character_id: str,
     req: GoldRequest,
@@ -68,6 +70,7 @@ async def update_gold(
 
 
 @router.patch("/{character_id}/ammo", response_model=AmmoUpdateResult)
+@campaign_character_write("manual")
 async def update_ammo(
     character_id: str,
     req: AmmoRequest,
@@ -85,6 +88,7 @@ async def update_ammo(
 
 
 @router.patch("/{character_id}/equipment")
+@campaign_character_write()
 async def update_equipment(
     character_id: str,
     req: EquipmentUpdateRequest,
@@ -103,6 +107,7 @@ async def update_equipment(
 
 
 @router.patch("/{character_id}/equipment-bulk")
+@campaign_character_write("manual")
 async def update_equipment_bulk(
     character_id: str,
     req: EquipmentBulkUpdateRequest,
@@ -119,6 +124,7 @@ async def update_equipment_bulk(
 
 
 @router.post("/{character_id}/shop/buy")
+@campaign_character_write()
 async def buy_item(
     character_id: str,
     req: BuyItemRequest,
@@ -137,6 +143,7 @@ async def buy_item(
 
 
 @router.post("/{character_id}/shop/sell")
+@campaign_character_write()
 async def sell_item(
     character_id: str,
     req: SellItemRequest,
@@ -155,6 +162,7 @@ async def sell_item(
 
 
 @router.post("/{character_id}/transfer-item")
+@campaign_character_write()
 async def transfer_item(
     character_id: str,
     req: TransferItemRequest,
@@ -174,6 +182,7 @@ async def transfer_item(
 
 
 @router.post("/{character_id}/use-item")
+@campaign_character_write("item")
 async def use_item(
     character_id: str,
     req: UseItemRequest,

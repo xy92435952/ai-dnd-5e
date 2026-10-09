@@ -2,6 +2,7 @@ from sqlalchemy import Column, String, Integer, Text, Boolean, JSON, ForeignKey,
 from sqlalchemy.sql import func
 from database import Base
 import uuid
+from datetime import datetime, timezone
 
 
 class Session(Base):
@@ -71,4 +72,5 @@ class GameLog(Base):
     table_reason = Column(Text, nullable=True)    # 多人 DM 桌面调度原因
     table_decision = Column(JSON, nullable=True)  # 多人 DM 结构化桌面裁决
 
-    created_at = Column(DateTime, server_default=func.now())
+    # SQLite's CURRENT_TIMESTAMP has second precision; preserve write order for new logs.
+    created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc).replace(tzinfo=None), server_default=func.now())

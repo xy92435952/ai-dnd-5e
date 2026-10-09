@@ -382,7 +382,7 @@ async def test_prepare_offhand_attack_roll_consumes_bonus_action_not_attack_coun
     )
 
     assert prepared.pending_attack["is_offhand"] is True
-    assert prepared.damage_dice == "1d6+0"
+    assert prepared.damage_dice == "1d4+0"
     assert prepared.turn_state["attacks_made"] == 1
     assert prepared.turn_state["action_used"] is True
     assert prepared.turn_state["bonus_action_used"] is True

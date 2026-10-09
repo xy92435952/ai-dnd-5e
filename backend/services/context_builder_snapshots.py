@@ -7,6 +7,7 @@ from services.dm_styles import get_dm_style
 from services.exploration_rules_service import build_exploration_context
 from services.location_graph_service import build_location_graph_context
 from services.loot_service import public_loot_pool
+from services.gameplay_domain import controller_for, read_gameplay_state
 
 ENEMY_FIELDS = [
     "id", "name", "hp_current", "hp_max", "ac", "conditions",
@@ -15,7 +16,7 @@ ENEMY_FIELDS = [
 ]
 
 CHAR_FIELDS = [
-    "id", "name", "race", "char_class", "level",
+    "id", "name", "race", "char_class", "level", "gender", "gender_label",
     "hp_current", "hp_max", "ac", "initiative",
     "proficiency_bonus", "attack_bonus", "spell_save_dc",
     "ability_modifiers", "spell_slots", "conditions",
@@ -35,6 +36,8 @@ def build_character_snapshot(char) -> dict:
     return {
         "id": char.id,
         "name": char.name,
+        "gender": getattr(char, 'gender', None) or 'unspecified',
+        "gender_label": getattr(char, 'gender_label', None) or '',
         "race": char.race,
         "char_class": char.char_class,
         "level": char.level,
@@ -156,6 +159,16 @@ def build_game_state_payload(
         )
 
     state["characters"] = [build_character_snapshot(char) for char in characters]
+    gameplay = read_gameplay_state(session)
+    state["rules_profile"] = gameplay.rules.model_dump(mode="json")
+    state["world_state"] = gameplay.world.model_dump(mode="json")
+    state["progression"] = {"milestones": [item.model_dump(mode="json") for item in gameplay.progression.milestones.values()], "achieved_ids": list(gameplay.progression.awards)}
+    active_check = gameplay.adjudication.checks.get(gameplay.adjudication.active_check_id or "")
+    if active_check and active_check.phase == "resolved" and active_check.actor_character_id == current_actor_id:
+        state["resolved_check"] = {"check_id":active_check.id,"context":active_check.context,"result":active_check.result}
+    for snapshot, character in zip(state["characters"], characters):
+        snapshot["controller"] = controller_for(session, character, state=gameplay).model_dump(mode="json")
+        snapshot["is_player"] = snapshot["controller"]["kind"] == "human"
     state["exploration_context"] = build_exploration_context(state["characters"])
     state["location_graph_context"] = build_location_graph_context(session.game_state or {})
     state["reward_context"] = build_reward_context(session.game_state or {})

@@ -15,9 +15,11 @@ import { JuiceAudio } from '../juice'
 import MultiplayerTurnBar from '../components/combat/MultiplayerTurnBar'
 import TurnBanner from '../components/combat/TurnBanner'
 import InitiativeRibbon from '../components/combat/InitiativeRibbon'
+import { buildCombatTokenLabels } from '../utils/entityVisual'
 import CombatStage from '../components/combat/CombatStage'
 import CombatHud from '../components/combat/CombatHud'
 import CombatOverlays from '../components/combat/CombatOverlays'
+import PartyControlPanel from '../components/adventure/PartyControlPanel'
 import { COMBAT_GRID, ignoreOptionalEffect } from '../utils/combatPage'
 import { buildCombatTacticalContext } from '../utils/combatTacticalContext'
 import {
@@ -116,6 +118,10 @@ export default function Combat() {
     canDriveAiTurns,
     loadSessionSnapshot,
     actions,
+    reactionRecoveryPrompt,
+    reactionRetryPending,
+    smiteRecoveryPrompt,
+    smiteRetryPending,
   } = runtime
   const {
     entityPositions,
@@ -238,6 +244,7 @@ export default function Combat() {
     handleCastSpell,
     handleDeathSave,
     handleSmite,
+    handleCancelSmite,
     handleReaction,
     handleCancelReaction,
     handleLegendaryAction,
@@ -247,7 +254,6 @@ export default function Combat() {
     handleManeuver,
     setAoeHover,
     setAoeLockedCenter,
-    setSmitePrompt,
     setSpellModalOpen,
     setSpellQuickPick,
     setManeuverModalOpen,
@@ -268,6 +274,30 @@ export default function Combat() {
     onBlocked: () => page.setError(combatSyncBlockedReason),
   })
   const tacticalContext = buildCombatTacticalContext({ combat, session })
+  const tokenLabels = buildCombatTokenLabels(entities)
+  const [changingController, setChangingController] = useState(false)
+  const party = [session?.player, ...(session?.companions || [])].filter(Boolean)
+  const controllers = session?.game_state?.gameplay?.controllers
+  const handleChangeControl = async (characterId, kind) => {
+    if (changingController || isProcessing || combatSyncBlocked) return
+    setChangingController(true)
+    page.processingRef.current = true
+    page.setIsProcessing(true)
+    if (page.aiTimer.current) clearTimeout(page.aiTimer.current)
+    page.aiTimer.current = null
+    page.setError('')
+    try {
+      await gameApi.setCharacterController(sessionId, characterId, kind)
+      if (room) await refreshRoom({ preserveOnError: true, throwOnError: true })
+    } catch (e) { page.setError(e.message) }
+    finally {
+      page.processingRef.current = false
+      page.setIsProcessing(false)
+      try { await runtime.reloadCombat({ throwOnError: true }) }
+      catch (e) { page.setError(e.message) }
+      setChangingController(false)
+    }
+  }
 
   // v0.10 — 伤害飘字（保留 floats 占位，目前未使用）
   const floats = []
@@ -279,6 +309,14 @@ export default function Combat() {
         {error
           ? <p className="combat-loading-error" role="status">{error}</p>
           : <p className="combat-loading-text animate-pulse" role="status">加载战斗...</p>}
+        {runtime.turnNeedsRecovery && <button type="button" className="btn-primary"
+          disabled={isProcessing || combatSyncBlocked} onClick={actions.handleRecoverTurn}>
+          确认回合结果
+        </button>}
+        {runtime.checkNeedsRecovery && <button type="button" className="btn-primary"
+          disabled={isProcessing || combatSyncBlocked} onClick={actions.handleRecoverCheck}>
+          取回检定结果
+        </button>}
       </div>
     )
   }
@@ -286,9 +324,44 @@ export default function Combat() {
   return (
     <div className="combat-page-shell">
       <DiceRollerOverlay />
+      {controllers && <PartyControlPanel
+        party={party}
+        controllers={controllers}
+        selectedId={effectivePlayerId}
+        controlledIds={session.controlled_character_ids || []}
+        editableIds={session.is_multiplayer ? [session.player?.id].filter(Boolean) : party.map(character => character.id)}
+        disabled={changingController || isProcessing || combatSyncBlocked}
+        showActorSelect={false}
+        onChangeControl={handleChangeControl}
+      />}
+
+      {runtime.turnNeedsRecovery && <div className="combat-recovery-banner" role="status">
+        <span>上次回合操作尚未确认，请重试取回结果。</span>
+        <button type="button" className="btn-primary" disabled={isProcessing || combatSyncBlocked}
+          onClick={actions.handleRecoverTurn}>确认回合结果</button>
+      </div>}
+
+      {runtime.checkNeedsRecovery && <div className="combat-recovery-banner" role="status">
+        <span>上次擒抱／推撞／挣脱／检视尚未确认，请取回原结果。</span>
+        <button type="button" className="btn-primary" disabled={isProcessing || combatSyncBlocked}
+          onClick={actions.handleRecoverCheck}>取回检定结果</button>
+      </div>}
+
+      {runtime.attackNeedsRecovery && !combatOver && <div className="combat-recovery-banner" role="status">
+        <span>上次攻击尚未确认完成，请继续结算。</span>
+        <button type="button" className="btn-primary" disabled={isProcessing || combatSyncBlocked}
+          onClick={actions.handleAttack}>继续结算攻击</button>
+      </div>}
+
+      {runtime.spellNeedsRecovery && !combatOver && <div className="combat-recovery-banner" role="status">
+        <span>{runtime.spellWaiting ? '正在等待豁免选择，可以刷新进度。' : '上次法术尚未确认完成，请继续结算。'}</span>
+        <button type="button" className="btn-primary" disabled={isProcessing || combatSyncBlocked}
+          onClick={() => actions.handleCastSpell()}>{runtime.spellWaiting ? '刷新法术进度' : '继续结算法术'}</button>
+      </div>}
 
       <MultiplayerTurnBar
         room={room}
+        controller={currentTurnEntity?.controller}
         wsConnected={wsConnected}
         wsStatus={wsStatus}
         syncBlocked={combatSyncBlocked}
@@ -305,7 +378,7 @@ export default function Combat() {
         currentTurnEntity={currentTurnEntity}
         controlledCharacter={controlledCharacter}
         combatOver={combatOver}
-        isPlayerTurn={canActThisTurn && !combatSyncBlocked}
+        isPlayerTurn={canActThisTurn && !combatSyncBlocked && !runtime.attackNeedsRecovery && !runtime.spellNeedsRecovery}
         isProcessing={isProcessing}
         syncBlocked={combatSyncBlocked}
         room={room}
@@ -326,11 +399,16 @@ export default function Combat() {
       />
 
       <InitiativeRibbon
+        tokenLabels={tokenLabels}
+        selectedTarget={selectedTarget}
         initiativeChips={initiativeChips}
         onSelectTarget={setSelectedTarget}
       />
 
       <CombatStage
+        gridWidth={COMBAT_GRID.width}
+        gridHeight={COMBAT_GRID.height}
+        tokenLabels={tokenLabels}
         viewWidth={COMBAT_GRID.viewWidth}
         viewHeight={COMBAT_GRID.viewHeight}
         cam={cam}
@@ -375,6 +453,9 @@ export default function Combat() {
       />
 
       <CombatHud
+        tokenLabels={tokenLabels}
+        combat={combat}
+        onRefresh={runtime.reloadCombat}
         session={session}
         playerClass={playerClass}
         playerSubclass={playerSubclass}
@@ -389,8 +470,8 @@ export default function Combat() {
         playerSpellSlots={playerSpellSlots}
         controlledCharacter={controlledCharacter}
         isProcessing={isProcessing}
-        isPlayerTurn={canActThisTurn && !combatSyncBlocked}
-        canDelayTurn={canDelayTurn && !combatSyncBlocked}
+        isPlayerTurn={canActThisTurn && !combatSyncBlocked && !runtime.attackNeedsRecovery && !runtime.spellNeedsRecovery}
+        canDelayTurn={canDelayTurn && !combatSyncBlocked && !runtime.attackNeedsRecovery && !runtime.spellNeedsRecovery}
         delayTurnOptions={delayTurnOptions}
         delayAfterEntityId={delayAfterEntityId}
         syncBlocked={combatSyncBlocked}
@@ -408,7 +489,7 @@ export default function Combat() {
         onDelayAfterEntityChange={setDelayAfterEntityId}
         onEndConcentration={handleEndConcentration}
         onToggleMove={() => setMoveMode(m => !m)}
-        onToggleRanged={() => setIsRanged(r => !r)}
+        onToggleRanged={() => { setIsRanged(r => !r); setSelectedWeaponName('') }}
         onSelectedWeaponChange={setSelectedWeaponName}
         classResources={classResources}
         useLuckyAttack={useLuckyAttack}
@@ -425,10 +506,12 @@ export default function Combat() {
       />
 
       <CombatOverlays
-        smitePrompt={smitePrompt}
+        smitePrompt={smitePrompt || smiteRecoveryPrompt}
+        smiteRetryPending={smiteRetryPending}
+        isProcessing={isProcessing}
         playerSpellSlots={playerSpellSlots}
         onSmite={handleSmite}
-        onCancelSmite={() => setSmitePrompt(null)}
+        onCancelSmite={handleCancelSmite}
         spellModalOpen={spellModalOpen}
         spellQuickPick={spellQuickPick}
         playerAvailableSpells={playerAvailableSpells}
@@ -457,7 +540,8 @@ export default function Combat() {
         classResources={classResources}
         onUseManeuver={handleManeuver}
         onCloseManeuver={() => setManeuverModalOpen(false)}
-        reactionPrompt={reactionPrompt}
+        reactionPrompt={reactionPrompt || reactionRecoveryPrompt}
+        reactionRetryPending={reactionRetryPending}
         cuttingWordsConfirm={cuttingWordsConfirm}
         lairActionPrompt={lairActionPrompt}
         legendaryActionPrompt={legendaryActionPrompt}

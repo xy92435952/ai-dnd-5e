@@ -25,6 +25,8 @@ def build_prepared_spells_update(
     preparation_type = SPELL_PREPARATION_TYPE.get(cls_key) if cls_key else None
     known = set(known_spells or [])
     requested = list(requested_spells)
+    if len(set(requested)) != len(requested):
+        raise CharacterSpellError(400, "准备法术列表不能包含重复法术")
 
     if preparation_type == "known":
         if set(requested) != known or len(requested) != len(known):

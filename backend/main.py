@@ -59,6 +59,8 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(modules_router)
 app.include_router(character_inventory_router)
+from api.character_art import router as character_art_router
+app.include_router(character_art_router)
 app.include_router(characters_router)
 app.include_router(game_router)
 app.include_router(combat_router)

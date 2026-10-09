@@ -99,6 +99,10 @@ export function useDialogueWsSync({
         setRoom(prev => mergeRealtimeRoomEvent(prev, event))
         break
 
+      case 'gameplay_updated':
+        void loadSession()
+        break
+
       case 'exploration_reaction_prompt':
         if (event.prompt) {
           setPendingExplorationReaction?.(event.prompt)

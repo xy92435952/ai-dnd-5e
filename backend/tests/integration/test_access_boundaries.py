@@ -49,6 +49,93 @@ def _module(owner_id: str | None, name: str = "Private Module") -> Module:
     )
 
 
+async def _private_creation_room(client, db_session):
+    host = await _register(client, "creation_host")
+    guest = await _register(client, "creation_guest")
+    module = _module(host["user_id"])
+    db_session.add(module)
+    await db_session.commit()
+    response = await client.post("/game/rooms/create", headers=_h(host["token"]), json={
+        "module_id": module.id, "max_players": 2,
+    })
+    assert response.status_code == 200, response.text
+    room = response.json()
+    return module, host, guest, room
+
+
+def _room_character_payload(module_id, session_id):
+    return {
+        "module_id": module_id, "room_session_id": session_id,
+        "name": "Guest Fighter", "race": "Human", "char_class": "Fighter",
+        "level": 1,
+        "ability_scores": {"str": 15, "dex": 14, "con": 13, "int": 8, "wis": 12, "cha": 10},
+        "proficient_skills": ["运动", "感知"],
+    }
+
+
+async def test_guest_can_create_and_claim_from_room_without_reading_private_module(client, db_session):
+    module, host, guest, room = await _private_creation_room(client, db_session)
+    joined = await client.post("/game/rooms/join", headers=_h(guest["token"]), json={
+        "room_code": room["room_code"],
+    })
+    assert joined.status_code == 200, joined.text
+    path = f"/game/rooms/{room['session_id']}/character-setup"
+    expected = {"id": module.id, "name": module.name, "level_min": 1,
+                "level_max": 3, "recommended_party_size": 4}
+    for user in (host, guest):
+        summary = await client.get(path, headers=_h(user["token"]))
+        assert summary.status_code == 200, summary.text
+        assert summary.json() == expected
+    assert (await client.get(f"/modules/{module.id}", headers=_h(guest["token"]))).status_code == 403
+    payload = _room_character_payload(module.id, room["session_id"])
+    # Joining does not grant the solo creation path access to private modules.
+    assert (await client.post("/characters/create", headers=_h(guest["token"]),
+                              json={k: v for k, v in payload.items() if k != "room_session_id"})).status_code == 403
+    created = await client.post("/characters/create", headers=_h(guest["token"]), json=payload)
+    assert created.status_code == 200, created.text
+    character_id = created.json()["id"]
+    character = await db_session.get(Character, character_id)
+    assert character.user_id == guest["user_id"]
+    claimed = await client.post(f"/game/rooms/{room['session_id']}/claim-character",
+                                headers=_h(guest["token"]), json={"character_id": character_id})
+    assert claimed.status_code == 200, claimed.text
+    restored = (await client.get(f"/game/rooms/{room['session_id']}", headers=_h(guest["token"]))).json()
+    assert next(m for m in restored["members"] if m["user_id"] == guest["user_id"])["character_id"] == character_id
+
+
+@pytest.mark.parametrize("access", ["anonymous", "outsider", "left"])
+async def test_room_character_setup_and_create_require_current_membership(client, db_session, access):
+    module, _host, guest, room = await _private_creation_room(client, db_session)
+    if access == "left":
+        joined = await client.post("/game/rooms/join", headers=_h(guest["token"]),
+                                   json={"room_code": room["room_code"]})
+        assert joined.status_code == 200, joined.text
+        removed = await client.post(f"/game/rooms/{room['session_id']}/leave", headers=_h(guest["token"]))
+        assert removed.status_code == 200, removed.text
+    headers = {} if access == "anonymous" else _h(guest["token"])
+    expected_status = 401 if access == "anonymous" else 403
+    summary = await client.get(f"/game/rooms/{room['session_id']}/character-setup", headers=headers)
+    assert summary.status_code == expected_status, summary.text
+    created = await client.post("/characters/create", headers=headers,
+                                json=_room_character_payload(module.id, room["session_id"]))
+    assert created.status_code == expected_status, created.text
+    assert (await db_session.scalars(select(Character))).all() == []
+
+
+async def test_room_character_creation_cannot_substitute_another_module(client, db_session):
+    module, host, guest, room = await _private_creation_room(client, db_session)
+    other = _module(host["user_id"], "Different private module")
+    db_session.add(other)
+    await db_session.commit()
+    joined = await client.post("/game/rooms/join", headers=_h(guest["token"]),
+                               json={"room_code": room["room_code"]})
+    assert joined.status_code == 200, joined.text
+    response = await client.post("/characters/create", headers=_h(guest["token"]),
+                                 json=_room_character_payload(other.id, room["session_id"]))
+    assert response.status_code == 403, response.text
+    assert (await db_session.scalars(select(Character))).all() == []
+
+
 def _boundary_character(
     *,
     user_id: str,
@@ -566,12 +653,13 @@ async def test_multiplayer_character_write_endpoints_are_owner_or_ai_driver_only
     )
     assert ai_buy_denied.status_code == 403
 
-    target_use_denied = await client.post(
+    from tests.integration.test_inventory_endpoints import _command_request
+    target_use = await _command_request(client, "post",
         f"/characters/{guest_character.id}/use-item",
         headers=guest_headers,
         json={"item_name": "Healer's Kit", "target_character_id": host_character.id},
     )
-    assert target_use_denied.status_code == 403
+    assert target_use.status_code == 200, target_use.text
 
     unclaimed_exhaustion_denied = await client.patch(
         f"/characters/{unclaimed_character.id}/exhaustion",
@@ -593,19 +681,19 @@ async def test_multiplayer_character_write_endpoints_are_owner_or_ai_driver_only
     await db_session.refresh(unclaimed_character)
     await db_session.refresh(session)
     assert ai_companion.equipment["gold"] == 100
-    assert guest_character.equipment["gear"][0]["uses"] == 3
-    assert host_character.death_saves == {"successes": 1, "failures": 1, "stable": False}
+    assert guest_character.equipment["gear"][0]["uses"] == 2
+    assert host_character.death_saves == {"successes": 0, "failures": 0, "stable": True}
     assert unclaimed_character.condition_durations in (None, {})
     assert session.game_state["loot_pool"]["items"][0]["status"] == "available"
 
-    own_buy = await client.post(
+    own_buy = await _command_request(client, "post",
         f"/characters/{guest_character.id}/shop/buy",
         headers=guest_headers,
         json={"item_name": "Healing Potion", "item_category": "gear", "quantity": 1},
     )
     assert own_buy.status_code == 200, own_buy.text
 
-    driver_ai_buy = await client.post(
+    driver_ai_buy = await _command_request(client, "post",
         f"/characters/{ai_companion.id}/shop/buy",
         headers=host_headers,
         json={"item_name": "Healing Potion", "item_category": "gear", "quantity": 1},
@@ -617,7 +705,17 @@ async def test_multiplayer_character_write_endpoints_are_owner_or_ai_driver_only
         headers=host_headers,
         json={"change": 1},
     )
-    assert driver_unclaimed_exhaustion.status_code == 200, driver_unclaimed_exhaustion.text
+    assert driver_unclaimed_exhaustion.status_code == 403, driver_unclaimed_exhaustion.text
+    claimed = await client.post(
+        f"/game/rooms/{session_id}/claim-character", headers=host_headers,
+        json={"character_id": unclaimed_character.id},
+    )
+    assert claimed.status_code == 200, claimed.text
+    claimed_exhaustion = await client.patch(
+        f"/characters/{unclaimed_character.id}/exhaustion", headers=host_headers,
+        json={"change": 1},
+    )
+    assert claimed_exhaustion.status_code == 409, claimed_exhaustion.text
 
     driver_ai_loot = await client.post(
         f"/game/sessions/{session_id}/loot/claim",
@@ -637,7 +735,7 @@ async def test_multiplayer_character_write_endpoints_are_owner_or_ai_driver_only
     ]
     assert ai_companion.equipment["gold"] == 75
     assert [item["name"] for item in ai_companion.equipment["gear"]] == ["Healing Potion"]
-    assert unclaimed_character.condition_durations["exhaustion_level"] == 1
+    assert not (unclaimed_character.condition_durations or {}).get("exhaustion_level")
     loot = session.game_state["loot_pool"]["items"][0]
     assert loot["status"] == "claimed"
     assert loot["claimed_by_character_id"] == ai_companion.id
@@ -676,12 +774,14 @@ async def test_user_cannot_submit_action_to_another_users_singleplayer_session(
     assert response.status_code == 403
 
 
-async def test_user_cannot_attack_or_smite_in_another_users_singleplayer_combat(
+async def test_user_cannot_attack_or_smite_in_another_users_singleplayer_combat(combat_smite_intent, combat_server_dice,
     client, db_session, sample_session, sample_character,
 ):
     intruder = await _register(client, "combat_action_intruder")
 
     sample_character.char_class = "Paladin"
+
+    sample_character.level = max(2, sample_character.level)
     sample_character.spell_slots = {"1st": 1}
     sample_session.combat_active = True
     sample_session.game_state = {
@@ -720,10 +820,11 @@ async def test_user_cannot_attack_or_smite_in_another_users_singleplayer_combat(
     )
     assert attack.status_code == 403
 
+    combat_server_dice(damage=[4])
     smite = await client.post(
         f"/game/combat/{sample_session.id}/smite",
         headers=_h(intruder["token"]),
-        json={"slot_level": 1, "target_id": "skeleton-1", "damage_values": [4]},
+        json=await combat_smite_intent(sample_session.id, {'slot_level': 1, 'target_id': 'skeleton-1'}),
     )
     assert smite.status_code == 403
 
@@ -732,7 +833,7 @@ async def test_user_cannot_attack_or_smite_in_another_users_singleplayer_combat(
 
 
 async def test_same_owner_cannot_mix_combat_actor_or_target_ids_between_sessions(
-    client, db_session, sample_module,
+    combat_turn_intent,     combat_attack_intent, combat_server_dice, client, db_session, sample_module,
 ):
     owner = await _register(client, "same_owner_combat_boundary")
     session_a, char_a, _combat_a, _session_b, char_b = await _seed_two_owned_combats(
@@ -756,63 +857,40 @@ async def test_same_owner_cannot_mix_combat_actor_or_target_ids_between_sessions
     )
     assert condition.status_code == 403
 
+    combat_server_dice(d20=[15])
     attack_target = await client.post(
         f"/game/combat/{session_a.id}/attack-roll",
         headers=headers,
-        json={
-            "entity_id": char_a.id,
-            "target_id": char_b.id,
-            "action_type": "melee",
-            "d20_value": 15,
-        },
+        json=await combat_attack_intent(session_a.id, {"entity_id": char_a.id, "target_id": char_b.id, "action_type": "melee"}),
     )
     assert attack_target.status_code == 403
 
+    combat_server_dice(d20=[15])
     attack_actor = await client.post(
         f"/game/combat/{session_a.id}/attack-roll",
         headers=headers,
-        json={
-            "entity_id": char_b.id,
-            "target_id": "goblin-a",
-            "action_type": "melee",
-            "d20_value": 15,
-        },
+        json=await combat_attack_intent(session_a.id, {"entity_id": char_b.id, "target_id": "goblin-a", "action_type": "melee"}),
     )
     assert attack_actor.status_code == 403
 
     spell_target = await client.post(
         f"/game/combat/{session_a.id}/spell-roll",
         headers=headers,
-        json={
-            "caster_id": char_a.id,
-            "spell_name": "魔法飞弹",
-            "spell_level": 1,
-            "target_id": char_b.id,
-        },
+        json=await combat_attack_intent(session_a.id, {"caster_id": char_a.id, "spell_name": "魔法飞弹", "spell_level": 1, "target_id": char_b.id}),
     )
     assert spell_target.status_code == 403
 
     spell_actor = await client.post(
         f"/game/combat/{session_a.id}/spell-roll",
         headers=headers,
-        json={
-            "caster_id": char_b.id,
-            "spell_name": "魔法飞弹",
-            "spell_level": 1,
-            "target_id": "goblin-a",
-        },
+        json=await combat_attack_intent(session_a.id, {"caster_id": char_b.id, "spell_name": "魔法飞弹", "spell_level": 1, "target_id": "goblin-a"}),
     )
     assert spell_actor.status_code == 403
 
     direct_spell = await client.post(
         f"/game/combat/{session_a.id}/spell",
         headers=headers,
-        json={
-            "caster_id": char_a.id,
-            "spell_name": "魔法飞弹",
-            "spell_level": 1,
-            "target_id": char_b.id,
-        },
+        json=await combat_attack_intent(session_a.id, {"caster_id": char_a.id, "spell_name": "魔法飞弹", "spell_level": 1, "target_id": char_b.id}),
     )
     assert direct_spell.status_code == 403
 
@@ -833,7 +911,7 @@ async def test_same_owner_cannot_mix_combat_actor_or_target_ids_between_sessions
     grapple = await client.post(
         f"/game/combat/{session_a.id}/grapple-shove",
         headers=headers,
-        json={"action_type": "grapple", "target_id": char_b.id},
+        json=await combat_turn_intent(session_a.id, {"action_type": "grapple", "target_id": char_b.id}),
     )
     assert grapple.status_code == 403
 
@@ -852,7 +930,7 @@ async def test_same_owner_cannot_mix_combat_actor_or_target_ids_between_sessions
 
 
 async def test_pending_combat_confirm_steps_reject_cross_session_targets(
-    client, db_session, sample_module,
+    combat_server_dice, client, db_session, sample_module,
 ):
     owner = await _register(client, "same_owner_pending_boundary")
     session_a, char_a, combat_a, _session_b, char_b = await _seed_two_owned_combats(
@@ -898,20 +976,31 @@ async def test_pending_combat_confirm_steps_reject_cross_session_targets(
             },
         }
     }
+    pending_spell = combat_a.turn_states[char_a.id].pop("pending_spell")
     await db_session.commit()
 
     headers = _h(owner["token"])
+    combat_server_dice(damage=[4])
     damage = await client.post(
         f"/game/combat/{session_a.id}/damage-roll",
         headers=headers,
-        json={"pending_attack_id": pending_attack_id, "damage_values": [4]},
+        json={"pending_attack_id": pending_attack_id},
     )
     assert damage.status_code == 403
 
+    # Isolate the spell boundary: unfinished attacks intentionally block other
+    # mutations now, so remove only this synthetic invalid pending attack.
+    await db_session.refresh(combat_a)
+    turn_states = {key: dict(value) for key, value in combat_a.turn_states.items()}
+    turn_states[char_a.id].pop("pending_attack")
+    turn_states[char_a.id]["pending_spell"] = pending_spell
+    combat_a.turn_states = turn_states
+    await db_session.commit()
+    combat_server_dice(damage=[1, 1, 1])
     confirm = await client.post(
         f"/game/combat/{session_a.id}/spell-confirm",
         headers=headers,
-        json={"pending_spell_id": pending_spell_id, "damage_values": [1, 1, 1]},
+        json={"pending_spell_id": pending_spell_id},
     )
     assert confirm.status_code == 403
 

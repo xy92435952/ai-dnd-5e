@@ -1,6 +1,26 @@
 from services.graphs.dm_agent_utils import validate_dm_output_adjudication
 
 
+def test_pending_check_defers_scene_campaign_loot_and_future_effect_fields():
+    data = {
+        "needs_check": {"required": True, "check_type": "运动", "dc": 20},
+        "state_delta": {"scene_advance": True, "new_scene_hint": "vault", "loot_discoveries": [{"id":"gem"}], "future_effect":{"open":True}},
+        "campaign_delta": {"quest_updates":[{"quest":"open gate","status":"completed"}],"world_flags_set":{"gate_open":True}},
+    }
+    repaired, warnings = validate_dm_output_adjudication(data)
+    assert warnings
+    assert not any(repaired["state_delta"].values())
+    assert repaired["campaign_delta"] == {}
+    assert repaired["needs_check"]["required"] is True
+
+
+def test_pending_campaign_effects_are_blocked_even_without_state_delta():
+    repaired, _ = validate_dm_output_adjudication({
+        "needs_check":{"required":True},"campaign_delta":{"world_flags_set":{"open":True}},
+    })
+    assert repaired["campaign_delta"] == {}
+
+
 def test_validator_removes_mechanical_outcomes_while_check_is_pending():
     data = {
         "needs_check": {"required": True, "check_type": "隐匿", "dc": 14},

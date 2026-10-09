@@ -1,0 +1,103 @@
+import { useState } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import CharacterAppearanceEditor from '../CharacterAppearanceEditor'
+import CharacterAppearanceSettings from '../CharacterAppearanceSettings'
+import { defaultPortrait, portraitAsset } from '../../utils/characterArt'
+import { charactersApi } from '../../api/client'
+
+vi.mock('../../api/client', () => ({ charactersApi: {
+  uploadPortrait: vi.fn(), portraitBlob: vi.fn(), portraitLibrary: vi.fn(),
+  updateAppearance: vi.fn(), get: vi.fn(), deletePortrait: vi.fn(),
+} }))
+afterEach(() => { cleanup(); vi.clearAllMocks() })
+
+function Editor({ change = () => {} }) {
+  const [value, setValue] = useState({ name: 'Aria', char_class: 'Fighter', gender: 'unspecified', portrait: defaultPortrait() })
+  return <CharacterAppearanceEditor value={value} onChange={next => { setValue(next); change(next) }} />
+}
+
+describe('character appearance', () => {
+  it('binds preset gender and updates automatic art without guessing old characters', () => {
+    expect(portraitAsset({ name: 'Mira', char_class: 'Fighter' })).toBeNull()
+    expect(portraitAsset(null)).toBeNull()
+    expect(portraitAsset({ char_class: 'Paladin', gender: 'female' })?.id).toBe('paladin-female-v1')
+    const change = vi.fn()
+    render(<Editor change={change} />)
+    fireEvent.change(screen.getByLabelText('角色性别'), { target: { value: 'female' } })
+    expect(screen.getByRole('button', { name: '战士 · 女性' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.change(screen.getByLabelText('浏览职业'), { target: { value: 'wizard' } })
+    fireEvent.click(screen.getByRole('button', { name: '法师 · 男性' }))
+    expect(screen.getByLabelText('角色性别')).toHaveValue('male')
+    expect(change.mock.lastCall[0].char_class).toBe('Fighter')
+    fireEvent.change(screen.getByLabelText('角色性别'), { target: { value: 'female' } })
+    expect(change.mock.lastCall[0].portrait.source).toBe('auto')
+    fireEvent.change(screen.getByLabelText('浏览职业'), { target: { value: 'current' } })
+    expect(screen.getByRole('button', { name: '战士 · 女性' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.change(screen.getByLabelText('垂直位置'), { target: { value: '0.4' } })
+    expect(change.mock.lastCall[0].portrait.crop.y).toBe(.4)
+    expect(screen.getByAltText('头像裁切预览').style.objectPosition).toBe('50% 40%')
+  })
+  it('browses the complete human pack without changing the character until an image is chosen', () => {
+    const change = vi.fn()
+    render(<Editor change={change} />)
+    const gallery = screen.getByLabelText('内置立绘')
+    expect(within(gallery).getAllByRole('button')).toHaveLength(2)
+    fireEvent.change(screen.getByLabelText('浏览职业'), { target: { value: 'all' } })
+    const labels = new Set()
+    for (let page = 0; page < 3; page++) {
+      within(gallery).getAllByRole('button').forEach(button => labels.add(button.getAttribute('aria-label')))
+      if (page < 2) fireEvent.click(screen.getByRole('button', { name: '下一页' }))
+    }
+    expect(labels.size).toBe(24)
+    expect(screen.getByRole('button', { name: '下一页' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('浏览形象'), { target: { value: 'female' } })
+    expect(screen.getByText('第 1 / 2 页')).toBeInTheDocument()
+    expect(within(gallery).getAllByRole('button').every(button => button.getAttribute('aria-label').endsWith('女性'))).toBe(true)
+    expect(change).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText('浏览职业'), { target: { value: 'warlock' } })
+    fireEvent.click(screen.getByRole('button', { name: '邪术师 · 女性' }))
+    expect(change.mock.lastCall[0]).toMatchObject({ char_class: 'Fighter', gender: 'female', portrait: { asset_id: 'warlock-female-v1' } })
+  })
+  it('keeps an existing selection when upload fails and reports the error', async () => {
+    charactersApi.uploadPortrait.mockRejectedValue(new Error('图片无法读取'))
+    render(<Editor />)
+    fireEvent.click(screen.getByRole('button', { name: '战士 · 女性' }))
+    fireEvent.change(screen.getByLabelText('导入自设'), { target: { files: [new File(['bad'], 'bad.png', { type: 'image/png' })] } })
+    expect(await screen.findByRole('alert')).toHaveTextContent('图片无法读取')
+    expect(screen.getByRole('button', { name: '战士 · 女性' })).toHaveAttribute('aria-pressed', 'true')
+  })
+  it('preserves custom identity and saves a persistent upload id and crop', async () => {
+    const aid = '11111111-1111-4111-8111-111111111111'
+    charactersApi.uploadPortrait.mockResolvedValue({ asset_id: aid })
+    charactersApi.portraitBlob.mockResolvedValue(new Blob(['image'], { type: 'image/webp' }))
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:portrait')
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    const saved = vi.fn()
+    charactersApi.updateAppearance.mockResolvedValue({ id: 'hero', appearance_revision: 5 })
+    render(<CharacterAppearanceSettings character={{ id: 'hero', char_class: 'Fighter', gender: 'custom', gender_label: '流动', appearance_revision: 4 }} onSaved={saved} />)
+    fireEvent.click(screen.getByText('编辑性别与形象'))
+    fireEvent.change(screen.getByLabelText('导入自设'), { target: { files: [new File(['image'], 'hero.png', { type: 'image/png' })] } })
+    await waitFor(() => expect(screen.getByText('保存角色形象')).toBeEnabled())
+    expect(screen.getByLabelText('自定义性别')).toHaveValue('流动')
+    fireEvent.change(screen.getByLabelText('放大'), { target: { value: '1.8' } })
+    fireEvent.click(screen.getByText('保存角色形象'))
+    await waitFor(() => expect(saved).toHaveBeenCalled())
+    expect(charactersApi.updateAppearance).toHaveBeenCalledWith('hero', expect.objectContaining({
+      gender: 'custom', gender_label: '流动', expected_appearance_revision: 4,
+      portrait: expect.objectContaining({ source: 'upload', asset_id: aid, crop: expect.objectContaining({ zoom: 1.8 }) }),
+    }))
+    expect(revoke).toHaveBeenCalled()
+    create.mockRestore(); revoke.mockRestore()
+  })
+  it('keeps the draft on a stale save and allows reloading authoritative appearance', async () => {
+    charactersApi.updateAppearance.mockRejectedValue(new Error('角色外观已在另一处修改'))
+    charactersApi.get.mockResolvedValue({ id: 'hero', gender: 'female', appearance_revision: 2, portrait: defaultPortrait() })
+    render(<CharacterAppearanceSettings character={{ id: 'hero', portrait: defaultPortrait() }} onSaved={vi.fn()} />)
+    fireEvent.click(screen.getByText('编辑性别与形象'))
+    fireEvent.click(screen.getByText('保存角色形象'))
+    expect(await screen.findByRole('status')).toHaveTextContent('角色外观已在另一处修改')
+    fireEvent.click(screen.getByText('重新加载外观'))
+    await waitFor(() => expect(screen.getByLabelText('角色性别')).toHaveValue('female'))
+  })
+})

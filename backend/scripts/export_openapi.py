@@ -31,6 +31,7 @@ def main() -> int:
     out.write_text(
         json.dumps(schema, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
+        newline="\n",
     )
     paths = len(schema.get("paths", {}))
     size_kb = out.stat().st_size / 1024

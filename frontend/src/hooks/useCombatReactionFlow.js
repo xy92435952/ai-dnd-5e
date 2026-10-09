@@ -1,0 +1,107 @@
+import { useCallback, useRef, useState } from 'react'
+import { gameApi } from '../api/client'
+import { applyActionResultEntityStates } from '../utils/combat'
+import { resolveReactionPromptTargetId } from '../utils/combatReactionPrompt'
+import { formatCombatError } from '../utils/combatErrors'
+import { buildCombatStateChangeSummary } from '../utils/combatLog'
+
+function readChoice(key) {
+  try { return JSON.parse(sessionStorage.getItem(key)) } catch { return null }
+}
+
+export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPrompt,
+  isProcessing, processingRef, setIsProcessing, setError, setReactionPrompt,
+  setPlayerSpellSlots, setTurnState, setClassResources, setCombat, setCombatOver,
+  setLairActionPrompt, setLegendaryActionPrompt, loadCombatSnapshot, showDice, addLog }) {
+  const reactorId = reactionPrompt?.reactor_character_id || playerId
+  const key = `combat-reaction:${sessionId}:${combat?.combat_id}`
+  const [retry, setRetry] = useState(null)
+  const choice = retry?.key === key ? retry.choice : readChoice(key)
+  const contextKey = `${key}:${reactorId}`
+  const activeKey = useRef(contextKey)
+  activeKey.current = contextKey
+  const handleReaction = useCallback(async (type, targetId = null, characterId = null, option = {}) => {
+    if (isProcessing || processingRef.current) return
+    let current = choice
+    if (!current) {
+      const prompt = option.prompt || reactionPrompt || {}
+      const pendingSpellId = option.pending_spell_id || prompt.pending_spell_id
+      const pendingReactionId = option.pending_reaction_id || prompt.pending_reaction_id
+      if (!pendingSpellId && !pendingReactionId) {
+        setError('缺少反应触发事件，请刷新战斗状态')
+        await loadCombatSnapshot?.({ throwOnError: false, scheduleAi: false })
+        return
+      }
+      current = { type, targetId: targetId || resolveReactionPromptTargetId(prompt),
+        characterId: characterId || prompt.reactor_character_id || playerId, prompt,
+        options: pendingSpellId ? { pendingSpellId } : {
+          pendingReactionId, combatId: option.combat_id || prompt.combat_id || combat?.combat_id,
+        } }
+    }
+    const remember = value => {
+      try {
+        if (value) sessionStorage.setItem(key, JSON.stringify(value))
+        else sessionStorage.removeItem(key)
+      } catch { /* Keep in-memory retry when storage is unavailable. */ }
+      setRetry({ key, choice: value })
+    }
+    processingRef.current = true
+    setIsProcessing(true)
+    setError('')
+    remember(current)
+    let succeeded = false
+    let allowAi = false
+    try {
+      const result = await gameApi.useReaction(sessionId, current.type, current.targetId, current.characterId, current.options)
+      remember(null)
+      succeeded = true
+      if (activeKey.current !== contextKey) return
+      setReactionPrompt(null)
+      if (result.dice_roll) showDice({ ...result.dice_roll, source: 'server' })
+      const bardic = result.target_state?.save?.bardic_inspiration || result.reaction_effect?.bardic_inspiration
+      if (bardic?.roll != null) showDice({ source: 'server', faces: Number(bardic.die.slice(1)),
+        result: bardic.roll, rolls: [bardic.roll], count: 1, label: 'Bardic Inspiration' })
+      if (result.narration) addLog({ role: 'player', content: result.narration, log_type: 'combat',
+        reaction_effect: result.reaction_effect,
+        dice_result: result.dice_result || result.log_dice_result || (result.reaction_effect ? {
+          type: 'reaction', reaction_type: result.reaction_type || current.type, ...result.reaction_effect,
+        } : null),
+        state_changes: buildCombatStateChangeSummary(result, {
+          targetName: result.target_state?.target_name || result.target_name || current.characterId,
+          includeReactionRules: false,
+        }) })
+      const bardicChoice = Boolean(current.options.pendingSpellId)
+      if (result.remaining_slots && !bardicChoice) setPlayerSpellSlots(result.remaining_slots)
+      if (result.turn_state) setTurnState(result.turn_state)
+      const resources = result.reaction_effect?.class_resources || result.actor_state?.class_resources
+        || result.target_state?.class_resources || result.class_resources
+      if (resources) setClassResources?.(resources)
+      setCombat(prev => applyActionResultEntityStates(prev, result))
+      if (result.combat_over) setCombatOver(result.outcome)
+      if (result.lair_action_prompt) {
+        setLairActionPrompt?.(result.lair_action_prompt)
+        setLegendaryActionPrompt?.(null)
+      } else if (result.legendary_action_prompt) setLegendaryActionPrompt?.(result.legendary_action_prompt)
+      allowAi = !bardicChoice && !result.combat_over && !result.lair_action_prompt && !result.legendary_action_prompt
+    } catch (error) {
+      const status = error.response?.status ?? error.status
+      if (status >= 400 && status < 500 && status !== 408 && status !== 429) remember(null)
+      if (activeKey.current === contextKey) setError(formatCombatError(error))
+    } finally {
+      processingRef.current = false
+      setIsProcessing(false)
+      if (activeKey.current === contextKey) {
+        try { await loadCombatSnapshot?.({ throwOnError: true, scheduleAi: succeeded && allowAi }) }
+        catch (error) { setError(formatCombatError(error)) }
+      }
+    }
+  }, [key, contextKey, choice, reactionPrompt, sessionId, playerId, combat, isProcessing, processingRef,
+    setIsProcessing, setError, setReactionPrompt, setPlayerSpellSlots, setTurnState,
+    setClassResources, setCombat, setCombatOver, setLairActionPrompt, setLegendaryActionPrompt,
+    loadCombatSnapshot, showDice, addLog])
+  const handleCancelReaction = useCallback(prompt => handleReaction('decline',
+    resolveReactionPromptTargetId(prompt), prompt?.reactor_character_id, { ...prompt, prompt }), [handleReaction])
+  return { handleReaction, handleCancelReaction, reactionRetryPending: Boolean(choice),
+    reactionRecoveryPrompt: choice?.prompt,
+    reactionNeedsRecovery: Boolean(choice || reactionPrompt) }
+}

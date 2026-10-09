@@ -76,11 +76,12 @@ def get_file_type(filename: str) -> str:
         "markdown": "md",
         "txt": "txt",
         "text": "txt",
+        "json": "json",
     }
     return mapping.get(ext, "txt")
 
 
-ALLOWED_EXTENSIONS = {".pdf", ".docx", ".doc", ".md", ".markdown", ".txt", ".text"}
+ALLOWED_EXTENSIONS = {".pdf", ".docx", ".doc", ".md", ".markdown", ".txt", ".text", ".json"}
 
 
 def is_allowed_file(filename: str) -> bool:
