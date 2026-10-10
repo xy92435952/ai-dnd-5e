@@ -1,3 +1,4 @@
+import asyncio
 import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -85,3 +86,23 @@ def test_long_module_merge_preserves_appearance_from_later_section():
     ])
     assert parsed['npcs'][0]['appearance'] == 'Silver hair, sixty years old'
     assert parsed['npcs'][0]['gender'] == 'male'
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('mode', ['timeout', 'error', 'empty'])
+async def test_retrieval_enrichment_failure_preserves_module_and_builds_source_chunks(mode, monkeypatch):
+    data = {'name': 'Mine', 'scenes': [{'name': 'Chamber', 'description': 'Blue runes on stone walls'}],
+            'npcs': [{'name': 'Oren', 'role': 'Mayor', 'appearance': 'Silver hair'}]}
+    monkeypatch.setattr(parser, '_call_extract_llm', AsyncMock(return_value=json.dumps(data)))
+    async def unavailable(*args, **kwargs):
+        if mode == 'timeout':
+            await asyncio.sleep(10)
+        elif mode == 'error':
+            raise RuntimeError('Unavailable')
+        return []
+    monkeypatch.setattr(parser, '_call_chunks_llm', unavailable)
+    monkeypatch.setattr(parser, 'CHUNK_TIMEOUT_SECONDS', 0.01)
+    parsed, chunks = await parser.run_module_parser('Original module text')
+    assert parsed['scenes'] == data['scenes'] and parsed['npcs'] == data['npcs']
+    assert any('Blue runes on stone walls' in c['content'] for c in chunks)
+    assert any('Silver hair' in c['content'] for c in chunks)

@@ -11,6 +11,7 @@ WF1 — 模组解析 LangGraph 图
   - 失败重试 1 次，仍失败则跳过该段/批，记录到 _failed_segments
 """
 
+import asyncio
 import json
 import logging
 from typing import TypedDict
@@ -35,6 +36,7 @@ from services.graphs.module_parser_prompts import (
 from services.llm import get_llm
 
 logger = logging.getLogger(__name__)
+CHUNK_TIMEOUT_SECONDS = 90
 
 # State
 # ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -188,6 +190,23 @@ async def _call_chunks_llm(sub_module_data_json: str, batch_info: str = "") -> l
 
 
 async def generate_rag_chunks(state: ModuleParserState) -> dict:
+    """Auxiliary retrieval enrichment must not discard or indefinitely block a valid module."""
+    data = state.get('module_data')
+    if not data:
+        return {'llm_chunk_output': '[]'}
+    try:
+        result = await asyncio.wait_for(_generate_rag_chunks(state), timeout=CHUNK_TIMEOUT_SECONDS)
+        if json.loads(result['llm_chunk_output']):
+            return result
+    except Exception as exc:
+        logger.warning('Retrieval enrichment unavailable (%s); using extracted content', type(exc).__name__)
+    from services.authored_module_service import authored_rag_chunks
+    content = {**data, 'setting': data.get('setting') or '', 'plot_summary': data.get('plot_summary') or ''}
+    chunks = authored_rag_chunks(content)
+    return {'llm_chunk_output': json.dumps(chunks, ensure_ascii=False)}
+
+
+async def _generate_rag_chunks(state: ModuleParserState) -> dict:
     module_data = state.get("module_data")
     if not module_data:
         return {"llm_chunk_output": "[]"}
