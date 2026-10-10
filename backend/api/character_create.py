@@ -175,6 +175,7 @@ async def create_player_character(
     character = Character(
         gender=req.gender,
         gender_label=req.gender_label,
+        appearance_description=req.appearance_description,
         portrait=req.portrait.model_dump(),
         user_id=user_id,
         is_player=True,

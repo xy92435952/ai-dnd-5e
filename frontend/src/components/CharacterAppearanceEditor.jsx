@@ -3,13 +3,14 @@ import { charactersApi } from '../api/client'
 import { CHARACTER_ART, BUILTIN_ART, GENDERS, changeGender, chooseBuiltin, defaultPortrait, portraitAsset, portraitCrop } from '../utils/characterArt'
 import CharacterPortrait from './CharacterPortrait'
 import EntityMedallion from './EntityMedallion'
+import PortraitGenerator from './PortraitGenerator'
 import { classKey } from './Crests'
 import '../styles/character-art.css'
 
 const ART_CLASSES = [...new Map(CHARACTER_ART.map(item => [item.class, item.label.split(' · ')[0]]))]
 const PAGE_SIZE = 8
 
-export default function CharacterAppearanceEditor({ value, onChange, disabled = false, onBusyChange }) {
+export default function CharacterAppearanceEditor({ value, onChange, disabled = false, onBusyChange, backstory }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [library, setLibrary] = useState(null)
@@ -61,6 +62,7 @@ export default function CharacterAppearanceEditor({ value, onChange, disabled = 
         {value.gender === 'custom' && <label className="appearance-field">自定义性别
           <input maxLength={40} value={value.gender_label || ''} disabled={locked} onChange={e => update({ gender_label: e.target.value })} placeholder="按你的角色设定填写" />
         </label>}
+        <PortraitGenerator key={value.id || 'draft'} value={value} onChange={onChange} disabled={locked} backstory={backstory} />
         <div className="appearance-modes">
           <button type="button" disabled={locked} aria-pressed={portrait.source === 'auto'} onClick={() => update({ portrait: defaultPortrait() })}>按职业与性别匹配</button>
           <button type="button" disabled={locked} aria-pressed={portrait.source === 'emblem'} onClick={() => update({ portrait: { ...defaultPortrait(), source: 'emblem' } })}>使用职业徽章</button>

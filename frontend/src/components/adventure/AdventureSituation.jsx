@@ -2,8 +2,9 @@ import { useState } from 'react'
 import EntityMedallion from '../EntityMedallion'
 import AdventureSceneArt from './AdventureSceneArt'
 import { characterHealth, characterIdentity, getAdventureSceneArt } from '../../utils/adventurePresentation'
+import { useModuleArtUrl } from '../../hooks/useModuleArtwork'
 
-export default function AdventureSituation({ session, quest, scene, actor, controllers = {}, pendingCheck }) {
+export default function AdventureSituation({ session, quest, scene, actor, controllers = {}, pendingCheck, generatedArt }) {
   const [artHidden, setArtHidden] = useState(() => {
     try { return localStorage.getItem('adventure-art-hidden') === 'true' } catch { return false }
   })
@@ -15,7 +16,10 @@ export default function AdventureSituation({ session, quest, scene, actor, contr
   const title = quest?.quest || milestone?.title || '探索眼前的线索'
   const next = completed ? quest?.outcome || '目标已达成，可以整理收获或选择新的方向。'
     : quest?.next_step || '观察环境、与人物交谈，或提出你自己的行动。'
-  const art = getAdventureSceneArt(scene, session?.current_scene, session?.game_state?.location_graph)
+  const baseArt = getAdventureSceneArt(scene, session?.current_scene, session?.game_state?.location_graph)
+  const matchingArt = generatedArt?.location === baseArt.location ? generatedArt : null
+  const generatedUrl = useModuleArtUrl(matchingArt?.asset_id, matchingArt?.session_id)
+  const art = generatedUrl ? { ...baseArt, id: matchingArt.asset_id, src: generatedUrl, srcSet: undefined } : baseArt
   const health = characterHealth(actor)
   return <section className="adventure-situation" aria-label="当前处境与目标" data-danger={art.danger} data-completed={Boolean(completed)}>
     {art.id && !artHidden && <AdventureSceneArt key={art.id} art={art} />}

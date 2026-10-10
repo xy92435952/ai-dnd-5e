@@ -8,12 +8,17 @@ import { classKey } from '../components/Crests'
 import { TutorialEntryCard, TutorialHost } from '../components/Tutorial'
 import { getTutorialProgress } from '../utils/tutorialProgress'
 import { useUser } from '../hooks/useUser'
+import { moduleArtApi } from '../api/moduleArt'
+import ModuleArtStudio from '../components/ModuleArtStudio'
 
 export default function Home() {
   const navigate = useNavigate()
   const { setSelectedModule, resetGame } = useGameStore()
 
   const [modules, setModules] = useState([])
+  const [artCapabilities, setArtCapabilities] = useState(null)
+  const [generateArt, setGenerateArt] = useState(false)
+  const [artModule, setArtModule] = useState(null)
   const [sessions, setSessions] = useState([])
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState('')
@@ -30,6 +35,14 @@ export default function Home() {
   const tutorialProgress = getTutorialProgress()
 
   const { displayName } = useUser()
+
+  useEffect(() => {
+    let cancelled = false
+    moduleArtApi.capabilities().then(value => {
+      if (!cancelled) { setArtCapabilities(value); setGenerateArt(value.enabled) }
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [])
 
   useEffect(() => {
     resetGame()
@@ -50,7 +63,7 @@ export default function Home() {
     if (!file) return
     setUploading(true); setUploadError(''); setHomeActionError(''); setHomeConfirmAction(null)
     try {
-      const result = await modulesApi.upload(file)
+      const result = generateArt ? await modulesApi.upload(file, true) : await modulesApi.upload(file)
       const imported = result.status === 'done' ? await modulesApi.get(result.id) : result
       setModules(prev => [{ ...imported, parse_status: imported.parse_status || result.status, file_type: file.name.split('.').pop() }, ...prev])
       if (result.status !== 'done') pollModuleStatus(result.id)
@@ -282,6 +295,11 @@ export default function Home() {
             )}
           </div>
 
+          {artCapabilities?.enabled && <label className="module-art-upload-option">
+            <input type="checkbox" checked={generateArt} disabled={uploading} onChange={e => setGenerateArt(e.target.checked)} />
+            <span>上传后自动配图 · 最多 {artCapabilities.max_images} 张，已有美术直接复用<br />
+              今日已使用 {artCapabilities.attempts_today}/{artCapabilities.daily_limit} 次生图请求</span>
+          </label>}
           {uploadError && (
             <p className="home-upload-error" role="alert">
               ⚠ {uploadError}
@@ -299,6 +317,7 @@ export default function Home() {
             <div className="home-module-grid">
               {modules.map((m, i) => (
                 <ModuleCard key={m.id} m={m} featured={i === 0}
+                  onArt={artCapabilities?.enabled ? e => { e.stopPropagation(); setArtModule(m) } : null}
                   onSelect={() => handleSelectModule(m)}
                   onDelete={(e) => handleDeleteModule(m.id, e)} />
               ))}
@@ -354,6 +373,7 @@ export default function Home() {
         </div>
       )}
 
+      {artModule && <ModuleArtStudio key={artModule.id} module={artModule} capabilities={artCapabilities} onClose={() => setArtModule(null)} />}
       {/* 教程顶层容器 —— welcome → runner */}
       <TutorialHost
         open={tutorialOpen}
@@ -367,7 +387,7 @@ export default function Home() {
 }
 
 /* ── 模组卡 ── */
-function ModuleCard({ m, featured, onSelect, onDelete }) {
+function ModuleCard({ m, featured, onSelect, onDelete, onArt }) {
   const ready = m.parse_status === 'done'
   return (
     <div
@@ -401,6 +421,7 @@ function ModuleCard({ m, featured, onSelect, onDelete }) {
       {ready && (
         <div className="home-card-actions">
           <button className="btn-gold">开始冒险 ►</button>
+          {onArt && <button className="btn-ghost" type="button" onClick={onArt}>美术资产</button>}
           <button
             className="btn-ghost home-module-delete"
             onClick={onDelete}

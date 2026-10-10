@@ -1,0 +1,6 @@
+.game-modal{margin:auto;width:min(860px,calc(100vw - 32px));max-height:90dvh;padding:0;border:1px solid #ab915c;border-radius:12px;background:#152327;color:#eee1c6;overflow:auto}
+.game-modal::backdrop{background:#02070bdf}
+.game-modal-content{padding:24px}
+.game-modal header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px}
+.game-modal h2{margin:0}
+@media(max-width:620px){.game-modal-content{padding:16px}}

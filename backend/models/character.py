@@ -18,6 +18,7 @@ class Character(Base):
     name       = Column(String(100), nullable=False)
     gender = Column(String(20), nullable=True)
     gender_label = Column(String(40), nullable=True)
+    appearance_description = Column(Text, nullable=True)
     portrait = Column(JSON, nullable=True)
     appearance_revision = Column(Integer, nullable=False, default=0, server_default='0')
 

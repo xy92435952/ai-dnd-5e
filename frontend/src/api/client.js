@@ -45,9 +45,10 @@ export const authApi = {
 
 // ── 模组 ──────────────────────────────────────────────────
 export const modulesApi = {
-  upload: (file) => {
+  upload: (file, generateArt = false) => {
     const form = new FormData()
     form.append('file', file)
+    if (generateArt) form.append('generate_art', 'true')
     return api.post('/modules/upload', form, {
       headers: { 'Content-Type': 'multipart/form-data' },
     })

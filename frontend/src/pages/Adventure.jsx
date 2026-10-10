@@ -47,6 +47,7 @@ import AdventureTopBar from '../components/adventure/AdventureTopBar'
 import AdventureSituation from '../components/adventure/AdventureSituation'
 import AdventureRewards from '../components/adventure/AdventureRewards'
 import AdventurePeople from '../components/adventure/AdventurePeople'
+import { useSessionArtwork } from '../hooks/useModuleArtwork'
 import AdventureProgress from '../components/adventure/AdventureProgress'
 import AdventureRestResult from '../components/adventure/AdventureRestResult'
 import '../styles/adventure-decision.css'
@@ -171,6 +172,10 @@ export default function Adventure() {
     revisionSync,
   })
   const partyCharacters = [player, ...(companions || [])].filter(Boolean)
+  const artwork = useSessionArtwork(session?.session_id, session?.session_revision,
+    session?.game_state?.location_graph?.current_location_id, session?.combat_revision)
+  const illustratedPeople = (session?.game_state?.npcs || []).map(person => artwork?.portraits?.[person.id]
+    ? { ...person, portrait: artwork.portraits[person.id] } : person)
   const controlledIds = session?.controlled_character_ids ?? partyCharacters.map(character => character.id)
   const actingCharacter = partyCharacters.find(character => character.id === selectedActorId && controlledIds.includes(character.id))
     || partyCharacters.find(character => controlledIds.includes(character.id))
@@ -551,7 +556,7 @@ export default function Adventure() {
       {/* ═══ 主舞台区 ═══ */}
       <section className="adventure-main-stack" aria-label="冒险行动区">
 
-        <AdventureSituation session={session} quest={questLine} scene={sceneVibe}
+        <AdventureSituation session={session} quest={questLine} scene={sceneVibe} generatedArt={artwork?.scene}
           actor={actingCharacter || player} controllers={controllers} pendingCheck={pendingCheck} />
         <AdventureRewards session={session} actor={actingCharacter || player}
           onOpenLoot={() => setLootOpen(true)}
@@ -594,7 +599,7 @@ export default function Adventure() {
           onAiAction={handleAiTakeover}
         />
         <DialoguePanel
-          people={session?.game_state?.npcs || []}
+          people={illustratedPeople}
           companions={partyCharacters}
           rules={session?.game_state?.gameplay?.rules}
           dialogueMode={dialogueMode}
@@ -625,7 +630,7 @@ export default function Adventure() {
           actionBlockedReason={actionBlockedReason}
         />
 
-        <AdventurePeople people={session?.game_state?.npcs || []} onDraft={text => {
+        <AdventurePeople people={illustratedPeople} onDraft={text => {
           setInput(previous => previous ? `${previous}\n${text}` : text)
           finishPresentation()
           requestAnimationFrame(() => { inputRef.current?.focus(); inputRef.current?.scrollIntoView({ block: 'center' }) })

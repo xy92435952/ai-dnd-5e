@@ -239,6 +239,7 @@ export default function CharacterCreate() {
         name:              form.name,
         gender:            form.gender,
         gender_label:      form.gender_label,
+        appearance_description: form.appearance_description || '',
         portrait:          form.portrait,
         race:              form.race,
         char_class:        form.char_class,

@@ -4,6 +4,8 @@ from .session import Session, CombatState, GameLog
 from .session_member import SessionMember
 from .user import User
 from .portrait_asset import PortraitAsset
+from .module_art import ModuleArtJob, ModuleArtAsset, ModuleArtAttempt
+from .portrait_generation import PortraitGeneration
 
 __all__ = [
     "Module",
@@ -14,4 +16,8 @@ __all__ = [
     "SessionMember",
     "User",
     "PortraitAsset",
+    "ModuleArtJob",
+    "ModuleArtAsset",
+    "ModuleArtAttempt",
+    "PortraitGeneration",
 ]

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import '../styles/modal-dialog.css'
 
 /** Native modal focus/escape handling; returns focus to the opening control. */
 export default function ModalDialog({ children, label, onClose, className = '' }) {

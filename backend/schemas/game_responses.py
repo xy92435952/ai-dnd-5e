@@ -28,6 +28,7 @@ class CharacterBrief(BaseModel):
     model_config = ConfigDict(extra="allow")
     gender: Gender = 'unspecified'
     gender_label: str = ''
+    appearance_description: str = ''
     portrait: CharacterPortrait = CharacterPortrait()
     appearance_revision: int = 0
 
@@ -310,6 +311,7 @@ class CharacterDetail(BaseModel):
     model_config = ConfigDict(extra="allow")
     gender: Gender = 'unspecified'
     gender_label: str = ''
+    appearance_description: str = ''
     portrait: CharacterPortrait = CharacterPortrait()
     appearance_revision: int = 0
 

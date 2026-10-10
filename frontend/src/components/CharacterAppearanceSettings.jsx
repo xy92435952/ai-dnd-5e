@@ -12,6 +12,7 @@ export default function CharacterAppearanceSettings({ character, onSaved }) {
     try {
       const updated = await charactersApi.updateAppearance(character.id, {
         gender: draft.gender || 'unspecified', gender_label: draft.gender_label || '',
+        appearance_description: draft.appearance_description || '',
         portrait: draft.portrait,
         expected_appearance_revision: draft.appearance_revision || 0,
       })

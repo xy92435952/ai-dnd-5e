@@ -15,6 +15,18 @@ class Settings(BaseSettings):
     companion_reaction_timeout_seconds: float = 8.0
     opening_timeout_seconds: float = 20.0
 
+    # Optional module artwork; independent from the narrator credentials.
+    image_generation_enabled: bool = False
+    image_api_key: str = ""
+    image_base_url: str = ""
+    image_model: str = "gpt-image-2-5-flare"
+    image_quality: str = "medium"
+    image_timeout_seconds: float = 180.0
+    image_max_per_module: int = 6
+    image_daily_attempt_limit: int = 24
+    image_allowed_usernames: str = "test"
+    image_trust_env: bool = True
+
     # ChromaDB（本地 RAG 向量库）
     chromadb_path: str = "./chromadb_data"
 

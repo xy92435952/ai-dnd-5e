@@ -12,6 +12,10 @@ export const genderLabel = entity => entity.gender === 'custom' ? entity.gender_
 export function portraitAsset(entity = {}) {
   if (!entity) return null
   const portrait = entity.portrait || defaultPortrait()
+  if (portrait.source === 'module') {
+    return /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(portrait.asset_id || '') && portrait.session_id
+      ? { moduleAsset: portrait.asset_id, sessionId: portrait.session_id } : null
+  }
   if (portrait.source === 'emblem') return null
   if (portrait.source === 'upload') {
     return /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(portrait.asset_id || '') ? { upload: portrait.asset_id } : null

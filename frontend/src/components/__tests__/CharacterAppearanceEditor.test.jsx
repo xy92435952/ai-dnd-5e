@@ -80,6 +80,7 @@ describe('character appearance', () => {
     fireEvent.change(screen.getByLabelText('导入自设'), { target: { files: [new File(['image'], 'hero.png', { type: 'image/png' })] } })
     await waitFor(() => expect(screen.getByText('保存角色形象')).toBeEnabled())
     expect(screen.getByLabelText('自定义性别')).toHaveValue('流动')
+    await waitFor(() => expect(create).toHaveBeenCalled())
     fireEvent.change(screen.getByLabelText('放大'), { target: { value: '1.8' } })
     fireEvent.click(screen.getByText('保存角色形象'))
     await waitFor(() => expect(saved).toHaveBeenCalled())

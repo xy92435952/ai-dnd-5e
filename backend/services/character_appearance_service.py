@@ -21,6 +21,7 @@ def appearance_fields(character):
     return {
         'gender': getattr(character, 'gender', None) or 'unspecified',
         'gender_label': getattr(character, 'gender_label', None) or '',
+        'appearance_description': getattr(character, 'appearance_description', None) or '',
         'portrait': getattr(character, 'portrait', None) or CharacterPortrait().model_dump(),
         'appearance_revision': getattr(character, 'appearance_revision', None) or 0,
     }

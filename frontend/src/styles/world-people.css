@@ -6,11 +6,6 @@
 .person-card>span:last-child{display:flex;flex-direction:column;min-width:0}
 .person-card strong{overflow-wrap:anywhere}
 .person-card small{color:#bdc6bd;font-size:12px}
-.game-modal{margin:auto;width:min(860px,calc(100vw - 32px));max-height:90dvh;padding:0;border:1px solid #ab915c;border-radius:12px;background:#152327;color:#eee1c6;overflow:auto}
-.game-modal::backdrop{background:#02070bdf}
-.game-modal-content{padding:24px}
-.game-modal header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px}
-.game-modal h2{margin:0}
 .person-detail{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px}
 .person-detail p,.person-detail li{font-size:16px;line-height:1.75}
 .person-detail .character-portrait{max-height:65dvh}
@@ -18,7 +13,7 @@
 .dialogue-speaker-portrait .character-portrait{max-height:165px}
 .dialogue-stage-player::after{content:"";display:block;clear:both}
 .person-card:focus-visible,.adventure-people summary:focus-visible{outline:3px solid #ecd28d;outline-offset:3px}
-@media(max-width:620px){.game-modal-content{padding:16px}
+@media(max-width:620px){
 .person-detail{grid-template-columns:1fr;gap:12px}
 .person-detail .character-portrait{max-height:38dvh}
 .adventure-people summary span{display:block;margin:4px 0 0}

@@ -50,6 +50,9 @@ vi.mock('../../utils/tutorialProgress', () => ({
   getTutorialProgress: getTutorialProgressMock,
 }))
 
+vi.mock('../../api/moduleArt', () => ({ moduleArtApi: { capabilities: vi.fn() } }))
+import { moduleArtApi } from '../../api/moduleArt'
+
 import Home from '../Home'
 
 function renderHome() {
@@ -63,6 +66,7 @@ function renderHome() {
 describe('Home responsive shell', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    moduleArtApi.capabilities.mockResolvedValue({ enabled: false })
     localStorage.setItem('tutorial_seen', '1')
     localStorage.removeItem('token')
     localStorage.removeItem('user')
@@ -199,6 +203,22 @@ describe('Home responsive shell', () => {
     expect(await screen.findByText('雾港最后的灯火')).toBeInTheDocument()
     expect(moduleUploadMock).toHaveBeenCalledWith(file)
     expect(moduleGetMock).toHaveBeenCalledWith('authored')
+    cleanup()
+  })
+
+  it.each([true, false])('uploads with the visible auto-art choice: %s', async enabled => {
+    moduleArtApi.capabilities.mockResolvedValue({ enabled: true, max_images: 6, daily_limit: 24, attempts_today: 0 })
+    moduleUploadMock.mockResolvedValue({ id: 'art-import', name: '配图测试', status: 'done' })
+    moduleGetMock.mockResolvedValue({ id: 'art-import', name: '配图测试', parse_status: 'done' })
+    renderHome()
+    const option = await screen.findByRole('checkbox', { name: /上传后自动配图/ })
+    expect(option).toBeChecked()
+    if (!enabled) fireEvent.click(option)
+    const picker = screen.getByRole('button', { name: '上传新模组' }).querySelector('input')
+    const file = new File(['{}'], 'art.json', { type: 'application/json' })
+    fireEvent.change(picker, { target: { files: [file] } })
+    expect(await screen.findByText('配图测试')).toBeInTheDocument()
+    expect(moduleUploadMock).toHaveBeenCalledWith(...(enabled ? [file, true] : [file]))
     cleanup()
   })
 

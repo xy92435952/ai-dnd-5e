@@ -1,0 +1,20 @@
+.module-art-upload-option { display: flex; align-items: start; gap: 10px; padding: 12px 4px 20px; color: var(--text-secondary, #b7ae9d); font-size: .875rem; }
+.game-modal.module-art-dialog { width: min(1000px, calc(100vw - 24px)); max-height: 90dvh; overflow: auto; padding: 0; margin: auto; border: 1px solid #8c7448; border-radius: 14px; background: #171917; color: #e8deca; box-shadow: 0 24px 90px #000a; }
+.module-art-dialog::backdrop { background: #080b0ecc; backdrop-filter: blur(4px); }
+.module-art-dialog.game-modal header { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+.module-art-dialog header small { color: var(--gold, #c7a45d); }
+.module-art-dialog.game-modal h2 { margin: 6px 0 14px; font-size: 1.4rem; color: #f0dbad; }
+.module-art-dialog p { line-height: 1.65; }
+.module-art-progress, .module-art-start { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 14px 0; }
+.module-art-start select { margin: 0 8px; padding: 6px; background: #211f1c; color: #f0e6d5; border: 1px solid #77684b; border-radius: 6px; }
+.module-art-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 16px; }
+.module-art-card { overflow: hidden; border: 1px solid #65553b; border-radius: 10px; background: #211e1a; }
+.module-art-preview { position: relative; aspect-ratio: 3 / 2; overflow: hidden; min-height: 0; background: #191b20; display: grid; place-items: center; color: #c5ae7b; }
+.module-art-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.module-art-card:not([data-kind="scene"]) .module-art-preview img { object-fit: contain; }
+.module-art-card-body { padding: 12px; }
+.module-art-card-body h3 { margin: 8px 0; font-size: 1rem; }
+.module-art-card-body p, .module-art-note { font-size: .8rem; color: #bcb3a4; }
+.module-art-card a { color: #e1bd74; font-size: .85rem; }
+.module-art-error { color: #f09b8a; }
+@media (max-width: 480px) { .module-art-dialog .game-modal-content { padding: 16px; } .module-art-grid { grid-template-columns: 1fr; } }

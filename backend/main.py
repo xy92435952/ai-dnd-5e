@@ -30,7 +30,15 @@ async def lifespan(app: FastAPI):
     cleanup_task = None
     if settings.enable_ws_stale_cleanup:
         cleanup_task = asyncio.create_task(_ws_stale_cleanup_loop())
+    from services.module_art_worker import configured, module_art_loop
+    art_task = asyncio.create_task(module_art_loop()) if configured() else None
     yield
+    if art_task is not None:
+        art_task.cancel()
+        try:
+            await art_task
+        except asyncio.CancelledError:
+            pass
     if cleanup_task is not None:
         cleanup_task.cancel()
         try:
@@ -58,6 +66,10 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(modules_router)
+from api.module_art import router as module_art_router
+app.include_router(module_art_router)
+from api.portrait_generation import router as portrait_generation_router
+app.include_router(portrait_generation_router)
 app.include_router(character_inventory_router)
 from api.character_art import router as character_art_router
 app.include_router(character_art_router)

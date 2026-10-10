@@ -88,6 +88,8 @@ async def update_appearance(character_id: str, req: AppearanceUpdate, db: AsyncS
         await assert_character_write_access(character, user_id, db)
         value = req.model_dump(exclude={'expected_appearance_revision'})
         current = appearance_fields(character)
+        if 'appearance_description' not in req.model_fields_set:
+            value['appearance_description'] = current['appearance_description']
         if all(current[key] == item for key, item in value.items()):
             return {'id': character.id, **appearance_fields(character)}
         if req.expected_appearance_revision != current['appearance_revision']:

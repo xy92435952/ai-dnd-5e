@@ -29,6 +29,7 @@ class CharacterAppearance(BaseModel):
     model_config = ConfigDict(extra='forbid')
     gender: Gender = 'unspecified'
     gender_label: str = Field(default='', max_length=40)
+    appearance_description: str = Field(default='', max_length=1800)
     portrait: CharacterPortrait = Field(default_factory=CharacterPortrait)
 
     @model_validator(mode='after')

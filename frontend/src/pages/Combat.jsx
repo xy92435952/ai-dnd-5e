@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { gameApi } from '../api/client'
 import { useGameStore } from '../store/gameStore'
 import { useUser } from '../hooks/useUser'
+import { useSessionArtwork } from '../hooks/useModuleArtwork'
 import { useCombatLog } from '../hooks/useCombatLog'
 import { useCombatRoom } from '../hooks/useCombatRoom'
 import { useCombatTargeting } from '../hooks/useCombatTargeting'
@@ -125,7 +126,7 @@ export default function Combat() {
   } = runtime
   const {
     entityPositions,
-    entities,
+    entities: baseEntities,
     cam,
     effectivePlayerId,
     currentTurnEntry,
@@ -136,7 +137,7 @@ export default function Combat() {
     hazards,
     objectives,
     terrainDetails,
-    selectedTargetEntity,
+    selectedTargetEntity: baseSelectedTargetEntity,
     controlledCharacter,
     initiativeChips,
     skillBar,
@@ -144,6 +145,11 @@ export default function Combat() {
     threatCells,
     aoeCells,
   } = derived
+  const artwork = useSessionArtwork(session?.session_id, session?.session_revision,
+    session?.game_state?.location_graph?.current_location_id, combat?.combat_revision)
+  const entities = useMemo(() => Object.fromEntries(Object.entries(baseEntities || {}).map(([id, entity]) =>
+    [id, artwork?.portraits?.[id] ? { ...entity, portrait: artwork.portraits[id] } : entity])), [baseEntities, artwork])
+  const selectedTargetEntity = entities[baseSelectedTargetEntity?.id] || baseSelectedTargetEntity
   const currentTurnControllerName = room && currentTurnEntry
     ? (room.members || []).find(member => member.character_id === currentTurnEntry.character_id)?.display_name
     : ''

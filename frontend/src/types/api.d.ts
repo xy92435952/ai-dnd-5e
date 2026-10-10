@@ -1716,6 +1716,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/module-art/assets/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Asset Bytes */
+        get: operations["asset_bytes_module_art_assets__asset_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/module-art/assets/{asset_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Art */
+        post: operations["retry_art_module_art_assets__asset_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/module-art/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Capabilities */
+        get: operations["capabilities_module_art_capabilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/module-art/modules/{module_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Art */
+        get: operations["get_art_module_art_modules__module_id__get"];
+        put?: never;
+        /** Start Art */
+        post: operations["start_art_module_art_modules__module_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/module-art/modules/{module_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Art */
+        post: operations["cancel_art_module_art_modules__module_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/module-art/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Session Art */
+        get: operations["session_art_module_art_sessions__session_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/modules/": {
         parameters: {
             query?: never;
@@ -1775,6 +1878,41 @@ export interface paths {
          * @description 删除模组
          */
         delete: operations["delete_module_modules__module_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portrait-generation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Latest Portrait */
+        get: operations["latest_portrait_portrait_generation_get"];
+        put?: never;
+        /** Generate Portrait */
+        post: operations["generate_portrait_portrait_generation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/portrait-generation/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Portrait */
+        post: operations["retry_portrait_portrait_generation__job_id__retry_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1875,6 +2013,11 @@ export interface components {
         };
         /** AppearanceResult */
         AppearanceResult: {
+            /**
+             * Appearance Description
+             * @default
+             */
+            appearance_description: string;
             /** Appearance Revision */
             appearance_revision: number;
             /**
@@ -1894,6 +2037,11 @@ export interface components {
         };
         /** AppearanceUpdate */
         AppearanceUpdate: {
+            /**
+             * Appearance Description
+             * @default
+             */
+            appearance_description: string;
             /** Expected Appearance Revision */
             expected_appearance_revision: number;
             /**
@@ -1908,6 +2056,14 @@ export interface components {
              */
             gender_label: string;
             portrait?: components["schemas"]["CharacterPortrait"];
+        };
+        /** ArtRequest */
+        ArtRequest: {
+            /**
+             * Max Images
+             * @default 6
+             */
+            max_images: number;
         };
         /** AttackRollRequest */
         AttackRollRequest: {
@@ -1956,6 +2112,11 @@ export interface components {
         Body_upload_module_modules_upload_post: {
             /** File */
             file: string;
+            /**
+             * Generate Art
+             * @default false
+             */
+            generate_art: boolean;
         };
         /** Body_upload_portrait_characters_portraits_upload_post */
         Body_upload_portrait_characters_portraits_upload_post: {
@@ -1996,6 +2157,11 @@ export interface components {
         CharacterBrief: {
             /** Ac */
             ac: number;
+            /**
+             * Appearance Description
+             * @default
+             */
+            appearance_description: string;
             /**
              * Appearance Revision
              * @default 0
@@ -2138,6 +2304,11 @@ export interface components {
             ac: number;
             /** Alignment */
             alignment?: string | null;
+            /**
+             * Appearance Description
+             * @default
+             */
+            appearance_description: string;
             /**
              * Appearance Revision
              * @default 0
@@ -2696,6 +2867,11 @@ export interface components {
             ability_scores: components["schemas"]["AbilityScores"];
             /** Alignment */
             alignment?: string | null;
+            /**
+             * Appearance Description
+             * @default
+             */
+            appearance_description: string;
             /** Background */
             background?: string | null;
             /** Backstory */
@@ -3622,6 +3798,44 @@ export interface components {
             };
         } & {
             [key: string]: unknown;
+        };
+        /** PortraitBrief */
+        PortraitBrief: {
+            /** Appearance Description */
+            appearance_description: string;
+            /**
+             * Char Class
+             * @default
+             */
+            char_class: string;
+            /** Character Id */
+            character_id?: string | null;
+            /**
+             * Gender
+             * @default unspecified
+             * @enum {string}
+             */
+            gender: "unspecified" | "male" | "female" | "custom";
+            /**
+             * Gender Label
+             * @default
+             */
+            gender_label: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Race
+             * @default
+             */
+            race: string;
+            /**
+             * Request Id
+             * Format: uuid
+             */
+            request_id: string;
         };
         /** PortraitCrop */
         PortraitCrop: {
@@ -7536,6 +7750,218 @@ export interface operations {
             };
         };
     };
+    asset_bytes_module_art_assets__asset_id__get: {
+        parameters: {
+            query?: {
+                session_id?: string | null;
+            };
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_art_module_art_assets__asset_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    capabilities_module_art_capabilities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    get_art_module_art_modules__module_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_art_module_art_modules__module_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_art_module_art_modules__module_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    session_art_module_art_sessions__session_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_modules_modules__get: {
         parameters: {
             query?: never;
@@ -7626,6 +8052,101 @@ export interface operations {
             header?: never;
             path: {
                 module_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    latest_portrait_portrait_generation_get: {
+        parameters: {
+            query?: {
+                character_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_portrait_portrait_generation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PortraitBrief"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_portrait_portrait_generation__job_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
             };
             cookie?: never;
         };

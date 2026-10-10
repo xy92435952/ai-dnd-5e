@@ -1,0 +1,238 @@
+import asyncio
+import io
+import json
+from pathlib import Path
+from unittest.mock import AsyncMock
+
+import pytest
+from PIL import Image
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.orm.attributes import flag_modified
+
+from api.auth import create_token
+from config import settings
+from models import Module, ModuleArtJob, ModuleArtAsset, User, SessionMember
+from schemas.gameplay import WorldEntity, WorldFact
+from services.gameplay_domain import initialize_gameplay, write_gameplay_state
+from services.module_art_worker import worker_step, recover_interrupted
+from services.module_art_plan import plan_assets, source_hash
+from services.module_image_provider import ImageProviderError
+
+pytestmark = pytest.mark.asyncio
+
+
+@pytest.fixture
+def art_enabled(monkeypatch, sample_user):
+    for key, value in {'image_generation_enabled': True, 'image_api_key': 'fake-image-key',
+                       'image_base_url': 'https://provider.invalid/v1',
+                       'image_allowed_usernames': sample_user.username,
+                       'image_daily_attempt_limit': 24, 'image_max_per_module': 6}.items():
+        monkeypatch.setattr(settings, key, value)
+    return {'Authorization': 'Bearer ' + create_token(sample_user.id, sample_user.username)}
+
+
+def image_result():
+    stream = io.BytesIO()
+    Image.new('RGB', (128, 128), 'navy').save(stream, format='WEBP')
+    return stream.getvalue(), 128, 128, 42
+
+
+async def test_upload_opt_in_is_persisted_and_generates_once(client, engine, db_session, sample_user, art_enabled):
+    package = json.loads((Path(__file__).parents[3] / 'examples/modules/the-last-beacon.json').read_text(encoding='utf-8'))
+    package['content']['scenes'][0].pop('visual', None)
+    response = await client.post('/modules/upload', headers=art_enabled,
+        data={'generate_art': 'true'}, files={'file': ('beacon.json', json.dumps(package).encode(), 'application/json')})
+    assert response.status_code == 200, response.text
+    module_id = response.json()['id']
+    before = await client.get('/module-art/modules/' + module_id, headers=art_enabled)
+    assert before.json()['status'] == 'waiting'
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    generate = AsyncMock(return_value=image_result())
+    assert await worker_step(factory, generate)
+    assert not await worker_step(factory, generate)
+    generate.assert_awaited_once()
+    result = (await client.get('/module-art/modules/' + module_id, headers=art_enabled)).json()
+    assert result['status'] == 'complete'
+    ready = [a for a in result['assets'] if a['status'] == 'ready']
+    assert len(ready) == 1
+    assert 'prompt' not in str(result) and 'fake-image-key' not in str(result)
+    assert (await client.get('/module-art/assets/' + ready[0]['id'], headers=art_enabled)).headers['content-type'] == 'image/webp'
+    repeat = await client.post('/module-art/modules/' + module_id, headers=art_enabled, json={'max_images': 6})
+    assert repeat.json()['status'] == 'complete'
+    assert not await worker_step(factory, generate)
+
+
+async def test_opt_out_and_unauthorized_do_not_queue(client, db_session, sample_user, art_enabled, monkeypatch):
+    monkeypatch.setattr('api.modules._parse_module_bg', AsyncMock())
+    denied = await client.post('/modules/upload', headers=art_enabled, data={'generate_art':'false'},
+        files={'file':('plain.txt', b'A quiet room.', 'text/plain')})
+    assert denied.status_code == 200
+    assert not (await db_session.scalars(select(ModuleArtJob))).all()
+    other = User(username='unapproved', password_hash='x')
+    db_session.add(other)
+    await db_session.commit()
+    headers = {'Authorization':'Bearer ' + create_token(other.id, other.username)}
+    assert not (await client.get('/module-art/capabilities', headers=headers)).json()['enabled']
+    denied = await client.post('/modules/upload', headers=headers, data={'generate_art':'true'},
+        files={'file':('plain.txt', b'A quiet room.', 'text/plain')})
+    assert denied.status_code == 403
+
+
+async def test_budget_failure_retry_and_recovery(client, engine, db_session, sample_module, sample_user, art_enabled, monkeypatch):
+    sample_module.user_id = sample_user.id
+    sample_module.parse_status = 'done'
+    sample_module.parsed_content = {'scenes':[{'name':'A','description':'Stone hall'},{'name':'B','description':'Forest'}]}
+    await db_session.commit()
+    url = '/module-art/modules/' + sample_module.id
+    assert (await client.post(url, headers=art_enabled, json={'max_images':1})).status_code == 200
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    generate = AsyncMock(side_effect=ImageProviderError('temporary failure'))
+    assert await worker_step(factory, generate)
+    assert not await worker_step(factory, generate)
+    result = (await client.get(url, headers=art_enabled)).json()
+    assert sorted(a['status'] for a in result['assets']) == ['deferred','failed']
+    failed = next(a for a in result['assets'] if a['status'] == 'failed')
+    monkeypatch.setattr(settings,'image_daily_attempt_limit',1)
+    assert (await client.post('/module-art/assets/'+failed['id']+'/retry',headers=art_enabled)).status_code == 429
+    monkeypatch.setattr(settings,'image_daily_attempt_limit',24)
+    assert (await client.post('/module-art/assets/'+failed['id']+'/retry',headers=art_enabled)).status_code == 200
+    assert await worker_step(factory, generate)
+    assert (await client.post('/module-art/assets/'+failed['id']+'/retry',headers=art_enabled)).status_code == 409
+    asset = await db_session.get(ModuleArtAsset, failed['id'])
+    asset.status = 'generating'
+    await db_session.commit()
+    await recover_interrupted(factory)
+    await db_session.refresh(asset)
+    assert asset.status == 'failed' and '服务曾中断' in asset.error
+    assert not await worker_step(factory, generate)
+    assert generate.await_count == 2
+
+
+async def test_cancel_during_generation_keeps_only_inflight_result(client, engine, db_session, sample_module, sample_user, art_enabled):
+    sample_module.user_id, sample_module.parse_status = sample_user.id, 'done'
+    sample_module.parsed_content = {'scenes':[{'name':'A'},{'name':'B'}]}
+    await db_session.commit()
+    url = '/module-art/modules/'+sample_module.id
+    await client.post(url,headers=art_enabled,json={'max_images':2})
+    entered, release = asyncio.Event(), asyncio.Event()
+    async def generate(*_):
+        entered.set()
+        await release.wait()
+        return image_result()
+    factory = async_sessionmaker(engine,expire_on_commit=False)
+    task = asyncio.create_task(worker_step(factory,generate))
+    await entered.wait()
+    await client.post(url+'/cancel',headers=art_enabled)
+    release.set()
+    await task
+    assert not await worker_step(factory,generate)
+    result = (await client.get(url,headers=art_enabled)).json()
+    assert result['status'] == 'cancelled'
+    assert sorted(a['status'] for a in result['assets']) == ['cancelled','ready']
+
+
+async def test_art_projection_and_bytes_hide_future_npcs_and_other_modules(client, db_session, sample_session,
+        sample_character, sample_module, sample_user, art_enabled):
+    sample_module.user_id = sample_user.id
+    parsed = {'scenes':[{'id':'harbor','name':'Harbor'},{'id':'secret','name':'Hidden Cave'}],
+              'npcs':[{'entity_id':'guard','name':'Guard'},{'entity_id':'spy','name':'Secret Spy'}]}
+    sample_module.parsed_content = parsed
+    sample_session.game_state = {}
+    state = initialize_gameplay(sample_session,[sample_character])
+    state.world.entities['guard'] = WorldEntity(id='guard',kind='npc',name='Guard')
+    state.world.entities['spy'] = WorldEntity(id='spy',kind='npc',name='Secret Spy',visibility={'scope':'dm'})
+    write_gameplay_state(sample_session,state)
+    assets=[]
+    for plan in plan_assets(parsed,6):
+        asset = ModuleArtAsset(module_id=sample_module.id,user_id=sample_user.id,**{**plan,'status':'ready'},image=image_result()[0])
+        db_session.add(asset); assets.append(asset)
+    await db_session.commit()
+    base='/module-art/sessions/'+sample_session.id
+    projection=(await client.get(base,headers=art_enabled)).json()
+    assert projection['scene']['location_id'] == 'harbor'
+    assert set(projection['portraits']) == {'guard'}
+    assert 'Secret Spy' not in str(projection) and 'Hidden Cave' not in str(projection)
+    for asset in assets:
+        response=await client.get('/module-art/assets/'+asset.id,params={'session_id':sample_session.id},headers=art_enabled)
+        assert response.status_code == (200 if asset.target_key in ('harbor','guard') else 404)
+    other=User(username='outsider',password_hash='x');db_session.add(other);await db_session.commit()
+    other_headers={'Authorization':'Bearer '+create_token(other.id,other.username)}
+    assert (await client.get(base,headers=other_headers)).status_code == 403
+    assert (await client.get('/module-art/assets/'+assets[0].id,headers=other_headers)).status_code == 404
+    parsed['scenes'][0]['description']='Changed scene, stale art must disappear'
+    flag_modified(sample_module,'parsed_content');await db_session.commit()
+    assert (await client.get(base,headers=art_enabled)).json()['scene'] is None
+
+
+async def test_guest_access_uses_revealed_character_facts(client, db_session, sample_session, sample_character,
+        sample_module, sample_user, art_enabled):
+    from models import Character
+    sample_module.user_id=sample_user.id
+    monster={'id':'mimic','name':'Mimic','visual':{'asset_id':'monster-mimic-v1','requires_fact':'true-form'}}
+    sample_module.parsed_content={'monsters':[monster]}
+    guest=User(username='guest_art',password_hash='x');db_session.add(guest);await db_session.flush()
+    guest_char=Character(name='Guest',session_id=sample_session.id,user_id=guest.id,race='Human',char_class='Fighter',ability_scores={},hp_current=10)
+    db_session.add(guest_char);await db_session.flush()
+    sample_session.is_multiplayer=True
+    db_session.add_all([SessionMember(session_id=sample_session.id,user_id=sample_user.id,character_id=sample_character.id),
+                       SessionMember(session_id=sample_session.id,user_id=guest.id,character_id=guest_char.id)])
+    sample_session.combat_active=True
+    sample_session.game_state={'enemies':[{'id':'enemy-1','source_monster_id':'mimic','visual':monster['visual']}]}
+    state=initialize_gameplay(sample_session,[sample_character,guest_char])
+    state.world.facts['true-form']=WorldFact(id='true-form',subject_id='enemy-1',text='Revealed',
+        visibility={'scope':'characters','character_ids':[sample_character.id]})
+    write_gameplay_state(sample_session,state)
+    asset=ModuleArtAsset(module_id=sample_module.id,user_id=sample_user.id,kind='monster',target_key='mimic',
+        name='Mimic',source_hash=source_hash(monster),status='ready',image=image_result()[0])
+    db_session.add(asset);await db_session.commit()
+    url='/module-art/sessions/'+sample_session.id
+    assert 'enemy-1' in (await client.get(url,headers=art_enabled)).json()['portraits']
+    guest_headers={'Authorization':'Bearer '+create_token(guest.id,guest.username)}
+    assert not (await client.get(url,headers=guest_headers)).json()['portraits']
+    assert (await client.get('/module-art/assets/'+asset.id,params={'session_id':sample_session.id},headers=guest_headers)).status_code == 404
+
+
+async def test_plan_limits_reuses_and_does_not_include_secret_fields():
+    parsed={'scenes':[{'name':'A','description':'Harbor','visual':{'asset_id':'harbor-v1'}},
+                      {'name':'B'},{'name':'C'},{'name':'D','visual':{'asset_id':'none'}}],
+            'npcs':[{'name':'Mage','appearance':'Blue cloak','secret':'SECRET-NPC'}],
+            'monsters':[{'id':'m','name':'Beast','hp':999,'secret':'SECRET-MONSTER'}],
+            'plot_summary':'SECRET-PLOT'}
+    rows=plan_assets(parsed,3)
+    assert len([a for a in rows if a['status']=='reused'])==1
+    assert {a['kind'] for a in rows if a['status']=='queued'}=={'scene','npc','monster'}
+    assert 'SECRET-' not in str([a['prompt'] for a in rows])
+
+
+async def test_deleting_inflight_module_discards_result_but_keeps_quota(client, engine, db_session,
+        sample_module, sample_user, art_enabled, monkeypatch, tmp_path):
+    from models import ModuleArtAttempt
+    from services.module_art_worker import daily_attempts
+    sample_module.user_id, sample_module.parse_status = sample_user.id, 'done'
+    sample_module.parsed_content = {'scenes': [{'name': 'Harbor'}]}
+    await db_session.commit()
+    module_id = sample_module.id
+    await client.post('/module-art/modules/' + module_id, headers=art_enabled, json={'max_images': 1})
+    entered, release = asyncio.Event(), asyncio.Event()
+    async def generate(*_):
+        entered.set()
+        await release.wait()
+        return image_result()
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    task = asyncio.create_task(worker_step(factory, generate))
+    await entered.wait()
+    assert (await client.delete('/modules/' + module_id, headers=art_enabled)).status_code == 200
+    release.set()
+    assert await task
+    assert not (await db_session.scalars(select(ModuleArtAsset))).all()
+    assert not (await db_session.scalars(select(ModuleArtJob))).all()
+    assert len((await db_session.scalars(select(ModuleArtAttempt))).all()) == 1
+    assert await daily_attempts(db_session, sample_user.id) == 1
+    monkeypatch.setattr(settings, 'image_daily_attempt_limit', 1)
+    monkeypatch.setattr(settings, 'upload_dir', str(tmp_path))
+    rejected = await client.post('/modules/upload', headers=art_enabled, data={'generate_art': 'true'},
+        files={'file': ('over-budget.txt', b'A quiet room.', 'text/plain')})
+    assert rejected.status_code == 429
+    assert not list(tmp_path.iterdir())
+    assert not (await db_session.scalars(select(Module))).all()

@@ -255,6 +255,12 @@
       "AppearanceResult": {
         "additionalProperties": false,
         "properties": {
+          "appearance_description": {
+            "default": "",
+            "maxLength": 1800,
+            "title": "Appearance Description",
+            "type": "string"
+          },
           "appearance_revision": {
             "title": "Appearance Revision",
             "type": "integer"
@@ -294,6 +300,12 @@
       "AppearanceUpdate": {
         "additionalProperties": false,
         "properties": {
+          "appearance_description": {
+            "default": "",
+            "maxLength": 1800,
+            "title": "Appearance Description",
+            "type": "string"
+          },
           "expected_appearance_revision": {
             "minimum": 0.0,
             "title": "Expected Appearance Revision",
@@ -324,6 +336,19 @@
           "expected_appearance_revision"
         ],
         "title": "AppearanceUpdate",
+        "type": "object"
+      },
+      "ArtRequest": {
+        "properties": {
+          "max_images": {
+            "default": 6,
+            "maximum": 12.0,
+            "minimum": 1.0,
+            "title": "Max Images",
+            "type": "integer"
+          }
+        },
+        "title": "ArtRequest",
         "type": "object"
       },
       "AttackRollRequest": {
@@ -444,6 +469,11 @@
             "contentMediaType": "application/octet-stream",
             "title": "File",
             "type": "string"
+          },
+          "generate_art": {
+            "default": false,
+            "title": "Generate Art",
+            "type": "boolean"
           }
         },
         "required": [
@@ -566,6 +596,11 @@
           "ac": {
             "title": "Ac",
             "type": "integer"
+          },
+          "appearance_description": {
+            "default": "",
+            "title": "Appearance Description",
+            "type": "string"
           },
           "appearance_revision": {
             "default": 0,
@@ -817,6 +852,11 @@
               }
             ],
             "title": "Alignment"
+          },
+          "appearance_description": {
+            "default": "",
+            "title": "Appearance Description",
+            "type": "string"
           },
           "appearance_revision": {
             "default": 0,
@@ -2037,6 +2077,12 @@
               }
             ],
             "title": "Alignment"
+          },
+          "appearance_description": {
+            "default": "",
+            "maxLength": 1800,
+            "title": "Appearance Description",
+            "type": "string"
           },
           "background": {
             "anyOf": [
@@ -4362,6 +4408,75 @@
           "narrative"
         ],
         "title": "PlayerActionResponse",
+        "type": "object"
+      },
+      "PortraitBrief": {
+        "additionalProperties": false,
+        "properties": {
+          "appearance_description": {
+            "maxLength": 1800,
+            "minLength": 6,
+            "title": "Appearance Description",
+            "type": "string"
+          },
+          "char_class": {
+            "default": "",
+            "maxLength": 50,
+            "title": "Char Class",
+            "type": "string"
+          },
+          "character_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character Id"
+          },
+          "gender": {
+            "default": "unspecified",
+            "enum": [
+              "unspecified",
+              "male",
+              "female",
+              "custom"
+            ],
+            "title": "Gender",
+            "type": "string"
+          },
+          "gender_label": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Gender Label",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Name",
+            "type": "string"
+          },
+          "race": {
+            "default": "",
+            "maxLength": 50,
+            "title": "Race",
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "appearance_description"
+        ],
+        "title": "PortraitBrief",
         "type": "object"
       },
       "PortraitCrop": {
@@ -10973,6 +11088,289 @@
         "summary": "Health"
       }
     },
+    "/module-art/assets/{asset_id}": {
+      "get": {
+        "operationId": "asset_bytes_module_art_assets__asset_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "session_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Asset Bytes",
+        "tags": [
+          "module-art"
+        ]
+      }
+    },
+    "/module-art/assets/{asset_id}/retry": {
+      "post": {
+        "operationId": "retry_art_module_art_assets__asset_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry Art",
+        "tags": [
+          "module-art"
+        ]
+      }
+    },
+    "/module-art/capabilities": {
+      "get": {
+        "operationId": "capabilities_module_art_capabilities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Capabilities",
+        "tags": [
+          "module-art"
+        ]
+      }
+    },
+    "/module-art/modules/{module_id}": {
+      "get": {
+        "operationId": "get_art_module_art_modules__module_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "module_id",
+            "required": true,
+            "schema": {
+              "title": "Module Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Art",
+        "tags": [
+          "module-art"
+        ]
+      },
+      "post": {
+        "operationId": "start_art_module_art_modules__module_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "module_id",
+            "required": true,
+            "schema": {
+              "title": "Module Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Art",
+        "tags": [
+          "module-art"
+        ]
+      }
+    },
+    "/module-art/modules/{module_id}/cancel": {
+      "post": {
+        "operationId": "cancel_art_module_art_modules__module_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "module_id",
+            "required": true,
+            "schema": {
+              "title": "Module Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Art",
+        "tags": [
+          "module-art"
+        ]
+      }
+    },
+    "/module-art/sessions/{session_id}": {
+      "get": {
+        "operationId": "session_art_module_art_sessions__session_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Session Art",
+        "tags": [
+          "module-art"
+        ]
+      }
+    },
     "/modules/": {
       "get": {
         "description": "获取当前用户的模组列表",
@@ -11120,6 +11518,130 @@
         "summary": "Get Module",
         "tags": [
           "modules"
+        ]
+      }
+    },
+    "/portrait-generation": {
+      "get": {
+        "operationId": "latest_portrait_portrait_generation_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "character_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Character Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Latest Portrait",
+        "tags": [
+          "portrait-generation"
+        ]
+      },
+      "post": {
+        "operationId": "generate_portrait_portrait_generation_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortraitBrief"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate Portrait",
+        "tags": [
+          "portrait-generation"
+        ]
+      }
+    },
+    "/portrait-generation/{job_id}/retry": {
+      "post": {
+        "operationId": "retry_portrait_portrait_generation__job_id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry Portrait",
+        "tags": [
+          "portrait-generation"
         ]
       }
     }

@@ -1,9 +1,9 @@
 import uuid
 import aiofiles
 from pathlib import Path
-from fastapi import APIRouter, UploadFile, File, HTTPException, Depends, BackgroundTasks
+from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Depends, BackgroundTasks
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, delete
 
 from database import get_db
 from models import Module
@@ -23,10 +23,14 @@ router = APIRouter(prefix="/modules", tags=["modules"])
 async def upload_module(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
+    generate_art: bool = Form(False),
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
 ):
     """Import a validated JSON package, or parse a prose document asynchronously."""
+    if generate_art:
+        from api.module_art import require_enabled
+        await require_enabled(db, user_id)
     if not file.filename or not is_allowed_file(file.filename):
         raise HTTPException(400, "不支持的文件格式，请上传 PDF / DOCX / MD / TXT / JSON 模组包")
 
@@ -66,8 +70,21 @@ async def upload_module(
         level_max=parsed["level_max"] if authored else 5,
         recommended_party_size=parsed["recommended_party_size"] if authored else 4,
     )
-    db.add(module)
-    await db.commit()
+    try:
+        db.add(module)
+        if generate_art:
+            from api.module_art import queue_job
+            from services.gameplay_lock import gameplay_session_lock
+            async with gameplay_session_lock('module-art:' + user_id):
+                await db.flush()
+                await queue_job(db, module, user_id, settings.image_max_per_module)
+                await db.commit()
+        else:
+            await db.commit()
+    except Exception:
+        await db.rollback()
+        save_path.unlink(missing_ok=True)
+        raise
     await db.refresh(module)
 
     # 后台解析
@@ -197,11 +214,16 @@ async def delete_module(
     assert_module_access(module, user_id)
 
     file_path = Path(module.file_path)
-    if file_path.exists():
+    if file_path.is_file():
         file_path.unlink()
 
-    await db.delete(module)
-    await db.commit()
+    from services.gameplay_lock import gameplay_session_lock
+    async with gameplay_session_lock('module-art:' + user_id):
+        from models import ModuleArtAsset, ModuleArtJob
+        await db.execute(delete(ModuleArtAsset).where(ModuleArtAsset.module_id == module_id))
+        await db.execute(delete(ModuleArtJob).where(ModuleArtJob.module_id == module_id))
+        await db.delete(module)
+        await db.commit()
 
     # 清理 Dify Knowledge Base 中的对应 chunks（异步，失败不影响主流程）
     try:
