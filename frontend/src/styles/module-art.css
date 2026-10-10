@@ -2,6 +2,7 @@
 .game-modal.module-art-dialog { width: min(1000px, calc(100vw - 24px)); max-height: 90dvh; overflow: auto; padding: 0; margin: auto; border: 1px solid #8c7448; border-radius: 14px; background: #171917; color: #e8deca; box-shadow: 0 24px 90px #000a; }
 .module-art-dialog::backdrop { background: #080b0ecc; backdrop-filter: blur(4px); }
 .module-art-dialog.game-modal header { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+.module-art-dialog header > button, .module-art-lightbox header > button { flex-shrink: 0; white-space: nowrap; }
 .module-art-dialog header small { color: var(--gold, #c7a45d); }
 .module-art-dialog.game-modal h2 { margin: 6px 0 14px; font-size: 1.4rem; color: #f0dbad; }
 .module-art-dialog p { line-height: 1.65; }
@@ -19,6 +20,9 @@
 .module-art-error { color: #f09b8a; }
 .module-art-progress-summary { flex: 1; min-width: min(100%, 250px); }
 .module-art-progress-summary progress { display: block; width: 100%; height: 7px; margin-top: 12px; accent-color: #c7a45d; }
+.module-art-progress-summary progress::-webkit-progress-bar { background: #35382f; border-radius: 4px; }
+.module-art-progress-summary progress::-webkit-progress-value { background: #c7a45d; border-radius: 4px; }
+.module-art-progress-summary progress::-moz-progress-bar { background: #c7a45d; border-radius: 4px; }
 .module-art-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 20px; }
 .module-art-filters button { padding: 8px 14px; border: 1px solid #65553b; border-radius: 20px; background: #211e1a; color: #cfc4ad; cursor: pointer; }
 .module-art-filters button[aria-pressed="true"] { background: #c7a45d; border-color: #e5c987; color: #1f201b; }
