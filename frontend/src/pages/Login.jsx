@@ -110,7 +110,7 @@ export default function Login() {
         </form>
 
         <p className="login-hint">
-          测试账号：test / 123456
+          首次来访，请创建自己的英雄档案。
         </p>
       </div>
     </div>
