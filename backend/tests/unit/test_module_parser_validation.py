@@ -79,6 +79,14 @@ def test_empty_visual_description_does_not_fall_back_to_secret_scene_text():
     assert 'Hidden pressure plate' not in plans[0]['prompt']
 
 
+def test_environmental_brief_does_not_send_a_dm_only_trap_title():
+    plans = plan_assets({'scenes': [{'name': 'Mine entrance and hidden pit trap',
+        'art_description': 'Wet rock, rotting wooden supports, dim torches'}]}, 0)
+    assert plans[0]['name'] == 'Mine entrance and hidden pit trap'
+    assert 'hidden pit trap' not in plans[0]['prompt']
+    assert 'Wet rock' in plans[0]['prompt']
+
+
 def test_long_module_merge_preserves_appearance_from_later_section():
     parsed = _merge_module_partials([
         {'npcs':[{'name':'Oren','role':'Mayor'}]},

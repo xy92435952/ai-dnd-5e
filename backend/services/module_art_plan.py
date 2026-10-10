@@ -49,6 +49,10 @@ def plan_assets(parsed, max_images):
         if kind == 'scene':
             description = item.get('art_description') if 'art_description' in item else item.get('description')
             brief['visible_environment'] = str(description or '')[:1400]
+            if brief['visible_environment']:
+                # DM-facing scene titles may name an unrevealed trap or plot outcome.
+                # The extracted environmental brief is sufficient to paint this place.
+                brief.pop('name')
             framing = 'Wide landscape environment, no characters. Clear large shapes, quiet lower center. '
         else:
             for field in ('appearance', 'race', 'gender'):
