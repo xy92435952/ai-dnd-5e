@@ -22,6 +22,13 @@ from services.module_image_provider import ImageProviderError
 pytestmark = pytest.mark.asyncio
 
 
+@pytest.fixture(autouse=True)
+def isolated_rag_upload(monkeypatch):
+    # Artwork upload tests exercise the queue, not Chroma's embedding download.
+    monkeypatch.setattr('api.modules.rag_uploader.upload_module_chunks', AsyncMock(return_value=0))
+    monkeypatch.setattr('api.modules.rag_uploader.delete_module_chunks', AsyncMock(return_value=None))
+
+
 @pytest.fixture
 def art_enabled(monkeypatch, sample_user):
     for key, value in {'image_generation_enabled': True, 'image_api_key': 'fake-image-key',
