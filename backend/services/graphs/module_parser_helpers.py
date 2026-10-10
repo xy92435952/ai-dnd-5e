@@ -13,16 +13,18 @@ def _mod(score: int) -> int:
 
 
 def _fill_monster_defaults(m: dict) -> dict:
+    # Homebrew stat blocks may have no assigned CR. Keep that uncertainty in
+    # the source; only legacy estimates for absent fields use the old fallback.
+    cr = m.get('cr') if m.get('cr') is not None else 1
+    hp = m.get('hp') if m.get('hp') is not None else 10
     scores = m.get('ability_scores', {})
     if not scores:
-        cr = m.get('cr', 1)
         base = min(10 + int(cr * 1.5), 20)
         scores = {'str': base, 'dex': 10, 'con': base - 2,
                   'int': 8, 'wis': 10, 'cha': 8}
         m['ability_scores'] = scores
 
     if not m.get('actions'):
-        cr = m.get('cr', 1)
         prof = 2 + (int(cr) // 4)
         atk_bonus = prof + _mod(scores.get('str', 10))
         m['actions'] = [{
@@ -39,8 +41,8 @@ def _fill_monster_defaults(m: dict) -> dict:
         m['saving_throws'] = {}
 
     defaults = {
-        'type': '怪物', 'xp': max(10, int(m.get('cr', 1) * 100)),
-        'hp_dice': f"{max(1, m.get('hp', 10) // 5)}d8",
+        'type': '怪物', 'xp': max(10, int(cr * 100)),
+        'hp_dice': f"{max(1, hp // 5)}d8",
         'ac_source': '天然护甲', 'speed': 30, 'skills': {},
         'resistances': [], 'immunities': [], 'vulnerabilities': [],
         'condition_immunities': [], 'senses': '普通视觉',
@@ -302,7 +304,7 @@ def _merge_module_partials(partials: list[dict]) -> dict:
             else:
                 # 合并同 key 的字段（取长版本）
                 existing = npc_seen[key]
-                for field in ("role", "personality", "alignment", "attitude"):
+                for field in ("role", "personality", "alignment", "attitude", "appearance", "race", "gender"):
                     if len(str(npc.get(field, "") or "")) > len(str(existing.get(field, "") or "")):
                         existing[field] = npc[field]
 

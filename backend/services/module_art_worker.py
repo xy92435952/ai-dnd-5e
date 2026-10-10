@@ -48,7 +48,12 @@ async def claim_job(factory, module_id, user_id):
             if module.parse_status != 'done':
                 return None
             if job.status == 'waiting':
-                for item in plan_assets(get_module_content(module), job.max_images):
+                planned = plan_assets(get_module_content(module), job.max_images)
+                if not planned:
+                    job.status, job.error = 'failed', '未识别到可配图的场景或人物，请检查模组解析结果'
+                    await db.commit()
+                    return None
+                for item in planned:
                     db.add(ModuleArtAsset(module_id=module.id, user_id=job.user_id,
                                           created_at=datetime.utcnow(), **item))
                 job.status = 'active'

@@ -54,7 +54,7 @@ class ModuleParserState(TypedDict):
 
 async def _call_extract_llm(segment_text: str, segment_info: str = "") -> str:
     """单次 LLM 抽取。segment_info 用于 prompt 里标注段号。"""
-    llm = get_llm(temperature=0.2, max_tokens=8000)
+    llm = get_llm(temperature=0.2, max_tokens=16000)
     user_msg = EXTRACT_USER.format(module_text=segment_text)
     if segment_info:
         user_msg = f"【{segment_info}】\n\n" + user_msg
@@ -62,6 +62,8 @@ async def _call_extract_llm(segment_text: str, segment_info: str = "") -> str:
         SystemMessage(content=EXTRACT_SYSTEM + "\n\n重要：JSON字符串值中不要使用未转义的双引号，用中文引号「」代替。"),
         HumanMessage(content=user_msg),
     ])
+    if (resp.response_metadata or {}).get('finish_reason') == 'length':
+        raise ValueError('模组解析输出被截断，请拆分较长的模组后重试')
     return resp.content
 
 
@@ -121,6 +123,14 @@ async def extract_structured_data(state: ModuleParserState) -> dict:
 async def validate_and_fill(state: ModuleParserState) -> dict:
     try:
         data = _try_parse_json(state["llm_extract_output"])
+        if not isinstance(data, dict) or not data:
+            raise ValueError('未能提取模组内容')
+        for section in ('scenes', 'npcs', 'monsters', 'magic_items'):
+            if data.get(section) is not None and (not isinstance(data[section], list)
+                    or any(not isinstance(item, dict) for item in data[section])):
+                raise ValueError(f'{section} 必须是对象列表')
+        if not any(data.get(section) for section in ('scenes', 'npcs', 'monsters')):
+            raise ValueError('未能识别场景、人物或怪物')
 
         top_defaults = {
             'level_min': 1, 'level_max': 5, 'recommended_party_size': 4,
@@ -291,4 +301,8 @@ async def run_module_parser(module_text: str) -> tuple[dict, list]:
         "rag_chunks": [],
         "error": "",
     })
-    return result.get("module_data", {}), result.get("rag_chunks", [])
+    data = result.get('module_data')
+    if result.get('error') or not data:
+        logger.warning('Module extraction failed: %s', result.get('error') or 'empty result')
+        raise ValueError('模组解析失败，未能取得有效内容；请检查文档后重新上传')
+    return data, result.get("rag_chunks", [])

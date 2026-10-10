@@ -38,6 +38,42 @@ def image_result():
     return stream.getvalue(), 128, 128, 42
 
 
+async def test_empty_legacy_parse_is_failed_without_image_charge(client, engine, db_session, sample_module, sample_user, art_enabled):
+    sample_module.user_id, sample_module.parse_status = sample_user.id, 'done'
+    sample_module.parsed_content = {}
+    await db_session.commit()
+    url = '/module-art/modules/' + sample_module.id
+    assert (await client.post(url, headers=art_enabled, json={'max_images': 6})).status_code == 200
+    generate = AsyncMock(return_value=image_result())
+    assert not await worker_step(async_sessionmaker(engine, expire_on_commit=False), generate)
+    result = (await client.get(url, headers=art_enabled)).json()
+    assert result['status'] == 'failed' and '未识别' in result['error']
+    assert result['assets'] == []
+    generate.assert_not_awaited()
+    assert (await client.get('/module-art/capabilities', headers=art_enabled)).json()['attempts_today'] == 0
+
+
+async def test_document_parse_failure_is_persisted_and_art_queue_stops(engine, db_session, sample_module, sample_user, monkeypatch, art_enabled):
+    from api.modules import _parse_module_bg
+    sample_module.user_id, sample_module.parse_status = sample_user.id, 'processing'
+    sample_module.parsed_content = None
+    db_session.add(ModuleArtJob(module_id=sample_module.id, user_id=sample_user.id, max_images=6))
+    await db_session.commit()
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    monkeypatch.setattr('database.AsyncSessionLocal', factory)
+    monkeypatch.setattr('api.modules.extract_text', AsyncMock(return_value='A submitted module'))
+    monkeypatch.setattr('api.modules.dify_client.parse_module', AsyncMock(side_effect=ValueError('模组解析失败，未能取得有效内容')))
+    await _parse_module_bg(sample_module.id, 'unused.docx', 'docx')
+    await db_session.refresh(sample_module)
+    assert sample_module.parse_status == 'failed'
+    assert '模组解析失败' in sample_module.parse_error
+    generate = AsyncMock(return_value=image_result())
+    assert not await worker_step(factory, generate)
+    job = await db_session.get(ModuleArtJob, sample_module.id)
+    assert job.status == 'failed'
+    generate.assert_not_awaited()
+
+
 async def test_upload_opt_in_is_persisted_and_generates_once(client, engine, db_session, sample_user, art_enabled):
     package = json.loads((Path(__file__).parents[3] / 'examples/modules/the-last-beacon.json').read_text(encoding='utf-8'))
     package['content']['scenes'][0].pop('visual', None)

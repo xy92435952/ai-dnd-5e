@@ -47,7 +47,8 @@ def plan_assets(parsed, max_images):
         # motivations, loot, quests, combat stats or the module's plot_summary.
         brief = {'name': name, 'tone': str(parsed.get('tone') or '')[:200]}
         if kind == 'scene':
-            brief['visible_environment'] = str(item.get('description') or '')[:1400]
+            description = item.get('art_description') if 'art_description' in item else item.get('description')
+            brief['visible_environment'] = str(description or '')[:1400]
             framing = 'Wide landscape environment, no characters. Clear large shapes, quiet lower center. '
         else:
             for field in ('appearance', 'race', 'gender'):
