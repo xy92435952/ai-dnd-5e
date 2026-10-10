@@ -21,7 +21,7 @@ def source_items(parsed):
         items = parsed.get(section)
         if not isinstance(items, list):
             continue
-        for index, item in enumerate(items[:100]):
+        for index, item in enumerate(items):
             if not isinstance(item, dict):
                 continue
             key = item.get('entity_id' if kind == 'npc' else 'id')
@@ -65,6 +65,6 @@ def plan_assets(parsed, max_images):
     groups = [[p for p in planned if p['kind'] == kind and p['status'] == 'queued']
               for kind in ('scene', 'npc', 'monster')]
     candidates = [group[i] for i in range(max((len(g) for g in groups), default=0)) for group in groups if i < len(group)]
-    for item in candidates[max(0, min(max_images, 12)):]:
+    for item in (candidates[max_images:] if max_images > 0 else []):
         item['status'], item['error'] = 'deferred', '超出本次张数上限，继续使用通用外观'
     return planned

@@ -9,7 +9,7 @@
 .module-art-start select { margin: 0 8px; padding: 6px; background: #211f1c; color: #f0e6d5; border: 1px solid #77684b; border-radius: 6px; }
 .module-art-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 16px; }
 .module-art-card { overflow: hidden; border: 1px solid #65553b; border-radius: 10px; background: #211e1a; }
-.module-art-preview { position: relative; aspect-ratio: 3 / 2; overflow: hidden; min-height: 0; background: #191b20; display: grid; place-items: center; color: #c5ae7b; }
+.module-art-preview { position: relative; width: 100%; border: 0; padding: 0; aspect-ratio: 3 / 2; overflow: hidden; min-height: 0; background: #191b20; display: grid; place-items: center; color: #c5ae7b; }
 .module-art-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .module-art-card:not([data-kind="scene"]) .module-art-preview img { object-fit: contain; }
 .module-art-card-body { padding: 12px; }
@@ -17,4 +17,17 @@
 .module-art-card-body p, .module-art-note { font-size: .8rem; color: #bcb3a4; }
 .module-art-card a { color: #e1bd74; font-size: .85rem; }
 .module-art-error { color: #f09b8a; }
+.module-art-progress-summary { flex: 1; min-width: min(100%, 250px); }
+.module-art-progress-summary progress { display: block; width: 100%; height: 7px; margin-top: 12px; accent-color: #c7a45d; }
+.module-art-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 20px; }
+.module-art-filters button { padding: 8px 14px; border: 1px solid #65553b; border-radius: 20px; background: #211e1a; color: #cfc4ad; cursor: pointer; }
+.module-art-filters button[aria-pressed="true"] { background: #c7a45d; border-color: #e5c987; color: #1f201b; }
+.module-art-filters span { margin-left: 5px; opacity: .75; }
+.module-art-zoom { position: absolute; bottom: 8px; right: 8px; padding: 4px 8px; border-radius: 5px; background: #171917dc; font-size: .75rem; }
+button.module-art-preview { cursor: zoom-in; }
+.game-modal.module-art-lightbox { width: min(1150px, calc(100vw - 24px)); max-height: 94dvh; overflow: auto; background: #171917; color: #e8deca; border: 1px solid #8c7448; border-radius: 12px; }
+.module-art-lightbox header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.module-art-lightbox h2 { font-size: 1.15rem; }
+.module-art-lightbox img { display: block; width: 100%; max-height: 75dvh; object-fit: contain; margin: 12px 0; }
+.module-art-lightbox a { color: #e1bd74; }
 @media (max-width: 480px) { .module-art-dialog .game-modal-content { padding: 16px; } .module-art-grid { grid-template-columns: 1fr; } }

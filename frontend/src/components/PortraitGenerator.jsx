@@ -68,11 +68,11 @@ export default function PortraitGenerator({ value, onChange, disabled, backstory
         onClick={generate}>{pending ? '立绘正在后台绘制…' : '根据外貌生成立绘'}</button>
       <button type="button" disabled={busy} onClick={refresh}>刷新生成状态</button>
     </div>}
-    {capabilities?.enabled && <p className="appearance-hint">每次生成使用 1 次生图请求，与模组共用每日 {capabilities.daily_limit} 次额度。完成后先预览，确认采用并保存角色形象；结果也会保留在“我的自设图片”。</p>}
+    {capabilities?.enabled && <p className="appearance-hint">{!capabilities.unlimited && `每次生成使用 1 次生图请求，与模组共用每日 ${capabilities.daily_limit} 次额度。`}完成后先预览，确认采用并保存角色形象；结果也会保留在“我的自设图片”。</p>}
     {pending && <p role="status">正在绘制，通常需要几十秒。可以离开页面，稍后回来查看。</p>}
     {error && <p role="alert" className="appearance-error">{error}</p>}
     {job?.status === 'failed' && <div><p role="alert" className="appearance-error">{job.error}</p>
-      {capabilities?.enabled && job.attempts < 2 && <button type="button" disabled={busy || disabled} onClick={async () => {
+      {capabilities?.enabled && (capabilities.unlimited || job.attempts < 2) && <button type="button" disabled={busy || disabled} onClick={async () => {
         setBusy(true); setError('')
         try { setJob(await portraitGenerationApi.retry(job.id)) } catch (e) { setError(e.message) }
         finally { setBusy(false) }

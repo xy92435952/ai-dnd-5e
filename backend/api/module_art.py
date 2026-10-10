@@ -15,7 +15,7 @@ router = APIRouter(prefix='/module-art', tags=['module-art'])
 
 
 class ArtRequest(BaseModel):
-    max_images: int = Field(default=6, ge=1, le=12)
+    max_images: int | None = Field(default=None, ge=1)
 
 
 async def permitted(db, user_id):
@@ -43,12 +43,12 @@ async def queue_job(db, module, user_id, max_images):
         return existing
     active = await db.scalar(select(func.count()).select_from(ModuleArtJob).where(
         ModuleArtJob.user_id == user_id, ModuleArtJob.status.in_(['waiting', 'active'])))
-    if active >= 2:
+    if not settings.image_generation_unlimited and active >= 2:
         raise HTTPException(409, '已有两个模组正在配图，请等待完成')
-    if await daily_attempts(db, user_id) >= settings.image_daily_attempt_limit:
+    if not settings.image_generation_unlimited and await daily_attempts(db, user_id) >= settings.image_daily_attempt_limit:
         raise HTTPException(429, '今日生图次数已用完')
     job = ModuleArtJob(module_id=module.id, user_id=user_id,
-                       max_images=min(max_images, max(1, min(settings.image_max_per_module, 12))))
+                       max_images=0 if settings.image_generation_unlimited else min(max_images or settings.image_max_per_module, max(1, min(settings.image_max_per_module, 12))))
     db.add(job)
     return job
 
@@ -56,8 +56,9 @@ async def queue_job(db, module, user_id, max_images):
 @router.get('/capabilities')
 async def capabilities(db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
     return {'enabled': await permitted(db, user_id),
-            'max_images': max(1, min(settings.image_max_per_module, 12)),
-            'daily_limit': settings.image_daily_attempt_limit,
+            'unlimited': settings.image_generation_unlimited,
+            'max_images': None if settings.image_generation_unlimited else max(1, min(settings.image_max_per_module, 12)),
+            'daily_limit': None if settings.image_generation_unlimited else settings.image_daily_attempt_limit,
             'attempts_today': await daily_attempts(db, user_id)}
 
 
@@ -89,9 +90,11 @@ async def retry_art(asset_id: str, db: AsyncSession = Depends(get_db), user_id: 
         asset = await db.get(ModuleArtAsset, asset_id)
         if not asset or asset.user_id != user_id:
             raise HTTPException(404, '图片不存在')
-        if asset.status != 'failed' or asset.attempts >= 2:
+        if asset.status != 'failed':
+            raise HTTPException(409, '仅可重试失败图片')
+        if not settings.image_generation_unlimited and asset.attempts >= 2:
             raise HTTPException(409, '仅可重试失败图片，每张最多发起两次请求')
-        if await daily_attempts(db, user_id) >= settings.image_daily_attempt_limit:
+        if not settings.image_generation_unlimited and await daily_attempts(db, user_id) >= settings.image_daily_attempt_limit:
             raise HTTPException(429, '今日生图次数已用完')
         job = await db.get(ModuleArtJob, asset.module_id)
         if not job or job.status == 'cancelled':
@@ -99,6 +102,35 @@ async def retry_art(asset_id: str, db: AsyncSession = Depends(get_db), user_id: 
         asset.status, asset.error, job.status = 'queued', None, 'active'
         await db.commit()
     return {'status': 'queued'}
+
+
+@router.post('/modules/{module_id}/resume')
+async def resume_art(module_id: str, db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    await require_enabled(db, user_id)
+    if not settings.image_generation_unlimited:
+        raise HTTPException(409, '补全配图需要启用不限量模式')
+    module = await owned_module(db, module_id, user_id)
+    if module.parse_status != 'done':
+        raise HTTPException(409, '请等待模组解析完成')
+    from services.module_art_plan import plan_assets
+    async with gameplay_session_lock('module-art:' + user_id):
+        job = await queue_job(db, module, user_id, None)
+        from services.module_content import get_module_content
+        rows = (await db.scalars(select(ModuleArtAsset).where(ModuleArtAsset.module_id == module_id))).all()
+        existing = {(a.kind, a.target_key): a for a in rows}
+        planned = plan_assets(get_module_content(module), 0)
+        if not planned:
+            raise HTTPException(409, '未识别到可配图的场景或人物，请检查模组解析结果')
+        for item in planned:
+            asset = existing.get((item['kind'], item['target_key']))
+            if asset is None:
+                db.add(ModuleArtAsset(module_id=module_id, user_id=user_id, **item))
+            elif asset.status in ('deferred', 'cancelled', 'failed') and asset.source_hash == item['source_hash']:
+                asset.status, asset.error = item['status'], item['error']
+        # Keep completed bytes and in-flight requests. Repeated clicks only resume missing work.
+        job.max_images, job.status, job.error = 0, 'active', None
+        await db.commit()
+    return {'status': 'active'}
 
 
 @router.post('/modules/{module_id}/cancel')

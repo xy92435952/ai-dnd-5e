@@ -46,14 +46,14 @@ async def job_result(db, job):
 
 
 async def check_capacity(db, user_id):
-    if await daily_attempts(db, user_id) >= settings.image_daily_attempt_limit:
+    if not settings.image_generation_unlimited and await daily_attempts(db, user_id) >= settings.image_daily_attempt_limit:
         raise HTTPException(429, '今日生图次数已用完（角色与模组共用额度）')
     active = await db.scalar(select(PortraitGeneration.id).where(PortraitGeneration.user_id == user_id,
         PortraitGeneration.status.in_(['queued', 'generating'])).limit(1))
     if active:
         raise HTTPException(409, '已有一张角色立绘正在生成，请等待完成')
     count = await db.scalar(select(func.count()).select_from(PortraitAsset).where(PortraitAsset.user_id == user_id))
-    if count >= 100:
+    if not settings.image_generation_unlimited and count >= 100:
         raise HTTPException(409, '自设图库已满，请先删除未使用的图片')
 
 
@@ -91,7 +91,9 @@ async def retry_portrait(job_id: str, db: AsyncSession = Depends(get_db), user_i
         job = await db.get(PortraitGeneration, job_id)
         if not job or job.user_id != user_id:
             raise HTTPException(404, '生成任务不存在')
-        if job.status != 'failed' or job.attempts >= 2:
+        if job.status != 'failed':
+            raise HTTPException(409, '仅可重试失败立绘')
+        if not settings.image_generation_unlimited and job.attempts >= 2:
             raise HTTPException(409, '每张失败立绘最多手动重试一次')
         await check_character(db, job.character_id, user_id)
         await check_capacity(db, user_id)

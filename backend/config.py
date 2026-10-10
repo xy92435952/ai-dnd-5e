@@ -17,6 +17,7 @@ class Settings(BaseSettings):
 
     # Optional module artwork; independent from the narrator credentials.
     image_generation_enabled: bool = False
+    image_generation_unlimited: bool = False
     image_api_key: str = ""
     image_base_url: str = ""
     image_model: str = "gpt-image-2-5-flare"

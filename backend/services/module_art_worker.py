@@ -10,7 +10,8 @@ from database import AsyncSessionLocal
 from models import Module, ModuleArtJob, ModuleArtAsset, ModuleArtAttempt
 from services.gameplay_lock import gameplay_session_lock
 from services.module_content import get_module_content
-from services.module_art_plan import plan_assets
+from services.module_art_plan import plan_assets, source_items, source_hash
+from services.module_visual_identity import shared_art_key
 from services.module_image_provider import generate_module_image, ImageProviderError
 
 logger = logging.getLogger(__name__)
@@ -58,6 +59,30 @@ async def claim_job(factory, module_id, user_id):
                                           created_at=datetime.utcnow(), **item))
                 job.status = 'active'
                 await db.flush()
+            # Copy a confirmed same-person portrait across narrative/combat entries.
+            # Successful assets stay immutable; authorization still checks the target source.
+            sources = {(kind, key): item for kind, key, item in source_items(get_module_content(module))}
+            rows = (await db.scalars(select(ModuleArtAsset).where(ModuleArtAsset.module_id == module.id)
+                                    .order_by(ModuleArtAsset.created_at, ModuleArtAsset.id))).all()
+            def reuse_key(row):
+                source = sources.get((row.kind, row.target_key), {})
+                if row.kind == 'monster' and not source.get('appearance') and not source.get('visual'):
+                    return ('generic-monster', row.prompt)
+                return shared_art_key(source)
+            ready = {}
+            for row in rows:
+                source = sources.get((row.kind, row.target_key), {})
+                shared = reuse_key(row)
+                if row.status == 'ready' and shared and row.source_hash == source_hash(source):
+                    ready.setdefault(shared, row)
+            for row in rows:
+                source = sources.get((row.kind, row.target_key), {})
+                original = ready.get(reuse_key(row))
+                if row.status == 'queued' and original and row.source_hash == source_hash(source):
+                    row.image = await db.scalar(select(ModuleArtAsset.image).where(ModuleArtAsset.id == original.id))
+                    row.width, row.height, row.model = original.width, original.height, original.model
+                    row.status, row.error, row.elapsed_ms = 'ready', None, 0
+            await db.flush()
             asset = await db.scalar(select(ModuleArtAsset).where(
                 ModuleArtAsset.module_id == module.id, ModuleArtAsset.status == 'queued')
                 .order_by(ModuleArtAsset.created_at, ModuleArtAsset.id).limit(1))
@@ -67,7 +92,7 @@ async def claim_job(factory, module_id, user_id):
                 job.status = 'partial' if failures else 'complete'
                 await db.commit()
                 return None
-            if await daily_attempts(db, job.user_id) >= settings.image_daily_attempt_limit:
+            if not settings.image_generation_unlimited and await daily_attempts(db, job.user_id) >= settings.image_daily_attempt_limit:
                 await db.execute(update(ModuleArtAsset).where(ModuleArtAsset.module_id == module.id,
                     ModuleArtAsset.status == 'queued').values(status='failed', error='今日生图次数已用完，可明日手动重试'))
                 job.status = 'partial'

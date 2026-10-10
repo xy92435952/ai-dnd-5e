@@ -148,6 +148,8 @@ async def validate_and_fill(state: ModuleParserState) -> dict:
         data['level_max'] = max(data['level_min'], min(20, int(data['level_max'])))
         data['recommended_party_size'] = max(1, min(6, int(data['recommended_party_size'])))
         data['monsters'] = [_fill_monster_defaults(m) for m in data.get('monsters', [])]
+        from services.module_visual_identity import prepare_visual_entities
+        prepare_visual_entities(data)
 
         return {
             "module_data": data,

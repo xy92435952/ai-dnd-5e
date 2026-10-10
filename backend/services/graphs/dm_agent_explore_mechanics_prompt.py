@@ -22,6 +22,7 @@ EXPLORE_MECHANICS_SECTION = """
 ## 世界事实与时间
 - 使用 game_state.world_state 作为持久事实；对象的开锁、移动、损坏等变化必须写入 state_delta.world_changes.entities。
 - entities 每项使用稳定 id、kind(location/object/npc)、name、location_id、state、visibility；更新时保留原有字段。state 必须是 JSON 对象（属性名到属性值的映射），不能是描述字符串或数组；无属性时使用 {}。对象中的每个值只能是字符串、整数、布尔值或 null，不能嵌套对象或数组。
+- 模组 NPC 若提供 entity_id，遇见并公开此人物时必须复用该值作为 entities.id；不要另造编号。人物未登场时不要提前公开。
 - 例如确认房间安全后，对象可写为 {"id":"storage-room","kind":"location","name":"储物间","location_id":"tower","state":{"cleared":true,"shelter":"dry"},"visibility":{"scope":"party"}}。这是格式示例，只有本轮确实确认对应事实时才输出；详细描述写入 facts.text，不能写成 state:"cleared and suitable for shelter"。
 - 承诺、调查结果与后果写入 world_changes.facts，每项为 id、subject_id、text、visibility；引用已有对象 id。
 - visibility 格式为 {"scope":"party"} 或 {"scope":"characters","character_ids":["角色ID"]} 或 {"scope":"dm"}，不得把秘密改为全队可见。

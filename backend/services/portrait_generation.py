@@ -38,12 +38,12 @@ async def portrait_worker_step(factory=AsyncSessionLocal, generate=generate_modu
                 job = await db.get(PortraitGeneration, job_id)
                 if not job or job.status != 'queued':
                     continue
-                if await daily_attempts(db, user_id) >= settings.image_daily_attempt_limit:
+                if not settings.image_generation_unlimited and await daily_attempts(db, user_id) >= settings.image_daily_attempt_limit:
                     job.status, job.error = 'failed', '今日生图次数已用完，可明日手动重试'
                     await db.commit()
                     continue
                 count = await db.scalar(select(func.count()).select_from(PortraitAsset).where(PortraitAsset.user_id == user_id))
-                if count >= 100:
+                if not settings.image_generation_unlimited and count >= 100:
                     job.status, job.error = 'failed', '自设图库已满，请先删除未使用的图片'
                     await db.commit()
                     continue
@@ -69,7 +69,7 @@ async def portrait_worker_step(factory=AsyncSessionLocal, generate=generate_modu
                 return True
             if result:
                 count = await db.scalar(select(func.count()).select_from(PortraitAsset).where(PortraitAsset.user_id == user_id))
-                if count >= 100:
+                if not settings.image_generation_unlimited and count >= 100:
                     job.status, job.error = 'failed', '生成期间图库已满，图片未保存；本次请求可能已计费'
                 else:
                     image, width, height, elapsed = result

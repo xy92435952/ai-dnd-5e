@@ -297,8 +297,8 @@ export default function Home() {
 
           {artCapabilities?.enabled && <label className="module-art-upload-option">
             <input type="checkbox" checked={generateArt} disabled={uploading} onChange={e => setGenerateArt(e.target.checked)} />
-            <span>上传后自动配图 · 最多 {artCapabilities.max_images} 张，已有美术直接复用<br />
-              今日已使用 {artCapabilities.attempts_today}/{artCapabilities.daily_limit} 次生图请求</span>
+            <span>{artCapabilities.unlimited ? '上传后自动补齐全套配图' : `上传后自动配图 · 最多 ${artCapabilities.max_images} 张`}，已有美术直接复用<br />
+              {artCapabilities.unlimited ? '场景、人物与怪物在后台绘制，可先开始冒险' : `今日已使用 ${artCapabilities.attempts_today}/${artCapabilities.daily_limit} 次生图请求`}</span>
           </label>}
           {uploadError && (
             <p className="home-upload-error" role="alert">

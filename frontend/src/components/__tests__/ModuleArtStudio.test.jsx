@@ -4,7 +4,7 @@ import ModuleArtStudio from '../ModuleArtStudio'
 import { moduleArtApi } from '../../api/moduleArt'
 
 vi.mock('../../api/moduleArt', () => ({ moduleArtApi: {
-  get: vi.fn(), start: vi.fn(), retry: vi.fn(), cancel: vi.fn(), image: vi.fn(),
+  get: vi.fn(), start: vi.fn(), retry: vi.fn(), resume: vi.fn(), cancel: vi.fn(), image: vi.fn(),
 } }))
 
 beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); moduleArtApi.image.mockResolvedValue(new Blob(['webp']))
@@ -43,4 +43,31 @@ it('reports a failed load rather than leaving an endless loading state', async (
   render(<ModuleArtStudio module={{ id: 'm', name: '海港冒险' }} onClose={() => {}} />)
   expect(await screen.findByRole('alert')).toHaveTextContent('读取失败')
   expect(screen.queryByText('正在读取资产…')).toBeNull()
+})
+
+it('unlimited studio resumes missing art, filters categories and opens a full preview', async () => {
+  const assets = [{ id: 'ok', kind: 'npc', name: '船长', status: 'ready', attempts: 1 },
+    { id: 'later', kind: 'scene', name: '灯塔', status: 'deferred', attempts: 0 },
+    { id: 'bad', kind: 'monster', name: '巨蛛', status: 'failed', attempts: 5 }]
+  moduleArtApi.get.mockResolvedValue({ status: 'partial', assets })
+  render(<ModuleArtStudio module={{ id: 'm', name: '海港冒险', parse_status: 'done' }} capabilities={{ enabled: true, unlimited: true }} onClose={() => {}} />)
+  expect(await screen.findByRole('progressbar')).toHaveAttribute('value', '1')
+  fireEvent.click(screen.getByRole('button', { name: '补全剩余 2 项配图' }))
+  await waitFor(() => expect(moduleArtApi.resume).toHaveBeenCalledWith('m'))
+  fireEvent.click(screen.getByRole('button', { name: '重试这张图片' }))
+  await waitFor(() => expect(moduleArtApi.retry).toHaveBeenCalledWith('bad'))
+  fireEvent.click(screen.getByRole('button', { name: '人物 1' }))
+  expect(screen.queryByText('灯塔')).toBeNull()
+  fireEvent.click(await screen.findByRole('button', { name: '查看船长大图' }))
+  expect(screen.getByRole('dialog', { name: '船长大图' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: '返回工坊' }))
+  expect(screen.queryByRole('dialog', { name: '船长大图' })).toBeNull()
+})
+
+it('unlimited generation does not present a quantity picker', async () => {
+  moduleArtApi.get.mockResolvedValue({ status: 'none', assets: [] })
+  render(<ModuleArtStudio module={{ id: 'm', name: '海港冒险', parse_status: 'done' }} capabilities={{ enabled: true, unlimited: true }} onClose={() => {}} />)
+  fireEvent.click(await screen.findByRole('button', { name: '生成模组配图' }))
+  await waitFor(() => expect(moduleArtApi.start).toHaveBeenCalledWith('m', undefined))
+  expect(screen.queryByRole('combobox')).toBeNull()
 })

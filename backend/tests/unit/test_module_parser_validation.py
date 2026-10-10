@@ -103,6 +103,32 @@ async def test_retrieval_enrichment_failure_preserves_module_and_builds_source_c
     monkeypatch.setattr(parser, '_call_chunks_llm', unavailable)
     monkeypatch.setattr(parser, 'CHUNK_TIMEOUT_SECONDS', 0.01)
     parsed, chunks = await parser.run_module_parser('Original module text')
-    assert parsed['scenes'] == data['scenes'] and parsed['npcs'] == data['npcs']
+    assert parsed['scenes'] == data['scenes']
+    assert all(parsed['npcs'][0][key] == value for key, value in data['npcs'][0].items())
+    assert parsed['npcs'][0]['entity_id']
     assert any('Blue runes on stone walls' in c['content'] for c in chunks)
     assert any('Silver hair' in c['content'] for c in chunks)
+
+
+def test_visual_identity_is_stable_and_does_not_share_disguises_or_ambiguous_people():
+    from copy import deepcopy
+    from services.module_visual_identity import prepare_visual_entities
+    data = {'npcs': [{'name': 'Oren', 'appearance': 'Silver hair'}, {'name': 'Rek', 'entity_id': 'authored', 'appearance': 'Scar'}],
+            'monsters': [{'name': 'Oren（贵族数据块）', 'appearance': 'Silver hair'},
+                         {'name': 'Oren（真身）', 'appearance': 'Dragon'},
+                         {'name': 'Rek', 'appearance': 'Scar', 'visual': {'requires_fact': 'reveal'}}]}
+    prepared = prepare_visual_entities(deepcopy(data))
+    assert prepare_visual_entities(deepcopy(data)) == prepared
+    assert prepare_visual_entities(deepcopy(prepared)) == prepared
+    assert prepared['npcs'][1]['entity_id'] == 'authored'
+    assert prepared['npcs'][0]['art_subject_id'] == prepared['monsters'][0]['art_subject_id']
+    assert 'art_subject_id' not in prepared['monsters'][1]
+    assert 'art_subject_id' not in prepared['monsters'][2]
+    ambiguous = prepare_visual_entities({'npcs': [{'name': 'Guard', 'appearance': 'Armor'}] * 2,
+                                        'monsters': [{'name': 'Guard', 'appearance': 'Armor'}]})
+    assert 'art_subject_id' not in ambiguous['monsters'][0]
+
+
+def test_unlimited_plan_has_no_hidden_hundred_item_cap():
+    rows = plan_assets({'scenes': [{'name': f'Scene {i}'} for i in range(105)]}, 0)
+    assert len(rows) == 105 and all(row['status'] == 'queued' for row in rows)

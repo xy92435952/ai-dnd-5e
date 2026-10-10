@@ -18,7 +18,7 @@ pytestmark = pytest.mark.asyncio
 
 @pytest.fixture
 def enabled(monkeypatch, sample_user):
-    for name, value in {'image_generation_enabled': True, 'image_api_key': 'fake',
+    for name, value in {'image_generation_enabled': True, 'image_generation_unlimited': False, 'image_api_key': 'fake',
                        'image_base_url': 'https://images.invalid/v1', 'image_daily_attempt_limit': 24,
                        'image_allowed_usernames': sample_user.username}.items():
         monkeypatch.setattr(settings, name, value)
@@ -116,3 +116,19 @@ async def test_deleted_candidate_does_not_reset_quota_or_regenerate(client, engi
     assert await daily_attempts(db_session, sample_user.id) == 1
     assert not await portrait_worker_step(factory, generate)
     assert not (await db_session.scalars(select(PortraitAsset))).all()
+
+
+async def test_unlimited_portrait_retries_survive_exhausted_daily_cap(client, engine, db_session, enabled, monkeypatch):
+    monkeypatch.setattr(settings, 'image_generation_unlimited', True)
+    monkeypatch.setattr(settings, 'image_daily_attempt_limit', 0)
+    response = await client.post('/portrait-generation', headers=enabled, json=brief())
+    assert response.status_code == 200
+    job = response.json()
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    fail = AsyncMock(side_effect=ImageProviderError('unavailable'))
+    for _ in range(3):
+        assert await portrait_worker_step(factory, fail)
+        assert (await client.post('/portrait-generation/' + job['id'] + '/retry', headers=enabled)).status_code == 200
+    assert await portrait_worker_step(factory, AsyncMock(return_value=generated()))
+    saved = (await client.get('/portrait-generation', headers=enabled)).json()
+    assert saved['status'] == 'ready' and saved['attempts'] == 4

@@ -31,7 +31,7 @@ def isolated_rag_upload(monkeypatch):
 
 @pytest.fixture
 def art_enabled(monkeypatch, sample_user):
-    for key, value in {'image_generation_enabled': True, 'image_api_key': 'fake-image-key',
+    for key, value in {'image_generation_enabled': True, 'image_generation_unlimited': False, 'image_api_key': 'fake-image-key',
                        'image_base_url': 'https://provider.invalid/v1',
                        'image_allowed_usernames': sample_user.username,
                        'image_daily_attempt_limit': 24, 'image_max_per_module': 6}.items():
@@ -279,3 +279,79 @@ async def test_deleting_inflight_module_discards_result_but_keeps_quota(client, 
     assert rejected.status_code == 429
     assert not list(tmp_path.iterdir())
     assert not (await db_session.scalars(select(Module))).all()
+
+
+async def test_unlimited_ignores_module_daily_and_manual_retry_caps(client, engine, db_session,
+        sample_module, sample_user, art_enabled, monkeypatch):
+    monkeypatch.setattr(settings, 'image_generation_unlimited', True)
+    monkeypatch.setattr(settings, 'image_daily_attempt_limit', 1)
+    sample_module.user_id, sample_module.parse_status = sample_user.id, 'done'
+    sample_module.parsed_content = {'scenes': [{'name': f'Room {i}'} for i in range(14)]}
+    await db_session.commit()
+    url = '/module-art/modules/' + sample_module.id
+    assert (await client.post(url, headers=art_enabled, json={})).status_code == 200
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    generate = AsyncMock(return_value=image_result())
+    for _ in range(14):
+        assert await worker_step(factory, generate)
+    assert not await worker_step(factory, generate)
+    result = (await client.get(url, headers=art_enabled)).json()
+    assert len(result['assets']) == 14 and all(a['status'] == 'ready' for a in result['assets'])
+    caps = (await client.get('/module-art/capabilities', headers=art_enabled)).json()
+    assert caps['unlimited'] and caps['daily_limit'] is None and caps['max_images'] is None
+    assert caps['attempts_today'] == 14
+    asset = await db_session.get(ModuleArtAsset, result['assets'][0]['id'])
+    asset.status, asset.attempts = 'failed', 5
+    await db_session.commit()
+    assert (await client.post('/module-art/assets/' + asset.id + '/retry', headers=art_enabled)).status_code == 200
+    assert await worker_step(factory, generate)
+
+
+async def test_resume_preserves_ready_and_inflight_images_and_requeues_only_missing(client, engine, db_session,
+        sample_module, sample_user, art_enabled, monkeypatch):
+    monkeypatch.setattr(settings, 'image_generation_unlimited', True)
+    sample_module.user_id, sample_module.parse_status = sample_user.id, 'done'
+    sample_module.parsed_content = {'scenes': [{'name': f'Room {i}'} for i in range(5)]}
+    job = ModuleArtJob(module_id=sample_module.id, user_id=sample_user.id, max_images=1, status='complete')
+    db_session.add(job)
+    assets = []
+    for index, item in enumerate(plan_assets(sample_module.parsed_content, 1)):
+        item['status'] = ['ready', 'generating', 'deferred', 'cancelled', 'failed'][index]
+        row = ModuleArtAsset(module_id=sample_module.id, user_id=sample_user.id, **item,
+                             attempts=3 if index == 4 else 1, image=image_result()[0] if index == 0 else None)
+        db_session.add(row); assets.append(row)
+    await db_session.commit()
+    url = '/module-art/modules/' + sample_module.id + '/resume'
+    for _ in range(2):
+        assert (await client.post(url, headers=art_enabled)).status_code == 200
+    for row in assets:
+        await db_session.refresh(row)
+    assert [a.status for a in assets] == ['ready', 'generating', 'queued', 'queued', 'queued']
+    assert await db_session.scalar(select(ModuleArtAsset.image).where(ModuleArtAsset.id == assets[0].id)) == image_result()[0]
+    assert len((await db_session.scalars(select(ModuleArtAsset))).all()) == 5
+    assert assets[-1].attempts == 3
+    outsider = User(username='unlimited-outsider', password_hash='x'); db_session.add(outsider); await db_session.commit()
+    headers = {'Authorization': 'Bearer ' + create_token(outsider.id, outsider.username)}
+    assert (await client.post(url, headers=headers)).status_code == 403
+    assert (await client.post(url)).status_code in (401, 403)
+
+
+async def test_same_person_shares_successful_portrait_without_another_request(engine, db_session,
+        sample_module, sample_user, art_enabled, monkeypatch):
+    from services.module_visual_identity import prepare_visual_entities
+    monkeypatch.setattr(settings, 'image_generation_unlimited', True)
+    sample_module.user_id, sample_module.parse_status = sample_user.id, 'done'
+    sample_module.parsed_content = prepare_visual_entities({'npcs': [{'name': 'Oren', 'appearance': 'Silver hair'}],
+        'monsters': [{'name': 'Oren（贵族数据块）', 'appearance': 'Silver hair'},
+                     {'name': 'Bandit', 'hp': 11}, {'name': 'Bandit', 'hp': 12}]})
+    db_session.add(ModuleArtJob(module_id=sample_module.id, user_id=sample_user.id, max_images=0))
+    await db_session.commit()
+    generate = AsyncMock(return_value=image_result())
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    assert await worker_step(factory, generate)
+    assert await worker_step(factory, generate)
+    assert not await worker_step(factory, generate)
+    rows = (await db_session.scalars(select(ModuleArtAsset))).all()
+    assert len(rows) == 4 and all(row.status == 'ready' for row in rows)
+    assert sorted(row.attempts for row in rows) == [0, 0, 1, 1]
+    assert generate.await_count == 2

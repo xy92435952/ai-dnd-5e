@@ -341,11 +341,16 @@
       "ArtRequest": {
         "properties": {
           "max_images": {
-            "default": 6,
-            "maximum": 12.0,
-            "minimum": 1.0,
-            "title": "Max Images",
-            "type": "integer"
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Images"
           }
         },
         "title": "ArtRequest",
@@ -11326,6 +11331,46 @@
           }
         },
         "summary": "Cancel Art",
+        "tags": [
+          "module-art"
+        ]
+      }
+    },
+    "/module-art/modules/{module_id}/resume": {
+      "post": {
+        "operationId": "resume_art_module_art_modules__module_id__resume_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "module_id",
+            "required": true,
+            "schema": {
+              "title": "Module Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Resume Art",
         "tags": [
           "module-art"
         ]

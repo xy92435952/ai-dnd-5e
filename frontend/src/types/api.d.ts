@@ -1802,6 +1802,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/module-art/modules/{module_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume Art */
+        post: operations["resume_art_module_art_modules__module_id__resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/module-art/sessions/{session_id}": {
         parameters: {
             query?: never;
@@ -2059,11 +2076,8 @@ export interface components {
         };
         /** ArtRequest */
         ArtRequest: {
-            /**
-             * Max Images
-             * @default 6
-             */
-            max_images: number;
+            /** Max Images */
+            max_images?: number | null;
         };
         /** AttackRollRequest */
         AttackRollRequest: {
@@ -7901,6 +7915,37 @@ export interface operations {
         };
     };
     cancel_art_module_art_modules__module_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                module_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_art_module_art_modules__module_id__resume_post: {
         parameters: {
             query?: never;
             header?: never;

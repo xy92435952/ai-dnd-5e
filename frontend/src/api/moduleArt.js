@@ -17,6 +17,7 @@ export const moduleArtApi = {
   start: (id, maxImages) => request(`/modules/${encodeURIComponent(id)}`, {
     method: 'POST', body: JSON.stringify({ max_images: maxImages }) }),
   cancel: id => request(`/modules/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
+  resume: id => request(`/modules/${encodeURIComponent(id)}/resume`, { method: 'POST' }),
   retry: id => request(`/assets/${encodeURIComponent(id)}/retry`, { method: 'POST' }),
   session: (id, signal) => request(`/sessions/${encodeURIComponent(id)}`, { signal }),
   image: (id, sessionId, signal) => request(`/assets/${encodeURIComponent(id)}${sessionId ? `?session_id=${encodeURIComponent(sessionId)}` : ''}`, { blob: true, signal }),

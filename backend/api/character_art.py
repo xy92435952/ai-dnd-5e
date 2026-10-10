@@ -5,6 +5,7 @@ from starlette.concurrency import run_in_threadpool
 
 from api.deps import get_user_id, assert_character_write_access, assert_session_access, broadcast_to_session
 from database import get_db
+from config import settings
 from models import Character, PortraitAsset, Session
 from schemas.character_appearance import AppearanceUpdate, AppearanceResult, PortraitUploadResult
 from schemas.ws_events import GameplayUpdated
@@ -31,7 +32,7 @@ async def upload_portrait(file: UploadFile = File(...), db: AsyncSession = Depen
     image, width, height = await run_in_threadpool(normalize_image, data)
     async with gameplay_session_lock('portrait-assets'):
         count = await db.scalar(select(func.count()).select_from(PortraitAsset).where(PortraitAsset.user_id == user_id))
-        if count >= 100:
+        if not settings.image_generation_unlimited and count >= 100:
             raise HTTPException(409, '已达到 100 张自设图片上限，请先删除未使用的图片')
         asset = PortraitAsset(user_id=user_id, image=image, width=width, height=height)
         db.add(asset)
