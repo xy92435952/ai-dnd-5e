@@ -17,12 +17,13 @@ def _fill_monster_defaults(m: dict) -> dict:
     # the source; only legacy estimates for absent fields use the old fallback.
     cr = m.get('cr') if m.get('cr') is not None else 1
     hp = m.get('hp') if m.get('hp') is not None else 10
-    scores = m.get('ability_scores', {})
-    if not scores:
-        base = min(10 + int(cr * 1.5), 20)
-        scores = {'str': base, 'dex': 10, 'con': base - 2,
-                  'int': 8, 'wis': 10, 'cha': 8}
-        m['ability_scores'] = scores
+    scores = dict(m.get('ability_scores') or {})
+    base = min(10 + int(cr * 1.5), 20)
+    for key, fallback in {'str': base, 'dex': 10, 'con': base - 2,
+                          'int': 8, 'wis': 10, 'cha': 8}.items():
+        if scores.get(key) is None:
+            scores[key] = fallback
+    m['ability_scores'] = scores
 
     if not m.get('actions'):
         prof = 2 + (int(cr) // 4)

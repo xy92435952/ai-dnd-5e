@@ -42,6 +42,21 @@ async def test_homebrew_monster_without_cr_preserves_explicit_stats():
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('scores', [None, {'str': None}, {'str': None, 'dex': 13, 'int': 18}])
+async def test_missing_ability_values_can_supply_legacy_default_actions(scores):
+    source = {'name': 'Unrated creature', 'cr': None, 'hp': None, 'ability_scores': scores, 'actions': None}
+    result = await parser.validate_and_fill({'llm_extract_output': json.dumps({'monsters': [source]})})
+    assert result['error'] == ''
+    stored = result['module_data']['monsters'][0]
+    assert stored['cr'] is None and stored['hp'] is None
+    assert stored['actions'][0]['attack_bonus'] == 2
+    assert all(isinstance(stored['ability_scores'][key], int) for key in ('str', 'dex', 'con', 'int', 'wis', 'cha'))
+    for key, value in (scores or {}).items():
+        if value is not None:
+            assert stored['ability_scores'][key] == value
+
+
+@pytest.mark.asyncio
 async def test_visual_descriptions_survive_parser_and_exclude_plot_from_image_brief(monkeypatch):
     data = {'name': 'Test mine', 'scenes': [{'name':'Mine', 'description':'A hidden trap and its solution',
         'art_description':'Wet rock, decayed wooden supports and dim light'}],
