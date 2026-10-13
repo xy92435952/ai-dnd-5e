@@ -37,6 +37,13 @@ function renderLobby(initialEntries = ['/lobby']) {
 }
 
 describe('RoomLobby multiplayer entry', () => {
+  it('opens the join form directly when coming from the home join entry', async () => {
+    renderLobby([{ pathname: '/lobby', state: { entryMode: 'join' } }])
+    expect(screen.getByRole('tab', { name: '加入房间' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('group', { name: '创建房间表单' })).not.toBeInTheDocument()
+    await waitFor(() => expect(modulesListMock).toHaveBeenCalled())
+    cleanup()
+  })
   beforeEach(() => {
     vi.clearAllMocks()
     modulesListMock.mockResolvedValue([

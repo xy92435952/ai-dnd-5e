@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 
 const {
   modulesListMock,
@@ -59,8 +59,14 @@ function renderHome() {
   return render(
     <MemoryRouter>
       <Home />
+      <RouteProbe />
     </MemoryRouter>
   )
+}
+
+function RouteProbe() {
+  const location = useLocation()
+  return <output data-testid="route-probe">{location.pathname}{location.state?.entryMode ? ':' + location.state.entryMode : ''}</output>
 }
 
 describe('Home responsive shell', () => {
@@ -135,10 +141,11 @@ describe('Home responsive shell', () => {
     const featuredCard = container.querySelector('.home-module-card.is-featured')
     expect(featuredCard).toBeInTheDocument()
     expect(featuredCard).toHaveAttribute('data-ready', 'true')
-    expect(featuredCard.querySelector('.home-module-featured-tag')).toHaveTextContent('★ 推荐')
-    expect(featuredCard.querySelector('.home-module-icon')).toHaveTextContent('📜')
+    expect(featuredCard.querySelector('.home-module-featured-tag')).toHaveTextContent('最近加入')
+    expect(featuredCard.querySelector('.home-module-cover img')).toHaveAttribute('alt', '')
     expect(featuredCard.querySelector('.home-module-title')).toHaveTextContent('Road to Candlekeep With An Exceptionally Long Module Name')
-    expect(featuredCard.querySelector('.home-module-setting')).toHaveTextContent('A coastal road')
+    expect(featuredCard.querySelector('.home-module-setting')).toHaveTextContent('先准备你的角色')
+    expect(screen.queryByText('A coastal road, a locked archive, and far too many rumors.')).not.toBeInTheDocument()
     expect(featuredCard.querySelector('.home-module-meta')).toBeInTheDocument()
     expect(featuredCard.querySelectorAll('.home-module-tag')).toHaveLength(2)
     expect(container.querySelector('.home-card-actions')).toBeInTheDocument()
@@ -356,6 +363,39 @@ describe('Home responsive shell', () => {
 
     confirmSpy.mockRestore()
     alertSpy.mockRestore()
+    cleanup()
+  })
+
+  it('distinguishes failed loading from an empty library and recovers on retry', async () => {
+    modulesListMock.mockRejectedValueOnce(new Error('offline'))
+    renderHome()
+    expect(await screen.findByRole('alert')).toHaveTextContent('冒险列表暂时没有读到')
+    expect(screen.queryByRole('status', { name: '暂无模组' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '重新读取' }))
+    expect(await screen.findByText('Road to Candlekeep With An Exceptionally Long Module Name')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    cleanup()
+  })
+
+  it.each([
+    [{ is_multiplayer: true, combat_active: false }, '/room/resume'],
+    [{ is_multiplayer: false, combat_active: true }, '/combat/resume'],
+    [{ is_multiplayer: false, combat_active: false }, '/adventure/resume'],
+  ])('continues the recent save at its appropriate entry: %j', async (state, route) => {
+    sessionsListMock.mockResolvedValue([{ id: 'resume', module_name: 'Recently played', ...state }])
+    renderHome()
+    fireEvent.click(await screen.findByRole('button', { name: /继续最近冒险/ }))
+    expect(screen.getByTestId('route-probe')).toHaveTextContent(route)
+    cleanup()
+  })
+
+  it('provides a direct join entry and an explicit module start button', async () => {
+    renderHome()
+    const start = await screen.findByRole('button', { name: /开始冒险：Road to Candlekeep/ })
+    fireEvent.click(start)
+    expect(screen.getByTestId('route-probe')).toHaveTextContent('/setup/module-1')
+    fireEvent.click(screen.getByRole('button', { name: '加入朋友的房间' }))
+    expect(screen.getByTestId('route-probe')).toHaveTextContent('/lobby:join')
     cleanup()
   })
 })

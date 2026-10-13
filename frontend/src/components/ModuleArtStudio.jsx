@@ -81,7 +81,8 @@ export default function ModuleArtStudio({ module, capabilities, onClose }) {
     {error && <button type="button" className="btn-ghost" disabled={busy} onClick={() => run(refresh)}>重新读取</button>}
     {data?.error && <p role="alert">{data.error}</p>}
     {!data && !error && <p role="status">正在读取资产…</p>}
-    {data?.status === 'none' && <div className="module-art-start">
+    {data?.status === 'none' && !capabilities?.enabled && <p className="module-art-note">这个模组还没有生成配图，冒险中会使用基础素材。</p>}
+    {data?.status === 'none' && capabilities?.enabled && <div className="module-art-start">
       {unlimited ? <span>为所有场景、人物和怪物准备配图</span> : <label>本次最多生成 <select value={maxImages} onChange={e => setMaxImages(Number(e.target.value))}>
         {Array.from({ length: capabilities?.max_images || 6 }, (_, i) => <option key={i} value={i + 1}>{i + 1} 张</option>)}
       </select></label>}
@@ -101,7 +102,7 @@ export default function ModuleArtStudio({ module, capabilities, onClose }) {
       <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>{label} <span>{data.assets.filter(a => key === 'all' || a.kind === key).length}</span></button>)}</nav>}
     <div className="module-art-grid">{data?.assets.filter(a => filter === 'all' || a.kind === filter).map(asset => <ArtCard key={asset.id} asset={asset} busy={busy} unlimited={unlimited} onPreview={setPreview} canRetry={capabilities?.enabled && data.status !== 'cancelled'}
       onRetry={id => run(() => moduleArtApi.retry(id))} />)}</div>
-    <p className="module-art-note">{unlimited ? '内部版不限生成张数与重试次数。补全时保留已完成图片；' : '每张失败图片最多手动重试一次；'}失败重试会再次调用生图服务。停止后，正在处理的一张仍可能完成。</p>
+    {capabilities?.enabled && <p className="module-art-note">{unlimited ? '内部版不限生成张数与重试次数。补全时保留已完成图片；' : '每张失败图片最多手动重试一次；'}失败重试会再次调用生图服务。停止后，正在处理的一张仍可能完成。</p>}
     {preview && <ArtPreview asset={preview} onClose={() => setPreview(null)} />}
   </ModalDialog>
 }

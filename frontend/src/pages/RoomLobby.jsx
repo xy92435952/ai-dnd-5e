@@ -18,7 +18,7 @@ export default function RoomLobby() {
   const nav = useNavigate()
   const location = useLocation()
   const [modules, setModules] = useState([])
-  const [tab, setTab] = useState('create') // 'create' | 'join'
+  const [tab, setTab] = useState(() => location.state?.entryMode === 'join' ? 'join' : 'create')
   const [moduleId, setModuleId] = useState('')
   const [saveName, setSaveName] = useState('')
   const [maxPlayers, setMaxPlayers] = useState(4)

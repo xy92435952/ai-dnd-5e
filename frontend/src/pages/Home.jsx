@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { modulesApi, gameApi } from '../api/client'
 import { useGameStore } from '../store/gameStore'
-import { Divider } from '../components/Ornaments'
 import Portrait from '../components/Portrait'
 import { classKey } from '../components/Crests'
 import { TutorialEntryCard, TutorialHost } from '../components/Tutorial'
@@ -10,6 +9,7 @@ import { getTutorialProgress } from '../utils/tutorialProgress'
 import { useUser } from '../hooks/useUser'
 import { moduleArtApi } from '../api/moduleArt'
 import ModuleArtStudio from '../components/ModuleArtStudio'
+import '../styles/home-hub.css'
 
 export default function Home() {
   const navigate = useNavigate()
@@ -25,13 +25,14 @@ export default function Home() {
   const [homeActionError, setHomeActionError] = useState('')
   const [homeConfirmAction, setHomeConfirmAction] = useState(null)
   const [tab, setTab] = useState('modules')
-  // 新手教程 —— 首次登录自动弹出 welcome；之后从入口卡手动触发
-  const [tutorialOpen, setTutorialOpen] = useState(() => {
-    try {
-      const seen = localStorage.getItem('tutorial_seen')
-      return !seen // 没看过就首次自动弹
-    } catch { return false }
-  })
+  const [loadingModules, setLoadingModules] = useState(true)
+  const [loadingSessions, setLoadingSessions] = useState(true)
+  const [moduleLoadError, setModuleLoadError] = useState('')
+  const [sessionLoadError, setSessionLoadError] = useState('')
+  const [reload, setReload] = useState(0)
+  const libraryTabRef = useRef(null)
+  // Keep the first adventure visible; players can open the guide when needed.
+  const [tutorialOpen, setTutorialOpen] = useState(false)
   const tutorialProgress = getTutorialProgress()
 
   const { displayName } = useUser()
@@ -46,17 +47,43 @@ export default function Home() {
 
   useEffect(() => {
     resetGame()
-
+    let cancelled = false
     const loadModules = async () => {
-      try { setModules(await modulesApi.list()) } catch (e) { console.error(e) }
+      try {
+        const data = await modulesApi.list()
+        if (!cancelled) { setModules(data); setModuleLoadError('') }
+      } catch {
+        if (!cancelled) setModuleLoadError('冒险列表暂时没有读到，请重试。已有模组仍会保留。')
+      } finally { if (!cancelled) setLoadingModules(false) }
     }
     const loadSessions = async () => {
-      try { setSessions(await gameApi.listSessions()) } catch (e) { console.error(e) }
+      try {
+        const data = await gameApi.listSessions()
+        if (!cancelled) { setSessions(data); setSessionLoadError('') }
+      } catch {
+        if (!cancelled) setSessionLoadError('存档暂时没有读到，请重试。你的冒险进度仍会保留。')
+      } finally { if (!cancelled) setLoadingSessions(false) }
     }
 
     loadModules()
     loadSessions()
-  }, [resetGame])
+    return () => { cancelled = true }
+  }, [resetGame, reload])
+
+  const retryLoad = () => {
+    setLoadingModules(true); setLoadingSessions(true)
+    setModuleLoadError(''); setSessionLoadError('')
+    setReload(value => value + 1)
+  }
+  const openLibrary = () => {
+    setTab('modules')
+    libraryTabRef.current?.focus()
+    libraryTabRef.current?.scrollIntoView?.({ block: 'start' })
+  }
+  const resumeSession = session => navigate(session.is_multiplayer
+    ? `/room/${session.id}` : `/${session.combat_active ? 'combat' : 'adventure'}/${session.id}`)
+  const recentSession = sessions[0]
+  const readyCount = modules.filter(m => m.parse_status === 'done').length
 
   const handleFileUpload = async (e) => {
     const file = e.target.files[0]
@@ -139,7 +166,7 @@ export default function Home() {
         setSessions(prev => prev.filter(s => s.id !== action.id))
       }
     } catch (err) {
-      setHomeActionError(err?.message || 'Delete failed. Please try again.')
+      setHomeActionError(err?.message || '操作未完成，请稍后重试。')
     }
   }
 
@@ -169,40 +196,41 @@ export default function Home() {
   const homeConfirmSubmitLabel = isLogoutConfirm ? '确认退出' : '确认删除'
 
   return (
-    <div className="home-page">
+    <main className="home-page" aria-label="冒险者大厅">
       <header className="home-header">
         <div className="home-header-copy">
-          <div className="eyebrow">❧ 英雄大厅 ❧</div>
-          <div className="display-title home-title">欢迎归来，{displayName}</div>
+          <span className="home-brand-mark" aria-hidden="true">✧</span>
+          <div><div className="eyebrow">D&D 5E · 2014</div>
+            <div className="display-title home-title">冒险者大厅</div></div>
         </div>
         <div className="home-header-actions">
           <button className="btn-ghost" onClick={() => navigate('/lobby')}>☰ 多人房间</button>
-          <button className="btn-ghost" onClick={() => navigate('/gallery')}>❖ 职业图鉴</button>
-          <button className="btn-ghost" onClick={() => navigate('/scene-art')}>▧ 场景素材</button>
+          <button className="btn-ghost" onClick={() => setTutorialOpen(true)}>冒险手册</button>
           <button className="btn-ghost" onClick={handleLogout}>⎋ 退出</button>
         </div>
       </header>
 
-      <Divider>⚜ 选择你的冒险 ⚜</Divider>
+      <section className="home-hero" aria-labelledby="home-hero-title">
+        <img className="home-hero-art" src="/assets/scene-library-v2/tavern-v1-1280.webp" alt="" fetchPriority="high" />
+        <div className="home-hero-copy">
+          <p className="home-hero-welcome">欢迎归来，{displayName}</p>
+          <h1 id="home-hero-title">炉火未熄，<br />故事正等你续写。</h1>
+          <p className="home-hero-description">掷下骰子，说出你的选择。独自启程，或与朋友共赴一场冒险。</p>
+          <div className="home-hero-actions">
+            {recentSession && !sessionLoadError && !loadingSessions
+              ? <button type="button" className="btn-gold" onClick={() => resumeSession(recentSession)}>继续最近冒险 <span aria-hidden="true">→</span></button>
+              : <button type="button" className="btn-gold" onClick={openLibrary}>选择冒险 <span aria-hidden="true">→</span></button>}
+            <button type="button" className="btn-ghost" onClick={() => navigate('/lobby', { state: { entryMode: 'join' } })}>加入朋友的房间</button>
+          </div>
+          {recentSession && !sessionLoadError && !loadingSessions && <p className="home-resume-note">上次的旅程 · {recentSession.module_name}</p>}
+        </div>
+        <span className="home-hero-caption" aria-hidden="true">ADVENTURES AWAIT</span>
+      </section>
 
-      {/* 新手教程入口卡 —— 已完成 4 章则收为一条轻提示 */}
-      {tutorialProgress < 4 ? (
-        <div className="home-tutorial-slot">
-          <TutorialEntryCard
-            progress={tutorialProgress}
-            total={4}
-            onOpen={() => setTutorialOpen(true)}
-          />
-        </div>
-      ) : (
-        <div className="home-tutorial-complete">
-          <span>✓ 启蒙圣所已完成 · 所有章节已解锁</span>
-          <button
-            className="btn-ghost home-tutorial-replay"
-            onClick={() => setTutorialOpen(true)}
-          >重温教程</button>
-        </div>
-      )}
+      <div className="home-library-heading">
+        <div><p className="eyebrow">你的冒险书架</p><h2>下一页，由你决定</h2></div>
+        <span className="home-library-count">{loadingModules ? '正在整理书架…' : moduleLoadError ? '等待读取' : `${readyCount} 个冒险已就绪`}</span>
+      </div>
 
       {/* 标签栏 */}
       <div className="home-tabs" role="tablist" aria-label="大厅内容">
@@ -217,6 +245,7 @@ export default function Home() {
             aria-selected={tab === t.key}
             data-active={tab === t.key ? 'true' : 'false'}
             className="home-tab"
+              ref={t.key === 'modules' ? libraryTabRef : null}
             onClick={() => {
               setTab(t.key)
               setHomeActionError('')
@@ -270,7 +299,19 @@ export default function Home() {
       )}
 
       {tab === 'modules' && (
-        <div>
+        <section aria-label="我的模组" className="home-library-content">
+          {loadingModules ? <p className="home-loading" role="status">正在读取冒险列表…</p>
+            : moduleLoadError ? <div className="home-load-error" role="alert"><p>{moduleLoadError}</p><button className="btn-ghost" onClick={retryLoad}>重新读取</button></div>
+            : modules.length === 0 ? <div className="home-empty-state" role="status" aria-label="暂无模组">
+              <div className="home-empty-icon" aria-hidden="true">📜</div>
+              <p className="home-empty-text">还没有模组，上传一个开始冒险吧</p>
+              <p>也可以用朋友的房间码，加入他们的旅程。</p>
+              <button type="button" className="btn-ghost" onClick={() => navigate('/lobby', { state: { entryMode: 'join' } })}>使用房间码</button>
+            </div> : <div className="home-module-grid">
+              {modules.map((m, i) => <ModuleCard key={m.id} m={m} featured={i === 0}
+                onArt={e => { e.stopPropagation(); setArtModule(m) }}
+                onSelect={() => handleSelectModule(m)} onDelete={e => handleDeleteModule(m.id, e)} />)}
+            </div>}
           {/* 上传区 */}
           <div
             onClick={openUploadPicker}
@@ -306,41 +347,27 @@ export default function Home() {
             </p>
           )}
 
-          {modules.length === 0 ? (
-            <div className="home-empty-state" role="status" aria-label="暂无模组">
-              <div className="home-empty-icon" aria-hidden="true">📜</div>
-              <p className="home-empty-text">
-                还没有模组，上传一个开始冒险吧
-              </p>
-            </div>
-          ) : (
-            <div className="home-module-grid">
-              {modules.map((m, i) => (
-                <ModuleCard key={m.id} m={m} featured={i === 0}
-                  onArt={artCapabilities?.enabled ? e => { e.stopPropagation(); setArtModule(m) } : null}
-                  onSelect={() => handleSelectModule(m)}
-                  onDelete={(e) => handleDeleteModule(m.id, e)} />
-              ))}
-            </div>
-          )}
-        </div>
+        </section>
       )}
 
       {tab === 'saves' && (
         <div>
-          {sessions.length === 0 ? (
+          {loadingSessions ? <p className="home-loading" role="status">正在读取冒险存档…</p>
+            : sessionLoadError ? <div className="home-load-error" role="alert"><p>{sessionLoadError}</p><button className="btn-ghost" onClick={retryLoad}>重新读取</button></div>
+            : sessions.length === 0 ? (
             <div className="home-empty-state" role="status" aria-label="暂无存档">
               <div className="home-empty-icon" aria-hidden="true">❦</div>
               <p className="home-empty-text">
                 还没有存档，选择一个模组开始冒险吧
               </p>
+              <button type="button" className="btn-ghost" onClick={openLibrary}>浏览我的模组</button>
             </div>
           ) : (
             <div className="home-save-grid">
               {sessions.map(s => (
-                <div key={s.id} className="panel home-save-card" onClick={() => navigate(`/adventure/${s.id}`)}>
+                <article key={s.id} className="panel home-save-card">
                   <Portrait cls={classKey(s.player_class)} size="sm" />
-                  <div className="home-save-body">
+                  <button type="button" className="home-save-body" onClick={() => resumeSession(s)} aria-label={`继续${s.save_name || s.module_name}`}>
                     <div className="home-save-title">
                       {s.save_name}
                     </div>
@@ -360,18 +387,28 @@ export default function Home() {
                         {s.updated_at ? new Date(s.updated_at).toLocaleString() : ''}
                       </span>
                     </div>
-                  </div>
+                  </button>
                   <button
                     className="home-save-action"
                     onClick={(e) => handleDeleteSession(s, e)}
                     title={s.is_multiplayer ? '返回房间' : '删除存档'}
                   >{s.is_multiplayer ? '↩' : '🗑'}</button>
-                </div>
+                </article>
               ))}
             </div>
           )}
         </div>
       )}
+
+      <footer className="home-tools">
+        <div className="home-tools-heading"><span>行前准备</span><p>认识你的英雄，也熟悉这张冒险桌。</p></div>
+        <div className="home-tools-links">
+          <button type="button" className="btn-ghost" onClick={() => navigate('/gallery')}>❖ 职业图鉴 <span aria-hidden="true">↗</span></button>
+          <button type="button" className="btn-ghost" onClick={() => navigate('/scene-art')}>▧ 场景与人物素材 <span aria-hidden="true">↗</span></button>
+        </div>
+        {tutorialProgress < 4 ? <div className="home-tutorial-slot"><TutorialEntryCard progress={tutorialProgress} total={4} onOpen={() => setTutorialOpen(true)} /></div>
+          : <div className="home-tutorial-complete"><span>✓ 已完成启蒙圣所</span><button className="btn-ghost home-tutorial-replay" onClick={() => setTutorialOpen(true)}>重温教程</button></div>}
+      </footer>
 
       {artModule && <ModuleArtStudio key={artModule.id} module={artModule} capabilities={artCapabilities} onClose={() => setArtModule(null)} />}
       {/* 教程顶层容器 —— welcome → runner */}
@@ -382,53 +419,46 @@ export default function Home() {
           try { localStorage.setItem('tutorial_seen', '1') } catch (e) {}
         }}
       />
-    </div>
+    </main>
   )
 }
 
 /* ── 模组卡 ── */
 function ModuleCard({ m, featured, onSelect, onDelete, onArt }) {
   const ready = m.parse_status === 'done'
+  const cover = /矿|洞|地下|mine|cave/i.test(m.name) ? 'cave' : /港|灯|海|harbor|beacon/i.test(m.name) ? 'harbor' : 'camp'
   return (
-    <div
+    <article
       className={`panel-ornate home-module-card ${featured && ready ? 'is-featured' : ''}`}
       data-ready={ready ? 'true' : 'false'}
-      onClick={ready ? onSelect : undefined}
     >
+      <div className="home-module-cover"><img src={`/assets/scene-library-v2/${cover}-v1-640.webp`} alt="" loading="lazy" /><span>氛围插画</span></div>
       {featured && ready && (
         <div className="home-module-featured">
-          <span className="tag tag-gold home-module-featured-tag">★ 推荐</span>
+          <span className="tag tag-gold home-module-featured-tag">✦ 最近加入</span>
         </div>
       )}
       <div className="home-module-body">
-        <div className="home-module-icon" aria-hidden="true">📜</div>
-        <div className="display-title home-module-title">{m.name}</div>
-        {m.setting && (
-          <div className="home-module-setting">
-            {m.setting}
-          </div>
-        )}
+        <h3 className="display-title home-module-title">{m.name}</h3>
+        <p className="home-module-setting">{ready ? '先准备你的角色，再走进故事。' : '模组准备就绪后，即可开始冒险。'}</p>
       </div>
       <div className="home-module-meta">
         <StatusBadge status={m.parse_status} />
         {ready && m.level_min != null && (
-          <span className="tag tag-info home-module-tag">Lv {m.level_min}-{m.level_max}</span>
+          <span className="tag tag-info home-module-tag">{m.level_min}–{m.level_max} 级</span>
         )}
         {ready && m.recommended_party_size != null && (
-          <span className="tag tag-blue home-module-tag">{m.recommended_party_size} 人</span>
+          <span className="tag tag-blue home-module-tag">建议 {m.recommended_party_size} 人队伍</span>
         )}
       </div>
       {ready && (
         <div className="home-card-actions">
-          <button className="btn-gold">开始冒险 ►</button>
+          <button className="btn-gold" type="button" onClick={onSelect} aria-label={`开始冒险：${m.name}`}>开始冒险 <span aria-hidden="true">→</span></button>
           {onArt && <button className="btn-ghost" type="button" onClick={onArt}>美术资产</button>}
-          <button
-            className="btn-ghost home-module-delete"
-            onClick={onDelete}
-          >删除</button>
         </div>
       )}
-    </div>
+      <button type="button" className="btn-ghost home-module-delete" onClick={onDelete} aria-label={`删除模组：${m.name}`}>删除</button>
+    </article>
   )
 }
 
