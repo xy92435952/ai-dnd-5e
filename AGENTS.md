@@ -1,6 +1,6 @@
 # AGENTS.md — AI 跑团平台项目档案
 
-> 网络恢复加固（2026-10-15，发布准备）：WS 15秒握手超时、45秒无回应重建、online/前台唤醒；冒险/房间/战斗读取暂时失败3–30秒退避，15秒读取超时。终止权限/登录/页面接管重试；自动恢复只GET，战斗不额外驱动AI。完整前端1495/207通过；最终专项、发布证据见 docs/network-resilience.md 和 workspace outputs/network-resilience/。服务器公开域名独立双WSS及3次重连通过，不等于真人设备弱网现场验收。
+> 网络恢复加固已上线（2026-10-15）：`20e3dda`（前版8e2f2fb），健康200/6入口资源校验通过，后台未重启、无迁移。最终恢复专项89项和lint/build通过。：WS 15秒握手超时、45秒无回应重建、online/前台唤醒；冒险/房间/战斗读取暂时失败3–30秒退避，15秒读取超时。终止权限/登录/页面接管重试；自动恢复只GET，战斗不额外驱动AI。完整前端1495/207通过；最终专项、发布证据见 docs/network-resilience.md 和 workspace outputs/network-resilience/。服务器公开域名独立双WSS及3次重连通过，不等于真人设备弱网现场验收。
 
 > 对话修复已上线（2026-10-14）：`8e2f2fb`（前版43942b5）；“继续”来源修正、断线GET自动核对、失败草稿刷新恢复、直接采用已确认快照。前端1487/207及最后恢复组件6项、后端权威检定12项、lint/build通过；首页/6资源哈希、健康200，后台未重启，无迁移。原请求精确重放验收25日志/版本12不变。回退 rollback-chatfix-8e2f2fb.sh，详情 docs/dialogue-delivery-recovery.md 和 workspace outputs/chat-recovery/。不声称原设备网络断开根因或画面已复验。
 

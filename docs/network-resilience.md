@@ -23,4 +23,6 @@
 
 ## 发布
 
-2026-10-15：前端完整 207 文件 / 1495 项通过；随后最终恢复专项 6 文件 / 89 项、lint/build 与 diff 检查结果随发布记录归档。没有后端修改或数据库迁移，采用前端增量发布，保留正在运行的后端和旧静态资源。发布版本与回退路径见 workspace outputs/network-resilience/deployment.json。
+2026-10-15：前端完整 207 文件 / 1495 项通过；随后最终恢复专项 6 文件 / 89 项、lint/build 与 diff 检查通过，结果随发布记录归档。没有后端修改或数据库迁移，采用前端增量发布，保留正在运行的后端和旧静态资源。发布版本与回退路径见 workspace outputs/network-resilience/deployment.json。
+
+线上版本 `20e3dda`（前版 `8e2f2fb`）：首页及 6 个入口资源哈希校验通过，健康 200，后端未重启、无迁移。发布后服务器独立双 WSS / 3 次重连再次通过。回退 `/opt/ai-trpg-playtest/rollback-networkfix-20e3dda.sh`。
