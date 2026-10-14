@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { charactersApi } from '../api/client'
 import { CHARACTER_ART, BUILTIN_ART, GENDERS, changeGender, chooseBuiltin, defaultPortrait, portraitAsset, portraitCrop } from '../utils/characterArt'
 import CharacterPortrait from './CharacterPortrait'
@@ -14,6 +14,14 @@ export default function CharacterAppearanceEditor({ value, onChange, disabled = 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [library, setLibrary] = useState(null)
+  const [libraryBusy, setLibraryBusy] = useState(false)
+  const [libraryError, setLibraryError] = useState('')
+  const [uploading, setUploading] = useState(false)
+  const fileInput = useRef(null)
+  const uploadController = useRef(null)
+  const libraryController = useRef(null)
+  const libraryRevision = useRef(0)
+  useEffect(() => () => { uploadController.current?.abort(); libraryController.current?.abort() }, [])
   const [classFilter, setClassFilter] = useState('current')
   const [genderFilter, setGenderFilter] = useState('all')
   const [page, setPage] = useState(0)
@@ -39,11 +47,31 @@ export default function CharacterAppearanceEditor({ value, onChange, disabled = 
     event.target.value = ''
     if (!file) return
     if (file.size > 5 * 1024 * 1024) { setError('图片不能超过 5 MB'); return }
+    const controller = new AbortController()
+    uploadController.current = controller
+    setUploading(true)
     void run(async () => {
-      const result = await charactersApi.uploadPortrait(file)
-      update({ portrait: { ...defaultPortrait(), source: 'upload', asset_id: result.asset_id } })
-      setLibrary(previous => previous ? [result, ...previous] : [result])
-    })
+      try {
+        const result = await charactersApi.uploadPortrait(file, controller.signal)
+        if (controller.signal.aborted) return
+        update({ portrait: { ...defaultPortrait(), source: 'upload', asset_id: result.asset_id } })
+        libraryRevision.current++
+        setLibrary(previous => previous ? [result, ...previous] : [result])
+      } catch (e) {
+        if (!controller.signal.aborted) throw e
+      }
+    }).finally(() => { setUploading(false); uploadController.current = null })
+  }
+  const loadLibrary = async () => {
+    setLibraryBusy(true); setLibraryError(''); setLibrary(previous => previous || [])
+    const revision = libraryRevision.current
+    const controller = new AbortController()
+    libraryController.current = controller
+    try {
+      const items = await charactersApi.portraitLibrary(controller.signal)
+      if (!controller.signal.aborted && revision === libraryRevision.current) setLibrary(items)
+    } catch (e) { if (!controller.signal.aborted) setLibraryError(e.message || '图库读取失败，请重试') }
+    finally { setLibraryBusy(false); libraryController.current = null }
   }
   return <section className="appearance-editor" aria-label="性别与角色形象" aria-busy={busy}>
     <div className="appearance-heading"><div><h3>你的角色形象</h3><p>选一张基础立绘，或导入属于自己的冒险者。</p></div></div>
@@ -94,18 +122,22 @@ export default function CharacterAppearanceEditor({ value, onChange, disabled = 
           <button type="button" disabled={locked || currentPage === pageCount - 1} onClick={() => setPage(currentPage + 1)}>下一页</button>
         </nav>}
         <div className="appearance-upload">
-          <label>导入自设<input type="file" accept="image/png,image/jpeg,image/webp" disabled={locked} onChange={upload} /></label>
+          <button type="button" disabled={locked} onClick={() => fileInput.current?.click()}>选择本地图片</button>
+          <input ref={fileInput} aria-label="导入自设" type="file" accept="image/png,image/jpeg,image/webp" disabled={locked} onChange={upload} />
           <p>PNG / JPEG / WebP，最多 5 MB，至少 64×64。自设图片保留你填写的性别。</p>
-          <button type="button" disabled={locked} onClick={() => run(async () => setLibrary(await charactersApi.portraitLibrary()))}>我的自设图片</button>
+          {uploading && <div role="status">图片正在上传… <button type="button" onClick={() => { uploadController.current?.abort(); setError('已取消等待。若图片已上传，可在已上传图库中找回。') }}>取消等待</button></div>}
+          <button type="button" disabled={disabled || libraryBusy} onClick={loadLibrary}>{libraryBusy ? '正在读取图库…' : '打开已上传图库'}</button>
         </div>
         {library && <div className="appearance-library" aria-label="我的自设图片">
-          {library.length === 0 && <p>尚未导入图片。</p>}
+          {libraryBusy && <p role="status">正在读取已上传图片，不影响选择本地文件。</p>}
+          {libraryError && <p role="alert" className="appearance-error">{libraryError}</p>}
+          {!libraryBusy && !libraryError && library.length === 0 && <p>尚未导入图片。点击“选择本地图片”从设备中导入。</p>}
           {library.map((item, index) => <div key={item.asset_id}>
             <button type="button" disabled={locked} aria-label={`使用自设 ${index + 1}`} aria-pressed={portrait.asset_id === item.asset_id}
               onClick={() => update({ portrait: { ...defaultPortrait(), source: 'upload', asset_id: item.asset_id } })}>
               <EntityMedallion entity={{ portrait: { source: 'upload', asset_id: item.asset_id } }} size="lg" />
             </button>
-            <button type="button" disabled={locked || portrait.asset_id === item.asset_id} onClick={() => run(async () => {
+            <button type="button" disabled={locked || libraryBusy || portrait.asset_id === item.asset_id} onClick={() => run(async () => {
               await charactersApi.deletePortrait(item.asset_id)
               setLibrary(previous => previous.filter(entry => entry.asset_id !== item.asset_id))
             })} aria-label={`删除未使用自设 ${index + 1}`}>删除未使用</button>

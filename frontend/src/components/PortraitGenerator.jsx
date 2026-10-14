@@ -10,25 +10,35 @@ export default function PortraitGenerator({ value, onChange, disabled, backstory
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [uncertain, setUncertain] = useState(false)
+  const [capabilityError, setCapabilityError] = useState('')
+  const [capabilityReload, setCapabilityReload] = useState(0)
   const request = useRef(null)
   const description = value.appearance_description || ''
   const pending = ['queued', 'generating'].includes(job?.status)
   useEffect(() => {
     let cancelled = false
-    moduleArtApi.capabilities().then(data => { if (!cancelled) setCapabilities(data) }).catch(() => {})
+    moduleArtApi.capabilities().then(data => { if (!cancelled) { setCapabilities(data); setCapabilityError('') } })
+      .catch(e => { if (!cancelled) setCapabilityError(e.message) })
     return () => { cancelled = true }
-  }, [])
+  }, [capabilityReload])
   useEffect(() => {
     let cancelled = false
     let timer
     const controller = new AbortController()
+    let failures = 0
     const load = async () => {
       try {
         const next = await portraitGenerationApi.latest(value.id, controller.signal)
         if (cancelled) return
-        setJob(next)
+        setJob(next); setError(''); failures = 0
         if (['queued', 'generating'].includes(next?.status)) timer = setTimeout(load, 3000)
-      } catch (e) { if (!cancelled && pending) setError(e.message) }
+      } catch (e) {
+        if (cancelled) return
+        setError(e.message)
+        if (e.retryable !== false && (!e.status || e.status >= 500)) {
+          timer = setTimeout(load, Math.min(5000 * ++failures, 30000))
+        }
+      }
     }
     load()
     return () => { cancelled = true; controller.abort(); clearTimeout(timer) }
@@ -49,7 +59,7 @@ export default function PortraitGenerator({ value, onChange, disabled, backstory
     try {
       setJob(await portraitGenerationApi.start({ ...brief, request_id: request.current.id }))
       request.current = null; setUncertain(false)
-    } catch (e) { setError(e.message); setUncertain(true) }
+    } catch (e) { setError(e.message); setUncertain(!e.status || e.status >= 500) }
     finally { setBusy(false) }
   }
   const candidate = job?.status === 'ready' && job.asset_id
@@ -63,18 +73,21 @@ export default function PortraitGenerator({ value, onChange, disabled, backstory
     <p className="appearance-hint">描述年龄感、体型、发色、服装与标志物；生图会结合当前种族、职业与性别。外貌描述随角色保存。</p>
     {(backstory || value.backstory) && <button type="button" disabled={disabled || busy || pending}
       onClick={() => onChange({ ...value, appearance_description: (backstory || value.backstory).slice(0, 1800) })}>从背景故事复制，再调整外貌</button>}
-    {capabilities?.enabled && <div className="portrait-generation-actions">
-      <button type="button" disabled={disabled || busy || pending || uncertain || description.trim().length < 6}
-        onClick={generate}>{pending ? '立绘正在后台绘制…' : '根据外貌生成立绘'}</button>
+    {capabilityError && <p role="alert" className="appearance-error">无法读取生图开通状态：{capabilityError}
+      <button type="button" onClick={() => setCapabilityReload(n => n + 1)}>重新连接生图功能</button></p>}
+    {(capabilities?.enabled || error || job) && <div className="portrait-generation-actions">
+      {capabilities?.enabled && <button type="button" disabled={disabled || busy || pending || uncertain || description.trim().length < 6}
+        onClick={generate}>{pending ? '立绘正在后台绘制…' : '根据外貌生成立绘'}</button>}
       <button type="button" disabled={busy} onClick={refresh}>刷新生成状态</button>
     </div>}
     {capabilities?.enabled && <p className="appearance-hint">{!capabilities.unlimited && `每次生成使用 1 次生图请求，与模组共用每日 ${capabilities.daily_limit} 次额度。`}完成后先预览，确认采用并保存角色形象；结果也会保留在“我的自设图片”。</p>}
     {pending && <p role="status">正在绘制，通常需要几十秒。可以离开页面，稍后回来查看。</p>}
     {error && <p role="alert" className="appearance-error">{error}</p>}
+    {uncertain && <p className="appearance-hint">提交结果尚未确认，任务可能已在后台开始。请先刷新生成状态；不会自动重复生图。</p>}
     {job?.status === 'failed' && <div><p role="alert" className="appearance-error">{job.error}</p>
-      {capabilities?.enabled && (capabilities.unlimited || job.attempts < 2) && <button type="button" disabled={busy || disabled} onClick={async () => {
+      {capabilities?.enabled && (capabilities.unlimited || job.attempts < 2) && <button type="button" disabled={busy || disabled || uncertain} onClick={async () => {
         setBusy(true); setError('')
-        try { setJob(await portraitGenerationApi.retry(job.id)) } catch (e) { setError(e.message) }
+        try { setJob(await portraitGenerationApi.retry(job.id)); setUncertain(false) } catch (e) { setError(e.message); setUncertain(!e.status || e.status >= 500) }
         finally { setBusy(false) }
       }}>核对用量后重试这张立绘</button>}</div>}
     {candidate && <div className="portrait-generation-result">

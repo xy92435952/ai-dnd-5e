@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within, act } from '@testing-library/react'
 import CharacterAppearanceEditor from '../CharacterAppearanceEditor'
 import CharacterAppearanceSettings from '../CharacterAppearanceSettings'
 import { defaultPortrait, portraitAsset } from '../../utils/characterArt'
@@ -10,6 +10,7 @@ vi.mock('../../api/client', () => ({ charactersApi: {
   uploadPortrait: vi.fn(), portraitBlob: vi.fn(), portraitLibrary: vi.fn(),
   updateAppearance: vi.fn(), get: vi.fn(), deletePortrait: vi.fn(),
 } }))
+vi.mock('../PortraitGenerator', () => ({ default: () => null }))
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
 function Editor({ change = () => {} }) {
@@ -18,6 +19,37 @@ function Editor({ change = () => {} }) {
 }
 
 describe('character appearance', () => {
+  it('keeps the local picker enabled while the remote library is waiting', async () => {
+    let finish
+    charactersApi.portraitLibrary.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    render(<Editor />)
+    fireEvent.click(screen.getByText('打开已上传图库'))
+    expect(screen.getByText('正在读取图库…')).toBeDisabled()
+    expect(screen.getByText('选择本地图片')).toBeEnabled()
+    const input = screen.getByLabelText('导入自设')
+    expect(input).toBeEnabled()
+    const click = vi.spyOn(input, 'click').mockImplementation(() => {})
+    fireEvent.click(screen.getByText('选择本地图片'))
+    expect(click).toHaveBeenCalledOnce()
+    expect(charactersApi.uploadPortrait).not.toHaveBeenCalled()
+    fireEvent.change(input, { target: { files: [] } })
+    expect(screen.getByText('选择本地图片')).toBeEnabled()
+    await act(async () => finish([]))
+    click.mockRestore()
+  })
+  it('lets an interrupted upload release the editor without changing the selected art', async () => {
+    charactersApi.uploadPortrait.mockImplementation((file, signal) => new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(new Error('cancelled')))
+    }))
+    render(<Editor />)
+    fireEvent.click(screen.getByRole('button', { name: '战士 · 女性' }))
+    fireEvent.change(screen.getByLabelText('导入自设'), { target: { files: [new File(['x'], 'hero.png', { type: 'image/png' })] } })
+    expect(screen.getByText('选择本地图片')).toBeDisabled()
+    fireEvent.click(screen.getByText('取消等待'))
+    await waitFor(() => expect(screen.getByText('选择本地图片')).toBeEnabled())
+    expect(screen.getByRole('button', { name: '战士 · 女性' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('alert')).toHaveTextContent('已取消等待')
+  })
   it('binds preset gender and updates automatic art without guessing old characters', () => {
     expect(portraitAsset({ name: 'Mira', char_class: 'Fighter' })).toBeNull()
     expect(portraitAsset(null)).toBeNull()

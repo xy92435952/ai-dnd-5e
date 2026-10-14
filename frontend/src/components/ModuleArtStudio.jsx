@@ -52,16 +52,22 @@ export default function ModuleArtStudio({ module, capabilities, onClose }) {
   useEffect(() => {
     let cancelled = false
     let timer
+    let failures = 0
+    const controller = new AbortController()
     const load = async () => {
       try {
-        const result = await moduleArtApi.get(module.id)
+        const result = await moduleArtApi.get(module.id, controller.signal)
         if (cancelled) return
-        setData(result); setError('')
+        setData(result); setError(''); failures = 0
         if (['waiting', 'active'].includes(result.status) || result.assets.some(a => a.status === 'generating')) timer = setTimeout(load, 4000)
-      } catch (e) { if (!cancelled) setError(e.message) }
+      } catch (e) {
+        if (cancelled) return
+        setError(e.message)
+        if (e.retryable !== false && (!e.status || e.status >= 500)) timer = setTimeout(load, Math.min(5000 * ++failures, 30000))
+      }
     }
     load()
-    return () => { cancelled = true; clearTimeout(timer) }
+    return () => { cancelled = true; controller.abort(); clearTimeout(timer) }
   }, [module.id, data?.status])
   const run = async action => {
     setBusy(true); setError('')

@@ -61,16 +61,25 @@ export const modulesApi = {
 const characterCommands = createCharacterCommands(api)
 const adventureCommands = createAdventureCommands(api)
 
+function portraitRequest(promise) {
+  return promise.catch(error => {
+    if (/timeout|Network Error|Failed to fetch/i.test(error.message)) {
+      throw new Error('图片连接中断或等待超时，请检查网络。若已选择过文件，请先打开已上传图库确认结果。')
+    }
+    throw error
+  })
+}
+
 // ── 角色 ──────────────────────────────────────────────────
 export const charactersApi = {
   updateAppearance: (id, data) => api.patch(`/characters/${id}/appearance`, data),
   portraitBlob: id => api.get(`/characters/portraits/${id}`, { responseType: 'blob' }),
-  portraitLibrary: () => api.get('/characters/portraits/library'),
+  portraitLibrary: signal => portraitRequest(api.get('/characters/portraits/library', { signal, timeout: 20000 })),
   deletePortrait: id => api.delete(`/characters/portraits/${id}`),
-  uploadPortrait: file => {
+  uploadPortrait: (file, signal) => {
     const form = new FormData()
     form.append('file', file)
-    return api.post('/characters/portraits/upload', form)
+    return portraitRequest(api.post('/characters/portraits/upload', form, { signal, timeout: 60000 }))
   },
   options:        () => api.get('/characters/options'),
   create:         (data) => api.post('/characters/create', data),

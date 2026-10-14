@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, cleanup, act } from '@testing-library/react'
 import ModuleArtStudio from '../ModuleArtStudio'
 import { moduleArtApi } from '../../api/moduleArt'
 
@@ -9,7 +9,7 @@ vi.mock('../../api/moduleArt', () => ({ moduleArtApi: {
 
 beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); moduleArtApi.image.mockResolvedValue(new Blob(['webp']))
   URL.createObjectURL = vi.fn(() => 'blob:preview'); URL.revokeObjectURL = vi.fn() })
-afterEach(cleanup)
+afterEach(() => { cleanup(); vi.useRealTimers() })
 
 it('starts a bounded generation job and displays background progress without closing the library', async () => {
   let result = { status: 'none', assets: [] }
@@ -70,4 +70,15 @@ it('unlimited generation does not present a quantity picker', async () => {
   fireEvent.click(await screen.findByRole('button', { name: '生成模组配图' }))
   await waitFor(() => expect(moduleArtApi.start).toHaveBeenCalledWith('m', undefined))
   expect(screen.queryByRole('combobox')).toBeNull()
+})
+
+it('resumes status reads after a network failure without generating anything twice', async () => {
+  vi.useFakeTimers()
+  moduleArtApi.get.mockRejectedValueOnce(new TypeError('连接中断')).mockResolvedValue({ status: 'complete', assets: [] })
+  await act(async () => { render(<ModuleArtStudio module={{ id: 'm', name: '冒险' }} onClose={() => {}} />) })
+  expect(screen.getByRole('alert')).toHaveTextContent('连接中断')
+  await act(async () => { await vi.advanceTimersByTimeAsync(5000) })
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByRole('status')).toHaveTextContent('0 / 0')
+  expect(moduleArtApi.start).not.toHaveBeenCalled()
 })

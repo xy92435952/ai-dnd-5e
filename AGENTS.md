@@ -1,5 +1,7 @@
 # AGENTS.md — AI 跑团平台项目档案
 
+> 图片连接与导入修复（2026-10-14）：test 报 Failed to fetch、选文件前变灰。日志未见新的生图/上传 POST，不能归因服务商。前端增加请求超时/中文错误、状态 GET 退避恢复（不自动重发生成），图库读取与导入锁分离、明确文件入口与上传取消。全量 1477/207、lint/build 通过；本地代理线上 API 的实际文件选择/上传/图库已验，已有生成请求幂等重放 200、账本仍 21，无新生图调用。修正前版 .env 属主复制隐患；发布脚本保留属主并验证可读。详情 `docs/art-network-recovery.md`，最终部署证据 workspace `outputs/art-fetch-fix/`；原设备断线根因仍未复现。
+
 > 大厅增量已上线（2026-10-13）：线上版本 `7b40f92`，上一版 `0e9331f`；公开首页/6 个入口资源哈希及健康检查通过，后台 PID 保持不变。回退 `/opt/ai-trpg-playtest/rollback-home-7b40f92.sh`。本地新版页面代理真实 API 的 test2 登录、矿洞建角入口、21 项配图、加入房间和 390px 布局已验；发布后公网浏览器工具超时，未声称最终公网截图通过。详见 `docs/home-playtest-update.md`。
 
 > 大厅与试玩准备（2026-10-13）：test2 已独立接入矿洞迷雾 `b45d1ca4-6c70-55fc-9ada-d7ce4d4ce037`，复制 21 项配图（逐项哈希一致）和 26 条检索内容，未重新生成；原 3 存档/5 角色保留。大厅突出冒险/最近存档/加入房间，加入入口直达房间码表单，素材与教程下移，移除卡片 setting 幕后文字，补加载失败提示和重试。已有配图可由非生图账号查看，生成权限保持原样。前端全量 1468/206 通过，最终相关 29 项通过（重叠不累加）；lint/build 与实际桌面、390px、test2 建角入口和配图已验。用户选定先准备外部问卷题目，见 `docs/playtest-questionnaire.md`；开发计划见 `docs/playtest-iteration-plan.md`，本次范围和部署结果见 `docs/home-playtest-update.md` 及 workspace `outputs/home-playtest/`。本次登录/API 验证不能计入真人试玩；前端增量发布无需重启后端，发布最终结果以证据为准。
