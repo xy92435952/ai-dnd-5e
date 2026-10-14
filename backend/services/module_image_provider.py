@@ -17,7 +17,8 @@ class ImageProviderError(Exception):
 async def generate_module_image(prompt, kind):
     payload = {'model': settings.image_model, 'prompt': prompt, 'n': 1,
                'size': '1536x1024' if kind == 'scene' else '1024x1536',
-               'quality': settings.image_quality, 'output_format': 'png'}
+               'quality': settings.image_quality, 'output_format': 'png',
+               'response_format': 'b64_json'}
     started = time.monotonic()
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(settings.image_timeout_seconds, connect=20),

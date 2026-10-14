@@ -23,6 +23,7 @@ async def test_provider_is_bounded_decodes_images_and_does_not_retry_or_fetch_ur
         assert str(request.url)=='https://image-provider.invalid/v1/images/generations'
         payload=json.loads(request.content)
         assert payload['n']==1 and payload['size']=='1536x1024'
+        assert payload['response_format']=='b64_json'
         if mode=='error': return httpx.Response(503,json={'error':'private-image-secret'})
         if mode=='redirect': return httpx.Response(302,headers={'Location':'http://127.0.0.1/private'})
         if mode=='url': return httpx.Response(200,json={'data':[{'url':'http://127.0.0.1/private'}]})

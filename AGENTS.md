@@ -1,5 +1,7 @@
 # AGENTS.md — AI 跑团平台项目档案
 
+> 中转生图参数修正（2026-10-14 晚）：原参数实测 19.84 秒返回不含可用 base64，显式 response_format=b64_json 后 HTTP200、23.82 秒成功返回 1536×1024 WebP（259160字节）。已补该参数，provider/portrait/module-art 24 项回归通过。复测图片使用独立提示词，不写玩家存档或图库，服务商用量仍真实发生；发布与适配器路径复测以 workspace outputs/image-gateway-retest-20261014 证据为准。不能将此问题直接当作此前浏览器 Failed to fetch 的已证实根因。
+
 > 图片修复已上线（2026-10-14）：代码 `a15e841`，上一版 `7b40f92`；首页及 6 个入口资源哈希/健康检查通过，后端未重启，无迁移。首轮因 Nginx 平滑重载返回旧版本头而自动回退，加入有界校验等待后发布通过。QA 上传图已清理，原立绘、3 存档和 5 角色保留；回退 `/opt/ai-trpg-playtest/rollback-artfix-a15e841.sh`，证据 `outputs/art-fetch-fix/deployment.json`（workspace）。
 
 > 图片连接与导入修复（2026-10-14）：test 报 Failed to fetch、选文件前变灰。日志未见新的生图/上传 POST，不能归因服务商。前端增加请求超时/中文错误、状态 GET 退避恢复（不自动重发生成），图库读取与导入锁分离、明确文件入口与上传取消。全量 1477/207、lint/build 通过；本地代理线上 API 的实际文件选择/上传/图库已验，已有生成请求幂等重放 200、账本仍 21，无新生图调用。修正前版 .env 属主复制隐患；发布脚本保留属主并验证可读。详情 `docs/art-network-recovery.md`，最终部署证据 workspace `outputs/art-fetch-fix/`；原设备断线根因仍未复现。
