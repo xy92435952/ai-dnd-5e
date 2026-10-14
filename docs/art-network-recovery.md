@@ -6,6 +6,8 @@
 
 复测使用独立矿洞插画提示词，不发送玩家存档、模组内容或私人描述，也不写入游戏任务账本或图库。服务商实际请求和项目账本分别计算，不能把账本未增加解释为服务商没有用量。每轮只请求一张，无自动重试。图片及结果位于 workspace `outputs/image-gateway-retest-20261014/`；最终发布与项目路径复测另记实际证据。
 
+修正已发布为 `43942b5`（前版 `a15e841`）；重启新版试玩后端一次，健康检查 200，首页构建哈希通过，无数据库迁移。数据库备份 `/opt/ai-trpg-playtest/backups/before-image-format-43942b5/playtest.dump`，回退 `/opt/ai-trpg-playtest/rollback-image-format-43942b5.sh`。发布后调用实际 `generate_module_image` 适配器再次成功，耗时 54.91 秒，1536×1024，359,434 字节 WebP。本轮总计三次服务商请求：原参数一次未接收图片、显式格式一次成功、上线适配器一次成功；没有自动重发或替换玩家素材。证据 `initial-result.json`、`format-result.json`、`adapter-result.json`、`deployment.json` 及两张测试图。
+
 日期：2026-10-14。
 
 用户报告 test 账号显示 `Failed to fetch`，导入图片在选文件前按钮变灰。服务器 17:35–17:59（UTC+8）记录显示模组图片、立绘和私人图库 GET 200；未出现新的生图 POST 或上传 POST。既有生图任务均完成，账本仍为 21 次。证据不足以将原始故障归因于生图服务商，也没有复现测试者设备上的断线原因。
