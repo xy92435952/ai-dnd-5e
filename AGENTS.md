@@ -1,5 +1,7 @@
 # AGENTS.md — AI 跑团平台项目档案
 
+> 图片修复已上线（2026-10-14）：代码 `a15e841`，上一版 `7b40f92`；首页及 6 个入口资源哈希/健康检查通过，后端未重启，无迁移。首轮因 Nginx 平滑重载返回旧版本头而自动回退，加入有界校验等待后发布通过。QA 上传图已清理，原立绘、3 存档和 5 角色保留；回退 `/opt/ai-trpg-playtest/rollback-artfix-a15e841.sh`，证据 `outputs/art-fetch-fix/deployment.json`（workspace）。
+
 > 图片连接与导入修复（2026-10-14）：test 报 Failed to fetch、选文件前变灰。日志未见新的生图/上传 POST，不能归因服务商。前端增加请求超时/中文错误、状态 GET 退避恢复（不自动重发生成），图库读取与导入锁分离、明确文件入口与上传取消。全量 1477/207、lint/build 通过；本地代理线上 API 的实际文件选择/上传/图库已验，已有生成请求幂等重放 200、账本仍 21，无新生图调用。修正前版 .env 属主复制隐患；发布脚本保留属主并验证可读。详情 `docs/art-network-recovery.md`，最终部署证据 workspace `outputs/art-fetch-fix/`；原设备断线根因仍未复现。
 
 > 大厅增量已上线（2026-10-13）：线上版本 `7b40f92`，上一版 `0e9331f`；公开首页/6 个入口资源哈希及健康检查通过，后台 PID 保持不变。回退 `/opt/ai-trpg-playtest/rollback-home-7b40f92.sh`。本地新版页面代理真实 API 的 test2 登录、矿洞建角入口、21 项配图、加入房间和 390px 布局已验；发布后公网浏览器工具超时，未声称最终公网截图通过。详见 `docs/home-playtest-update.md`。
