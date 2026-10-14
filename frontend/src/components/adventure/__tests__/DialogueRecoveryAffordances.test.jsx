@@ -32,7 +32,7 @@ describe('DialogueRecoveryAffordances', () => {
 
     expect(onAction).toHaveBeenCalledWith(
       '继续推进当前场景。',
-      { actionSource: 'system_action' },
+      { actionSource: 'human_input' },
     )
     expect(setInput).not.toHaveBeenCalled()
   })

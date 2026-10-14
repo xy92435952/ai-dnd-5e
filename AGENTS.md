@@ -1,5 +1,7 @@
 # AGENTS.md — AI 跑团平台项目档案
 
+> 对话恢复修复（2026-10-14 晚，发布检查中）：普通“继续”误传 system_action、缺 resolution_id 导致后端400，改为human_input，未放宽检定授权。失败后 GET 自动核对已完成回执；未记录请求仍由用户点击沿原请求重试，未知结果须核对，不自动重发。失败/拒绝文字按用户+存档保留同标签页草稿，确认直接使用已取得的权威快照，避免额外联网失败。线上原完成请求指纹精确重放200，25条日志/版本12不变，无新模型调用；后端权威检定12项、初步前端56项通过。最终全量与上线以 docs/dialogue-delivery-recovery.md、workspace outputs/chat-recovery/ 为准；未证明旧499或未到达请求的网络根因。
+
 > 生图格式修正已上线（2026-10-14 晚）：`43942b5`（前版 a15e841），补 response_format=b64_json；24 项回归通过。发布后实际适配器生图成功54.91秒、1536×1024、359434字节WebP。三次独立真实请求共两次成功，未写玩家图库/存档，无自动重试。新版后端重启一次、健康200、无迁移；备份 before-image-format-43942b5，回退 rollback-image-format-43942b5.sh。详见 docs/art-network-recovery.md、workspace outputs/image-gateway-retest-20261014/。
 
 > 中转生图参数修正（2026-10-14 晚）：原参数实测 19.84 秒返回不含可用 base64，显式 response_format=b64_json 后 HTTP200、23.82 秒成功返回 1536×1024 WebP（259160字节）。已补该参数，provider/portrait/module-art 24 项回归通过。复测图片使用独立提示词，不写玩家存档或图库，服务商用量仍真实发生；发布与适配器路径复测以 workspace outputs/image-gateway-retest-20261014 证据为准。不能将此问题直接当作此前浏览器 Failed to fetch 的已证实根因。

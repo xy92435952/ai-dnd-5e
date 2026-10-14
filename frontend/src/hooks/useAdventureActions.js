@@ -196,8 +196,11 @@ export function useAdventureActions({
       if (resp.type !== 'parse_error') await refreshCharacters()
     } catch (e) {
       if (!options.resolutionId) setInput(text)
-      setError(e.message)
-      addLog('system', `⚠ AI响应失败: ${e.message}`, 'system')
+      const message = /Network Error|timeout|Failed to fetch/i.test(e.message)
+        ? '连接中断或等待超时，原行动已保留。正在核对后台结果，请勿重复发送。'
+        : e.message
+      setError(message)
+      addLog('system', `⚠ 行动回应未确认: ${message}`, 'system')
     } finally {
       setIsLoading(false)
       inputRef.current?.focus()

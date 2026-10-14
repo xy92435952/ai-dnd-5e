@@ -105,6 +105,12 @@ export default function Adventure() {
   const { userId: myUserId } = useUser()
   const pendingAction = useSyncExternalStore(subscribeActionRecovery,
     () => gameApi.pendingAction?.(sessionId, myUserId) || null)
+  useEffect(() => {
+    if (!pendingAction) {
+      const failedDraft = gameApi.actionDraft?.(sessionId, myUserId)
+      if (failedDraft) setInput(previous => previous || failedDraft)
+    }
+  }, [sessionId, myUserId, pendingAction, setInput])
   const revisionSync = useRevisionedSync(sessionId)
 
   // ════════════════════════════════════════════════════════
@@ -578,12 +584,16 @@ export default function Adventure() {
           disabled={isLoading || multiplayerSyncBlocked}
           onError={setError}
           onRecovered={async result => {
-            await loadSession({ throwOnError: true })
+            await loadSession({ throwOnError: true, snapshot: result?.session })
             if (room) await refreshRoom({ preserveOnError: true })
             if (result?.status === 'not_committed' && !result.command?.resolution_id) {
               setInput(previous => previous || result.command.action_text)
             }
             if (result?.status === 'rejected') setError(result.message)
+            if (['completed', 'acknowledged'].includes(result?.status)) {
+              setInput(previous => previous === result.command?.action_text ? '' : previous)
+              setError('')
+            }
           }}
         />}
         <PartyControlPanel

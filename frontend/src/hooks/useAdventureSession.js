@@ -46,11 +46,12 @@ export function useAdventureSession({ sessionId, onLoaded, onError, revisionSync
     lifecycleRef.current += 1
   }, [sessionId])
 
-  const loadSession = useCallback(async ({ throwOnError = false } = {}) => {
+  const loadSession = useCallback(async ({ throwOnError = false, snapshot: providedSnapshot } = {}) => {
     const lifecycle = lifecycleRef.current
     const requestToken = beginSnapshot?.('session')
     try {
-      const data = await gameApi.getSession(sessionId)
+      const data = providedSnapshot || await gameApi.getSession(sessionId)
+      if (providedSnapshot && data.session_id && data.session_id !== sessionId) throw new Error('恢复结果属于另一份存档')
       if (lifecycle !== lifecycleRef.current) {
         cancelSnapshot?.(requestToken)
         return null

@@ -30,7 +30,7 @@ export default function DialogueRecoveryAffordances({
         aria-label="继续推进当前场景"
         title="直接请求 DM 继续推进当前场景"
         onClick={() => {
-          if (!disabled) onAction(CONTINUE_TEXT, { actionSource: 'system_action' })
+          if (!disabled) onAction(CONTINUE_TEXT, { actionSource: 'human_input' })
         }}
         disabled={disabled}
       >

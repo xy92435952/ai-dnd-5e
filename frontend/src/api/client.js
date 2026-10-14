@@ -121,6 +121,8 @@ export const gameApi = {
    */
   action: data => data.combat_id ? api.post('/game/action', data) : adventureCommands.run(data),
   pendingAction: adventureCommands.pending,
+  actionDraft: adventureCommands.draft,
+  inspectActionResult: adventureCommands.inspect,
   recoverAction: adventureCommands.recover,
   acknowledgeUnknownAction: adventureCommands.acknowledgeUnknown,
 

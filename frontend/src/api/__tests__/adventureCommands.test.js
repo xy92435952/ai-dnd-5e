@@ -15,6 +15,38 @@ const loseResponse = async () => {
 }
 
 describe('adventure command delivery recovery', () => {
+  it('retains a rejected action draft across reload without blocking a new action', async () => {
+    api.post.mockRejectedValueOnce(Object.assign(new Error('rejected'), { status: 400 }))
+    await expect(commands.run(command)).rejects.toThrow('rejected')
+    commands = createAdventureCommands(api, { userId: () => owner })
+    expect(commands.pending('s1')).toBeNull()
+    expect(commands.draft('s1')).toBe(command.action_text)
+    api.post.mockResolvedValueOnce({ narrative: 'accepted' })
+    await commands.run({ ...command, action_text: 'Wait here', idempotency_key: 'new-key' })
+    expect(commands.draft('s1')).toBeNull()
+  })
+  it.each(['pending', 'not_found', 'unknown'])('automatic inspection only reads a %s receipt', async status => {
+    await loseResponse()
+    api.get.mockResolvedValueOnce({ status })
+    expect(await commands.inspect('s1')).toMatchObject({ status, command })
+    expect(api.post).toHaveBeenCalledTimes(1)
+    expect(commands.pending('s1')).not.toBeNull()
+  })
+  it('automatic inspection restores committed narration without replay and clears the stale draft', async () => {
+    await loseResponse()
+    const session = { session_revision: 9, logs: [{ role: 'dm', content: 'Gate opened' }] }
+    api.get.mockResolvedValueOnce({ status: 'completed' }).mockResolvedValueOnce(session)
+    expect(await commands.inspect('s1')).toMatchObject({ status: 'completed', session })
+    expect(commands.pending('s1')).toBeNull()
+    expect(commands.draft('s1')).toBeNull()
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+  it('keeps confirmation when a completed receipt cannot yet load its snapshot', async () => {
+    await loseResponse()
+    api.get.mockResolvedValueOnce({ status: 'completed' }).mockRejectedValueOnce(new Error('offline'))
+    await expect(commands.inspect('s1')).rejects.toThrow('offline')
+    expect(commands.pending('s1')).not.toBeNull()
+  })
   it('creates a stable request key even for a caller that omitted one', async () => {
     api.post.mockRejectedValueOnce(new Error('offline'))
     await expect(commands.run({ ...command, idempotency_key: undefined })).rejects.toThrow('offline')

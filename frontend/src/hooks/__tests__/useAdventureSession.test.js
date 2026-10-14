@@ -54,6 +54,18 @@ beforeEach(() => {
 
 
 describe('useAdventureSession', () => {
+  it('applies a confirmed recovery snapshot without another network request', async () => {
+    gameApi.getSession.mockResolvedValue({ session_id: 's1', session_revision: 1, logs: [] })
+    const onLoaded = vi.fn()
+    const { result } = renderHook(() => useAdventureSession({ sessionId: 's1', onLoaded }), { wrapper: routerWrapper })
+    await waitFor(() => expect(result.current.session?.session_revision).toBe(1))
+    gameApi.getSession.mockRejectedValue(new Error('offline'))
+    const snapshot = { session_id: 's1', session_revision: 2, logs: [{ role: 'dm', content: 'Recovered response' }] }
+    await act(async () => { await result.current.loadSession({ snapshot, throwOnError: true }) })
+    expect(result.current.session).toEqual(snapshot)
+    expect(onLoaded).toHaveBeenLastCalledWith(snapshot)
+    expect(gameApi.getSession).toHaveBeenCalledTimes(1)
+  })
   it('ignores a delayed response after switching to another session', async () => {
     const oldResponse = deferred()
     const onLoaded = vi.fn()

@@ -10,19 +10,39 @@ export function createAdventureCommands(api, {
   const key = (sessionId, owner = userId()) => `adventure-action:${owner}:${sessionId}`
   const notify = () => window.dispatchEvent(new Event('adventure-action-change'))
   const pending = (sessionId, owner) => storage().getItem(key(sessionId, owner))
-  const clear = storageKey => { storage().removeItem(storageKey); notify() }
+  const draft = (sessionId, owner) => storage().getItem(key(sessionId, owner) + ':draft')
+  const clear = (storageKey, keepDraft = false) => {
+    storage().removeItem(storageKey)
+    if (!keepDraft) storage().removeItem(storageKey + ':draft')
+    notify()
+  }
   const exclusively = async (storageKey, work) => {
     if (running.has(storageKey)) throw new Error('上一行动正在确认，请稍候')
     running.add(storageKey)
     try { return await work() } finally { running.delete(storageKey) }
   }
-  const snapshot = sessionId => api.get(`/game/sessions/${sessionId}`)
+  const snapshot = sessionId => api.get(`/game/sessions/${sessionId}`, { timeout: 15000 })
   const receipt = command => api.get(`/game/sessions/${command.session_id}/action-receipt`, {
     params: { key: command.idempotency_key },
+    timeout: 15000,
   })
 
   return {
     pending,
+    draft,
+    inspect: sessionId => {
+      const storageKey = key(sessionId)
+      return exclusively(storageKey, async () => {
+        const saved = storage().getItem(storageKey)
+        if (!saved) return { status: 'idle' }
+        const command = JSON.parse(saved)
+        const { status } = await receipt(command)
+        if (status !== 'completed') return { status, command }
+        const current = await snapshot(sessionId)
+        clear(storageKey)
+        return { status, command, session: current }
+      })
+    },
     reconcile: async (sessionId, current) => {
       const storageKey = key(sessionId)
       const saved = storage().getItem(storageKey)
@@ -44,15 +64,16 @@ export function createAdventureCommands(api, {
       return exclusively(storageKey, async () => {
         if (storage().getItem(storageKey)) throw new Error('请先确认上一行动的结果，再声明新行动')
         storage().setItem(storageKey, JSON.stringify(command))
+        if (!command.resolution_id) storage().setItem(storageKey + ':draft', command.action_text)
         notify()
         try {
           const result = await api.post('/game/action', command)
-          clear(storageKey)
+          clear(storageKey, Boolean(result?.retryable))
           return result
         } catch (error) {
           // These responses prove rejection. A timeout, conflict or server error
           // can still follow a successful commit, so retain the original intent.
-          if ([400, 401, 403, 404, 422].includes(error.status)) clear(storageKey)
+          if ([400, 401, 403, 404, 422].includes(error.status)) clear(storageKey, true)
           throw error
         }
       })
@@ -77,14 +98,14 @@ export function createAdventureCommands(api, {
           } catch (error) {
             if ([400, 401, 403, 404, 422].includes(error.status)) {
               const current = await snapshot(sessionId)
-              clear(storageKey)
+              clear(storageKey, true)
               return { session: current, status: 'rejected', message: error.message, command }
             }
             throw error
           }
         }
         const current = await snapshot(sessionId)
-        clear(storageKey)
+        clear(storageKey, Boolean(result?.retryable))
         return { session: current, status: result?.retryable ? 'not_committed' : 'completed', command }
       })
     },
@@ -99,6 +120,7 @@ export function createAdventureCommands(api, {
         await snapshot(sessionId)
         // Explicit acknowledgement only; it never executes the uncertain action.
         clear(storageKey)
+        return { status: 'acknowledged', command }
       })
     },
   }
