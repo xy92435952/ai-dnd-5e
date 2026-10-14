@@ -39,8 +39,9 @@ export function useAdventureMultiplayer({
       void Promise.allSettled([
         loadSession?.(),
         refreshRoom?.({ preserveOnError: true }),
-      ]).then(() => {
-        if (!cancelled && shouldShowRecovery) onReconnectSynced?.()
+      ]).then(results => {
+        const restored = results.every(result => result.status === 'fulfilled' && result.value !== null)
+        if (!cancelled && restored && shouldShowRecovery) onReconnectSynced?.()
       })
       prevWsConnectedRef.current = wsConnected
       hasConnectedOnceRef.current = true

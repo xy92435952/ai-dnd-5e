@@ -1,5 +1,7 @@
 # AGENTS.md — AI 跑团平台项目档案
 
+> 网络恢复加固（2026-10-15，发布准备）：WS 15秒握手超时、45秒无回应重建、online/前台唤醒；冒险/房间/战斗读取暂时失败3–30秒退避，15秒读取超时。终止权限/登录/页面接管重试；自动恢复只GET，战斗不额外驱动AI。完整前端1495/207通过；最终专项、发布证据见 docs/network-resilience.md 和 workspace outputs/network-resilience/。服务器公开域名独立双WSS及3次重连通过，不等于真人设备弱网现场验收。
+
 > 对话修复已上线（2026-10-14）：`8e2f2fb`（前版43942b5）；“继续”来源修正、断线GET自动核对、失败草稿刷新恢复、直接采用已确认快照。前端1487/207及最后恢复组件6项、后端权威检定12项、lint/build通过；首页/6资源哈希、健康200，后台未重启，无迁移。原请求精确重放验收25日志/版本12不变。回退 rollback-chatfix-8e2f2fb.sh，详情 docs/dialogue-delivery-recovery.md 和 workspace outputs/chat-recovery/。不声称原设备网络断开根因或画面已复验。
 
 > 对话恢复修复（2026-10-14 晚，发布检查中）：普通“继续”误传 system_action、缺 resolution_id 导致后端400，改为human_input，未放宽检定授权。失败后 GET 自动核对已完成回执；未记录请求仍由用户点击沿原请求重试，未知结果须核对，不自动重发。失败/拒绝文字按用户+存档保留同标签页草稿，确认直接使用已取得的权威快照，避免额外联网失败。线上原完成请求指纹精确重放200，25条日志/版本12不变，无新模型调用；后端权威检定12项、初步前端56项通过。最终全量与上线以 docs/dialogue-delivery-recovery.md、workspace outputs/chat-recovery/ 为准；未证明旧499或未到达请求的网络根因。

@@ -110,7 +110,7 @@ export const gameApi = {
    * @param {string} id
    * @returns {Promise<SessionDetail>}
    */
-  getSession: async id => adventureCommands.reconcile(id, await api.get(`/game/sessions/${id}`)),
+  getSession: async id => adventureCommands.reconcile(id, await api.get(`/game/sessions/${id}`, { timeout: 15000 })),
 
   deleteSession:  (id) => api.delete(`/game/sessions/${id}`),
 
@@ -183,7 +183,7 @@ export const gameApi = {
    * @param {string} sessionId
    * @returns {Promise<CombatStateResponse>}
    */
-  getCombat:    (sessionId) => api.get(`/game/combat/${sessionId}`),
+  getCombat:    (sessionId) => api.get(`/game/combat/${sessionId}`, { timeout: 15000 }),
   combatAction: (sessionId, actionText, targetId = null, isRanged = false, isOffhand = false, expectedTurnToken = null) =>
     api.post(`/game/combat/${sessionId}/action`, {
       action_text: actionText,
@@ -402,7 +402,7 @@ export const roomsApi = {
     api.post(`/game/rooms/${sessionId}/groups/readiness`, { group_id: groupId, status }),
   focusGroup: (sessionId, groupId) =>
     api.post(`/game/rooms/${sessionId}/groups/focus`, { group_id: groupId }),
-  get:        (sessionId) => api.get(`/game/rooms/${sessionId}`),
+  get:        (sessionId) => api.get(`/game/rooms/${sessionId}`, { timeout: 15000 }),
   characterSetup: (sessionId) => api.get(`/game/rooms/${sessionId}/character-setup`),
   members:    (sessionId) => api.get(`/game/rooms/${sessionId}/members`),
 }

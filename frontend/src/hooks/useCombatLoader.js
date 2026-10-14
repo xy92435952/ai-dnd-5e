@@ -84,6 +84,8 @@ export function useCombatLoader({
   const acceptSnapshot = revisionSync?.acceptSnapshot
   const acceptSnapshotBatch = revisionSync?.acceptSnapshotBatch
   const lifecycleRef = useRef(0)
+  const retryTimerRef = useRef(null)
+  const retryCountRef = useRef(0)
   const activeRequestReleasesRef = useRef(new Set())
 
   const loadSessionSnapshot = useCallback(async ({ throwOnError = false } = {}) => {
@@ -144,6 +146,9 @@ export function useCombatLoader({
       ]) ?? { accepted: true }
       if (!accepted.accepted) return null
 
+      clearTimeout(retryTimerRef.current)
+      retryTimerRef.current = null
+      retryCountRef.current = 0
       const {
         playerId: pid,
         playerEntry,
@@ -208,12 +213,20 @@ export function useCombatLoader({
       cancelSnapshot?.(sessionToken)
       if (lifecycle !== lifecycleRef.current) return null
       if (isCombatEndedError(e)) {
+        clearTimeout(retryTimerRef.current)
+        retryTimerRef.current = null
         if (aiTimer.current) {
           clearTimeout(aiTimer.current)
           aiTimer.current = null
         }
         onCombatEnded?.()
         return { combat: null, combatEnded: true }
+      }
+      const status = e?.status ?? e?.response?.status
+      if (!status || status >= 500 || status === 408 || status === 429) {
+        clearTimeout(retryTimerRef.current)
+        const delay = Math.min(3000 * 2 ** retryCountRef.current++, 30000)
+        retryTimerRef.current = setTimeout(() => latestLoadCombatRef.current({ scheduleAi: false }), delay)
       }
       setError(e.message)
       if (throwOnError) throw e
@@ -258,12 +271,25 @@ export function useCombatLoader({
 
   useEffect(() => () => {
     lifecycleRef.current += 1
+    clearTimeout(retryTimerRef.current)
+    retryCountRef.current = 0
     for (const release of activeRequestReleasesRef.current) release()
     activeRequestReleasesRef.current.clear()
   }, [sessionId])
 
   const latestLoadCombatRef = useRef(loadCombat)
   latestLoadCombatRef.current = loadCombat
+
+  useEffect(() => {
+    const resume = () => {
+      if (!retryTimerRef.current) return
+      clearTimeout(retryTimerRef.current)
+      retryTimerRef.current = null
+      void latestLoadCombatRef.current({ scheduleAi: false })
+    }
+    window.addEventListener('online', resume)
+    return () => window.removeEventListener('online', resume)
+  }, [])
 
   useEffect(() => {
     latestLoadCombatRef.current()

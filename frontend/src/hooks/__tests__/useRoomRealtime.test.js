@@ -99,6 +99,16 @@ describe('mergeRealtimeRoomEvent', () => {
 })
 
 describe('useRoomRealtime', () => {
+  it('recovers an initially unavailable room when the network returns', async () => {
+    roomsGetMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ is_multiplayer: true, members: [], current_speaker_user_id: 'u1' })
+    const { result, unmount } = renderHook(() => useRoomRealtime('s1'))
+    await waitFor(() => expect(result.current.error).toBe('offline'))
+    act(() => window.dispatchEvent(new Event('online')))
+    await waitFor(() => expect(result.current.room?._currentSpeaker).toBe('u1'))
+    expect(result.current.error).toBe('')
+    unmount()
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
   })

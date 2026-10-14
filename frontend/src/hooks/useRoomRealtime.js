@@ -54,9 +54,14 @@ export function useRoomRealtime(sessionId, myUserId = null, options = {}) {
   const [room, setRoom] = useState(null)
   const [error, setError] = useState('')
   const lifecycleRef = useRef(0)
+  const retryTimerRef = useRef(null)
+  const retryCountRef = useRef(0)
+  const refreshRef = useRef(null)
 
   useEffect(() => () => {
     lifecycleRef.current += 1
+    clearTimeout(retryTimerRef.current)
+    retryCountRef.current = 0
   }, [enabled, sessionId])
 
   const refreshRoom = useCallback(async ({
@@ -84,6 +89,9 @@ export function useRoomRealtime(sessionId, myUserId = null, options = {}) {
       }) ?? { accepted: true }
       if (!accepted.accepted) return null
 
+      clearTimeout(retryTimerRef.current)
+      retryTimerRef.current = null
+      retryCountRef.current = 0
       const normalized = normalizeRealtimeRoom(data)
       setRoom(normalized)
       setError('')
@@ -91,6 +99,12 @@ export function useRoomRealtime(sessionId, myUserId = null, options = {}) {
     } catch (e) {
       cancelSnapshot?.(requestToken)
       if (lifecycle !== lifecycleRef.current) return null
+      const status = e?.status ?? e?.response?.status
+      if (!status || status >= 500 || status === 408 || status === 429) {
+        clearTimeout(retryTimerRef.current)
+        const delay = Math.min(3000 * 2 ** retryCountRef.current++, 30000)
+        retryTimerRef.current = setTimeout(() => refreshRef.current?.({ preserveOnError: true }), delay)
+      }
       if (!preserveOnError) {
         setRoom(null)
       }
@@ -99,6 +113,18 @@ export function useRoomRealtime(sessionId, myUserId = null, options = {}) {
       return null
     }
   }, [acceptSnapshot, beginSnapshot, cancelSnapshot, enabled, sessionId])
+
+  useEffect(() => { refreshRef.current = refreshRoom }, [refreshRoom])
+  useEffect(() => {
+    const resume = () => {
+      if (!retryTimerRef.current) return
+      clearTimeout(retryTimerRef.current)
+      retryTimerRef.current = null
+      void refreshRef.current?.({ preserveOnError: true })
+    }
+    window.addEventListener('online', resume)
+    return () => window.removeEventListener('online', resume)
+  }, [])
 
   useEffect(() => {
     if (!enabled) {

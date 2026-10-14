@@ -133,6 +133,19 @@ describe('useAdventureMultiplayer', () => {
     await waitFor(() => expect(onReconnectSynced).toHaveBeenCalledTimes(1))
   })
 
+  it('does not claim synchronization succeeded when a reconnect snapshot fails', async () => {
+    const room = { is_multiplayer: true, members: [] }
+    const loadSession = vi.fn().mockResolvedValue(null)
+    const refreshRoom = vi.fn().mockResolvedValue(room)
+    const onReconnectSynced = vi.fn()
+    const props = { room, session: {}, loadSession, refreshRoom, onReconnectSynced }
+    const { rerender } = renderMultiplayer(room, 'me', { ...props, wsConnected: true })
+    rerender({ ...props, wsConnected: false })
+    rerender({ ...props, wsConnected: true })
+    await waitFor(() => expect(loadSession).toHaveBeenCalledTimes(1))
+    expect(onReconnectSynced).not.toHaveBeenCalled()
+  })
+
   it('restores loading when room snapshot says another player is waiting on DM', () => {
     const setIsLoading = vi.fn()
     const room = {

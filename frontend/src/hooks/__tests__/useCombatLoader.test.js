@@ -138,6 +138,23 @@ describe('useCombatLoader', () => {
     expect(deps.triggerAiTurn).toHaveBeenCalledTimes(1)
   })
 
+  it('recovers an offline snapshot automatically without reissuing an AI turn', async () => {
+    getCombatMock.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({
+      round_number: 2, current_turn_index: 0,
+      turn_order: [{ character_id: 'enemy-1', is_player: false }],
+    })
+    getSessionMock.mockResolvedValue({ player: { id: 'char-1' }, logs: [] })
+    const { deps, unmount } = renderLoader()
+    await act(async () => { await Promise.resolve(); await Promise.resolve() })
+    expect(deps.setError).toHaveBeenCalledWith('offline')
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+    expect(deps.setCombat).toHaveBeenCalledTimes(1)
+    expect(getCombatMock).toHaveBeenCalledTimes(2)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(deps.triggerAiTurn).not.toHaveBeenCalled()
+    unmount()
+  })
+
   it('starts one StrictMode request pair for each session id', async () => {
     getCombatMock.mockResolvedValue({
       round_number: 2,

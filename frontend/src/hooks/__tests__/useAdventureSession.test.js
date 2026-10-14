@@ -54,6 +54,48 @@ beforeEach(() => {
 
 
 describe('useAdventureSession', () => {
+  it('recovers an initial offline load when the network returns', async () => {
+    gameApi.getSession.mockRejectedValueOnce(new Error('Network Error'))
+      .mockResolvedValue({ session_id: 's1', session_revision: 2, logs: [] })
+    const onError = vi.fn()
+    const { result, unmount } = renderHook(() => useAdventureSession({ sessionId: 's1', onError }), { wrapper: routerWrapper })
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(1))
+    act(() => window.dispatchEvent(new Event('online')))
+    await waitFor(() => expect(result.current.session?.session_revision).toBe(2))
+    expect(gameApi.getSession).toHaveBeenCalledTimes(2)
+    unmount()
+  })
+
+  it('does not retry a permanent permission failure when online returns', async () => {
+    gameApi.getSession.mockRejectedValue({ status: 403 })
+    const onError = vi.fn()
+    const { unmount } = renderHook(() => useAdventureSession({ sessionId: 's1', onError }), { wrapper: routerWrapper })
+    await waitFor(() => expect(onError).toHaveBeenCalledTimes(1))
+    act(() => window.dispatchEvent(new Event('online')))
+    expect(gameApi.getSession).toHaveBeenCalledTimes(1)
+    unmount()
+  })
+
+  it('retries transient failures with a capped delay and stops after unmount', async () => {
+    vi.useFakeTimers()
+    gameApi.getSession.mockRejectedValue(new Error('offline'))
+    const { unmount } = renderHook(() => useAdventureSession({ sessionId: 's1' }), { wrapper: routerWrapper })
+    try {
+      await act(async () => { await Promise.resolve() })
+      for (const delay of [3000, 6000, 12000, 24000, 30000, 30000]) {
+        const before = gameApi.getSession.mock.calls.length
+        await act(async () => { await vi.advanceTimersByTimeAsync(delay - 1) })
+        expect(gameApi.getSession).toHaveBeenCalledTimes(before)
+        await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+        expect(gameApi.getSession).toHaveBeenCalledTimes(before + 1)
+      }
+      unmount()
+      const before = gameApi.getSession.mock.calls.length
+      await act(async () => { await vi.advanceTimersByTimeAsync(60000) })
+      expect(gameApi.getSession).toHaveBeenCalledTimes(before)
+    } finally { unmount(); vi.useRealTimers() }
+  })
+
   it('applies a confirmed recovery snapshot without another network request', async () => {
     gameApi.getSession.mockResolvedValue({ session_id: 's1', session_revision: 1, logs: [] })
     const onLoaded = vi.fn()

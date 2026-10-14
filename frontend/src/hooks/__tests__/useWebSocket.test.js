@@ -36,6 +36,50 @@ describe('useWebSocket reconnect behavior', () => {
     sockets.length = 0
   })
 
+  it('abandons a handshake that never opens or closes', () => {
+    renderHook(() => useWebSocket('session-1', vi.fn()))
+    const old = sockets[0]
+    act(() => vi.advanceTimersByTime(15000))
+    expect(old.close).toHaveBeenCalled()
+    act(() => vi.advanceTimersByTime(1000))
+    expect(sockets).toHaveLength(2)
+  })
+
+  it('detects a silent half-open connection and ignores its late close', () => {
+    const { result } = renderHook(() => useWebSocket('session-1', vi.fn()))
+    const old = sockets[0]
+    act(() => { old.readyState = MockWebSocket.OPEN; old.onopen() })
+    act(() => vi.advanceTimersByTime(45000))
+    expect(result.current.connected).toBe(false)
+    expect(old.send).toHaveBeenCalledWith(JSON.stringify({ type: 'ping' }))
+    act(() => vi.advanceTimersByTime(1000))
+    act(() => old.onclose({ code: 1006 }))
+    expect(sockets).toHaveLength(2)
+  })
+
+  it('keeps a responsive connection and resumes immediately when network returns', () => {
+    const { result } = renderHook(() => useWebSocket('session-1', vi.fn()))
+    const old = sockets[0]
+    act(() => { old.readyState = MockWebSocket.OPEN; old.onopen() })
+    for (let i = 0; i < 8; i++) {
+      act(() => {
+        vi.advanceTimersByTime(15000)
+        old.onmessage({ data: JSON.stringify({ type: 'pong' }) })
+      })
+    }
+    expect(result.current.connected).toBe(true)
+    act(() => old.onclose({ code: 1006 }))
+    act(() => window.dispatchEvent(new Event('online')))
+    expect(sockets).toHaveLength(2)
+  })
+
+  it('does not steal a replacement page connection when online returns', () => {
+    renderHook(() => useWebSocket('session-1', vi.fn()))
+    act(() => sockets[0].onclose({ code: 4000 }))
+    act(() => window.dispatchEvent(new Event('online')))
+    expect(sockets).toHaveLength(1)
+  })
+
   it('reconnects after non-auth disconnects', () => {
     const { result } = renderHook(() => useWebSocket('session-1', vi.fn()))
 

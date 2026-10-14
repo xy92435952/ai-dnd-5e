@@ -8,8 +8,8 @@
  *
  * 自动：
  *   - 建立连接 + JWT 鉴权（token 来自 localStorage）
- *   - 每 15s 心跳（pong）保持 last_seen_at
- *   - 断线 3s 后自动重连（指数退避，最多 30s）
+ *   - 每 15s 心跳（ping/pong），45s 无回应重建连接
+ *   - 断线 1s 后自动重连（指数退避，最多 30s）
  *   - 组件卸载时清理
  *
  * 不负责：
@@ -23,6 +23,8 @@
 import { useEffect, useRef, useState, useCallback } from 'react'
 
 const HEARTBEAT_MS = 15000
+const CONNECTION_TIMEOUT_MS = 15000
+const SILENCE_TIMEOUT_MS = 45000
 const RECONNECT_BASE_MS = 1000
 const RECONNECT_MAX_MS = 30000
 const STATUS_IDLE = {
@@ -80,6 +82,9 @@ function buildClosedStatus(event) {
 export function useWebSocket(sessionId, onEvent) {
   const wsRef = useRef(null)
   const heartbeatRef = useRef(null)
+  const connectionTimerRef = useRef(null)
+  const lastResponseRef = useRef(0)
+  const terminalRef = useRef(false)
   const reconnectRef = useRef(null)
   const connectRef = useRef(null)
   const retryCountRef = useRef(0)
@@ -118,6 +123,8 @@ export function useWebSocket(sessionId, onEvent) {
   }, [sessionId])
 
   const cleanup = useCallback(() => {
+    clearTimeout(connectionTimerRef.current)
+    connectionTimerRef.current = null
     if (heartbeatRef.current) {
       clearInterval(heartbeatRef.current)
       heartbeatRef.current = null
@@ -157,7 +164,11 @@ export function useWebSocket(sessionId, onEvent) {
     }
 
     cleanup()
+    const previous = wsRef.current
+    wsRef.current = null
+    if (previous) { try { previous.close() } catch {} }
     closedByUserRef.current = false
+    terminalRef.current = false
     setConnected(false)
     setStatus({
       state: 'connecting',
@@ -183,21 +194,39 @@ export function useWebSocket(sessionId, onEvent) {
     // or schedule another connection using the new room's connect callback.
     const isCurrentSocket = () => wsRef.current === ws && !closedByUserRef.current
 
+    const reconnectStalled = () => {
+      if (!isCurrentSocket()) return
+      wsRef.current = null
+      cleanup()
+      try { ws.close() } catch {}
+      setConnected(false)
+      scheduleReconnect({ detail: '网络连接未收到回应，正在重新建立同步。' })
+    }
+    connectionTimerRef.current = setTimeout(reconnectStalled, CONNECTION_TIMEOUT_MS)
+
     ws.onopen = () => {
       if (!isCurrentSocket()) return
+      clearTimeout(connectionTimerRef.current)
+      connectionTimerRef.current = null
+      lastResponseRef.current = Date.now()
       setConnected(true)
       setStatus(STATUS_CONNECTED)
       retryCountRef.current = 0
       // 启动心跳
       heartbeatRef.current = setInterval(() => {
+        if (Date.now() - lastResponseRef.current >= SILENCE_TIMEOUT_MS) {
+          reconnectStalled()
+          return
+        }
         if (ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ type: 'pong' }))
+          try { ws.send(JSON.stringify({ type: 'ping' })) } catch { reconnectStalled() }
         }
       }, HEARTBEAT_MS)
     }
 
     ws.onmessage = (e) => {
       if (!isCurrentSocket()) return
+      lastResponseRef.current = Date.now()
       try {
         const event = JSON.parse(e.data)
         onEventRef.current?.(event)
@@ -208,6 +237,7 @@ export function useWebSocket(sessionId, onEvent) {
 
     ws.onclose = (e) => {
       if (!isCurrentSocket()) return
+      wsRef.current = null
       setConnected(false)
       cleanup()
       if (closedByUserRef.current) {
@@ -216,6 +246,7 @@ export function useWebSocket(sessionId, onEvent) {
       }
       const terminalStatus = buildClosedStatus(e)
       if (terminalStatus) {
+        terminalRef.current = true
         setStatus(terminalStatus)
         return
       }
@@ -265,11 +296,29 @@ export function useWebSocket(sessionId, onEvent) {
     }
   }, [sessionId, connect, cleanup])
 
+  useEffect(() => {
+    if (!sessionId) return
+    const resume = () => {
+      if (terminalRef.current || closedByUserRef.current) return
+      const socket = wsRef.current
+      if (!socket || socket.readyState !== WebSocket.OPEN
+        || Date.now() - lastResponseRef.current >= SILENCE_TIMEOUT_MS) connectRef.current?.()
+    }
+    const visible = () => { if (document.visibilityState === 'visible') resume() }
+    window.addEventListener('online', resume)
+    window.addEventListener('pageshow', resume)
+    document.addEventListener('visibilitychange', visible)
+    return () => {
+      window.removeEventListener('online', resume)
+      window.removeEventListener('pageshow', resume)
+      document.removeEventListener('visibilitychange', visible)
+    }
+  }, [sessionId])
+
   const send = useCallback((event) => {
     const ws = wsRef.current
     if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify(event))
-      return true
+      try { ws.send(JSON.stringify(event)); return true } catch { return false }
     }
     return false
   }, [])

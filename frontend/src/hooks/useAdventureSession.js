@@ -40,10 +40,15 @@ export function useAdventureSession({ sessionId, onLoaded, onError, revisionSync
   const onLoadedRef = useRef(onLoaded)
   const onErrorRef  = useRef(onError)
   const lifecycleRef = useRef(0)
+  const retryTimerRef = useRef(null)
+  const retryCountRef = useRef(0)
+  const loadRef = useRef(null)
   useEffect(() => { onLoadedRef.current = onLoaded })
   useEffect(() => { onErrorRef.current  = onError })
   useEffect(() => () => {
     lifecycleRef.current += 1
+    clearTimeout(retryTimerRef.current)
+    retryCountRef.current = 0
   }, [sessionId])
 
   const loadSession = useCallback(async ({ throwOnError = false, snapshot: providedSnapshot } = {}) => {
@@ -64,6 +69,9 @@ export function useAdventureSession({ sessionId, onLoaded, onError, revisionSync
       }) ?? { accepted: true }
       if (!accepted.accepted) return null
 
+      clearTimeout(retryTimerRef.current)
+      retryTimerRef.current = null
+      retryCountRef.current = 0
       setSession(data)
       setPlayer(data.player)
       setCompanions(data.companions || [])
@@ -78,11 +86,29 @@ export function useAdventureSession({ sessionId, onLoaded, onError, revisionSync
     } catch (e) {
       cancelSnapshot?.(requestToken)
       if (lifecycle !== lifecycleRef.current) return null
+      const status = e?.status ?? e?.response?.status
+      if (!status || status >= 500 || status === 408 || status === 429) {
+        clearTimeout(retryTimerRef.current)
+        const delay = Math.min(3000 * 2 ** retryCountRef.current++, 30000)
+        retryTimerRef.current = setTimeout(() => loadRef.current?.(), delay)
+      }
       onErrorRef.current?.(e)
       if (throwOnError) throw e
       return null
     }
   }, [acceptSnapshot, beginSnapshot, cancelSnapshot, sessionId, navigate, setCombatActive])
+
+  useEffect(() => { loadRef.current = loadSession }, [loadSession])
+  useEffect(() => {
+    const resume = () => {
+      if (!retryTimerRef.current) return
+      clearTimeout(retryTimerRef.current)
+      retryTimerRef.current = null
+      void loadRef.current?.()
+    }
+    window.addEventListener('online', resume)
+    return () => window.removeEventListener('online', resume)
+  }, [])
 
   // mount 时自动加载一次
   useEffect(() => {
