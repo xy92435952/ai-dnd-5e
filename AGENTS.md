@@ -1,5 +1,7 @@
 # AGENTS.md — AI 跑团平台项目档案
 
+> 对话修复已上线（2026-10-14）：`8e2f2fb`（前版43942b5）；“继续”来源修正、断线GET自动核对、失败草稿刷新恢复、直接采用已确认快照。前端1487/207及最后恢复组件6项、后端权威检定12项、lint/build通过；首页/6资源哈希、健康200，后台未重启，无迁移。原请求精确重放验收25日志/版本12不变。回退 rollback-chatfix-8e2f2fb.sh，详情 docs/dialogue-delivery-recovery.md 和 workspace outputs/chat-recovery/。不声称原设备网络断开根因或画面已复验。
+
 > 对话恢复修复（2026-10-14 晚，发布检查中）：普通“继续”误传 system_action、缺 resolution_id 导致后端400，改为human_input，未放宽检定授权。失败后 GET 自动核对已完成回执；未记录请求仍由用户点击沿原请求重试，未知结果须核对，不自动重发。失败/拒绝文字按用户+存档保留同标签页草稿，确认直接使用已取得的权威快照，避免额外联网失败。线上原完成请求指纹精确重放200，25条日志/版本12不变，无新模型调用；后端权威检定12项、初步前端56项通过。最终全量与上线以 docs/dialogue-delivery-recovery.md、workspace outputs/chat-recovery/ 为准；未证明旧499或未到达请求的网络根因。
 
 > 生图格式修正已上线（2026-10-14 晚）：`43942b5`（前版 a15e841），补 response_format=b64_json；24 项回归通过。发布后实际适配器生图成功54.91秒、1536×1024、359434字节WebP。三次独立真实请求共两次成功，未写玩家图库/存档，无自动重试。新版后端重启一次、健康200、无迁移；备份 before-image-format-43942b5，回退 rollback-image-format-43942b5.sh。详见 docs/art-network-recovery.md、workspace outputs/image-gateway-retest-20261014/。
