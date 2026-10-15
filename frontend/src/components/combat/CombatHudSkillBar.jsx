@@ -1,7 +1,7 @@
-import React from 'react'
+import React, { useRef, useState } from 'react'
 import { JuiceAudio } from '../../juice'
 import { SKILL_INFO } from '../../data/combat'
-import { buildCombatPreviewRows, getSkillUnavailableReason } from '../../utils/combat'
+import { buildCombatPreviewRows, getSkillUnavailableReason, skillRequiresTarget } from '../../utils/combat'
 import { buildCombatRuleTags } from '../../utils/combatRuleTags'
 import { buildConditionImpactTags } from '../../utils/conditionRules'
 
@@ -19,6 +19,7 @@ const PREDICTED_ATTACK_SKILLS = new Set(['atk', 'sneak', 'smite', 'firebolt', 's
 export default function CombatHudSkillBar({
   skillBar,
   session,
+  character = null,
   entities = {},
   selectedTarget,
   turnState,
@@ -28,6 +29,9 @@ export default function CombatHudSkillBar({
   isProcessing = false,
   syncBlocked = false,
 }) {
+  const [selectedSkill, setSelectedSkill] = useState(null)
+  const [executionError, setExecutionError] = useState('')
+  const executingRef = useRef(false)
   const selectedTargetEntity = entities[selectedTarget]
   const selectedTargetRuleTags = selectedTargetEntity && prediction
     ? buildCombatRuleTags(prediction, selectedTargetEntity)
@@ -42,7 +46,7 @@ export default function CombatHudSkillBar({
     const stats = buildCombatPreviewRows({
       prediction: canUsePrediction ? prediction : null,
       skill: s,
-      player: session?.player,
+      player: character || session?.player,
       target: selectedTargetEntity,
     })
     const ruleTags = canUsePrediction
@@ -67,78 +71,78 @@ export default function CombatHudSkillBar({
     }
   })
   const blockerSummary = buildSkillBlockerSummary(skillViews)
+  const chosen = skillViews.find(view => view.skill.k === selectedSkill)
+  const targetStep = !chosen ? '' : chosen.skill.k === 'help'
+    ? '下一步：在战场点击要协助的友方。'
+    : chosen.skill.kind === 'spell'
+      ? '下一步：在施法面板确认法术、目标或范围。'
+      : skillRequiresTarget(chosen.skill)
+        ? `目标：${selectedTargetEntity?.name || '未选择目标'}${selectedTargetEntity?.is_enemy ? '（敌方）' : ''}`
+        : '此行动不需要预先选择战场目标。'
+  const choose = skill => { setSelectedSkill(skill.k); setExecutionError('') }
+  const execute = async () => {
+    if (!chosen?.canUse || executingRef.current) return
+    executingRef.current = true
+    setExecutionError('')
+    try { await onSkillClick(chosen.skill); setSelectedSkill(null) }
+    catch (error) { setExecutionError(error.message || '行动未确认，请检查战斗状态后重试') }
+    finally { executingRef.current = false }
+  }
 
   return (
-    <section className="combat-skill-panel" aria-label="战斗技能栏">
+    <section className="combat-skill-panel" aria-label="战斗技能栏" onKeyDown={event => {
+      if (event.ctrlKey || event.metaKey || event.altKey || event.repeat || event.target.closest('input, textarea, select, [contenteditable="true"]')) return
+      const skill = skillBar.find(entry => String(entry.key) === event.key)
+      if (skill) { event.preventDefault(); choose(skill) }
+    }}>
       <div className="skill-bar" role="list" aria-label="可用战斗技能">
-        {skillViews.map(({ skill: s, stats, ruleTags, info, unavailableReason, canUse }) => {
+        {skillViews.map(({ skill: s, unavailableReason, canUse }) => {
           return (
             <div
               key={s.k}
-              className={`slot-key ${s.kind} ${!canUse ? 'used' : ''}`}
+              className={`slot-key ${s.kind} ${!canUse ? 'used' : ''} ${selectedSkill === s.k ? 'selected' : ''}`}
               role="button"
-              tabIndex={canUse ? 0 : -1}
-              onClick={() => { if (canUse) onSkillClick(s) }}
+              tabIndex={0}
+              onClick={() => choose(s)}
               onKeyDown={(event) => {
-                if (!canUse) return
                 if (event.key === 'Enter' || event.key === ' ') {
                   event.preventDefault()
-                  onSkillClick(s)
+                  choose(s)
                 }
               }}
               onMouseEnter={() => { try { JuiceAudio.hover() } catch {} }}
               title={unavailableReason || s.label || ''}
               aria-disabled={!canUse}
+              aria-pressed={selectedSkill === s.k}
+              aria-controls="combat-action-preview"
               aria-label={skillButtonLabel(s, unavailableReason)}
             >
               <span className="hot">{s.key}</span>
               <span className="glyph">{s.glyph}</span>
+              <span className="skill-visible-name">{s.label || '技能'}</span>
               {s.cost && <span className="cost">{String(s.cost).split('·')[0]}</span>}
 
-              {s.label && (
-                <div className="skill-tooltip">
-                  <div className="t-name">{s.label}</div>
-                  <div className="t-meta">
-                    {SKILL_KIND_LABELS[s.kind] || '—'}
-                    {' · '}{s.cost || '—'}
-                    {unavailableReason && <span className="skill-unavailable-reason">{unavailableReason}</span>}
-                  </div>
-                  {ruleTags.length > 0 && (
-                    <div className="skill-rule-tags" role="list" aria-label={`${s.label} 攻击规则标签`}>
-                      {ruleTags.map(tag => (
-                        <span key={tag.key} className={tag.tone || ''} title={tag.title} role="listitem">{tag.label}</span>
-                      ))}
-                    </div>
-                  )}
-                  {stats && stats.length > 0 && stats.map((r, ri) => (
-                    <div key={ri} className={`t-row ${r.tone || ''}`}>
-                      <span>{r.label}</span>
-                      <b>{r.value}</b>
-                    </div>
-                  ))}
-                  {(unavailableReason || s.reason || info.desc) && (
-                    <div className="t-desc">{unavailableReason || s.reason || info.desc}</div>
-                  )}
-                </div>
-              )}
+
             </div>
           )
         })}
       </div>
-      <div className="slot-label-bar" role="list" aria-label="技能可用状态">
-        {skillViews.map(({ skill: s, unavailableReason, canUse }) => (
-          <span
-            key={s.k}
-            className={canUse ? 'ready' : 'blocked'}
-            title={skillStatusTitle(s, unavailableReason)}
-            role="listitem"
-            aria-label={`${s.label || '—'}：${unavailableReason || '可用'}`}
-          >
-            {s.label || '—'}
-          </span>
-        ))}
-      </div>
-      {attackPreviewSummary && (
+      <section className="combat-action-preview" id="combat-action-preview" aria-label="行动预览">
+        {chosen ? <>
+          <div className="combat-action-preview-head"><strong>{chosen.skill.label}</strong><span>{SKILL_KIND_LABELS[chosen.skill.kind] || '行动'} · {chosen.skill.cost || '以规则结算为准'}</span></div>
+          <p>{chosen.info.desc || chosen.skill.reason || '继续后按该行动的规则选择并结算。'}</p>
+          <p>{targetStep}</p>
+          {chosen.stats?.length > 0 && <dl className="combat-action-stats">{chosen.stats.map((row, index) => <div key={index}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>}
+          {chosen.unavailableReason && <p role="status">{chosen.unavailableReason}</p>}
+          {executionError && <p role="alert">{executionError}</p>}
+          <div className="combat-action-preview-buttons">
+            <button type="button" className="btn-gold" disabled={!chosen.canUse || isProcessing || syncBlocked} onClick={execute}>继续：{chosen.skill.label}</button>
+            <button type="button" className="btn-ghost" onClick={() => setSelectedSkill(null)}>取消选择</button>
+          </div>
+          <small>此按钮进入该行动的下一步；需要施法、选点或反应选择时会继续提示。</small>
+        </> : <p className="combat-action-empty">查看行动 → 选择目标或位置 → 确认并执行。点击技能可查看说明，不会立即消耗资源。</p>}
+      </section>
+      {attackPreviewSummary && chosen && PREDICTED_ATTACK_SKILLS.has(chosen.skill.k) && (
         <div className="skill-rule-summary" aria-label="当前攻击预览">
           <b title={attackPreviewSummary.targetName}>{attackPreviewSummary.targetName}</b>
           <div role="list" aria-label="攻击预览标签">
@@ -237,20 +241,10 @@ function reasonPriority(reason = '') {
   return index >= 0 ? index : priorities.length
 }
 
-function skillStatusTitle(skill = {}, unavailableReason = '') {
-  const kindLabel = SKILL_KIND_LABELS[skill.kind] || '—'
-  return [
-    skill.label || '—',
-    kindLabel,
-    skill.cost && skill.cost !== kindLabel ? skill.cost : '',
-    unavailableReason || '可用',
-  ].filter(Boolean).join(' · ')
-}
-
 function skillButtonLabel(skill = {}, unavailableReason = '') {
   const status = unavailableReason || '可用'
   const cost = skill.cost ? `，消耗 ${skill.cost}` : ''
-  const key = skill.key ? `，快捷键 ${skill.key}` : ''
+  const key = skill.key ? `，栏内按键 ${skill.key}` : ''
   return `${skill.label || '技能'}：${status}${cost}${key}`
 }
 

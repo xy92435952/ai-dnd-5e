@@ -1,4 +1,4 @@
-import CombatHudPips from './CombatHudPips'
+import '../../styles/combat-experience.css'
 import CombatHudPortrait from './CombatHudPortrait'
 import CombatHudSkillBar from './CombatHudSkillBar'
 import CombatHudCombatLog from './CombatHudCombatLog'
@@ -64,7 +64,6 @@ export default function CombatHud({
     <div className="combat-hud" id="combat-command-hud" role="region" aria-label="Combat command HUD">
       <a className="token-skip-link" href="#combat-battlefield">返回战场 ↑</a>
       <div className="combat-hud-left">
-        <CombatHudPips turnState={turnState} />
         <CombatHudPortrait
           tokenLabel={tokenLabels[controlledCharacter?.id || session?.player?.id]}
           selectedWeaponName={selectedWeaponName}
@@ -79,6 +78,7 @@ export default function CombatHud({
 
       <div className="combat-hud-center">
         <CombatHudIntentSummary
+          compact
           turnState={turnState}
           skillBar={skillBar}
           selectedTarget={selectedTarget}
@@ -94,6 +94,8 @@ export default function CombatHud({
         />
 
         <CombatHudSkillBar
+          character={controlledCharacter}
+          key={`${controlledCharacter?.id || session?.player?.id}:${combat?.round_number}:${combat?.current_turn_index}`}
           skillBar={skillBar}
           session={session}
           entities={entities}
@@ -141,6 +143,7 @@ export default function CombatHud({
           onError={onError}
         />
         <CombatHudControls
+          key={`${controlledCharacter?.id || session?.player?.id}:${combat?.round_number}:${combat?.current_turn_index}`}
           isProcessing={isProcessing}
           isPlayerTurn={isPlayerTurn}
           canDelayTurn={canDelayTurn}

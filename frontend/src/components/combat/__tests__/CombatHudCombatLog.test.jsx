@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import CombatHudCombatLog from '../CombatHudCombatLog'
 
 describe('CombatHudCombatLog', () => {
@@ -40,7 +40,9 @@ describe('CombatHudCombatLog', () => {
     expect(summary).toHaveTextContent('Latest strike lands.')
     expect(container.querySelector('.combat-log-summary-feedback.hit')).toBeTruthy()
     expect(within(summary).getAllByRole('listitem').length).toBeGreaterThan(0)
-    expect(container.querySelector('.combat-log-summary-count')).toHaveTextContent('8/9')
+    expect(container.querySelector('.combat-log-summary-count')).toHaveTextContent('共 9 条')
+    expect(container.querySelector('.combat-log-drawer')).not.toHaveAttribute('open')
+    fireEvent.click(screen.getByText('展开战斗记录（9 条）'))
     expect(within(panel).getByRole('log', { name: '最近战斗日志' })).toBeInTheDocument()
   })
 
@@ -207,7 +209,7 @@ describe('CombatHudCombatLog', () => {
     expect(within(entry).getByText('Shield Guard 护卫干扰：保护 Cult Priest，本次攻击劣势')).toBeInTheDocument()
   })
 
-  it('keeps only the newest eight visible entries', () => {
+  it('keeps the full history available in the collapsed drawer', () => {
     render(
       <CombatHudCombatLog
         logs={Array.from({ length: 10 }, (_, index) => ({
@@ -219,9 +221,10 @@ describe('CombatHudCombatLog', () => {
       />,
     )
 
+    fireEvent.click(screen.getByText('展开战斗记录（10 条）'))
     const log = screen.getByRole('log', { name: '最近战斗日志' })
-    expect(within(log).queryByText('日志 0')).not.toBeInTheDocument()
-    expect(within(log).queryByText('日志 1')).not.toBeInTheDocument()
+    expect(within(log).queryByText('日志 0')).toBeInTheDocument()
+    expect(within(log).queryByText('日志 1')).toBeInTheDocument()
     expect(within(log).getByText('日志 2')).toBeInTheDocument()
     expect(within(log).getByText('日志 9')).toBeInTheDocument()
   })

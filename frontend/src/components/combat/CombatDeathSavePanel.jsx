@@ -86,10 +86,10 @@ export default function CombatDeathSavePanel({
           onClick={onToggleBardicDeathSave}
           disabled={!canToggleBardic}
           aria-pressed={Boolean(useBardicDeathSave)}
-          title={disabledReason || `Bardic Inspiration ${bardic.die}`}
-          aria-label={`Bardic Inspiration ${useBardicDeathSave ? '开启' : '关闭'}，${bardic.die}`}
+          title={disabledReason || `诗人激励 ${bardic.die}`}
+          aria-label={`诗人激励 ${useBardicDeathSave ? '开启' : '关闭'}，${bardic.die}`}
         >
-          Bardic {useBardicDeathSave ? 'ON' : 'OFF'} · {bardic.die}
+          诗人激励 {useBardicDeathSave ? '启用' : '关闭'} · {bardic.die}
         </button>
       )}
       <div className="combat-death-save-hint" role="status" aria-live="polite">{hint}</div>

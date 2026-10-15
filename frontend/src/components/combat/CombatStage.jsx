@@ -77,17 +77,19 @@ export default function CombatStage({
       <div className="combat-stage-wash" aria-hidden="true" />
       <div className="battlefield-toolbar" role="group" aria-label="战场视野">
         <button type="button" onClick={() => locate('actor')} disabled={!entityPositions?.[playerId]}>定位我的角色</button>
-        <button type="button" onClick={() => locate('turn')} disabled={!entityPositions?.[currentTurnCharacterId]}>当前回合</button>
         <button type="button" onClick={() => locate('target')} disabled={!entityPositions?.[selectedTarget]}>定位目标</button>
+        <button type="button" onClick={() => setZoom(value => Math.max(.8, Math.round((value - .2) * 10) / 10))} disabled={zoom <= .8} aria-label="缩小战场">−</button>
+        <output aria-label="战场缩放">{Math.round(zoom * 100)}%</output>
+        <button type="button" onClick={() => setZoom(value => Math.min(1.6, Math.round((value + .2) * 10) / 10))} disabled={zoom >= 1.6} aria-label="放大战场">＋</button>
+        <details className="battlefield-view-more"><summary>更多视野</summary><div className="battlefield-view-options">
+        <button type="button" onClick={() => locate('turn')} disabled={!entityPositions?.[currentTurnCharacterId]}>当前回合</button>
         <button type="button" onClick={() => pan(-3, 0)} disabled={camera.x0 <= 0} aria-label="向左查看战场">←</button>
         <button type="button" onClick={() => pan(0, -3)} disabled={camera.y0 <= 0} aria-label="向上查看战场">↑</button>
         <button type="button" onClick={() => pan(0, 3)} disabled={camera.y0 >= gridHeight - viewHeight} aria-label="向下查看战场">↓</button>
         <button type="button" onClick={() => pan(3, 0)} disabled={camera.x0 >= gridWidth - viewWidth} aria-label="向右查看战场">→</button>
-        <button type="button" onClick={() => setZoom(value => Math.max(.8, Math.round((value - .2) * 10) / 10))} disabled={zoom <= .8} aria-label="缩小战场">−</button>
-        <output aria-label="战场缩放">{Math.round(zoom * 100)}%</output>
-        <button type="button" onClick={() => setZoom(value => Math.min(1.6, Math.round((value + .2) * 10) / 10))} disabled={zoom >= 1.6} aria-label="放大战场">＋</button>
         <button type="button" onClick={() => { locate('actor'); setZoom(1) }}>恢复视野</button>
         <span className="battlefield-coordinates" aria-live="polite">横向 {camera.x0 + 1}–{camera.x0 + viewWidth} · 纵向 {camera.y0 + 1}–{camera.y0 + viewHeight}</span>
+        </div></details>
       </div>
 
       <IsoBattlefield

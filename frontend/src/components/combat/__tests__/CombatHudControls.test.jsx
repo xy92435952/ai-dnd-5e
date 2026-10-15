@@ -65,6 +65,21 @@ function renderControls(overrides = {}) {
 }
 
 describe('CombatHudControls', () => {
+  it('lets players cancel ending with unused resources', () => {
+    const props = renderControls()
+    fireEvent.click(screen.getByRole('button', { name: /结束回合/ }))
+    expect(screen.getByRole('group', { name: '结束回合确认' })).toHaveTextContent('动作、附赠动作')
+    fireEvent.click(screen.getByRole('button', { name: '继续行动' }))
+    expect(props.onEndTurn).not.toHaveBeenCalled()
+    expect(screen.queryByRole('group', { name: '结束回合确认' })).not.toBeInTheDocument()
+  })
+
+  it('ends directly when both action resources are spent', () => {
+    const props = renderControls({ turnState: { action_used: true, bonus_action_used: true } })
+    fireEvent.click(screen.getByRole('button', { name: /结束回合/ }))
+    expect(props.onEndTurn).toHaveBeenCalledOnce()
+  })
+
   it('keeps turn action buttons enabled on the active turn', () => {
     const props = renderControls()
     const controls = screen.getByRole('region', { name: '战斗回合控制' })
@@ -76,6 +91,8 @@ describe('CombatHudControls', () => {
     expect(within(actions).getByLabelText('攻击武器')).toHaveClass('combat-turn-select', 'combat-turn-weapon-select')
 
     fireEvent.click(within(controls).getByRole('button', { name: /结束回合/ }))
+    expect(props.onEndTurn).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '确认结束回合' }))
     fireEvent.click(within(actions).getByRole('button', { name: '延迟' }))
     fireEvent.click(within(actions).getByRole('button', { name: /移动/ }))
     fireEvent.click(within(actions).getByRole('button', { name: /远程/ }))
@@ -157,7 +174,7 @@ describe('CombatHudControls', () => {
       useLuckyAttack: true,
     })
 
-    const lucky = screen.getByRole('button', { name: 'Lucky ON · 2' })
+    const lucky = screen.getByRole('button', { name: '幸运 启用 · 2' })
     expect(lucky).toHaveAttribute('aria-pressed', 'true')
     expect(lucky).toHaveClass('combat-turn-compact-action')
 
@@ -172,7 +189,7 @@ describe('CombatHudControls', () => {
       onToggleBardicAttack: vi.fn(),
     })
 
-    const bardic = screen.getByRole('button', { name: 'Bardic ON · d8' })
+    const bardic = screen.getByRole('button', { name: '诗人激励 启用 · d8' })
     expect(bardic).toHaveAttribute('aria-pressed', 'true')
 
     fireEvent.click(bardic)
@@ -197,7 +214,7 @@ describe('CombatHudControls', () => {
       },
     })
 
-    const toggle = screen.getByRole('button', { name: 'End Save ON 路 d8' })
+    const toggle = screen.getByRole('button', { name: '回合末豁免 启用 · d8' })
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
 
     fireEvent.click(toggle)
@@ -263,6 +280,7 @@ describe('CombatHudControls', () => {
 
     fireEvent.click(delay)
     fireEvent.click(endTurn)
+    fireEvent.click(screen.getByRole('button', { name: '确认结束回合' }))
 
     expect(props.onDelayTurn).not.toHaveBeenCalled()
     expect(props.onEndTurn).toHaveBeenCalledTimes(1)

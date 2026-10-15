@@ -1045,7 +1045,7 @@ function parseBooleanishTargetRequirement(value) {
   return null
 }
 
-function skillRequiresTarget(skill = {}) {
+export function skillRequiresTarget(skill = {}) {
   const targeting = skill.targeting && typeof skill.targeting === 'object' ? skill.targeting : {}
   const explicit = parseBooleanishTargetRequirement(
     skill.requires_target

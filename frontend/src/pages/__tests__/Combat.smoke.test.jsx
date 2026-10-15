@@ -304,6 +304,7 @@ describe('Combat render smoke', () => {
     getCombatMock.mockRejectedValue(new Error('当前没有进行中的战斗'))
     endTurnMock.mockResolvedValue({ combat_over: true, outcome: 'victory' })
     fireEvent.click(end)
+    if (screen.queryByRole('button', { name: '确认结束回合' })) fireEvent.click(screen.getByRole('button', { name: '确认结束回合' }))
     await waitFor(() => expect(endTurnMock).toHaveBeenCalledTimes(1))
     await waitFor(() => expect(sessionStorage.getItem('combat-turn-command:sess-1')).toBeNull())
     expect(screen.queryByRole('button', { name: '确认回合结果' })).not.toBeInTheDocument()
@@ -579,6 +580,7 @@ describe('Combat render smoke', () => {
     const endTurnButton = await screen.findByRole('button', { name: /结束回合/ })
     await waitFor(() => expect(endTurnButton).not.toBeDisabled())
     fireEvent.click(endTurnButton)
+    if (screen.queryByRole('button', { name: '确认结束回合' })) fireEvent.click(screen.getByRole('button', { name: '确认结束回合' }))
 
     await waitFor(() => {
       expect(endTurnMock).toHaveBeenCalledWith('sess-1', '2:0:guest-char', expect.objectContaining({ combatId: expect.any(String), requestId: expect.any(String) }))
@@ -1038,7 +1040,7 @@ describe('Combat render smoke', () => {
     expect(portrait).toHaveTextContent('Guest Hero')
     expect(portrait).toHaveTextContent('5 / 18')
     expect(portrait).toHaveTextContent('移动 3/6')
-    expect(container.querySelector('.action-pips .pip.action.used')).toBeTruthy()
+    expect(screen.getByRole('listitem', { name: '动作 已用' })).toBeInTheDocument()
 
     expect(container.querySelector('.iso-unit.player.active')).toBeTruthy()
     expect(container.querySelector('.iso-unit.enemy.low')).toBeTruthy()
@@ -1443,6 +1445,7 @@ describe('Combat render smoke', () => {
     fireEvent.click(getAttackSlot())
     expect(attackRollMock).not.toHaveBeenCalled()
     fireEvent.click(endTurnButton)
+    if (screen.queryByRole('button', { name: '确认结束回合' })) fireEvent.click(screen.getByRole('button', { name: '确认结束回合' }))
     expect(endTurnMock).not.toHaveBeenCalled()
 
     getCombatMock.mockResolvedValue(guestTurnCombat)
@@ -1459,6 +1462,7 @@ describe('Combat render smoke', () => {
       expect(container.querySelector('.target-card')).toHaveTextContent(guestTurnCombat.entities['enemy-1'].name)
     })
     fireEvent.click(getAttackSlot())
+    fireEvent.click(screen.getByRole('button', { name: '继续：攻击' }))
 
     await waitFor(() => {
       expect(attackRollMock).toHaveBeenCalledWith('sess-1', expect.objectContaining({
@@ -1566,6 +1570,7 @@ describe('Combat render smoke', () => {
       return slot
     })
     fireEvent.click(helpSlot)
+    fireEvent.click(screen.getByRole('button', { name: '继续：协助' }))
 
     const allyToken = await waitFor(() => {
       const token = container.querySelector('.iso-unit.ally.help-target')

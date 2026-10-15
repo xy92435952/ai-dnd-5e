@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { getAttackWeaponOptions } from '../../utils/combatWeapons'
 import { getEndOfTurnRepeatSaveConditions } from '../../utils/conditionRules'
 import { getLuckyPointsRemaining } from '../../utils/lucky'
@@ -49,6 +49,8 @@ export default function CombatHudControls({
   onReturnAdventure,
   onForceEndCombat,
 }) {
+  const [endConfirm, setEndConfirm] = useState(false)
+  const unused = turnState ? [!turnState.action_used && '动作', !turnState.bonus_action_used && '附赠动作'].filter(Boolean) : []
   const disabledReason = getTurnControlReason({ isProcessing, isPlayerTurn, syncBlocked })
   const delaySpentReason = canDelayTurn ? getDelaySpentReason(turnState) : ''
   const delayDisabledReason = getTurnControlReason({ isProcessing, isPlayerTurn: canDelayTurn, syncBlocked }) || delaySpentReason
@@ -78,11 +80,16 @@ export default function CombatHudControls({
     <section className="combat-turn-controls" aria-label="战斗回合控制">
       <button
         className="end-turn-mega"
-        onClick={onEndTurn}
+        onClick={() => { if (unused.length) setEndConfirm(true); else onEndTurn() }}
         disabled={actionDisabled}
         title={disabledReason || '结束当前回合'}
       >{syncBlocked ? '☰ 同步中' : '☰ 结束回合'}</button>
 
+      {endConfirm && !actionDisabled && <div className="combat-end-reminder" role="group" aria-label="结束回合确认">
+        <p>还有{unused.join('、') || '未消耗的资源'}。确定结束当前回合？</p>
+        <button type="button" className="btn-gold" onClick={() => { setEndConfirm(false); onEndTurn() }}>确认结束回合</button>
+        <button type="button" className="btn-ghost" onClick={() => setEndConfirm(false)}>继续行动</button>
+      </div>}
       <div className="combat-turn-action-grid" role="group" aria-label="战斗行动命令">
         <button className="btn-ghost combat-turn-compact-action"
           onClick={() => onDelayTurn(delayAfterEntityId || null)}
@@ -125,9 +132,9 @@ export default function CombatHudControls({
             onClick={onToggleLuckyAttack}
             disabled={!canToggleLuckyAttack}
             aria-pressed={Boolean(useLuckyAttack)}
-            title={disabledReason || `Lucky points remaining: ${luckyRemaining}`}
+            title={disabledReason || `剩余幸运点：${luckyRemaining}`}
           >
-            Lucky {useLuckyAttack ? 'ON' : 'OFF'} · {luckyRemaining}
+            幸运 {useLuckyAttack ? '启用' : '关闭'} · {luckyRemaining}
           </button>
         )}
         {bardic && (
@@ -136,9 +143,9 @@ export default function CombatHudControls({
             onClick={onToggleBardicAttack}
             disabled={!canToggleBardicAttack}
             aria-pressed={Boolean(useBardicAttack)}
-            title={disabledReason || `Bardic Inspiration ${bardic.die}`}
+            title={disabledReason || `诗人激励 ${bardic.die}`}
           >
-            Bardic {useBardicAttack ? 'ON' : 'OFF'} · {bardic.die}
+            诗人激励 {useBardicAttack ? '启用' : '关闭'} · {bardic.die}
           </button>
         )}
         {bardic && repeatSaves.length > 0 && (
@@ -147,9 +154,9 @@ export default function CombatHudControls({
             onClick={onToggleBardicEndSave}
             disabled={!canToggleBardicEndSave}
             aria-pressed={Boolean(useBardicEndSave)}
-            title={disabledReason || `Bardic Inspiration ${bardic.die} on end-of-turn save: ${repeatSaveLabel}`}
+            title={disabledReason || `回合末豁免使用诗人激励 ${bardic.die}：${repeatSaveLabel}`}
           >
-            End Save {useBardicEndSave ? 'ON' : 'OFF'} 路 {bardic.die}
+            回合末豁免 {useBardicEndSave ? '启用' : '关闭'} · {bardic.die}
           </button>
         )}
         <select
@@ -187,6 +194,7 @@ export default function CombatHudControls({
           终止
         </button>
       </div>
+      <details className="combat-rule-note"><summary>自订规则：延迟回合</summary><p>尚未移动、攻击或消耗动作／附赠动作时，可将当前回合移至所选单位之后或本轮末尾。这是本项目自订规则。</p></details>
       {statusNotice && (
         <div className="combat-turn-status" role="status" aria-live="polite">
           {statusNotice}

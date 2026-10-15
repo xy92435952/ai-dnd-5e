@@ -3,6 +3,7 @@ import { buildConditionImpactTags } from '../../utils/conditionRules'
 
 export default function CombatHudIntentSummary({
   turnState,
+  compact = false,
   skillBar = [],
   selectedTarget,
   entities = {},
@@ -60,7 +61,7 @@ export default function CombatHudIntentSummary({
         ))}
       </div>
 
-      <div className={`combat-intent-target ${target ? '' : 'empty'}`} aria-label="当前战斗目标">
+      {!compact && <div className={`combat-intent-target ${target ? '' : 'empty'}`} aria-label="当前战斗目标">
         <span>目标</span>
         {target ? (
           <>
@@ -73,15 +74,15 @@ export default function CombatHudIntentSummary({
             <em>{status.targetHint}</em>
           </>
         )}
-      </div>
+      </div>}
 
-      {prediction?.weapon_name && <div className="combat-intent-weapon-preview" aria-label="当前武器伤害预览">
+      {!compact && prediction?.weapon_name && <div className="combat-intent-weapon-preview" aria-label="当前武器伤害预览">
         <strong>{prediction.weapon_name}</strong>
         <span>{prediction.damage_dice} · 基础伤害 {prediction.damage_min}–{prediction.damage_max} {prediction.damage_type}</span>
         <small>额外伤害、抗性与反应以实际结算为准</small>
       </div>}
 
-      {ruleChips.length > 0 && (
+      {!compact && ruleChips.length > 0 && (
         <div className="combat-intent-rules" role="list" aria-label="目标规则摘要">
           {ruleChips.map(chip => (
             <span

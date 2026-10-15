@@ -9,7 +9,7 @@ export default function CombatHudCombatLog({ logs, logsEndRef }) {
   return (
     <section className="combat-log-panel" aria-label="战斗日志">
       {summary && (
-        <div className={`combat-log-summary ${summary.tone}`} role="status" aria-live="polite" aria-label="最近战报摘要">
+        <div key={summary.key} className={`combat-log-summary ${summary.tone}`} role="status" aria-live="polite" aria-label="最近战报摘要">
           <span className="combat-log-summary-kicker">最近</span>
           <b>来源 {summary.roleLabel}</b>
           {summary.feedback.map(item => (
@@ -38,16 +38,19 @@ export default function CombatHudCombatLog({ logs, logsEndRef }) {
               ))}
             </span>
           )}
-          <span className="combat-log-summary-count">{visibleLogs.length}/{logs.length}</span>
+          <span className="combat-log-summary-count">共 {logs.length} 条</span>
         </div>
       )}
 
+      <details className="combat-log-drawer">
+        <summary>展开战斗记录（{logs.length} 条）</summary>
       <div className="combat-log" role="log" aria-label="最近战斗日志" aria-live="polite">
-        {visibleLogs.map((log, i) => (
+        {logs.map((log, i) => (
           <CombatLogEntry key={log.id || i} log={log} />
         ))}
         <div ref={logsEndRef} className="combat-log-end" aria-hidden="true" />
       </div>
+      </details>
     </section>
   )
 }
@@ -61,6 +64,7 @@ function buildCombatLogSummary(visibleLogs = []) {
   const headline = narration || view.sections.find(section => section.items?.length > 0)?.items?.[0] || ''
 
   return {
+    key: latest.id || `${latest.role}:${latest.content}`,
     tone: view.tone,
     roleLabel: view.roleLabel,
     feedback: view.feedback.slice(0, 3),

@@ -36,7 +36,7 @@ describe('CombatDeathSavePanel', () => {
     expect(onDeathSave).toHaveBeenCalledTimes(1)
   })
 
-  it('shows and toggles Bardic Inspiration for dying characters with an unused die', () => {
+  it('shows and toggles 诗人激励 for dying characters with an unused die', () => {
     const onToggleBardicDeathSave = vi.fn()
     render(
       <CombatDeathSavePanel
@@ -54,9 +54,9 @@ describe('CombatDeathSavePanel', () => {
       />,
     )
 
-    const bardic = screen.getByRole('button', { name: 'Bardic Inspiration 开启，d8' })
+    const bardic = screen.getByRole('button', { name: '诗人激励 开启，d8' })
     expect(bardic).toHaveAttribute('aria-pressed', 'true')
-    expect(bardic).toHaveTextContent('Bardic ON · d8')
+    expect(bardic).toHaveTextContent('诗人激励 启用 · d8')
 
     fireEvent.click(bardic)
     expect(onToggleBardicDeathSave).toHaveBeenCalledTimes(1)

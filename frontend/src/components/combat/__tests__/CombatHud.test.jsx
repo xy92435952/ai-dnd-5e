@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import CombatHud from '../CombatHud'
 
 const player = {
@@ -72,7 +72,7 @@ function renderHud(overrides = {}) {
 }
 
 describe('CombatHud', () => {
-  it('exposes responsive HUD regions while preserving command clicks', () => {
+  it('exposes responsive HUD regions while preserving command clicks', async () => {
     const { container, props } = renderHud()
 
     const hud = screen.getByRole('region', { name: 'Combat command HUD' })
@@ -85,9 +85,22 @@ describe('CombatHud', () => {
     expect(container.querySelector('.combat-turn-action-grid')).toBeTruthy()
 
     fireEvent.click(container.querySelector('.slot-key.action'))
+    expect(props.onSkillClick).not.toHaveBeenCalled()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '继续：Dodge' })))
     fireEvent.click(container.querySelector('.end-turn-mega'))
+    fireEvent.click(screen.getByRole('button', { name: '确认结束回合' }))
 
     expect(props.onSkillClick).toHaveBeenCalledWith(expect.objectContaining({ k: 'dodge' }))
     expect(props.onEndTurn).toHaveBeenCalledTimes(1)
   })
+  it('clears an unconfirmed selection when the authoritative turn changes', () => {
+    const { props, rerender } = renderHud({ combat: { round_number: 1, current_turn_index: 0 } })
+    fireEvent.click(screen.getByRole('button', { name: /^Dodge：/ }))
+    expect(screen.getByRole('button', { name: '继续：Dodge' })).toBeInTheDocument()
+    rerender(<CombatHud {...props} combat={{ round_number: 1, current_turn_index: 1 }} isPlayerTurn={false} />)
+    expect(screen.queryByRole('button', { name: '继续：Dodge' })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('list', { name: '本回合资源' })).toHaveLength(1)
+    expect(props.onSkillClick).not.toHaveBeenCalled()
+  })
+
 })
