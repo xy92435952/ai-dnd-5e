@@ -30,6 +30,12 @@ def test_character_identity_reaches_dm_without_private_image_references():
     assert 'portrait' not in snapshot
 
 
+def test_current_class_resources_are_available_to_rules_and_director():
+    character = _character(char_id='hero', name='Hero', mods={})
+    character.class_resources = {"second_wind": {"current": 0, "max": 1}}
+    assert build_character_snapshot(character)["class_resources"] == character.class_resources
+
+
 def _character(
     *,
     char_id: str,

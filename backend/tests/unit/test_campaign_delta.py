@@ -1,6 +1,34 @@
 from services.campaign_delta import apply_campaign_delta, normalize_campaign_delta
 
 
+def test_partial_updates_preserve_completed_quest_and_existing_npc_relationship():
+    previous = {"quest_log": [{"quest": "救援", "status": "completed", "outcome": "矿工获救", "branch": "侧门"}],
+                "npc_registry": {"矿工": {"relationship": "友好", "key_facts": ["已获救"], "promises": ["带路"]}}}
+    result = apply_campaign_delta(previous, normalize_campaign_delta({
+        "quest_updates": [{"quest": "救援", "consequence": "得到矿工的信任"}],
+        "npc_updates": [{"name": "矿工", "key_facts": ["知道支架位置"]}],
+    }))
+    assert result["quest_log"][0] == {**previous["quest_log"][0], "consequence": "得到矿工的信任"}
+    assert result["npc_registry"]["矿工"]["relationship"] == "友好"
+    assert result["npc_registry"]["矿工"]["promises"] == ["带路"]
+    assert previous["npc_registry"]["矿工"]["key_facts"] == ["已获救"]
+    new = apply_campaign_delta({}, {"quest_updates": [{"quest": "找路"}], "npc_updates": [{"name": "陌生人"}]})
+    assert new["quest_log"][0]["status"] == "active"
+    assert new["npc_registry"]["陌生人"]["relationship"] == "未知"
+
+
+def test_fulfilled_promises_move_only_exact_matches_and_survive_replay():
+    original = {"npc_registry": {"老林": {"relationship": "友好", "promises": ["带你走侧道", "修理提灯"]}}}
+    delta = {"npc_updates": [{"name": "老林", "promises_fulfilled": ["带你走侧道", "送给你金币"],
+                              "key_facts": ["已带玩家经过侧道"]}]}
+    first = apply_campaign_delta(original, delta)
+    npc = first["npc_registry"]["老林"]
+    assert npc["promises"] == ["修理提灯"]
+    assert npc["fulfilled_promises"] == ["带你走侧道"]
+    assert apply_campaign_delta(first, delta)["npc_registry"] == first["npc_registry"]
+    assert original["npc_registry"]["老林"]["promises"] == ["带你走侧道", "修理提灯"]
+
+
 def test_normalize_campaign_delta_repairs_bad_shapes():
     delta = normalize_campaign_delta({
         "quest_updates": {"quest": "坏形状"},

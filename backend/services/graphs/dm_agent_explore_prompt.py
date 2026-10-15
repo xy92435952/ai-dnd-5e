@@ -4,6 +4,7 @@ from services.graphs.dm_agent_explore_companion_prompt import EXPLORE_COMPANION_
 from services.graphs.dm_agent_explore_core_prompt import EXPLORE_CORE_SECTION
 from services.graphs.dm_agent_explore_mechanics_prompt import EXPLORE_MECHANICS_SECTION
 from services.graphs.dm_agent_explore_output_prompt import EXPLORE_OUTPUT_SECTION
+from services.graphs.dm_agent_explore_gameplay_prompt import EXPLORE_GAMEPLAY_SECTION
 from services.graphs.dm_agent_safety import SAFETY_BLOCK
 
 EXPLORE_COMPANION_HANDOFF_SECTION = """
@@ -30,6 +31,7 @@ EXPLORE_SYSTEM = (
     + EXPLORE_CORE_SECTION
     + EXPLORE_COMPANION_SECTION
     + EXPLORE_MECHANICS_SECTION
+    + EXPLORE_GAMEPLAY_SECTION
     + EXPLORE_OUTPUT_SECTION
     + EXPLORE_COMPANION_HANDOFF_SECTION
 )

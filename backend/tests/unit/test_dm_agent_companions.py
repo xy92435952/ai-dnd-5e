@@ -78,6 +78,15 @@ def test_companions_who_cannot_speak_are_excluded():
     assert [c['id'] for c in _collect_ai_companions(json.dumps({'characters':characters}))] == ['awake']
 
 
+def test_controller_wins_over_legacy_ai_flag_and_failed_output_cannot_trigger_extra_call():
+    gs = json.dumps({"characters": [{"id": "c1", "name": "接管角色", "is_player": False,
+                                    "controller": {"kind": "human"}}]})
+    assert _collect_ai_companions(gs) == []
+    assert route_after_parse({"error": "invalid result", "game_state": json.dumps({"characters": [
+        {"id": "a", "name": "AI同伴", "is_player": False}]}),
+        "result": {"companion_brief": {"enabled": True, "speaker_limit": 1}}}) == "end"
+
+
 def test_route_after_parse_only_generates_for_exploration_ai_companions():
     game_state = json.dumps({
         "characters": [

@@ -2,6 +2,7 @@ import json
 
 from schemas.game_schemas import GameState
 from services.context_builder_multiplayer import build_multiplayer_context
+from services.context_builder_memory import build_adventure_focus
 from services.dnd_rules import get_effective_derived, get_effective_hp_base, get_life_state
 from services.dm_styles import get_dm_style
 from services.exploration_rules_service import build_exploration_context
@@ -69,6 +70,7 @@ def build_character_snapshot(char) -> dict:
         "gold": (getattr(char, "equipment", {}) or {}).get("gold", 0),
         "equipped": getattr(char, "equipment", {}) or {},
         "active_effects": getattr(char, "active_effects", {}) or {},
+        "class_resources": getattr(char, "class_resources", {}) or {},
     }
 
 
@@ -166,6 +168,13 @@ def build_game_state_payload(
     active_check = gameplay.adjudication.checks.get(gameplay.adjudication.active_check_id or "")
     if active_check and active_check.phase == "resolved" and active_check.actor_character_id == current_actor_id:
         state["resolved_check"] = {"check_id":active_check.id,"context":active_check.context,"result":active_check.result}
+    state["recent_actor_checks"] = [
+        {"action": check.context[:300], "check_type": check.check_type,
+         "success": check.result.get("success")}
+        for check in gameplay.adjudication.checks.values()
+        if check.phase == "completed" and check.actor_character_id == current_actor_id
+    ][-3:]
+    state["adventure_focus"] = build_adventure_focus(session)
     for snapshot, character in zip(state["characters"], characters):
         snapshot["controller"] = controller_for(session, character, state=gameplay).model_dump(mode="json")
         snapshot["is_player"] = snapshot["controller"]["kind"] == "human"

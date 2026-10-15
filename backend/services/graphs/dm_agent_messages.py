@@ -67,4 +67,6 @@ def build_explore_user_content(state: Mapping) -> str:
 
 {state.get('rules_context', '')}
 
+{state.get('director_context', '')}
+
 请推进故事，判断是否需要技能检定，返回完整JSON："""

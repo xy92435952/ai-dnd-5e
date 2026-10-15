@@ -33,10 +33,10 @@ def build_campaign_memory(session, *, player_action: str = "") -> str:
     if cs.get("key_decisions"):
         parts.append("关键决定：" + "; ".join(str(x) for x in cs["key_decisions"][-6:]))
     if cs.get("quest_log"):
-        active = [q for q in cs["quest_log"] if q.get("status") == "active"]
+        active = [q for q in cs["quest_log"] if isinstance(q, dict) and q.get("status") in {"active", "blocked", "paused"}]
         if active:
             parts.append("进行中任务：" + "; ".join(_quest_memory(q) for q in active[-8:]))
-        concluded = [q for q in cs["quest_log"] if q.get("status") in {"completed", "failed"}]
+        concluded = [q for q in cs["quest_log"] if isinstance(q, dict) and q.get("status") in {"completed", "failed"}]
         if concluded:
             parts.append("近期任务后果：" + "; ".join(_quest_memory(q) for q in concluded[-4:]))
     if cs.get("npc_registry"):
@@ -46,7 +46,7 @@ def build_campaign_memory(session, *, player_action: str = "") -> str:
         entries.sort(key=lambda item: 0 if item[0] in context else 1)
         for name, info in entries[:8]:
             note = f"{name}（{info.get('relationship','未知')}）"
-            for field, label in (("key_facts", "已知事实"), ("promises", "承诺")):
+            for field, label in (("key_facts", "已知事实"), ("promises", "待履行承诺"), ("fulfilled_promises", "已履行承诺")):
                 values = info.get(field) or []
                 if values:
                     note += f"；{label}：" + "、".join(str(v)[:180] for v in values[-6:])
@@ -62,10 +62,25 @@ def build_campaign_memory(session, *, player_action: str = "") -> str:
 
 def _quest_memory(quest: dict) -> str:
     text = f"{quest.get('quest', '')}（{quest.get('status', 'active')}）"
-    for key, label in (("next_step", "下一步"), ("outcome", "结果"), ("consequence", "后果"), ("fail_forward", "失败后的道路")):
+    for key, label in (("branch", "所选分支"), ("next_step", "下一步"), ("outcome", "结果"), ("consequence", "已发生后果"), ("failure_consequence", "尚未发生的失败风险"), ("fail_forward", "失败后的道路")):
         if quest.get(key):
             text += f"；{label}：{str(quest[key])[:180]}"
     return text
+
+
+def build_adventure_focus(session) -> dict:
+    """Bounded, public task context for the deterministic turn director."""
+    from services.campaign_visibility_service import public_campaign_state
+
+    campaign = public_campaign_state(getattr(session, "campaign_state", None))
+    quests = [q for q in campaign.get("quest_log", []) if isinstance(q, dict)]
+    fields = ("quest", "status", "branch", "next_step", "consequence", "failure_consequence", "fail_forward", "outcome")
+    def brief(q):
+        return {key: str(q[key])[:180] for key in fields if q.get(key)}
+    return {
+        "open_threads": [brief(q) for q in quests if q.get("status") in {"active", "blocked", "paused"}][-4:],
+        "recent_outcomes": [brief(q) for q in quests if q.get("status") in {"completed", "failed"}][-2:],
+    }
 
 
 @timed_stage('retrieval')

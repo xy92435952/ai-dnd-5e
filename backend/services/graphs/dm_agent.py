@@ -1,6 +1,6 @@
 """
 WF3 — DM Agent LangGraph 图
-四层链路：input_layer → pre_roll_dice → rules_layer → memory_layer
+链路：input_layer → pre_roll_dice → rules_layer → memory_layer → director_layer
         → [combat_dm | explore_dm] → parse_validate → [generate_companion_reactions]
 支持 SQLite（本地开发）和 PostgreSQL（生产环境）持久化对话记忆
 """
@@ -17,6 +17,7 @@ from services.graphs.dm_agent_companions import (
 )
 from services.graphs.dm_agent_nodes import (
     combat_dm,
+    director_layer,
     explore_dm,
     input_layer,
     memory_layer,
@@ -63,6 +64,7 @@ async def build_dm_agent_graph():
     g.add_node("combat_dm", combat_dm)
     g.add_node("explore_dm", explore_dm)
     g.add_node("memory_layer", memory_layer)
+    g.add_node("director_layer", director_layer)
     g.add_node("parse_validate", parse_validate)
     g.add_node("generate_companion_reactions", generate_companion_reactions)
 
@@ -74,7 +76,8 @@ async def build_dm_agent_graph():
     g.add_edge("refuse_and_end", END)
     g.add_edge("pre_roll_dice", "rules_layer")
     g.add_edge("rules_layer", "memory_layer")
-    g.add_conditional_edges("memory_layer", route_by_mode, {
+    g.add_edge("memory_layer", "director_layer")
+    g.add_conditional_edges("director_layer", route_by_mode, {
         "combat_dm": "combat_dm",
         "explore_dm": "explore_dm",
     })

@@ -12,13 +12,14 @@ CAMPAIGN_STATE_PROMPT = """
     "NPC名字": {
       "relationship": "友好/敌对/中立/未知",
       "key_facts": ["关于此NPC的重要信息，最多3条"],
-      "promises": ["NPC或玩家做出的承诺，没有则为空数组"]
+      "promises": ["NPC或玩家尚未履行的承诺，没有则为空数组"],
+      "fulfilled_promises": ["已经履行的承诺，引用当前已确认状态中的原文，不把未来答应当作完成"]
     }
   },
   "quest_log": [
     {
       "quest": "任务名称",
-      "status": "active/completed/failed",
+      "status": "active/completed/failed/blocked/paused",
       "outcome": "结果描述，仅completed/failed时填写，active时为空字符串",
       "branch": "当前分支/路线名，没有则为空字符串",
       "next_step": "玩家下一步可推进的方向",

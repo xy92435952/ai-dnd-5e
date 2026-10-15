@@ -57,6 +57,7 @@ def build_initial_state(
         "input_meta": {},
         "rules_context": "",
         "memory_context": "",
+        "director_context": "",
         "guard_verdict": "",
         "guard_refusal": "",
         "result": {},
@@ -104,7 +105,7 @@ def wrap_final_state(final_state: dict, session_id: str | None = None) -> dict:
         "needs_check": needs_check,
         "combat_trigger": _to_bool(state_delta.get("combat_trigger", False)),
         "combat_end": _to_bool(state_delta.get("combat_end", False)),
-        "success": True,
+        "success": not bool(final_state.get("error")),
         "error": final_state.get("error", ""),
         "_conversation_id": session_id or "",
     }

@@ -8,6 +8,7 @@ the DM graph makes the runtime path easier to reason about and test.
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
@@ -21,19 +22,44 @@ def _valid_quest_entries(items: list) -> list[dict]:
 
 
 def _merge_campaign_states(existing: dict, new: dict) -> dict:
-    merged = dict(existing) if existing else {}
+    merged = deepcopy(existing) if existing else {}
     for key in ("completed_scenes", "key_decisions", "notable_items", "party_changes"):
         old_list = merged.get(key, [])
         new_list = new.get(key, [])
         merged[key] = old_list + [x for x in new_list if x not in old_list]
-    for key in ("npc_registry", "world_flags"):
-        old_dict = dict(merged.get(key, {}))
-        new_dict = new.get(key, {})
-        old_dict.update(new_dict)
-        merged[key] = old_dict
+    merged["world_flags"] = {**merged.get("world_flags", {}), **new.get("world_flags", {})}
+    registry = dict(merged.get("npc_registry") or {})
+    for name, update in (new.get("npc_registry") or {}).items():
+        if not isinstance(update, dict):
+            continue
+        current = registry.get(name) if isinstance(registry.get(name), dict) else {}
+        entry = {**current, **update}
+        for field in ("key_facts", "promises", "fulfilled_promises"):
+            old_values = current.get(field) if isinstance(current.get(field), list) else []
+            new_values = update.get(field) if isinstance(update.get(field), list) else []
+            values = [v for v in old_values if isinstance(v, str)]
+            for value in new_values:
+                if isinstance(value, str) and value not in values:
+                    values.append(value)
+            if values or field in entry:
+                entry[field] = values[-8:]
+        if entry.get("fulfilled_promises"):
+            entry["promises"] = [v for v in entry.get("promises", []) if v not in entry["fulfilled_promises"]]
+        if not update.get("relationship") or update.get("relationship") == "未知":
+            entry["relationship"] = current.get("relationship") or "未知"
+        registry[name] = entry
+    merged["npc_registry"] = registry
     quest_map = {q["quest"]: q for q in _valid_quest_entries(merged.get("quest_log", []))}
     for q in _valid_quest_entries(new.get("quest_log", [])):
-        quest_map[q["quest"]] = q
+        current = quest_map.get(q["quest"], {})
+        entry = {**current, **{key: value for key, value in q.items() if value not in (None, "")}}
+        # A checkpoint summarizer cannot reopen a settled objective. Explicit
+        # gameplay deltas can still change its status in the normal action path.
+        if current.get("status") in {"completed", "failed"}:
+            entry["status"] = current["status"]
+            entry["outcome"] = current.get("outcome", "")
+        entry.setdefault("outcome", "")
+        quest_map[q["quest"]] = entry
     merged["quest_log"] = list(quest_map.values())
     return merged
 
@@ -47,6 +73,7 @@ async def run_campaign_state_generator(
     prompt = (
         f"{CAMPAIGN_STATE_PROMPT}\n\n"
         f"## 模组背景\n{module_summary}\n\n"
+        f"## 当前已确认状态（摘要不能删除未改动的承诺、分支和后果）\n{json.dumps(existing_state, ensure_ascii=False)}\n\n"
         f"## 冒险记录\n{log_text}"
     )
     try:

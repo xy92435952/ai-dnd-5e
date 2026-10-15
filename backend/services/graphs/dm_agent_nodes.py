@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import logging
 
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 
 from services.graphs.dm_agent_messages import build_combat_user_content, build_explore_user_content
 from services.graphs.dm_agent_prompts import COMBAT_SYSTEM as COMBAT_SYSTEM_PROMPT
@@ -15,6 +15,7 @@ from services.graphs.dm_agent_prompts import EXPLORE_SYSTEM as EXPLORE_SYSTEM_PR
 from services.graphs.dm_agent_runtime import build_pre_rolled_dice, read_combat_active
 from services.graphs.dm_agent_state import DMAgentState
 from services.graphs.dm_agent_output_validator import validate_dm_output_adjudication
+from services.graphs.dm_agent_director import build_director_context, build_turn_brief
 from services.graphs.dm_agent_utils import (
     build_input_meta,
     build_memory_context,
@@ -56,6 +57,11 @@ async def rules_layer(state: DMAgentState) -> dict:
 async def memory_layer(state: DMAgentState) -> dict:
     """记忆层：整理长期记忆/检索片段，避免叙事 prompt 到处拼接记忆。"""
     return {"memory_context": build_memory_context(state)}
+
+
+async def director_layer(state: DMAgentState) -> dict:
+    """Prepare this turn's phase, agency and continuity without an LLM call."""
+    return {"director_context": build_director_context(state)}
 
 
 async def refuse_and_end(state: DMAgentState) -> dict:
@@ -118,12 +124,22 @@ async def explore_dm(state: DMAgentState) -> dict:
 async def parse_validate(state: DMAgentState) -> dict:
     raw = state.get("llm_output", "")
     logger.info("[parse_validate] raw len=%s, starts_with=%r", len(raw), raw[:40])
-    data, error, new_messages = normalize_dm_output(raw, state.get("player_action", ""))
+    data, error, _new_messages = normalize_dm_output(raw, state.get("player_action", ""))
     data, warnings = validate_dm_output_adjudication(data, state)
     if warnings:
         logger.warning("[parse_validate] adjudication repaired output: %s", warnings)
     if not state.get("combat_active"):
         data["companion_reactions"] = ""
+        if (data.get("needs_check") or {}).get("required") and build_turn_brief(state)["phase"] == "resolve_check":
+            error = "DM attempted to reroll a resolved check"
+    if not isinstance(data.get("narrative"), str) or not data["narrative"].strip():
+        error = error or "DM returned no usable narrative"
+    # Checkpoint only the validated narrative. A failed parse must not turn a
+    # partial model claim into memory or trigger an optional companion call.
+    new_messages = [] if error else [
+        HumanMessage(content=state.get("player_action", "")),
+        AIMessage(content=data.get("narrative", "")),
+    ]
     return {
         "result": data,
         "error": error,

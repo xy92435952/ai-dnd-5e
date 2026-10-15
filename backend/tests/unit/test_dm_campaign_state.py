@@ -6,6 +6,22 @@ from services.graphs import dm_campaign_state
 from services.graphs.dm_campaign_state import _merge_campaign_states
 
 
+def test_checkpoint_cannot_forget_fulfillment_reopen_quest_or_erase_branch_details():
+    existing = {
+        "npc_registry": {"老林": {"relationship": "友好", "promises": ["修理提灯"],
+                                   "fulfilled_promises": ["带路"], "key_facts": ["已带路"]}},
+        "quest_log": [{"quest": "救援", "status": "completed", "outcome": "矿工获救", "branch": "侧道"}],
+    }
+    summary = {"npc_registry": {"老林": {"relationship": "未知", "promises": ["带路"], "key_facts": ["留在营地"]}},
+               "quest_log": [{"quest": "救援", "status": "active", "outcome": "", "branch": ""}]}
+    merged = _merge_campaign_states(existing, summary)
+    assert merged["quest_log"] == existing["quest_log"]
+    npc = merged["npc_registry"]["老林"]
+    assert npc["promises"] == ["修理提灯"] and npc["fulfilled_promises"] == ["带路"]
+    assert npc["relationship"] == "友好" and npc["key_facts"] == ["已带路", "留在营地"]
+    assert existing["npc_registry"]["老林"]["key_facts"] == ["已带路"]
+
+
 def test_merge_campaign_states_deduplicates_lists_and_updates_maps():
     existing = {
         "completed_scenes": ["矿洞入口"],

@@ -29,6 +29,7 @@ class DMAgentState(TypedDict):
     input_meta: dict
     rules_context: str
     memory_context: str
+    director_context: str
     guard_verdict: str
     guard_refusal: str
     result: dict

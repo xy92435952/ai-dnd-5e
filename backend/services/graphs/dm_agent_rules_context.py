@@ -129,7 +129,7 @@ def build_rules_context(state: dict[str, Any]) -> str:
 def _format_exploration_rules_note(exploration_context: dict[str, Any]) -> str:
     if not exploration_context:
         return """## Exploration Rules Snapshot
-- No backend exploration_context was provided. Use ordinary 5e checks and request explicit rolls when hidden information is uncertain."""
+- No backend exploration_context was provided. Do not invent passive scores. Visible information from a safe position needs no roll; uncertainty alone does not require a check without a meaningful failure consequence."""
 
     return f"""## Exploration Rules Snapshot
 - Treat `game_state.exploration_context` as backend-authored rule context, not flavor text.

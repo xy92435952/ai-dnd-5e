@@ -257,6 +257,7 @@ class StateApplicator:
         if any(normalized_campaign_delta.get(key) for key in (
             "quest_updates",
             "npc_updates",
+            "companion_updates",
             "key_decisions_add",
             "world_flags_set",
             "clues_add",

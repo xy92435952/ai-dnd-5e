@@ -50,6 +50,9 @@ def _collect_ai_companions(game_state_text: str | None) -> list[dict]:
     for char in characters:
         if not isinstance(char, dict):
             continue
+        controller = char.get("controller") or {}
+        if isinstance(controller, dict) and controller.get("kind") == "human":
+            continue
         # Incapacitated companions cannot contribute a spoken reaction.
         if char.get('life_state') not in (None, 'alive'):
             continue
@@ -114,7 +117,7 @@ def _normalize_companion_brief(raw_brief: Any, result: dict) -> dict:
 
 
 def route_after_parse(state: DMAgentState) -> str:
-    if state.get("combat_active"):
+    if state.get("combat_active") or state.get("error"):
         return "end"
 
     result = state.get("result") or {}

@@ -145,9 +145,13 @@ def normalize_campaign_delta(delta: Any) -> dict:
             continue
         entry = {
             "quest": _clean_text(item.get("quest"), 80),
-            "status": _clean_text(item.get("status") or "active", 20),
-            "outcome": _clean_text(item.get("outcome"), 160),
         }
+        # Deltas are partial updates. Absence must not reopen a completed quest
+        # or erase its outcome. Defaults belong to newly created records only.
+        if item.get("status"):
+            entry["status"] = _clean_text(item["status"], 20)
+        if "outcome" in item:
+            entry["outcome"] = _clean_text(item["outcome"], 160)
         for field, limit in QUEST_DETAIL_FIELDS:
             text = _clean_text(item.get(field), limit)
             if text:
@@ -160,10 +164,13 @@ def normalize_campaign_delta(delta: Any) -> dict:
             continue
         entry = {
             "name": _clean_text(item.get("name"), 40),
-            "relationship": _clean_text(item.get("relationship") or "未知", 20),
+            "relationship": _clean_text(item.get("relationship"), 20),
             "key_facts": [_clean_text(v, 80) for v in _as_list(item.get("key_facts")) if _clean_text(v)],
             "promises": [_clean_text(v, 80) for v in _as_list(item.get("promises")) if _clean_text(v)],
         }
+        fulfilled = [_clean_text(v, 80) for v in _as_list(item.get("promises_fulfilled")) if _clean_text(v)]
+        if fulfilled:
+            entry["promises_fulfilled"] = fulfilled
         npc_updates.append(entry)
 
     companion_updates = []
@@ -250,7 +257,7 @@ def apply_campaign_delta(existing_state: dict | None, delta: Any, now_iso: str |
         if isinstance(q, dict) and q.get("quest")
     }
     for update in delta["quest_updates"]:
-        current = quest_map.get(update["quest"], {})
+        current = quest_map.get(update["quest"], {"status": "active", "outcome": ""})
         quest_map[update["quest"]] = {**current, **update}
         recent_detail = (
             update.get("outcome")
@@ -283,12 +290,21 @@ def apply_campaign_delta(existing_state: dict | None, delta: Any, now_iso: str |
             _unique_append(facts, fact, limit=8)
         for promise in update["promises"]:
             _unique_append(promises, promise, limit=8)
+        fulfilled = list(current.get("fulfilled_promises", []) or [])
+        # Resolve only an exact existing commitment; an invented/approximate
+        # label cannot erase another outstanding promise.
+        for promise in update.get("promises_fulfilled", []):
+            if promise in promises:
+                promises.remove(promise)
+                _unique_append(fulfilled, promise, limit=8)
         npc_registry[name] = {
             **current,
             "relationship": update["relationship"] or current.get("relationship", "未知"),
             "key_facts": facts,
             "promises": promises,
         }
+        if fulfilled:
+            npc_registry[name]["fulfilled_promises"] = fulfilled
         detail_parts = [update["relationship"]]
         if update["key_facts"]:
             detail_parts.append(update["key_facts"][-1])

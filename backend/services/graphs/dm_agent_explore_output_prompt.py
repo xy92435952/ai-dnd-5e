@@ -138,7 +138,8 @@ EXPLORE_OUTPUT_SECTION = """
         "name": "NPC名字",
         "relationship": "友好/敌对/中立/复杂/未知",
         "key_facts": ["新增或更新的重要事实"],
-        "promises": ["NPC或玩家做出的新承诺"]
+        "promises": ["NPC或玩家做出的新承诺"],
+        "promises_fulfilled": ["本轮已完成的承诺，逐字引用已有 promises；只是口头同意时不填"]
       }
     ],
     "companion_updates": [
@@ -179,7 +180,8 @@ EXPLORE_OUTPUT_SECTION = """
 ## needs_check 示例
 玩家说"我悄悄靠近守卫" → needs_check: {required:true, check_type:"隐匿", ability:"dex", dc:14, ...}
 玩家说"我和酒馆老板聊天" → needs_check: {required:false, ...}
-玩家说"我检查这扇门是否有机关" → needs_check: {required:true, check_type:"调查", ability:"int", dc:15, ...}
+玩家说"我从安全位置看清门和守卫的位置" → needs_check: {required:false}，直接提供可见信息。
+玩家说"我冒险拨开绊线查看机关"，场景明确存在触发风险 → 声明相应检定并说明可察觉风险，暂停等待结果。
 
 ## 重要规则：needs_check 与 player_choices 的关系
 - 当 needs_check.required = true 时，player_choices 必须留空数组 []
@@ -223,7 +225,7 @@ player_choices 支持两种格式，系统自动兼容：
 - dc 仅在 skill_check=true 时有意义
 - action=true 表示是攻击性行动
 - ended=true 表示此选项会结束当前场景
-- 每个场景 3-6 个选项最佳，过少会让玩家没得选，过多会分散注意力
+- 通常给 2–4 个实质不同的当前可行选项；允许自由输入，不为凑数量制造分支。
 
 ## scene_vibe（场景氛围，新增可选字段）
 在 state_delta.scene_vibe 中返回当前场景的氛围信息，用于顶部角标展示：

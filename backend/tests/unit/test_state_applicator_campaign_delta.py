@@ -16,6 +16,19 @@ class FakeDb:
 
 
 @pytest.mark.asyncio
+async def test_companion_only_delta_persists_without_an_unrelated_quest_or_npc_update():
+    from sqlalchemy import inspect
+    session = Session(id="bond-only", game_state={}, campaign_state={})
+    await StateApplicator(FakeDb()).apply(session, json.dumps({
+        "narrative": "同伴认可了你救人的决定。",
+        "campaign_delta": {"companion_updates": [{"name": "艾拉", "character_id": "ai-1",
+            "relationship": "信任", "approval_delta": 3, "reason": "保护矿工"}]},
+    }, ensure_ascii=False), characters=[])
+    assert session.campaign_state["companion_bonds"]["ai-1"]["approval"] == 3
+    assert inspect(session).attrs.campaign_state.history.has_changes()
+
+
+@pytest.mark.asyncio
 async def test_state_applicator_merges_campaign_delta_into_session_memory():
     session = Session(
         id="session-1",
