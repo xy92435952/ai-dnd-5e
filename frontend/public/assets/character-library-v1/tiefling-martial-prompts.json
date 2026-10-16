@@ -1,0 +1,103 @@
+{
+  "date": "2026-10-16",
+  "source": "OpenAI built-in image_gen",
+  "assets": [
+    {
+      "id": "tiefling-fighter-male-v1",
+      "cls": "fighter",
+      "gender": "male",
+      "race": "tiefling",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT TIEFLING aged 30 to 45, ordinary adult humanoid proportions and natural expressive face, strong adult shoulders, subtly pointed ears, two unmistakable modest forehead horns sweeping backward beside the hairline without covering eyes. Solid uniform gold eyes with no visible pupil or iris, no glowing light. One single thin long tail visible subtly curving behind the outer hip, never crossing hands or equipment. Refined restrained reddish-brown, muted copper or dusty purple-gray skin as specified; no body scales. Calm intelligent dependable neutral adventurer, never a stereotyped devil villain, no snarl. Human-like facial structure, genuine forehead horn roots, no dragon muzzle, no huge tusks. Frame from head to knees, feet outside image. Face center around x50% y20%. The highest horn tip begins BELOW y=8%, leaving a visibly broad completely blank dark-brown band over the entire top 8 percent of canvas; full horns remain in frame with generous side margins. Eyes and face unobscured for 88px/36px circular avatar crops. Mature hand-painted realism with fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, muted classic fantasy art. Fully covered functional field-worn chest and shoulders for all genders, sensible adult clothing without sexualization. Sole character, no text, watermark, frame, panels, cartoon, glossy 3D look, skull trophies, spiky villain armor, giant horns, demonic flames, wings, extra tails, glowing eyes, seductive pose, bare torso or cleavage. Opaque background. Subject: Male tiefling fighter with muted reddish-brown skin, broad square jaw, weathered mature face, short dark wavy hair and light neat stubble, compact dark backward horns. Solid uniform gold eyes. Worn chain mail under slate-blue surcoat, practical steel shoulderplates, leather belt and dark trousers. Hold plain straight longsword down beside right thigh and round wooden shield with metal rim on left arm. Strong grounded reliable veteran soldier, ordinary five-finger hands.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-75dd451a-3d0c-43a7-9753-871b6ba1d950.png",
+      "original": "originals/tiefling-fighter-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "9f3c95dd0edfc3f853cad74e5183b2997b1cd96093a9c989f052f2d381b23da0",
+      "webp_sha256": "0caac6bed0377e569ffa613812383cf04b0db8d8a85deaf5b19e501602bedf0e",
+      "webp_bytes": 118014
+    },
+    {
+      "id": "tiefling-fighter-female-v1",
+      "cls": "fighter",
+      "gender": "female",
+      "race": "tiefling",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT TIEFLING aged 30 to 45, ordinary adult humanoid proportions and natural expressive face, strong adult shoulders, subtly pointed ears, two unmistakable modest forehead horns sweeping backward beside the hairline without covering eyes. Solid uniform gold eyes with no visible pupil or iris, no glowing light. One single thin long tail visible subtly curving behind the outer hip, never crossing hands or equipment. Refined restrained reddish-brown, muted copper or dusty purple-gray skin as specified; no body scales. Calm intelligent dependable neutral adventurer, never a stereotyped devil villain, no snarl. Human-like facial structure, genuine forehead horn roots, no dragon muzzle, no huge tusks. Frame from head to knees, feet outside image. Face center around x50% y20%. The highest horn tip begins BELOW y=8%, leaving a visibly broad completely blank dark-brown band over the entire top 8 percent of canvas; full horns remain in frame with generous side margins. Eyes and face unobscured for 88px/36px circular avatar crops. Mature hand-painted realism with fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, muted classic fantasy art. Fully covered functional field-worn chest and shoulders for all genders, sensible adult clothing without sexualization. Sole character, no text, watermark, frame, panels, cartoon, glossy 3D look, skull trophies, spiky villain armor, giant horns, demonic flames, wings, extra tails, glowing eyes, seductive pose, bare torso or cleavage. Opaque background. Subject: Female tiefling fighter with muted copper skin, broad angular cheekbones and strong natural jaw, mature thoughtful face, dark hair in low practical braid and compact dark backward horns. Solid uniform gold eyes. Worn chain mail under slate-blue surcoat, practical steel shoulderplates, leather belt and dark trousers. Hold plain straight longsword down beside right thigh and round wooden shield with metal rim on left arm. Strong grounded reliable veteran soldier, ordinary five-finger hands, flat practical armor shape. CRITICAL EYE DETAIL: Both entire eyeballs are uniform opaque antique gold including sclera, iris and pupil areas; there are NO pupils, NO iris circles, NO white sclera. They remain natural matte gold, not glowing. Keep both eyes open and clearly visible.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-e425bace-2c45-4905-84f6-e4984369d561.png",
+      "original": "originals/tiefling-fighter-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "6990ad46e598a3bd61799031cc2952d1913205ab03607d7fceb5a56e62131835",
+      "webp_sha256": "2c1cb2f9bed0feae9a1046b9881a63ae4881cbd9ce66d1995a9d54bea6a46dbf",
+      "webp_bytes": 124256
+    },
+    {
+      "id": "tiefling-paladin-male-v1",
+      "cls": "paladin",
+      "gender": "male",
+      "race": "tiefling",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT TIEFLING aged 30 to 45, ordinary adult humanoid proportions and natural expressive face, strong adult shoulders, subtly pointed ears, two unmistakable modest forehead horns sweeping backward beside the hairline without covering eyes. Solid uniform gold eyes with no visible pupil or iris, no glowing light. One single thin long tail visible subtly curving behind the outer hip, never crossing hands or equipment. Refined restrained reddish-brown, muted copper or dusty purple-gray skin as specified; no body scales. Calm intelligent dependable neutral adventurer, never a stereotyped devil villain, no snarl. Human-like facial structure, genuine forehead horn roots, no dragon muzzle, no huge tusks. Frame from head to knees, feet outside image. Face center around x50% y20%. The highest horn tip begins BELOW y=8%, leaving a visibly broad completely blank dark-brown band over the entire top 8 percent of canvas; full horns remain in frame with generous side margins. Eyes and face unobscured for 88px/36px circular avatar crops. Mature hand-painted realism with fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, muted classic fantasy art. Fully covered functional field-worn chest and shoulders for all genders, sensible adult clothing without sexualization. Sole character, no text, watermark, frame, panels, cartoon, glossy 3D look, skull trophies, spiky villain armor, giant horns, demonic flames, wings, extra tails, glowing eyes, seductive pose, bare torso or cleavage. Opaque background. Subject: Male tiefling paladin with muted dusty purple-gray skin, long angular mature face and strong chin, neat black hair tied low, clean-shaven, modest dark swept-back horns. Solid uniform gold eyes. Full practical worn steel plate over chain mail, ivory tabard with simple sun emblem, modest burgundy cape, heraldic kite shield and straight sheathed sword with one hand on hilt. Noble calm dependable knight without magical glow or halo, no sinister symbols. CRITICAL EYE DETAIL: Both entire eyeballs are uniform opaque antique gold including sclera, iris and pupil areas; there are NO pupils, NO iris circles, NO white sclera. They remain natural matte gold, not glowing. Keep both eyes open and clearly visible.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-ce7ab6d4-2169-45da-a2d1-492eac8089e0.png",
+      "original": "originals/tiefling-paladin-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "cd907e1e6fd83cae9addd776d14314ff7bfde1e42ed659bb5b1249ecd68d73c0",
+      "webp_sha256": "8433aab1bd04fd75d20d602eca06dcac9658f40a0f9ed15191df927a70474de2",
+      "webp_bytes": 168202
+    },
+    {
+      "id": "tiefling-paladin-female-v1",
+      "cls": "paladin",
+      "gender": "female",
+      "race": "tiefling",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT TIEFLING aged 30 to 45, ordinary adult humanoid proportions and natural expressive face, strong adult shoulders, subtly pointed ears, two unmistakable modest forehead horns sweeping backward beside the hairline without covering eyes. Solid uniform gold eyes with no visible pupil or iris, no glowing light. One single thin long tail visible subtly curving behind the outer hip, never crossing hands or equipment. Refined restrained reddish-brown, muted copper or dusty purple-gray skin as specified; no body scales. Calm intelligent dependable neutral adventurer, never a stereotyped devil villain, no snarl. Human-like facial structure, genuine forehead horn roots, no dragon muzzle, no huge tusks. Frame from head to knees, feet outside image. Face center around x50% y20%. The highest horn tip begins BELOW y=8%, leaving a visibly broad completely blank dark-brown band over the entire top 8 percent of canvas; full horns remain in frame with generous side margins. Eyes and face unobscured for 88px/36px circular avatar crops. Mature hand-painted realism with fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, muted classic fantasy art. Fully covered functional field-worn chest and shoulders for all genders, sensible adult clothing without sexualization. Sole character, no text, watermark, frame, panels, cartoon, glossy 3D look, skull trophies, spiky villain armor, giant horns, demonic flames, wings, extra tails, glowing eyes, seductive pose, bare torso or cleavage. Opaque background. Subject: Female tiefling paladin with muted reddish-brown skin, mature oval face with defined cheekbones and sturdy jaw, dark auburn hair in compact braided bun, modest dark swept-back horns. Solid uniform gold eyes. Full practical worn steel plate over chain mail, ivory tabard with simple sun emblem, modest burgundy cape, heraldic kite shield and straight sheathed sword with one hand on hilt. Noble calm dependable knight without magical glow or halo, no sinister symbols, practical smooth breastplate without sculpted cups. CRITICAL EYE DETAIL: Both entire eyeballs are uniform opaque antique gold including sclera, iris and pupil areas; there are NO pupils, NO iris circles, NO white sclera. They remain natural matte gold, not glowing. Keep both eyes open and clearly visible.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-01e025e4-88e5-4cb6-a81e-843221f83f05.png",
+      "original": "originals/tiefling-paladin-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "0591b838fcbf413b857871a1b0ca15f6dce134116eb82d07aaaaa8a7d5a6d189",
+      "webp_sha256": "4d1e01c5946ac66e8c56c022728bcacf2d6c4c37d752f5528079d86cf6a6e894",
+      "webp_bytes": 164588
+    },
+    {
+      "id": "tiefling-barbarian-male-v1",
+      "cls": "barbarian",
+      "gender": "male",
+      "race": "tiefling",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT TIEFLING aged 30 to 45, ordinary adult humanoid proportions and natural expressive face, strong adult shoulders, subtly pointed ears, two unmistakable modest forehead horns sweeping backward beside the hairline without covering eyes. Solid uniform gold eyes with no visible pupil or iris, no glowing light. One single thin long tail visible subtly curving behind the outer hip, never crossing hands or equipment. Refined restrained reddish-brown, muted copper or dusty purple-gray skin as specified; no body scales. Calm intelligent dependable neutral adventurer, never a stereotyped devil villain, no snarl. Human-like facial structure, genuine forehead horn roots, no dragon muzzle, no huge tusks. Frame from head to knees, feet outside image. Face center around x50% y20%. The highest horn tip begins BELOW y=8%, leaving a visibly broad completely blank dark-brown band over the entire top 8 percent of canvas; full horns remain in frame with generous side margins. Eyes and face unobscured for 88px/36px circular avatar crops. Mature hand-painted realism with fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, muted classic fantasy art. Fully covered functional field-worn chest and shoulders for all genders, sensible adult clothing without sexualization. Sole character, no text, watermark, frame, panels, cartoon, glossy 3D look, skull trophies, spiky villain armor, giant horns, demonic flames, wings, extra tails, glowing eyes, seductive pose, bare torso or cleavage. Opaque background. Subject: Male tiefling barbarian with muted dark copper skin, broad mature face, heavy natural brow and square chin, black shoulder-length hair tied away from face, short trimmed beard, compact ridged backward horns. Solid uniform gold eyes. Powerful adult body. Fully covering patched brown hide and thick wool tunic, modest fur shoulder mantle, leather wraps on forearms, dark trousers. Hold practical single-headed wood-handled steel axe lowered beside thigh. Calm seasoned wilderness survivor, no skulls, no oversized weapons, no bare torso. CRITICAL EYE DETAIL: Both entire eyeballs are uniform opaque antique gold including sclera, iris and pupil areas; there are NO pupils, NO iris circles, NO white sclera. They remain natural matte gold, not glowing. Keep both eyes open and clearly visible.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-9763cc15-f338-4649-8462-05d152cc1d09.png",
+      "original": "originals/tiefling-barbarian-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "b075f4123d408d2d7276f76f7bcd12d55e6c76e188044914240e6efd1f888b7d",
+      "webp_sha256": "81a56b929e02657d08602d03a582d4b0bbf33c7558fc104115f0467c6c462f6a",
+      "webp_bytes": 144184
+    },
+    {
+      "id": "tiefling-barbarian-female-v1",
+      "cls": "barbarian",
+      "gender": "female",
+      "race": "tiefling",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT TIEFLING aged 30 to 45, ordinary adult humanoid proportions and natural expressive face, strong adult shoulders, subtly pointed ears, two unmistakable modest forehead horns sweeping backward beside the hairline without covering eyes. Solid uniform gold eyes with no visible pupil or iris, no glowing light. One single thin long tail visible subtly curving behind the outer hip, never crossing hands or equipment. Refined restrained reddish-brown, muted copper or dusty purple-gray skin as specified; no body scales. Calm intelligent dependable neutral adventurer, never a stereotyped devil villain, no snarl. Human-like facial structure, genuine forehead horn roots, no dragon muzzle, no huge tusks. Frame from head to knees, feet outside image. Face center around x50% y20%. The highest horn tip begins BELOW y=8%, leaving a visibly broad completely blank dark-brown band over the entire top 8 percent of canvas; full horns remain in frame with generous side margins. Eyes and face unobscured for 88px/36px circular avatar crops. Mature hand-painted realism with fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, muted classic fantasy art. Fully covered functional field-worn chest and shoulders for all genders, sensible adult clothing without sexualization. Sole character, no text, watermark, frame, panels, cartoon, glossy 3D look, skull trophies, spiky villain armor, giant horns, demonic flames, wings, extra tails, glowing eyes, seductive pose, bare torso or cleavage. Opaque background. Subject: Female tiefling barbarian with muted dusty purple-gray skin, broad mature face with firm jaw and straight nose, thick dark hair in one practical long braid, compact ridged backward horns. Solid uniform gold eyes. Strong broad-shouldered athletic adult body. Fully covering patched brown hide and thick wool tunic, modest fur shoulder mantle, leather wraps on forearms, dark trousers. Hold practical single-headed wood-handled steel axe lowered beside thigh. Calm seasoned wilderness survivor, no skulls, no oversized weapons, no bare torso, straight-cut field clothing. CRITICAL EYE DETAIL: Both entire eyeballs are uniform opaque antique gold including sclera, iris and pupil areas; there are NO pupils, NO iris circles, NO white sclera. They remain natural matte gold, not glowing. Keep both eyes open and clearly visible.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-2fd5e3d0-71df-41c7-a49e-6621dfc7774a.png",
+      "original": "originals/tiefling-barbarian-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "20e927c866506d918f8e5d885b4f505904a60c636d4d59ea62d975024b2cc553",
+      "webp_sha256": "ccfe690a1c2dab7c102ce23fceb3b0ab6f243f32593621f64b0367385fcf86b1",
+      "webp_bytes": 125040
+    }
+  ],
+  "processing": "PNG archived unmodified; Lanczos resize to 800x1200 WebP quality 88. Decorative equipment does not grant rules abilities."
+}

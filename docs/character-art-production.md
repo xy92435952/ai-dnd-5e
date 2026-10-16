@@ -179,3 +179,9 @@
 - 新增 6 张，龙裔十二职业男女均齐备，共 24/24。八个种族累计 192/216，剩余 24 张；来源记录为 dragonborn-arcane-prompts.json。
 - 低角冠、鳞片口鼻与直立龙形体格保留，书卷、掌中微光和封缄契约区分职业。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/dragonborn-arcane-top.jpg、dragonborn-arcane-bottom.jpg。
 - 后端外观专项 177 项、前端外观专项 176 项通过；192 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 27,100,340 字节。下一种族为提夫林；未部署。
+
+## 2026-10-16：提夫林战士、圣武士与野蛮人
+
+- 新增 6 张，累计 198/216，其中提夫林 6/24，剩余 18 张；来源记录为 tiefling-martial-prompts.json。
+- 额角、尖耳、单尾与单色眼睛区分种族，采用成熟可靠冒险者气质；女战士重生成以修正眼睛。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/tiefling-martial-top.jpg、tiefling-martial-bottom.jpg。
+- 后端外观专项 183 项、前端外观专项 182 项通过；198 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 27,944,624 字节。未部署。
