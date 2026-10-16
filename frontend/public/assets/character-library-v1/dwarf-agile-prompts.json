@@ -1,0 +1,79 @@
+{
+  "date": "2026-10-16",
+  "source": "OpenAI built-in image_gen",
+  "assets": [
+    {
+      "id": "dwarf-ranger-male-v1",
+      "cls": "ranger",
+      "gender": "male",
+      "race": "dwarf",
+      "prompt": "Use case: stylized-concept. Create one ORIGINAL mature adult DWARF adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 portrait, head to knees, not full body. Clearly dwarven anatomy: compact short-statured adult, very broad muscular shoulders and thick chest, short sturdy arms and legs, broad hands, strong wide square face and broad nose, ordinary rounded ears. Not a scaled-down tall human, not an elf, not a child or a gnome. Mature painterly realism with fine visible brush texture, dark umber atmospheric studio backdrop, restrained earthy colors, warm amber rim light. Face centered at x50% y18%, enough head and beard margin, crisp expressive eyes legible in 88px and 36px upper-center avatar crops. Practical adventuring clothes with full torso coverage for both men and women. Sole character, no text or watermark, no frame, no glossy 3D, no cartoon features, no exaggerated magical effects. Opaque background. Male dwarf with weathered copper-brown skin, a short heavy charcoal beard with two neat braids and cropped swept-back dark hair. Weathered forest-green cloak with hood down, practical brown leather armor over a long-sleeved charcoal tunic, compact travel pouches and bracers, a simple short wooden bow held safely low with a small quiver on the back. Watchful grounded wilderness scout. Bow sized for stocky dwarven build; no drawn arrow, no pet.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-58655e31-e823-468d-98d3-59e90ee5d7dd.png",
+      "original": "originals/dwarf-ranger-male-v1.png",
+      "original_sha256": "b0bdff43b149df077b9752453021aadc0a9861daeac12a9092c7edea301c2a7b",
+      "webp_sha256": "ad8e5c75430786a39333bb1b770d9ec015c178c27c51f4562540a45c9e22da85",
+      "webp_bytes": 163274
+    },
+    {
+      "id": "dwarf-ranger-female-v1",
+      "cls": "ranger",
+      "gender": "female",
+      "race": "dwarf",
+      "prompt": "Use case: stylized-concept. Create one ORIGINAL mature adult DWARF adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 portrait, head to knees, not full body. Clearly dwarven anatomy: compact short-statured adult, very broad muscular shoulders and thick chest, short sturdy arms and legs, broad hands, strong wide square face and broad nose, ordinary rounded ears. Not a scaled-down tall human, not an elf, not a child or a gnome. Mature painterly realism with fine visible brush texture, dark umber atmospheric studio backdrop, restrained earthy colors, warm amber rim light. Face centered at x50% y18%, enough head and beard margin, crisp expressive eyes legible in 88px and 36px upper-center avatar crops. Practical adventuring clothes with full torso coverage for both men and women. Sole character, no text or watermark, no frame, no glossy 3D, no cartoon features, no exaggerated magical effects. Opaque background. Female dwarf with mature broad square face, tawny skin, dark auburn hair in thick practical braids, pronounced strong forearms and shoulders. Weathered forest-green cloak with hood down, practical brown leather armor over a long-sleeved charcoal tunic, compact travel pouches and bracers, a simple short wooden bow held safely low with a small quiver on the back. Watchful grounded wilderness scout. Bow sized for stocky dwarven build; no drawn arrow, no pet.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-bb2ec2ec-d907-4ce8-9d51-661c89f98353.png",
+      "original": "originals/dwarf-ranger-female-v1.png",
+      "original_sha256": "b77efc8870aeb575196cf193c0cb1d260384a6a676f75e8642d1126b6e63cc2a",
+      "webp_sha256": "728f037eeaa6a3a7c21ad89eab6c170411608dcdf9b64874fe919445c791157e",
+      "webp_bytes": 152362
+    },
+    {
+      "id": "dwarf-rogue-male-v1",
+      "cls": "rogue",
+      "gender": "male",
+      "race": "dwarf",
+      "prompt": "Use case: stylized-concept. Create one ORIGINAL mature adult DWARF adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 portrait, head to knees, not full body. Clearly dwarven anatomy: compact short-statured adult, very broad muscular shoulders and thick chest, short sturdy arms and legs, broad hands, strong wide square face and broad nose, ordinary rounded ears. Not a scaled-down tall human, not an elf, not a child or a gnome. Mature painterly realism with fine visible brush texture, dark umber atmospheric studio backdrop, restrained earthy colors, warm amber rim light. Face centered at x50% y18%, enough head and beard margin, crisp expressive eyes legible in 88px and 36px upper-center avatar crops. Practical adventuring clothes with full torso coverage for both men and women. Sole character, no text or watermark, no frame, no glossy 3D, no cartoon features, no exaggerated magical effects. Opaque background. Male dwarf with mature weathered pale face, thick short salt-and-pepper beard, dark hair tied back, raised thoughtful brow. Dark charcoal leather jerkin and close-cut short gray cloak over a practical long-sleeved shirt, broad utility belt with lockpick roll and two sheathed daggers, sturdy trousers. One broad gloved hand rests naturally on the belt, other relaxed. Cunning but approachable expression, competent dwarven locksmith-adventurer. No hood covering face, no mask.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-a66e9ae8-fc45-4344-b369-91a75a7eacda.png",
+      "original": "originals/dwarf-rogue-male-v1.png",
+      "original_sha256": "ae9b9c4f792224231d442f4bd3793b4d670698d328117178d0edb8cf308a1c10",
+      "webp_sha256": "8bc59b6df1558e71c0d571364b7e1c2ab2d7a222a15ad4f6a5fc73c3560d6004",
+      "webp_bytes": 146988
+    },
+    {
+      "id": "dwarf-rogue-female-v1",
+      "cls": "rogue",
+      "gender": "female",
+      "race": "dwarf",
+      "prompt": "Use case: stylized-concept. Create one ORIGINAL mature adult DWARF adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 portrait, head to knees, not full body. Clearly dwarven anatomy: compact short-statured adult, very broad muscular shoulders and thick chest, short sturdy arms and legs, broad hands, strong wide square face and broad nose, ordinary rounded ears. Not a scaled-down tall human, not an elf, not a child or a gnome. Mature painterly realism with fine visible brush texture, dark umber atmospheric studio backdrop, restrained earthy colors, warm amber rim light. Face centered at x50% y18%, enough head and beard margin, crisp expressive eyes legible in 88px and 36px upper-center avatar crops. Practical adventuring clothes with full torso coverage for both men and women. Sole character, no text or watermark, no frame, no glossy 3D, no cartoon features, no exaggerated magical effects. Opaque background. Female dwarf with mature broad angular face, warm brown skin, tightly braided black hair swept away from face, subtle knowing smile. Dark charcoal leather jerkin and close-cut short gray cloak over a practical long-sleeved shirt, broad utility belt with lockpick roll and two sheathed daggers, sturdy trousers. One broad gloved hand rests naturally on the belt, other relaxed. Cunning but approachable expression, competent dwarven locksmith-adventurer. No hood covering face, no mask.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-597cbfed-38c4-4187-b58a-8b14a9bc3342.png",
+      "original": "originals/dwarf-rogue-female-v1.png",
+      "original_sha256": "6d530a2f7e80ba9145d902bc223ce1dd8504303132589cdc691d681f13e8825d",
+      "webp_sha256": "5aa8fc65eace7a2c93ff852d0d6b70a1feaafb2c19ddd3226a6647a073103858",
+      "webp_bytes": 143110
+    },
+    {
+      "id": "dwarf-monk-male-v1",
+      "cls": "monk",
+      "gender": "male",
+      "race": "dwarf",
+      "prompt": "Use case: stylized-concept. Create one ORIGINAL mature adult DWARF adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 portrait, head to knees, not full body. Clearly dwarven anatomy: compact short-statured adult, very broad muscular shoulders and thick chest, short sturdy arms and legs, broad hands, strong wide square face and broad nose, ordinary rounded ears. Not a scaled-down tall human, not an elf, not a child or a gnome. Mature painterly realism with fine visible brush texture, dark umber atmospheric studio backdrop, restrained earthy colors, warm amber rim light. Face centered at x50% y18%, enough head and beard margin, crisp expressive eyes legible in 88px and 36px upper-center avatar crops. Practical adventuring clothes with full torso coverage for both men and women. Sole character, no text or watermark, no frame, no glossy 3D, no cartoon features, no exaggerated magical effects. Opaque background. Male dwarf with mature broad face, warm tan skin, a compact dark beard tied in one short braid, mostly shaved head with small tied knot. Simple layered ochre and slate cloth training tunic with full chest coverage, loose sturdy trousers, cloth wrist wraps and cord belt. One broad bare hand holds a plain wooden quarterstaff vertically at the side, other relaxed. Calm attentive expression, sturdy and grounded dwarven martial artist. No metal armor, no oversized prayer beads, no spell effects.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-31fd0d82-5f9d-4e8c-931a-0c8415f23590.png",
+      "original": "originals/dwarf-monk-male-v1.png",
+      "original_sha256": "d91a3e1b43e76f184c1494cb0b295ee88c9a7c5f9361d63554f80148e25fd0fc",
+      "webp_sha256": "931570b3e02f28c66581efb219f45cbcdd9c049e1dfd68b62422ea917949bcff",
+      "webp_bytes": 136840
+    },
+    {
+      "id": "dwarf-monk-female-v1",
+      "cls": "monk",
+      "gender": "female",
+      "race": "dwarf",
+      "prompt": "Use case: stylized-concept. Create one ORIGINAL mature adult DWARF adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 portrait, head to knees, not full body. Clearly dwarven anatomy: compact short-statured adult, very broad muscular shoulders and thick chest, short sturdy arms and legs, broad hands, strong wide square face and broad nose, ordinary rounded ears. Not a scaled-down tall human, not an elf, not a child or a gnome. Mature painterly realism with fine visible brush texture, dark umber atmospheric studio backdrop, restrained earthy colors, warm amber rim light. Face centered at x50% y18%, enough head and beard margin, crisp expressive eyes legible in 88px and 36px upper-center avatar crops. Practical adventuring clothes with full torso coverage for both men and women. Sole character, no text or watermark, no frame, no glossy 3D, no cartoon features, no exaggerated magical effects. Opaque background. Female dwarf with mature square face and broad nose, bronze skin, heavy dark hair in a high practical braid, wide powerful shoulders. Simple layered ochre and slate cloth training tunic with full chest coverage, loose sturdy trousers, cloth wrist wraps and cord belt. One broad bare hand holds a plain wooden quarterstaff vertically at the side, other relaxed. Calm attentive expression, sturdy and grounded dwarven martial artist. No metal armor, no oversized prayer beads, no spell effects.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-00171f25-ca26-4f85-8058-87a7d03e3e7f.png",
+      "original": "originals/dwarf-monk-female-v1.png",
+      "original_sha256": "1f3de616cd2a009b1f3d45e0c63fbc21b1ef88eb725e5a7a30d359bafbbc190e",
+      "webp_sha256": "34f5c2d5d9cdc134a3c720e8a5e48de5ddcae6ec3ecfb85dfd30186fdcc89950",
+      "webp_bytes": 124374
+    }
+  ],
+  "processing": "PNG archived unchanged; Lanczos resize to 800x1200 WebP quality 88. Decorative equipment does not grant game rules abilities."
+}

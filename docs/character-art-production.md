@@ -41,3 +41,9 @@
 - 新增 6 张，累计 54/216，其中矮人 6/24，剩余 162 张。来源记录为 dwarf-martial-prompts.json；男战士全身初稿未采用，重新生成头至膝构图后归档。
 - 宽肩厚胸、短粗四肢与成熟宽方面部构成独立矮人比例。男女维持相同实用覆盖；链甲钢肩甲、板甲纹章、厚布皮毛分别区分职业。完整图与浏览器 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/dwarf-martial-top.jpg、dwarf-martial-bottom.jpg。
 - 后端外观专项 39 项、前端外观专项 38 项通过；54 张已登记图片的来源哈希、尺寸与解码校验通过。所有种族裁切页由同一预览脚本生成，无规则或数据库变更，未部署。
+
+## 2026-10-16：矮人游侠、游荡者与武僧
+
+- 新增 6 张，累计 60/216，其中矮人 12/24，剩余 156 张。来源记录为 dwarf-agile-prompts.json。
+- 绿披风与弓、灰皮甲与工具袋、赭色训练服与长棍区分职业；继续宽厚短肢的成人比例。完整图和浏览器 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/dwarf-agile-top.jpg、dwarf-agile-bottom.jpg。
+- 后端外观专项 45 项、前端外观专项 44 项通过；60 张目录图及原稿的解码、尺寸与来源哈希校验通过，WebP 合计 8,241,732 字节。未部署。
