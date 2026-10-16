@@ -1,0 +1,79 @@
+{
+  "date": "2026-10-16",
+  "source": "OpenAI built-in image_gen",
+  "assets": [
+    {
+      "id": "half-elf-ranger-male-v1",
+      "race": "half-elf",
+      "class": "ranger",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult HALF-ELF adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 composition from head to knees, not full body. A balanced blend of human and elf anatomy: average adult height and realistic solid shoulder-neck-torso proportions, gently high elven cheekbones combined with a stronger naturally human jaw, subtle short pointed ears clearly exposed but much shorter than pure elves. Humanlike eye size and expressive adult facial lines. Healthy sturdy natural adult build, not a willowy pure elf, not a dwarf, gnome or child. Mature painterly fantasy realism with fine visible brush texture, dark umber atmospheric studio backdrop, warm amber rimlight and restrained earthy colors. Face centered x50% y18% with comfortable head margin, clear face for 88px and 36px upper-center avatar crops. Functional adventuring clothes, equal full torso coverage across men and women, no exposed midriff, no giant shoulder armor. Solo character, no text, watermark or frame, no glossy 3D or anime, no exaggerated magic effects. Opaque background. Male half-elf about 38 with weathered tawny skin, short dark chestnut hair, neat short stubble and watchful hazel eyes. Forest-green cloak with hood down, practical brown leather armor over long-sleeved charcoal shirt, belt pouches, bracers and a modest quiver. One hand holds a simple wooden bow safely low at the side, other rests naturally at belt. Alert capable wilderness scout, no drawn arrow or animal.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-878c104a-db68-4dc5-94c5-f2f9adad4624.png",
+      "original": "originals/half-elf-ranger-male-v1.png",
+      "original_sha256": "26cdca9d7bd5d8f9d0b2899c8ddd19dde8dced93cb094ff4d338e483085d4546",
+      "webp_sha256": "f3ee1bf71ce70d68d19f8773a0ce34b584c2da71515f20eb176f7379b827e80b",
+      "webp_bytes": 146142
+    },
+    {
+      "id": "half-elf-ranger-female-v1",
+      "race": "half-elf",
+      "class": "ranger",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult HALF-ELF adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 composition from head to knees, not full body. A balanced blend of human and elf anatomy: average adult height and realistic solid shoulder-neck-torso proportions, gently high elven cheekbones combined with a stronger naturally human jaw, subtle short pointed ears clearly exposed but much shorter than pure elves. Humanlike eye size and expressive adult facial lines. Healthy sturdy natural adult build, not a willowy pure elf, not a dwarf, gnome or child. Mature painterly fantasy realism with fine visible brush texture, dark umber atmospheric studio backdrop, warm amber rimlight and restrained earthy colors. Face centered x50% y18% with comfortable head margin, clear face for 88px and 36px upper-center avatar crops. Functional adventuring clothes, equal full torso coverage across men and women, no exposed midriff, no giant shoulder armor. Solo character, no text, watermark or frame, no glossy 3D or anime, no exaggerated magic effects. Opaque background. Female half-elf about 36 with rich brown skin, black hair tied in a practical braid, attentive amber eyes and a strong natural jaw. Forest-green cloak with hood down, practical brown leather armor over long-sleeved charcoal shirt, belt pouches, bracers and a modest quiver. One hand holds a simple wooden bow safely low at the side, other rests naturally at belt. Alert capable wilderness scout, no drawn arrow or animal.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-c4eafe3a-340b-4795-92cf-28769e5e02f2.png",
+      "original": "originals/half-elf-ranger-female-v1.png",
+      "original_sha256": "d52af59f49531977568e063124121169e0f3022e2331c2288006d50794722b88",
+      "webp_sha256": "60c19a881306a820e7cc607f0ca5139bf60a3e6b2ce799135913b55e2d882aed",
+      "webp_bytes": 112814
+    },
+    {
+      "id": "half-elf-rogue-male-v1",
+      "race": "half-elf",
+      "class": "rogue",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult HALF-ELF adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 composition from head to knees, not full body. A balanced blend of human and elf anatomy: average adult height and realistic solid shoulder-neck-torso proportions, gently high elven cheekbones combined with a stronger naturally human jaw, subtle short pointed ears clearly exposed but much shorter than pure elves. Humanlike eye size and expressive adult facial lines. Healthy sturdy natural adult build, not a willowy pure elf, not a dwarf, gnome or child. Mature painterly fantasy realism with fine visible brush texture, dark umber atmospheric studio backdrop, warm amber rimlight and restrained earthy colors. Face centered x50% y18% with comfortable head margin, clear face for 88px and 36px upper-center avatar crops. Functional adventuring clothes, equal full torso coverage across men and women, no exposed midriff, no giant shoulder armor. Solo character, no text, watermark or frame, no glossy 3D or anime, no exaggerated magic effects. Opaque background. Male half-elf about 35 with pale freckled skin, swept-back dark auburn hair, neatly trimmed short beard and clever green eyes. Close-cut charcoal leather jerkin, short gray cloak with hood down over long-sleeved cream shirt, dark trousers. Utility belt with closed lockpick roll and two small sheathed daggers. One gloved hand rests on belt, other relaxed. Competent locksmith adventurer, no mask or face obstruction.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-af01b8df-9e4b-4fed-9ea9-a93055ff4692.png",
+      "original": "originals/half-elf-rogue-male-v1.png",
+      "original_sha256": "bc3ec4e1e8bc450ef1dfea1e546c4f1f63405dd6fa4b1dce7edb99daac659b41",
+      "webp_sha256": "0e15d4d9388ffa651fb60fe042e368b497bf6053ab991ed736f0cd7a659e861d",
+      "webp_bytes": 148818
+    },
+    {
+      "id": "half-elf-rogue-female-v1",
+      "race": "half-elf",
+      "class": "rogue",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult HALF-ELF adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 composition from head to knees, not full body. A balanced blend of human and elf anatomy: average adult height and realistic solid shoulder-neck-torso proportions, gently high elven cheekbones combined with a stronger naturally human jaw, subtle short pointed ears clearly exposed but much shorter than pure elves. Humanlike eye size and expressive adult facial lines. Healthy sturdy natural adult build, not a willowy pure elf, not a dwarf, gnome or child. Mature painterly fantasy realism with fine visible brush texture, dark umber atmospheric studio backdrop, warm amber rimlight and restrained earthy colors. Face centered x50% y18% with comfortable head margin, clear face for 88px and 36px upper-center avatar crops. Functional adventuring clothes, equal full torso coverage across men and women, no exposed midriff, no giant shoulder armor. Solo character, no text, watermark or frame, no glossy 3D or anime, no exaggerated magic effects. Opaque background. Female half-elf about 35 with warm olive skin, short dark brown hair tucked behind short pointed ears, subtle mature smile and sharp gray eyes. Close-cut charcoal leather jerkin, short gray cloak with hood down over long-sleeved cream shirt, dark trousers. Utility belt with closed lockpick roll and two small sheathed daggers. One gloved hand rests on belt, other relaxed. Competent locksmith adventurer, no mask or face obstruction.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-e994d4d6-8cf2-4386-a5cd-21a000b9aa4f.png",
+      "original": "originals/half-elf-rogue-female-v1.png",
+      "original_sha256": "a9eb2c021f023c71cb639d0509f84af7d47bdb86edaf1896dac0e6ff4a165185",
+      "webp_sha256": "cfef3ae9b4edd59fe19b951e11d75ca2879400df7fd4074f6d756e8837b22af7",
+      "webp_bytes": 107412
+    },
+    {
+      "id": "half-elf-monk-male-v1",
+      "race": "half-elf",
+      "class": "monk",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult HALF-ELF adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 composition from head to knees, not full body. A balanced blend of human and elf anatomy: average adult height and realistic solid shoulder-neck-torso proportions, gently high elven cheekbones combined with a stronger naturally human jaw, subtle short pointed ears clearly exposed but much shorter than pure elves. Humanlike eye size and expressive adult facial lines. Healthy sturdy natural adult build, not a willowy pure elf, not a dwarf, gnome or child. Mature painterly fantasy realism with fine visible brush texture, dark umber atmospheric studio backdrop, warm amber rimlight and restrained earthy colors. Face centered x50% y18% with comfortable head margin, clear face for 88px and 36px upper-center avatar crops. Functional adventuring clothes, equal full torso coverage across men and women, no exposed midriff, no giant shoulder armor. Solo character, no text, watermark or frame, no glossy 3D or anime, no exaggerated magic effects. Opaque background. Male half-elf about 40 with bronze skin, short dark hair gathered in a small knot, light short stubble, calm mature dark eyes and solid natural shoulders. Simple ochre and slate layered cloth training tunic with full chest coverage, loose trousers, cloth wrist wraps and cord belt. One hand holds a plain wooden quarterstaff vertically at the side, other relaxed. Calm grounded martial traveler; no metal armor, no giant prayer beads or magic effects.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-7fdcf1ba-244d-49d3-bcdf-90dd9e4bdd17.png",
+      "original": "originals/half-elf-monk-male-v1.png",
+      "original_sha256": "21fa5a1b7325f06df041eaf80dbb84e8d8a8c4f5f98154647c6607fb8e9eea7f",
+      "webp_sha256": "7526c92c2e8c5d14bac96e99b7b66600a8579c70658690aa427b911d6836f699",
+      "webp_bytes": 119162
+    },
+    {
+      "id": "half-elf-monk-female-v1",
+      "race": "half-elf",
+      "class": "monk",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult HALF-ELF adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 composition from head to knees, not full body. A balanced blend of human and elf anatomy: average adult height and realistic solid shoulder-neck-torso proportions, gently high elven cheekbones combined with a stronger naturally human jaw, subtle short pointed ears clearly exposed but much shorter than pure elves. Humanlike eye size and expressive adult facial lines. Healthy sturdy natural adult build, not a willowy pure elf, not a dwarf, gnome or child. Mature painterly fantasy realism with fine visible brush texture, dark umber atmospheric studio backdrop, warm amber rimlight and restrained earthy colors. Face centered x50% y18% with comfortable head margin, clear face for 88px and 36px upper-center avatar crops. Functional adventuring clothes, equal full torso coverage across men and women, no exposed midriff, no giant shoulder armor. Solo character, no text, watermark or frame, no glossy 3D or anime, no exaggerated magic effects. Opaque background. Female half-elf about 38 with warm tan skin, dark auburn hair tied in a practical high braid, calm brown eyes and natural solid shoulders. Simple ochre and slate layered cloth training tunic with full chest coverage, loose trousers, cloth wrist wraps and cord belt. One hand holds a plain wooden quarterstaff vertically at the side, other relaxed. Calm grounded martial traveler; no metal armor, no giant prayer beads or magic effects.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-3ed7cc76-5e66-4c2f-9ae3-dede1d04b76e.png",
+      "original": "originals/half-elf-monk-female-v1.png",
+      "original_sha256": "3286fc9249c9a5ed4c6cf48472c4dfd31f3922931afddddc3cb2199497f9a39e",
+      "webp_sha256": "1a7b1d0c7cd68933b34482e5648ec8202bdc1525da2d0923d9938987c3ee2e21",
+      "webp_bytes": 115894
+    }
+  ],
+  "processing": "PNG archived unchanged; Lanczos resize to 800x1200 WebP quality 88. Decorative equipment does not grant game rules abilities."
+}

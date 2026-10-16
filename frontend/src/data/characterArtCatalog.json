@@ -1008,6 +1008,54 @@
       "race": "half-elf",
       "label": "野蛮人 · 女性 · 半精灵",
       "path": "/assets/character-library-v1/half-elf-barbarian-female-v1.webp"
+    },
+    {
+      "id": "half-elf-ranger-male-v1",
+      "class": "ranger",
+      "gender": "male",
+      "race": "half-elf",
+      "label": "游侠 · 男性 · 半精灵",
+      "path": "/assets/character-library-v1/half-elf-ranger-male-v1.webp"
+    },
+    {
+      "id": "half-elf-ranger-female-v1",
+      "class": "ranger",
+      "gender": "female",
+      "race": "half-elf",
+      "label": "游侠 · 女性 · 半精灵",
+      "path": "/assets/character-library-v1/half-elf-ranger-female-v1.webp"
+    },
+    {
+      "id": "half-elf-rogue-male-v1",
+      "class": "rogue",
+      "gender": "male",
+      "race": "half-elf",
+      "label": "游荡者 · 男性 · 半精灵",
+      "path": "/assets/character-library-v1/half-elf-rogue-male-v1.webp"
+    },
+    {
+      "id": "half-elf-rogue-female-v1",
+      "class": "rogue",
+      "gender": "female",
+      "race": "half-elf",
+      "label": "游荡者 · 女性 · 半精灵",
+      "path": "/assets/character-library-v1/half-elf-rogue-female-v1.webp"
+    },
+    {
+      "id": "half-elf-monk-male-v1",
+      "class": "monk",
+      "gender": "male",
+      "race": "half-elf",
+      "label": "武僧 · 男性 · 半精灵",
+      "path": "/assets/character-library-v1/half-elf-monk-male-v1.webp"
+    },
+    {
+      "id": "half-elf-monk-female-v1",
+      "class": "monk",
+      "gender": "female",
+      "race": "half-elf",
+      "label": "武僧 · 女性 · 半精灵",
+      "path": "/assets/character-library-v1/half-elf-monk-female-v1.webp"
     }
   ]
 }

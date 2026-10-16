@@ -113,3 +113,9 @@
 - 新增 6 张，累计 126/216，其中半精灵 6/24，剩余 90 张；来源记录为 half-elf-martial-prompts.json。
 - 较短尖耳与自然宽肩、较强下颌形成半精灵混合特征，三职业通过链甲、誓约罩袍和皮毛护具区分。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/half-elf-martial-top.jpg、half-elf-martial-bottom.jpg。
 - 后端外观专项 111 项、前端外观专项 110 项通过；126 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 17,911,700 字节。未部署。
+
+## 2026-10-16：半精灵游侠、游荡者与武僧
+
+- 新增 6 张，累计 132/216，其中半精灵 12/24，剩余 84 张；来源记录为 half-elf-agile-prompts.json。
+- 短尖耳与自然宽肩维持混合特征，森林皮甲、工具皮袋和布衣长棍区分职业。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/half-elf-agile-top.jpg、half-elf-agile-bottom.jpg。
+- 后端外观专项 117 项、前端外观专项 116 项通过；132 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 18,661,942 字节。未部署。
