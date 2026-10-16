@@ -94,7 +94,7 @@ export default function CharacterAppearanceEditor({ value, onChange, disabled = 
         </label>}
         <PortraitGenerator key={value.id || 'draft'} value={value} onChange={onChange} disabled={locked} backstory={backstory} />
         <div className="appearance-modes">
-          <button type="button" disabled={locked} aria-pressed={portrait.source === 'auto'} onClick={() => update({ portrait: defaultPortrait() })}>按职业与性别匹配</button>
+          <button type="button" disabled={locked} aria-pressed={portrait.source === 'auto'} onClick={() => update({ portrait: defaultPortrait() })}>按种族、职业与性别匹配</button>
           <button type="button" disabled={locked} aria-pressed={portrait.source === 'emblem'} onClick={() => update({ portrait: { ...defaultPortrait(), source: 'emblem' } })}>使用职业徽章</button>
         </div>
         <p className="appearance-hint">人类基础包覆盖十二职业，其他种族按职业逐步补齐，可使用种族筛选查看，也可导入自设。明确标注男女的图会同步性别；生物图保留你的身份设定，立绘不改变种族、职业或能力。</p>

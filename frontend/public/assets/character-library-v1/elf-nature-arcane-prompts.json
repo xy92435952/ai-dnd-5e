@@ -1,0 +1,103 @@
+{
+  "date": "2026-10-16",
+  "source": "OpenAI built-in image_gen",
+  "assets": [
+    {
+      "id": "elf-druid-male-v1",
+      "cls": "druid",
+      "gender": "male",
+      "race": "elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, one adult elf only, portrait strictly framed from just above the head to the knees, no feet. Clearly elongated pointed ears, at least one fully unobscured ear, slender elven head and long graceful neck, lean long-limbed elven bone structure and angular face. Face center exactly around x50% y18%; leave a clear head margin, readable eyes and ears for circular 36px avatar. Mature painterly realism with fine visible brush texture, dark umber atmospheric studio backdrop, restrained muted palette and warm amber rim light, matching classic painted fantasy character cards. Functional sensible adventuring clothes; same full torso and shoulder coverage for male and female. No text, watermarks, border, panel, other characters, glossy 3D look, modern objects, exaggerated ornament, glowing eyes, nudity or exposed midriff. Opaque background. Subject: adult male elf druid, dark brown hair loosely braided away from pointed ears, weathered olive skin, calm watchful expression. Clothes: layered moss-green and bark-brown natural linen and soft hide tunic, woven plant-fiber shoulder mantle, leather wrist wraps, plain cord belt with a few seed pouches, simple carved wood leaf pendant. One hand holds a crooked natural wooden staff with no blade or shining jewel, other rests near a small herbal bundle at the belt. Lean woodland keeper, natural rough woven materials, subtle leaf stitching, no metal armor, antlers, crown, animal companion or magical effects.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-5f4cd101-b406-4d7c-b623-a76676b02992.png",
+      "original": "originals/elf-druid-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "379c374c0013f7f49c6970b44a29810824f48000b96b5d8b77e74ec64e567de3",
+      "webp_sha256": "46bde0bd5848e547eb2241efe15a128f5677a8f10d705b0057af5d559c36fab7",
+      "webp_bytes": 177746
+    },
+    {
+      "id": "elf-druid-female-v1",
+      "cls": "druid",
+      "gender": "female",
+      "race": "elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, one adult elf only, portrait strictly framed from just above the head to the knees, no feet. Clearly elongated pointed ears, at least one fully unobscured ear, slender elven head and long graceful neck, lean long-limbed elven bone structure and angular face. Face center exactly around x50% y18%; leave a clear head margin, readable eyes and ears for circular 36px avatar. Mature painterly realism with fine visible brush texture, dark umber atmospheric studio backdrop, restrained muted palette and warm amber rim light, matching classic painted fantasy character cards. Functional sensible adventuring clothes; same full torso and shoulder coverage for male and female. No text, watermarks, border, panel, other characters, glossy 3D look, modern objects, exaggerated ornament, glowing eyes, nudity or exposed midriff. Opaque background. Subject: adult female elf druid, ash-brown hair swept back into a practical long braid, weathered warm brown skin, calm attentive expression. Clothes: layered sage-green and bark-brown natural linen and soft hide tunic fully covering chest and shoulders, woven plant-fiber shoulder mantle, leather wrist wraps, plain cord belt with small seed pouches, modest carved wood leaf pendant. One hand holds a crooked natural wooden staff with no blade or shining jewel, other rests near a small herbal bundle at the belt. Lean woodland keeper, rough woven materials and restrained leaf stitching, no metal armor, antlers, crown, animal companion or magical effects.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-72313342-7524-4989-8d51-e3a080693473.png",
+      "original": "originals/elf-druid-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "74647977d436df026666535b667dd8d82f41b1556c8396404cc5ae38cc9c3df8",
+      "webp_sha256": "53c8794da2905bdeaf7963127042cab10a3e7c454a8c865a24d44faa1183adcb",
+      "webp_bytes": 142824
+    },
+    {
+      "id": "elf-bard-male-v1",
+      "cls": "bard",
+      "gender": "male",
+      "race": "elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, one adult elf only, portrait strictly framed from just above the head to the knees, no feet. Clearly elongated pointed ears, at least one fully unobscured ear, slender elven head and long graceful neck, lean long-limbed elven bone structure and angular face. Face center exactly around x50% y18%; leave a clear head margin, readable eyes and ears for circular 36px avatar. Mature painterly realism with fine visible brush texture, dark umber atmospheric studio backdrop, restrained muted palette and warm amber rim light, matching classic painted fantasy character cards. Functional sensible adventuring clothes; same full torso and shoulder coverage for male and female. No text, watermarks, border, panel, other characters, glossy 3D look, modern objects, exaggerated ornament, glowing eyes, nudity or exposed midriff. Opaque background. Subject: adult male elf bard, dark auburn shoulder-length hair tucked behind one visibly long pointed ear, slender expressive angular face, warm confident thoughtful smile. Clothes: practical dusty burgundy fitted wool doublet over fully covering cream linen shirt, muted teal short travel mantle, plain leather belt and dark trousers. Holds a believable small wooden lute diagonally across his lower torso, left hand naturally around its neck and right hand lightly resting near the strings; ordinary lute geometry with clearly visible rounded body and tuning pegs. A plain small journal in belt pouch. Lean graceful traveling musician, restrained clothing, no armor, flashy stage costume, feathered hat or magic effects.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-3d3e6354-addf-4648-b9a1-64e97333888c.png",
+      "original": "originals/elf-bard-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "c437e8f48b02b89b233565f46386e5269c00040e677562a07b257ec321e3ccf7",
+      "webp_sha256": "340c083d4fd3aa9cf88cc1a464f0a5b49bcc6cd4a6064c7075a1b058ab177b55",
+      "webp_bytes": 116860
+    },
+    {
+      "id": "elf-bard-female-v1",
+      "cls": "bard",
+      "gender": "female",
+      "race": "elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, one adult elf only, portrait strictly framed from just above the head to the knees, no feet. Clearly elongated pointed ears, at least one fully unobscured ear, slender elven head and long graceful neck, lean long-limbed elven bone structure and angular face. Face center exactly around x50% y18%; leave a clear head margin, readable eyes and ears for circular 36px avatar. Mature painterly realism with fine visible brush texture, dark umber atmospheric studio backdrop, restrained muted palette and warm amber rim light, matching classic painted fantasy character cards. Functional sensible adventuring clothes; same full torso and shoulder coverage for male and female. No text, watermarks, border, panel, other characters, glossy 3D look, modern objects, exaggerated ornament, glowing eyes, nudity or exposed midriff. Opaque background. Subject: adult female elf bard, deep brown hair half tied back with ears visible, slender expressive angular face, warm confident thoughtful smile. Clothes: practical dusty teal fitted wool doublet over fully covering cream linen long-sleeved shirt, muted burgundy short travel mantle, plain leather belt and dark trousers. Holds a believable small wooden lute diagonally across her lower torso, left hand naturally around its neck and right hand lightly resting near the strings; ordinary lute geometry with clearly visible rounded body and tuning pegs. A plain small journal in belt pouch. Lean graceful traveling musician, same sensible full chest coverage as male bard, no cleavage, armor, flashy stage costume, feathered hat or magic effects.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-c7ef3b59-f705-4164-b0d5-196f1a620546.png",
+      "original": "originals/elf-bard-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "e975634d3316e4a8e2da5b8c3979d1a96c8cefbbef07a72801ce79f7d4698e77",
+      "webp_sha256": "eeb24165ee873c472e74add8b4abf61c69e0eeb7415af02f95fe617e4f6d6cf3",
+      "webp_bytes": 111888
+    },
+    {
+      "id": "elf-wizard-male-v1",
+      "cls": "wizard",
+      "gender": "male",
+      "race": "elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, one adult elf only, portrait strictly framed from just above the head to the knees, no feet. Clearly elongated pointed ears, at least one fully unobscured ear, slender elven head and long graceful neck, lean long-limbed elven bone structure and angular face. Face center exactly around x50% y18%; leave a clear head margin, readable eyes and ears for circular 36px avatar. Mature painterly realism with fine visible brush texture, dark umber atmospheric studio backdrop, restrained muted palette and warm amber rim light, matching classic painted fantasy character cards. Functional sensible adventuring clothes; same full torso and shoulder coverage for male and female. No text, watermarks, border, panel, other characters, glossy 3D look, modern objects, exaggerated ornament, glowing eyes, nudity or exposed midriff. Opaque background. Subject: adult male elf wizard, silver-white shoulder-length hair swept behind visibly long pointed ears, angular refined face, contemplative focused expression, clean shaven. Clothes: practical layered deep indigo robe and charcoal long-sleeved inner tunic, weathered leather belt with a scroll case, simple cloth shoulder wrap and restrained stitched edging. Holds one closed worn leather-bound spellbook clearly at waist height with both hands visible, plain bookmark ribbon and subtle embossed geometric motif without readable letters. A simple wooden wand tucked into belt. Slender scholarly traveler, no armor, giant hat, glowing runes, floating objects or spell effects.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-81c56128-ed77-4eeb-9e8b-37a9c8206c5a.png",
+      "original": "originals/elf-wizard-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "f582002009e7d50e7e3036d6ef46a61c5dba5457592285e15318270f71a6a78c",
+      "webp_sha256": "0560b2b9fdcc3c58b7758e0748939d8c3d1db6a6ef1eba6f5f2f57bcee5bb261",
+      "webp_bytes": 116278
+    },
+    {
+      "id": "elf-wizard-female-v1",
+      "cls": "wizard",
+      "gender": "female",
+      "race": "elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, one adult elf only, portrait strictly framed from just above the head to the knees, no feet. Clearly elongated pointed ears, at least one fully unobscured ear, slender elven head and long graceful neck, lean long-limbed elven bone structure and angular face. Face center exactly around x50% y18%; leave a clear head margin, readable eyes and ears for circular 36px avatar. Mature painterly realism with fine visible brush texture, dark umber atmospheric studio backdrop, restrained muted palette and warm amber rim light, matching classic painted fantasy character cards. Functional sensible adventuring clothes; same full torso and shoulder coverage for male and female. No text, watermarks, border, panel, other characters, glossy 3D look, modern objects, exaggerated ornament, glowing eyes, nudity or exposed midriff. Opaque background. Subject: adult female elf wizard, copper hair in a loose practical low braided knot with at least one visibly long pointed ear, angular refined face, thoughtful focused expression. Clothes: practical layered muted deep violet robe over fully covering charcoal long-sleeved inner tunic, weathered leather belt with scroll case, simple cloth shoulder wrap and restrained stitched edging. Holds one closed worn leather-bound spellbook clearly at waist height with both hands visible, plain bookmark ribbon and subtle embossed geometric motif without readable letters. Simple wooden wand tucked into belt. Slender scholarly traveler, no cleavage, armor, giant hat, glowing runes, floating objects or spell effects.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-5da14084-9822-4c20-ac6e-121fa7b29006.png",
+      "original": "originals/elf-wizard-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "b6e8afab8b53471acada56896a0f52e868141de1af71b1a69a0149d6be4f63ab",
+      "webp_sha256": "cba55f13286a51059935a1fb96425d828de2223971648027381fc863a4776c49",
+      "webp_bytes": 117470
+    }
+  ],
+  "processing": "PNG archived unmodified; Lanczos resize to 800x1200 WebP quality 88. Decorative equipment does not grant rules abilities."
+}

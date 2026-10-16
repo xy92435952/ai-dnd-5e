@@ -304,6 +304,54 @@
       "race": "elf",
       "label": "牧师 · 女性 · 精灵",
       "path": "/assets/character-library-v1/elf-cleric-female-v1.webp"
+    },
+    {
+      "id": "elf-druid-male-v1",
+      "class": "druid",
+      "gender": "male",
+      "race": "elf",
+      "label": "德鲁伊 · 男性 · 精灵",
+      "path": "/assets/character-library-v1/elf-druid-male-v1.webp"
+    },
+    {
+      "id": "elf-druid-female-v1",
+      "class": "druid",
+      "gender": "female",
+      "race": "elf",
+      "label": "德鲁伊 · 女性 · 精灵",
+      "path": "/assets/character-library-v1/elf-druid-female-v1.webp"
+    },
+    {
+      "id": "elf-bard-male-v1",
+      "class": "bard",
+      "gender": "male",
+      "race": "elf",
+      "label": "吟游诗人 · 男性 · 精灵",
+      "path": "/assets/character-library-v1/elf-bard-male-v1.webp"
+    },
+    {
+      "id": "elf-bard-female-v1",
+      "class": "bard",
+      "gender": "female",
+      "race": "elf",
+      "label": "吟游诗人 · 女性 · 精灵",
+      "path": "/assets/character-library-v1/elf-bard-female-v1.webp"
+    },
+    {
+      "id": "elf-wizard-male-v1",
+      "class": "wizard",
+      "gender": "male",
+      "race": "elf",
+      "label": "法师 · 男性 · 精灵",
+      "path": "/assets/character-library-v1/elf-wizard-male-v1.webp"
+    },
+    {
+      "id": "elf-wizard-female-v1",
+      "class": "wizard",
+      "gender": "female",
+      "race": "elf",
+      "label": "法师 · 女性 · 精灵",
+      "path": "/assets/character-library-v1/elf-wizard-female-v1.webp"
     }
   ]
 }
