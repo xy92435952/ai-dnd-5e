@@ -912,6 +912,54 @@
       "race": "gnome",
       "label": "吟游诗人 · 女性 · 侏儒",
       "path": "/assets/character-library-v1/gnome-bard-female-v1.webp"
+    },
+    {
+      "id": "gnome-wizard-male-v1",
+      "class": "wizard",
+      "gender": "male",
+      "race": "gnome",
+      "label": "法师 · 男性 · 侏儒",
+      "path": "/assets/character-library-v1/gnome-wizard-male-v1.webp"
+    },
+    {
+      "id": "gnome-wizard-female-v1",
+      "class": "wizard",
+      "gender": "female",
+      "race": "gnome",
+      "label": "法师 · 女性 · 侏儒",
+      "path": "/assets/character-library-v1/gnome-wizard-female-v1.webp"
+    },
+    {
+      "id": "gnome-sorcerer-male-v1",
+      "class": "sorcerer",
+      "gender": "male",
+      "race": "gnome",
+      "label": "术士 · 男性 · 侏儒",
+      "path": "/assets/character-library-v1/gnome-sorcerer-male-v1.webp"
+    },
+    {
+      "id": "gnome-sorcerer-female-v1",
+      "class": "sorcerer",
+      "gender": "female",
+      "race": "gnome",
+      "label": "术士 · 女性 · 侏儒",
+      "path": "/assets/character-library-v1/gnome-sorcerer-female-v1.webp"
+    },
+    {
+      "id": "gnome-warlock-male-v1",
+      "class": "warlock",
+      "gender": "male",
+      "race": "gnome",
+      "label": "邪术师 · 男性 · 侏儒",
+      "path": "/assets/character-library-v1/gnome-warlock-male-v1.webp"
+    },
+    {
+      "id": "gnome-warlock-female-v1",
+      "class": "warlock",
+      "gender": "female",
+      "race": "gnome",
+      "label": "邪术师 · 女性 · 侏儒",
+      "path": "/assets/character-library-v1/gnome-warlock-female-v1.webp"
     }
   ]
 }

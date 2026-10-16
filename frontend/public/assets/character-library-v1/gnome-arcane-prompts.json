@@ -1,0 +1,79 @@
+{
+  "date": "2026-10-16",
+  "source": "OpenAI built-in image_gen",
+  "assets": [
+    {
+      "id": "gnome-wizard-male-v1",
+      "race": "gnome",
+      "class": "wizard",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult GNOME adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 composition, from head to knees, never full body. Distinct gnome anatomy: tiny slender lightly built adult about 3.5 feet tall, narrow shoulders and ribcage, short agile limbs with fine hands and long deft fingers. Slightly large head, distinctive prominent long nose, short pointed ears, lively intelligent adult eyes and smile lines. A lean expressive mature face, not a halfling's round cheeks, not a dwarf's broad square face or bulky torso, not a child or doll, not tall elven anatomy. Mature painterly realism, fine visible brush texture, dark umber studio backdrop, warm amber rimlight, restrained earth tones. Face centered at x50% y18% with head margin and ears visible, crisp eyes for upper-center 88px and 36px avatar crops. Fully covered practical traveling clothes for every gender, no bare midriff, no oversized pauldrons. Solo character, no words or watermark or frame, no glossy 3D, no cartoon or chibi, no huge magical effects. Opaque background. Male gnome about 100 with long narrow nose, pale weathered skin, swept-back silver hair and short neatly pointed white beard. Indigo layered scholarly travel robe over sturdy trousers, small leather belt and scroll tube, holding a worn closed spellbook naturally against lower chest with fine deft hands. Thoughtful scholar, no hat or staff covering the face, no floating runes.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-01784a54-b704-49fd-ab91-01253bba8228.png",
+      "original": "originals/gnome-wizard-male-v1.png",
+      "original_sha256": "6602d0feb24ff38b5fbf607101c3ddda1fd2a901eeb260f86a6ee177a6ef8e95",
+      "webp_sha256": "5ad1f1410c002dcb5bda308207e8df6d52929d694e60dc78b7228b6f339df761",
+      "webp_bytes": 154864
+    },
+    {
+      "id": "gnome-wizard-female-v1",
+      "race": "gnome",
+      "class": "wizard",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult GNOME adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 composition, from head to knees, never full body. Distinct gnome anatomy: tiny slender lightly built adult about 3.5 feet tall, narrow shoulders and ribcage, short agile limbs with fine hands and long deft fingers. Slightly large head, distinctive prominent long nose, short pointed ears, lively intelligent adult eyes and smile lines. A lean expressive mature face, not a halfling's round cheeks, not a dwarf's broad square face or bulky torso, not a child or doll, not tall elven anatomy. Mature painterly realism, fine visible brush texture, dark umber studio backdrop, warm amber rimlight, restrained earth tones. Face centered at x50% y18% with head margin and ears visible, crisp eyes for upper-center 88px and 36px avatar crops. Fully covered practical traveling clothes for every gender, no bare midriff, no oversized pauldrons. Solo character, no words or watermark or frame, no glossy 3D, no cartoon or chibi, no huge magical effects. Opaque background. Female gnome about 90 with long narrow nose, warm brown skin, fine mature lines and straight silver-streaked black hair gathered neatly behind head. Indigo layered scholarly travel robe over sturdy trousers, small leather belt and scroll tube, holding a worn closed spellbook naturally against lower chest with fine deft hands. Thoughtful scholar, no hat or staff covering the face, no floating runes.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-683689a5-1305-4d49-b1b2-8cf76182d51b.png",
+      "original": "originals/gnome-wizard-female-v1.png",
+      "original_sha256": "deca5ce6b94b09aee46bd33ed0ed454a3eae0b580a8650dcca8b23d40ed5dc95",
+      "webp_sha256": "e00db4f33ad49f67e3afd64e98258585a624e5fa0a04ca968c9b4b7aac4bd749",
+      "webp_bytes": 127762
+    },
+    {
+      "id": "gnome-sorcerer-male-v1",
+      "race": "gnome",
+      "class": "sorcerer",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult GNOME adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 composition, from head to knees, never full body. Distinct gnome anatomy: tiny slender lightly built adult about 3.5 feet tall, narrow shoulders and ribcage, short agile limbs with fine hands and long deft fingers. Slightly large head, distinctive prominent long nose, short pointed ears, lively intelligent adult eyes and smile lines. A lean expressive mature face, not a halfling's round cheeks, not a dwarf's broad square face or bulky torso, not a child or doll, not tall elven anatomy. Mature painterly realism, fine visible brush texture, dark umber studio backdrop, warm amber rimlight, restrained earth tones. Face centered at x50% y18% with head margin and ears visible, crisp eyes for upper-center 88px and 36px avatar crops. Fully covered practical traveling clothes for every gender, no bare midriff, no oversized pauldrons. Solo character, no words or watermark or frame, no glossy 3D, no cartoon or chibi, no huge magical effects. Opaque background. Male gnome about 60 with tawny skin, pronounced long nose, short upward-brushed copper hair, neat short copper goatee, lively adult eyes. Burgundy traveling coat over fully covering charcoal tunic and sturdy trousers, leather bracers. One fine open hand at waist holds a tiny softly glowing amber magical ember, other rests at belt. Restrained confident traveler, no book, no huge effects, natural face lighting.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-a2a0d0d6-c3fb-4392-a2bf-a6b18b4794e1.png",
+      "original": "originals/gnome-sorcerer-male-v1.png",
+      "original_sha256": "cd946daaa78695616883fd08b0c40de232351574357f95da0a8c2a95a2c036fc",
+      "webp_sha256": "4437d3c9e37dc05566d20d36f3d4aa42f5da8fc5c62132283b2a8e1d432ae139",
+      "webp_bytes": 133376
+    },
+    {
+      "id": "gnome-sorcerer-female-v1",
+      "race": "gnome",
+      "class": "sorcerer",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult GNOME adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 composition, from head to knees, never full body. Distinct gnome anatomy: tiny slender lightly built adult about 3.5 feet tall, narrow shoulders and ribcage, short agile limbs with fine hands and long deft fingers. Slightly large head, distinctive prominent long nose, short pointed ears, lively intelligent adult eyes and smile lines. A lean expressive mature face, not a halfling's round cheeks, not a dwarf's broad square face or bulky torso, not a child or doll, not tall elven anatomy. Mature painterly realism, fine visible brush texture, dark umber studio backdrop, warm amber rimlight, restrained earth tones. Face centered at x50% y18% with head margin and ears visible, crisp eyes for upper-center 88px and 36px avatar crops. Fully covered practical traveling clothes for every gender, no bare midriff, no oversized pauldrons. Solo character, no words or watermark or frame, no glossy 3D, no cartoon or chibi, no huge magical effects. Opaque background. Female gnome about 65 with pale freckled skin, pronounced long nose, straight dark copper hair in a practical swept-back bun, mature witty expression. Burgundy traveling coat over fully covering charcoal tunic and sturdy trousers, leather bracers. One fine open hand at waist holds a tiny softly glowing amber magical ember, other rests at belt. Restrained confident traveler, no book, no huge effects, natural face lighting.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-4a792609-1a40-4896-81d5-a29cacff9b01.png",
+      "original": "originals/gnome-sorcerer-female-v1.png",
+      "original_sha256": "9e1ea7fea1878574b6060affe7a5f2f42c321458dc515bc958d6bc38beabd8bc",
+      "webp_sha256": "4f594665ece564b43980357e2547aa31f8d3bbb4896aed0a12b42c64d6a15d47",
+      "webp_bytes": 126498
+    },
+    {
+      "id": "gnome-warlock-male-v1",
+      "race": "gnome",
+      "class": "warlock",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult GNOME adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 composition, from head to knees, never full body. Distinct gnome anatomy: tiny slender lightly built adult about 3.5 feet tall, narrow shoulders and ribcage, short agile limbs with fine hands and long deft fingers. Slightly large head, distinctive prominent long nose, short pointed ears, lively intelligent adult eyes and smile lines. A lean expressive mature face, not a halfling's round cheeks, not a dwarf's broad square face or bulky torso, not a child or doll, not tall elven anatomy. Mature painterly realism, fine visible brush texture, dark umber studio backdrop, warm amber rimlight, restrained earth tones. Face centered at x50% y18% with head margin and ears visible, crisp eyes for upper-center 88px and 36px avatar crops. Fully covered practical traveling clothes for every gender, no bare midriff, no oversized pauldrons. Solo character, no words or watermark or frame, no glossy 3D, no cartoon or chibi, no huge magical effects. Opaque background. Male gnome about 70 with deep brown skin, long distinctive nose, short dark hair streaked gray and short neatly trimmed gray goatee, thoughtful mature eyes. Muted plum traveling coat over fully covering linen tunic, sturdy trousers and small brass pendant. One fine hand holds a rolled sealed parchment contract at waist, other rests naturally at belt. Calm thoughtful explorer, neutral trustworthy expression. No horns, wings, skulls, mask or evil glow.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-81a619ad-1ef3-40ef-aa69-3939e59b7be7.png",
+      "original": "originals/gnome-warlock-male-v1.png",
+      "original_sha256": "66352af47327a3c5761e16d1543a6b74aa36745b8b0b1a6600f414967036ba53",
+      "webp_sha256": "8e970f23965f3c49133e638dd842029833fc9616c897713c98f7ad12416d4f46",
+      "webp_bytes": 144152
+    },
+    {
+      "id": "gnome-warlock-female-v1",
+      "race": "gnome",
+      "class": "warlock",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult GNOME adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 composition, from head to knees, never full body. Distinct gnome anatomy: tiny slender lightly built adult about 3.5 feet tall, narrow shoulders and ribcage, short agile limbs with fine hands and long deft fingers. Slightly large head, distinctive prominent long nose, short pointed ears, lively intelligent adult eyes and smile lines. A lean expressive mature face, not a halfling's round cheeks, not a dwarf's broad square face or bulky torso, not a child or doll, not tall elven anatomy. Mature painterly realism, fine visible brush texture, dark umber studio backdrop, warm amber rimlight, restrained earth tones. Face centered at x50% y18% with head margin and ears visible, crisp eyes for upper-center 88px and 36px avatar crops. Fully covered practical traveling clothes for every gender, no bare midriff, no oversized pauldrons. Solo character, no words or watermark or frame, no glossy 3D, no cartoon or chibi, no huge magical effects. Opaque background. Female gnome about 70 with warm olive skin, long distinctive nose, short swept-back charcoal hair and a few silver strands, intelligent mature adult face. Muted plum traveling coat over fully covering linen tunic, sturdy trousers and small brass pendant. One fine hand holds a rolled sealed parchment contract at waist, other rests naturally at belt. Calm thoughtful explorer, neutral trustworthy expression. No horns, wings, skulls, mask or evil glow.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-39dec222-e6d8-438e-8534-ac7ceb4cda45.png",
+      "original": "originals/gnome-warlock-female-v1.png",
+      "original_sha256": "c1f3ed0024f6519c86023fa274fca92360a87e6b6fd7d93f23afe9c74a9f77ab",
+      "webp_sha256": "3109718c6089c4046dfd3f5c366213a2f933e8500bff684211e1f2626c0cd1f5",
+      "webp_bytes": 132520
+    }
+  ],
+  "processing": "PNG archived unchanged; Lanczos resize to 800x1200 WebP quality 88. Decorative equipment does not grant game rules abilities."
+}

@@ -101,3 +101,9 @@
 - 新增 6 张，累计 114/216，其中侏儒 18/24，剩余 102 张；来源记录为 gnome-divine-nature-prompts.json。
 - 神圣罩袍、自然编织与小型琴分别表达职业，仍保持轻巧骨架、成熟长鼻与短尖耳。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/gnome-divine-top.jpg、gnome-divine-bottom.jpg。
 - 后端外观专项 99 项、前端外观专项 98 项通过；114 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 16,194,444 字节。未部署。
+
+## 2026-10-16：侏儒法师、术士与邪术师，侏儒基础包完成
+
+- 新增 6 张，侏儒十二职业男女均齐备，共 24/24。五个种族累计 120/216，剩余 96 张；来源记录为 gnome-arcane-prompts.json。
+- 书卷、掌中微光与契约卷区分三职业，所有角色保持长鼻、轻巧骨架和成熟面部。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/gnome-arcane-top.jpg、gnome-arcane-bottom.jpg。
+- 后端外观专项 105 项、前端外观专项 104 项通过；120 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 17,013,616 字节。下一种族为半精灵；未部署。
