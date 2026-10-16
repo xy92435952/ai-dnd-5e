@@ -95,3 +95,9 @@
 - 新增 6 张，累计 108/216，其中侏儒 12/24，剩余 108 张；来源记录为 gnome-agile-prompts.json。
 - 轻型皮甲短弓、工具皮袋、布衣长棍对应三职业，保持侏儒长鼻、短尖耳、细骨架与成年面部。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/gnome-agile-top.jpg、gnome-agile-bottom.jpg。
 - 后端外观专项 93 项、前端外观专项 92 项通过；108 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 15,248,926 字节。未部署。
+
+## 2026-10-16：侏儒牧师、德鲁伊与吟游诗人
+
+- 新增 6 张，累计 114/216，其中侏儒 18/24，剩余 102 张；来源记录为 gnome-divine-nature-prompts.json。
+- 神圣罩袍、自然编织与小型琴分别表达职业，仍保持轻巧骨架、成熟长鼻与短尖耳。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/gnome-divine-top.jpg、gnome-divine-bottom.jpg。
+- 后端外观专项 99 项、前端外观专项 98 项通过；114 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 16,194,444 字节。未部署。

@@ -1,0 +1,103 @@
+{
+  "date": "2026-10-16",
+  "source": "OpenAI built-in image_gen",
+  "assets": [
+    {
+      "id": "gnome-cleric-male-v1",
+      "cls": "cleric",
+      "gender": "male",
+      "race": "gnome",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT FANTASY GNOME, about 70 years old, in-world height 3 to 4 feet. Distinct gnome anatomy: small slight lightweight torso, narrow shoulders and fine small-boned frame, short slender limbs, small hands with visibly long delicate agile fingers, head somewhat larger relative to body but anatomically believable and not cartoon, noticeably long prominent narrow nose, short pointed ears, lean cheeks, alert lively intelligent adult eyes. Clearly mature adult facial structure with fine forehead and eye lines. This is not a child, doll, chibi, tiny human, round-cheeked curly-haired halfling, broad barrel-chested dwarf, or long-eared slender elf. Male has a short tidy beard, female has neatly tied back hair. Frame strictly from above head to knees with lower legs, boots and feet outside picture. Face center x50% y18%, clear top and side head margin for circular 88px and 36px avatar, face unobscured. Mature painterly realism with fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy portrait art. Practical believable field-worn clothing and equipment proportioned for slight gnome frame, full chest and shoulder coverage equally for both genders. Sole character; no text, watermark, frame, panel, glossy 3D look, cartoon styling, modern objects, giant weapons, oversized armor, large dwarf hands or magical glow. Opaque background. Subject: male gnome cleric with warm fair weathered skin, noticeably long narrow nose, lean mature cheeks and kind alert eyes with fine eye lines, straight short silver-gray hair and short neatly trimmed gray beard. Slight compact adult frame, narrow shoulders, small slender arms and long delicate fingers. Practical light chain shirt under fully covering cream and slate-blue tabard, plain worn leather belt, simple modest open-circle sun pendant. One small hand carries compact round wooden shield low at side, other rests near holy pendant, small ordinary steel mace hangs at belt. Thoughtful traveling healer-priest; no plate armor, sword, crown, halo, magic glow, readable lettering or round halfling cheeks.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-e81128eb-0444-4989-b9b1-2fad4b6b2ce9.png",
+      "original": "originals/gnome-cleric-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "75260c36230fd836e6bd6ffda9223f11f66b28f10ac8105be2e82b535bd6868b",
+      "webp_sha256": "9331f69f7154282c258a5ee83dae0f908d7da90588741428bcfa90ec69eecbe2",
+      "webp_bytes": 152310
+    },
+    {
+      "id": "gnome-cleric-female-v1",
+      "cls": "cleric",
+      "gender": "female",
+      "race": "gnome",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT FANTASY GNOME, about 70 years old, in-world height 3 to 4 feet. Distinct gnome anatomy: small slight lightweight torso, narrow shoulders and fine small-boned frame, short slender limbs, small hands with visibly long delicate agile fingers, head somewhat larger relative to body but anatomically believable and not cartoon, noticeably long prominent narrow nose, short pointed ears, lean cheeks, alert lively intelligent adult eyes. Clearly mature adult facial structure with fine forehead and eye lines. This is not a child, doll, chibi, tiny human, round-cheeked curly-haired halfling, broad barrel-chested dwarf, or long-eared slender elf. Male has a short tidy beard, female has neatly tied back hair. Frame strictly from above head to knees with lower legs, boots and feet outside picture. Face center x50% y18%, clear top and side head margin for circular 88px and 36px avatar, face unobscured. Mature painterly realism with fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy portrait art. Practical believable field-worn clothing and equipment proportioned for slight gnome frame, full chest and shoulder coverage equally for both genders. Sole character; no text, watermark, frame, panel, glossy 3D look, cartoon styling, modern objects, giant weapons, oversized armor, large dwarf hands or magical glow. Opaque background. Subject: female gnome cleric with warm brown weathered skin, noticeably long narrow nose, lean mature cheeks and kind alert eyes with fine eye lines, straight silver-streaked dark hair in neat low bun. Slight compact adult frame, narrow shoulders, small slender arms and long delicate fingers. Practical light chain shirt under fully covering cream and slate-teal tabard, plain worn leather belt, simple modest open-circle sun pendant. One small hand carries compact round wooden shield low at side, other rests near holy pendant, small ordinary steel mace hangs at belt. Thoughtful traveling healer-priest; no cleavage, plate armor, sword, crown, halo, magic glow, readable lettering or round halfling cheeks.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-0ea8e5f5-832a-46f6-aa55-12f713178414.png",
+      "original": "originals/gnome-cleric-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "56b29faab570e5ee347697af890e9e4cc8f5c9a140c95b50ed8997447642fc8a",
+      "webp_sha256": "4f937abe80cfd3c70621b469aafbff03f98f7308c0b2d104229c1507fcaf2132",
+      "webp_bytes": 146366
+    },
+    {
+      "id": "gnome-druid-male-v1",
+      "cls": "druid",
+      "gender": "male",
+      "race": "gnome",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT FANTASY GNOME, about 70 years old, in-world height 3 to 4 feet. Distinct gnome anatomy: small slight lightweight torso, narrow shoulders and fine small-boned frame, short slender limbs, small hands with visibly long delicate agile fingers, head somewhat larger relative to body but anatomically believable and not cartoon, noticeably long prominent narrow nose, short pointed ears, lean cheeks, alert lively intelligent adult eyes. Clearly mature adult facial structure with fine forehead and eye lines. This is not a child, doll, chibi, tiny human, round-cheeked curly-haired halfling, broad barrel-chested dwarf, or long-eared slender elf. Male has a short tidy beard, female has neatly tied back hair. Frame strictly from above head to knees with lower legs, boots and feet outside picture. Face center x50% y18%, clear top and side head margin for circular 88px and 36px avatar, face unobscured. Mature painterly realism with fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy portrait art. Practical believable field-worn clothing and equipment proportioned for slight gnome frame, full chest and shoulder coverage equally for both genders. Sole character; no text, watermark, frame, panel, glossy 3D look, cartoon styling, modern objects, giant weapons, oversized armor, large dwarf hands or magical glow. Opaque background. Subject: male gnome druid with sun-weathered warm tan skin, distinctly long narrow nose, lean mature face with fine wrinkles and observant adult eyes, straight ash-brown hair brushed back and short tidy beard. Compact light-boned adult body, narrow shoulders, short slender limbs and long agile fingers. Practical moss-green linen tunic and soft bark-brown hide vest fully covering torso and shoulders, modest coarse woven plant-fiber mantle, leather wrist wraps, simple belt with tiny herbal bundles and seed pouches. Small carved wood leaf pendant. One small hand holds ordinary gnarled wooden walking staff at side, other rests near herb pouch. Capable nature scholar, no metal armor, antlers, crown, magical glow, pet, large staff or broad dwarf body.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-254c8755-e53a-46b3-a2e8-f06ccb4d6968.png",
+      "original": "originals/gnome-druid-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "11d2ffe04e80b961a331db52d4f795beb2155cb9a6cbdf81812666bfdb83b5c4",
+      "webp_sha256": "da8f54d5f2d78e9b5fa5842b36fa7a973f5761513eec0949bda059f938916c9a",
+      "webp_bytes": 181050
+    },
+    {
+      "id": "gnome-druid-female-v1",
+      "cls": "druid",
+      "gender": "female",
+      "race": "gnome",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT FANTASY GNOME, about 70 years old, in-world height 3 to 4 feet. Distinct gnome anatomy: small slight lightweight torso, narrow shoulders and fine small-boned frame, short slender limbs, small hands with visibly long delicate agile fingers, head somewhat larger relative to body but anatomically believable and not cartoon, noticeably long prominent narrow nose, short pointed ears, lean cheeks, alert lively intelligent adult eyes. Clearly mature adult facial structure with fine forehead and eye lines. This is not a child, doll, chibi, tiny human, round-cheeked curly-haired halfling, broad barrel-chested dwarf, or long-eared slender elf. Male has a short tidy beard, female has neatly tied back hair. Frame strictly from above head to knees with lower legs, boots and feet outside picture. Face center x50% y18%, clear top and side head margin for circular 88px and 36px avatar, face unobscured. Mature painterly realism with fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy portrait art. Practical believable field-worn clothing and equipment proportioned for slight gnome frame, full chest and shoulder coverage equally for both genders. Sole character; no text, watermark, frame, panel, glossy 3D look, cartoon styling, modern objects, giant weapons, oversized armor, large dwarf hands or magical glow. Opaque background. Subject: female gnome druid with sun-weathered warm olive skin, distinctly long narrow nose, lean mature face with fine wrinkles and observant adult eyes, straight chestnut hair tied neatly back in practical low knot. Compact light-boned adult body, narrow shoulders, short slender limbs and long agile fingers. Practical sage-green linen tunic and soft bark-brown hide vest fully covering torso and shoulders, modest coarse woven plant-fiber mantle, leather wrist wraps, simple belt with tiny herbal bundles and seed pouches. Small carved wood leaf pendant. One small hand holds ordinary gnarled wooden walking staff at side, other rests near herb pouch. Capable nature scholar, no cleavage, metal armor, antlers, crown, magical glow, pet, large staff or broad dwarf body.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-c399c8c0-276b-4f64-b53f-09b101927e0c.png",
+      "original": "originals/gnome-druid-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "514c13a3389d7671431a26733a5c21e8a0b1644dbc6a63f7d276f80f6f5e9a6a",
+      "webp_sha256": "4df31fe79c43789b2690394ebe6c9caf9ac1db321297d56d023a7b60eb31af81",
+      "webp_bytes": 188222
+    },
+    {
+      "id": "gnome-bard-male-v1",
+      "cls": "bard",
+      "gender": "male",
+      "race": "gnome",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT FANTASY GNOME, about 70 years old, in-world height 3 to 4 feet. Distinct gnome anatomy: small slight lightweight torso, narrow shoulders and fine small-boned frame, short slender limbs, small hands with visibly long delicate agile fingers, head somewhat larger relative to body but anatomically believable and not cartoon, noticeably long prominent narrow nose, short pointed ears, lean cheeks, alert lively intelligent adult eyes. Clearly mature adult facial structure with fine forehead and eye lines. This is not a child, doll, chibi, tiny human, round-cheeked curly-haired halfling, broad barrel-chested dwarf, or long-eared slender elf. Male has a short tidy beard, female has neatly tied back hair. Frame strictly from above head to knees with lower legs, boots and feet outside picture. Face center x50% y18%, clear top and side head margin for circular 88px and 36px avatar, face unobscured. Mature painterly realism with fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy portrait art. Practical believable field-worn clothing and equipment proportioned for slight gnome frame, full chest and shoulder coverage equally for both genders. Sole character; no text, watermark, frame, panel, glossy 3D look, cartoon styling, modern objects, giant weapons, oversized armor, large dwarf hands or magical glow. Opaque background. Subject: male gnome bard with warm brown weathered skin, distinctly long prominent narrow nose, lean mature cheeks and smile lines, clear lively adult eyes, straight dark hair swept back and short neat beard, subtle knowing smile. Small light-boned adult frame with narrow shoulders, short slender arms, long fine agile fingers. Practical muted burgundy wool travel coat over fully covering cream linen shirt, slate-teal short shoulder cape, plain leather belt and dark trousers. Holds compact realistic wooden lute across lower torso, left long-fingered hand naturally at short neck, right lightly by strings, sensible small instrument with rounded body and visible tuning pegs. Small worn journal at belt. No armor, oversized instrument, theatrical costume, pointed hat, magic, doll eyes or childlike grin.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-1fed4554-22a1-48da-8e64-179fb5a9c9b5.png",
+      "original": "originals/gnome-bard-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "6c170c9d71d95f2cd3a3b1509eed315def75890539b57ae7dcd012d767d22c0a",
+      "webp_sha256": "6a00ad0fd73071788d869a9015a3ba71528744978a889330447238697de75435",
+      "webp_bytes": 145406
+    },
+    {
+      "id": "gnome-bard-female-v1",
+      "cls": "bard",
+      "gender": "female",
+      "race": "gnome",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT FANTASY GNOME, about 70 years old, in-world height 3 to 4 feet. Distinct gnome anatomy: small slight lightweight torso, narrow shoulders and fine small-boned frame, short slender limbs, small hands with visibly long delicate agile fingers, head somewhat larger relative to body but anatomically believable and not cartoon, noticeably long prominent narrow nose, short pointed ears, lean cheeks, alert lively intelligent adult eyes. Clearly mature adult facial structure with fine forehead and eye lines. This is not a child, doll, chibi, tiny human, round-cheeked curly-haired halfling, broad barrel-chested dwarf, or long-eared slender elf. Male has a short tidy beard, female has neatly tied back hair. Frame strictly from above head to knees with lower legs, boots and feet outside picture. Face center x50% y18%, clear top and side head margin for circular 88px and 36px avatar, face unobscured. Mature painterly realism with fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy portrait art. Practical believable field-worn clothing and equipment proportioned for slight gnome frame, full chest and shoulder coverage equally for both genders. Sole character; no text, watermark, frame, panel, glossy 3D look, cartoon styling, modern objects, giant weapons, oversized armor, large dwarf hands or magical glow. Opaque background. Subject: female gnome bard with warm tan weathered skin, distinctly long prominent narrow nose, lean mature cheeks and smile lines, clear lively adult eyes, straight dark auburn hair neatly tied into a low bun, subtle knowing smile. Small light-boned adult frame with narrow shoulders, short slender arms, long fine agile fingers. Practical muted teal wool travel coat over fully covering cream linen shirt, burgundy short shoulder cape, plain leather belt and dark trousers. Holds compact realistic wooden lute across lower torso, left long-fingered hand naturally at short neck, right lightly by strings, sensible small instrument with rounded body and visible tuning pegs. Small worn journal at belt. No cleavage, armor, oversized instrument, theatrical costume, pointed hat, magic, doll eyes or childlike grin.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-d5ee6727-fb7d-4625-8fb6-f5c6252aab8f.png",
+      "original": "originals/gnome-bard-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "a02001b49a8b5eac7351113730f7167303c3cce5e9d835d0b678a99498cdc23e",
+      "webp_sha256": "f66df30f1b96104c2b5e912c3c5e19b711100238f43777a07b4d5aa372cf5bb0",
+      "webp_bytes": 132164
+    }
+  ],
+  "processing": "PNG archived unmodified; Lanczos resize to 800x1200 WebP quality 88. Decorative equipment does not grant rules abilities."
+}

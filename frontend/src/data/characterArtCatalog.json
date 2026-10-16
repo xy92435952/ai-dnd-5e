@@ -864,6 +864,54 @@
       "race": "gnome",
       "label": "武僧 · 女性 · 侏儒",
       "path": "/assets/character-library-v1/gnome-monk-female-v1.webp"
+    },
+    {
+      "id": "gnome-cleric-male-v1",
+      "class": "cleric",
+      "gender": "male",
+      "race": "gnome",
+      "label": "牧师 · 男性 · 侏儒",
+      "path": "/assets/character-library-v1/gnome-cleric-male-v1.webp"
+    },
+    {
+      "id": "gnome-cleric-female-v1",
+      "class": "cleric",
+      "gender": "female",
+      "race": "gnome",
+      "label": "牧师 · 女性 · 侏儒",
+      "path": "/assets/character-library-v1/gnome-cleric-female-v1.webp"
+    },
+    {
+      "id": "gnome-druid-male-v1",
+      "class": "druid",
+      "gender": "male",
+      "race": "gnome",
+      "label": "德鲁伊 · 男性 · 侏儒",
+      "path": "/assets/character-library-v1/gnome-druid-male-v1.webp"
+    },
+    {
+      "id": "gnome-druid-female-v1",
+      "class": "druid",
+      "gender": "female",
+      "race": "gnome",
+      "label": "德鲁伊 · 女性 · 侏儒",
+      "path": "/assets/character-library-v1/gnome-druid-female-v1.webp"
+    },
+    {
+      "id": "gnome-bard-male-v1",
+      "class": "bard",
+      "gender": "male",
+      "race": "gnome",
+      "label": "吟游诗人 · 男性 · 侏儒",
+      "path": "/assets/character-library-v1/gnome-bard-male-v1.webp"
+    },
+    {
+      "id": "gnome-bard-female-v1",
+      "class": "bard",
+      "gender": "female",
+      "race": "gnome",
+      "label": "吟游诗人 · 女性 · 侏儒",
+      "path": "/assets/character-library-v1/gnome-bard-female-v1.webp"
     }
   ]
 }
