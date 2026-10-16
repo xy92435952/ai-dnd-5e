@@ -105,6 +105,8 @@ export default function Adventure() {
   const { userId: myUserId } = useUser()
   const pendingAction = useSyncExternalStore(subscribeActionRecovery,
     () => gameApi.pendingAction?.(sessionId, myUserId) || null)
+  const retryableAction = useSyncExternalStore(subscribeActionRecovery,
+    () => gameApi.retryableAction?.(sessionId, myUserId) || false)
   useEffect(() => {
     if (!pendingAction) {
       const failedDraft = gameApi.actionDraft?.(sessionId, myUserId)
@@ -581,14 +583,17 @@ export default function Adventure() {
           key={`${sessionId}:${myUserId}`}
           sessionId={sessionId}
           pending={pendingAction}
+          retryable={retryableAction}
           disabled={isLoading || multiplayerSyncBlocked}
           onError={setError}
           onRecovered={async result => {
+            if (result?.status === 'not_committed') {
+              if (!result.command?.resolution_id) setInput(previous => previous || result.command.action_text)
+              setError('')
+              return
+            }
             await loadSession({ throwOnError: true, snapshot: result?.session })
             if (room) await refreshRoom({ preserveOnError: true })
-            if (result?.status === 'not_committed' && !result.command?.resolution_id) {
-              setInput(previous => previous || result.command.action_text)
-            }
             if (result?.status === 'rejected') setError(result.message)
             if (['completed', 'acknowledged'].includes(result?.status)) {
               setInput(previous => previous === result.command?.action_text ? '' : previous)

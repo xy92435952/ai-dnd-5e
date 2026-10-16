@@ -27,6 +27,7 @@ const {
   rollDice3DMock,
   getSessionMock,
   pendingActionMock,
+  retryableActionMock,
   recoverActionMock,
   roomsGetMock,
   wsConnectedMock,
@@ -59,6 +60,7 @@ const {
   rollDice3DMock: vi.fn(),
   getSessionMock: vi.fn(),
   pendingActionMock: vi.fn(),
+  retryableActionMock: vi.fn(),
   recoverActionMock: vi.fn(),
   roomsGetMock: vi.fn(),
   wsConnectedMock: vi.fn(),
@@ -73,6 +75,7 @@ vi.mock('../../api/client', () => ({
   gameApi: {
     getSession: getSessionMock,
     pendingAction: pendingActionMock,
+    retryableAction: retryableActionMock,
     recoverAction: recoverActionMock,
     action:     actionMock,
     aiTakeover: aiTakeoverMock,
@@ -152,6 +155,7 @@ describe('Adventure render smoke', () => {
     localStorage.setItem('user', JSON.stringify({ user_id: 'me', username: 'me', display_name: '我' }))
     getSessionMock.mockResolvedValue(sessionFixture)
     pendingActionMock.mockReturnValue(null)
+    retryableActionMock.mockReturnValue(false)
     recoverActionMock.mockReset()
     wsEventHandlerRef.current = null
     wsConnectedMock.mockReturnValue(false)
@@ -221,16 +225,17 @@ describe('Adventure render smoke', () => {
     cleanup()
   })
 
-  it('restores a pending action on reload and only unlocks after loading its current result', async () => {
+  it.each([false, true])('restores a pending action (known failure: %s) on reload and only unlocks after loading its current result', async retryable => {
     const pending = { session_id: 'sess-1', character_id: 'hero', action_text: '先救船', idempotency_key: 'saved-key' }
     pendingActionMock.mockReturnValue(JSON.stringify(pending))
+    retryableActionMock.mockReturnValue(retryable)
     const hero = { id: 'hero', name: 'Hero', char_class: 'Fighter', level: 1, hp_current: 12, derived: {} }
     getSessionMock.mockResolvedValue({ ...sessionFixture, player: hero,
       game_state: { last_turn: { player_choices: [{ text: '旧场景行动', tags: [] }] } } })
     render(<MemoryRouter initialEntries={['/adventure/sess-1']}><Routes>
       <Route path="/adventure/:sessionId" element={<Adventure />} />
     </Routes></MemoryRouter>)
-    const confirm = await screen.findByRole('button', { name: '确认上次行动结果' })
+    const confirm = await screen.findByRole('button', { name: retryable ? '重试这次行动' : '确认上次行动结果' })
     expect(screen.getByRole('button', { name: /旧场景行动/ })).toBeDisabled()
     expect(screen.getByRole('button', { name: /发送自由行动/ })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Open rest menu' })).toBeDisabled()
@@ -238,6 +243,7 @@ describe('Adventure render smoke', () => {
       getSessionMock.mockResolvedValue({ ...sessionFixture, player: hero,
         game_state: { last_turn: { player_choices: [{ text: '已点灯，返回码头', tags: [] }] } } })
       pendingActionMock.mockReturnValue(null)
+      retryableActionMock.mockReturnValue(false)
       window.dispatchEvent(new Event('adventure-action-change'))
       return { status: 'completed' }
     })

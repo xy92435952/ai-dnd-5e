@@ -172,8 +172,9 @@ describe('useAdventureActions', () => {
 
     expect(deps.setInput).toHaveBeenCalledWith('')
     expect(deps.setInput).toHaveBeenCalledWith(deps.input.trim())
-    expect(deps.setError).toHaveBeenCalledWith('AI DM temporarily failed; retry the same action.')
-    expect(deps.addLog).toHaveBeenCalledWith('system', 'AI DM temporarily failed; retry the same action.', 'system')
+    expect(deps.setError).toHaveBeenCalledWith('')
+    expect(deps.addLog).toHaveBeenCalledTimes(1)
+    expect(deps.addLog).toHaveBeenCalledWith('player', deps.input.trim(), 'narrative')
     expect(deps.setPendingCheck).not.toHaveBeenCalled()
     expect(deps.setChoices).not.toHaveBeenCalled()
     expect(deps.enterDialogueStage).not.toHaveBeenCalled()

@@ -135,10 +135,9 @@ export function useAdventureActions({
       })
 
       if (resp.retryable) {
-        const message = resp.narrative || 'AI DM 暂时没有完成回应，当前行动尚未写入剧情。请稍后重试。'
         if (!options.resolutionId) setInput(text)
-        setError(message)
-        addLog('system', message, 'system')
+        // The persisted recovery card owns this failure. Keep technical/model
+        // output out of the story and retain the check/choices for continuation.
         return
       }
 

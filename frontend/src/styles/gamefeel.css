@@ -5599,6 +5599,33 @@ button.companion-signal-item:focus-visible {
   border-radius: 4px;
   font: inherit;
 }
+.action-recovery-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid rgba(240,208,96,.3);
+  border-radius: 10px;
+  background: rgba(240,208,96,.07);
+  color: var(--parchment);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.action-recovery-copy { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.action-recovery-copy strong { color: var(--amber); font-size: 16px; }
+.action-recovery-copy p { margin: 6px 0; }
+.action-recovery-copy blockquote {
+  margin: 10px 0;
+  padding-left: 10px;
+  border-left: 2px solid rgba(240,208,96,.4);
+  white-space: pre-wrap;
+  max-height: 8em;
+  overflow-y: auto;
+}
+.action-recovery-copy small { color: var(--parchment-dark); font-size: 12px; }
+.action-recovery-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.action-recovery-buttons button { min-height: 44px; white-space: normal; }
 .rest-selection-status {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
