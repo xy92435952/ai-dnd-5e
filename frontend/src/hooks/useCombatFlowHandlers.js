@@ -97,6 +97,7 @@ export function useCombatFlowHandlers({
 
   const { triggerAiTurn } = useCombatAiTurns({
     sessionId,
+    isMultiplayer: session?.is_multiplayer === true,
     playerId: actorId,
     processingRef,
     setIsProcessing,
@@ -205,6 +206,7 @@ export function useCombatFlowHandlers({
   })
 
   const { handleAttack, attackNeedsRecovery } = useCombatAttackFlow({
+    isMultiplayer: session?.is_multiplayer === true,
     loadCombatSnapshot,
     sessionId,
     playerId: actorId,
@@ -235,6 +237,7 @@ export function useCombatFlowHandlers({
   })
 
   const { handleCastSpell, spellNeedsRecovery, spellWaiting } = useCombatSpellFlow({
+    isMultiplayer: session?.is_multiplayer === true,
     loadCombatSnapshot,
     sessionId,
     playerId: actorId,

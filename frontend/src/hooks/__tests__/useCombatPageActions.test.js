@@ -1,8 +1,9 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { roomsGetMock, rollDice3DMock } = vi.hoisted(() => ({
+const { roomsGetMock, rollDice3DMock, playAudio } = vi.hoisted(() => ({
   roomsGetMock: vi.fn(),
+  playAudio: vi.fn(),
   rollDice3DMock: vi.fn(),
 }))
 
@@ -27,6 +28,8 @@ vi.mock('../../utils/diceRoller', () => ({
 
 import { gameApi } from '../../api/client'
 import { useCombatPageActions } from '../useCombatPageActions'
+import { useRevisionedSync } from '../useRevisionedSync'
+vi.mock('../../audio/gameAudio', () => ({ gameAudio: { play: playAudio } }))
 
 describe('useCombatPageActions websocket sync', () => {
   beforeEach(() => {
@@ -90,6 +93,25 @@ describe('useCombatPageActions websocket sync', () => {
     return { deps, ...renderHook(() => useCombatPageActions(deps)) }
   }
 
+  it('silences gap recovery while preserving logs and resumes sound on the next live event', async () => {
+    const actions = renderActions()
+    const sync = renderHook(() => useRevisionedSync('sess-1'))
+    const event = revision => ({ type: 'combat_update', event_id: `event-${revision}`, combat_revision: revision,
+      damage: 8, attack_result: { hit: true }, narration: 'Confirmed hit', actor_name: 'Hero' })
+    act(() => {
+      const requestToken = sync.result.current.beginSnapshot('combat')
+      expect(sync.result.current.acceptSnapshot({ domain: 'combat', resource: 'combat', revision: 10, requestToken }).accepted).toBe(true)
+    })
+    await act(async () => sync.result.current.dispatchEvent(event(12), {
+      apply: actions.result.current.onWsEvent, refresh: async () => ({ combat_revision: 12 }),
+    }))
+    expect(actions.deps.addLog).toHaveBeenCalled()
+    expect(playAudio).not.toHaveBeenCalled()
+    act(() => sync.result.current.dispatchEvent(event(13), { apply: actions.result.current.onWsEvent }))
+    expect(playAudio).toHaveBeenCalledExactlyOnceWith('hit', { eventId: 'sess-1:combat:13' })
+    act(() => sync.result.current.dispatchEvent(event(13), { apply: actions.result.current.onWsEvent }))
+    expect(playAudio).toHaveBeenCalledTimes(1)
+  })
   it('applies combat_update payloads and reloads the fresh combat snapshot', () => {
     const combat = {
       current_turn_index: 1,

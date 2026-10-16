@@ -1,0 +1,29 @@
+.audio-launcher { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex-shrink: 0; min-height: 36px; }
+.audio-launcher > span:first-child { color: #d9bb75; font-size: 18px; }
+.audio-launcher.is-muted > span:first-child { color: #928a7c; }
+.audio-floating { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); z-index: 45; border: 1px solid #8f754545; border-radius: 8px; background: #191b22f2; }
+.audio-dialog { width: min(440px, calc(100vw - 36px)); }
+.audio-dialog .game-modal-content { padding: 26px; border: 1px solid #987a444f; background: radial-gradient(ellipse at top left, #a9843720, transparent 65%), #17191f; border-radius: 12px; }
+.audio-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.audio-eyebrow { color: #bba26a; font-size: 11px; letter-spacing: 3px; }
+.audio-heading h2 { margin: 6px 0 0; font-size: 23px; color: #ead9ad; }
+.audio-description { color: #aaa59b; font-size: 13px; margin: 12px 0 22px; }
+.audio-mute { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 12px; background: #c5a36b12; border: 1px solid #c5a36b4a; border-radius: 7px; color: #d9ceb8; cursor: pointer; }
+.audio-mute b { color: #e2c98e; font-size: 12px; }
+.audio-slider { display: block; margin-top: 24px; }
+.audio-slider > span { display: flex; justify-content: space-between; color: #ddd3c2; font-size: 14px; }
+.audio-slider output { color: #dfc182; font-variant-numeric: tabular-nums; }
+.audio-slider input { display: block; width: 100%; margin: 8px 0; min-height: 28px; accent-color: #c8a55e; cursor: pointer; }
+.audio-slider small { color: #928f88; font-size: 12px; }
+.audio-footer { display: flex; align-items: flex-start; flex-direction: column; gap: 10px; margin-top: 24px; padding-top: 18px; border-top: 1px solid #c5a36b20; }
+.audio-footer > span, .audio-status { font-size: 12px; color: #a6a094; }
+.audio-launcher:focus-visible, .audio-mute:focus-visible, .audio-slider input:focus-visible { outline: 2px solid #e4c583; outline-offset: 3px; }
+@media (max-width: 600px) {
+  .audio-dialog .game-modal-content { padding: 20px; }
+  .combat-page-shell .turn-banner .turn-banner-main { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 8px 6px; }
+  .combat-page-shell .turn-banner .active-name { grid-column: 3 / 5; font-size: 18px; text-align: left; }
+  .combat-page-shell .turn-banner-spacer { display: none; }
+  .combat-page-shell .next-turn-chip { grid-row: 2; grid-column: 1 / 3; max-width: 130px; }
+  .combat-page-shell .turn-banner .audio-launcher { grid-row: 2; grid-column: 3; justify-self: end; padding: 5px 9px; }
+  .combat-page-shell .turn-threat-toggle { grid-row: 2; grid-column: 4; }
+}

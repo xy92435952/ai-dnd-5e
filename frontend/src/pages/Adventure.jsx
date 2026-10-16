@@ -1,4 +1,5 @@
 import RulesPanel from '../components/RulesPanel'
+import { useGameMusic } from '../audio/useGameMusic'
 /**
  * Adventure — 以处境、叙事和下一步行动为中心的冒险界面
  *
@@ -393,6 +394,7 @@ export default function Adventure() {
     locationGraph,
     allMembers,
   } = useAdventureDerivedState({ session, player, companions, logs })
+  useGameMusic(session ? 'explore' : null)
 
   const handleSelectEncounterTemplate = async (templateId) => {
     if (!templateId) return

@@ -158,7 +158,7 @@ export function useRevisionedSync(sessionId) {
     const apply = applyHandlersRef.current[domain]
     if (typeof apply !== 'function') return
     const reconciled = orderingRef.current.reconcileBuffered(domain)
-    for (const bufferedEvent of reconciled.apply) apply(bufferedEvent)
+    for (const bufferedEvent of reconciled.apply) apply(bufferedEvent, { recovery: true })
     if (!orderingRef.current.hasBufferedAhead(domain)) {
       updateDomainStatus(domain, { ...READY })
     }
@@ -211,7 +211,7 @@ export function useRevisionedSync(sessionId) {
       apply?.(event)
       if (DOMAINS.includes(classification.domain)) {
         const reconciled = orderingRef.current.reconcileBuffered(classification.domain)
-        for (const bufferedEvent of reconciled.apply) apply?.(bufferedEvent)
+        for (const bufferedEvent of reconciled.apply) apply?.(bufferedEvent, { recovery: true })
         if (
           !inflightRef.current[classification.domain]
           && !orderingRef.current.hasBufferedAhead(classification.domain)
@@ -266,7 +266,7 @@ export function useRevisionedSync(sessionId) {
           pendingRequestToken = null
 
           const reconciled = orderingRef.current.reconcileBuffered(domain)
-          for (const bufferedEvent of reconciled.apply) apply?.(bufferedEvent)
+          for (const bufferedEvent of reconciled.apply) apply?.(bufferedEvent, { recovery: true })
 
           if (!orderingRef.current.hasBufferedAhead(domain)) {
             updateDomainStatus(domain, { ...READY })

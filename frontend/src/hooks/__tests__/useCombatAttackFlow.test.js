@@ -1,11 +1,11 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-const { attackRoll, damageRoll, rollDice3D } = vi.hoisted(() => ({
-  attackRoll: vi.fn(), damageRoll: vi.fn(), rollDice3D: vi.fn(),
+const { attackRoll, damageRoll, rollDice3D, playAudio } = vi.hoisted(() => ({
+  attackRoll: vi.fn(), damageRoll: vi.fn(), rollDice3D: vi.fn(), playAudio: vi.fn(),
 }))
 vi.mock('../../api/client', () => ({ gameApi: { attackRoll, damageRoll } }))
 vi.mock('../../utils/diceRoller', () => ({ rollDice3D }))
-vi.mock('../../juice', () => ({ JuiceAudio: {} }))
+vi.mock('../../audio/gameAudio', () => ({ gameAudio: { play: playAudio } }))
 import { useCombatAttackFlow } from '../useCombatAttackFlow'
 
 const hit = { hit: true, d20: 15, attack_total: 20, target_ac: 12,
@@ -46,12 +46,35 @@ describe('authoritative combat attacks', () => {
       weapon_name: 'Greatsword', use_lucky: false, use_bardic_inspiration: false,
     })
     expect(damageRoll).toHaveBeenCalledWith('session', 'hit-1')
+    expect(playAudio).toHaveBeenCalledExactlyOnceWith('hit', { eventId: 'session:combat:2' })
     expect(rollDice3D).not.toHaveBeenCalled()
     expect(deps.showDice).toHaveBeenNthCalledWith(1, expect.objectContaining({ source: 'server', result: 15 }))
     expect(deps.showDice).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'server', faces: 6, result: 7, rolls: [2, 5] }))
     expect(deps.loadCombatSnapshot).toHaveBeenCalled()
     expect(result.current.attackNeedsRecovery).toBe(false)
     expect(sessionStorage.length).toBe(0)
+  })
+  it('lets accepted multiplayer events own audio instead of duplicating HTTP feedback', async () => {
+    const { result } = setup({ isMultiplayer: true })
+    await run(result)
+    expect(playAudio).not.toHaveBeenCalled()
+  })
+  it('does not play a hit before damage is confirmed', async () => {
+    damageRoll.mockRejectedValueOnce(new Error('network lost'))
+    const { result } = setup()
+    await run(result)
+    expect(playAudio).not.toHaveBeenCalled()
+  })
+  it('does not play late combat feedback after leaving the page', async () => {
+    let finish
+    attackRoll.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    const { result, unmount } = setup()
+    let flight
+    act(() => { flight = result.current.handleAttack() })
+    unmount()
+    await act(async () => { finish(hit); await flight })
+    expect(damageRoll).toHaveBeenCalled()
+    expect(playAudio).not.toHaveBeenCalled()
   })
   it('displays server advantage and interception without a client prediction or roll', async () => {
     attackRoll.mockResolvedValue({ ...hit, hit: false, d20: 18, d20_rolls: [18, 4],
@@ -93,6 +116,7 @@ describe('authoritative combat attacks', () => {
     await run(next.result)
     expect(attackRoll.mock.calls[1][1]).toEqual(intent)
     expect(next.deps.setTurnState).not.toHaveBeenCalled()
+    expect(playAudio).not.toHaveBeenCalled()
     expect(next.deps.loadCombatSnapshot).toHaveBeenCalled()
   })
   it('retries damage without making another attack even if the snapshot no longer has the hit', async () => {

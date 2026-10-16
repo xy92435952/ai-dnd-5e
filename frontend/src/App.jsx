@@ -13,6 +13,7 @@ const SceneArtLibrary = lazy(() => import('./pages/SceneArtLibrary'))
 const TokenArtLibrary = lazy(() => import('./pages/TokenArtLibrary'))
 const WorldArtLibrary = lazy(() => import('./pages/WorldArtLibrary'))
 import AtmosphereBG from './components/AtmosphereBG'
+import AudioRuntime from './components/AudioRuntime'
 
 // design v0.10 视觉系统（按依赖顺序加载：tokens 必须最先）
 import './styles/tokens.css'
@@ -64,6 +65,7 @@ export default function App() {
   return (
     <BrowserRouter>
       <ScenicBackdrop />
+      <AudioRuntime />
       <Suspense fallback={<main className="route-loading" role="status">正在展开冒险卷轴…</main>}><Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/" element={<ProtectedRoute><Home /></ProtectedRoute>} />

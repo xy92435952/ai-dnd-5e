@@ -12,7 +12,7 @@ import { useCombatPageState } from '../hooks/useCombatPageState'
 import { useCombatRuntime } from '../hooks/useCombatRuntime'
 import { useRevisionedSync } from '../hooks/useRevisionedSync'
 import DiceRollerOverlay from '../components/DiceRollerOverlay'
-import { JuiceAudio } from '../juice'
+import { useGameMusic } from '../audio/useGameMusic'
 import MultiplayerTurnBar from '../components/combat/MultiplayerTurnBar'
 import TurnBanner from '../components/combat/TurnBanner'
 import InitiativeRibbon from '../components/combat/InitiativeRibbon'
@@ -21,7 +21,7 @@ import CombatStage from '../components/combat/CombatStage'
 import CombatHud from '../components/combat/CombatHud'
 import CombatOverlays from '../components/combat/CombatOverlays'
 import PartyControlPanel from '../components/adventure/PartyControlPanel'
-import { COMBAT_GRID, ignoreOptionalEffect } from '../utils/combatPage'
+import { COMBAT_GRID } from '../utils/combatPage'
 import { buildCombatTacticalContext } from '../utils/combatTacticalContext'
 import {
   formatThrownRecoverySummary,
@@ -124,6 +124,7 @@ export default function Combat() {
     smiteRecoveryPrompt,
     smiteRetryPending,
   } = runtime
+  useGameMusic(combatOver ? 'explore' : combat ? 'combat' : null)
   const {
     entityPositions,
     entities: baseEntities,
@@ -401,7 +402,7 @@ export default function Combat() {
         nextTurnName={nextTurnName}
         nextTurnTone={nextTurnTone}
         showThreat={showThreat}
-        onToggleThreat={() => { setShowThreat(v => !v); ignoreOptionalEffect(() => JuiceAudio.click()) }}
+        onToggleThreat={() => setShowThreat(v => !v)}
       />
 
       <InitiativeRibbon

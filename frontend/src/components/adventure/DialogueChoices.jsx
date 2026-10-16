@@ -1,4 +1,3 @@
-import { JuiceAudio } from '../../juice'
 import { getChoiceIntent, getChoiceLocationExit } from '../../utils/adventureChoices'
 import { computeChoicePreview } from '../../utils/skillCheck'
 
@@ -28,9 +27,7 @@ export default function DialogueChoices({
               className={`choice choice-intent-${intent.type} ${obj.action ? 'action' : ''} ${obj.ended ? 'ended' : ''}`}
               aria-describedby={describedBy}
               title={preview ? `${preview.summary.skill} · DC ${preview.summary.dc} · ${preview.summary.risk} · ${preview.summary.success}` : undefined}
-              onMouseEnter={() => { try { JuiceAudio.hover() } catch {} }}
               onClick={() => {
-                try { JuiceAudio.select() } catch {}
                 // The server binds this stored choice to an actor and check ID.
                 onAction(obj.text, { actionSource: 'ai_generated_choice' })
               }}

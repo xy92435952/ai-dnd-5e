@@ -1,3 +1,4 @@
+import AudioControls from '../AudioControls'
 import { buildCombatTurnCoach } from '../../utils/combatTurnCoach'
 import { buildCombatActionCoach } from '../../utils/combatActionCoach'
 
@@ -75,6 +76,7 @@ export default function TurnBanner({
           </span>
         )}
         <span className="turn-banner-spacer" />
+        <AudioControls />
         <button
           className={`turn-threat-toggle ${showThreat ? 'active' : ''}`}
           onClick={onToggleThreat}

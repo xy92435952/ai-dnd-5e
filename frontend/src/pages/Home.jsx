@@ -1,3 +1,4 @@
+import AudioControls from '../components/AudioControls'
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { modulesApi, gameApi } from '../api/client'
@@ -221,6 +222,7 @@ export default function Home() {
             <div className="display-title home-title">冒险者大厅</div></div>
         </div>
         <div className="home-header-actions">
+          <AudioControls />
           <button className="btn-ghost" onClick={() => navigate('/lobby')}>☰ 多人房间</button>
           <button className="btn-ghost" onClick={() => setTutorialOpen(true)}>冒险手册</button>
           <button className="btn-ghost" onClick={handleLogout}>⎋ 退出</button>

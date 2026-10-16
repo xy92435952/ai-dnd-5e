@@ -1,3 +1,4 @@
+import AudioControls from '../AudioControls'
 /**
  * AdventureTopBar — Adventure 顶部章节条。
  */
@@ -75,6 +76,7 @@ export default function AdventureTopBar({
         </div>
       </div>
       <div className="adventure-topbar-actions right">
+        <AudioControls />
         <TopBarButton
           label="Dialogue history"
           title="Review recent dialogue."

@@ -1,3 +1,4 @@
+import { playCombatResult } from '../audio/combatAudio'
 /**
  * useCombatPageActions — Combat 页面级动作胶水。
  *
@@ -339,10 +340,11 @@ export function useCombatPageActions({
     resolveCuttingWordsConfirm(false)
   }, [resolveCuttingWordsConfirm])
 
-  const onWsEvent = useCallback((event) => {
+  const onWsEvent = useCallback((event, { recovery = false } = {}) => {
     switch (event.type) {
       case 'combat_update':
         {
+          playCombatResult(sessionId, event, { eventId: event.event_id, recovery })
           const lairPrompt = event.lair_action_prompt || null
           const legendaryPrompt = event.legendary_action_prompt || null
           const combatSnapshot = event.combat || null
@@ -400,6 +402,7 @@ export function useCombatPageActions({
         }
       case 'turn_changed':
         {
+          if (event.current_entity_id === actorId) playCombatResult(sessionId, event, { eventId: event.event_id, fallback: 'turn', recovery })
           const lairPrompt = event.lair_action_prompt || null
           const legendaryPrompt = event.legendary_action_prompt || null
           const combatSnapshot = event.combat || null
@@ -516,6 +519,7 @@ export function useCombatPageActions({
     onLoadRoom,
     onCombatEnded,
     actorId,
+    sessionId,
   ])
 
   const { handleCheckAction, handleRecoverCheck, checkNeedsRecovery } = useCombatCheckActions({

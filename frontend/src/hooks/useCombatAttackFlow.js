@@ -1,6 +1,6 @@
+import { useCombatAudio } from '../audio/useCombatAudio'
 import { useCallback, useRef, useState } from 'react'
 import { gameApi } from '../api/client'
-import { JuiceAudio } from '../juice'
 import { applyActionResultEntityStates, formatWeaponResourceLog, getCombatTurnToken, parseDiceNotation } from '../utils/combat'
 import { formatCombatError } from '../utils/combatErrors'
 import { buildCombatStateChangeSummary } from '../utils/combatLog'
@@ -16,10 +16,6 @@ function saveCommand(key, command) {
     if (command) sessionStorage.setItem(key, JSON.stringify(command))
     else sessionStorage.removeItem(key)
   } catch { /* The in-memory copy still supports retry when storage is unavailable. */ }
-}
-
-function sound(name) {
-  try { JuiceAudio[name]?.() } catch { /* Audio is optional. */ }
 }
 
 function buildAttackLogDice(atkResult, hit) {
@@ -60,13 +56,14 @@ function buildAttackLogDice(atkResult, hit) {
 }
 
 export function useCombatAttackFlow({
-  sessionId, playerId, selectedTarget, isRanged, selectedWeaponName, combat,
+  sessionId, playerId, selectedTarget, isRanged, isMultiplayer = false, selectedWeaponName, combat,
   isProcessing, canActThisTurn = true, isPlayerTurn, processingRef,
   setIsProcessing, setError, showDice, addLog, setTurnState, setCombat,
   setSelectedTarget, setSmitePrompt, setCombatOver, loadCombatSnapshot,
   classResources = {}, useLuckyAttack = false, setUseLuckyAttack,
   useBardicAttack = false, setUseBardicAttack, setClassResources,
 }) {
+  const playResult = useCombatAudio(sessionId, isMultiplayer)
   const key = `combat-attack:${sessionId}:${playerId}:${combat?.combat_id}`
   const [retry, setRetry] = useState(null)
   const command = retry?.key === key ? retry.command : readCommand(key)
@@ -135,7 +132,7 @@ export function useCombatAttackFlow({
           rolls: result.d20_rolls || [result.d20], otherRoll: result.other_roll,
           count: result.d20_rolls?.length || 1, label: '攻击检定',
         })
-        sound(result.hit ? (result.is_crit ? 'crit' : 'hit') : 'miss')
+        if (!result.hit) playResult(result, { recovery: Boolean(command), eventId: saved.intent.request_id })
         addLog({ role: 'player', content: result.narration || (
           `${result.attacker_name} 攻击 ${result.target_name}：${result.hit ? '命中' : '未命中'}（${result.attack_total} vs AC${result.target_ac}）`
         ), log_type: 'combat', dice_result: { attack: buildAttackLogDice(result, result.hit) },
@@ -154,6 +151,8 @@ export function useCombatAttackFlow({
       completed = true
       needsRefresh = !damage.combat_over
       if (!stillActive()) return
+      playResult(damage, { recovery: Boolean(command || pendingAttack),
+        eventId: `${sessionId}:damage:${attack.pending_attack_id}`, fallback: damage.is_crit ? 'crit' : 'hit' })
       const { faces } = parseDiceNotation(damage.damage_dice || attack.damage_dice || '1d8')
       const rolls = [...(damage.damage_rolls || []), ...(damage.critical_damage_rolls || [])]
       showDice({ source: 'server', faces, result: rolls.reduce((a, b) => a + b, 0),
@@ -201,7 +200,7 @@ export function useCombatAttackFlow({
         setIsProcessing(false)
       }
     }
-  }, [sessionId, playerId, selectedTarget, isRanged, selectedWeaponName, combat,
+  }, [sessionId, playResult, playerId, selectedTarget, isRanged, selectedWeaponName, combat,
     isProcessing, canActThisTurn, isPlayerTurn, processingRef, setIsProcessing,
     setError, showDice, addLog, setTurnState, setCombat, setSelectedTarget,
     setSmitePrompt, setCombatOver, loadCombatSnapshot, classResources,

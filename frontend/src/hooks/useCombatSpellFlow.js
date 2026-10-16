@@ -1,3 +1,4 @@
+import { useCombatAudio } from '../audio/useCombatAudio'
 import { useCallback, useRef, useState } from 'react'
 import { gameApi } from '../api/client'
 import {
@@ -23,12 +24,13 @@ function confirmationOptions(pending) {
 }
 
 export function useCombatSpellFlow({
-  sessionId, playerId, selectedTarget, aoeHover = null, isProcessing,
+  sessionId, playerId, selectedTarget, isMultiplayer = false, aoeHover = null, isProcessing,
   canActThisTurn = true, processingRef, setIsProcessing, setSpellModalOpen,
   setError, setTurnState, setCombat, setPlayerSpellSlots, playerSpellSlots = null,
   setClassResources, addLog, setSelectedTarget, setCombatOver, showDice, combat,
   useBardicSpellSave = false, setUseBardicSpellSave, loadCombatSnapshot,
 }) {
+  const playResult = useCombatAudio(sessionId, isMultiplayer)
   const key = `combat-spell:${sessionId}:${playerId}:${combat?.combat_id}`
   const [retry, setRetry] = useState(null)
   const command = retry?.key === key ? retry.command : readCommand(key)
@@ -103,6 +105,8 @@ export function useCombatSpellFlow({
         const resources = result.caster_state?.class_resources || result.actor_state?.class_resources || result.class_resources
         if (resources) setClassResources?.(resources)
       }
+      playResult(result, { recovery: Boolean(command || pending),
+        eventId: `${sessionId}:spell:${prepared.pending_spell_id}`, fallback: 'spell' })
       const detail = result.dice_detail || {}
       for (const die of [detail.base_roll, ...(detail.extra_rolls || []), ...(detail.crit_rolls || [])].filter(Boolean)) {
         const { faces } = parseDiceNotation(die.notation || prepared.damage_dice || prepared.heal_dice || '1d6')
@@ -138,7 +142,7 @@ export function useCombatSpellFlow({
         setIsProcessing(false)
       }
     }
-  }, [sessionId, playerId, selectedTarget, aoeHover, isProcessing, canActThisTurn, processingRef,
+  }, [sessionId, playResult, playerId, selectedTarget, aoeHover, isProcessing, canActThisTurn, processingRef,
     setIsProcessing, setSpellModalOpen, setError, setTurnState, setCombat, setPlayerSpellSlots, playerSpellSlots,
     setClassResources, addLog, setSelectedTarget, setCombatOver, showDice, combat, useBardicSpellSave,
     setUseBardicSpellSave, loadCombatSnapshot, key, command, pending, remember])

@@ -1,3 +1,4 @@
+import { useCombatAudio } from '../audio/useCombatAudio'
 import { useCallback } from 'react'
 import { gameApi } from '../api/client'
 import { applyActionResultEntityStates, getCombatTurnToken, getPlayerTurnState } from '../utils/combat'
@@ -8,6 +9,7 @@ const AI_TURN_LIMIT = 20
 
 export function useCombatAiTurns({
   sessionId,
+  isMultiplayer = false,
   playerId,
   processingRef,
   setIsProcessing,
@@ -23,6 +25,7 @@ export function useCombatAiTurns({
   isSyncBlocked = () => false,
   canDriveAiTurnsNow = () => true,
 }) {
+  const playResult = useCombatAudio(sessionId, isMultiplayer)
   const triggerAiTurn = useCallback(async () => {
     if (processingRef.current || isSyncBlocked() || !canDriveAiTurnsNow()) return
     processingRef.current = true
@@ -91,6 +94,8 @@ export function useCombatAiTurns({
           addLog({ role: 'system', content: `AI行动错误: ${e.message}`, log_type: 'system' })
           break
         }
+
+        playResult(result, { eventId: `${sessionId}:ai:${fresh.combat_id}:${getCombatTurnToken(fresh)}` })
 
         if (result.concentration_check?.d20) {
           showDice({
@@ -165,6 +170,7 @@ export function useCombatAiTurns({
     processingRef,
     playerId,
     sessionId,
+    playResult,
     setCombat,
     setCombatOver,
     setIsProcessing,

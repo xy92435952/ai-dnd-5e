@@ -1,3 +1,4 @@
+import { useCombatAudio } from '../audio/useCombatAudio'
 import { useCallback } from 'react'
 import { charactersApi, gameApi } from '../api/client'
 import { applyActionResultEntityStates, applyPlayerHpUpdate, getCombatTurnToken } from '../utils/combat'
@@ -28,6 +29,7 @@ export function useCombatPlayerActions({
   showDice,
   addLog,
 }) {
+  const playResult = useCombatAudio(sessionId, session?.is_multiplayer === true)
   const runSimpleAction = useCallback(async (actionText, fallbackNarration) => {
     if (!canActThisTurn || !isPlayerTurn(combat) || isProcessing || processingRef.current) return
     processingRef.current = true
@@ -145,6 +147,7 @@ export function useCombatPlayerActions({
         combat_id: combat?.combat_id || combat?.id,
         expected_turn_token: getCombatTurnToken(combat),
       })
+      playResult(result, { fallback: 'heal' })
       if (loadCombatSnapshot) await loadCombatSnapshot({ throwOnError: true, scheduleAi: true })
       else {
         setSession?.(mergeConsumableUseResult(session, result))
@@ -176,6 +179,7 @@ export function useCombatPlayerActions({
     processingRef,
     session,
     sessionId,
+    playResult,
     setError,
     setIsProcessing,
     setSession,

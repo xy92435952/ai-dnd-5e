@@ -1,5 +1,4 @@
 import React, { useRef, useState } from 'react'
-import { JuiceAudio } from '../../juice'
 import { SKILL_INFO } from '../../data/combat'
 import { buildCombatPreviewRows, getSkillUnavailableReason, skillRequiresTarget } from '../../utils/combat'
 import { buildCombatRuleTags } from '../../utils/combatRuleTags'
@@ -110,7 +109,6 @@ export default function CombatHudSkillBar({
                   choose(s)
                 }
               }}
-              onMouseEnter={() => { try { JuiceAudio.hover() } catch {} }}
               title={unavailableReason || s.label || ''}
               aria-disabled={!canUse}
               aria-pressed={selectedSkill === s.k}
