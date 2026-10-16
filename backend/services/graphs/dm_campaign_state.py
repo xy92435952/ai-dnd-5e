@@ -15,6 +15,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from services.graphs.dm_agent_prompts import CAMPAIGN_STATE_PROMPT
 from services.graphs.dm_agent_utils import strip_code_block
 from services.llm import get_llm
+from services.narrated_memory import narrated_excerpts
 
 
 def _valid_quest_entries(items: list) -> list[dict]:
@@ -34,6 +35,10 @@ def _merge_campaign_states(existing: dict, new: dict) -> dict:
             continue
         current = registry.get(name) if isinstance(registry.get(name), dict) else {}
         entry = {**current, **update}
+        # Summarization is read-only with respect to commitment completion.
+        # Only the normal action writer can fulfill an existing promise.
+        update = {**update, "fulfilled_promises": list(current.get("fulfilled_promises") or [])}
+        entry["fulfilled_promises"] = update["fulfilled_promises"]
         for field in ("key_facts", "promises", "fulfilled_promises"):
             old_values = current.get(field) if isinstance(current.get(field), list) else []
             new_values = update.get(field) if isinstance(update.get(field), list) else []
@@ -58,6 +63,14 @@ def _merge_campaign_states(existing: dict, new: dict) -> dict:
         if current.get("status") in {"completed", "failed"}:
             entry["status"] = current["status"]
             entry["outcome"] = current.get("outcome", "")
+            entry.pop("next_step", None)
+            if current.get("next_step"):
+                entry["next_step"] = current["next_step"]
+        # Reward links and claim-step markers belong to gameplay, not a summary.
+        for field in ("reward_ids", "reward_status", "next_step_kind"):
+            entry.pop(field, None)
+            if field in current:
+                entry[field] = deepcopy(current[field])
         entry.setdefault("outcome", "")
         quest_map[q["quest"]] = entry
     merged["quest_log"] = list(quest_map.values())
@@ -83,6 +96,9 @@ async def run_campaign_state_generator(
         ])
         raw = strip_code_block(resp.content)
         new_state = json.loads(raw)
+        for npc in (new_state.get("npc_registry") or {}).values():
+            if isinstance(npc, dict):
+                npc["key_facts"] = narrated_excerpts(npc.get("key_facts"), log_text)
         return _merge_campaign_states(existing_state, new_state)
     except Exception:
         return existing_state

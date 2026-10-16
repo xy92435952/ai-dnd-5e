@@ -152,6 +152,11 @@ def normalize_campaign_delta(delta: Any) -> dict:
             entry["status"] = _clean_text(item["status"], 20)
         if "outcome" in item:
             entry["outcome"] = _clean_text(item["outcome"], 160)
+        if isinstance(item.get("reward_ids"), list):
+            entry["reward_ids"] = list(dict.fromkeys(_clean_text(v, 100) for v in item["reward_ids"]
+                                                     if isinstance(v, str) and v.strip()))[:20]
+        if item.get("next_step_kind") in {"claim_reward", "adventure"}:
+            entry["next_step_kind"] = item["next_step_kind"]
         for field, limit in QUEST_DETAIL_FIELDS:
             text = _clean_text(item.get(field), limit)
             if text:
@@ -258,6 +263,8 @@ def apply_campaign_delta(existing_state: dict | None, delta: Any, now_iso: str |
     }
     for update in delta["quest_updates"]:
         current = quest_map.get(update["quest"], {"status": "active", "outcome": ""})
+        if update.get("next_step") and "next_step_kind" not in update:
+            current.pop("next_step_kind", None)
         quest_map[update["quest"]] = {**current, **update}
         recent_detail = (
             update.get("outcome")

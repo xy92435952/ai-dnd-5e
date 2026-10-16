@@ -104,6 +104,7 @@ def build_turn_brief(state: dict) -> dict:
         "rest_conditions": _object(world.get("rest_conditions")),
         "actor_last_long_rest_started": _object(clock.get("last_long_rest_started")).get(actor_id),
         "pending_rest": rest.get("pending"),
+        "last_rest_result": rest.get("last_result"),
         "actor_can_prepare_spells": actor_id in (rest.get("preparation_available_character_ids") or []),
         # Even party-visible authored event descriptions can describe the future.
         # Only committed events are safe to treat as already observed consequences.

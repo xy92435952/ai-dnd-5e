@@ -15,6 +15,8 @@ async def check_and_cleanup_combat_outcome(
     enemies: list[dict[str, Any]],
     check_combat_over: Callable[[list[dict[str, Any]], int], tuple[bool, str | None]],
 ) -> tuple[bool, str | None]:
+    from services.world_entity_reconciliation import sync_npc_combat_state
+    sync_npc_combat_state(session, enemies)
     player = await db.get(Character, session.player_character_id)
     player_hp = player.hp_current if player else 0
     combat_over, outcome = check_combat_over(enemies, player_hp)

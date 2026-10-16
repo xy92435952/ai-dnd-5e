@@ -98,8 +98,13 @@ async def test_attack_cannot_enter_another_battle_with_recycled_turn_number(clie
 
 
 async def test_killing_damage_receipt_survives_combat_cleanup(client, db_session, battle):
+    from schemas.gameplay import WorldEntity
+    from services.gameplay_domain import write_gameplay_state
     session, _, headers, body, _ = battle
     session.game_state = {**session.game_state, "enemies": [{"id": "target", "name": "Target", "hp_current": 1, "derived": {"hp_max": 1, "ac": 10}}]}
+    core = read_gameplay_state(session)
+    core.world.entities["named-npc"] = WorldEntity(id="named-npc", kind="npc", name="Target", state={"hp": 1})
+    write_gameplay_state(session, core)
     await db_session.commit()
     url = f"/game/combat/{session.id}"
     attack = await client.post(url + "/attack-roll", headers=headers, json=body)
@@ -110,6 +115,8 @@ async def test_killing_damage_receipt_survives_combat_cleanup(client, db_session
     assert retry.status_code == 200 and retry.json() == result.json()
     await db_session.refresh(session)
     assert not session.combat_active and session.combat_revision == 2
+    npc = read_gameplay_state(session).world.entities["named-npc"]
+    assert npc.state == {"hp": 0, "hp_current": 0, "dead": True, "life_state": "dead"}
 
 
 async def test_server_critical_rolls_all_weapon_dice(client, battle, monkeypatch):

@@ -173,6 +173,6 @@ def _format_reward_note(reward_context: dict[str, Any]) -> str:
 - Claimed loot: {json.dumps(reward_context.get("claimed_loot") or [], ensure_ascii=False)}
 - Discoverable loot hints, internal only: {json.dumps(reward_context.get("discoverable_loot_hints") or [], ensure_ascii=False)}
 - When players search, loot a room, finish an encounter, or collect a quest reward, narrate discovered rewards clearly.
-- Ordinary coin rewards may use `state_delta.gold_changes` when the amount is immediately granted.
+- All rewards already in this ledger, including coins, must use loot_discoveries and then /loot/claim. Never also grant them via gold_changes. Unclaimed means ready to collect, not received; claimed means already collected. Only unrelated coin transactions use `state_delta.gold_changes`.
 - Do not mention hidden discoverable loot hints unless the player's current action, search result, encounter result, or quest reward actually reveals them.
-- Non-gold, magic, or party-contested rewards should be written to `state_delta.loot_discoveries` by reward name or loot_id, then left for the Loot UI / `/loot/claim` flow to claim, split, share, or roll; do not silently add those items to a character's equipment in narration."""
+- Ledger rewards (including gold), magic, or party-contested rewards should be written to `state_delta.loot_discoveries` by reward name or loot_id, then left for the Loot UI / `/loot/claim` flow to claim, split, share, or roll; do not silently add those items to a character's equipment in narration."""

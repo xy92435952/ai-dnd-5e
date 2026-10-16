@@ -190,6 +190,19 @@ async def test_init_combat_stores_encounter_balance(db_session, sample_session, 
     assert balance["action_economy"]["monster_actions"] == 1
 
 
+async def test_initiative_display_uses_same_dex_modifier_as_character(db_session, sample_session, sample_module, sample_character):
+    from sqlalchemy import select
+    from models import CombatState
+    from services.game_combat_setup_service import init_combat
+
+    sample_character.derived = {**sample_character.derived, "initiative": 3, "ability_modifiers": {"dex": 3}}
+    await init_combat(session=sample_session, initial_enemies=[{"name": "Bandit", "hp": 7}],
+                      characters=[sample_character], module=sample_module, db=db_session)
+    combat = (await db_session.execute(select(CombatState).where(CombatState.session_id == sample_session.id))).scalar_one()
+    row = next(item for item in combat.turn_order if item["character_id"] == sample_character.id)
+    assert row["dex_mod"] == 3
+
+
 async def test_init_combat_uses_current_location_encounter_template(
     db_session,
     sample_session,

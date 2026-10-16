@@ -93,6 +93,9 @@ async def claim_session_loot(
         flag_modified(character, 'equipment')
     session.game_state = result["game_state"]
     flag_modified(session, "game_state")
+    from services.quest_reward_status import expire_completed_quest_hints, sync_quest_reward_status
+    sync_quest_reward_status(session)
+    expire_completed_quest_hints(session)
     claimed = result["loot"]
     db.add(GameLog(
         session_id=session.id,

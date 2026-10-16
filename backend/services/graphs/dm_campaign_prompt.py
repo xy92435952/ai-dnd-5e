@@ -11,9 +11,9 @@ CAMPAIGN_STATE_PROMPT = """
   "npc_registry": {
     "NPC名字": {
       "relationship": "友好/敌对/中立/未知",
-      "key_facts": ["关于此NPC的重要信息，最多3条"],
+      "key_facts": ["从冒险记录逐字摘录的 NPC 事实短句，不推断未来承诺已经完成，最多3条"],
       "promises": ["NPC或玩家尚未履行的承诺，没有则为空数组"],
-      "fulfilled_promises": ["已经履行的承诺，引用当前已确认状态中的原文，不把未来答应当作完成"]
+      "fulfilled_promises": ["只能保留当前已确认状态中已有的 fulfilled_promises，不新增、不核销承诺"]
     }
   },
   "quest_log": [

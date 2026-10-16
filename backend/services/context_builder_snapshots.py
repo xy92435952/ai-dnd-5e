@@ -13,6 +13,7 @@ from services.exploration_rules_service import build_exploration_context
 from services.location_graph_service import build_location_graph_context
 from services.loot_service import public_loot_pool
 from services.gameplay_domain import controller_for, read_gameplay_state
+from services.world_entity_reconciliation import enemy_life_state
 
 ENEMY_FIELDS = [
     "id", "name", "hp_current", "hp_max", "ac", "conditions",
@@ -175,6 +176,8 @@ def build_game_state_payload(
     gameplay = read_gameplay_state(session)
     state["rules_profile"] = gameplay.rules.model_dump(mode="json")
     state["world_state"] = gameplay.world.model_dump(mode="json")
+    from services.world_state_service import effective_rest_conditions
+    state["world_state"]["rest_conditions"] = effective_rest_conditions(session, gameplay).model_dump(mode="json")
     state["progression"] = {"milestones": [item.model_dump(mode="json") for item in gameplay.progression.milestones.values()], "achieved_ids": list(gameplay.progression.awards)}
     active_check = gameplay.adjudication.checks.get(gameplay.adjudication.active_check_id or "")
     if active_check and active_check.phase == "resolved" and active_check.actor_character_id == current_actor_id:
@@ -188,7 +191,11 @@ def build_game_state_payload(
     state["adventure_focus"] = build_adventure_focus(session)
     # Read-only rest context: narrative must not stand in for a rest receipt.
     pending_rest = gameplay.rests.pending
+    last_rest = max(gameplay.rests.results.values(), key=lambda r: r.get("world_time_minutes", -1), default={})
     state["rest_context"] = {
+        "last_result": ({key: last_rest.get(key) for key in (
+            "rest_type", "status", "started_at_minute", "elapsed_minutes", "world_time_minutes", "interrupted")}
+            if last_rest else None),
         "pending": ({
             "rest_type": pending_rest.rest_type,
             "character_ids": list(pending_rest.character_ids),
@@ -228,7 +235,9 @@ def build_game_state_payload(
         # outcomes available so static NPC text cannot silently revive a foe.
         fields = ('id', 'name', 'hp_current', 'hp_max', 'conditions', 'dead')
         state['previous_encounter'] = {
-            'enemies': [{key: value for key, value in enemy.model_dump().items() if key in fields}
+            'enemies': [{**{key: value for key, value in enemy.model_dump().items() if key in fields},
+                         'dead': enemy_life_state(enemy.model_dump()) == 'dead',
+                         'life_state': enemy_life_state(enemy.model_dump())}
                         for enemy in game_state_data.enemies],
         }
 

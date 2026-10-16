@@ -59,6 +59,7 @@ class WorldPatch(DomainModel):
     entities: list[WorldEntity] = Field(default_factory=list, max_length=30)
     facts: list[WorldFact] = Field(default_factory=list, max_length=30)
     rest_conditions: RestConditions | None = None
+    location_rest_conditions: dict[str, RestConditions] = Field(default_factory=dict)
 
 
 class WorldEvent(DomainModel):
@@ -67,6 +68,8 @@ class WorldEvent(DomainModel):
     description: str = Field(min_length=1, max_length=1000)
     # An authored event which makes completing a rest impossible at this location.
     interrupts_rest: bool = False
+    # Empty preserves legacy/global events. Only rest effects/interruption are scoped.
+    rest_location_ids: list[str] = Field(default_factory=list, max_length=100)
     visibility: FactVisibility = Field(default_factory=FactVisibility)
     effects: WorldPatch = Field(default_factory=WorldPatch)
     fired: bool = False
@@ -78,6 +81,7 @@ class WorldState(DomainModel):
     facts: dict[str, WorldFact] = Field(default_factory=dict)
     events: dict[str, WorldEvent] = Field(default_factory=dict)
     rest_conditions: RestConditions = Field(default_factory=RestConditions)
+    location_rest_conditions: dict[str, RestConditions] = Field(default_factory=dict)
 
 
 class RestPlan(DomainModel):

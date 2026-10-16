@@ -1,5 +1,5 @@
 """World facts and a monotonic campaign clock. Callers commit the whole action."""
-from schemas.gameplay import WorldFact, WorldPatch, WorldState
+from schemas.gameplay import RestConditions, WorldEntity, WorldFact, WorldPatch, WorldState
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 
 
@@ -13,11 +13,38 @@ def initialize_module_world(session, module_content: dict):
     write_gameplay_state(session, state)
 
 
-def _apply_patch(state, patch: WorldPatch, *, source_action_id: str, minute: int):
+def current_location_id(session) -> str | None:
+    return ((session.game_state or {}).get("location_graph") or {}).get("current_location_id")
+
+
+def effective_rest_conditions(session, state=None) -> RestConditions:
+    state = state or read_gameplay_state(session)
+    base = state.world.rest_conditions
+    local = state.world.location_rest_conditions.get(current_location_id(session))
+    if local is None:
+        return base.model_copy(deep=True)
+    # A safe room cannot bypass an independent global restriction (e.g. pursuit).
+    return RestConditions(**{key: getattr(base, key) and getattr(local, key)
+                             for key in RestConditions.model_fields})
+
+
+def _apply_patch(state, patch: WorldPatch, *, source_action_id: str, minute: int, rest_location_ids=()):
     if patch.rest_conditions is not None:
-        state.world.rest_conditions = patch.rest_conditions.model_copy(deep=True)
+        if rest_location_ids:
+            for location_id in rest_location_ids:
+                state.world.location_rest_conditions[location_id] = patch.rest_conditions.model_copy(deep=True)
+        else:
+            state.world.rest_conditions = patch.rest_conditions.model_copy(deep=True)
+    for location_id, conditions in patch.location_rest_conditions.items():
+        state.world.location_rest_conditions[location_id] = conditions.model_copy(deep=True)
     for entity in patch.entities:
-        state.world.entities[entity.id] = entity.model_copy(deep=True)
+        current = state.world.entities.get(entity.id)
+        if current:
+            values = entity.model_dump(exclude_unset=True)
+            values["state"] = {**current.state, **entity.state}
+            state.world.entities[entity.id] = WorldEntity.model_validate({**current.model_dump(), **values})
+        else:
+            state.world.entities[entity.id] = entity.model_copy(deep=True)
     for fact in patch.facts:
         saved = fact.model_copy(deep=True)
         saved.source_action_id = source_action_id
@@ -39,28 +66,27 @@ def advance_world_time(session, minutes: int, *, source_action_id: str, resting:
     end = start + minutes
     due = sorted((event for event in state.world.events.values() if not event.fired and event.due_minute <= end), key=lambda event: (event.due_minute, event.id))
     interrupted = False
-    if resting:
-        interruptions = [event for event in due if event.interrupts_rest or (
-            event.effects.rest_conditions is not None and (
-                not event.effects.rest_conditions.rest_allowed
-                or (requires_sleep and not event.effects.rest_conditions.can_sleep)
-            )
-        )]
-        if interruptions:
-            end = max(start, interruptions[0].due_minute)
-            interrupted = True
     fired = []
     for event in due:
         if event.due_minute > end:
             break
         event.fired = True
         at = max(start, event.due_minute)
-        _apply_patch(state, event.effects, source_action_id=event.id, minute=at)
+        _apply_patch(state, event.effects, source_action_id=event.id, minute=at,
+                     rest_location_ids=event.rest_location_ids)
         state.world.facts[f"event:{event.id}"] = WorldFact(
             id=f"event:{event.id}"[:100], subject_id=event.id, text=event.description,
             visibility=event.visibility, source_action_id=event.id, updated_at_minute=at,
         )
         fired.append(event.id)
+        applies_here = not event.rest_location_ids or current_location_id(session) in event.rest_location_ids
+        conditions = effective_rest_conditions(session, state)
+        if resting and ((event.interrupts_rest and applies_here) or not conditions.rest_allowed
+                        or (requires_sleep and not conditions.can_sleep)):
+            end = at
+            interrupted = True
+            # Other events due at the same minute still happen. The boundary at
+            # the top of the loop prevents later events from firing early.
     state.world.clock.elapsed_minutes = end
     if end > start:
         state.rests.hit_dice_window = None

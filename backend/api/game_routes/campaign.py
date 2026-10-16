@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -108,15 +110,17 @@ async def save_checkpoint(
     """将当前会话的冒险记录压缩为结构化 Campaign State JSON 并存档。"""
     session = await get_session_or_404(session_id, db)
     await assert_session_access(session, user_id, db)
+    baseline = deepcopy(session.campaign_state or {})
+    revision = session.session_revision
     module = await db.get(Module, session.module_id)
     log_result = await db.execute(
         select(GameLog)
         .where(GameLog.session_id == session_id)
-        .where(GameLog.log_type.in_(["narrative", "companion", "combat"]))
-        .order_by(GameLog.created_at.asc())
+        .where(GameLog.log_type.in_(["narrative", "companion", "combat", "system"]))
+        .order_by(GameLog.created_at.desc())
         .limit(120)
     )
-    logs = [log for log in log_result.scalars().all() if can_user_see_log(log, user_id)]
+    logs = [log for log in reversed(log_result.scalars().all()) if can_user_see_log(log, user_id)]
     if not logs:
         return {"ok": False, "message": "没有可以存档的内容"}
 
@@ -126,14 +130,29 @@ async def save_checkpoint(
         new_campaign_state = await langgraph_client.generate_campaign_state(
             log_text=log_text[-4000:],
             module_summary=module_summary,
-            existing_state=session.campaign_state or {},
+            existing_state=baseline,
         )
     except Exception as exc:
         raise HTTPException(502, f"档案生成失败: {exc}") from exc
 
-    session.campaign_state = new_campaign_state
-    await db.commit()
-    return {"ok": True, "campaign_state": new_campaign_state}
+    # Do not hold the game queue while the model summarizes. Discard a stale
+    # summary rather than overwrite an action/claim committed in the meantime.
+    async with gameplay_session_lock(session_id):
+        await db.refresh(session)
+        if session.session_revision != revision or (session.campaign_state or {}) != baseline:
+            raise HTTPException(409, "冒险状态已更新，请重新生成战役摘要。当前进度已保留。")
+        from services.graphs.dm_campaign_state import _merge_campaign_states
+        from services.quest_reward_status import sync_quest_reward_status
+        from services.state_revision_service import commit_revisioned
+        from api.deps import broadcast_to_session
+        from schemas.ws_events import GameplayUpdated
+        session.campaign_state = _merge_campaign_states(baseline, new_campaign_state)
+        flag_modified(session, "campaign_state")
+        sync_quest_reward_status(session)
+        await commit_revisioned(db, session, session_changed=True, combat_changed=False)
+        await broadcast_to_session(session, GameplayUpdated(reason="checkpoint_saved").with_revisions(
+            session_revision=session.session_revision, combat_revision=session.combat_revision))
+        return {"ok": True, "campaign_state": session.campaign_state}
 
 
 @router.get("/sessions/{session_id}/checkpoint")

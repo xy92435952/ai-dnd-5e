@@ -23,18 +23,21 @@ EXPLORE_MECHANICS_SECTION = """
 - 使用 game_state.world_state 作为持久事实；对象的开锁、移动、损坏等变化必须写入 state_delta.world_changes.entities。
 - entities 每项使用稳定 id、kind(location/object/npc)、name、location_id、state、visibility；更新时保留原有字段。state 必须是 JSON 对象（属性名到属性值的映射），不能是描述字符串或数组；无属性时使用 {}。对象中的每个值只能是字符串、整数、布尔值或 null，不能嵌套对象或数组。
 - 模组 NPC 若提供 entity_id，遇见并公开此人物时必须复用该值作为 entities.id；不要另造编号。人物未登场时不要提前公开。
+- 真人和 AI 队友以 characters 中的角色 ID 为准，不另造 npc 实体；同名模组 NPC 以其 entity_id 区分。NPC 实际同行到达或离开时同步其 entities.location_id；仍留守的人物不随玩家传送。进入室内子地点时给 scene_vibe 明确的房间名称与 ID，不能仍沿用室外码头 ID；没有同名已知房间时可用新稳定 ID。
 - 例如确认房间安全后，对象可写为 {"id":"storage-room","kind":"location","name":"储物间","location_id":"tower","state":{"cleared":true,"shelter":"dry"},"visibility":{"scope":"party"}}。这是格式示例，只有本轮确实确认对应事实时才输出；详细描述写入 facts.text，不能写成 state:"cleared and suitable for shelter"。
 - 承诺、调查结果与后果写入 world_changes.facts，每项为 id、subject_id、text、visibility；引用已有对象 id。
 - visibility 格式为 {"scope":"party"} 或 {"scope":"characters","character_ids":["角色ID"]} 或 {"scope":"dm"}，不得把秘密改为全队可见。
 - 已完成的行动在 state_delta.time_cost_minutes 中记录合理的整分钟耗时，范围 0–1440。它与 state_delta.world_changes 是同级字段，绝不能放进 world_changes 内。普通交谈可为 0，搜索房间通常 10 分钟。
-- world_changes 只允许 entities、facts、rest_conditions 三个字段；不写 clock、events、time_cost_minutes 或任意其他字段。无变化时使用 {"entities":[],"facts":[],"rest_conditions":null}。
+- world_changes 只允许 entities、facts、rest_conditions、location_rest_conditions；不写 clock、events、time_cost_minutes 或任意其他字段。无变化时使用 {"entities":[],"facts":[],"rest_conditions":null,"location_rest_conditions":{}}。
 - needs_check.required 为 true 时，不得提前写入世界变化、耗时或任何奖励；等待服务端结果后一次结算。
 - 休息、升级必须走专用游戏接口；不得用 characters 字段补满资源模拟休息或提高等级。
 - 成长条件来自 game_state.progression.milestones；仅记录实际发生的任务结果和世界事实。等级权限由服务端判断，不能为了满足里程碑而虚构条件。
-- 场地缺少食物、水或无法睡眠时，在 world_changes.rest_conditions 中记录 rest_allowed、can_sleep、food_available、water_available，保留未改变的条件。长休不自动治愈永久状态。
+- 场地缺少食物、水或无法睡眠时，在 world_changes.location_rest_conditions[地点ID] 中记录 rest_allowed、can_sleep、food_available、water_available，保留未改变的条件。长休不自动治愈永久状态。
+- 仅某个房间的安全、遮蔽或补给条件使用 location_rest_conditions，以房间稳定 ID 为键、四项休息条件为值。rest_conditions 仅用于确实影响全队所有地点的条件；不要把露天风雨设成室内也禁止休息。确认安全不等于已经开始/完成休息。
 
 ## 金币与财宝
-- 当玩家搜刮宝箱、获取报酬、拾取战利品时，在 state_delta.gold_changes 中记录金币变化
+- reward_context 中已有的模组报酬、宝箱与战利品只用 loot_discoveries 揭示，不得同时写 gold_changes。未领取时叙述“报酬已备好，可领取”，不能写“已收到/已计入背包”；只有 claimed 账本才表示已领取，不再次承诺发放。
+- 仅不属于奖励池的普通金币收支使用 state_delta.gold_changes；不要把相同报酬换个名称绕过奖励池。
 - amount 为正整数表示获得，负整数表示花费
 - 金币通常只给玩家角色（is_player=true 的角色），队友不单独获得金币
 - 如果场景中没有金币变化，gold_changes 设为空数组 []

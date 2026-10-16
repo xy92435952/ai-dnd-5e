@@ -6,7 +6,7 @@ import pytest
 from services.context_builder_snapshots import build_game_state_payload, build_character_snapshot
 
 
-def test_exploration_retains_committed_enemy_outcomes_without_inventing_death_or_recovery():
+def test_exploration_uses_existing_enemy_endpoint_hp_zero_semantics():
     enemies = [
         {'id':'downed','name':'Loy','hp_current':0,'hp_max':7,'ac':12,'dead':False},
         {'id':'dead','name':'Other','hp_current':0,'hp_max':8,'ac':12,'dead':True},
@@ -16,9 +16,9 @@ def test_exploration_retains_committed_enemy_outcomes_without_inventing_death_or
         current_scene='Tower',game_state={'enemies':enemies})
     state = build_game_state_payload(session=session,characters=[])
     previous = state['previous_encounter']['enemies']
-    assert [(e['hp_current'],e['dead']) for e in previous] == [(0,False),(0,True),(5,False)]
+    assert [(e['hp_current'],e['dead']) for e in previous] == [(0,True),(0,True),(5,False)]
     assert state['enemies'] == []
-    assert all(set(e) == {'id','name','hp_current','hp_max','conditions','dead'} for e in previous)
+    assert all(set(e) == {'id','name','hp_current','hp_max','conditions','dead','life_state'} for e in previous)
     assert session.game_state['enemies'] == enemies
 
 
@@ -65,11 +65,23 @@ def test_dm_rest_brief_preserves_pending_consent_without_exposing_user_ids_or_mu
         }}})
     before = deepcopy(session.game_state)
     context = build_game_state_payload(session=session, characters=[])["rest_context"]
-    assert context == {"pending": {"rest_type": "short", "character_ids": ["a", "b"], "awaiting_player_count": 1},
+    assert context == {"last_result": None, "pending": {"rest_type": "short", "character_ids": ["a", "b"], "awaiting_player_count": 1},
         "preparation_available_character_ids": ["a"]}
     assert session.game_state == before
     session.combat_active = True
     assert build_game_state_payload(session=session, characters=[])["rest_context"]["preparation_available_character_ids"] == []
+
+
+def test_rest_completion_context_uses_latest_clock_not_json_key_order():
+    session = SimpleNamespace(id="s", is_multiplayer=False, combat_active=False, current_scene="营地",
+        game_state={"gameplay": {"rests": {"results": {
+            "z-first": {"status": "interrupted", "rest_type": "short", "world_time_minutes": 30},
+            "a-last": {"status": "completed", "rest_type": "short", "world_time_minutes": 90, "elapsed_minutes": 60,
+                       "started_at_minute": 30, "interrupted": False, "characters": [{"private": "unneeded"}]},
+        }}}})
+    context = build_game_state_payload(session=session, characters=[])["rest_context"]["last_result"]
+    assert context == {"status": "completed", "rest_type": "short", "world_time_minutes": 90,
+                       "elapsed_minutes": 60, "started_at_minute": 30, "interrupted": False}
 
 
 def _character(

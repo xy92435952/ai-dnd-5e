@@ -45,7 +45,7 @@ async def test_state_applicator_merges_campaign_delta_into_session_memory():
     applicator = StateApplicator(FakeDb())
 
     result = {
-        "narrative": "铁匠低声说出井底暗门的位置。",
+        "narrative": "铁匠低声说出井底暗门的位置，并表示愿意修装备。",
         "campaign_delta": {
             "quest_updates": [
                 {"quest": "寻找矿工", "status": "completed", "outcome": "矿工获救"},
@@ -129,7 +129,7 @@ async def test_state_applicator_preserves_scenario_memory_across_several_turns()
                     {
                         "name": "Captain Mira",
                         "relationship": "wary ally",
-                        "key_facts": ["Knows the old observatory route"],
+                        "key_facts": ["the eclipse gate was sealed beneath the old observatory"],
                         "promises": ["Will wait at the east stair"],
                     }
                 ],
@@ -152,7 +152,7 @@ async def test_state_applicator_preserves_scenario_memory_across_several_turns()
                     {
                         "name": "Captain Mira",
                         "relationship": "trusted",
-                        "key_facts": ["Knows the old observatory route"],
+                        "key_facts": ["the eclipse gate was sealed beneath the old observatory"],
                         "promises": ["Will wait at the east stair"],
                     }
                 ],
@@ -176,7 +176,7 @@ async def test_state_applicator_preserves_scenario_memory_across_several_turns()
                     {
                         "name": "Captain Mira",
                         "relationship": "trusted",
-                        "key_facts": ["Kept her promise at the east stair"],
+                        "key_facts": ["Mira keeps her promise"],
                         "promises": [],
                     }
                 ],
@@ -200,8 +200,8 @@ async def test_state_applicator_preserves_scenario_memory_across_several_turns()
     assert session.campaign_state["npc_registry"]["Captain Mira"] == {
         "relationship": "trusted",
         "key_facts": [
-            "Knows the old observatory route",
-            "Kept her promise at the east stair",
+            "the eclipse gate was sealed beneath the old observatory",
+            "Mira keeps her promise",
         ],
         "promises": ["Will wait at the east stair"],
     }

@@ -39,6 +39,7 @@ from services.feather_fall_service import FeatherFallError
 from services.state_apply_result import ApplyResult
 from services.location_graph_service import (
     apply_location_update,
+    build_location_graph_context,
     tag_player_choices_with_location_exits,
 )
 from services.loot_service import ensure_loot_state
@@ -98,7 +99,8 @@ class StateApplicator:
             ar.narrative = "（DM 回应格式错误，请重试）"
             return ar
         data, _warnings = validate_dm_output_adjudication(
-            data, {"combat_active": bool(session.combat_active)},
+            data, {"combat_active": bool(session.combat_active),
+                   "game_state": {"location_graph_context": build_location_graph_context(session.game_state)}},
         )
 
         # 提取展示字段
@@ -125,7 +127,10 @@ class StateApplicator:
             advance_world_time(session, minutes, source_action_id=source_action_id)
             for character in characters:
                 advance_character_time(character, minutes)
-        if patch.entities or patch.facts or patch.rest_conditions is not None:
+        if patch.entities or patch.facts or patch.rest_conditions is not None or patch.location_rest_conditions:
+            if patch.entities:
+                from services.world_entity_reconciliation import canonicalize_npc_patch
+                patch = canonicalize_npc_patch(session, patch, characters, await self._get_session_module_content(session))
             apply_world_patch(session, patch, source_action_id=source_action_id)
 
         # 建立角色索引（id → Character 对象）
@@ -178,8 +183,13 @@ class StateApplicator:
 
         if delta.get("loot_discoveries"):
             parsed_module = await self._get_session_module_content(session)
+            ready_rewards = []
             for loot_delta in delta.get("loot_discoveries", []):
-                self._apply_loot_discovery_delta(loot_delta, session, parsed_module)
+                reward = self._apply_loot_discovery_delta(loot_delta, session, parsed_module)
+                if reward and reward not in ready_rewards:
+                    ready_rewards.append(reward)
+            if ready_rewards:
+                ar.narrative += "\n\n【待领取奖励】" + "、".join(ready_rewards) + "。请在战利品中领取，领取后才计入背包。"
 
         for trap_update in delta.get("trap_updates", []):
             self._apply_trap_update_delta(trap_update, session)
@@ -253,6 +263,12 @@ class StateApplicator:
             )
             session.game_state = gs
             flag_modified(session, "game_state")
+            graph = gs.get("location_graph") or {}
+            current_node = next((node for node in graph.get("nodes", [])
+                                 if node.get("id") == graph.get("current_location_id")), None)
+            if current_node and (ar.action_type == "movement" or delta.get("scene_advance")
+                                 or current_node.get("name") != (session.current_scene or "")):
+                session.current_scene = current_node["name"]
 
         if any(normalized_campaign_delta.get(key) for key in (
             "quest_updates",
@@ -267,6 +283,13 @@ class StateApplicator:
                 normalized_campaign_delta,
             )
             flag_modified(session, "campaign_state")
+
+        from services.quest_reward_status import expire_completed_quest_hints, sync_quest_reward_status
+        from services.world_entity_reconciliation import sync_npc_combat_state
+        sync_quest_reward_status(session)
+        if not ar.needs_check.get("required"):
+            expire_completed_quest_hints(session, [q["quest"] for q in normalized_campaign_delta["quest_updates"] if q.get("next_step")])
+        sync_npc_combat_state(session)
 
         ar.player_choices = tag_player_choices_with_location_exits(
             ar.player_choices,
@@ -373,7 +396,7 @@ class StateApplicator:
         delta: dict,
         session: Session,
         parsed_module: dict,
-    ) -> None:
+    ) -> str | None:
         if not isinstance(delta, dict):
             delta = {"name": str(delta or "")}
 
@@ -410,6 +433,7 @@ class StateApplicator:
         game_state["loot_pool"] = pool
         session.game_state = game_state
         flag_modified(session, "game_state")
+        return target["name"]
 
     def _find_loot_item(
         self,

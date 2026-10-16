@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import json
 from typing import Any
+from services.narrated_memory import ground_npc_updates
 
 
 def _list_has_items(value: Any) -> bool:
@@ -133,8 +134,6 @@ def _repair_movement_location(data: dict, state: dict, warnings: list[str]) -> N
     service to resolve/create. This does not infer travel from narrative text.
     """
     delta = data.get("state_delta") or {}
-    if not delta.get("scene_advance") and data.get("action_type") != "movement":
-        return
     gs = state.get("game_state") or {}
     if isinstance(gs, str):
         try:
@@ -158,8 +157,10 @@ def _repair_movement_location(data: dict, state: dict, warnings: list[str]) -> N
         matches = {p["location_id"] for p in places if name_key(p["name"]) == name_key(vibe["location"])}
         if len(matches) == 1:
             vibe["location_id"] = next(iter(matches))
-        else:
+        elif delta.get("scene_advance") or data.get("action_type") == "movement":
             vibe.pop("location_id", None)
+        else:
+            continue  # A dialogue-only display-name variation is not evidence of travel.
         warnings.append("reconciled scene transition ID with the stated destination")
 
 
@@ -280,6 +281,7 @@ def validate_dm_output_adjudication(data: dict, state: dict | None = None) -> tu
                 "removed enemy state changes outside combat without a combat trigger",
             )
 
+    ground_npc_updates(data, warnings)
     if warnings:
         data["adjudication_warnings"] = warnings
     else:

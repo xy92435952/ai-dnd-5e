@@ -77,12 +77,14 @@ def test_options_and_pacing_use_only_actor_resources_and_committed_visible_event
                 "private": {"description": "本人已获知", "fired": True, "visibility": {"scope": "characters", "character_ids": ["a"]}},
             }},
         "rest_context": {"pending": {"rest_type": "short", "awaiting_player_count": 1},
+                         "last_result": {"status": "completed", "world_time_minutes": 60},
                          "preparation_available_character_ids": ["b"]}}
     before = deepcopy(gs)
     brief = build_turn_brief(state_with(gs))
     assert brief["actor_options"]["hit_dice_remaining"] == 0
     assert brief["actor_options"]["spell_slots"] == {"1": 0}
     assert brief["actor_options"]["prepared_spells"] == ["护盾术"]
+    assert brief["pacing"]["last_rest_result"] == {"status": "completed", "world_time_minutes": 60}
     assert brief["pacing"]["actor_last_long_rest_started"] == 0
     assert brief["pacing"]["actor_can_prepare_spells"] is False
     assert brief["pacing"]["pending_rest"]["awaiting_player_count"] == 1

@@ -170,6 +170,7 @@ async def init_combat(
             "id": str(character.id),
             "name": character.name,
             "initiative": (character.derived or {}).get("initiative", 0),
+            "derived": character.derived or {},
             "is_player": not is_ai_controlled(session, character),
             "is_enemy": False,
         }

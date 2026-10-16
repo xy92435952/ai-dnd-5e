@@ -59,6 +59,10 @@ def initialize_gameplay(session, characters=(), *, rules: RulesProfile | None = 
 
 def public_gameplay_state(session, *, viewer_character_id: CharacterView = None) -> dict:
     state = read_gameplay_state(session)
+    from services.world_state_service import effective_rest_conditions
+    state.world.rest_conditions = effective_rest_conditions(session, state)
+    # Do not reveal authored room IDs or conditions in unexplored/private places.
+    state.world.location_rest_conditions = {}
     def visible(item):
         return item.visibility.scope == "party" or (
             item.visibility.scope == "characters"

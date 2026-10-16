@@ -1,5 +1,7 @@
 # AGENTS.md — AI 跑团平台项目档案
 
+> 连续模拟问题修复（2026-10-16，本地未部署）：新增地点范围休息条件/事件，NPC 新事实须摘录当前叙事，摘要不新增履约；奖励池提示待领取并同步已关联任务，已完成任务的临时建议在后续行动后过期。NPC 稳定 ID/地点/战斗 HP 与 current_scene 对齐，先攻调整值展示修正；补休息回执上下文及摘要过期拒绝。后端全量2231通过/9 PostgreSQL环境跳过，最后建议过期保护后相关114通过（不与全量累加）；前端1502/207、lint/build/OpenAPI/types通过，契约产物无差异。独立新存档8次唯一真实行动完成室内休息、救援、陪同解释、领取20金币与摘要，另有原请求失败重试和完成重放；保留一次 JSON 解析失败及修复前休息误读。上轮 mira 为玩家重复 NPC 的判断已纠正，原本即同名船长。旧模组/存档的全局天气与历史错误事实未自动改写，S05同伴超时仍待处理；未动线上、API配置或真人档。详见 docs/simulation-fixes-20261016.md、workspace outputs/simulation-fixes-20261016/。
+
 > 全面模拟验收（2026-10-16，运行时 fc736d3，本地未部署）：独立 SQLite/记忆库、3 临时账号、4 存档，通过真实 API/WS 和 gpt-6.1-sol 完成《雾港最后的灯火》单人闭环及战斗、AI 同伴、双人分支，共21次唯一冒险行动。后端2210通过/9 PostgreSQL环境跳过，前端1502/207通过，lint/build/OpenAPI/types通过且产物无差异；失败换路、奖励/成长防重复、检定/攻击重放、双人同意/权限、三次WS重连、HTTP中断后找回、4存档进程重启前后哈希一致已验。人工复核发现室内休息被全局浓雾事件阻断、NPC普通事实提前写履约、奖励文字早于实际领取、人物/地点多份状态不一致及附属模型超时降级；均未在本轮修复，不宣称玩法全面通过。只新增报告与证据，未改线上/真人档/API配置，无浏览器/跨设备/公网弱网/矿洞整局复验。详见 docs/comprehensive-simulation-20261016.md，workspace outputs/comprehensive-sim-20261016/。
 
 > 主持编排续作（2026-10-16，本地未部署）：补准备法术/生命骰与当前行动者资源、队伍休息待确认上下文；短休恢复函数提取到 character_rest_resources，预览用隔离副本运行同一恢复逻辑，五函数 AST 对照一致、10组职业/等级与实际结算一致。简报只选已触发且角色可见的事件；战后目标、低消耗办法、安全选项与承诺两阶段策略完善。真实模型仍会给新地点配旧编号，新增明确移动时的 ID/名称一致性修复，并验证保存重载。后端全量2208/9 PostgreSQL环境跳过，随后最终专项83及验收脚本6通过；18次真实调用覆盖11类合成场景，保留错误回应与人工复核，不把结构通过当质量通过。前端休息/备法11项、lint/build通过，OpenAPI/types无差异；无迁移、无额外每轮模型调用，未改线上/真人档/API配置。完整证据见 docs/dm-gameplay-orchestration.md 和 workspace outputs/dm-gameplay-20261016/。
@@ -444,7 +446,7 @@ ai-dnd-5e/
    - `/game/sessions/{session_id}/loot` 和 `/game/sessions/{session_id}/loot/claim` 支持查看、领取、金币队伍均分、非金币共享入队伍池、非金币队伍掷骰分配
    - `frontend/src/components/adventure/LootModal.jsx` 已提供 Claim / Split / Share / Roll 入口
    - 商店价格和可售库存会根据角色所在 session 的地点上下文浮动；`/characters/shop/inventory?character_id=...` 会返回当前 pricing，实际 buy/sell 也使用同一套后端定价与库存校验
-   - DM 输入会包含 `reward_context`，提示 DM 把金币即时变化写入 `state_delta.gold_changes`，把非金币或有争议奖励交给 Loot UI / `/loot/claim` 流程
+   - DM 输入包含 `reward_context`；奖励池中的金币、物品统一经 `loot_discoveries` 与 `/loot/claim`，未领取不得写成入账。仅奖励池外的普通金币收支使用 `state_delta.gold_changes`。
 7. State Reliability Batch 3 已在本地落地：
    - `Session` 持有独立、单调的 `session_revision` / `combat_revision`，新战斗不会重置 combat counter
    - 状态型 WS 事件携带稳定 `event_id` 和对应已提交 revision；广播发生在事务提交之后

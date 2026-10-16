@@ -10,7 +10,7 @@ from services.adjudication_service import assert_no_pending_adjudication
 from services.character_roster import CharacterRoster
 from services.gameplay_domain import controller_for, read_gameplay_state, write_gameplay_state
 from services.state_revision_service import commit_revisioned
-from services.world_state_service import advance_world_time
+from services.world_state_service import advance_world_time, effective_rest_conditions
 from services.character_rest_service import advance_character_time, spend_hit_dice
 from services.combat_ai_control_service import ai_combat_driver_user_id
 
@@ -105,9 +105,10 @@ async def take_party_rest(*, db, session, user_id: str, rest_type: str, request:
     if session.combat_active:
         raise HTTPException(409, "战斗中无法休息")
     assert_no_pending_adjudication(session, allow_rest=True)
-    if not state.world.rest_conditions.rest_allowed:
+    conditions = effective_rest_conditions(session, state)
+    if not conditions.rest_allowed:
         raise HTTPException(409, "当前环境不允许完成休息")
-    if rest_type == "long" and not state.world.rest_conditions.can_sleep:
+    if rest_type == "long" and not conditions.can_sleep:
         raise HTTPException(409, "当前环境无法完成所需睡眠，不能获得长休收益")
     if plan:
         if request.proposal_id != plan.id and request.request_id != plan.id:
@@ -154,6 +155,7 @@ async def take_party_rest(*, db, session, user_id: str, rest_type: str, request:
     interrupted = interrupted or timing["interrupted"]
     state = read_gameplay_state(session)
     results = []
+    conditions = effective_rest_conditions(session, state)
     for character in party:
         expired = advance_character_time(character, timing["elapsed_minutes"])
         if interrupted or character.id in ineligible:
@@ -165,7 +167,7 @@ async def take_party_rest(*, db, session, user_id: str, rest_type: str, request:
                 await set_concentration_with_cleanup(db, session, character, None)
             result = _apply_rest_to_character(
                 character, rest_type, hit_dice_to_spend=plan.hit_dice.get(character.id, 0),
-                reduce_exhaustion=state.world.rest_conditions.food_available and state.world.rest_conditions.water_available,
+                reduce_exhaustion=conditions.food_available and conditions.water_available,
             )
             if rest_type == "long":
                 state.world.clock.last_long_rest_started[character.id] = plan.started_at_minute

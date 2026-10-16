@@ -272,8 +272,9 @@
         "fog-arrives": {
           "id": "fog-arrives",
           "due_minute": 30,
-          "description": "浓雾与风浪抵达港口，露天无法安稳休息；船钟仍从海上传来。",
+          "description": "浓雾与风浪抵达港口，露天无法安稳休息；有遮蔽的安全室内仍可休息。",
           "interrupts_rest": true,
+          "rest_location_ids": ["harbor", "tower", "signal-shore"],
           "effects": {
             "rest_conditions": {
               "rest_allowed": false,
@@ -285,7 +286,7 @@
               {
                 "id": "fog-present",
                 "subject_id": "harbor",
-                "text": "浓雾已抵达港口，船只需要可靠的入港信号。"
+                "text": "浓雾已抵达港口，露天视野变差，风浪增大。"
               }
             ]
           }

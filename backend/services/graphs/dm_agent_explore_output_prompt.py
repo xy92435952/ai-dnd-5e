@@ -28,7 +28,8 @@ EXPLORE_OUTPUT_SECTION = """
     "world_changes": {
       "entities": [],
       "facts": [],
-      "rest_conditions": null
+      "rest_conditions": null,
+      "location_rest_conditions": {}
     },
     "characters": [
       {
@@ -128,6 +129,8 @@ EXPLORE_OUTPUT_SECTION = """
         "outcome": "结果描述，没有则为空字符串",
         "branch": "当前分支/路线名，如谈判线、潜入线、失败后撤退线，没有则空字符串",
         "next_step": "玩家下一步可推进的明确方向",
+        "next_step_kind": "adventure 或 claim_reward（仅下一步是领取报酬时）",
+        "reward_ids": ["此任务已揭示报酬的 reward_context 中精确 loot id；没有则省略"],
         "consequence": "本轮选择造成的已发生后果",
         "failure_consequence": "失败或放弃会带来的风险/代价",
         "fail_forward": "失败后仍能继续推进的替代方向或新局面"
@@ -137,7 +140,7 @@ EXPLORE_OUTPUT_SECTION = """
       {
         "name": "NPC名字",
         "relationship": "友好/敌对/中立/复杂/未知",
-        "key_facts": ["新增或更新的重要事实"],
+        "key_facts": ["从本轮 narrative 逐字摘录的 NPC 事实短句，最多80字；没有原文依据留空"],
         "promises": ["NPC或玩家做出的新承诺"],
         "promises_fulfilled": ["本轮已完成的承诺，逐字引用已有 promises；只是口头同意时不填"]
       }
@@ -169,12 +172,13 @@ EXPLORE_OUTPUT_SECTION = """
 ## campaign_delta（活战役状态）
 - 只记录本轮新增或变化的结构化事实；没有变化时各数组返回 []，world_flags_set 返回 {}，scene_vibe 可为 null。
 - quest_updates 用于任务状态变化与分支推进；status 优先用 active/completed/failed，确有阻塞或暂停时可用 blocked/paused。
+- completed 任务的 next_step 只是当轮建议，后续行动不刷新就会过期。未兑现的承诺放入 NPC promises，仍需完成的目标另设 active 任务，不依赖已完成任务的旧建议维持。
 - branch/next_step/consequence/failure_consequence/fail_forward 只写玩家已经知道或本轮刚产生的信息；不要泄露隐藏路线、未揭示背叛或未来剧情答案。
 - npc_updates 用于 NPC 关系、事实和承诺变化；不要重复已有事实。
 - companion_updates 只在 AI 队友关系、好感或个人任务线发生清晰变化时填写；普通队友闲聊不要写入。approval_delta 建议 -5 到 +5，重大选择最多到 +/-10。
 - key_decisions_add 只记录会影响后续剧情或关系的决定，不记录普通移动或闲聊。
 - clues_add 只记录玩家实际发现的新线索，不记录尚未揭示的信息。
-- state_delta.loot_discoveries 只记录玩家本轮实际发现的非金币、魔法物品、争议物品或需要队伍分配的奖励；普通金币即时获得仍优先写入 state_delta.gold_changes。
+- state_delta.loot_discoveries 记录本轮实际揭示的奖励池报酬（包括金币）；领取前说“可领取”，不说“已入账”，不能重复写 gold_changes。关联任务使用 reward_ids 中的精确 loot id，下一步仅为领取时写 next_step_kind="claim_reward"；其他后续行动写 adventure。不要给无报酬或尚未揭示的任务编造关联。
 - scene_vibe 用于当前地点、时间和紧张度，场景未变化时可为 null；location_id 和 route 可选，仅在本轮确实移动到新地点或发现/更新路线时填写。
 
 ## needs_check 示例
