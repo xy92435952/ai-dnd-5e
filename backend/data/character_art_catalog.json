@@ -720,6 +720,54 @@
       "race": "halfling",
       "label": "吟游诗人 · 女性 · 半身人",
       "path": "/assets/character-library-v1/halfling-bard-female-v1.webp"
+    },
+    {
+      "id": "halfling-wizard-male-v1",
+      "class": "wizard",
+      "gender": "male",
+      "race": "halfling",
+      "label": "法师 · 男性 · 半身人",
+      "path": "/assets/character-library-v1/halfling-wizard-male-v1.webp"
+    },
+    {
+      "id": "halfling-wizard-female-v1",
+      "class": "wizard",
+      "gender": "female",
+      "race": "halfling",
+      "label": "法师 · 女性 · 半身人",
+      "path": "/assets/character-library-v1/halfling-wizard-female-v1.webp"
+    },
+    {
+      "id": "halfling-sorcerer-male-v1",
+      "class": "sorcerer",
+      "gender": "male",
+      "race": "halfling",
+      "label": "术士 · 男性 · 半身人",
+      "path": "/assets/character-library-v1/halfling-sorcerer-male-v1.webp"
+    },
+    {
+      "id": "halfling-sorcerer-female-v1",
+      "class": "sorcerer",
+      "gender": "female",
+      "race": "halfling",
+      "label": "术士 · 女性 · 半身人",
+      "path": "/assets/character-library-v1/halfling-sorcerer-female-v1.webp"
+    },
+    {
+      "id": "halfling-warlock-male-v1",
+      "class": "warlock",
+      "gender": "male",
+      "race": "halfling",
+      "label": "邪术师 · 男性 · 半身人",
+      "path": "/assets/character-library-v1/halfling-warlock-male-v1.webp"
+    },
+    {
+      "id": "halfling-warlock-female-v1",
+      "class": "warlock",
+      "gender": "female",
+      "race": "halfling",
+      "label": "邪术师 · 女性 · 半身人",
+      "path": "/assets/character-library-v1/halfling-warlock-female-v1.webp"
     }
   ]
 }

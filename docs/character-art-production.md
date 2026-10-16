@@ -77,3 +77,9 @@
 - 新增 6 张，累计 90/216，其中半身人 18/24，剩余 126 张；来源记录为 halfling-divine-nature-prompts.json。
 - 链甲圣徽、植物编织木杖和小型鲁特琴对应三职业，保持成年面部与紧凑体格。完整图与 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/halfling-divine-top.jpg、halfling-divine-bottom.jpg。
 - 后端外观专项 75 项、前端外观专项 74 项通过；90 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 12,772,436 字节。未部署。
+
+## 2026-10-16：半身人法师、术士与邪术师，半身人基础包完成
+
+- 新增 6 张，半身人十二职业男女均齐备，共 24/24。四个种族累计 96/216，剩余 120 张；来源记录为 halfling-arcane-prompts.json。
+- 书卷、微弱掌光与封印契约对应三职业，保留成熟脸部与紧凑成人体格。逐张完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/halfling-arcane-top.jpg、halfling-arcane-bottom.jpg。
+- 后端外观专项 81 项、前端外观专项 80 项通过；96 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 13,540,614 字节。下一种族为侏儒；未部署。
