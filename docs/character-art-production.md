@@ -53,3 +53,9 @@
 - 新增 6 张，累计 66/216，其中矮人 18/24，剩余 150 张；来源记录为 dwarf-divine-nature-prompts.json。
 - 链甲圣徽、自然织物木杖、旅行服鲁特琴表达职业，保留成熟宽方面部、厚胸短肢与实用覆盖。逐张完整图审阅和浏览器 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/dwarf-divine-top.jpg、dwarf-divine-bottom.jpg。
 - 后端外观专项 51 项、前端外观专项 50 项通过；66 张已登记资源解码、尺寸和来源哈希校验通过，WebP 合计 9,324,824 字节。本批无规则或数据库变更，未部署。
+
+## 2026-10-16：矮人法师、术士与邪术师，矮人基础包完成
+
+- 新增 6 张，矮人十二职业男女均齐备，共 24/24。人类、精灵与矮人累计 72/216，剩余 144 张；来源记录为 dwarf-arcane-prompts.json。
+- 法师书卷、术士掌光和邪术师契约卷各有独立形象；体型保持矮壮，装备与掌光仅作视觉表达。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/dwarf-arcane-top.jpg、dwarf-arcane-bottom.jpg。
+- 后端外观专项 57 项、前端外观专项 56 项通过；72 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 10,176,958 字节。下一种族为半身人，采用成熟圆颊与紧凑灵巧比例；未部署。

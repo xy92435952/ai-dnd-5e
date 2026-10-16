@@ -528,6 +528,54 @@
       "race": "dwarf",
       "label": "吟游诗人 · 女性 · 矮人",
       "path": "/assets/character-library-v1/dwarf-bard-female-v1.webp"
+    },
+    {
+      "id": "dwarf-wizard-male-v1",
+      "class": "wizard",
+      "gender": "male",
+      "race": "dwarf",
+      "label": "法师 · 男性 · 矮人",
+      "path": "/assets/character-library-v1/dwarf-wizard-male-v1.webp"
+    },
+    {
+      "id": "dwarf-wizard-female-v1",
+      "class": "wizard",
+      "gender": "female",
+      "race": "dwarf",
+      "label": "法师 · 女性 · 矮人",
+      "path": "/assets/character-library-v1/dwarf-wizard-female-v1.webp"
+    },
+    {
+      "id": "dwarf-sorcerer-male-v1",
+      "class": "sorcerer",
+      "gender": "male",
+      "race": "dwarf",
+      "label": "术士 · 男性 · 矮人",
+      "path": "/assets/character-library-v1/dwarf-sorcerer-male-v1.webp"
+    },
+    {
+      "id": "dwarf-sorcerer-female-v1",
+      "class": "sorcerer",
+      "gender": "female",
+      "race": "dwarf",
+      "label": "术士 · 女性 · 矮人",
+      "path": "/assets/character-library-v1/dwarf-sorcerer-female-v1.webp"
+    },
+    {
+      "id": "dwarf-warlock-male-v1",
+      "class": "warlock",
+      "gender": "male",
+      "race": "dwarf",
+      "label": "邪术师 · 男性 · 矮人",
+      "path": "/assets/character-library-v1/dwarf-warlock-male-v1.webp"
+    },
+    {
+      "id": "dwarf-warlock-female-v1",
+      "class": "warlock",
+      "gender": "female",
+      "race": "dwarf",
+      "label": "邪术师 · 女性 · 矮人",
+      "path": "/assets/character-library-v1/dwarf-warlock-female-v1.webp"
     }
   ]
 }
