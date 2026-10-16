@@ -167,3 +167,9 @@
 - 新增 6 张，累计 180/216，其中龙裔 12/24，剩余 36 张；来源记录为 dragonborn-agile-prompts.json。
 - 角冠、长口鼻与鳞片持续独立设计，短弓皮甲、工具袋、布衣长棍区分职业。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/dragonborn-agile-top.jpg、dragonborn-agile-bottom.jpg。
 - 后端外观专项 165 项、前端外观专项 164 项通过；180 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 25,552,982 字节。未部署。
+
+## 2026-10-16：龙裔牧师、德鲁伊与吟游诗人
+
+- 新增 6 张，累计 186/216，其中龙裔 18/24，剩余 30 张；来源记录为 dragonborn-divine-nature-prompts.json。
+- 神术自然批扩大角冠顶边留白，男牧师首版因留白不足重生成；链甲盾锤、草药木杖和鲁特琴可读。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/dragonborn-divine-top.jpg、dragonborn-divine-bottom.jpg。
+- 后端外观专项 171 项、前端外观专项 170 项通过；186 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 26,360,332 字节。未部署。
