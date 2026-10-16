@@ -1,12 +1,12 @@
 # 角色性别与立绘资源
 
-2026-10-09，人类基础包已补齐十二职业男女各一张，共 24 张（保留首批四张，新增二十张）。全种族 216 张计划见 [character-art-todo.md](character-art-todo.md)，其余八个种族 192 张仍待制作；怪物现成素材候选及授权判断见 [monster-art-sources.md](monster-art-sources.md)。
+人类基础包已补齐十二职业男女各一张，共 24 张。其他种族正按职业成对补齐，当前实际数量以 [character-art-todo.md](character-art-todo.md) 为准，逐批验收见 [character-art-production.md](character-art-production.md)。全种族目标为 216 张；怪物现成素材候选及授权判断见 [monster-art-sources.md](monster-art-sources.md)。
 
 ## 玩家体验
 
 - 创建角色第一步可选择男性、女性、自定义或未设定；旧角色不会被猜测性别。
-- 自动模式根据职业和性别选择人类基础图，已覆盖十二职业；未设定性别和未知职业使用徽章。界面说明其他种族可暂用人类基础图或导入自设，尚未实现按种族精确匹配。
-- 内置图库默认显示当前职业，支持冒险者/NPC/生物三类共 60 张、职业与性别筛选、每页 8 张翻页。浏览筛选不会改动角色身份。
+- 自动模式优先按种族、职业和性别选择基础图，尚无对应种族图时回退同职业与性别的人类基础图；未设定性别和未知职业使用徽章。玩家也可随时导入自设。
+- 内置图库默认显示当前职业，支持冒险者/NPC/生物三类、种族/职业/性别筛选、每页 8 张翻页。浏览筛选不会改动角色身份。
 - 主动选择明确标注男女的内置图才同步性别；未指定性别的生物图保留角色性别与自定义标签。职业、种族与数值不会随图改变。改变男性/女性选项时，不匹配的明确男女图会回到自动模式。
 - 自设图片不推断性别。支持 PNG、JPEG、WebP 静态图，5 MB 以内，最短边至少 64，最多 1600 万像素。
 - 同一资源提供完整立绘、头像与棋子。头像和棋子共享水平、垂直和缩放裁切；不改写原图。选图/重置采用该图片推荐裁切，手动裁切优先。
@@ -46,9 +46,9 @@ source 可为 auto / builtin / upload / emblem。auto 与 emblem 不接受 asset
 
 目录源：backend/data/character_art_catalog.json；前端副本：frontend/src/data/characterArtCatalog.json。集成测试核对两者一致。添加图片时更新两份目录和资源文件。
 
-资源在 frontend/public/assets/character-library-v1/：24 张 800×1200 WebP（合计 3,317,976 字节）、originals 下的原始 PNG、prompts.json 提示词。使用内置 image_gen 逐图生成，没有调用用户配置的叙事模型或额外生图 API。图像仅为通用原创基础形象，不含平台美术拷贝。
+资源在 frontend/public/assets/character-library-v1/：800×1200 WebP、originals 下的原始 PNG，以及 prompts.json 和后续各批 *-prompts.json 精确提示词与来源。使用内置 image_gen 逐图生成，没有调用用户配置的叙事模型或额外生图 API。图像仅为通用原创基础形象，不含平台美术拷贝。
 
-从「角色与棋子」的「角色立绘」进入 preview.html，可按职业/男女查看完整人类包与默认头像裁切。运行 `python scripts/build_character_art_preview.py` 根据目录重建此便携预览。现有四个资源 ID 未改名；新增种族使用带种族的 ID，避免未来冲突。添加目录项后需重启后端以重新读取资源白名单。
+从「角色与棋子」的「角色立绘」进入 preview.html，可按种族/职业/男女查看已完成的基础包与默认头像裁切，并读取各批来源。运行 `python scripts/build_character_art_preview.py` 根据目录重建此便携预览和精灵 88px/36px 裁切页。既有资源 ID 保持不变；新增种族使用带种族的 ID，避免冲突。添加目录项后需重启后端以重新读取资源白名单。
 
 玩家可选任何图作为任何职业/种族的形象。基础图明确标注人类外观，不能表示已覆盖所有种族。敌人不通过名字自动猜图；本轮也未补全怪物插画。以后可沿用目录加入职业、种族和怪物资源，并为怪物建立明确的公开资源映射。
 

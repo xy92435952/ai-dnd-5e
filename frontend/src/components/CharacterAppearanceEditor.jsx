@@ -97,7 +97,7 @@ export default function CharacterAppearanceEditor({ value, onChange, disabled = 
           <button type="button" disabled={locked} aria-pressed={portrait.source === 'auto'} onClick={() => update({ portrait: defaultPortrait() })}>按职业与性别匹配</button>
           <button type="button" disabled={locked} aria-pressed={portrait.source === 'emblem'} onClick={() => update({ portrait: { ...defaultPortrait(), source: 'emblem' } })}>使用职业徽章</button>
         </div>
-        <p className="appearance-hint">人类基础包覆盖十二职业；精灵战士已有男女版本。其他种族逐步补齐，也可导入自设。明确标注男女的图会同步性别；生物图保留你的身份设定，立绘不改变种族、职业或能力。</p>
+        <p className="appearance-hint">人类基础包覆盖十二职业，其他种族按职业逐步补齐，可使用种族筛选查看，也可导入自设。明确标注男女的图会同步性别；生物图保留你的身份设定，立绘不改变种族、职业或能力。</p>
         <div className="appearance-filters">
           <label className="appearance-field">素材类型<select value={artKind} disabled={locked} onChange={e => { setArtKind(e.target.value); setGenderFilter('all'); setPage(0) }}>
             <option value="character">冒险者立绘</option><option value="npc">NPC 人物</option><option value="monster">生物与敌人</option>

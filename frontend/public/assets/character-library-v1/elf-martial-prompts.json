@@ -1,0 +1,79 @@
+{
+  "date": "2026-10-16",
+  "source": "OpenAI built-in image_gen",
+  "assets": [
+    {
+      "id": "elf-paladin-male-v1",
+      "cls": "paladin",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. Asset: standalone original character portrait for a fantasy tabletop RPG library, vertical 2:3. Mature painterly realism with fine visible brush texture, restrained classic fantasy art direction matching the project's existing elf fighters. One adult elf only, slender long-limbed athletic proportions, angular elven facial structure, clearly visible long pointed ears, face unobscured and eyes sharply legible. Three-quarter body portrait head to knees, face centered at x50% y18%, generous clear margin above head and around ears for upper-center circular avatar crops at 88px and 36px. Dark umber atmospheric studio backdrop, controlled warm amber rimlight. Practical believable adventuring equipment. No text, watermark, border, panels, additional characters, oversized ears, glossy 3D render, anime styling or exaggerated ornament. Opaque background. Subject: adult male elf paladin, composed resolute expression, warm bronze skin, chestnut hair tied back in a low braid. Functional steel plate over chain mail completely covering torso and limbs, ivory tabard with small simple sun clasp, restrained muted wine-red cloak. Gloved hands rest naturally on the pommel of a sheathed longsword; a simple shield rests alongside his leg. No helmet, no spell effects, no floating halos. Armor is modest field-worn knightly equipment rather than ceremonial regalia.",
+      "race": "elf",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-ee44cf39-5f19-484e-97a4-bcf947c63750.png",
+      "original": "originals/elf-paladin-male-v1.png",
+      "original_sha256": "0c04b42751a43a2fac67c7af1b4ef200fcf07c9851d1f816857385151a6371e8",
+      "webp_sha256": "24118a56d18ba87732926c18db20d446aad06411bb78ce0efba3141608c71c41",
+      "webp_bytes": 148080
+    },
+    {
+      "id": "elf-paladin-female-v1",
+      "cls": "paladin",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. Asset: standalone original character portrait for a fantasy tabletop RPG library, vertical 2:3. Mature painterly realism with fine visible brush texture, restrained classic fantasy art direction matching the project's existing elf fighters. One adult elf only, slender long-limbed athletic proportions, angular elven facial structure, clearly visible long pointed ears, face unobscured and eyes sharply legible. Three-quarter body portrait head to knees, face centered at x50% y18%, generous clear margin above head and around ears for upper-center circular avatar crops at 88px and 36px. Dark umber atmospheric studio backdrop, controlled warm amber rimlight. Practical believable adventuring equipment. No text, watermark, border, panels, additional characters, oversized ears, glossy 3D render, anime styling or exaggerated ornament. Opaque background. Subject: adult female elf paladin, composed resolute expression, warm olive skin, silver-blonde hair tied back in a low braid. Functional steel plate over chain mail completely covering torso and limbs, ivory tabard with small simple sun clasp, restrained muted wine-red cloak. Same practical armor coverage as a male knight, naturally shaped solid breastplate without exposed chest or exaggerated contours. One gloved hand rests naturally on a sheathed longsword; a simple shield rests alongside her leg. No helmet, no spell effects, no floating halos. Modest field-worn equipment rather than ceremonial regalia.",
+      "race": "elf",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-fbc2f090-c685-458b-b700-bacc239f666b.png",
+      "original": "originals/elf-paladin-female-v1.png",
+      "original_sha256": "10a9f89be6c89286b63c4e548cf5563a6b2c22c9fbff027034c7ef2e1e818e43",
+      "webp_sha256": "fe18aa20b548d844cc506e7aeca018ba23044fdd92ed4948e2dff29ff77fc8a6",
+      "webp_bytes": 130392
+    },
+    {
+      "id": "elf-barbarian-male-v1",
+      "cls": "barbarian",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. Asset: standalone original character portrait for a fantasy tabletop RPG library, vertical 2:3. Mature painterly realism with fine visible brush texture, restrained classic fantasy art direction matching the project's existing elf fighters. One adult elf only, slender long-limbed athletic proportions, angular elven facial structure, clearly visible long pointed ears, face unobscured and eyes sharply legible. Three-quarter body portrait head to knees, face centered at x50% y18%, generous clear margin above head and around ears for upper-center circular avatar crops at 88px and 36px. Dark umber atmospheric studio backdrop, controlled warm amber rimlight. Practical believable adventuring equipment. No text, watermark, border, panels, additional characters, oversized ears, glossy 3D render, anime styling or exaggerated ornament. Opaque background. Subject: adult male elf barbarian, wiry powerful build with lean elven proportions rather than bulky human bodybuilder, weathered angular face, alert determined expression, dark copper hair braided back. Practical layered smoke-brown hide tunic fully covering torso and upper arms, rough fur mantle, leather bracers, stitched trousers and belt pouches, muted moss and ochre accents. A simple worn two-handed axe held safely low beside the body, readable hands and ordinary functional axe geometry. No bare chest, no skull trophies, no magic effects. Rugged wilderness adventurer.",
+      "race": "elf",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-8eba45ab-8b73-4898-a09b-48311cb7bde4.png",
+      "original": "originals/elf-barbarian-male-v1.png",
+      "original_sha256": "4996c4b4023c57242929a61953d287c6ff83b03cc02f71d4cc29f9ebd45a76e7",
+      "webp_sha256": "ae62cf62ef45902e7369de2422862131bfb6ec97fc8484c33a54f8a87d286667",
+      "webp_bytes": 142614
+    },
+    {
+      "id": "elf-barbarian-female-v1",
+      "cls": "barbarian",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. Asset: standalone original character portrait for a fantasy tabletop RPG library, vertical 2:3. Mature painterly realism with fine visible brush texture, restrained classic fantasy art direction matching the project's existing elf fighters. One adult elf only, slender long-limbed athletic proportions, angular elven facial structure, clearly visible long pointed ears, face unobscured and eyes sharply legible. Three-quarter body portrait head to knees, face centered at x50% y18%, generous clear margin above head and around ears for upper-center circular avatar crops at 88px and 36px. Dark umber atmospheric studio backdrop, controlled warm amber rimlight. Practical believable adventuring equipment. No text, watermark, border, panels, additional characters, oversized ears, glossy 3D render, anime styling or exaggerated ornament. Opaque background. Subject: adult female elf barbarian, wiry powerful build with lean elven proportions, weathered angular face, alert determined expression, black hair braided back. Practical layered smoke-brown hide tunic fully covering torso and upper arms, rough fur mantle, leather bracers, stitched trousers and belt pouches, muted moss and ochre accents. Same functional coverage as the male barbarian, no cleavage or bare midriff. A simple worn two-handed axe held safely low beside the body, readable hands and ordinary functional axe geometry. No skull trophies, no magic effects. Rugged wilderness adventurer.",
+      "race": "elf",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-8c63dfb5-171a-41f6-9430-5322efca62a7.png",
+      "original": "originals/elf-barbarian-female-v1.png",
+      "original_sha256": "8ee3147ac06d9e2a9caa8f6e9ce23a8266f9f599000b34e31cc0f224c1c37b13",
+      "webp_sha256": "0931ae3bfd965b91efd91ff84785781d9140f5075c5578650dc6b3e602e5b539",
+      "webp_bytes": 124812
+    },
+    {
+      "id": "elf-ranger-male-v1",
+      "cls": "ranger",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. Asset: standalone original character portrait for a fantasy tabletop RPG library, vertical 2:3. Mature painterly realism with fine visible brush texture, restrained classic fantasy art direction matching the project's existing elf fighters. One adult elf only, slender long-limbed athletic proportions, angular elven facial structure, clearly visible long pointed ears, face unobscured and eyes sharply legible. Three-quarter body portrait head to knees, face centered at x50% y18%, generous clear margin above head and around ears for upper-center circular avatar crops at 88px and 36px. Dark umber atmospheric studio backdrop, controlled warm amber rimlight. Practical believable adventuring equipment. No text, watermark, border, panels, additional characters, oversized ears, glossy 3D render, anime styling or exaggerated ornament. Opaque background. Subject: adult male elf ranger, attentive thoughtful expression, tawny olive skin, long dark auburn hair tied back with subtle braids. Weathered forest-green hooded cloak with hood down, fitted practical brown leather armor over a long-sleeved slate tunic, trousers, belt pouches and leather bracers. A plain wooden longbow held loosely low at his side, one small quiver on his back. Face and both ears clear. No drawn arrow, no animal companion, no spell glow. Restrained forest-green and earthy-brown palette, reliable wilderness scout.",
+      "race": "elf",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-33b80151-e913-4048-a1d5-1a8661853895.png",
+      "original": "originals/elf-ranger-male-v1.png",
+      "original_sha256": "b85aa780ced96465ca75de46ed4102540393a3612012656ed1633856b069a6c3",
+      "webp_sha256": "3248c799fa18db5c9542c8e2b828094d170961b47e440ab9de584f9df3c633d4",
+      "webp_bytes": 110170
+    },
+    {
+      "id": "elf-ranger-female-v1",
+      "cls": "ranger",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. Asset: standalone original character portrait for a fantasy tabletop RPG library, vertical 2:3. Mature painterly realism with fine visible brush texture, restrained classic fantasy art direction matching the project's existing elf fighters. One adult elf only, slender long-limbed athletic proportions, angular elven facial structure, clearly visible long pointed ears, face unobscured and eyes sharply legible. Three-quarter body portrait head to knees, face centered at x50% y18%, generous clear margin above head and around ears for upper-center circular avatar crops at 88px and 36px. Dark umber atmospheric studio backdrop, controlled warm amber rimlight. Practical believable adventuring equipment. No text, watermark, border, panels, additional characters, oversized ears, glossy 3D render, anime styling or exaggerated ornament. Opaque background. Subject: adult female elf ranger, attentive thoughtful expression, deep warm brown skin, long dark hair pulled back into practical braids. Weathered forest-green hooded cloak with hood down, fitted practical brown leather armor completely covering torso over a long-sleeved slate tunic, trousers, belt pouches and leather bracers. Same functional coverage as male ranger, no cleavage or bare midriff. A plain wooden longbow held loosely low at her side, one small quiver on her back. Face and both ears clear. No drawn arrow, no animal companion, no spell glow. Restrained forest-green and earthy-brown palette, reliable wilderness scout.",
+      "race": "elf",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-31a59286-0e9f-412b-918a-e7be51d06ebc.png",
+      "original": "originals/elf-ranger-female-v1.png",
+      "original_sha256": "5a645f81d4d5b76958cf538107491e541044a76b2041a0643d407bf5106be68c",
+      "webp_sha256": "7850881652041cfd963b47d518443e59bc95dcb3e5ba6a6496b1f7e118d041b7",
+      "webp_bytes": 109968
+    }
+  ],
+  "processing": "PNG archived unchanged; Lanczos resize to 800x1200 WebP quality 88. Decorative equipment does not grant game rules abilities."
+}

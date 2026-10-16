@@ -208,6 +208,54 @@
       "race": "elf",
       "label": "战士 · 女性 · 精灵",
       "path": "/assets/character-library-v1/elf-fighter-female-v1.webp"
+    },
+    {
+      "id": "elf-paladin-male-v1",
+      "class": "paladin",
+      "gender": "male",
+      "race": "elf",
+      "label": "圣武士 · 男性 · 精灵",
+      "path": "/assets/character-library-v1/elf-paladin-male-v1.webp"
+    },
+    {
+      "id": "elf-paladin-female-v1",
+      "class": "paladin",
+      "gender": "female",
+      "race": "elf",
+      "label": "圣武士 · 女性 · 精灵",
+      "path": "/assets/character-library-v1/elf-paladin-female-v1.webp"
+    },
+    {
+      "id": "elf-barbarian-male-v1",
+      "class": "barbarian",
+      "gender": "male",
+      "race": "elf",
+      "label": "野蛮人 · 男性 · 精灵",
+      "path": "/assets/character-library-v1/elf-barbarian-male-v1.webp"
+    },
+    {
+      "id": "elf-barbarian-female-v1",
+      "class": "barbarian",
+      "gender": "female",
+      "race": "elf",
+      "label": "野蛮人 · 女性 · 精灵",
+      "path": "/assets/character-library-v1/elf-barbarian-female-v1.webp"
+    },
+    {
+      "id": "elf-ranger-male-v1",
+      "class": "ranger",
+      "gender": "male",
+      "race": "elf",
+      "label": "游侠 · 男性 · 精灵",
+      "path": "/assets/character-library-v1/elf-ranger-male-v1.webp"
+    },
+    {
+      "id": "elf-ranger-female-v1",
+      "class": "ranger",
+      "gender": "female",
+      "race": "elf",
+      "label": "游侠 · 女性 · 精灵",
+      "path": "/assets/character-library-v1/elf-ranger-female-v1.webp"
     }
   ]
 }

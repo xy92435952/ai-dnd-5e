@@ -153,9 +153,10 @@ async def test_catalog_matches_frontend():
     assert len(human) == 24
     assert {(asset['class'], asset['gender']) for asset in human} == {(cls, gender) for cls in classes for gender in ['male', 'female']}
     assert len({asset['id'] for asset in catalog}) == len(catalog)
-    prompt_ids = {item['id'] for item in json.loads((root / 'frontend/public/assets/character-library-v1/prompts.json').read_text(encoding='utf-8'))['assets']}
-    prompt_ids.update(item['id'] for item in json.loads((root / 'frontend/public/assets/character-library-v1/elf-fighter-prompts.json').read_text(encoding='utf-8'))['assets'])
-    assert len(catalog) == 26
+    art_root = root / 'frontend/public/assets/character-library-v1'
+    prompt_ids = {item['id'] for manifest in art_root.glob('*prompts.json')
+                  for item in json.loads(manifest.read_text(encoding='utf-8'))['assets']}
+    assert len(catalog) >= 26
     for asset in catalog:
         assert asset['id'] in prompt_ids
         path = root / 'frontend/public' / asset['path'].lstrip('/')
@@ -166,9 +167,16 @@ async def test_catalog_matches_frontend():
         assert (path.parent / 'originals' / f"{asset['id']}.png").is_file()
 
 
-@pytest.mark.parametrize('gender', ['male', 'female'])
-async def test_elf_portrait_saves_and_reloads(client, sample_user, sample_character, gender):
-    portrait = {'source': 'builtin', 'asset_id': f'elf-fighter-{gender}-v1',
+def nonhuman_portrait_assets():
+    from pathlib import Path
+    path = Path(__file__).parents[2] / 'data/character_art_catalog.json'
+    return [asset for asset in json.loads(path.read_text(encoding='utf-8'))['assets'] if asset['race'] != 'human']
+
+
+@pytest.mark.parametrize('asset', nonhuman_portrait_assets(), ids=lambda asset: asset['id'])
+async def test_nonhuman_portrait_saves_and_reloads(client, sample_user, sample_character, asset):
+    gender = asset['gender']
+    portrait = {'source': 'builtin', 'asset_id': asset['id'],
                 'crop': {'x': .5, 'y': 0, 'zoom': 1.8}}
     response = await client.patch(f'/characters/{sample_character.id}/appearance',
                                   headers=auth(sample_user), json=appearance(gender=gender, portrait=portrait))

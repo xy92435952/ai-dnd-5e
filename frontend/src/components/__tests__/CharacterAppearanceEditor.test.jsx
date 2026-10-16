@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within, act } from '@testing-library/react'
 import CharacterAppearanceEditor from '../CharacterAppearanceEditor'
 import CharacterAppearanceSettings from '../CharacterAppearanceSettings'
-import { defaultPortrait, portraitAsset } from '../../utils/characterArt'
+import { CHARACTER_ART, ART_RACES, defaultPortrait, portraitAsset } from '../../utils/characterArt'
 import { charactersApi } from '../../api/client'
 
 vi.mock('../../api/client', () => ({ charactersApi: {
@@ -74,7 +74,7 @@ describe('character appearance', () => {
     const change = vi.fn()
     render(<Editor change={change} />)
     const gallery = screen.getByLabelText('内置立绘')
-    expect(within(gallery).getAllByRole('button')).toHaveLength(4)
+    expect(within(gallery).getAllByRole('button')).toHaveLength(Math.min(8, CHARACTER_ART.filter(asset => asset.class === 'fighter').length))
     fireEvent.change(screen.getByLabelText('浏览种族'), { target: { value: 'human' } })
     expect(within(gallery).getAllByRole('button')).toHaveLength(2)
     fireEvent.change(screen.getByLabelText('浏览职业'), { target: { value: 'all' } })
@@ -140,7 +140,7 @@ describe('character appearance', () => {
 it('automatically prefers matching elf art and lets the user browse race without changing identity', () => {
   expect(portraitAsset({race:'精灵',char_class:'Fighter',gender:'female'}).id).toBe('elf-fighter-female-v1')
   expect(portraitAsset({race:'Elf',char_class:'Fighter',gender:'male'}).id).toBe('elf-fighter-male-v1')
-  expect(portraitAsset({race:'Elf',char_class:'Cleric',gender:'male'}).id).toBe('cleric-male-v1')
+  expect(portraitAsset({race:'Unsupported custom race',char_class:'Cleric',gender:'male'}).id).toBe('cleric-male-v1')
   const change = vi.fn()
   render(<Editor change={change} />)
   fireEvent.change(screen.getByLabelText('浏览种族'), { target: { value: 'elf' } })
@@ -148,4 +148,15 @@ it('automatically prefers matching elf art and lets the user browse race without
   expect(change).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', {name:'战士 · 女性 · 精灵'}))
   expect(change).toHaveBeenCalledWith(expect.objectContaining({gender:'female', portrait:expect.objectContaining({asset_id:'elf-fighter-female-v1'})}))
+})
+
+it.each(CHARACTER_ART.filter(asset => asset.race !== 'human'))('automatically matches and selects $id without changing race or class', asset => {
+  expect(portraitAsset({race:ART_RACES[asset.race], char_class:asset.class, gender:asset.gender}).id).toBe(asset.id)
+  const change = vi.fn()
+  render(<Editor change={change} />)
+  fireEvent.change(screen.getByLabelText('浏览种族'), {target:{value:asset.race}})
+  fireEvent.change(screen.getByLabelText('浏览职业'), {target:{value:asset.class}})
+  fireEvent.click(screen.getByRole('button', {name:asset.label}))
+  expect(change.mock.lastCall[0]).toMatchObject({char_class:'Fighter', gender:asset.gender, portrait:{asset_id:asset.id}})
+  expect(change.mock.lastCall[0].race).toBeUndefined()
 })
