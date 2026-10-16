@@ -156,7 +156,13 @@ async def test_catalog_matches_frontend():
     art_root = root / 'frontend/public/assets/character-library-v1'
     prompt_ids = {item['id'] for manifest in art_root.glob('*prompts.json')
                   for item in json.loads(manifest.read_text(encoding='utf-8'))['assets']}
-    assert len(catalog) >= 26
+    # Every released race/class is delivered as a complete pair.
+    for race, cls in {(a['race'], a['class']) for a in catalog}:
+        assert {a['gender'] for a in catalog if a['race'] == race and a['class'] == cls} == {'male', 'female'}
+    import re
+    todo = (root / 'docs/character-art-todo.md').read_text(encoding='utf-8')
+    tick = chr(96)
+    assert set(re.findall(r'- \[x\].*?' + tick + '([^' + tick + ']+)' + tick, todo)) == {a['id'] for a in catalog}
     for asset in catalog:
         assert asset['id'] in prompt_ids
         path = root / 'frontend/public' / asset['path'].lstrip('/')

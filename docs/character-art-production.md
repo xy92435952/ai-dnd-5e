@@ -14,3 +14,10 @@
 - 视觉证据位于 workspace outputs/character-art-production/elf-martial-top.jpg 与 elf-martial-bottom.jpg。本批未运行全量游戏测试、未部署、未改 API 配置或线上存档。
 
 后续继续精灵其余职业，再按 TODO 顺序推进其他种族。每批先完成成对资源与接入验收，再更新完成数和提交。生成或验收受阻时保留精确断点，不把候选图计入完成。
+
+## 2026-10-16：精灵游荡者、武僧与牧师
+
+- 新增 6 张，累计 38/216，其中精灵 14/24，剩余 178 张。精确来源为 elf-agile-divine-prompts.json。
+- 用贴身皮甲/盗贼工具、布衣/长棍、链甲/圣徽/盾分别表达职业；男女皆保留实用完整服装。独立逐张审阅完整图，浏览器确认 88px/36px 裁切的脸部未截断；证据为 workspace outputs/character-art-production/elf-agile.jpg、elf-divine.jpg。
+- 外观 API 保存重载与目录专项 23 项、前端外观专项 22 项通过。增加成对覆盖及 TODO 已完成 ID 与真实目录一致检查；总览脚本自动生成各已覆盖种族的头像裁切页。
+- 本批无规则、接口或数据库变更，未全量测试、未部署。

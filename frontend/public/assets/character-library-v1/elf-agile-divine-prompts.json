@@ -1,0 +1,103 @@
+{
+  "date": "2026-10-16",
+  "source": "OpenAI built-in image_gen",
+  "assets": [
+    {
+      "id": "elf-rogue-male-v1",
+      "cls": "rogue",
+      "gender": "male",
+      "race": "elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, one adult elf, three-quarter body portrait from head to knees. Clearly long pointed ears on a slender elven head and neck, lean graceful elven bone structure, angular face, long elegant limbs. Face centered at x50% y18%, generous upper and side head margins, clean readable face for circular avatar at 36px. Mature painterly realism with fine visible brush texture, dark umber atmospheric studio backdrop, restrained muted palette, warm amber rim light. Practical functional adventuring clothes with the same complete torso coverage for men and women. Sole character; face and ears unobscured; no text, watermarks, frame, panel, modern items, glossy 3D appearance, overly ornate costume, excessive magic effects or nudity. Opaque background. Subject: adult male elf rogue with swept-back dark ash-brown hair loosely tied at the nape, subtle sharp cheekbones, alert knowing expression, long slender neck and clearly elongated pointed ears. Outfit: fitted but practical charcoal leather jerkin over a high-neck dark linen shirt, muted moss-gray short shoulder cloak pushed back, dark trousers, leather bracers, belt with small lockpick tool roll and a pair of slim sheathed daggers. One gloved hand gently rests on dagger pommel, other hangs relaxed. Compact quiet posture, watchful dexterous woodland infiltrator; no bow or heavy armor.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-c95645e2-7718-4b19-881e-526cf573a095.png",
+      "original": "originals/elf-rogue-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "da3241bcbaf4f7d94ecb2296bebc9ef8e463dd7bfc635fd7d8d89bffbf987d7d",
+      "webp_sha256": "a06c507f7373300b5f5ce9a1e40ee797c39b1f0dac88cb8cf7757ebbcff3840e",
+      "webp_bytes": 107926
+    },
+    {
+      "id": "elf-rogue-female-v1",
+      "cls": "rogue",
+      "gender": "female",
+      "race": "elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, one adult elf, three-quarter body portrait from head to knees. Clearly long pointed ears on a slender elven head and neck, lean graceful elven bone structure, angular face, long elegant limbs. Face centered at x50% y18%, generous upper and side head margins, clean readable face for circular avatar at 36px. Mature painterly realism with fine visible brush texture, dark umber atmospheric studio backdrop, restrained muted palette, warm amber rim light. Practical functional adventuring clothes with the same complete torso coverage for men and women. Sole character; face and ears unobscured; no text, watermarks, frame, panel, modern items, glossy 3D appearance, overly ornate costume, excessive magic effects or nudity. Opaque background. Subject: adult female elf rogue with copper-auburn hair pulled into a practical narrow braid, angular delicate cheekbones, calm calculating expression, long slender neck and conspicuously elongated pointed ears. Outfit: practical muted plum-gray leather jerkin over a fully covering dark linen long-sleeved shirt, charcoal short cloak pushed behind shoulders, dark trousers, leather bracers, belt with small lockpick tool roll and slim sheathed daggers. One gloved hand rests on a belt pouch, other hangs relaxed. Quiet agile balanced posture; no bow or heavy armor; no cleavage or exposed midriff.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-bcdde7ac-7780-4ec6-a7a0-1b2c0e3d30ef.png",
+      "original": "originals/elf-rogue-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "44621f1e5deda1dfc7f925005d3a122ad1bd35bd94820af3c4d0cc3d74e7007a",
+      "webp_sha256": "d9fdf8b7aea8ba532bd02ffde1f526765a3c9bc6de24fe4051247816b97104ce",
+      "webp_bytes": 90868
+    },
+    {
+      "id": "elf-monk-male-v1",
+      "cls": "monk",
+      "gender": "male",
+      "race": "elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, one adult elf, three-quarter body portrait from head to knees. Clearly long pointed ears on a slender elven head and neck, lean graceful elven bone structure, angular face, long elegant limbs. Face centered at x50% y18%, generous upper and side head margins, clean readable face for circular avatar at 36px. Mature painterly realism with fine visible brush texture, dark umber atmospheric studio backdrop, restrained muted palette, warm amber rim light. Practical functional adventuring clothes with the same complete torso coverage for men and women. Sole character; face and ears unobscured; no text, watermarks, frame, panel, modern items, glossy 3D appearance, overly ornate costume, excessive magic effects or nudity. Opaque background. Subject: adult male elf monk with straight black hair tied into a modest high knot, narrow angular face, serene focused expression, long slender neck and very clearly elongated pointed ears. Lean sinewy martial artist, not muscular human build. Outfit: practical layered muted ochre and dark slate wrap tunic with long loose trousers, fully covered torso, cloth forearm wraps and simple cord belt. Holds one plain wooden quarterstaff vertically by his side, other hand at waist with relaxed open fingers. Subtle balanced martial stance. No metal armor, no swords, no holy symbol, no mystical glow.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-48dbfff2-270c-4241-8030-161d1315a9f2.png",
+      "original": "originals/elf-monk-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "db7e94fb50bcffa897854e2060e054474fca91373d0b8feefa7533b2ff19d36d",
+      "webp_sha256": "6e62e34d56ab03ba031ae4bbf339790a13862840256a1fc7984a6983aa526e52",
+      "webp_bytes": 85770
+    },
+    {
+      "id": "elf-monk-female-v1",
+      "cls": "monk",
+      "gender": "female",
+      "race": "elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, one adult elf, three-quarter body portrait from head to knees. Clearly long pointed ears on a slender elven head and neck, lean graceful elven bone structure, angular face, long elegant limbs. Face centered at x50% y18%, generous upper and side head margins, clean readable face for circular avatar at 36px. Mature painterly realism with fine visible brush texture, dark umber atmospheric studio backdrop, restrained muted palette, warm amber rim light. Practical functional adventuring clothes with the same complete torso coverage for men and women. Sole character; face and ears unobscured; no text, watermarks, frame, panel, modern items, glossy 3D appearance, overly ornate costume, excessive magic effects or nudity. Opaque background. Subject: adult female elf monk with silver-blond hair in a tight practical braided bun, narrow angular face, serene determined expression, long slender neck and clearly elongated pointed ears. Lean sinewy graceful martial artist. Outfit: practical layered muted terracotta and dark gray wrap tunic with long loose trousers, fully covered torso and shoulders, cloth forearm wraps and a simple cord belt. Holds one plain wooden quarterstaff vertically by her side, other hand softly relaxed at waist. Balanced restrained martial stance. No cleavage or exposed midriff, no armor, no swords, no holy symbol or mystical glow.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-86b61df0-25ea-4227-b8b2-dc682756ffdc.png",
+      "original": "originals/elf-monk-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "5c8817fa5017549857e4196a26af529a15307c9a33b27d447aac5364ab0a7bc0",
+      "webp_sha256": "2455b63a2b88930fcda9f10579073d4d964b0c2de8f0f9cc3ff201b5c8477657",
+      "webp_bytes": 118724
+    },
+    {
+      "id": "elf-cleric-male-v1",
+      "cls": "cleric",
+      "gender": "male",
+      "race": "elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, one adult elf, three-quarter body portrait from head to knees. Clearly long pointed ears on a slender elven head and neck, lean graceful elven bone structure, angular face, long elegant limbs. Face centered at x50% y18%, generous upper and side head margins, clean readable face for circular avatar at 36px. Mature painterly realism with fine visible brush texture, dark umber atmospheric studio backdrop, restrained muted palette, warm amber rim light. Practical functional adventuring clothes with the same complete torso coverage for men and women. Sole character; face and ears unobscured; no text, watermarks, frame, panel, modern items, glossy 3D appearance, overly ornate costume, excessive magic effects or nudity. Opaque background. Subject: adult male elf cleric with shoulder-length pale gold hair tucked behind very long clearly pointed ears, angular high cheekbones, attentive compassionate expression, long slender neck. Outfit: practical worn chain shirt beneath fully covering muted ivory and dusty blue tabard, sturdy brown belt, modest open-circle sun pendant without real-world religious marks. A plain steel mace hangs at his belt and a compact round wooden shield is carried low at his side; opposite hand rests over his pendant. Traveling healer-priest bearing, lean elven silhouette. Restrained robe edging, no crown or halo, no magical glow, no cathedral background.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-e4534b45-245e-4618-a5d6-ff797d387ef6.png",
+      "original": "originals/elf-cleric-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "2465eca1c0ccca0ac19787366c314cf9b54c8bc5c4d554651ea57c0e2f746000",
+      "webp_sha256": "5b892c2b0c646a391546490bc95b364a9ecc20221a2bc4b1cac08c6903f358f3",
+      "webp_bytes": 134510
+    },
+    {
+      "id": "elf-cleric-female-v1",
+      "cls": "cleric",
+      "gender": "female",
+      "race": "elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, one adult elf, three-quarter body portrait from head to knees. Clearly long pointed ears on a slender elven head and neck, lean graceful elven bone structure, angular face, long elegant limbs. Face centered at x50% y18%, generous upper and side head margins, clean readable face for circular avatar at 36px. Mature painterly realism with fine visible brush texture, dark umber atmospheric studio backdrop, restrained muted palette, warm amber rim light. Practical functional adventuring clothes with the same complete torso coverage for men and women. Sole character; face and ears unobscured; no text, watermarks, frame, panel, modern items, glossy 3D appearance, overly ornate costume, excessive magic effects or nudity. Opaque background. Subject: adult female elf cleric with dark chestnut hair swept back into a low braid, distinctly angular elven face, calm warm resolute expression, long slender neck and clearly elongated pointed ears. Outfit: practical worn chain shirt beneath a fully covering muted ivory and dusty teal tabard, sturdy brown belt, modest open-circle sun pendant without real-world religious marks. A plain steel mace hangs at her belt; she carries a compact round wooden shield low at one side, opposite hand rests over her pendant. Traveling healer-priest bearing, lean graceful elven silhouette, same sensible coverage as male cleric. No cleavage, crown, halo, magical glow or cathedral background.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-e367fd87-ce5d-436d-887b-789f7c39ff97.png",
+      "original": "originals/elf-cleric-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "d7f197cd7c8313bcaf705ba356bd6e5e88b5b935046e6eaae1c5c44d671bbfb1",
+      "webp_sha256": "34b58c15c88e83744fa5908d12de8ec070d1626b62bbe4715b17ef9b8a0e7d1b",
+      "webp_bytes": 132946
+    }
+  ],
+  "processing": "PNG archived unmodified; Lanczos resize to 800x1200 WebP quality 88. Decorative equipment does not grant rules abilities."
+}
