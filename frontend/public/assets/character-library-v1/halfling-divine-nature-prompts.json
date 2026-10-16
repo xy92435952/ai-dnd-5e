@@ -1,0 +1,103 @@
+{
+  "date": "2026-10-16",
+  "source": "OpenAI built-in image_gen",
+  "assets": [
+    {
+      "id": "halfling-cleric-male-v1",
+      "cls": "cleric",
+      "gender": "male",
+      "race": "halfling",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3 portrait of ONE MATURE ADULT HALFLING, approximately 3 feet tall in-world, not a child. Distinct halfling anatomy: compact short rounded adult body, comfortable slightly rounded waist, modest narrow shoulders, short nimble arms and legs, small deft hands, full broad cheeks, small rounded ears, softly rounded mature facial structure, naturally curly hair. Mature age about 40 with subtle smile lines and lived-in skin, ordinary adult-sized eyes and adult head-to-body proportions, reliable capable expression. Neither huge dwarf barrel chest and massive shoulders nor miniature scaled-down human. No giant dwarf hands, long beard, pointed ears, baby face, oversized child head, doll eyes or chibi proportions. Portrait framed from just above head to knees; crop lower legs, boots and feet out. Face center around x50% y18%, clear margin above head and around face for readable circular avatar at 88px and 36px. Mature painterly realism, fine visible brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy art direction matching existing characters. Practical field-worn equipment scaled to compact halfling body. Full torso and shoulder coverage equally for men and women. Sole character, no text, watermark, frame, panels, glossy 3D look, cartoons, modern objects or magical glow. Opaque background. Subject: mature male halfling cleric, warm fair skin, broad round adult cheeks with gentle eye creases, short salt-and-pepper curly hair, clean shaven, kind attentive expression. Compact rounded adult body, modest shoulders and short nimble arms with small hands. Practical chain shirt under a fully covering muted cream and slate-blue tabard, worn leather belt and small simple open-circle sun pendant. One hand carries compact round wooden shield low at side, other rests near holy pendant, short plain steel mace hangs at belt. Traveling healer-priest, no plate armor, sword, crown, halo, glow, readable lettering or oversized equipment.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-2d920d81-bbbc-48c8-a66d-80e048b17e9c.png",
+      "original": "originals/halfling-cleric-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "d95921efbc2c06f1da1b87247d3868660e254edaeb9acc8300012d27ff1a3b01",
+      "webp_sha256": "b524ba3344071a60d4be365852b65687ee124933bb9f19f29723440dff395de5",
+      "webp_bytes": 144648
+    },
+    {
+      "id": "halfling-cleric-female-v1",
+      "cls": "cleric",
+      "gender": "female",
+      "race": "halfling",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3 portrait of ONE MATURE ADULT HALFLING, approximately 3 feet tall in-world, not a child. Distinct halfling anatomy: compact short rounded adult body, comfortable slightly rounded waist, modest narrow shoulders, short nimble arms and legs, small deft hands, full broad cheeks, small rounded ears, softly rounded mature facial structure, naturally curly hair. Mature age about 40 with subtle smile lines and lived-in skin, ordinary adult-sized eyes and adult head-to-body proportions, reliable capable expression. Neither huge dwarf barrel chest and massive shoulders nor miniature scaled-down human. No giant dwarf hands, long beard, pointed ears, baby face, oversized child head, doll eyes or chibi proportions. Portrait framed from just above head to knees; crop lower legs, boots and feet out. Face center around x50% y18%, clear margin above head and around face for readable circular avatar at 88px and 36px. Mature painterly realism, fine visible brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy art direction matching existing characters. Practical field-worn equipment scaled to compact halfling body. Full torso and shoulder coverage equally for men and women. Sole character, no text, watermark, frame, panels, glossy 3D look, cartoons, modern objects or magical glow. Opaque background. Subject: mature female halfling cleric, warm brown skin, broad round adult cheeks and gentle eye creases, dark curly hair pinned into practical low bun with a few silver strands, kind attentive expression. Compact rounded adult body, comfortable waist, modest shoulders and short nimble arms with small hands. Practical chain shirt under fully covering muted cream and slate-teal tabard, worn leather belt and small simple open-circle sun pendant. One hand carries compact round wooden shield low at side, other rests near holy pendant, short plain steel mace hangs at belt. Traveling healer-priest, no cleavage, plate armor, sword, crown, halo, glow, readable lettering or oversized equipment.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-8462e51a-33a2-4c65-9e65-f3519e6e2b58.png",
+      "original": "originals/halfling-cleric-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "271c07a2e2575e773fa442914e33160eab38c6287da08c2e6fe4b16060ebc6df",
+      "webp_sha256": "e92e48d966711e6d862191e92d922f3778c72e82d793e2b5539acf2ac5ad5eba",
+      "webp_bytes": 144656
+    },
+    {
+      "id": "halfling-druid-male-v1",
+      "cls": "druid",
+      "gender": "male",
+      "race": "halfling",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3 portrait of ONE MATURE ADULT HALFLING, approximately 3 feet tall in-world, not a child. Distinct halfling anatomy: compact short rounded adult body, comfortable slightly rounded waist, modest narrow shoulders, short nimble arms and legs, small deft hands, full broad cheeks, small rounded ears, softly rounded mature facial structure, naturally curly hair. Mature age about 40 with subtle smile lines and lived-in skin, ordinary adult-sized eyes and adult head-to-body proportions, reliable capable expression. Neither huge dwarf barrel chest and massive shoulders nor miniature scaled-down human. No giant dwarf hands, long beard, pointed ears, baby face, oversized child head, doll eyes or chibi proportions. Portrait framed from just above head to knees; crop lower legs, boots and feet out. Face center around x50% y18%, clear margin above head and around face for readable circular avatar at 88px and 36px. Mature painterly realism, fine visible brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy art direction matching existing characters. Practical field-worn equipment scaled to compact halfling body. Full torso and shoulder coverage equally for men and women. Sole character, no text, watermark, frame, panels, glossy 3D look, cartoons, modern objects or magical glow. Opaque background. Subject: mature male halfling druid, sun-weathered warm tan skin, broad round adult cheeks and subtle facial lines, short soft chestnut curls, clean shaven, observant calm expression. Compact rounded body with modest shoulders, comfortable waist, short nimble limbs and small deft hands. Practical moss-green linen tunic and soft brown hide vest fully covering chest and shoulders, modest woven plant-fiber mantle, leather wrist wraps and simple belt holding tiny herb bundles and seed pouches. Small carved wooden leaf pendant, one hand holds an ordinary gnarled wooden walking staff at side, other rests near herb pouch. Capable traveling herbalist, no metal armor, antlers, crown, glowing effects, animal companion or giant staff.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-ca6e2d82-4f3f-49e8-9f80-538c4ae2f75e.png",
+      "original": "originals/halfling-druid-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "aa1b4335700ae8230f2606c518456c998cffba5c871846617e5e0ede4b510815",
+      "webp_sha256": "ed6afb9b230a49ceaf0f87ac9fb08f6423087ddc4a01a460e5cbe9a10087fe3a",
+      "webp_bytes": 175302
+    },
+    {
+      "id": "halfling-druid-female-v1",
+      "cls": "druid",
+      "gender": "female",
+      "race": "halfling",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3 portrait of ONE MATURE ADULT HALFLING, approximately 3 feet tall in-world, not a child. Distinct halfling anatomy: compact short rounded adult body, comfortable slightly rounded waist, modest narrow shoulders, short nimble arms and legs, small deft hands, full broad cheeks, small rounded ears, softly rounded mature facial structure, naturally curly hair. Mature age about 40 with subtle smile lines and lived-in skin, ordinary adult-sized eyes and adult head-to-body proportions, reliable capable expression. Neither huge dwarf barrel chest and massive shoulders nor miniature scaled-down human. No giant dwarf hands, long beard, pointed ears, baby face, oversized child head, doll eyes or chibi proportions. Portrait framed from just above head to knees; crop lower legs, boots and feet out. Face center around x50% y18%, clear margin above head and around face for readable circular avatar at 88px and 36px. Mature painterly realism, fine visible brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy art direction matching existing characters. Practical field-worn equipment scaled to compact halfling body. Full torso and shoulder coverage equally for men and women. Sole character, no text, watermark, frame, panels, glossy 3D look, cartoons, modern objects or magical glow. Opaque background. Subject: mature female halfling druid, sun-weathered warm olive skin, round full adult cheeks with gentle facial lines, dark auburn curly hair tied loosely back, observant calm expression. Compact rounded body with modest shoulders, comfortable waist, short nimble limbs and small deft hands. Practical sage-green linen tunic and soft brown hide vest fully covering chest and shoulders, modest woven plant-fiber mantle, leather wrist wraps and simple belt holding tiny herb bundles and seed pouches. Small carved wooden leaf pendant, one hand holds ordinary gnarled wooden walking staff at side, other rests near herb pouch. Capable traveling herbalist, no cleavage, metal armor, antlers, crown, glowing effects, animal companion or giant staff.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-f82936d0-ba71-47e7-80bf-29dcf23d641b.png",
+      "original": "originals/halfling-druid-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "ed01b2c3a3c1c7214013faa78216880cbcf2d91133b421236dd3c59406058e39",
+      "webp_sha256": "b222437a997dff88582cd05d63cd5eea585ebda44f559ebe67633eb42c652b09",
+      "webp_bytes": 171894
+    },
+    {
+      "id": "halfling-bard-male-v1",
+      "cls": "bard",
+      "gender": "male",
+      "race": "halfling",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3 portrait of ONE MATURE ADULT HALFLING, approximately 3 feet tall in-world, not a child. Distinct halfling anatomy: compact short rounded adult body, comfortable slightly rounded waist, modest narrow shoulders, short nimble arms and legs, small deft hands, full broad cheeks, small rounded ears, softly rounded mature facial structure, naturally curly hair. Mature age about 40 with subtle smile lines and lived-in skin, ordinary adult-sized eyes and adult head-to-body proportions, reliable capable expression. Neither huge dwarf barrel chest and massive shoulders nor miniature scaled-down human. No giant dwarf hands, long beard, pointed ears, baby face, oversized child head, doll eyes or chibi proportions. Portrait framed from just above head to knees; crop lower legs, boots and feet out. Face center around x50% y18%, clear margin above head and around face for readable circular avatar at 88px and 36px. Mature painterly realism, fine visible brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy art direction matching existing characters. Practical field-worn equipment scaled to compact halfling body. Full torso and shoulder coverage equally for men and women. Sole character, no text, watermark, frame, panels, glossy 3D look, cartoons, modern objects or magical glow. Opaque background. Subject: mature male halfling bard, warm brown skin, broad round adult face with smile lines, dark soft short curls, clean shaven, quietly cheerful capable expression. Compact rounded adult physique with modest shoulders, comfortable waist, short nimble arms and small deft hands. Practical muted burgundy wool travel coat over full cream linen shirt, slate-teal short shoulder cape, plain leather belt and dark trousers. Holds a small realistic wooden lute across lower torso, left hand naturally at short neck, right hand lightly resting near strings; compact instrument proportionate to halfling, clear rounded lute body and tuning pegs. Small worn journal at belt, no metal armor, flamboyant stage costume, huge instrument, feathered hat, magic or childlike grin.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-e9cf4d66-4634-4b1d-bb54-25776770190d.png",
+      "original": "originals/halfling-bard-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "03b0418807159aba6bde0507fce0ca72461310142b01676fe19d2fa2f75d999b",
+      "webp_sha256": "68e57cb3fe1393f63c8bf0a9e74fc8e313936a391899fb911cc9100495801ab3",
+      "webp_bytes": 129502
+    },
+    {
+      "id": "halfling-bard-female-v1",
+      "cls": "bard",
+      "gender": "female",
+      "race": "halfling",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3 portrait of ONE MATURE ADULT HALFLING, approximately 3 feet tall in-world, not a child. Distinct halfling anatomy: compact short rounded adult body, comfortable slightly rounded waist, modest narrow shoulders, short nimble arms and legs, small deft hands, full broad cheeks, small rounded ears, softly rounded mature facial structure, naturally curly hair. Mature age about 40 with subtle smile lines and lived-in skin, ordinary adult-sized eyes and adult head-to-body proportions, reliable capable expression. Neither huge dwarf barrel chest and massive shoulders nor miniature scaled-down human. No giant dwarf hands, long beard, pointed ears, baby face, oversized child head, doll eyes or chibi proportions. Portrait framed from just above head to knees; crop lower legs, boots and feet out. Face center around x50% y18%, clear margin above head and around face for readable circular avatar at 88px and 36px. Mature painterly realism, fine visible brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy art direction matching existing characters. Practical field-worn equipment scaled to compact halfling body. Full torso and shoulder coverage equally for men and women. Sole character, no text, watermark, frame, panels, glossy 3D look, cartoons, modern objects or magical glow. Opaque background. Subject: mature female halfling bard, warm tan skin, broad round adult face with smile lines, short dark chestnut curls loosely pinned back, quietly cheerful capable expression. Compact rounded adult physique with modest shoulders, comfortable waist, short nimble arms and small deft hands. Practical muted teal wool travel coat over full cream linen shirt, burgundy short shoulder cape, plain leather belt and dark trousers. Holds a small realistic wooden lute across lower torso, left hand naturally at short neck, right hand lightly resting near strings; compact instrument proportionate to halfling, clear rounded lute body and tuning pegs. Small worn journal at belt, no cleavage, metal armor, flamboyant stage costume, huge instrument, feathered hat, magic or childlike grin.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-889c2ff8-228f-4397-8154-7df730f5a360.png",
+      "original": "originals/halfling-bard-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "28ffac2ef6d50604b384e3b480a10c3d9095c181c637d0dda0c382550f56e3d1",
+      "webp_sha256": "486587e26cc7b71ba424309d65ac429d005306d8b8d221a8e36727cc64260d52",
+      "webp_bytes": 144132
+    }
+  ],
+  "processing": "PNG archived unmodified; Lanczos resize to 800x1200 WebP quality 88. Decorative equipment does not grant rules abilities."
+}
