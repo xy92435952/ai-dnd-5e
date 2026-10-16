@@ -576,6 +576,54 @@
       "race": "dwarf",
       "label": "邪术师 · 女性 · 矮人",
       "path": "/assets/character-library-v1/dwarf-warlock-female-v1.webp"
+    },
+    {
+      "id": "halfling-fighter-male-v1",
+      "class": "fighter",
+      "gender": "male",
+      "race": "halfling",
+      "label": "战士 · 男性 · 半身人",
+      "path": "/assets/character-library-v1/halfling-fighter-male-v1.webp"
+    },
+    {
+      "id": "halfling-fighter-female-v1",
+      "class": "fighter",
+      "gender": "female",
+      "race": "halfling",
+      "label": "战士 · 女性 · 半身人",
+      "path": "/assets/character-library-v1/halfling-fighter-female-v1.webp"
+    },
+    {
+      "id": "halfling-paladin-male-v1",
+      "class": "paladin",
+      "gender": "male",
+      "race": "halfling",
+      "label": "圣武士 · 男性 · 半身人",
+      "path": "/assets/character-library-v1/halfling-paladin-male-v1.webp"
+    },
+    {
+      "id": "halfling-paladin-female-v1",
+      "class": "paladin",
+      "gender": "female",
+      "race": "halfling",
+      "label": "圣武士 · 女性 · 半身人",
+      "path": "/assets/character-library-v1/halfling-paladin-female-v1.webp"
+    },
+    {
+      "id": "halfling-barbarian-male-v1",
+      "class": "barbarian",
+      "gender": "male",
+      "race": "halfling",
+      "label": "野蛮人 · 男性 · 半身人",
+      "path": "/assets/character-library-v1/halfling-barbarian-male-v1.webp"
+    },
+    {
+      "id": "halfling-barbarian-female-v1",
+      "class": "barbarian",
+      "gender": "female",
+      "race": "halfling",
+      "label": "野蛮人 · 女性 · 半身人",
+      "path": "/assets/character-library-v1/halfling-barbarian-female-v1.webp"
     }
   ]
 }

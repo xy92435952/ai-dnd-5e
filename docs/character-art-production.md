@@ -59,3 +59,9 @@
 - 新增 6 张，矮人十二职业男女均齐备，共 24/24。人类、精灵与矮人累计 72/216，剩余 144 张；来源记录为 dwarf-arcane-prompts.json。
 - 法师书卷、术士掌光和邪术师契约卷各有独立形象；体型保持矮壮，装备与掌光仅作视觉表达。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/dwarf-arcane-top.jpg、dwarf-arcane-bottom.jpg。
 - 后端外观专项 57 项、前端外观专项 56 项通过；72 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 10,176,958 字节。下一种族为半身人，采用成熟圆颊与紧凑灵巧比例；未部署。
+
+## 2026-10-16：半身人战士、圣武士与野蛮人
+
+- 新增 6 张，累计 78/216，其中半身人 6/24，剩余 138 张；来源记录为 halfling-martial-prompts.json。
+- 成熟圆颊、卷发、小圆耳与短巧四肢形成半身人形象，装甲、纹章和皮毛斧分别表达职业，男女覆盖一致。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/halfling-martial-top.jpg、halfling-martial-bottom.jpg。
+- 后端外观专项 63 项、前端外观专项 62 项通过；78 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 11,073,388 字节。未部署。
