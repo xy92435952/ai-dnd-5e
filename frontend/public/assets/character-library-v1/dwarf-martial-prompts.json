@@ -1,0 +1,103 @@
+{
+  "date": "2026-10-16",
+  "source": "OpenAI built-in image_gen",
+  "assets": [
+    {
+      "id": "dwarf-fighter-male-v1",
+      "cls": "fighter",
+      "gender": "male",
+      "race": "dwarf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3 portrait of ONE ADULT DWARF, head to knees. Anatomically distinctive adult fantasy dwarf: very stocky compact broad-shouldered body, massive barrel chest, short stout thick muscular arms and legs, disproportionately large powerful hands, thick torso, wide square mature face, broad nose, heavy brow and square jaw. The adult dwarf has compressed limb proportions and roughly four-and-a-half heads full-body height, never a child, gnome, tiny human or human with merely reduced height. Ordinary small rounded ears, NO pointed ears. Face centered around x50% y18%, unobscured readable eyes and face, generous clear margin for circular 88px and 36px avatar. Clearly communicate dwarf proportions through broad shoulders spanning much of the picture and short thick forearms in view. Mature painterly realism, fine visible brush texture, dark umber atmospheric studio backdrop and warm amber rim light, restrained classic fantasy illustration matching an existing character series. Practical believable field-worn equipment, fully covered torso and shoulders for both genders. Sole character, no text, watermark, frame, panels, glossy 3D look, cartoon style, modern gear or magical glow. Opaque background. Subject: middle-aged male dwarf fighter, weathered copper-toned skin, dark brown hair tied back, substantial thick beard divided into two short braids with plain metal bands, stern steady experienced expression. Very broad armored shoulders and squat powerful adult physique. Outfit: practical chain mail under a worn blue-gray padded surcoat, ordinary battered steel shoulder plates, thick leather bracers and belt, dark wool trousers. Holds a simple round wooden shield low beside his body with one thick hand, other large gloved hand resting on a sheathed short sturdy sword at belt. Sword and shield, no axe, helmet, elaborate heraldry or crown. Functional traveler-warrior. Framing constraint: crop at knees; lower legs, boots and feet must be outside the picture. Do not show the full body. Leave extra empty margin above the head so the face remains at the requested y18% position.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-112b41bb-0690-4347-b9b3-79e6fc94118f.png",
+      "original": "originals/dwarf-fighter-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "07b44cb23dc2180db8e7db44bc6c182f1ad9685c087bdde219d52054184cce9e",
+      "webp_sha256": "49693dccf28d979d0c9075185d530250ff6bcdcf7f98b8e2573b3d50bd21aed7",
+      "webp_bytes": 156820
+    },
+    {
+      "id": "dwarf-fighter-female-v1",
+      "cls": "fighter",
+      "gender": "female",
+      "race": "dwarf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3 portrait of ONE ADULT DWARF, head to knees. Anatomically distinctive adult fantasy dwarf: very stocky compact broad-shouldered body, massive barrel chest, short stout thick muscular arms and legs, disproportionately large powerful hands, thick torso, wide square mature face, broad nose, heavy brow and square jaw. The adult dwarf has compressed limb proportions and roughly four-and-a-half heads full-body height, never a child, gnome, tiny human or human with merely reduced height. Ordinary small rounded ears, NO pointed ears. Face centered around x50% y18%, unobscured readable eyes and face, generous clear margin for circular 88px and 36px avatar. Clearly communicate dwarf proportions through broad shoulders spanning much of the picture and short thick forearms in view. Mature painterly realism, fine visible brush texture, dark umber atmospheric studio backdrop and warm amber rim light, restrained classic fantasy illustration matching an existing character series. Practical believable field-worn equipment, fully covered torso and shoulders for both genders. Sole character, no text, watermark, frame, panels, glossy 3D look, cartoon style, modern gear or magical glow. Opaque background. Subject: middle-aged female dwarf fighter, weathered warm tan skin, distinctly wide square mature face, broad strong jaw and wide nose, heavy brows, tightly braided chestnut hair in two thick braids, no beard, steady experienced expression. Powerful broad chest and shoulders, thick waist and short muscular limbs, clearly adult dwarf proportions, not slim human or child. Outfit: practical chain mail under worn slate-blue padded surcoat, ordinary battered steel shoulder plates, thick leather bracers and belt, dark wool trousers. Holds simple round wooden shield low beside body in one large hand, other gloved hand rests on sheathed short sturdy sword. Fully covered practical armor, no cleavage, axe, helmet, elaborate heraldry or crown. Framing constraint: crop at knees; lower legs, boots and feet must be outside the picture. Do not show the full body. Leave extra empty margin above the head so the face remains at the requested y18% position.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-3db76975-a5aa-45d1-8531-54a0fff1440e.png",
+      "original": "originals/dwarf-fighter-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "bc6c84e365c6a2dcf00c92caa8787b5b0021b28829ff1a868e009d5819f8d7bf",
+      "webp_sha256": "ea6ae7aa28354aa909c59589135ce897bd7afda98529c6d024f284bef78a15f9",
+      "webp_bytes": 181018
+    },
+    {
+      "id": "dwarf-paladin-male-v1",
+      "cls": "paladin",
+      "gender": "male",
+      "race": "dwarf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3 portrait of ONE ADULT DWARF, head to knees. Anatomically distinctive adult fantasy dwarf: very stocky compact broad-shouldered body, massive barrel chest, short stout thick muscular arms and legs, disproportionately large powerful hands, thick torso, wide square mature face, broad nose, heavy brow and square jaw. The adult dwarf has compressed limb proportions and roughly four-and-a-half heads full-body height, never a child, gnome, tiny human or human with merely reduced height. Ordinary small rounded ears, NO pointed ears. Face centered around x50% y18%, unobscured readable eyes and face, generous clear margin for circular 88px and 36px avatar. Clearly communicate dwarf proportions through broad shoulders spanning much of the picture and short thick forearms in view. Mature painterly realism, fine visible brush texture, dark umber atmospheric studio backdrop and warm amber rim light, restrained classic fantasy illustration matching an existing character series. Practical believable field-worn equipment, fully covered torso and shoulders for both genders. Sole character, no text, watermark, frame, panels, glossy 3D look, cartoon style, modern gear or magical glow. Opaque background. Subject: middle-aged male dwarf paladin, warm ruddy complexion, wide weathered square face, iron-gray hair and heavy gray braided beard with simple bronze clasps, resolute compassionate expression. Exceptionally broad shoulders and barrel chest, squat compact powerful adult dwarf physique. Outfit: practical worn steel plate armor over chain mail, full solid chest coverage, ivory tabard with one understated geometric sun emblem, muted wine-red short cape. One hand carries a compact sturdy heraldic shield with the same simple sun motif, other rests on sheathed straight sword at belt. Thick glove and short heavy forearm visible. No crown, halo, giant wings, holy glow or ceremonial oversized armor. Framing constraint: crop at knees; lower legs, boots and feet must be outside the picture. Do not show the full body. Leave extra empty margin above the head so the face remains at the requested y18% position.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-9ca00217-73c8-49dc-9b57-a8d8631e362b.png",
+      "original": "originals/dwarf-paladin-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "0eb4b4a75c0961406e9457f81b6098f8b8e89bd1ccd59b4ffd377daeaa4f7bde",
+      "webp_sha256": "fce2e0db34cd2c1ba10b6bfc288679617229fd5dba03c2eeb46e33e744c53a8e",
+      "webp_bytes": 226786
+    },
+    {
+      "id": "dwarf-paladin-female-v1",
+      "cls": "paladin",
+      "gender": "female",
+      "race": "dwarf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3 portrait of ONE ADULT DWARF, head to knees. Anatomically distinctive adult fantasy dwarf: very stocky compact broad-shouldered body, massive barrel chest, short stout thick muscular arms and legs, disproportionately large powerful hands, thick torso, wide square mature face, broad nose, heavy brow and square jaw. The adult dwarf has compressed limb proportions and roughly four-and-a-half heads full-body height, never a child, gnome, tiny human or human with merely reduced height. Ordinary small rounded ears, NO pointed ears. Face centered around x50% y18%, unobscured readable eyes and face, generous clear margin for circular 88px and 36px avatar. Clearly communicate dwarf proportions through broad shoulders spanning much of the picture and short thick forearms in view. Mature painterly realism, fine visible brush texture, dark umber atmospheric studio backdrop and warm amber rim light, restrained classic fantasy illustration matching an existing character series. Practical believable field-worn equipment, fully covered torso and shoulders for both genders. Sole character, no text, watermark, frame, panels, glossy 3D look, cartoon style, modern gear or magical glow. Opaque background. Subject: middle-aged female dwarf paladin, warm brown complexion, wide square mature face with broad nose and strong jaw, deep-set attentive eyes, dark hair woven into two thick practical braids, no beard, resolute compassionate expression. Exceptionally broad shoulders and barrel chest, thick waist, short stout muscular limbs, clearly adult dwarf proportions. Outfit: practical worn steel plate armor over chain mail, solid functional chest coverage without exaggerated breast shaping, ivory tabard with one understated geometric sun emblem, muted wine-red short cape. One hand carries compact sturdy heraldic shield with same simple sun motif, other rests on sheathed straight sword. Thick glove and short heavy forearm visible. No cleavage, crown, halo, wings, holy glow or oversized ceremonial armor. Framing constraint: crop at knees; lower legs, boots and feet must be outside the picture. Do not show the full body. Leave extra empty margin above the head so the face remains at the requested y18% position.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-29e60bec-d5fe-424d-9d71-d8fbeade6c36.png",
+      "original": "originals/dwarf-paladin-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "6ab05ff51b268b9bb5a57672164e84dadad51987b1b5b737bd656cc0afb773cf",
+      "webp_sha256": "304eb1502fda706a39f73dda1d77deb996916afd04dcf028248547586146bbee",
+      "webp_bytes": 202046
+    },
+    {
+      "id": "dwarf-barbarian-male-v1",
+      "cls": "barbarian",
+      "gender": "male",
+      "race": "dwarf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3 portrait of ONE ADULT DWARF, head to knees. Anatomically distinctive adult fantasy dwarf: very stocky compact broad-shouldered body, massive barrel chest, short stout thick muscular arms and legs, disproportionately large powerful hands, thick torso, wide square mature face, broad nose, heavy brow and square jaw. The adult dwarf has compressed limb proportions and roughly four-and-a-half heads full-body height, never a child, gnome, tiny human or human with merely reduced height. Ordinary small rounded ears, NO pointed ears. Face centered around x50% y18%, unobscured readable eyes and face, generous clear margin for circular 88px and 36px avatar. Clearly communicate dwarf proportions through broad shoulders spanning much of the picture and short thick forearms in view. Mature painterly realism, fine visible brush texture, dark umber atmospheric studio backdrop and warm amber rim light, restrained classic fantasy illustration matching an existing character series. Practical believable field-worn equipment, fully covered torso and shoulders for both genders. Sole character, no text, watermark, frame, panels, glossy 3D look, cartoon style, modern gear or magical glow. Opaque background. Subject: mature adult male dwarf barbarian, wind-weathered medium brown skin, broad square face and wide nose, black hair braided back and abundant black beard in thick short braids, alert unyielding expression. Squat powerful adult dwarf, huge barrel chest, very broad shoulders, thick waist, short heavily muscled arms with large hands. Outfit: sturdy layered brown hide and heavy wool tunic fully covering torso and shoulders, rough fur shoulder mantle, thick leather forearm wraps, heavy woven trousers and wide plain belt. Holds one ordinary practical wood-handled steel axe lowered beside body, metal head readable without oversized fantasy spikes. No bare chest, skull trophies, helmet, magic or bodybuilder human proportions. Framing constraint: crop at knees; lower legs, boots and feet must be outside the picture. Do not show the full body. Leave extra empty margin above the head so the face remains at the requested y18% position.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-13f01a25-f2f7-42a2-a9b7-46865b277705.png",
+      "original": "originals/dwarf-barbarian-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "102eee8e2dbd1bddec15a59484ec4d2b2e2aea5d7ee401b012a64567b3692e00",
+      "webp_sha256": "ea9522a83b82f4978e6a28bb1f6f348a913c06dfee9d6be2f2c4a2530dd86be3",
+      "webp_bytes": 183524
+    },
+    {
+      "id": "dwarf-barbarian-female-v1",
+      "cls": "barbarian",
+      "gender": "female",
+      "race": "dwarf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3 portrait of ONE ADULT DWARF, head to knees. Anatomically distinctive adult fantasy dwarf: very stocky compact broad-shouldered body, massive barrel chest, short stout thick muscular arms and legs, disproportionately large powerful hands, thick torso, wide square mature face, broad nose, heavy brow and square jaw. The adult dwarf has compressed limb proportions and roughly four-and-a-half heads full-body height, never a child, gnome, tiny human or human with merely reduced height. Ordinary small rounded ears, NO pointed ears. Face centered around x50% y18%, unobscured readable eyes and face, generous clear margin for circular 88px and 36px avatar. Clearly communicate dwarf proportions through broad shoulders spanning much of the picture and short thick forearms in view. Mature painterly realism, fine visible brush texture, dark umber atmospheric studio backdrop and warm amber rim light, restrained classic fantasy illustration matching an existing character series. Practical believable field-worn equipment, fully covered torso and shoulders for both genders. Sole character, no text, watermark, frame, panels, glossy 3D look, cartoon style, modern gear or magical glow. Opaque background. Subject: mature adult female dwarf barbarian, wind-weathered warm olive skin, unmistakably broad square mature face, wide nose and strong jaw, dark auburn hair in thick practical braids, no beard, alert unyielding expression. Squat immensely sturdy adult dwarf with barrel chest, very broad shoulders, thick waist, short heavily muscled limbs and large hands, not slender or youthful. Outfit: sturdy layered brown hide and heavy wool tunic fully covering torso and shoulders, rough fur shoulder mantle, thick leather forearm wraps, heavy woven trousers and wide plain belt. Holds one ordinary practical wood-handled steel axe lowered beside body, metal head readable without oversized fantasy spikes. No cleavage, bare midriff, skull trophies, helmet, magic or bodybuilder human proportions. Framing constraint: crop at knees; lower legs, boots and feet must be outside the picture. Do not show the full body. Leave extra empty margin above the head so the face remains at the requested y18% position.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-ddaa6879-c1b9-4083-891d-77f697ee079d.png",
+      "original": "originals/dwarf-barbarian-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "09c00def063bdb08d086396e22ad9e1a09fb103a15fc99323c3f89748707bd1d",
+      "webp_sha256": "69a6ec164ebfb2617c94be9358156f26ef5bdc008e7b19d62ff64353a18a6fea",
+      "webp_bytes": 182656
+    }
+  ],
+  "processing": "PNG archived unmodified; Lanczos resize to 800x1200 WebP quality 88. Decorative equipment does not grant rules abilities."
+}
