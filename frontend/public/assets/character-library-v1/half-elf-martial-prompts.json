@@ -1,0 +1,103 @@
+{
+  "date": "2026-10-16",
+  "source": "OpenAI built-in image_gen",
+  "assets": [
+    {
+      "id": "half-elf-fighter-male-v1",
+      "cls": "fighter",
+      "gender": "male",
+      "race": "half-elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3 portrait of ONE MATURE ADULT HALF-ELF age 30 to 45, ordinary medium adult height. Distinct half-elf anatomy: naturally proportioned humanlike head, robust ordinary shoulder breadth, solid natural neck and torso, medium-length limbs and ordinary adult hands. Subtle elven high cheekbones combined with clear humanlike jaw structure. Ears are only slightly pointed and shorter than pure elf ears, with at least one ear visible. Face is balanced and broad enough to distinguish it from the extremely narrow elongated pure-elf face; no exaggerated long neck or willowy pure-elf silhouette. Mature capable expression and subtle realistic adult skin texture. Frame head to knees, lower legs and feet outside picture. Face center about x50% y18%, generous clear head margins for 88px and 36px circular avatar. Mature painterly realism with fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy portrait art. Practical believable field-worn clothing, full chest and shoulder coverage equally for men and women. Sole character, no text, watermark, frame, panels, glossy 3D look, cartoons, modern gear, oversized weapons, giant long elf ears, pointed chin, childlike face or magical glow. Opaque background. Subject: male half-elf fighter, warm olive complexion, strong natural jaw, subtle elevated cheekbones, short dark brown hair brushed back behind slightly pointed short ears, close neat stubble, steady experienced expression. Athletic solid adult shoulders and neck with natural humanlike proportions. Practical chain mail under worn slate-blue padded surcoat, ordinary steel shoulder plates, sturdy leather bracers and belt, dark trousers. Holds simple round wooden shield low at side in one hand, other rests on sheathed ordinary longsword. No helmet, axe, heraldic emblems or oversized armor.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-78cf0139-73f9-4fd7-9c17-2e9bc544f8ea.png",
+      "original": "originals/half-elf-fighter-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "154721ade92c9bfd174c70b143c01048507f3d032de19ca5e176c129a5f32e90",
+      "webp_sha256": "837246ce5d9460da05ad6f489d9f310f523bf4b0e54924637d0372854f70f021",
+      "webp_bytes": 139262
+    },
+    {
+      "id": "half-elf-fighter-female-v1",
+      "cls": "fighter",
+      "gender": "female",
+      "race": "half-elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3 portrait of ONE MATURE ADULT HALF-ELF age 30 to 45, ordinary medium adult height. Distinct half-elf anatomy: naturally proportioned humanlike head, robust ordinary shoulder breadth, solid natural neck and torso, medium-length limbs and ordinary adult hands. Subtle elven high cheekbones combined with clear humanlike jaw structure. Ears are only slightly pointed and shorter than pure elf ears, with at least one ear visible. Face is balanced and broad enough to distinguish it from the extremely narrow elongated pure-elf face; no exaggerated long neck or willowy pure-elf silhouette. Mature capable expression and subtle realistic adult skin texture. Frame head to knees, lower legs and feet outside picture. Face center about x50% y18%, generous clear head margins for 88px and 36px circular avatar. Mature painterly realism with fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy portrait art. Practical believable field-worn clothing, full chest and shoulder coverage equally for men and women. Sole character, no text, watermark, frame, panels, glossy 3D look, cartoons, modern gear, oversized weapons, giant long elf ears, pointed chin, childlike face or magical glow. Opaque background. Subject: female half-elf fighter, warm tan complexion, firm natural jaw, subtle elevated cheekbones, chestnut hair tied back in a practical low braid exposing slightly pointed short ears, steady experienced expression. Athletic solid adult shoulders and neck with natural humanlike proportions rather than delicate elven build. Practical chain mail under worn slate-blue padded surcoat, ordinary steel shoulder plates, sturdy leather bracers and belt, dark trousers. Holds simple round wooden shield low at side in one hand, other rests on sheathed ordinary longsword. Same complete practical armor coverage as male, no cleavage, helmet, axe, heraldic emblems or oversized armor.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-286ec1a1-2a07-4ea2-af0a-69e81878edc8.png",
+      "original": "originals/half-elf-fighter-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "db4288679720747089959cb654f31679c0d0a57190783aa5ceef2517898fa9e2",
+      "webp_sha256": "6ad0cef1a7f65fe41982ad2fc22538a62b0258f20a417485bd3943deb9f3087d",
+      "webp_bytes": 121640
+    },
+    {
+      "id": "half-elf-paladin-male-v1",
+      "cls": "paladin",
+      "gender": "male",
+      "race": "half-elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3 portrait of ONE MATURE ADULT HALF-ELF age 30 to 45, ordinary medium adult height. Distinct half-elf anatomy: naturally proportioned humanlike head, robust ordinary shoulder breadth, solid natural neck and torso, medium-length limbs and ordinary adult hands. Subtle elven high cheekbones combined with clear humanlike jaw structure. Ears are only slightly pointed and shorter than pure elf ears, with at least one ear visible. Face is balanced and broad enough to distinguish it from the extremely narrow elongated pure-elf face; no exaggerated long neck or willowy pure-elf silhouette. Mature capable expression and subtle realistic adult skin texture. Frame head to knees, lower legs and feet outside picture. Face center about x50% y18%, generous clear head margins for 88px and 36px circular avatar. Mature painterly realism with fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy portrait art. Practical believable field-worn clothing, full chest and shoulder coverage equally for men and women. Sole character, no text, watermark, frame, panels, glossy 3D look, cartoons, modern gear, oversized weapons, giant long elf ears, pointed chin, childlike face or magical glow. Opaque background. Subject: male half-elf paladin, medium brown skin, strong natural jaw and subtle high cheekbones, dark hair in short tidy swept-back cut, short neat dark beard, slightly pointed short ears visible, calm resolute expression. Solid adult shoulders, neck and torso with balanced humanlike proportions. Practical worn steel plate over chain, ivory tabard with simple understated geometric sun emblem, muted burgundy short cape. One hand carries modest sturdy heraldic shield with matching simple sun motif low at side, other rests on sheathed straight sword. No oversized shoulder plates, crown, halo, wings or magical effect.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-9be0f353-157f-402d-9b8f-c77e6cc9582d.png",
+      "original": "originals/half-elf-paladin-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "8750f2b3f726e7861f1cb5a341b9531a6e80b47d56820e841ec2e5195f8ca9ba",
+      "webp_sha256": "4b290153617930d77b8bd152111002c58d579af421497779422b349d4b707b7b",
+      "webp_bytes": 173316
+    },
+    {
+      "id": "half-elf-paladin-female-v1",
+      "cls": "paladin",
+      "gender": "female",
+      "race": "half-elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3 portrait of ONE MATURE ADULT HALF-ELF age 30 to 45, ordinary medium adult height. Distinct half-elf anatomy: naturally proportioned humanlike head, robust ordinary shoulder breadth, solid natural neck and torso, medium-length limbs and ordinary adult hands. Subtle elven high cheekbones combined with clear humanlike jaw structure. Ears are only slightly pointed and shorter than pure elf ears, with at least one ear visible. Face is balanced and broad enough to distinguish it from the extremely narrow elongated pure-elf face; no exaggerated long neck or willowy pure-elf silhouette. Mature capable expression and subtle realistic adult skin texture. Frame head to knees, lower legs and feet outside picture. Face center about x50% y18%, generous clear head margins for 88px and 36px circular avatar. Mature painterly realism with fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy portrait art. Practical believable field-worn clothing, full chest and shoulder coverage equally for men and women. Sole character, no text, watermark, frame, panels, glossy 3D look, cartoons, modern gear, oversized weapons, giant long elf ears, pointed chin, childlike face or magical glow. Opaque background. Subject: female half-elf paladin, warm olive skin, firm natural jaw and subtle high cheekbones, dark hair tied into neat braided bun, slightly pointed short ears visible, calm resolute expression. Solid athletic adult shoulders, neck and torso with balanced humanlike proportions. Practical worn steel plate over chain, full solid functional chest coverage, ivory tabard with simple understated geometric sun emblem, muted burgundy short cape. One hand carries modest sturdy heraldic shield with matching simple sun motif low at side, other rests on sheathed straight sword. No cleavage, oversized shoulder plates, crown, halo, wings or magical effect.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-9678a2f1-c656-4f45-a6d3-4962bab357b1.png",
+      "original": "originals/half-elf-paladin-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "ad65bc88a456266087fd89c4d2e9bf0c5a93387d763f58311aaf92335084cab9",
+      "webp_sha256": "1ebfd056861754860ce72e2a9fa48c264ee4f97d96cc437d2e30f0a3294398a3",
+      "webp_bytes": 155722
+    },
+    {
+      "id": "half-elf-barbarian-male-v1",
+      "cls": "barbarian",
+      "gender": "male",
+      "race": "half-elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3 portrait of ONE MATURE ADULT HALF-ELF age 30 to 45, ordinary medium adult height. Distinct half-elf anatomy: naturally proportioned humanlike head, robust ordinary shoulder breadth, solid natural neck and torso, medium-length limbs and ordinary adult hands. Subtle elven high cheekbones combined with clear humanlike jaw structure. Ears are only slightly pointed and shorter than pure elf ears, with at least one ear visible. Face is balanced and broad enough to distinguish it from the extremely narrow elongated pure-elf face; no exaggerated long neck or willowy pure-elf silhouette. Mature capable expression and subtle realistic adult skin texture. Frame head to knees, lower legs and feet outside picture. Face center about x50% y18%, generous clear head margins for 88px and 36px circular avatar. Mature painterly realism with fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy portrait art. Practical believable field-worn clothing, full chest and shoulder coverage equally for men and women. Sole character, no text, watermark, frame, panels, glossy 3D look, cartoons, modern gear, oversized weapons, giant long elf ears, pointed chin, childlike face or magical glow. Opaque background. Subject: male half-elf barbarian, sun-weathered warm brown skin, broad natural jaw and subtly high cheekbones, dark wavy hair tied into practical short tail, short neat beard, slightly pointed short ears visible, alert determined expression. Strong athletic adult shoulders and arms, sturdy natural neck and medium limb proportions, not slender pure elf or exaggerated bodybuilder. Practical layered brown hide and heavy wool tunic fully covering torso and shoulders, rough modest fur mantle, leather forearm wraps, plain wide belt and dark trousers. One hand holds ordinary wood-handled steel axe low at side, other relaxed. No bare chest, skulls, spikes, giant axe, helmet or magic.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-359ff2c2-7de4-45a9-9155-7712483a9212.png",
+      "original": "originals/half-elf-barbarian-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "5477dcbf528636acece40c94f4735bed42bafce09625e0ae4a7be647d697109f",
+      "webp_sha256": "90d4bb719af3589ee66b01b55b5662d6d37d331333cb6981683c60f57a411d8e",
+      "webp_bytes": 168966
+    },
+    {
+      "id": "half-elf-barbarian-female-v1",
+      "cls": "barbarian",
+      "gender": "female",
+      "race": "half-elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3 portrait of ONE MATURE ADULT HALF-ELF age 30 to 45, ordinary medium adult height. Distinct half-elf anatomy: naturally proportioned humanlike head, robust ordinary shoulder breadth, solid natural neck and torso, medium-length limbs and ordinary adult hands. Subtle elven high cheekbones combined with clear humanlike jaw structure. Ears are only slightly pointed and shorter than pure elf ears, with at least one ear visible. Face is balanced and broad enough to distinguish it from the extremely narrow elongated pure-elf face; no exaggerated long neck or willowy pure-elf silhouette. Mature capable expression and subtle realistic adult skin texture. Frame head to knees, lower legs and feet outside picture. Face center about x50% y18%, generous clear head margins for 88px and 36px circular avatar. Mature painterly realism with fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy portrait art. Practical believable field-worn clothing, full chest and shoulder coverage equally for men and women. Sole character, no text, watermark, frame, panels, glossy 3D look, cartoons, modern gear, oversized weapons, giant long elf ears, pointed chin, childlike face or magical glow. Opaque background. Subject: female half-elf barbarian, sun-weathered warm tan skin, firm broad natural jaw and subtly high cheekbones, dark auburn hair tied into practical thick braid, slightly pointed short ears visible, alert determined expression. Strong athletic adult shoulders and arms, sturdy natural neck and medium limb proportions, not slender pure elf or exaggerated bodybuilder. Practical layered brown hide and heavy wool tunic fully covering torso and shoulders, rough modest fur mantle, leather forearm wraps, plain wide belt and dark trousers. One hand holds ordinary wood-handled steel axe low at side, other relaxed. No cleavage, bare midriff, skulls, spikes, giant axe, helmet or magic.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-7c74f8e8-dffa-4fe9-ae32-ce82077fc89b.png",
+      "original": "originals/half-elf-barbarian-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "57c4b403df7de22055413b954aca6c1be6750d992eab9c4db4a40b0583d01763",
+      "webp_sha256": "7bdab69ec2316c5b10a28f5438619da2e781c6f11ba4b45b29d4d7dc7d6841f6",
+      "webp_bytes": 139178
+    }
+  ],
+  "processing": "PNG archived unmodified; Lanczos resize to 800x1200 WebP quality 88. Decorative equipment does not grant rules abilities."
+}

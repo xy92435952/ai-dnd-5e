@@ -107,3 +107,9 @@
 - 新增 6 张，侏儒十二职业男女均齐备，共 24/24。五个种族累计 120/216，剩余 96 张；来源记录为 gnome-arcane-prompts.json。
 - 书卷、掌中微光与契约卷区分三职业，所有角色保持长鼻、轻巧骨架和成熟面部。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/gnome-arcane-top.jpg、gnome-arcane-bottom.jpg。
 - 后端外观专项 105 项、前端外观专项 104 项通过；120 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 17,013,616 字节。下一种族为半精灵；未部署。
+
+## 2026-10-16：半精灵战士、圣武士与野蛮人
+
+- 新增 6 张，累计 126/216，其中半精灵 6/24，剩余 90 张；来源记录为 half-elf-martial-prompts.json。
+- 较短尖耳与自然宽肩、较强下颌形成半精灵混合特征，三职业通过链甲、誓约罩袍和皮毛护具区分。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/half-elf-martial-top.jpg、half-elf-martial-bottom.jpg。
+- 后端外观专项 111 项、前端外观专项 110 项通过；126 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 17,911,700 字节。未部署。
