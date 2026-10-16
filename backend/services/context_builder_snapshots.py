@@ -3,7 +3,11 @@ import json
 from schemas.game_schemas import GameState
 from services.context_builder_multiplayer import build_multiplayer_context
 from services.context_builder_memory import build_adventure_focus
-from services.dnd_rules import get_effective_derived, get_effective_hp_base, get_life_state
+from services.character_rest_resources import preview_short_rest_recovery
+from services.dnd_rules import (
+    SPELL_PREPARATION_TYPE, _normalize_class,
+    get_effective_derived, get_effective_hp_base, get_life_state,
+)
 from services.dm_styles import get_dm_style
 from services.exploration_rules_service import build_exploration_context
 from services.location_graph_service import build_location_graph_context
@@ -22,6 +26,7 @@ CHAR_FIELDS = [
     "proficiency_bonus", "attack_bonus", "spell_save_dc",
     "ability_modifiers", "spell_slots", "conditions",
     "death_saves", "concentration", "known_spells",
+    "prepared_spells", "spell_preparation_type", "hit_dice_remaining",
     "cantrips", "equipped", "active_effects",
     "proficient_skills", "proficient_saves",
     "feats",
@@ -57,6 +62,12 @@ def build_character_snapshot(char) -> dict:
         "life_state": get_life_state(char),
         "concentration": char.concentration,
         "known_spells": char.known_spells or [],
+        "prepared_spells": getattr(char, "prepared_spells", None) or [],
+        "spell_preparation_type": SPELL_PREPARATION_TYPE.get(_normalize_class(char.char_class)),
+        "hit_dice_remaining": (
+            char.level if getattr(char, "hit_dice_remaining", None) is None
+            else char.hit_dice_remaining
+        ),
         "cantrips": char.cantrips or [],
         "proficient_skills": char.proficient_skills or [],
         "proficient_saves": char.proficient_saves or [],
@@ -175,9 +186,23 @@ def build_game_state_payload(
         if check.phase == "completed" and check.actor_character_id == current_actor_id
     ][-3:]
     state["adventure_focus"] = build_adventure_focus(session)
+    # Read-only rest context: narrative must not stand in for a rest receipt.
+    pending_rest = gameplay.rests.pending
+    state["rest_context"] = {
+        "pending": ({
+            "rest_type": pending_rest.rest_type,
+            "character_ids": list(pending_rest.character_ids),
+            "awaiting_player_count": len(set(pending_rest.required_user_ids) - set(pending_rest.accepted_user_ids)),
+        } if pending_rest else None),
+        "preparation_available_character_ids": (
+            list(gameplay.rests.preparation_windows) if not session.combat_active else []
+        ),
+    }
     for snapshot, character in zip(state["characters"], characters):
         snapshot["controller"] = controller_for(session, character, state=gameplay).model_dump(mode="json")
         snapshot["is_player"] = snapshot["controller"]["kind"] == "human"
+        if not session.combat_active:
+            snapshot["short_rest_preview"] = preview_short_rest_recovery(character)
     state["exploration_context"] = build_exploration_context(state["characters"])
     state["location_graph_context"] = build_location_graph_context(session.game_state or {})
     state["reward_context"] = build_reward_context(session.game_state or {})

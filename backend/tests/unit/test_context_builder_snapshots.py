@@ -1,4 +1,7 @@
 from types import SimpleNamespace
+from copy import deepcopy
+
+import pytest
 
 from services.context_builder_snapshots import build_game_state_payload, build_character_snapshot
 
@@ -34,6 +37,39 @@ def test_current_class_resources_are_available_to_rules_and_director():
     character = _character(char_id='hero', name='Hero', mods={})
     character.class_resources = {"second_wind": {"current": 0, "max": 1}}
     assert build_character_snapshot(character)["class_resources"] == character.class_resources
+
+
+@pytest.mark.parametrize("char_class, preparation", [("Wizard", "spellbook"), ("Cleric", "prepared"), ("Bard", "known")])
+def test_spell_knowledge_preparation_and_empty_recovery_pool_remain_distinct(char_class, preparation):
+    character = _character(char_id="caster", name="Caster", mods={})
+    character.char_class = char_class
+    character.known_spells = ["魔法飞弹", "护盾术"]
+    character.prepared_spells = ["护盾术"]
+    character.hit_dice_remaining = 0
+    snapshot = build_character_snapshot(character)
+    assert snapshot["known_spells"] == ["魔法飞弹", "护盾术"]
+    assert snapshot["prepared_spells"] == ["护盾术"]
+    assert snapshot["spell_preparation_type"] == preparation
+    assert snapshot["hit_dice_remaining"] == 0
+    character.hit_dice_remaining = None
+    assert build_character_snapshot(character)["hit_dice_remaining"] == character.level
+
+
+def test_dm_rest_brief_preserves_pending_consent_without_exposing_user_ids_or_mutation():
+    session = SimpleNamespace(id="s", is_multiplayer=False, combat_active=False, current_scene="营地",
+        game_state={"gameplay": {"rests": {
+            "pending": {"id": "rest", "rest_type": "short", "started_at_minute": 60,
+                "character_ids": ["a", "b"], "required_user_ids": ["private-user-a", "private-user-b"],
+                "accepted_user_ids": ["private-user-a"], "hit_dice": {"a": 1}},
+            "preparation_windows": {"a": "private-source"},
+        }}})
+    before = deepcopy(session.game_state)
+    context = build_game_state_payload(session=session, characters=[])["rest_context"]
+    assert context == {"pending": {"rest_type": "short", "character_ids": ["a", "b"], "awaiting_player_count": 1},
+        "preparation_available_character_ids": ["a"]}
+    assert session.game_state == before
+    session.combat_active = True
+    assert build_game_state_payload(session=session, characters=[])["rest_context"]["preparation_available_character_ids"] == []
 
 
 def _character(

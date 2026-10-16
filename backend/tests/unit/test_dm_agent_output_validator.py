@@ -1,6 +1,28 @@
 from services.graphs.dm_agent_utils import validate_dm_output_adjudication
 
 
+def test_explicit_movement_corrects_known_id_and_drops_wrong_id_for_unknown_destination():
+    import json
+    from copy import deepcopy
+    state = {"game_state": json.dumps({"location_graph_context": {
+        "current": {"location_id": "mine", "name": "旧矿道"},
+        "exits": [{"location_id": "camp", "name": "营地"}],
+    }})}
+    for destination, expected in (("营地", "camp"), ("矿工区入口", None), ("旧矿道", "mine")):
+        vibe = {"location": destination, "location_id": "mine"}
+        data = {"action_type": "movement", "narrative": "已抵达目的地。", "state_delta": {"scene_vibe": deepcopy(vibe)},
+                "campaign_delta": {"scene_vibe": deepcopy(vibe)}}
+        result, warnings = validate_dm_output_adjudication(data, state)
+        assert result["campaign_delta"]["scene_vibe"].get("location_id") == expected
+        assert result["state_delta"]["scene_vibe"].get("location_id") == expected
+        assert result["narrative"] == "已抵达目的地。"
+        assert bool(warnings) is (destination != "旧矿道")
+    # A display-name update without an explicit transition is not movement.
+    result, _ = validate_dm_output_adjudication({"action_type": "dialogue", "state_delta": {},
+        "campaign_delta": {"scene_vibe": {"location": "矿道里", "location_id": "mine"}}}, state)
+    assert result["campaign_delta"]["scene_vibe"]["location_id"] == "mine"
+
+
 def test_pending_check_defers_scene_campaign_loot_and_future_effect_fields():
     data = {
         "needs_check": {"required": True, "check_type": "运动", "dc": 20},

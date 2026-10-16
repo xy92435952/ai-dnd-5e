@@ -88,6 +88,31 @@ def build_turn_brief(state: dict) -> dict:
     ]
     brief["relevant_known_facts"] = facts[-4:]
     brief["adventure_focus"] = _object(gs.get("adventure_focus"))
+    # These are recorded resources, not a second spell/feature eligibility engine.
+    # In particular, known spells are not automatically prepared or affordable.
+    brief["actor_options"] = {
+        key: actor[key] for key in (
+            "char_class", "level", "hp_current", "hp_max", "life_state", "conditions",
+            "proficient_skills", "cantrips", "known_spells", "prepared_spells",
+            "spell_preparation_type", "spell_slots", "class_resources", "hit_dice_remaining", "short_rest_preview",
+        ) if key in actor
+    }
+    clock = _object(world.get("clock"))
+    rest = _object(gs.get("rest_context"))
+    brief["pacing"] = {
+        "elapsed_minutes": clock.get("elapsed_minutes"),
+        "rest_conditions": _object(world.get("rest_conditions")),
+        "actor_last_long_rest_started": _object(clock.get("last_long_rest_started")).get(actor_id),
+        "pending_rest": rest.get("pending"),
+        "actor_can_prepare_spells": actor_id in (rest.get("preparation_available_character_ids") or []),
+        # Even party-visible authored event descriptions can describe the future.
+        # Only committed events are safe to treat as already observed consequences.
+        "recent_known_events": [
+            {"id": key, "description": str(event.get("description") or "")[:180]}
+            for key, event in _object(world.get("events")).items()
+            if isinstance(event, dict) and event.get("fired") is True and _visible(event, actor_id)
+        ][-3:],
+    }
     return brief
 
 
@@ -109,4 +134,6 @@ def build_director_context(state: dict) -> str:
         + json.dumps(brief, ensure_ascii=False, separators=(",", ":"))
         + "\n只推进玩家本次授权的行动；遇到新风险、资源选择或真人队友决定时停下。不要为了填满简报而制造事件。"
         + "核对叙事与状态一致：承诺仅在实际执行完毕后核销，答应或指出路线属于准备阶段。"
+        + "根据 actor_options 提供不同办法；空资源、未准备的法术和未完成的休息不能当作已可用。"
+        + "pacing 只是已保存的时间与条件，不是自动倒计时；未触发事件不算已发生。"
     )

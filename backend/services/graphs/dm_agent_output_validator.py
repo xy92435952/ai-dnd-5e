@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import json
 from typing import Any
 
 
@@ -125,6 +126,43 @@ def _repair_narrative_against_dice(data: dict, warnings: list[str]) -> None:
             warnings.append("replaced AI combat narrative because it contradicted backend dice results")
 
 
+def _repair_movement_location(data: dict, state: dict, warnings: list[str]) -> None:
+    """Do not pin an explicit scene transition to a conflicting known node ID.
+
+    Unknown destinations retain their supplied name for the existing location
+    service to resolve/create. This does not infer travel from narrative text.
+    """
+    delta = data.get("state_delta") or {}
+    if not delta.get("scene_advance") and data.get("action_type") != "movement":
+        return
+    gs = state.get("game_state") or {}
+    if isinstance(gs, str):
+        try:
+            gs = json.loads(gs)
+        except (TypeError, ValueError):
+            return
+    graph = gs.get("location_graph_context") if isinstance(gs, dict) else None
+    if not isinstance(graph, dict):
+        return
+    places = [graph.get("current"), *(graph.get("exits") or [])]
+    places = [p for p in places if isinstance(p, dict) and p.get("location_id") and p.get("name")]
+    def name_key(value):
+        return " ".join(str(value or "").casefold().split())
+    for container in (data.get("campaign_delta") or {}, delta):
+        vibe = container.get("scene_vibe")
+        if not isinstance(vibe, dict) or not vibe.get("location") or not vibe.get("location_id"):
+            continue
+        supplied = next((p for p in places if p["location_id"] == vibe["location_id"]), None)
+        if not supplied or name_key(supplied["name"]) == name_key(vibe["location"]):
+            continue
+        matches = {p["location_id"] for p in places if name_key(p["name"]) == name_key(vibe["location"])}
+        if len(matches) == 1:
+            vibe["location_id"] = next(iter(matches))
+        else:
+            vibe.pop("location_id", None)
+        warnings.append("reconciled scene transition ID with the stated destination")
+
+
 def validate_dm_output_adjudication(data: dict, state: dict | None = None) -> tuple[dict, list[str]]:
     """Repair DM output that conflicts with rule resolution boundaries.
 
@@ -227,6 +265,7 @@ def validate_dm_output_adjudication(data: dict, state: dict | None = None) -> tu
             "removed combat trigger because combat is already active",
         )
     else:
+        _repair_movement_location(data, state, warnings)
         _clear_flag(
             delta,
             "combat_end",

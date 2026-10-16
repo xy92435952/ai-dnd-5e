@@ -63,6 +63,34 @@ def test_combat_does_not_receive_exploration_director_instructions():
     assert build_director_context(state_with({"combat_active": True})) == ""
 
 
+def test_options_and_pacing_use_only_actor_resources_and_committed_visible_events():
+    actor = {"id": "a", "char_class": "Wizard", "prepared_spells": ["护盾术"],
+        "known_spells": ["护盾术", "魔法飞弹"], "spell_slots": {"1": 0}, "hit_dice_remaining": 0}
+    gs = {"current_actor_id": "a", "characters": [actor, {"id": "b", "hit_dice_remaining": 3}],
+        "world_state": {"clock": {"elapsed_minutes": 90, "last_long_rest_started": {"a": 0, "b": 20}},
+            "rest_conditions": {"rest_allowed": True, "can_sleep": False},
+            "events": {
+                "known": {"description": "潮水已上涨", "fired": True, "visibility": {"scope": "party"}},
+                "future": {"description": "未来追兵到来", "fired": False, "visibility": {"scope": "party"}},
+                "secret": {"description": "秘密坍塌", "fired": True, "visibility": {"scope": "dm"}},
+                "other": {"description": "别人的消息", "fired": True, "visibility": {"scope": "characters", "character_ids": ["b"]}},
+                "private": {"description": "本人已获知", "fired": True, "visibility": {"scope": "characters", "character_ids": ["a"]}},
+            }},
+        "rest_context": {"pending": {"rest_type": "short", "awaiting_player_count": 1},
+                         "preparation_available_character_ids": ["b"]}}
+    before = deepcopy(gs)
+    brief = build_turn_brief(state_with(gs))
+    assert brief["actor_options"]["hit_dice_remaining"] == 0
+    assert brief["actor_options"]["spell_slots"] == {"1": 0}
+    assert brief["actor_options"]["prepared_spells"] == ["护盾术"]
+    assert brief["pacing"]["actor_last_long_rest_started"] == 0
+    assert brief["pacing"]["actor_can_prepare_spells"] is False
+    assert brief["pacing"]["pending_rest"]["awaiting_player_count"] == 1
+    assert [e["id"] for e in brief["pacing"]["recent_known_events"]] == ["known", "private"]
+    assert all(s not in build_director_context(state_with(gs)) for s in ("未来追兵", "秘密坍塌", "别人的消息"))
+    assert gs == before
+
+
 def test_blocked_paused_and_concluded_tasks_keep_branches_and_distinct_risk():
     session = SimpleNamespace(current_scene="矿洞", campaign_state={"quest_log": [
         {"quest": "救援", "status": "blocked", "branch": "支撑通道", "consequence": "入口被堵",

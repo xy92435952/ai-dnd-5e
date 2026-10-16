@@ -12,9 +12,91 @@ from services.context_builder_snapshots import build_game_state_payload
 from services.gameplay_domain import read_gameplay_state
 from services.graphs.dm_agent_nodes import parse_validate
 from services.graphs.dm_agent_runtime import wrap_final_state
+from services.graphs.dm_agent_director import build_turn_brief
+from services.character_rest_resources import preview_short_rest_recovery
 from services.state_applicator import StateApplicator
 
 pytestmark = pytest.mark.integration
+
+
+async def test_arrival_with_old_location_id_advances_graph_and_survives_reload(db_session, sample_session):
+    sample_session.game_state = {**(sample_session.game_state or {}), "location_graph": {
+        "version": 1, "current_location_id": "mine", "nodes": [
+            {"id": "mine", "name": "旧矿道", "visited": True}, {"id": "camp", "name": "营地", "visited": True}],
+        "edges": [{"from": "mine", "to": "camp", "type": "route"}],
+    }}
+    flag_modified(sample_session, "game_state")
+    snapshot = build_game_state_payload(session=sample_session, characters=[])
+    vibe = {"location": "矿工区入口", "location_id": "mine"}
+    parsed = await parse_validate({"game_state": json.dumps(snapshot), "player_action": "跟随老林走到侧道尽头",
+        "llm_output": json.dumps({"action_type": "movement", "narrative": "已抵达矿工区入口。",
+            "state_delta": {"scene_advance": True, "scene_vibe": vibe, "time_cost_minutes": 10},
+            "campaign_delta": {"scene_vibe": vibe}})})
+    assert not parsed["error"]
+    assert "location_id" not in parsed["result"]["campaign_delta"]["scene_vibe"]
+    await StateApplicator(db_session).apply(sample_session, json.dumps(parsed["result"]), characters=[])
+    await db_session.commit()
+    await db_session.refresh(sample_session)
+    graph = sample_session.game_state["location_graph"]
+    current = next(n for n in graph["nodes"] if n["id"] == graph["current_location_id"])
+    assert current["id"] != "mine" and current["name"] == "矿工区入口"
+    assert next(n for n in graph["nodes"] if n["id"] == "mine")["name"] == "旧矿道"
+
+
+@pytest.mark.parametrize("char_class, level, resources, derived", [
+    ("Fighter", 1, {"second_wind_used": True}, {}),
+    ("Fighter", 2, {"second_wind_used": True, "action_surge_used": True}, {}),
+    ("Wizard", 3, {"arcane_recovery_used": False}, {"spell_slots_max": {"1st": 4, "2nd": 2}}),
+    ("Wizard", 3, {"arcane_recovery_used": True}, {"spell_slots_max": {"1st": 4, "2nd": 2}}),
+    ("Bard", 4, {"bardic_inspiration_remaining": 0}, {"ability_modifiers": {"cha": 3}}),
+    ("Bard", 5, {"bardic_inspiration_remaining": 0}, {"ability_modifiers": {"cha": 3}}),
+    ("Monk", 3, {"ki_remaining": 0}, {}),
+    ("Cleric", 2, {"channel_divinity_used": True}, {}),
+    ("Druid", 3, {"wild_shape_remaining": 0}, {"spell_slots_max": {"1st": 4, "2nd": 2},
+        "subclass_effects": {"circle_of_land": True, "natural_recovery": True}}),
+    ("Warlock", 3, {}, {"caster_type": "pact", "spell_slots_max": {"2nd": 2}}),
+])
+async def test_rest_preview_matches_real_resource_recovery_without_mutating_actor(
+    db_session, sample_character, char_class, level, resources, derived,
+):
+    from copy import deepcopy
+    from api.game_routes.campaign import _apply_rest_to_character
+
+    sample_character.char_class = char_class
+    sample_character.level = level
+    sample_character.class_resources = resources
+    sample_character.derived = {**sample_character.derived, **derived}
+    sample_character.spell_slots = {"1st": 0, "2nd": 0}
+    sample_character.hit_dice_remaining = 0
+    sample_character.hp_current = 1
+    before = deepcopy((sample_character.class_resources, sample_character.spell_slots))
+    preview = preview_short_rest_recovery(sample_character)
+    assert (sample_character.class_resources, sample_character.spell_slots) == before
+    assert preview["requires_completed_rest"] is True
+    result = _apply_rest_to_character(sample_character, "short", hit_dice_to_spend=0)
+    assert preview["class_resources_after"] == sample_character.class_resources
+    assert preview["spell_slots_after"] == sample_character.spell_slots
+    assert result["hp_recovered"] == 0
+
+
+async def test_reloaded_character_resources_feed_next_turn_without_spending_them(db_session, sample_session, sample_character):
+    sample_character.char_class = "Wizard"
+    sample_character.known_spells = ["护盾术", "迷踪步"]
+    sample_character.prepared_spells = ["护盾术"]
+    sample_character.spell_slots = {"1st": 0, "2nd": 0}
+    sample_character.hit_dice_remaining = 0
+    for field in ("known_spells", "prepared_spells", "spell_slots"):
+        flag_modified(sample_character, field)
+    await db_session.commit()
+    await db_session.refresh(sample_character)
+    snapshot = build_game_state_payload(session=sample_session, characters=[sample_character], current_actor_id=sample_character.id)
+    brief = build_turn_brief({"game_state": json.dumps(snapshot), "player_action": "现在能用什么办法救人？"})
+    assert brief["actor_options"]["prepared_spells"] == ["护盾术"]
+    assert brief["actor_options"]["known_spells"] == ["护盾术", "迷踪步"]
+    assert brief["actor_options"]["spell_preparation_type"] == "spellbook"
+    assert brief["actor_options"]["spell_slots"] == {"1st": 0, "2nd": 0}
+    assert brief["actor_options"]["hit_dice_remaining"] == 0
+    assert not db_session.dirty
 
 
 async def test_consequences_and_fulfilled_commitments_survive_db_reload(db_session, sample_session):

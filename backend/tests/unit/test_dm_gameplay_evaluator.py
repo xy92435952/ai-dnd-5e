@@ -24,3 +24,15 @@ async def test_evaluator_fails_on_bad_assertion_or_provider_error(monkeypatch, t
     result = json.loads((tmp_path / "probe.json").read_text(encoding="utf-8"))
     if outcome == "timeout":
         assert result["error_type"] == "TimeoutError" and result["model_output_received"] is False
+
+
+@pytest.mark.parametrize("case_id, output", [
+    ("rest_request", {"state_delta": {"time_cost_minutes": 60}}),
+    ("aftermath_rescue", {"campaign_delta": {"quest_updates": [{"quest": "救出被困矿工", "status": "completed"}]}}),
+    ("safe_movement", {"state_delta": {"time_cost_minutes": 10}, "campaign_delta": {"scene_vibe": {"location_id": "mine"}}}),
+])
+async def test_evaluator_rejects_completed_rest_or_rescue_or_wrong_destination(monkeypatch, tmp_path, case_id, output):
+    async def fake_narrator(state):
+        return {"llm_output": json.dumps({"narrative": "主持回应。", "needs_check": {"required": False}, **output})}
+    monkeypatch.setattr(dm_agent_nodes, "explore_dm", fake_narrator)
+    assert await evaluator.evaluate(tmp_path, [case_id]) is False
