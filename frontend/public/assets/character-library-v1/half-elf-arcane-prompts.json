@@ -1,0 +1,79 @@
+{
+  "date": "2026-10-16",
+  "source": "OpenAI built-in image_gen",
+  "assets": [
+    {
+      "id": "half-elf-wizard-male-v1",
+      "race": "half-elf",
+      "cls": "wizard",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult HALF-ELF adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 composition from head to knees, not full body. A balanced blend of human and elf anatomy: average adult height and realistic solid shoulder-neck-torso proportions, gently high elven cheekbones combined with a stronger naturally human jaw, subtle short pointed ears clearly exposed but much shorter than pure elves. Humanlike eye size and expressive adult facial lines. Healthy sturdy natural adult build, not a willowy pure elf, not a dwarf, gnome or child. Mature painterly fantasy realism with fine visible brush texture, dark umber atmospheric studio backdrop, warm amber rimlight and restrained earthy colors. Face centered x50% y18% with comfortable head margin, clear face for 88px and 36px upper-center avatar crops. Functional adventuring clothes, equal full torso coverage across men and women, no exposed midriff, no giant shoulder armor. Solo character, no text, watermark or frame, no glossy 3D or anime, no exaggerated magic effects. Opaque background.  Character: middle-aged man with tan olive skin, wavy dark hair touched by gray, narrow neat beard and contemplative brown eyes. Class wizard: layered indigo wool robe with practical leather belt, copper clasp, carrying a worn spellbook and a simple wooden staff; small ink stains on fingers, no magic beam. Clearly visible short pointed ears, naturally humanlike strength and proportions, adult expression. Anatomically correct hands and equipment. Independent single portrait.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-bfc48688-934f-46bd-a462-ab7d6d56ea84.png",
+      "original": "originals/half-elf-wizard-male-v1.png",
+      "original_sha256": "08fd3c8fddb8ae0bef97a529962455ef436b6b970c240144380f7ffcf70ae919",
+      "webp_sha256": "2bd9492e3e56c422652f1a25a019a644bed9d8896ba70fbe00850d938ea3c000",
+      "webp_bytes": 154496
+    },
+    {
+      "id": "half-elf-wizard-female-v1",
+      "race": "half-elf",
+      "cls": "wizard",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult HALF-ELF adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 composition from head to knees, not full body. A balanced blend of human and elf anatomy: average adult height and realistic solid shoulder-neck-torso proportions, gently high elven cheekbones combined with a stronger naturally human jaw, subtle short pointed ears clearly exposed but much shorter than pure elves. Humanlike eye size and expressive adult facial lines. Healthy sturdy natural adult build, not a willowy pure elf, not a dwarf, gnome or child. Mature painterly fantasy realism with fine visible brush texture, dark umber atmospheric studio backdrop, warm amber rimlight and restrained earthy colors. Face centered x50% y18% with comfortable head margin, clear face for 88px and 36px upper-center avatar crops. Functional adventuring clothes, equal full torso coverage across men and women, no exposed midriff, no giant shoulder armor. Solo character, no text, watermark or frame, no glossy 3D or anime, no exaggerated magic effects. Opaque background.  Character: mature woman with light warm olive skin, copper-brown hair in a practical low twist, natural freckles and attentive hazel eyes. Class wizard: layered muted indigo high-neck wool robe, leather belt and copper clasp, carrying a battered spellbook and simple wooden staff; scholarly practical attire. Clearly visible short pointed ears, naturally humanlike strength and proportions, adult expression. Anatomically correct hands and equipment. Independent single portrait.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-476cd5bf-7362-41b6-ba82-b5b0193147fd.png",
+      "original": "originals/half-elf-wizard-female-v1.png",
+      "original_sha256": "095e9510a67a0e311e49d68a3fc2468db32ea78d19639ab3efd95d882fd06654",
+      "webp_sha256": "82aa2e59ea5931ec5eb36d9a8a6548f0e3692da1b6c21b6709000a28e11ab0bb",
+      "webp_bytes": 170770
+    },
+    {
+      "id": "half-elf-sorcerer-male-v1",
+      "race": "half-elf",
+      "cls": "sorcerer",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult HALF-ELF adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 composition from head to knees, not full body. A balanced blend of human and elf anatomy: average adult height and realistic solid shoulder-neck-torso proportions, gently high elven cheekbones combined with a stronger naturally human jaw, subtle short pointed ears clearly exposed but much shorter than pure elves. Humanlike eye size and expressive adult facial lines. Healthy sturdy natural adult build, not a willowy pure elf, not a dwarf, gnome or child. Mature painterly fantasy realism with fine visible brush texture, dark umber atmospheric studio backdrop, warm amber rimlight and restrained earthy colors. Face centered x50% y18% with comfortable head margin, clear face for 88px and 36px upper-center avatar crops. Functional adventuring clothes, equal full torso coverage across men and women, no exposed midriff, no giant shoulder armor. Solo character, no text, watermark or frame, no glossy 3D or anime, no exaggerated magic effects. Opaque background.  Character: adult man with warm brown skin, black hair pulled into a short loose knot, strong cheekbones and gentle amber eyes, clean shaven. Class sorcerer: high-neck dark burgundy travel coat over plain full coverage linen shirt, a small amber pendant and one tiny warm magical ember hovering above an open palm below chest level. Clearly visible short pointed ears, naturally humanlike strength and proportions, adult expression. Anatomically correct hands and equipment. Independent single portrait.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-4f76acf3-8add-43ef-932a-31dd155f9d60.png",
+      "original": "originals/half-elf-sorcerer-male-v1.png",
+      "original_sha256": "59eec475f13c00ca73357caf50aa21eccaa4da8c300521b929f0caf4513e9c5b",
+      "webp_sha256": "34adca243ee4c6cd72cc9a59949f6d8fb87e530bdd63321c27049405e212a963",
+      "webp_bytes": 133998
+    },
+    {
+      "id": "half-elf-sorcerer-female-v1",
+      "race": "half-elf",
+      "cls": "sorcerer",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult HALF-ELF adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 composition from head to knees, not full body. A balanced blend of human and elf anatomy: average adult height and realistic solid shoulder-neck-torso proportions, gently high elven cheekbones combined with a stronger naturally human jaw, subtle short pointed ears clearly exposed but much shorter than pure elves. Humanlike eye size and expressive adult facial lines. Healthy sturdy natural adult build, not a willowy pure elf, not a dwarf, gnome or child. Mature painterly fantasy realism with fine visible brush texture, dark umber atmospheric studio backdrop, warm amber rimlight and restrained earthy colors. Face centered x50% y18% with comfortable head margin, clear face for 88px and 36px upper-center avatar crops. Functional adventuring clothes, equal full torso coverage across men and women, no exposed midriff, no giant shoulder armor. Solo character, no text, watermark or frame, no glossy 3D or anime, no exaggerated magic effects. Opaque background.  Character: adult woman with golden olive skin, swept back short dark wavy hair, broad natural jaw and calm brown eyes. Class sorcerer: high-neck dark burgundy fitted but practical travel coat over fully covered linen shirt, an amber pendant and one tiny warm magical ember above an open palm below chest level. Clearly visible short pointed ears, naturally humanlike strength and proportions, adult expression. Anatomically correct hands and equipment. Independent single portrait.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-3126a950-8120-49a7-b779-8ce45ea684c3.png",
+      "original": "originals/half-elf-sorcerer-female-v1.png",
+      "original_sha256": "1373d06804018b87a05a769522ff2e26edb02ceb1b06cc1314305b57586508b4",
+      "webp_sha256": "b76f6e44056a81a68811f5493d2aaf9b72b40b38e52fdb03a521e63c6f433a87",
+      "webp_bytes": 117596
+    },
+    {
+      "id": "half-elf-warlock-male-v1",
+      "race": "half-elf",
+      "cls": "warlock",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult HALF-ELF adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 composition from head to knees, not full body. A balanced blend of human and elf anatomy: average adult height and realistic solid shoulder-neck-torso proportions, gently high elven cheekbones combined with a stronger naturally human jaw, subtle short pointed ears clearly exposed but much shorter than pure elves. Humanlike eye size and expressive adult facial lines. Healthy sturdy natural adult build, not a willowy pure elf, not a dwarf, gnome or child. Mature painterly fantasy realism with fine visible brush texture, dark umber atmospheric studio backdrop, warm amber rimlight and restrained earthy colors. Face centered x50% y18% with comfortable head margin, clear face for 88px and 36px upper-center avatar crops. Functional adventuring clothes, equal full torso coverage across men and women, no exposed midriff, no giant shoulder armor. Solo character, no text, watermark or frame, no glossy 3D or anime, no exaggerated magic effects. Opaque background.  Character: mature man with pale warm olive skin, shoulder-length ash-brown hair tucked behind short pointed ears, short salt-and-pepper beard and thoughtful gray eyes. Class warlock: charcoal green travelling coat and heavy cape fully closed at torso, small weathered bronze amulet, holds a sealed parchment contract and a modest carved wooden wand, quiet pact scholar rather than villain. Clearly visible short pointed ears, naturally humanlike strength and proportions, adult expression. Anatomically correct hands and equipment. Independent single portrait.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-38a3bcf4-6dd3-4f80-b5da-b8449f1d7f02.png",
+      "original": "originals/half-elf-warlock-male-v1.png",
+      "original_sha256": "6d7122bad158b8336336d99bd3ddcfaf714aae836f5023100f6533fff9524ad3",
+      "webp_sha256": "206edcb58e5b67b587e358ebfd6ce2b97811409f9d0f47f5f70a8677bbd1d57a",
+      "webp_bytes": 134264
+    },
+    {
+      "id": "half-elf-warlock-female-v1",
+      "race": "half-elf",
+      "cls": "warlock",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult HALF-ELF adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 composition from head to knees, not full body. A balanced blend of human and elf anatomy: average adult height and realistic solid shoulder-neck-torso proportions, gently high elven cheekbones combined with a stronger naturally human jaw, subtle short pointed ears clearly exposed but much shorter than pure elves. Humanlike eye size and expressive adult facial lines. Healthy sturdy natural adult build, not a willowy pure elf, not a dwarf, gnome or child. Mature painterly fantasy realism with fine visible brush texture, dark umber atmospheric studio backdrop, warm amber rimlight and restrained earthy colors. Face centered x50% y18% with comfortable head margin, clear face for 88px and 36px upper-center avatar crops. Functional adventuring clothes, equal full torso coverage across men and women, no exposed midriff, no giant shoulder armor. Solo character, no text, watermark or frame, no glossy 3D or anime, no exaggerated magic effects. Opaque background.  Character: mature woman with warm brown skin, ash-streaked black braids pinned back, pronounced natural cheekbones and thoughtful dark eyes. Class warlock: charcoal green travelling coat and heavy cape fully closed at torso, small weathered bronze amulet, holds a sealed parchment contract and modest carved wooden wand, restrained grounded pact scholar. Clearly visible short pointed ears, naturally humanlike strength and proportions, adult expression. Anatomically correct hands and equipment. Independent single portrait.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-dbfbc610-10a6-47b9-8a9a-e841ca8cbc6c.png",
+      "original": "originals/half-elf-warlock-female-v1.png",
+      "original_sha256": "566527e55e423201eea65fe1c0ae613446b854af9c67c49536bc1897c2678cd5",
+      "webp_sha256": "9906cdd66d7e6d142c79b9102cd08af9b5541c199afe0d3044c1609b7e256fbc",
+      "webp_bytes": 135516
+    }
+  ],
+  "processing": "PNG archived unchanged; Lanczos resize to 800x1200 WebP quality 88. Decorative equipment does not grant game rules abilities."
+}

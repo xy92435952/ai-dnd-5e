@@ -1104,6 +1104,54 @@
       "race": "half-elf",
       "label": "吟游诗人 · 女性 · 半精灵",
       "path": "/assets/character-library-v1/half-elf-bard-female-v1.webp"
+    },
+    {
+      "id": "half-elf-wizard-male-v1",
+      "class": "wizard",
+      "gender": "male",
+      "race": "half-elf",
+      "label": "法师 · 男性 · 半精灵",
+      "path": "/assets/character-library-v1/half-elf-wizard-male-v1.webp"
+    },
+    {
+      "id": "half-elf-wizard-female-v1",
+      "class": "wizard",
+      "gender": "female",
+      "race": "half-elf",
+      "label": "法师 · 女性 · 半精灵",
+      "path": "/assets/character-library-v1/half-elf-wizard-female-v1.webp"
+    },
+    {
+      "id": "half-elf-sorcerer-male-v1",
+      "class": "sorcerer",
+      "gender": "male",
+      "race": "half-elf",
+      "label": "术士 · 男性 · 半精灵",
+      "path": "/assets/character-library-v1/half-elf-sorcerer-male-v1.webp"
+    },
+    {
+      "id": "half-elf-sorcerer-female-v1",
+      "class": "sorcerer",
+      "gender": "female",
+      "race": "half-elf",
+      "label": "术士 · 女性 · 半精灵",
+      "path": "/assets/character-library-v1/half-elf-sorcerer-female-v1.webp"
+    },
+    {
+      "id": "half-elf-warlock-male-v1",
+      "class": "warlock",
+      "gender": "male",
+      "race": "half-elf",
+      "label": "邪术师 · 男性 · 半精灵",
+      "path": "/assets/character-library-v1/half-elf-warlock-male-v1.webp"
+    },
+    {
+      "id": "half-elf-warlock-female-v1",
+      "class": "warlock",
+      "gender": "female",
+      "race": "half-elf",
+      "label": "邪术师 · 女性 · 半精灵",
+      "path": "/assets/character-library-v1/half-elf-warlock-female-v1.webp"
     }
   ]
 }

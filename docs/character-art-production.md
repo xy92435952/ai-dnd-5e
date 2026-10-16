@@ -125,3 +125,9 @@
 - 新增 6 张，累计 138/216，其中半精灵 18/24，剩余 78 张；来源记录为 half-elf-divine-nature-prompts.json。
 - 实用链甲罩袍、自然编织和旅人鲁特琴分别表达职业。男德鲁伊耳部偏色版本弃用，重新生成自然肤色版本后验收。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/half-elf-divine-top.jpg、half-elf-divine-bottom.jpg。
 - 后端外观专项 123 项、前端外观专项 122 项通过；138 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 19,529,324 字节。未部署。
+
+## 2026-10-16：半精灵法师、术士与邪术师，半精灵基础包完成
+
+- 新增 6 张，半精灵十二职业男女均齐备，共 24/24。六个种族累计 144/216，剩余 72 张；来源记录为 half-elf-arcane-prompts.json。
+- 书卷、掌中微光和封缄契约区分三职业，保持短尖耳、自然下颌及成熟面部。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/half-elf-arcane-top.jpg、half-elf-arcane-bottom.jpg。
+- 后端外观专项 129 项、前端外观专项 128 项通过；144 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 20,375,964 字节。下一种族为半兽人；未部署。
