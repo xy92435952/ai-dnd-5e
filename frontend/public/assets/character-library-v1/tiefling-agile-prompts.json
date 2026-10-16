@@ -1,0 +1,79 @@
+{
+  "date": "2026-10-16",
+  "source": "OpenAI built-in image_gen",
+  "assets": [
+    {
+      "id": "tiefling-ranger-male-v1",
+      "race": "tiefling",
+      "cls": "ranger",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult TIEFLING adventurer for a fantasy tabletop RPG portrait library. Natural adult humanoid anatomy with a distinct pair of modest curved forehead horns, slightly pointed ears, a single long slim tail subtly visible behind one hip, and solid golden eyes with NO iris, pupils or white sclera, just gentle natural catchlights. Restrained earthy reddish, copper or ash-purple skin as specified, natural facial age lines and believable hands. Neutral trustworthy capable adventurer, not devil villain and not seductive. Same practical full torso armor or clothing coverage for males and females; no midriff, no cleavage, no bikini armor, no exaggerated shoulders. Single independent vertical 2:3 portrait from head to knees. Horn tips completely inside frame with 6–8 percent empty background above them, eyes/face centered x50% around y20%, clear face for 88px upper-center avatar and 36px token. Mature painterly fantasy realism, visible fine brush texture, warm amber rimlight, dark umber atmospheric studio backdrop, restrained natural palette. No text, watermark, frame, glossy 3D, anime or large magic effects. Tail stays behind and never obstructs equipment. Opaque background.  Character: mature male with muted brick-red skin, rugged angular face, dark hair in a short low tie, modest backward curving dark horns, solid gold eyes. Class ranger: rugged brown leather armor, forest green cloak, shortbow held low, quiver over shoulder, trail pouch and knife sheathed. Ensure solid single-color golden eyes with no dark pupils. Two natural forehead horns and exactly one tail. Mature heroic traveler, correct hands.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-bf9beb67-0300-48e1-9c11-a0963223a63b.png",
+      "original": "originals/tiefling-ranger-male-v1.png",
+      "original_sha256": "eaa51f154aff8b5a79eb58749f9aff83739cdf3d32c6ad01a127a2458ea4a8ab",
+      "webp_sha256": "4f562d66c501bbec027a774e4a9ca453c2cae17fb345be01a672e76025f50d47",
+      "webp_bytes": 119878
+    },
+    {
+      "id": "tiefling-ranger-female-v1",
+      "race": "tiefling",
+      "cls": "ranger",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult TIEFLING adventurer for a fantasy tabletop RPG portrait library. Natural adult humanoid anatomy with a distinct pair of modest curved forehead horns, slightly pointed ears, a single long slim tail subtly visible behind one hip, and solid golden eyes with NO iris, pupils or white sclera, just gentle natural catchlights. Restrained earthy reddish, copper or ash-purple skin as specified, natural facial age lines and believable hands. Neutral trustworthy capable adventurer, not devil villain and not seductive. Same practical full torso armor or clothing coverage for males and females; no midriff, no cleavage, no bikini armor, no exaggerated shoulders. Single independent vertical 2:3 portrait from head to knees. Horn tips completely inside frame with 6–8 percent empty background above them, eyes/face centered x50% around y20%, clear face for 88px upper-center avatar and 36px token. Mature painterly fantasy realism, visible fine brush texture, warm amber rimlight, dark umber atmospheric studio backdrop, restrained natural palette. No text, watermark, frame, glossy 3D, anime or large magic effects. Tail stays behind and never obstructs equipment. Opaque background.  Character: mature female with warm copper-brown skin, oval face with freckles, black braided hair, modest swept dark horns, solid gold eyes. Class ranger: rugged brown leather armor fully covering chest, forest green cloak, shortbow held low, quiver over shoulder and trail pouch. Ensure solid single-color golden eyes with no dark pupils. Two natural forehead horns and exactly one tail. Mature heroic traveler, correct hands.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-096dbd6b-b5a7-4cda-8a36-5b92d9399c6f.png",
+      "original": "originals/tiefling-ranger-female-v1.png",
+      "original_sha256": "6006068196802571b3afa3c8e9c5257cb69667411beea40bb3cfe00e0ba19fb8",
+      "webp_sha256": "ba379cf6ebec67809d29f90579198e30c25480fab0fd640f27c65b0be00e15c8",
+      "webp_bytes": 112112
+    },
+    {
+      "id": "tiefling-rogue-male-v1",
+      "race": "tiefling",
+      "cls": "rogue",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult TIEFLING adventurer for a fantasy tabletop RPG portrait library. Natural adult humanoid anatomy with a distinct pair of modest curved forehead horns, slightly pointed ears, a single long slim tail subtly visible behind one hip, and solid golden eyes with NO iris, pupils or white sclera, just gentle natural catchlights. Restrained earthy reddish, copper or ash-purple skin as specified, natural facial age lines and believable hands. Neutral trustworthy capable adventurer, not devil villain and not seductive. Same practical full torso armor or clothing coverage for males and females; no midriff, no cleavage, no bikini armor, no exaggerated shoulders. Single independent vertical 2:3 portrait from head to knees. Horn tips completely inside frame with 6–8 percent empty background above them, eyes/face centered x50% around y20%, clear face for 88px upper-center avatar and 36px token. Mature painterly fantasy realism, visible fine brush texture, warm amber rimlight, dark umber atmospheric studio backdrop, restrained natural palette. No text, watermark, frame, glossy 3D, anime or large magic effects. Tail stays behind and never obstructs equipment. Opaque background.  Character: mature male with muted ash-mauve skin, narrow alert face, short black hair, small tightly curved black horns, solid gold eyes. Class rogue: dark brown leather vest over long sleeve undyed linen shirt, slate short cape, lockpick case, belt pouch and sheathed short sword. Ensure solid single-color golden eyes with no dark pupils. Two natural forehead horns and exactly one tail. Mature heroic traveler, correct hands.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-1efcdce1-fe06-41ae-ba69-141ddd5b6ab2.png",
+      "original": "originals/tiefling-rogue-male-v1.png",
+      "original_sha256": "b42f36747334c845cbedb08fe7f0c130275e872100b28d5ad9fdde1e1586088d",
+      "webp_sha256": "884de329b1b56016aa43c93f30181ec3cb7aa72444ce8619c6bcf2c5f11926d8",
+      "webp_bytes": 109120
+    },
+    {
+      "id": "tiefling-rogue-female-v1",
+      "race": "tiefling",
+      "cls": "rogue",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult TIEFLING adventurer for a fantasy tabletop RPG portrait library. Natural adult humanoid anatomy with a distinct pair of modest curved forehead horns, slightly pointed ears, a single long slim tail subtly visible behind one hip, and solid golden eyes with NO iris, pupils or white sclera, just gentle natural catchlights. Restrained earthy reddish, copper or ash-purple skin as specified, natural facial age lines and believable hands. Neutral trustworthy capable adventurer, not devil villain and not seductive. Same practical full torso armor or clothing coverage for males and females; no midriff, no cleavage, no bikini armor, no exaggerated shoulders. Single independent vertical 2:3 portrait from head to knees. Horn tips completely inside frame with 6–8 percent empty background above them, eyes/face centered x50% around y20%, clear face for 88px upper-center avatar and 36px token. Mature painterly fantasy realism, visible fine brush texture, warm amber rimlight, dark umber atmospheric studio backdrop, restrained natural palette. No text, watermark, frame, glossy 3D, anime or large magic effects. Tail stays behind and never obstructs equipment. Opaque background.  Character: mature female with muted auburn-red skin, broad alert face, black hair swept into short practical cut, small curved charcoal horns, solid gold eyes. Class rogue: dark brown leather vest over full coverage linen shirt, slate short cape, lockpick case, belt pouch and sheathed short sword. Ensure solid single-color golden eyes with no dark pupils. Two natural forehead horns and exactly one tail. Mature heroic traveler, correct hands.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-63ad71f0-ae1c-443e-a205-3286606c27ef.png",
+      "original": "originals/tiefling-rogue-female-v1.png",
+      "original_sha256": "a7a3a04fad06e639613e5dd70f085df760386b2c406439f2091986c0665e6941",
+      "webp_sha256": "1d9aabcd5676fa75e0436f792daa91a130a350c6d2d4d50ea8e44dc788d93d69",
+      "webp_bytes": 106752
+    },
+    {
+      "id": "tiefling-monk-male-v1",
+      "race": "tiefling",
+      "cls": "monk",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult TIEFLING adventurer for a fantasy tabletop RPG portrait library. Natural adult humanoid anatomy with a distinct pair of modest curved forehead horns, slightly pointed ears, a single long slim tail subtly visible behind one hip, and solid golden eyes with NO iris, pupils or white sclera, just gentle natural catchlights. Restrained earthy reddish, copper or ash-purple skin as specified, natural facial age lines and believable hands. Neutral trustworthy capable adventurer, not devil villain and not seductive. Same practical full torso armor or clothing coverage for males and females; no midriff, no cleavage, no bikini armor, no exaggerated shoulders. Single independent vertical 2:3 portrait from head to knees. Horn tips completely inside frame with 6–8 percent empty background above them, eyes/face centered x50% around y20%, clear face for 88px upper-center avatar and 36px token. Mature painterly fantasy realism, visible fine brush texture, warm amber rimlight, dark umber atmospheric studio backdrop, restrained natural palette. No text, watermark, frame, glossy 3D, anime or large magic effects. Tail stays behind and never obstructs equipment. Opaque background.  Character: mature athletic male with warm muted terracotta skin, long thoughtful face, cropped dark hair, low compact backward horns, solid gold eyes. Class monk: plain ochre and slate wrap tunic covering torso, linen hand wraps, loose trousers and simple upright quarterstaff. Ensure solid single-color golden eyes with no dark pupils. Two natural forehead horns and exactly one tail. Mature heroic traveler, correct hands. CRITICAL FRAMING: end the image at the kneecaps; exclude all shins, ankles and feet. The head with horns occupies the upper fifth of canvas and torso is large, knee-length portrait, absolutely no full body.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-d6cc6652-9c60-4d30-9b46-48f4082d7722.png",
+      "original": "originals/tiefling-monk-male-v1.png",
+      "original_sha256": "ffcf1b90b322479a6fb32dcf19aacba3468b32f37866ddf58d239f95feb5668d",
+      "webp_sha256": "a4dc8b836abef4573bd3c434f37a38e4f1c8912b532065d2eda3228ee0d3cff6",
+      "webp_bytes": 114734
+    },
+    {
+      "id": "tiefling-monk-female-v1",
+      "race": "tiefling",
+      "cls": "monk",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult TIEFLING adventurer for a fantasy tabletop RPG portrait library. Natural adult humanoid anatomy with a distinct pair of modest curved forehead horns, slightly pointed ears, a single long slim tail subtly visible behind one hip, and solid golden eyes with NO iris, pupils or white sclera, just gentle natural catchlights. Restrained earthy reddish, copper or ash-purple skin as specified, natural facial age lines and believable hands. Neutral trustworthy capable adventurer, not devil villain and not seductive. Same practical full torso armor or clothing coverage for males and females; no midriff, no cleavage, no bikini armor, no exaggerated shoulders. Single independent vertical 2:3 portrait from head to knees. Horn tips completely inside frame with 6–8 percent empty background above them, eyes/face centered x50% around y20%, clear face for 88px upper-center avatar and 36px token. Mature painterly fantasy realism, visible fine brush texture, warm amber rimlight, dark umber atmospheric studio backdrop, restrained natural palette. No text, watermark, frame, glossy 3D, anime or large magic effects. Tail stays behind and never obstructs equipment. Opaque background.  Character: mature athletic female with muted rose-copper skin, strong calm face, dark hair in small bun, low compact backward horns, solid gold eyes. Class monk: plain ochre and slate wrap tunic covering torso, linen wrist wraps, loose trousers and simple upright quarterstaff. Ensure solid single-color golden eyes with no dark pupils. Two natural forehead horns and exactly one tail. Mature heroic traveler, correct hands. CRITICAL EYES: both visible eyeballs are uniform opaque solid molten-gold surfaces with absolutely no iris rings, no black central pupils, no white sclera. Small soft catchlights only. CRITICAL FRAMING: end at kneecaps, no feet or ankles.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-ca04893e-29cf-47c8-aade-c075a8ab757d.png",
+      "original": "originals/tiefling-monk-female-v1.png",
+      "original_sha256": "d18b2715bcc193ad30347bbd5f5eb8a310e1a630c1e2926e669df6bcef168287",
+      "webp_sha256": "7a4afd447468a4be5cbb7b07c5c894a13d9c5a08c595a6595d025f25e7393157",
+      "webp_bytes": 121142
+    }
+  ],
+  "processing": "PNG archived unchanged; Lanczos resize to 800x1200 WebP quality 88. Decorative equipment does not grant game rules abilities."
+}

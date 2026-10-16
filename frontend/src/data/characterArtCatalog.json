@@ -1584,6 +1584,54 @@
       "race": "tiefling",
       "label": "野蛮人 · 女性 · 提夫林",
       "path": "/assets/character-library-v1/tiefling-barbarian-female-v1.webp"
+    },
+    {
+      "id": "tiefling-ranger-male-v1",
+      "class": "ranger",
+      "gender": "male",
+      "race": "tiefling",
+      "label": "游侠 · 男性 · 提夫林",
+      "path": "/assets/character-library-v1/tiefling-ranger-male-v1.webp"
+    },
+    {
+      "id": "tiefling-ranger-female-v1",
+      "class": "ranger",
+      "gender": "female",
+      "race": "tiefling",
+      "label": "游侠 · 女性 · 提夫林",
+      "path": "/assets/character-library-v1/tiefling-ranger-female-v1.webp"
+    },
+    {
+      "id": "tiefling-rogue-male-v1",
+      "class": "rogue",
+      "gender": "male",
+      "race": "tiefling",
+      "label": "游荡者 · 男性 · 提夫林",
+      "path": "/assets/character-library-v1/tiefling-rogue-male-v1.webp"
+    },
+    {
+      "id": "tiefling-rogue-female-v1",
+      "class": "rogue",
+      "gender": "female",
+      "race": "tiefling",
+      "label": "游荡者 · 女性 · 提夫林",
+      "path": "/assets/character-library-v1/tiefling-rogue-female-v1.webp"
+    },
+    {
+      "id": "tiefling-monk-male-v1",
+      "class": "monk",
+      "gender": "male",
+      "race": "tiefling",
+      "label": "武僧 · 男性 · 提夫林",
+      "path": "/assets/character-library-v1/tiefling-monk-male-v1.webp"
+    },
+    {
+      "id": "tiefling-monk-female-v1",
+      "class": "monk",
+      "gender": "female",
+      "race": "tiefling",
+      "label": "武僧 · 女性 · 提夫林",
+      "path": "/assets/character-library-v1/tiefling-monk-female-v1.webp"
     }
   ]
 }

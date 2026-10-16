@@ -185,3 +185,9 @@
 - 新增 6 张，累计 198/216，其中提夫林 6/24，剩余 18 张；来源记录为 tiefling-martial-prompts.json。
 - 额角、尖耳、单尾与单色眼睛区分种族，采用成熟可靠冒险者气质；女战士重生成以修正眼睛。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/tiefling-martial-top.jpg、tiefling-martial-bottom.jpg。
 - 后端外观专项 183 项、前端外观专项 182 项通过；198 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 27,944,624 字节。未部署。
+
+## 2026-10-16：提夫林游侠、游荡者与武僧
+
+- 新增 6 张，累计 204/216，其中提夫林 12/24，剩余 12 张；来源记录为 tiefling-agile-prompts.json。
+- 游侠短弓、游荡者工具袋、武僧布衣长棍清楚，保持额角、单尾和金色眼睛；男武僧因构图过远、女武僧因明显瞳孔重生成后通过验收。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/tiefling-agile-top.jpg、tiefling-agile-bottom.jpg。
+- 后端外观专项 189 项、前端外观专项 188 项通过；204 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 28,628,362 字节。未部署。
