@@ -480,6 +480,54 @@
       "race": "dwarf",
       "label": "武僧 · 女性 · 矮人",
       "path": "/assets/character-library-v1/dwarf-monk-female-v1.webp"
+    },
+    {
+      "id": "dwarf-cleric-male-v1",
+      "class": "cleric",
+      "gender": "male",
+      "race": "dwarf",
+      "label": "牧师 · 男性 · 矮人",
+      "path": "/assets/character-library-v1/dwarf-cleric-male-v1.webp"
+    },
+    {
+      "id": "dwarf-cleric-female-v1",
+      "class": "cleric",
+      "gender": "female",
+      "race": "dwarf",
+      "label": "牧师 · 女性 · 矮人",
+      "path": "/assets/character-library-v1/dwarf-cleric-female-v1.webp"
+    },
+    {
+      "id": "dwarf-druid-male-v1",
+      "class": "druid",
+      "gender": "male",
+      "race": "dwarf",
+      "label": "德鲁伊 · 男性 · 矮人",
+      "path": "/assets/character-library-v1/dwarf-druid-male-v1.webp"
+    },
+    {
+      "id": "dwarf-druid-female-v1",
+      "class": "druid",
+      "gender": "female",
+      "race": "dwarf",
+      "label": "德鲁伊 · 女性 · 矮人",
+      "path": "/assets/character-library-v1/dwarf-druid-female-v1.webp"
+    },
+    {
+      "id": "dwarf-bard-male-v1",
+      "class": "bard",
+      "gender": "male",
+      "race": "dwarf",
+      "label": "吟游诗人 · 男性 · 矮人",
+      "path": "/assets/character-library-v1/dwarf-bard-male-v1.webp"
+    },
+    {
+      "id": "dwarf-bard-female-v1",
+      "class": "bard",
+      "gender": "female",
+      "race": "dwarf",
+      "label": "吟游诗人 · 女性 · 矮人",
+      "path": "/assets/character-library-v1/dwarf-bard-female-v1.webp"
     }
   ]
 }

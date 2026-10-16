@@ -47,3 +47,9 @@
 - 新增 6 张，累计 60/216，其中矮人 12/24，剩余 156 张。来源记录为 dwarf-agile-prompts.json。
 - 绿披风与弓、灰皮甲与工具袋、赭色训练服与长棍区分职业；继续宽厚短肢的成人比例。完整图和浏览器 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/dwarf-agile-top.jpg、dwarf-agile-bottom.jpg。
 - 后端外观专项 45 项、前端外观专项 44 项通过；60 张目录图及原稿的解码、尺寸与来源哈希校验通过，WebP 合计 8,241,732 字节。未部署。
+
+## 2026-10-16：矮人牧师、德鲁伊与吟游诗人
+
+- 新增 6 张，累计 66/216，其中矮人 18/24，剩余 150 张；来源记录为 dwarf-divine-nature-prompts.json。
+- 链甲圣徽、自然织物木杖、旅行服鲁特琴表达职业，保留成熟宽方面部、厚胸短肢与实用覆盖。逐张完整图审阅和浏览器 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/dwarf-divine-top.jpg、dwarf-divine-bottom.jpg。
+- 后端外观专项 51 项、前端外观专项 50 项通过；66 张已登记资源解码、尺寸和来源哈希校验通过，WebP 合计 9,324,824 字节。本批无规则或数据库变更，未部署。
