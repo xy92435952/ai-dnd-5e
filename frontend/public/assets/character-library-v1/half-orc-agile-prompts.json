@@ -1,0 +1,79 @@
+{
+  "date": "2026-10-16",
+  "source": "OpenAI built-in image_gen",
+  "assets": [
+    {
+      "id": "half-orc-ranger-male-v1",
+      "race": "half-orc",
+      "cls": "ranger",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult HALF-ORC adventurer for a fantasy tabletop RPG portrait library. Independent vertical 2:3 painting framed head to knees, not full body. Clearly half-orc anatomy: tall powerful adult build, thick neck and broad strong shoulders, substantial muscular forearms, heavy broad lower jaw, a broad slightly flattened nose, small pointed ears, two modest lower canine tusks visible at closed mouth, thoughtful humanlike eyes. Muted olive gray-green natural skin; never merely a green human or a child. Equal strong capable adult anatomy for men and women. Neutral reliable adventurer, not a snarling evil caricature. Mature painterly fantasy realism, fine visible brush texture, warm amber rimlight on dark umber studio atmosphere, restrained earthy palette. Face centered x50% y18% with head margin and clear eyes for upper-center 88px avatar and 36px token. Practical full torso coverage, no bare midriff or bikini armor. No text, watermark, frame, glossy 3D, anime, extravagant magic. Opaque background.  Character: a mature male with weathered moss-gray skin, squared jaw, short coarse black hair tied back and thoughtful hazel eyes. Class ranger: fitted rugged brown leather armor tailored to broad torso, dark green cloak, shortbow held low, arrows over shoulder, small trail knife sheathed. Show both small tusks clearly, anatomically correct hands and believable practical gear. Head through knees composition.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-ef4a40b9-49f0-484a-a72b-93c6a5917fdd.png",
+      "original": "originals/half-orc-ranger-male-v1.png",
+      "original_sha256": "3104c82d241a447708d77e47d9f0d2a12db7ddc875117bb0a4f585e7f4d80152",
+      "webp_sha256": "fdb9d8ab6e052225593587e0103311b0ae457c75aa3a6bde7debad376af0951b",
+      "webp_bytes": 144832
+    },
+    {
+      "id": "half-orc-ranger-female-v1",
+      "race": "half-orc",
+      "cls": "ranger",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult HALF-ORC adventurer for a fantasy tabletop RPG portrait library. Independent vertical 2:3 painting framed head to knees, not full body. Clearly half-orc anatomy: tall powerful adult build, thick neck and broad strong shoulders, substantial muscular forearms, heavy broad lower jaw, a broad slightly flattened nose, small pointed ears, two modest lower canine tusks visible at closed mouth, thoughtful humanlike eyes. Muted olive gray-green natural skin; never merely a green human or a child. Equal strong capable adult anatomy for men and women. Neutral reliable adventurer, not a snarling evil caricature. Mature painterly fantasy realism, fine visible brush texture, warm amber rimlight on dark umber studio atmosphere, restrained earthy palette. Face centered x50% y18% with head margin and clear eyes for upper-center 88px avatar and 36px token. Practical full torso coverage, no bare midriff or bikini armor. No text, watermark, frame, glossy 3D, anime, extravagant magic. Opaque background.  Character: a mature broad-shouldered female with weathered warm olive-gray skin, thick dark braid and calm amber eyes, small visible lower tusks. Class ranger: rugged brown leather armor tailored to strong torso, forest green cloak, shortbow held low, quiver over shoulder and trail pouch. Show both small tusks clearly, anatomically correct hands and believable practical gear. Head through knees composition.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-3661edef-dcef-4df8-ad28-5523339af4e0.png",
+      "original": "originals/half-orc-ranger-female-v1.png",
+      "original_sha256": "a49ea447efbeecfecc6070e49bab49e051a4c6575306ff5073874f41ea8fa58d",
+      "webp_sha256": "7db1c36ea2e63e67e6d0ef605c9669668e26bf4fa7b24d24278bd42649c59f22",
+      "webp_bytes": 127414
+    },
+    {
+      "id": "half-orc-rogue-male-v1",
+      "race": "half-orc",
+      "cls": "rogue",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult HALF-ORC adventurer for a fantasy tabletop RPG portrait library. Independent vertical 2:3 painting framed head to knees, not full body. Clearly half-orc anatomy: tall powerful adult build, thick neck and broad strong shoulders, substantial muscular forearms, heavy broad lower jaw, a broad slightly flattened nose, small pointed ears, two modest lower canine tusks visible at closed mouth, thoughtful humanlike eyes. Muted olive gray-green natural skin; never merely a green human or a child. Equal strong capable adult anatomy for men and women. Neutral reliable adventurer, not a snarling evil caricature. Mature painterly fantasy realism, fine visible brush texture, warm amber rimlight on dark umber studio atmosphere, restrained earthy palette. Face centered x50% y18% with head margin and clear eyes for upper-center 88px avatar and 36px token. Practical full torso coverage, no bare midriff or bikini armor. No text, watermark, frame, glossy 3D, anime, extravagant magic. Opaque background.  Character: an adult male with cool gray-green skin, a broad alert face, cropped black hair and a small old cheek scar, calm amber eyes. Class rogue: dark brown fitted leather vest over long-sleeve undyed linen shirt, charcoal short cape, lockpick case, belt pouch and sheathed short sword; controlled relaxed stance. Show both small tusks clearly, anatomically correct hands and believable practical gear. Head through knees composition.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-751e3981-037b-4699-b395-3eb361987aeb.png",
+      "original": "originals/half-orc-rogue-male-v1.png",
+      "original_sha256": "85d8d1638cdc1291a982f65628d92bbf5485036f1f9f42830acd4e9fc63960a8",
+      "webp_sha256": "7c362f94aec81b0e40e5c8f61fa570a474be71c33182ba1eafd245beb4544524",
+      "webp_bytes": 137502
+    },
+    {
+      "id": "half-orc-rogue-female-v1",
+      "race": "half-orc",
+      "cls": "rogue",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult HALF-ORC adventurer for a fantasy tabletop RPG portrait library. Independent vertical 2:3 painting framed head to knees, not full body. Clearly half-orc anatomy: tall powerful adult build, thick neck and broad strong shoulders, substantial muscular forearms, heavy broad lower jaw, a broad slightly flattened nose, small pointed ears, two modest lower canine tusks visible at closed mouth, thoughtful humanlike eyes. Muted olive gray-green natural skin; never merely a green human or a child. Equal strong capable adult anatomy for men and women. Neutral reliable adventurer, not a snarling evil caricature. Mature painterly fantasy realism, fine visible brush texture, warm amber rimlight on dark umber studio atmosphere, restrained earthy palette. Face centered x50% y18% with head margin and clear eyes for upper-center 88px avatar and 36px token. Practical full torso coverage, no bare midriff or bikini armor. No text, watermark, frame, glossy 3D, anime, extravagant magic. Opaque background.  Character: an adult muscular female with slate olive skin, broad jaw, one short cheek scar, black hair swept to one side and watchful brown eyes. Class rogue: dark leather vest over full coverage long-sleeve linen shirt, charcoal short cape, lockpick case, belt pouches, sheathed short sword; competent relaxed stance. Show both small tusks clearly, anatomically correct hands and believable practical gear. Head through knees composition.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-99052902-bbab-49e9-ba7c-89278e687b9b.png",
+      "original": "originals/half-orc-rogue-female-v1.png",
+      "original_sha256": "4c61a1f50b6d121a1eba476f40bd51104d207944bfc8be92a8109078c8df57f3",
+      "webp_sha256": "d8dabd6564c84f3ed273a3ff3c3bf682da35015bfd729baea34922822b47f9fe",
+      "webp_bytes": 122816
+    },
+    {
+      "id": "half-orc-monk-male-v1",
+      "race": "half-orc",
+      "cls": "monk",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult HALF-ORC adventurer for a fantasy tabletop RPG portrait library. Independent vertical 2:3 painting framed head to knees, not full body. Clearly half-orc anatomy: tall powerful adult build, thick neck and broad strong shoulders, substantial muscular forearms, heavy broad lower jaw, a broad slightly flattened nose, small pointed ears, two modest lower canine tusks visible at closed mouth, thoughtful humanlike eyes. Muted olive gray-green natural skin; never merely a green human or a child. Equal strong capable adult anatomy for men and women. Neutral reliable adventurer, not a snarling evil caricature. Mature painterly fantasy realism, fine visible brush texture, warm amber rimlight on dark umber studio atmosphere, restrained earthy palette. Face centered x50% y18% with head margin and clear eyes for upper-center 88px avatar and 36px token. Practical full torso coverage, no bare midriff or bikini armor. No text, watermark, frame, glossy 3D, anime, extravagant magic. Opaque background.  Character: a mature large-framed male with warm gray-green skin, shaved head, heavy jaw and peaceful deep-set brown eyes. Class monk: plain ochre and slate wrap tunic fully covering chest, loose travel trousers, linen hand wraps, simple wooden quarterstaff held upright. Show both small tusks clearly, anatomically correct hands and believable practical gear. Head through knees composition.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-44d88e05-4a1f-4d22-9ffc-070a437c1fea.png",
+      "original": "originals/half-orc-monk-male-v1.png",
+      "original_sha256": "9b3f8309e5b7df3f16e0c65fa0379465dc2f0e677f6e86f8b29a9a8181c19646",
+      "webp_sha256": "eede3e7afb97438a6a5c3d83ed68717706a818a7961467c72963c6105d8960b3",
+      "webp_bytes": 144968
+    },
+    {
+      "id": "half-orc-monk-female-v1",
+      "race": "half-orc",
+      "cls": "monk",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult HALF-ORC adventurer for a fantasy tabletop RPG portrait library. Independent vertical 2:3 painting framed head to knees, not full body. Clearly half-orc anatomy: tall powerful adult build, thick neck and broad strong shoulders, substantial muscular forearms, heavy broad lower jaw, a broad slightly flattened nose, small pointed ears, two modest lower canine tusks visible at closed mouth, thoughtful humanlike eyes. Muted olive gray-green natural skin; never merely a green human or a child. Equal strong capable adult anatomy for men and women. Neutral reliable adventurer, not a snarling evil caricature. Mature painterly fantasy realism, fine visible brush texture, warm amber rimlight on dark umber studio atmosphere, restrained earthy palette. Face centered x50% y18% with head margin and clear eyes for upper-center 88px avatar and 36px token. Practical full torso coverage, no bare midriff or bikini armor. No text, watermark, frame, glossy 3D, anime, extravagant magic. Opaque background.  Character: a mature powerfully built female with warm olive-gray skin, coarse dark hair in a compact knot, broad jaw and composed amber eyes. Class monk: plain ochre and slate wrap tunic fully covering chest, loose trousers, linen wrist wraps, simple wooden quarterstaff. Show both small tusks clearly, anatomically correct hands and believable practical gear. Head through knees composition.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-b94dc4c6-e522-430a-ac32-02af3ec97ffd.png",
+      "original": "originals/half-orc-monk-female-v1.png",
+      "original_sha256": "4bb35ca39a354efbe5a384da03451c603785fa317d3dfa0be949cb0947cc6b02",
+      "webp_sha256": "001ee5af5bd4bb7393c73cffe4677765efcbcd61552e1bea7034963b989fe48b",
+      "webp_bytes": 108810
+    }
+  ],
+  "processing": "PNG archived unchanged; Lanczos resize to 800x1200 WebP quality 88. Decorative equipment does not grant game rules abilities."
+}

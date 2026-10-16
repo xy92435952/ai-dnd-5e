@@ -137,3 +137,9 @@
 - 新增 6 张，累计 150/216，其中半兽人 6/24，剩余 66 张；来源记录为 half-orc-martial-prompts.json。
 - 宽下颌、小獠牙、厚颈与强壮肩臂体现半兽人体貌，表情中立可靠，男女装备覆盖一致。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/half-orc-martial-top.jpg、half-orc-martial-bottom.jpg。
 - 后端外观专项 135 项、前端外观专项 134 项通过；150 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 21,287,652 字节。未部署。
+
+## 2026-10-16：半兽人游侠、游荡者与武僧
+
+- 新增 6 张，累计 156/216，其中半兽人 12/24，剩余 60 张；来源记录为 half-orc-agile-prompts.json。
+- 短弓皮甲、工具袋和布衣长棍区分职业；灰绿肤色、宽下颌、粗颈与小獠牙保持一致，男女都是强壮成人体型。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/half-orc-agile-top.jpg、half-orc-agile-bottom.jpg。
+- 后端外观专项 141 项、前端外观专项 140 项通过；156 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 22,073,994 字节。未部署。
