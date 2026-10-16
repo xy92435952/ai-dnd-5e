@@ -1,0 +1,79 @@
+{
+  "date": "2026-10-16",
+  "source": "OpenAI built-in image_gen",
+  "assets": [
+    {
+      "id": "dragonborn-wizard-male-v1",
+      "race": "dragonborn",
+      "cls": "wizard",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult DRAGONBORN adventurer for a fantasy tabletop RPG portrait library, D&D 5e 2014 basic dragonborn anatomy. Upright tall strong humanoid body with true draconic head, elongated reptilian snout and scaled powerful neck, visible interlocking scales and natural horn crown. No human face, hair, eyebrows, ears or fleshy lips, no wings and no tail. Clothing fully covers flat reptilian chest and torso, no human breasts. Intelligent calm eyes, neutral capable adventurer. Gender expressed through different head shape and horn silhouette while both are athletic adults. Independent single 2:3 portrait framed head to knees. Face centered x50% y18-20%, complete head and horns with at least 5% top margin; clear eyes suitable for 88px upper-center avatar and 36px token. Mature hand-painted fantasy realism with fine visible brush texture, dark umber atmospheric backdrop, warm amber rimlight, restrained natural colors. Practical equipment and anatomically plausible scaled hands with short claws. No text, watermark, frame, glossy 3D, anime or extravagant magic. Opaque background.  Character: older male with weathered muted bronze scales, robust elongated snout, two compact backward swept dark horns and wise amber eyes. Class wizard: indigo wool robe fitted to reptilian shoulders and flat torso, leather belt, small bronze clasp; worn spellbook and simple wooden staff. Composition must include empty background above all horn tips, at least 7 percent of image height. Low compact horns, no human-like facial traits. Head through knees, not chest crop.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-b5cb3003-70a4-4506-ae31-df1d21b74c23.png",
+      "original": "originals/dragonborn-wizard-male-v1.png",
+      "original_sha256": "79ee74ce1f9a1c41063c7f619b8287ecace5e628d042451f326613899e6edf9e",
+      "webp_sha256": "0bdbea8054f4fe6fa4cb6294d35516f4b13e50539b5055cc99140716ea0fc6a3",
+      "webp_bytes": 113874
+    },
+    {
+      "id": "dragonborn-wizard-female-v1",
+      "race": "dragonborn",
+      "cls": "wizard",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult DRAGONBORN adventurer for a fantasy tabletop RPG portrait library, D&D 5e 2014 basic dragonborn anatomy. Upright tall strong humanoid body with true draconic head, elongated reptilian snout and scaled powerful neck, visible interlocking scales and natural horn crown. No human face, hair, eyebrows, ears or fleshy lips, no wings and no tail. Clothing fully covers flat reptilian chest and torso, no human breasts. Intelligent calm eyes, neutral capable adventurer. Gender expressed through different head shape and horn silhouette while both are athletic adults. Independent single 2:3 portrait framed head to knees. Face centered x50% y18-20%, complete head and horns with at least 5% top margin; clear eyes suitable for 88px upper-center avatar and 36px token. Mature hand-painted fantasy realism with fine visible brush texture, dark umber atmospheric backdrop, warm amber rimlight, restrained natural colors. Practical equipment and anatomically plausible scaled hands with short claws. No text, watermark, frame, glossy 3D, anime or extravagant magic. Opaque background.  Character: older female with pale copper scales, finer elongated snout, compact backward swept ivory horns and wise gold eyes. Class wizard: indigo wool robe with practical flat front and high neck, leather belt, bronze clasp; old spellbook and simple wooden staff. Composition must include empty background above all horn tips, at least 7 percent of image height. Low compact horns, no human-like facial traits. Head through knees, not chest crop.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-98964d41-b5c0-40a0-8762-2648d1c23d5a.png",
+      "original": "originals/dragonborn-wizard-female-v1.png",
+      "original_sha256": "19dfa7b92d59e90ed9b75ad710812e5077c2730de73d23c13c1a8a103b6d851c",
+      "webp_sha256": "d0aa1a06b94020622b8a9e1e35e1bf73a86d78ee90e9f09940e5c5b5cd02833c",
+      "webp_bytes": 144434
+    },
+    {
+      "id": "dragonborn-sorcerer-male-v1",
+      "race": "dragonborn",
+      "cls": "sorcerer",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult DRAGONBORN adventurer for a fantasy tabletop RPG portrait library, D&D 5e 2014 basic dragonborn anatomy. Upright tall strong humanoid body with true draconic head, elongated reptilian snout and scaled powerful neck, visible interlocking scales and natural horn crown. No human face, hair, eyebrows, ears or fleshy lips, no wings and no tail. Clothing fully covers flat reptilian chest and torso, no human breasts. Intelligent calm eyes, neutral capable adventurer. Gender expressed through different head shape and horn silhouette while both are athletic adults. Independent single 2:3 portrait framed head to knees. Face centered x50% y18-20%, complete head and horns with at least 5% top margin; clear eyes suitable for 88px upper-center avatar and 36px token. Mature hand-painted fantasy realism with fine visible brush texture, dark umber atmospheric backdrop, warm amber rimlight, restrained natural colors. Practical equipment and anatomically plausible scaled hands with short claws. No text, watermark, frame, glossy 3D, anime or extravagant magic. Opaque background.  Character: mature male with muted rust-red scales, broad draconic muzzle, short dark backward horns and calm golden eyes. Class sorcerer: burgundy travel coat over full coverage linen tunic fitted to flat scaled torso, amber pendant, small gold ember hovering above one clawed open palm below chest. Composition must include empty background above all horn tips, at least 7 percent of image height. Low compact horns, no human-like facial traits. Head through knees, not chest crop.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-3b494aaf-b8b5-4ab9-a178-77537a487095.png",
+      "original": "originals/dragonborn-sorcerer-male-v1.png",
+      "original_sha256": "081e8011995f73f3e6bfd3f2d970b1a1944b31cea7a4b32dc5970e379dddab73",
+      "webp_sha256": "3820a47ab89a900583e9465405a5e604ca9d444930ae445afb6847d7ada372be",
+      "webp_bytes": 114598
+    },
+    {
+      "id": "dragonborn-sorcerer-female-v1",
+      "race": "dragonborn",
+      "cls": "sorcerer",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult DRAGONBORN adventurer for a fantasy tabletop RPG portrait library, D&D 5e 2014 basic dragonborn anatomy. Upright tall strong humanoid body with true draconic head, elongated reptilian snout and scaled powerful neck, visible interlocking scales and natural horn crown. No human face, hair, eyebrows, ears or fleshy lips, no wings and no tail. Clothing fully covers flat reptilian chest and torso, no human breasts. Intelligent calm eyes, neutral capable adventurer. Gender expressed through different head shape and horn silhouette while both are athletic adults. Independent single 2:3 portrait framed head to knees. Face centered x50% y18-20%, complete head and horns with at least 5% top margin; clear eyes suitable for 88px upper-center avatar and 36px token. Mature hand-painted fantasy realism with fine visible brush texture, dark umber atmospheric backdrop, warm amber rimlight, restrained natural colors. Practical equipment and anatomically plausible scaled hands with short claws. No text, watermark, frame, glossy 3D, anime or extravagant magic. Opaque background.  Character: mature female with muted copper-red scales, narrower draconic muzzle, small swept dark horns and calm gold eyes. Class sorcerer: burgundy high-neck travel coat with flat torso shape over linen tunic, amber pendant, small gold ember over one clawed open palm below chest. Composition must include empty background above all horn tips, at least 7 percent of image height. Low compact horns, no human-like facial traits. Head through knees, not chest crop.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-a71b11f2-2b7d-4580-842b-7419269479ae.png",
+      "original": "originals/dragonborn-sorcerer-female-v1.png",
+      "original_sha256": "00c411c6dc24dafa4c2155c02b5fc6aa5842e4c6608e760e46ca903790c418e2",
+      "webp_sha256": "a542cf03a5d1856021eaf6a1bbba550a8a8f4e1b6a1248fd733330b07f611eea",
+      "webp_bytes": 104824
+    },
+    {
+      "id": "dragonborn-warlock-male-v1",
+      "race": "dragonborn",
+      "cls": "warlock",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult DRAGONBORN adventurer for a fantasy tabletop RPG portrait library, D&D 5e 2014 basic dragonborn anatomy. Upright tall strong humanoid body with true draconic head, elongated reptilian snout and scaled powerful neck, visible interlocking scales and natural horn crown. No human face, hair, eyebrows, ears or fleshy lips, no wings and no tail. Clothing fully covers flat reptilian chest and torso, no human breasts. Intelligent calm eyes, neutral capable adventurer. Gender expressed through different head shape and horn silhouette while both are athletic adults. Independent single 2:3 portrait framed head to knees. Face centered x50% y18-20%, complete head and horns with at least 5% top margin; clear eyes suitable for 88px upper-center avatar and 36px token. Mature hand-painted fantasy realism with fine visible brush texture, dark umber atmospheric backdrop, warm amber rimlight, restrained natural colors. Practical equipment and anatomically plausible scaled hands with short claws. No text, watermark, frame, glossy 3D, anime or extravagant magic. Opaque background.  Character: mature male with weathered dark pewter-bronze scales, substantial angular long muzzle, compact low dark horn crown and reflective amber eyes. Class warlock: charcoal green closed wool coat and cloak with flat protective chest, weathered bronze amulet, sealed parchment contract and simple wand. Composition must include empty background above all horn tips, at least 7 percent of image height. Low compact horns, no human-like facial traits. Head through knees, not chest crop.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-b4831df1-258e-443e-a134-8170ca627bfc.png",
+      "original": "originals/dragonborn-warlock-male-v1.png",
+      "original_sha256": "993dd899aa5b052d2e144c428b590eb9583a49ae9bb1442bf969ef0bdba082a6",
+      "webp_sha256": "a2de860715e84bd5dfa3a8e394e1265d5e86edf2a8b0f76a80ae7b736533f1aa",
+      "webp_bytes": 127208
+    },
+    {
+      "id": "dragonborn-warlock-female-v1",
+      "race": "dragonborn",
+      "cls": "warlock",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult DRAGONBORN adventurer for a fantasy tabletop RPG portrait library, D&D 5e 2014 basic dragonborn anatomy. Upright tall strong humanoid body with true draconic head, elongated reptilian snout and scaled powerful neck, visible interlocking scales and natural horn crown. No human face, hair, eyebrows, ears or fleshy lips, no wings and no tail. Clothing fully covers flat reptilian chest and torso, no human breasts. Intelligent calm eyes, neutral capable adventurer. Gender expressed through different head shape and horn silhouette while both are athletic adults. Independent single 2:3 portrait framed head to knees. Face centered x50% y18-20%, complete head and horns with at least 5% top margin; clear eyes suitable for 88px upper-center avatar and 36px token. Mature hand-painted fantasy realism with fine visible brush texture, dark umber atmospheric backdrop, warm amber rimlight, restrained natural colors. Practical equipment and anatomically plausible scaled hands with short claws. No text, watermark, frame, glossy 3D, anime or extravagant magic. Opaque background.  Character: mature female with muted violet-gray scales, refined long muzzle, compact swept ivory horns and reflective gold eyes. Class warlock: charcoal green closed wool coat and cloak with flat protective chest, weathered bronze amulet, sealed parchment contract and simple wand. Composition must include empty background above all horn tips, at least 7 percent of image height. Low compact horns, no human-like facial traits. Head through knees, not chest crop.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-044df0d9-d4c3-4136-bc20-7e115a46ccaa.png",
+      "original": "originals/dragonborn-warlock-female-v1.png",
+      "original_sha256": "3abc5f8bf529333d12ab6b34a9a86fde19ec2a0d20a041564ef63569e644471d",
+      "webp_sha256": "38b139e62d607647ef16db9cb7da16e4eb62eb44bc3300818931e2ec9d2721de",
+      "webp_bytes": 135070
+    }
+  ],
+  "processing": "PNG archived unchanged; Lanczos resize to 800x1200 WebP quality 88. Decorative equipment does not grant game rules abilities."
+}

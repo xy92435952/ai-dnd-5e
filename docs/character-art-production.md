@@ -173,3 +173,9 @@
 - 新增 6 张，累计 186/216，其中龙裔 18/24，剩余 30 张；来源记录为 dragonborn-divine-nature-prompts.json。
 - 神术自然批扩大角冠顶边留白，男牧师首版因留白不足重生成；链甲盾锤、草药木杖和鲁特琴可读。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/dragonborn-divine-top.jpg、dragonborn-divine-bottom.jpg。
 - 后端外观专项 171 项、前端外观专项 170 项通过；186 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 26,360,332 字节。未部署。
+
+## 2026-10-16：龙裔法师、术士与邪术师，龙裔基础包完成
+
+- 新增 6 张，龙裔十二职业男女均齐备，共 24/24。八个种族累计 192/216，剩余 24 张；来源记录为 dragonborn-arcane-prompts.json。
+- 低角冠、鳞片口鼻与直立龙形体格保留，书卷、掌中微光和封缄契约区分职业。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/dragonborn-arcane-top.jpg、dragonborn-arcane-bottom.jpg。
+- 后端外观专项 177 项、前端外观专项 176 项通过；192 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 27,100,340 字节。下一种族为提夫林；未部署。

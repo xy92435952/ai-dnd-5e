@@ -1488,6 +1488,54 @@
       "race": "dragonborn",
       "label": "吟游诗人 · 女性 · 龙裔",
       "path": "/assets/character-library-v1/dragonborn-bard-female-v1.webp"
+    },
+    {
+      "id": "dragonborn-wizard-male-v1",
+      "class": "wizard",
+      "gender": "male",
+      "race": "dragonborn",
+      "label": "法师 · 男性 · 龙裔",
+      "path": "/assets/character-library-v1/dragonborn-wizard-male-v1.webp"
+    },
+    {
+      "id": "dragonborn-wizard-female-v1",
+      "class": "wizard",
+      "gender": "female",
+      "race": "dragonborn",
+      "label": "法师 · 女性 · 龙裔",
+      "path": "/assets/character-library-v1/dragonborn-wizard-female-v1.webp"
+    },
+    {
+      "id": "dragonborn-sorcerer-male-v1",
+      "class": "sorcerer",
+      "gender": "male",
+      "race": "dragonborn",
+      "label": "术士 · 男性 · 龙裔",
+      "path": "/assets/character-library-v1/dragonborn-sorcerer-male-v1.webp"
+    },
+    {
+      "id": "dragonborn-sorcerer-female-v1",
+      "class": "sorcerer",
+      "gender": "female",
+      "race": "dragonborn",
+      "label": "术士 · 女性 · 龙裔",
+      "path": "/assets/character-library-v1/dragonborn-sorcerer-female-v1.webp"
+    },
+    {
+      "id": "dragonborn-warlock-male-v1",
+      "class": "warlock",
+      "gender": "male",
+      "race": "dragonborn",
+      "label": "邪术师 · 男性 · 龙裔",
+      "path": "/assets/character-library-v1/dragonborn-warlock-male-v1.webp"
+    },
+    {
+      "id": "dragonborn-warlock-female-v1",
+      "class": "warlock",
+      "gender": "female",
+      "race": "dragonborn",
+      "label": "邪术师 · 女性 · 龙裔",
+      "path": "/assets/character-library-v1/dragonborn-warlock-female-v1.webp"
     }
   ]
 }
