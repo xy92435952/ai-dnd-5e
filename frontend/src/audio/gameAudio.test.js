@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AUDIO_STORAGE_KEY, createGameAudio } from './gameAudio'
+import { MUSIC_PLAYLISTS } from './musicCatalog'
 
 let engines = []
 beforeEach(() => { vi.useFakeTimers(); localStorage.clear() })
@@ -18,6 +19,47 @@ function setup(options = {}) {
 const settle = async () => { await Promise.resolve(); await Promise.resolve() }
 
 describe('optional game audio', () => {
+  it('rotates every song before repeating, including at the cycle boundary', async () => {
+    const { engine, media } = setup({ random: () => 0 })
+    engine.setScene('route', 'hub'); engine.unlock(); await settle()
+    const count = MUSIC_PLAYLISTS.hub.tracks.length
+    for (let i = 0; i < count; i++) { media.at(-1).onended(); await settle() }
+    expect(new Set(media.slice(0, count).map(item => item.src)).size).toBe(count)
+    expect(media[count].src).not.toBe(media[count - 1].src)
+    expect(media.every(item => item.loop === false && item.preload === 'none')).toBe(true)
+    expect(engine.getSnapshot().track.src).toBe(media.at(-1).src)
+  })
+  it('ignores stale ended events and preserves a playlist choice through route updates', async () => {
+    const { engine, media } = setup()
+    engine.setScene('game', 'explore'); engine.unlock(); await settle()
+    const oldEnded = media[0].onended
+    engine.nextMusic(); await settle()
+    const selected = media[1].src
+    oldEnded()
+    engine.setScene('game', 'explore')
+    expect(media).toHaveLength(2)
+    engine.setScene('game', 'combat'); await settle()
+    engine.setScene('game', 'explore'); await settle()
+    expect(media.at(-1).src).toBe(selected)
+    expect(media).toHaveLength(4)
+  })
+  it('does not download the next song while hidden or muted, and recovers a failed song manually', async () => {
+    const { engine, media } = setup()
+    engine.setScene('game', 'combat'); engine.unlock(); await settle()
+    engine.setHidden(true)
+    media[0].onended(); engine.nextMusic()
+    expect(media).toHaveLength(1)
+    engine.setHidden(false); await settle()
+    expect(media).toHaveLength(2)
+    media[1].onerror()
+    vi.advanceTimersByTime(60000)
+    expect(media).toHaveLength(2)
+    expect(engine.getSnapshot().musicState).toBe('unavailable')
+    engine.nextMusic(); await settle()
+    expect(engine.getSnapshot().musicState).toBe('playing')
+    engine.configure({ muted: true }); engine.nextMusic()
+    expect(media).toHaveLength(3)
+  })
   it('waits for interaction and persists separate music/effect levels and mute', async () => {
     const { engine, media } = setup()
     engine.setScene('route', 'hub')

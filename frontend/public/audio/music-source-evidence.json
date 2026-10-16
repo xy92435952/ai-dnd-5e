@@ -1,0 +1,85 @@
+{
+  "verified_on": "2026-10-16",
+  "license": "CC0-1.0",
+  "license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "scope": "Nine added music tracks. Saved HTML snapshots are retained in workspace work/audio-assets-20261016/expansion; hashes identify the reviewed source pages.",
+  "sources": [
+    {
+      "key": "old-tower",
+      "page": "https://opengameart.org/content/medieval-the-old-tower-inn",
+      "cc0": true,
+      "downloads": [
+        "https://opengameart.org/sites/default/files/The_Old_Tower_Inn.mp3",
+        "https://opengameart.org/sites/default/files/Loop_The_Old_Tower_Inn.wav"
+      ],
+      "snapshot_sha256": "6d2a8754dd55d731b0982c9d9867f89a25ed8c6e17bc5c495cb310b3e0410b75"
+    },
+    {
+      "key": "crowded-pub",
+      "page": "https://opengameart.org/content/crowded-pub",
+      "cc0": true,
+      "downloads": [
+        "https://opengameart.org/sites/default/files/crowded_pub_2025_2.mp3",
+        "https://opengameart.org/sites/default/files/crowded_pub_2025_1.ogg"
+      ],
+      "snapshot_sha256": "50ac72a9ab117bbecc5a69609f04291e8a302303fc4ebbc8c048c14262bc89c7"
+    },
+    {
+      "key": "ragnar-pack",
+      "page": "https://opengameart.org/content/orchestral-and-world-music-pack",
+      "cc0": true,
+      "downloads": [
+        "https://opengameart.org/sites/default/files/01_-_it_is_dangerous_to_be_lonely_without_a_sword.ogg",
+        "https://opengameart.org/sites/default/files/02_-_the_town_where_i_got_the_magic_bottle.ogg",
+        "https://opengameart.org/sites/default/files/03_-_quest_of_magic_cowboy_dude.ogg",
+        "https://opengameart.org/sites/default/files/04_-_youthful_elf_seeking_adventure.ogg",
+        "https://opengameart.org/sites/default/files/05_-_tower_of_the_vampire.ogg",
+        "https://opengameart.org/sites/default/files/06_-_samurai_eats_ninja_for_breakfast.ogg",
+        "https://opengameart.org/sites/default/files/07_-_youthful_elf_in_the_dark_world.ogg",
+        "https://opengameart.org/sites/default/files/08_-_poison_the_sultan_with_saltpeter_slower_world_version.ogg",
+        "https://opengameart.org/sites/default/files/08_-_poison_the_sultan_with_saltpeter_world_version.ogg",
+        "https://opengameart.org/sites/default/files/09_-_the_tribe_is_mellow_0.ogg",
+        "https://opengameart.org/sites/default/files/10_-_the_shaman_is_dancing_0.ogg",
+        "https://opengameart.org/sites/default/files/11_-_dungeon_of_qetzyl_0.ogg"
+      ],
+      "snapshot_sha256": "be6e31bc8a5a490fd4f2382c9795aebef6e00ae90fab012ff9385e93dbe61cbf"
+    },
+    {
+      "key": "medieval-road",
+      "page": "https://opengameart.org/content/medieval-exploration",
+      "cc0": true,
+      "downloads": [
+        "https://opengameart.org/sites/default/files/Exploration_0.mp3",
+        "https://opengameart.org/sites/default/files/Exploration.wav"
+      ],
+      "snapshot_sha256": "40ff1931378bbbc8d7e0d03ad5e7a728cb09b9be8aaf99c3a1eca60074db032a"
+    },
+    {
+      "key": "great-labyrinth",
+      "page": "https://opengameart.org/content/great-labyrinthorchestral-dungeon-music",
+      "cc0": true,
+      "downloads": [
+        "https://opengameart.org/sites/default/files/great_labyrinth_bpm160_0.ogg"
+      ],
+      "snapshot_sha256": "f4c959a1f8d503af71e624553a434580e73d1eb812f12a8de4c714441e6fe633"
+    },
+    {
+      "key": "battle-theme-a",
+      "page": "https://opengameart.org/content/battle-theme-a",
+      "cc0": true,
+      "downloads": [
+        "https://opengameart.org/sites/default/files/battleThemeA.mp3"
+      ],
+      "snapshot_sha256": "bfbb70a1c1a44717bf81317ccf3a90bda91c4bac1c7589aecfc0c3c47e3a734c"
+    },
+    {
+      "key": "final-battle",
+      "page": "https://opengameart.org/content/the-final-battle",
+      "cc0": true,
+      "downloads": [
+        "https://opengameart.org/sites/default/files/the_final_battle.ogg"
+      ],
+      "snapshot_sha256": "cc886cd360b0a69219c833fef007b7e4ce0b463dd67d404479d5aa994ed1ef6d"
+    }
+  ]
+}

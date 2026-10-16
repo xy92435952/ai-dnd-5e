@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from 'react'
 import { gameAudio } from '../audio/gameAudio'
+import { MUSIC_PLAYLISTS } from '../audio/musicCatalog'
 import ModalDialog from './ModalDialog'
 import '../styles/audio.css'
 
@@ -33,8 +34,16 @@ export default function AudioControls() {
           aria-label={label} onChange={event => change({ [key]: Number(event.target.value) / 100 })} />
         <small>{hint}</small>
       </label>)}
+      {audio.track && <div className="audio-now-playing">
+        <div>
+          <small>{MUSIC_PLAYLISTS[audio.mood]?.title} · {MUSIC_PLAYLISTS[audio.mood]?.tracks.length} 首轮播</small>
+          <strong>{audio.track.title}</strong>
+          <span role="status">{audio.musicState === 'playing' ? '正在播放' : audio.musicState === 'loading' ? '正在载入' : '等待播放'}</span>
+        </div>
+        <button type="button" className="btn-ghost" data-audio-silent
+          disabled={audio.muted || audio.musicVolume === 0} onClick={() => gameAudio.nextMusic()}>换一首</button>
+      </div>}
       <div className="audio-footer">
-        {audio.musicState === 'playing' && <span role="status">正在播放 · {{ hub: '旅途的起点', explore: '踏上冒险', combat: '交锋时刻' }[audio.mood]}</span>}
         <button type="button" className="btn-ghost" data-audio-silent disabled={audio.muted || audio.sfxVolume === 0}
           onClick={() => { gameAudio.unlock(); gameAudio.play('hit') }}>试听战斗音效</button>
         <span>设置自动保存，仅影响你的设备。</span>

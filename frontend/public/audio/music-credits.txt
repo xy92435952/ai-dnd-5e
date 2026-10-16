@@ -1,0 +1,64 @@
+Fantasy RPG music credits
+All twelve selected recordings: CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/
+Verified 2026-10-16; credits are retained voluntarily.
+
+旅途的起点 / Town Theme RPG
+Author: cynicmusic
+File: /audio/music/hub.mp3
+Source: https://opengameart.org/content/town-theme-rpg
+
+古塔旅店 / The Old Tower Inn
+Author: RandomMind
+File: /audio/music/hub-old-tower-inn.mp3
+Source: https://opengameart.org/content/medieval-the-old-tower-inn
+
+热闹的酒馆 / Crowded Pub (2025)
+Author: Bobjt
+File: /audio/music/hub-crowded-pub.mp3
+Source: https://opengameart.org/content/crowded-pub
+
+魔瓶小镇 / The Town Where I Got the Magic Bottle
+Author: Ragnar Random
+File: /audio/music/hub-magic-bottle-town.mp3
+Source: https://opengameart.org/content/orchestral-and-world-music-pack
+
+踏上冒险 / Youthful Elf Seeking Adventure
+Author: Ragnar Random
+File: /audio/music/explore.mp3
+Source: https://opengameart.org/content/orchestral-and-world-music-pack
+
+古道远行 / Medieval: Exploration
+Author: RandomMind
+File: /audio/music/explore-medieval-road.mp3
+Source: https://opengameart.org/content/medieval-exploration
+
+迷宫深处 / Great Labyrinth (Orchestral dungeon music)
+Author: MintoDog
+File: /audio/music/explore-great-labyrinth.mp3
+Source: https://opengameart.org/content/great-labyrinthorchestral-dungeon-music
+
+遗迹回响 / Dungeon of Qetzyl
+Author: Ragnar Random
+File: /audio/music/explore-qetzyl-dungeon.mp3
+Source: https://opengameart.org/content/orchestral-and-world-music-pack
+
+希望之战 / Hope (Orchestral battle music)
+Author: MintoDog
+File: /audio/music/combat.mp3
+Source: https://opengameart.org/content/hopeorchestral-battle-music
+
+迎敌 / Battle Theme A
+Author: cynicmusic
+File: /audio/music/combat-battle-theme-a.mp3
+Source: https://opengameart.org/content/battle-theme-a
+
+背水一战 / The Final Battle
+Author: skrjablin
+File: /audio/music/combat-final-battle.mp3
+Source: https://opengameart.org/content/the-final-battle
+
+刀锋交错 / Samurai Eats Ninja for Breakfast
+Author: Ragnar Random
+File: /audio/music/combat-samurai-clash.mp3
+Source: https://opengameart.org/content/orchestral-and-world-music-pack

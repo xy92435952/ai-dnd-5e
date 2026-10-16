@@ -1,10 +1,9 @@
+import { MUSIC_PLAYLISTS } from './musicCatalog'
+
 // Local presentation only: audio never drives rules, requests or game state.
 export const AUDIO_STORAGE_KEY = 'ai-dnd-audio-v1'
-export const MUSIC_TRACKS = {
-  hub: '/audio/music/hub.mp3',
-  explore: '/audio/music/explore.mp3',
-  combat: '/audio/music/combat.mp3',
-}
+export const MUSIC_TRACKS = Object.fromEntries(Object.entries(MUSIC_PLAYLISTS)
+  .map(([mood, playlist]) => [mood, playlist.tracks[0].src]))
 export const SOUND_FILES = {
   click: '/audio/sfx/click.mp3',
   hit: '/audio/sfx/hit.mp3',
@@ -23,6 +22,7 @@ export function createGameAudio({
     return Constructor ? new Constructor() : null
   },
   now = () => Date.now(),
+  random = () => Math.random(),
 } = {}) {
   let saved
   try { saved = JSON.parse(storage().getItem(AUDIO_STORAGE_KEY)) } catch { /* optional */ }
@@ -30,7 +30,7 @@ export function createGameAudio({
     muted: typeof saved?.muted === 'boolean' ? saved.muted : defaults.muted,
     musicVolume: volume(saved?.musicVolume, defaults.musicVolume),
     sfxVolume: volume(saved?.sfxVolume, defaults.sfxVolume),
-    unlocked: false, musicState: 'idle', mood: null,
+    unlocked: false, musicState: 'idle', mood: null, track: null,
   }
   const listeners = new Set()
   const scenes = new Map()
@@ -38,6 +38,8 @@ export function createGameAudio({
   const oscillators = new Set()
   const events = new Set()
   const cooldowns = new Map()
+  const queues = new Map()
+  const selected = new Map()
   let context = null
   let effectsGain = null
   let hidden = false
@@ -67,11 +69,31 @@ export function createGameAudio({
     outgoing = null
     fadeStep = 1
   }
+  const chooseTrack = (mood, advance) => {
+    const previous = selected.get(mood)
+    if (previous && !advance) return previous
+    let queue = queues.get(mood)
+    if (!queue?.length) {
+      queue = [...MUSIC_PLAYLISTS[mood].tracks]
+      // Shuffle each full cycle, but never repeat the last song at its boundary.
+      for (let i = queue.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1))
+        ;[queue[i], queue[j]] = [queue[j], queue[i]]
+      }
+      if (queue.length > 1 && queue[0] === previous) [queue[0], queue[1]] = [queue[1], queue[0]]
+      queues.set(mood, queue)
+    }
+    const next = queue.shift()
+    selected.set(mood, next)
+    return next
+  }
   const startMusic = () => {
     if (!music || !musicAllowed() || music.playing || music.pending) return
+    if (music.ended) { selectMusic(true); return }
     const current = music
     const attempt = ++musicAttempt
     current.pending = true
+    emit({ musicState: 'loading' })
     const failed = () => {
       if (attempt !== musicAttempt || current !== music) return
       ++musicAttempt
@@ -105,13 +127,14 @@ export function createGameAudio({
       }).catch(failed)
     } catch { failed() }
   }
-  const selectMusic = () => {
+  const selectMusic = (advance = false) => {
     const mood = [...scenes.values()].at(-1)
-    const src = MUSIC_TRACKS[mood]
+    const track = mood ? chooseTrack(mood, advance) : null
+    const src = track?.src
     if (music?.src === src) { startMusic(); return }
     ++musicAttempt
     clearTimeout(musicTimeout)
-    emit({ mood: mood || null, musicState: src ? 'loading' : 'idle' })
+    emit({ mood: mood || null, track, musicState: src && musicAllowed() ? 'loading' : 'idle' })
     stopFade()
     outgoing = music
     music = null
@@ -122,9 +145,16 @@ export function createGameAudio({
     }
     try {
       const element = makeAudio(src)
-      element.loop = true
+      element.loop = false
       element.preload = 'none'
       music = { src, element, playing: false, pending: false }
+      const current = music
+      element.onended = () => {
+        if (music !== current) return
+        current.playing = false
+        current.ended = true
+        if (musicAllowed()) selectMusic(true)
+      }
       fadeStep = 0
       if (!musicAllowed()) stopFade()
       startMusic()
@@ -209,6 +239,11 @@ export function createGameAudio({
       if (!state.muted) getContext()
       startMusic()
     },
+    nextMusic() {
+      if (!state.mood || state.muted || hidden || state.musicVolume === 0) return
+      if (!state.unlocked) emit({ unlocked: true })
+      selectMusic(true)
+    },
     setHidden(value) {
       hidden = value
       if (hidden) suspend()
@@ -251,6 +286,8 @@ export function createGameAudio({
     dispose() {
       suspend()
       scenes.clear()
+      queues.clear()
+      selected.clear()
       music = null
       try { Promise.resolve(context?.close()).catch(() => {}) } catch { /* optional */ }
       context = null
