@@ -83,3 +83,9 @@
 - 新增 6 张，半身人十二职业男女均齐备，共 24/24。四个种族累计 96/216，剩余 120 张；来源记录为 halfling-arcane-prompts.json。
 - 书卷、微弱掌光与封印契约对应三职业，保留成熟脸部与紧凑成人体格。逐张完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/halfling-arcane-top.jpg、halfling-arcane-bottom.jpg。
 - 后端外观专项 81 项、前端外观专项 80 项通过；96 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 13,540,614 字节。下一种族为侏儒；未部署。
+
+## 2026-10-16：侏儒战士、圣武士与野蛮人
+
+- 新增 6 张，累计 102/216，其中侏儒 6/24，剩余 114 张；来源记录为 gnome-martial-prompts.json。
+- 长鼻、短尖耳、成熟细纹与轻巧窄肩骨架形成独立侏儒比例，盔甲与皮毛均按小体格制作。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/gnome-martial-top.jpg、gnome-martial-bottom.jpg。
+- 后端外观专项 87 项、前端外观专项 86 项通过；102 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 14,388,880 字节。未部署。
