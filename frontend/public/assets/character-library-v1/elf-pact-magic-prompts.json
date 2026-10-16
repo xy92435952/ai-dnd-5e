@@ -1,0 +1,71 @@
+{
+  "date": "2026-10-16",
+  "source": "OpenAI built-in image_gen",
+  "assets": [
+    {
+      "id": "elf-sorcerer-male-v1",
+      "cls": "sorcerer",
+      "gender": "male",
+      "race": "elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, one adult elf only, framed from just above the head to the knees, no feet. Slender elongated elven bone structure, long graceful neck and lean limbs, angular elf face, clearly long pointed ears with at least one fully unobscured. Face center approximately x50% y18%; generous clear head margins, sharply readable eyes, face and ear silhouette for 36px circular avatar. Mature painterly realism and fine visible brush texture, dark umber atmospheric studio backdrop, restrained muted palette, warm amber rim light matching classic hand-painted fantasy portraits. Sensible practical adventuring clothing completely covers chest, shoulders and abdomen with equal coverage for men and women. No text, watermark, border, panel, extra characters, modern objects, glossy 3D look, exaggerated ornament, nudity, horns, skull trophies, mask or dark face-obscuring hood. Opaque background. Subject: adult male elf sorcerer with copper-brown skin, short wavy dark hair brushed back from very long ears, angular cheekbones and focused calm expression. Outfit: practical dusty crimson traveler tunic layered over charcoal long-sleeved shirt, dark trousers, worn leather bracers, simple belt and slate gray draped travel shawl. One hand is open palm upward near waist, with only a tiny soft warm ember of innate magical light above the palm, other hand relaxed by the belt. Light is smaller than his thumb and does not obscure fingers or face. Quiet confident natural spellcaster, lean elven silhouette. No staff, spellbook, plate armor, magic storm or floating symbols.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-a3acec72-d1c5-48a9-a9d7-b220a71be433.png",
+      "original": "originals/elf-sorcerer-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "73839c4cbd966d3959b93131ea51c73a377f952e9537269d058a79044a3500cb",
+      "webp_sha256": "87ded41a9d3a13c44211b44afdd08b50426cd978d91e92cc631b2162cbdead1e",
+      "webp_bytes": 105832
+    },
+    {
+      "id": "elf-sorcerer-female-v1",
+      "cls": "sorcerer",
+      "gender": "female",
+      "race": "elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, one adult elf only, framed from just above the head to the knees, no feet. Slender elongated elven bone structure, long graceful neck and lean limbs, angular elf face, clearly long pointed ears with at least one fully unobscured. Face center approximately x50% y18%; generous clear head margins, sharply readable eyes, face and ear silhouette for 36px circular avatar. Mature painterly realism and fine visible brush texture, dark umber atmospheric studio backdrop, restrained muted palette, warm amber rim light matching classic hand-painted fantasy portraits. Sensible practical adventuring clothing completely covers chest, shoulders and abdomen with equal coverage for men and women. No text, watermark, border, panel, extra characters, modern objects, glossy 3D look, exaggerated ornament, nudity, horns, skull trophies, mask or dark face-obscuring hood. Opaque background. Subject: adult female elf sorcerer with warm olive skin, black hair swept into a practical low braid exposing very long pointed ears, angular cheekbones and attentive composed expression. Outfit: practical muted burnt-orange traveler tunic layered over charcoal long-sleeved shirt, dark trousers, worn leather bracers, simple belt and dusty blue travel shawl. One hand is open palm upward near waist with only a tiny soft blue-white spark of innate magical light above the palm, other hand relaxed by the belt. Spark is smaller than her thumb and does not obscure fingers or face. Quiet confident natural spellcaster, long lean elven silhouette, full practical coverage. No staff, spellbook, plate armor, magic storm or floating symbols.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-b75c8749-03ab-48ba-9614-e5c443f9e985.png",
+      "original": "originals/elf-sorcerer-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "d953ad6140da437158a9b1fa6886ad0f0ccb58cf1ea4951cbcf2f9a161467d9d",
+      "webp_sha256": "da4772d462a08457bb15226c0beb30e21e82e897ab0b8ab485d4c37fe16328d7",
+      "webp_bytes": 92692
+    },
+    {
+      "id": "elf-warlock-male-v1",
+      "cls": "warlock",
+      "gender": "male",
+      "race": "elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, one adult elf only, framed from just above the head to the knees, no feet. Slender elongated elven bone structure, long graceful neck and lean limbs, angular elf face, clearly long pointed ears with at least one fully unobscured. Face center approximately x50% y18%; generous clear head margins, sharply readable eyes, face and ear silhouette for 36px circular avatar. Mature painterly realism and fine visible brush texture, dark umber atmospheric studio backdrop, restrained muted palette, warm amber rim light matching classic hand-painted fantasy portraits. Sensible practical adventuring clothing completely covers chest, shoulders and abdomen with equal coverage for men and women. No text, watermark, border, panel, extra characters, modern objects, glossy 3D look, exaggerated ornament, nudity, horns, skull trophies, mask or dark face-obscuring hood. Opaque background. Subject: adult male elf warlock with cool light brown skin, ash-gray shoulder-length hair tucked behind clear long pointed ears, narrow angular face, thoughtful quietly resolute expression. Outfit: practical long charcoal wool coat with muted plum lining over a fully covering high-neck dark tunic, plain leather belt and dark trousers, modest tarnished bronze oval amulet bearing one simple geometric mark. Holds an old rolled parchment contract with a plain dark wax seal low in one hand, other hand lightly rests at the coat fastening. Inquisitive traveling pact scholar, lean graceful elven silhouette, weathered cloth and leather. No readable writing, evil grin, villain pose, glowing eyes, demons, sinister smoke or magic effects.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-71b49cc0-a0e6-449c-ba58-93554809bc15.png",
+      "original": "originals/elf-warlock-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "c352317634d51369b8979ecdbbcae446ab8ab47183250e1bcceb4a16632c6c3c",
+      "webp_sha256": "f9ba09861d4ae5563f0b48eb907eff78af19c8aa24c85adeca84e432882026a3",
+      "webp_bytes": 110700
+    },
+    {
+      "id": "elf-warlock-female-v1",
+      "cls": "warlock",
+      "gender": "female",
+      "race": "elf",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, one adult elf only, framed from just above the head to the knees, no feet. Slender elongated elven bone structure, long graceful neck and lean limbs, angular elf face, clearly long pointed ears with at least one fully unobscured. Face center approximately x50% y18%; generous clear head margins, sharply readable eyes, face and ear silhouette for 36px circular avatar. Mature painterly realism and fine visible brush texture, dark umber atmospheric studio backdrop, restrained muted palette, warm amber rim light matching classic hand-painted fantasy portraits. Sensible practical adventuring clothing completely covers chest, shoulders and abdomen with equal coverage for men and women. No text, watermark, border, panel, extra characters, modern objects, glossy 3D look, exaggerated ornament, nudity, horns, skull trophies, mask or dark face-obscuring hood. Opaque background. Subject: adult female elf warlock with warm brown skin, dark silver hair tied into a practical low knot with loose short side braid, long pointed ears fully exposed, narrow angular face, thoughtful quietly resolute expression. Outfit: practical long dark slate wool coat with muted wine-brown lining over fully covering high-neck charcoal tunic, plain leather belt and dark trousers, modest tarnished bronze oval amulet bearing one simple geometric mark. Holds an old rolled parchment contract with a plain dark wax seal low in one hand, other hand lightly rests at coat fastening. Inquisitive traveling pact scholar, long lean graceful elven silhouette, weathered cloth and leather. No readable writing, cleavage, evil grin, villain pose, glowing eyes, demons, sinister smoke or magic effects.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-a72b21f3-92c7-4102-a853-d9fbea4c0573.png",
+      "original": "originals/elf-warlock-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "6ea5b651251c21cd4151ff743f7ccae8c335b3df2e51debf1ffa47acc90a6f4f",
+      "webp_sha256": "9281f9bd8005091e03d25110b80ae779a6204c6c0b4276c3f46e4ab88b76471f",
+      "webp_bytes": 102120
+    }
+  ],
+  "processing": "PNG archived unmodified; Lanczos resize to 800x1200 WebP quality 88. Decorative equipment does not grant rules abilities."
+}
