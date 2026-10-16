@@ -1632,6 +1632,54 @@
       "race": "tiefling",
       "label": "武僧 · 女性 · 提夫林",
       "path": "/assets/character-library-v1/tiefling-monk-female-v1.webp"
+    },
+    {
+      "id": "tiefling-cleric-male-v1",
+      "class": "cleric",
+      "gender": "male",
+      "race": "tiefling",
+      "label": "牧师 · 男性 · 提夫林",
+      "path": "/assets/character-library-v1/tiefling-cleric-male-v1.webp"
+    },
+    {
+      "id": "tiefling-cleric-female-v1",
+      "class": "cleric",
+      "gender": "female",
+      "race": "tiefling",
+      "label": "牧师 · 女性 · 提夫林",
+      "path": "/assets/character-library-v1/tiefling-cleric-female-v1.webp"
+    },
+    {
+      "id": "tiefling-druid-male-v1",
+      "class": "druid",
+      "gender": "male",
+      "race": "tiefling",
+      "label": "德鲁伊 · 男性 · 提夫林",
+      "path": "/assets/character-library-v1/tiefling-druid-male-v1.webp"
+    },
+    {
+      "id": "tiefling-druid-female-v1",
+      "class": "druid",
+      "gender": "female",
+      "race": "tiefling",
+      "label": "德鲁伊 · 女性 · 提夫林",
+      "path": "/assets/character-library-v1/tiefling-druid-female-v1.webp"
+    },
+    {
+      "id": "tiefling-bard-male-v1",
+      "class": "bard",
+      "gender": "male",
+      "race": "tiefling",
+      "label": "吟游诗人 · 男性 · 提夫林",
+      "path": "/assets/character-library-v1/tiefling-bard-male-v1.webp"
+    },
+    {
+      "id": "tiefling-bard-female-v1",
+      "class": "bard",
+      "gender": "female",
+      "race": "tiefling",
+      "label": "吟游诗人 · 女性 · 提夫林",
+      "path": "/assets/character-library-v1/tiefling-bard-female-v1.webp"
     }
   ]
 }

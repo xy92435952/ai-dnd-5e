@@ -191,3 +191,9 @@
 - 新增 6 张，累计 204/216，其中提夫林 12/24，剩余 12 张；来源记录为 tiefling-agile-prompts.json。
 - 游侠短弓、游荡者工具袋、武僧布衣长棍清楚，保持额角、单尾和金色眼睛；男武僧因构图过远、女武僧因明显瞳孔重生成后通过验收。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/tiefling-agile-top.jpg、tiefling-agile-bottom.jpg。
 - 后端外观专项 189 项、前端外观专项 188 项通过；204 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 28,628,362 字节。未部署。
+
+## 2026-10-16：提夫林牧师、德鲁伊与吟游诗人
+
+- 新增 6 张，累计 210/216，其中提夫林 18/24，剩余 6 张；来源记录为 tiefling-divine-nature-prompts.json。
+- 额角和单尾保留，盾锤罩袍、自然木杖草药、鲁特琴区分三职业，装备覆盖一致。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/tiefling-divine-top.jpg、tiefling-divine-bottom.jpg。
+- 后端外观专项 195 项、前端外观专项 194 项通过；210 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 29,402,612 字节。未部署。
