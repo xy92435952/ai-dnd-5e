@@ -1,0 +1,103 @@
+{
+  "date": "2026-10-16",
+  "source": "OpenAI built-in image_gen",
+  "assets": [
+    {
+      "id": "dragonborn-fighter-male-v1",
+      "cls": "fighter",
+      "gender": "male",
+      "race": "dragonborn",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT DRAGONBORN, a tall upright powerfully built humanoid with a fully draconic head, projecting dragon muzzle, scaled cheek plates, visible nostrils, slit-pupil natural amber eyes, strong neck and broad shoulders. Authentic dragonborn anatomy from 2014 tabletop fantasy: completely reptilian dragon head, clear scales over head and hands, a modest natural backward horn crown with small cheek spines. NO tail, NO wings, NO human hair, NO human ears, NO human lips, NO human nose, NO mammalian breasts; never a human face wearing dragon horns, never a lizard with a human face. Male and female both upright adult dragon people; female differentiated by a slightly finer skull contour and more swept slender horns, not sexualized human anatomy. Calm intelligent dependable neutral adult bearing, closed mouth. Frame head to knees with feet outside picture. Face center around x50% y18%, full horns within picture with generous top and side margins; natural eyes must stay clearly readable for 88px/36px circular avatars. Mature hand-painted realism, fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, muted classic fantasy art. Functional field-worn practical clothing fully covers chest and shoulders for both genders. Sole character, no text, watermark, frame, panels, cartoon, glossy 3D look, skull trophies, spiky villain armor, glowing eyes, snarl or excessive magic. Opaque background. Subject: Male adult dragonborn fighter with weathered bronze scales, a broad heavy draconic skull and rounded strong muzzle, compact dark backward horns, clear amber eyes facing viewer. Worn chain mail under a slate-blue surcoat, practical steel shoulderplates, leather belt and dark trousers. Hold a plain straight longsword down by the right thigh and a round wooden shield with metal rim on the left arm. Strong dignified experienced soldier, readable head shape and realistic scaled five-digit hands.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-1b6b081b-b042-4025-b7fd-386ab5f97b41.png",
+      "original": "originals/dragonborn-fighter-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "a20c411201a525ebd269192f18615c14f10f446cadd0f0dea3cb2ded12613e96",
+      "webp_sha256": "097129595b22069856ea7542900b0bf61e904638a9e08c1539aeb7d949bf38cb",
+      "webp_bytes": 188614
+    },
+    {
+      "id": "dragonborn-fighter-female-v1",
+      "cls": "fighter",
+      "gender": "female",
+      "race": "dragonborn",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT DRAGONBORN, a tall upright powerfully built humanoid with a fully draconic head, projecting dragon muzzle, scaled cheek plates, visible nostrils, slit-pupil natural amber eyes, strong neck and broad shoulders. Authentic dragonborn anatomy from 2014 tabletop fantasy: completely reptilian dragon head, clear scales over head and hands, a modest natural backward horn crown with small cheek spines. NO tail, NO wings, NO human hair, NO human ears, NO human lips, NO human nose, NO mammalian breasts; never a human face wearing dragon horns, never a lizard with a human face. Male and female both upright adult dragon people; female differentiated by a slightly finer skull contour and more swept slender horns, not sexualized human anatomy. Calm intelligent dependable neutral adult bearing, closed mouth. Frame head to knees with feet outside picture. Face center around x50% y18%, full horns within picture with generous top and side margins; natural eyes must stay clearly readable for 88px/36px circular avatars. Mature hand-painted realism, fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, muted classic fantasy art. Functional field-worn practical clothing fully covers chest and shoulders for both genders. Sole character, no text, watermark, frame, panels, cartoon, glossy 3D look, skull trophies, spiky villain armor, glowing eyes, snarl or excessive magic. Opaque background. Subject: Female adult dragonborn fighter with weathered warm copper scales, a slightly finer angular draconic skull and projecting muzzle, modest slender backward horns, clear amber eyes facing viewer. Strong tall adult shoulders, flat fully covered reptilian chest. Worn chain mail under a slate-blue surcoat, practical steel shoulderplates, leather belt and dark trousers. Hold a plain straight longsword down by the right thigh and a round wooden shield with metal rim on the left arm. Strong dignified experienced soldier, readable head shape and realistic scaled five-digit hands.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-10bdae9b-f147-414d-9c2c-f71efaace5bd.png",
+      "original": "originals/dragonborn-fighter-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "2eb5b699019ac2af476364251c5b8d00dd7e2225a2ac9e328d21506a050cdeae",
+      "webp_sha256": "6023103be865346e0e7057ba3eae64e5bae5243895f4b8d58e9bb9bb89732b0c",
+      "webp_bytes": 144094
+    },
+    {
+      "id": "dragonborn-paladin-male-v1",
+      "cls": "paladin",
+      "gender": "male",
+      "race": "dragonborn",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT DRAGONBORN, a tall upright powerfully built humanoid with a fully draconic head, projecting dragon muzzle, scaled cheek plates, visible nostrils, slit-pupil natural amber eyes, strong neck and broad shoulders. Authentic dragonborn anatomy from 2014 tabletop fantasy: completely reptilian dragon head, clear scales over head and hands, a modest natural backward horn crown with small cheek spines. NO tail, NO wings, NO human hair, NO human ears, NO human lips, NO human nose, NO mammalian breasts; never a human face wearing dragon horns, never a lizard with a human face. Male and female both upright adult dragon people; female differentiated by a slightly finer skull contour and more swept slender horns, not sexualized human anatomy. Calm intelligent dependable neutral adult bearing, closed mouth. Frame head to knees with feet outside picture. Face center around x50% y18%, full horns within picture with generous top and side margins; natural eyes must stay clearly readable for 88px/36px circular avatars. Mature hand-painted realism, fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, muted classic fantasy art. Functional field-worn practical clothing fully covers chest and shoulders for both genders. Sole character, no text, watermark, frame, panels, cartoon, glossy 3D look, skull trophies, spiky villain armor, glowing eyes, snarl or excessive magic. Opaque background. Subject: Male adult dragonborn paladin with weathered brass-gold scales, broad draconic skull and projecting blunt muzzle, low dark backward horn crown and clear amber eyes. Full practical worn steel plate over chain mail, ivory tabard with one simple sun heraldic emblem, modest burgundy cape, matching heraldic kite shield and a straight sheathed sword whose hilt is held by a scaled hand. Noble calm knight with grounded field equipment, no halo.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-204c305f-3642-483d-83a0-6e513061daec.png",
+      "original": "originals/dragonborn-paladin-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "3e792b2318e0fb55014907154dbff4dfe2e107b942e59201f87cb065a8360a67",
+      "webp_sha256": "d8dc220d6295bb89f708e0e7224aa4318aad9ed87b1344357600c19f2b5d87be",
+      "webp_bytes": 173490
+    },
+    {
+      "id": "dragonborn-paladin-female-v1",
+      "cls": "paladin",
+      "gender": "female",
+      "race": "dragonborn",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT DRAGONBORN, a tall upright powerfully built humanoid with a fully draconic head, projecting dragon muzzle, scaled cheek plates, visible nostrils, slit-pupil natural amber eyes, strong neck and broad shoulders. Authentic dragonborn anatomy from 2014 tabletop fantasy: completely reptilian dragon head, clear scales over head and hands, a modest natural backward horn crown with small cheek spines. NO tail, NO wings, NO human hair, NO human ears, NO human lips, NO human nose, NO mammalian breasts; never a human face wearing dragon horns, never a lizard with a human face. Male and female both upright adult dragon people; female differentiated by a slightly finer skull contour and more swept slender horns, not sexualized human anatomy. Calm intelligent dependable neutral adult bearing, closed mouth. Frame head to knees with feet outside picture. Face center around x50% y18%, full horns within picture with generous top and side margins; natural eyes must stay clearly readable for 88px/36px circular avatars. Mature hand-painted realism, fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, muted classic fantasy art. Functional field-worn practical clothing fully covers chest and shoulders for both genders. Sole character, no text, watermark, frame, panels, cartoon, glossy 3D look, skull trophies, spiky villain armor, glowing eyes, snarl or excessive magic. Opaque background. Subject: Female adult dragonborn paladin with weathered reddish-bronze scales, slightly finer long draconic skull and projecting muzzle, slender swept backward horns, clear amber eyes. Strong adult body with flat fully covered reptilian chest. Full practical worn steel plate over chain mail, ivory tabard with one simple sun heraldic emblem, modest burgundy cape, matching heraldic kite shield and a straight sheathed sword whose hilt is held by a scaled hand. Noble calm knight with grounded field equipment, no halo.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-277d2f8c-cd30-4419-9c2b-8472bf672222.png",
+      "original": "originals/dragonborn-paladin-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "a676f0c6198903494b7cc4addd9f263c5102033dae19f76934a5852dc4bdb99b",
+      "webp_sha256": "85de3864ed5ac8634e2d93094697624b2d956807c67c179189bd120ddc26a943",
+      "webp_bytes": 167754
+    },
+    {
+      "id": "dragonborn-barbarian-male-v1",
+      "cls": "barbarian",
+      "gender": "male",
+      "race": "dragonborn",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT DRAGONBORN, a tall upright powerfully built humanoid with a fully draconic head, projecting dragon muzzle, scaled cheek plates, visible nostrils, slit-pupil natural amber eyes, strong neck and broad shoulders. Authentic dragonborn anatomy from 2014 tabletop fantasy: completely reptilian dragon head, clear scales over head and hands, a modest natural backward horn crown with small cheek spines. NO tail, NO wings, NO human hair, NO human ears, NO human lips, NO human nose, NO mammalian breasts; never a human face wearing dragon horns, never a lizard with a human face. Male and female both upright adult dragon people; female differentiated by a slightly finer skull contour and more swept slender horns, not sexualized human anatomy. Calm intelligent dependable neutral adult bearing, closed mouth. Frame head to knees with feet outside picture. Face center around x50% y18%, full horns within picture with generous top and side margins; natural eyes must stay clearly readable for 88px/36px circular avatars. Mature hand-painted realism, fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, muted classic fantasy art. Functional field-worn practical clothing fully covers chest and shoulders for both genders. Sole character, no text, watermark, frame, panels, cartoon, glossy 3D look, skull trophies, spiky villain armor, glowing eyes, snarl or excessive magic. Opaque background. Subject: Male adult dragonborn barbarian with rough muted red-brown scales, heavy broad draconic skull and strong projecting muzzle, compact weathered black backward horns, clear amber eyes. Thick neck and powerful adult arms. Fully covered patched brown hide and thick wool tunic, modest fur shoulder mantle, leather wraps on forearms and plain dark trousers. Hold a practical single-headed wood-handled steel axe lowered beside thigh. Seasoned calm wilderness survivor, no bare torso, no animal skulls, no giant oversized weapon.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-55baab07-7c71-490a-b35a-8cce6b908dbc.png",
+      "original": "originals/dragonborn-barbarian-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "34082413ef7690447a0e331a1df7120be53df38d5796661ab05ecc96cd4feb45",
+      "webp_sha256": "9040c9796a504bebb7dde3c748b5d3d63aa67e0bf5e928b0f12d69bde0496716",
+      "webp_bytes": 152806
+    },
+    {
+      "id": "dragonborn-barbarian-female-v1",
+      "cls": "barbarian",
+      "gender": "female",
+      "race": "dragonborn",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT DRAGONBORN, a tall upright powerfully built humanoid with a fully draconic head, projecting dragon muzzle, scaled cheek plates, visible nostrils, slit-pupil natural amber eyes, strong neck and broad shoulders. Authentic dragonborn anatomy from 2014 tabletop fantasy: completely reptilian dragon head, clear scales over head and hands, a modest natural backward horn crown with small cheek spines. NO tail, NO wings, NO human hair, NO human ears, NO human lips, NO human nose, NO mammalian breasts; never a human face wearing dragon horns, never a lizard with a human face. Male and female both upright adult dragon people; female differentiated by a slightly finer skull contour and more swept slender horns, not sexualized human anatomy. Calm intelligent dependable neutral adult bearing, closed mouth. Frame head to knees with feet outside picture. Face center around x50% y18%, full horns within picture with generous top and side margins; natural eyes must stay clearly readable for 88px/36px circular avatars. Mature hand-painted realism, fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, muted classic fantasy art. Functional field-worn practical clothing fully covers chest and shoulders for both genders. Sole character, no text, watermark, frame, panels, cartoon, glossy 3D look, skull trophies, spiky villain armor, glowing eyes, snarl or excessive magic. Opaque background. Subject: Female adult dragonborn barbarian with rough muted copper-brown scales, finer yet strong draconic skull and projecting muzzle, slender weathered dark backward horns, clear amber eyes. Broad powerful adult shoulders, flat fully covered reptilian chest. Fully covered patched brown hide and thick wool tunic, modest fur shoulder mantle, leather wraps on forearms and plain dark trousers. Hold a practical single-headed wood-handled steel axe lowered beside thigh. Seasoned calm wilderness survivor, no bare torso, no animal skulls, no giant oversized weapon.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-efffe9a9-f4cb-446a-ad40-d67c4eaa8e00.png",
+      "original": "originals/dragonborn-barbarian-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "0e1e3dbfff68e7425fa3c9f042a67f04b114c9f6344adaf28ea292d2cd7940eb",
+      "webp_sha256": "f939a1f6e1dcf4c1a69259fda48b3062fe0905eb3d8c179ce12d802eb6627ebe",
+      "webp_bytes": 130430
+    }
+  ],
+  "processing": "PNG archived unmodified; Lanczos resize to 800x1200 WebP quality 88. Decorative equipment does not grant rules abilities."
+}

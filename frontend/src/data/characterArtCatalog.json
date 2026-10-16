@@ -1344,6 +1344,54 @@
       "race": "half-orc",
       "label": "邪术师 · 女性 · 半兽人",
       "path": "/assets/character-library-v1/half-orc-warlock-female-v1.webp"
+    },
+    {
+      "id": "dragonborn-fighter-male-v1",
+      "class": "fighter",
+      "gender": "male",
+      "race": "dragonborn",
+      "label": "战士 · 男性 · 龙裔",
+      "path": "/assets/character-library-v1/dragonborn-fighter-male-v1.webp"
+    },
+    {
+      "id": "dragonborn-fighter-female-v1",
+      "class": "fighter",
+      "gender": "female",
+      "race": "dragonborn",
+      "label": "战士 · 女性 · 龙裔",
+      "path": "/assets/character-library-v1/dragonborn-fighter-female-v1.webp"
+    },
+    {
+      "id": "dragonborn-paladin-male-v1",
+      "class": "paladin",
+      "gender": "male",
+      "race": "dragonborn",
+      "label": "圣武士 · 男性 · 龙裔",
+      "path": "/assets/character-library-v1/dragonborn-paladin-male-v1.webp"
+    },
+    {
+      "id": "dragonborn-paladin-female-v1",
+      "class": "paladin",
+      "gender": "female",
+      "race": "dragonborn",
+      "label": "圣武士 · 女性 · 龙裔",
+      "path": "/assets/character-library-v1/dragonborn-paladin-female-v1.webp"
+    },
+    {
+      "id": "dragonborn-barbarian-male-v1",
+      "class": "barbarian",
+      "gender": "male",
+      "race": "dragonborn",
+      "label": "野蛮人 · 男性 · 龙裔",
+      "path": "/assets/character-library-v1/dragonborn-barbarian-male-v1.webp"
+    },
+    {
+      "id": "dragonborn-barbarian-female-v1",
+      "class": "barbarian",
+      "gender": "female",
+      "race": "dragonborn",
+      "label": "野蛮人 · 女性 · 龙裔",
+      "path": "/assets/character-library-v1/dragonborn-barbarian-female-v1.webp"
     }
   ]
 }

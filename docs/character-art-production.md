@@ -155,3 +155,9 @@
 - 新增 6 张，半兽人十二职业男女均齐备，共 24/24。七个种族累计 168/216，剩余 48 张；来源记录为 half-orc-arcane-prompts.json。
 - 法系人物仍保留粗颈、宽下颌、小獠牙及成年表情，书卷、微光和封缄契约区分职业。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/half-orc-arcane-top.jpg、half-orc-arcane-bottom.jpg。
 - 后端外观专项 153 项、前端外观专项 152 项通过；168 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 23,747,890 字节。下一种族为龙裔；未部署。
+
+## 2026-10-16：龙裔战士、圣武士与野蛮人
+
+- 新增 6 张，累计 174/216，其中龙裔 6/24，剩余 42 张；来源记录为 dragonborn-martial-prompts.json。
+- 独立龙形头骨、长口鼻、鳞片与角冠，无尾无翼；装备按直立强壮体格制作。角冠完整在画内，头像和棋子中龙形轮廓清楚。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/dragonborn-martial-top.jpg、dragonborn-martial-bottom.jpg。
+- 后端外观专项 159 项、前端外观专项 158 项通过；174 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 24,705,078 字节。未部署。
