@@ -131,3 +131,9 @@
 - 新增 6 张，半精灵十二职业男女均齐备，共 24/24。六个种族累计 144/216，剩余 72 张；来源记录为 half-elf-arcane-prompts.json。
 - 书卷、掌中微光和封缄契约区分三职业，保持短尖耳、自然下颌及成熟面部。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/half-elf-arcane-top.jpg、half-elf-arcane-bottom.jpg。
 - 后端外观专项 129 项、前端外观专项 128 项通过；144 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 20,375,964 字节。下一种族为半兽人；未部署。
+
+## 2026-10-16：半兽人战士、圣武士与野蛮人
+
+- 新增 6 张，累计 150/216，其中半兽人 6/24，剩余 66 张；来源记录为 half-orc-martial-prompts.json。
+- 宽下颌、小獠牙、厚颈与强壮肩臂体现半兽人体貌，表情中立可靠，男女装备覆盖一致。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/half-orc-martial-top.jpg、half-orc-martial-bottom.jpg。
+- 后端外观专项 135 项、前端外观专项 134 项通过；150 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 21,287,652 字节。未部署。

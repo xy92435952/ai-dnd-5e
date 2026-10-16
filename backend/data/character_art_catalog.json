@@ -1152,6 +1152,54 @@
       "race": "half-elf",
       "label": "邪术师 · 女性 · 半精灵",
       "path": "/assets/character-library-v1/half-elf-warlock-female-v1.webp"
+    },
+    {
+      "id": "half-orc-fighter-male-v1",
+      "class": "fighter",
+      "gender": "male",
+      "race": "half-orc",
+      "label": "战士 · 男性 · 半兽人",
+      "path": "/assets/character-library-v1/half-orc-fighter-male-v1.webp"
+    },
+    {
+      "id": "half-orc-fighter-female-v1",
+      "class": "fighter",
+      "gender": "female",
+      "race": "half-orc",
+      "label": "战士 · 女性 · 半兽人",
+      "path": "/assets/character-library-v1/half-orc-fighter-female-v1.webp"
+    },
+    {
+      "id": "half-orc-paladin-male-v1",
+      "class": "paladin",
+      "gender": "male",
+      "race": "half-orc",
+      "label": "圣武士 · 男性 · 半兽人",
+      "path": "/assets/character-library-v1/half-orc-paladin-male-v1.webp"
+    },
+    {
+      "id": "half-orc-paladin-female-v1",
+      "class": "paladin",
+      "gender": "female",
+      "race": "half-orc",
+      "label": "圣武士 · 女性 · 半兽人",
+      "path": "/assets/character-library-v1/half-orc-paladin-female-v1.webp"
+    },
+    {
+      "id": "half-orc-barbarian-male-v1",
+      "class": "barbarian",
+      "gender": "male",
+      "race": "half-orc",
+      "label": "野蛮人 · 男性 · 半兽人",
+      "path": "/assets/character-library-v1/half-orc-barbarian-male-v1.webp"
+    },
+    {
+      "id": "half-orc-barbarian-female-v1",
+      "class": "barbarian",
+      "gender": "female",
+      "race": "half-orc",
+      "label": "野蛮人 · 女性 · 半兽人",
+      "path": "/assets/character-library-v1/half-orc-barbarian-female-v1.webp"
     }
   ]
 }
