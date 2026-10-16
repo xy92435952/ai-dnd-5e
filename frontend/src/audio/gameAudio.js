@@ -109,6 +109,9 @@ export function createGameAudio({
     musicTimeout = setTimeout(failed, 10000)
     updateVolumes()
     try {
+      // A terminal media error persists across play() calls. Reload only failed
+      // resources; normal visibility/mute recovery keeps its playback position.
+      if (current.element.error) current.element.load()
       Promise.resolve(current.element.play()).then(() => {
         if (attempt !== musicAttempt || current !== music || !musicAllowed()) {
           if (current !== music || !musicAllowed()) pause(current.element)

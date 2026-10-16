@@ -170,6 +170,22 @@ describe('optional game audio', () => {
     expect(media[0].play).toHaveBeenCalledTimes(2)
     expect(engine.getSnapshot().musicState).toBe('playing')
   })
+  it('reloads a failed media resource before retrying but preserves ordinary resumes', async () => {
+    const { engine, media } = setup()
+    engine.setScene('game', 'explore')
+    const element = media[0]
+    element.load = vi.fn(() => { element.error = null })
+    element.play.mockImplementation(() => element.error
+      ? Promise.reject(new Error('NotSupportedError')) : Promise.resolve())
+    engine.unlock(); await settle()
+    element.error = { code: 4 }
+    element.onerror()
+    engine.unlock(); await settle()
+    expect(element.load).toHaveBeenCalledTimes(1)
+    expect(engine.getSnapshot().musicState).toBe('playing')
+    engine.setHidden(true); engine.setHidden(false); await settle()
+    expect(element.load).toHaveBeenCalledTimes(1)
+  })
   it('times out a stuck music load without blocking the next manual retry', async () => {
     const { engine, media } = setup()
     engine.setScene('game', 'combat')
