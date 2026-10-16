@@ -143,3 +143,9 @@
 - 新增 6 张，累计 156/216，其中半兽人 12/24，剩余 60 张；来源记录为 half-orc-agile-prompts.json。
 - 短弓皮甲、工具袋和布衣长棍区分职业；灰绿肤色、宽下颌、粗颈与小獠牙保持一致，男女都是强壮成人体型。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/half-orc-agile-top.jpg、half-orc-agile-bottom.jpg。
 - 后端外观专项 141 项、前端外观专项 140 项通过；156 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 22,073,994 字节。未部署。
+
+## 2026-10-16：半兽人牧师、德鲁伊与吟游诗人
+
+- 新增 6 张，累计 162/216，其中半兽人 18/24，剩余 54 张；来源记录为 half-orc-divine-nature-prompts.json。
+- 链甲罩袍与盾锤、草药木杖、旅人鲁特琴分别表达职业，宽下颌和小獠牙保持清晰。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/half-orc-divine-top.jpg、half-orc-divine-bottom.jpg。
+- 后端外观专项 147 项、前端外观专项 146 项通过；162 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 22,976,950 字节。未部署。

@@ -1,0 +1,103 @@
+{
+  "date": "2026-10-16",
+  "source": "OpenAI built-in image_gen",
+  "assets": [
+    {
+      "id": "half-orc-cleric-male-v1",
+      "cls": "cleric",
+      "gender": "male",
+      "race": "half-orc",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT HALF-ORC age 30 to 45, tall powerfully built adult with long full-size limbs, broad shoulders, thick muscular neck and large strong hands. Distinct half-orc anatomy beyond skin color: wide strong protruding lower jaw, broad nose with substantial bridge, heavy brow, two small lower canine tusks visibly rising beside the lower lip, small pointed ears. Natural muted gray-green or olive skin, clearly human-orc mixed facial structure, not just a human with green paint, not a full monstrous orc, ogre or dwarf. Neutral calm reliable intelligent adult expression, ordinary natural eyes, no snarling or stereotyped villain pose. Men and women both visibly strong and athletic. Frame head to knees with feet outside picture. Face center around x50% y18%, clear head margins and unobscured tusks, eyes and ears for 88px/36px circular avatars. Mature painterly realism, fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy art. Practical field-worn equipment; full chest and shoulder coverage equally for men and women. Sole character, no text, watermark, frame, panels, cartoon, glossy 3D look, skull trophies, spiky villain armor, excessive scars, giant exaggerated tusks, red glowing eyes, savage grin or magical glow. Opaque background. Subject: A male half-orc cleric with muted olive-gray skin, deep warm brown eyes, neatly cropped dark hair with slightly gray temples, clean chin and clearly visible small lower tusks. Substantial broad chest and thick neck. Worn chain mail under a cream and slate-blue tabard, steel shoulder guards, simple open-circle sun pendant on chest, rounded practical wooden shield with metal rim held at side, compact plain flanged mace resting by thigh. Calm compassionate thoughtful adult healer-warrior; no glowing halo, no elaborate plate armor.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-fa37ea84-b740-4497-8cf0-308a54728d21.png",
+      "original": "originals/half-orc-cleric-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "5e9c9b34985900f9d023ae9a69affba6973737f557bb5771a2ac47efdb73ee6f",
+      "webp_sha256": "f35bd513e318483db7527966857f31edd94dd280b47add717942af54f2705af6",
+      "webp_bytes": 171090
+    },
+    {
+      "id": "half-orc-cleric-female-v1",
+      "cls": "cleric",
+      "gender": "female",
+      "race": "half-orc",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT HALF-ORC age 30 to 45, tall powerfully built adult with long full-size limbs, broad shoulders, thick muscular neck and large strong hands. Distinct half-orc anatomy beyond skin color: wide strong protruding lower jaw, broad nose with substantial bridge, heavy brow, two small lower canine tusks visibly rising beside the lower lip, small pointed ears. Natural muted gray-green or olive skin, clearly human-orc mixed facial structure, not just a human with green paint, not a full monstrous orc, ogre or dwarf. Neutral calm reliable intelligent adult expression, ordinary natural eyes, no snarling or stereotyped villain pose. Men and women both visibly strong and athletic. Frame head to knees with feet outside picture. Face center around x50% y18%, clear head margins and unobscured tusks, eyes and ears for 88px/36px circular avatars. Mature painterly realism, fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy art. Practical field-worn equipment; full chest and shoulder coverage equally for men and women. Sole character, no text, watermark, frame, panels, cartoon, glossy 3D look, skull trophies, spiky villain armor, excessive scars, giant exaggerated tusks, red glowing eyes, savage grin or magical glow. Opaque background. Subject: A female half-orc cleric with muted gray-green skin, strong square jaw, warm brown eyes and dark hair in a low braided bun, clear short tusks and small pointed ears. Tall muscular adult shoulders and thick neck. Worn chain mail under a cream and muted teal tabard, steel shoulder guards, simple open-circle sun pendant on chest, rounded practical wooden shield with metal rim held at side, compact plain flanged mace resting by thigh. Calm compassionate thoughtful adult healer-warrior; no glowing halo, no elaborate plate armor.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-83f5d736-2700-4e75-a14f-3f20763aa7a3.png",
+      "original": "originals/half-orc-cleric-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "76f5a55b814bf2ceb54cd27ebd25b3138d98c33537b4bc3f26eef1caa6741ae2",
+      "webp_sha256": "c4be1212d1fefc8ef400b418ef7622463687b530b77e247c7d0d430d7e2c8559",
+      "webp_bytes": 156850
+    },
+    {
+      "id": "half-orc-druid-male-v1",
+      "cls": "druid",
+      "gender": "male",
+      "race": "half-orc",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT HALF-ORC age 30 to 45, tall powerfully built adult with long full-size limbs, broad shoulders, thick muscular neck and large strong hands. Distinct half-orc anatomy beyond skin color: wide strong protruding lower jaw, broad nose with substantial bridge, heavy brow, two small lower canine tusks visibly rising beside the lower lip, small pointed ears. Natural muted gray-green or olive skin, clearly human-orc mixed facial structure, not just a human with green paint, not a full monstrous orc, ogre or dwarf. Neutral calm reliable intelligent adult expression, ordinary natural eyes, no snarling or stereotyped villain pose. Men and women both visibly strong and athletic. Frame head to knees with feet outside picture. Face center around x50% y18%, clear head margins and unobscured tusks, eyes and ears for 88px/36px circular avatars. Mature painterly realism, fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy art. Practical field-worn equipment; full chest and shoulder coverage equally for men and women. Sole character, no text, watermark, frame, panels, cartoon, glossy 3D look, skull trophies, spiky villain armor, excessive scars, giant exaggerated tusks, red glowing eyes, savage grin or magical glow. Opaque background. Subject: A male half-orc druid with muted gray-green skin, broad nose and square lower jaw, warm hazel eyes, dark shoulder-length hair tied loosely behind the ears and clean chin, small tusks clearly visible. Strong broad adult torso and thick neck. Full moss-green linen tunic under a weathered brown hide vest, woven plant-fiber shoulder mantle with modest leaf details, belt pouches with herbs and seed bundles, carved wooden leaf pendant. One hand holds a natural gnarled wood staff upright, other rests on a herb pouch. Calm observant protector of wild places, no antlers, animal skulls or magical effects.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-945a7f3d-a31a-4aee-83d5-f645c77037c6.png",
+      "original": "originals/half-orc-druid-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "1dc59f722e811c80b39322d4d3678f3946e6a26fa87681ab73cd29e30c71601f",
+      "webp_sha256": "2b8780273a003df7ae2c59635d6ed04834fd78da46b24183646ec4d9f8871487",
+      "webp_bytes": 147804
+    },
+    {
+      "id": "half-orc-druid-female-v1",
+      "cls": "druid",
+      "gender": "female",
+      "race": "half-orc",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT HALF-ORC age 30 to 45, tall powerfully built adult with long full-size limbs, broad shoulders, thick muscular neck and large strong hands. Distinct half-orc anatomy beyond skin color: wide strong protruding lower jaw, broad nose with substantial bridge, heavy brow, two small lower canine tusks visibly rising beside the lower lip, small pointed ears. Natural muted gray-green or olive skin, clearly human-orc mixed facial structure, not just a human with green paint, not a full monstrous orc, ogre or dwarf. Neutral calm reliable intelligent adult expression, ordinary natural eyes, no snarling or stereotyped villain pose. Men and women both visibly strong and athletic. Frame head to knees with feet outside picture. Face center around x50% y18%, clear head margins and unobscured tusks, eyes and ears for 88px/36px circular avatars. Mature painterly realism, fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy art. Practical field-worn equipment; full chest and shoulder coverage equally for men and women. Sole character, no text, watermark, frame, panels, cartoon, glossy 3D look, skull trophies, spiky villain armor, excessive scars, giant exaggerated tusks, red glowing eyes, savage grin or magical glow. Opaque background. Subject: A female half-orc druid with muted olive-gray skin, broad strong jaw, amber-brown natural eyes and thick dark auburn hair braided over one shoulder with ears unobscured, small tusks clearly visible. Powerful adult physique with broad shoulders and thick neck. Full sage-green linen tunic under a weathered brown hide vest, woven plant-fiber shoulder mantle with modest leaf details, belt pouches with herbs and seed bundles, carved wooden leaf pendant. One hand holds a natural gnarled wood staff upright, other rests on a herb pouch. Calm observant protector of wild places, no antlers, animal skulls or magical effects.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-d415bfa2-ded1-467f-b87d-a2daa82a0c8d.png",
+      "original": "originals/half-orc-druid-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "9123f302ed8e82c3f7947e9a938f8ba01dfca2a9d1b69ebf0eb55e553266481e",
+      "webp_sha256": "bad5904167e5ada419f6cd1c95af7ecbc1d1dfbc2df32fe8c3150b5038744e1a",
+      "webp_bytes": 177560
+    },
+    {
+      "id": "half-orc-bard-male-v1",
+      "cls": "bard",
+      "gender": "male",
+      "race": "half-orc",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT HALF-ORC age 30 to 45, tall powerfully built adult with long full-size limbs, broad shoulders, thick muscular neck and large strong hands. Distinct half-orc anatomy beyond skin color: wide strong protruding lower jaw, broad nose with substantial bridge, heavy brow, two small lower canine tusks visibly rising beside the lower lip, small pointed ears. Natural muted gray-green or olive skin, clearly human-orc mixed facial structure, not just a human with green paint, not a full monstrous orc, ogre or dwarf. Neutral calm reliable intelligent adult expression, ordinary natural eyes, no snarling or stereotyped villain pose. Men and women both visibly strong and athletic. Frame head to knees with feet outside picture. Face center around x50% y18%, clear head margins and unobscured tusks, eyes and ears for 88px/36px circular avatars. Mature painterly realism, fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy art. Practical field-worn equipment; full chest and shoulder coverage equally for men and women. Sole character, no text, watermark, frame, panels, cartoon, glossy 3D look, skull trophies, spiky villain armor, excessive scars, giant exaggerated tusks, red glowing eyes, savage grin or magical glow. Opaque background. Subject: A male half-orc bard with muted olive-green skin, broad smiling but closed-mouth jaw with small lower tusks visible, kind natural brown eyes and short wavy black hair swept back off small pointed ears, clean chin. A tall strong adult with thick neck and broad shoulders, friendly mature confidence. Practical worn burgundy traveling coat over a high cream shirt, brown belt and dark trousers, modest short muted teal cape. Holds one plausible hand-built wooden lute gently across his lower torso, left hand along neck and right resting beside strings, with small closed travel journal on belt. Clear conventional lute geometry, no extra strings or extra hands, no magic.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-936c6663-7f68-429e-bc24-62362ba45481.png",
+      "original": "originals/half-orc-bard-male-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "4e26a1d8888214ebc6ae236255237555976f5deae4d8ae104e1c383831ff87c8",
+      "webp_sha256": "ca10a6c2452a6babe8629efb68ca87166201b1b029a37d7e3391c509814d62be",
+      "webp_bytes": 124336
+    },
+    {
+      "id": "half-orc-bard-female-v1",
+      "cls": "bard",
+      "gender": "female",
+      "race": "half-orc",
+      "prompt": "Use case: stylized-concept. Asset: standalone ORIGINAL portrait for a fantasy tabletop RPG character library. Vertical 2:3, ONE MATURE ADULT HALF-ORC age 30 to 45, tall powerfully built adult with long full-size limbs, broad shoulders, thick muscular neck and large strong hands. Distinct half-orc anatomy beyond skin color: wide strong protruding lower jaw, broad nose with substantial bridge, heavy brow, two small lower canine tusks visibly rising beside the lower lip, small pointed ears. Natural muted gray-green or olive skin, clearly human-orc mixed facial structure, not just a human with green paint, not a full monstrous orc, ogre or dwarf. Neutral calm reliable intelligent adult expression, ordinary natural eyes, no snarling or stereotyped villain pose. Men and women both visibly strong and athletic. Frame head to knees with feet outside picture. Face center around x50% y18%, clear head margins and unobscured tusks, eyes and ears for 88px/36px circular avatars. Mature painterly realism, fine brush texture, dark umber atmospheric studio backdrop, warm amber rim light, restrained classic fantasy art. Practical field-worn equipment; full chest and shoulder coverage equally for men and women. Sole character, no text, watermark, frame, panels, cartoon, glossy 3D look, skull trophies, spiky villain armor, excessive scars, giant exaggerated tusks, red glowing eyes, savage grin or magical glow. Opaque background. Subject: A female half-orc bard with muted gray-green skin, broad jaw with visible small lower tusks, bright natural brown eyes and thick black hair tied in a braided crown that leaves small pointed ears visible. A tall strong adult with thick neck and broad shoulders, friendly mature confidence, subtle closed-mouth smile. Practical worn muted teal traveling coat over a high cream shirt, brown belt and dark trousers, modest short burgundy cape. Holds one plausible hand-built wooden lute gently across her lower torso, left hand along neck and right resting beside strings, with small closed travel journal on belt. Clear conventional lute geometry, no extra strings or extra hands, no magic.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a1441a-3210-7ea1-8ed1-50225255d15c\\exec-7e777304-7866-4bb9-bfd0-76d663f4228b.png",
+      "original": "originals/half-orc-bard-female-v1.png",
+      "original_dimensions": [
+        1024,
+        1536
+      ],
+      "original_sha256": "dc086dfc07623911d000fdafe0c17793c9b882d17f483945d3dd35d9d67b15b2",
+      "webp_sha256": "86657ac4fa9161c4c2271b5cfc9754e661781db540dc4474dc4f45b0681ce432",
+      "webp_bytes": 125316
+    }
+  ],
+  "processing": "PNG archived unmodified; Lanczos resize to 800x1200 WebP quality 88. Decorative equipment does not grant rules abilities."
+}
