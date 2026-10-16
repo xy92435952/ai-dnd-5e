@@ -1056,6 +1056,54 @@
       "race": "half-elf",
       "label": "武僧 · 女性 · 半精灵",
       "path": "/assets/character-library-v1/half-elf-monk-female-v1.webp"
+    },
+    {
+      "id": "half-elf-cleric-male-v1",
+      "class": "cleric",
+      "gender": "male",
+      "race": "half-elf",
+      "label": "牧师 · 男性 · 半精灵",
+      "path": "/assets/character-library-v1/half-elf-cleric-male-v1.webp"
+    },
+    {
+      "id": "half-elf-cleric-female-v1",
+      "class": "cleric",
+      "gender": "female",
+      "race": "half-elf",
+      "label": "牧师 · 女性 · 半精灵",
+      "path": "/assets/character-library-v1/half-elf-cleric-female-v1.webp"
+    },
+    {
+      "id": "half-elf-druid-male-v1",
+      "class": "druid",
+      "gender": "male",
+      "race": "half-elf",
+      "label": "德鲁伊 · 男性 · 半精灵",
+      "path": "/assets/character-library-v1/half-elf-druid-male-v1.webp"
+    },
+    {
+      "id": "half-elf-druid-female-v1",
+      "class": "druid",
+      "gender": "female",
+      "race": "half-elf",
+      "label": "德鲁伊 · 女性 · 半精灵",
+      "path": "/assets/character-library-v1/half-elf-druid-female-v1.webp"
+    },
+    {
+      "id": "half-elf-bard-male-v1",
+      "class": "bard",
+      "gender": "male",
+      "race": "half-elf",
+      "label": "吟游诗人 · 男性 · 半精灵",
+      "path": "/assets/character-library-v1/half-elf-bard-male-v1.webp"
+    },
+    {
+      "id": "half-elf-bard-female-v1",
+      "class": "bard",
+      "gender": "female",
+      "race": "half-elf",
+      "label": "吟游诗人 · 女性 · 半精灵",
+      "path": "/assets/character-library-v1/half-elf-bard-female-v1.webp"
     }
   ]
 }
