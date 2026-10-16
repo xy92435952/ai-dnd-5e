@@ -161,3 +161,9 @@
 - 新增 6 张，累计 174/216，其中龙裔 6/24，剩余 42 张；来源记录为 dragonborn-martial-prompts.json。
 - 独立龙形头骨、长口鼻、鳞片与角冠，无尾无翼；装备按直立强壮体格制作。角冠完整在画内，头像和棋子中龙形轮廓清楚。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/dragonborn-martial-top.jpg、dragonborn-martial-bottom.jpg。
 - 后端外观专项 159 项、前端外观专项 158 项通过；174 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 24,705,078 字节。未部署。
+
+## 2026-10-16：龙裔游侠、游荡者与武僧
+
+- 新增 6 张，累计 180/216，其中龙裔 12/24，剩余 36 张；来源记录为 dragonborn-agile-prompts.json。
+- 角冠、长口鼻与鳞片持续独立设计，短弓皮甲、工具袋、布衣长棍区分职业。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/dragonborn-agile-top.jpg、dragonborn-agile-bottom.jpg。
+- 后端外观专项 165 项、前端外观专项 164 项通过；180 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 25,552,982 字节。未部署。

@@ -1392,6 +1392,54 @@
       "race": "dragonborn",
       "label": "野蛮人 · 女性 · 龙裔",
       "path": "/assets/character-library-v1/dragonborn-barbarian-female-v1.webp"
+    },
+    {
+      "id": "dragonborn-ranger-male-v1",
+      "class": "ranger",
+      "gender": "male",
+      "race": "dragonborn",
+      "label": "游侠 · 男性 · 龙裔",
+      "path": "/assets/character-library-v1/dragonborn-ranger-male-v1.webp"
+    },
+    {
+      "id": "dragonborn-ranger-female-v1",
+      "class": "ranger",
+      "gender": "female",
+      "race": "dragonborn",
+      "label": "游侠 · 女性 · 龙裔",
+      "path": "/assets/character-library-v1/dragonborn-ranger-female-v1.webp"
+    },
+    {
+      "id": "dragonborn-rogue-male-v1",
+      "class": "rogue",
+      "gender": "male",
+      "race": "dragonborn",
+      "label": "游荡者 · 男性 · 龙裔",
+      "path": "/assets/character-library-v1/dragonborn-rogue-male-v1.webp"
+    },
+    {
+      "id": "dragonborn-rogue-female-v1",
+      "class": "rogue",
+      "gender": "female",
+      "race": "dragonborn",
+      "label": "游荡者 · 女性 · 龙裔",
+      "path": "/assets/character-library-v1/dragonborn-rogue-female-v1.webp"
+    },
+    {
+      "id": "dragonborn-monk-male-v1",
+      "class": "monk",
+      "gender": "male",
+      "race": "dragonborn",
+      "label": "武僧 · 男性 · 龙裔",
+      "path": "/assets/character-library-v1/dragonborn-monk-male-v1.webp"
+    },
+    {
+      "id": "dragonborn-monk-female-v1",
+      "class": "monk",
+      "gender": "female",
+      "race": "dragonborn",
+      "label": "武僧 · 女性 · 龙裔",
+      "path": "/assets/character-library-v1/dragonborn-monk-female-v1.webp"
     }
   ]
 }
