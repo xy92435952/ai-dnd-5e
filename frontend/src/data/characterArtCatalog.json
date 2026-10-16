@@ -816,6 +816,54 @@
       "race": "gnome",
       "label": "野蛮人 · 女性 · 侏儒",
       "path": "/assets/character-library-v1/gnome-barbarian-female-v1.webp"
+    },
+    {
+      "id": "gnome-ranger-male-v1",
+      "class": "ranger",
+      "gender": "male",
+      "race": "gnome",
+      "label": "游侠 · 男性 · 侏儒",
+      "path": "/assets/character-library-v1/gnome-ranger-male-v1.webp"
+    },
+    {
+      "id": "gnome-ranger-female-v1",
+      "class": "ranger",
+      "gender": "female",
+      "race": "gnome",
+      "label": "游侠 · 女性 · 侏儒",
+      "path": "/assets/character-library-v1/gnome-ranger-female-v1.webp"
+    },
+    {
+      "id": "gnome-rogue-male-v1",
+      "class": "rogue",
+      "gender": "male",
+      "race": "gnome",
+      "label": "游荡者 · 男性 · 侏儒",
+      "path": "/assets/character-library-v1/gnome-rogue-male-v1.webp"
+    },
+    {
+      "id": "gnome-rogue-female-v1",
+      "class": "rogue",
+      "gender": "female",
+      "race": "gnome",
+      "label": "游荡者 · 女性 · 侏儒",
+      "path": "/assets/character-library-v1/gnome-rogue-female-v1.webp"
+    },
+    {
+      "id": "gnome-monk-male-v1",
+      "class": "monk",
+      "gender": "male",
+      "race": "gnome",
+      "label": "武僧 · 男性 · 侏儒",
+      "path": "/assets/character-library-v1/gnome-monk-male-v1.webp"
+    },
+    {
+      "id": "gnome-monk-female-v1",
+      "class": "monk",
+      "gender": "female",
+      "race": "gnome",
+      "label": "武僧 · 女性 · 侏儒",
+      "path": "/assets/character-library-v1/gnome-monk-female-v1.webp"
     }
   ]
 }
