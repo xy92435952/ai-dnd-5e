@@ -8,6 +8,11 @@ ART = ROOT / 'frontend/public/assets/character-library-v1'
 RACES = {'human': '人类', 'elf': '精灵', 'dwarf': '矮人', 'halfling': '半身人', 'gnome': '侏儒', 'half-elf': '半精灵', 'half-orc': '半兽人', 'dragonborn': '龙裔', 'tiefling': '提夫林'}
 
 
+def crop_style(asset):
+    crop = asset.get('crop', {'x': .5, 'y': 0, 'zoom': 1.8})
+    return f"object-position:{crop['x']*100}% {crop['y']*100}%;transform:scale({crop['zoom']});transform-origin:{crop['x']*100}% {crop['y']*100}%"
+
+
 def build_preview():
     catalog = json.loads((ROOT / 'backend/data/character_art_catalog.json').read_text(encoding='utf-8'))
     assets = catalog['assets']
@@ -16,7 +21,7 @@ def build_preview():
         path = html.escape(Path(asset['path']).name, quote=True)
         label = html.escape(asset['label'])
         race = RACES.get(asset["race"], asset["race"])
-        cards.append(f'<article data-race="{asset["race"]}" data-class="{asset["class"]}" data-gender="{asset["gender"]}"><a href="{path}" target="_blank" rel="noopener"><img class="full" src="{path}" alt="{race} · {label}" loading="lazy"></a><div class="caption"><div><h2>{label}</h2><small>{race} · 基础形象</small></div><span class="token"><img src="{path}" alt="{label}头像裁切"></span></div></article>')
+        cards.append(f'<article data-race="{asset["race"]}" data-class="{asset["class"]}" data-gender="{asset["gender"]}"><a href="{path}" target="_blank" rel="noopener"><img class="full" src="{path}" alt="{race} · {label}" loading="lazy"></a><div class="caption"><div><h2>{label}</h2><small>{race} · 基础形象</small></div><span class="token"><img style="{crop_style(asset)}" src="{path}" alt="{label}头像裁切"></span></div></article>')
     classes = dict((a['class'], a['label'].split(' · ')[0]) for a in assets)
     options = ''.join(f'<option value="{key}">{html.escape(label)}</option>' for key, label in classes.items())
     page = '''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>冒险者基础立绘</title>
@@ -31,7 +36,8 @@ def build_preview():
     manifests = [p for p in sorted(ART.glob('*prompts.json')) if any(a['id'] in known_ids for a in json.loads(p.read_text(encoding='utf-8'))['assets'])]
     sources = ' · '.join(f'<a href="{p.name}" download>{html.escape(p.stem)}</a>' for p in manifests)
     race_options = ''.join(f'<option value="{race}">{label}</option>' for race, label in RACES.items() if any(a["race"] == race for a in assets))
-    page = page.replace('26 / 26 张', f'{count} / {count} 张').replace('已有人类 24 张与精灵 2 张，其余 190 张', f'已有{counts}，其余 {216-count} 张')
+    completion = f'基础矩阵已全部完成：{counts}' if count == 216 else f'已有{counts}，其余 {216-count} 张列入待办'
+    page = page.replace('26 / 26 张', f'{count} / {count} 张').replace('已有人类 24 张与精灵 2 张，其余 190 张列入待办', completion)
     crops = ''.join(f'<a href="{race}-preview.html">{label}头像裁切</a>' for race, label in RACES.items() if any(a['race'] == race for a in assets))
     page = page.replace('<a href="prompts.json" download>生成提示词</a>', f'{crops}<details><summary>生成提示词与来源</summary>{sources}</details>')
     page = page.replace('<div class="filters">', '<div class="filters"><label>种族<select id="race"><option value="all">全部种族</option>'+race_options+'</select></label>')
@@ -49,8 +55,7 @@ def build_crop_preview(race='elf'):
             continue
         path = html.escape(Path(asset['path']).name, quote=True)
         label = html.escape(asset['label'])
-        crop = asset.get('crop', {'x': .5, 'y': 0, 'zoom': 1.8})
-        style = f"object-position:{crop['x']*100}% {crop['y']*100}%;transform:scale({crop['zoom']});transform-origin:{crop['x']*100}% {crop['y']*100}%"
+        style = crop_style(asset)
         cards.append(f'<article id="{asset["id"]}"><h2>{label}</h2><img class="full" src="{path}" alt="{label}完整立绘"><div class="row"><div><span class="avatar"><img style="{style}" src="{path}" alt="88px头像"></span><small>头像 · 88px</small></div><div><span class="avatar token"><img style="{style}" src="{path}" alt="36px棋子"></span><small>棋子 · 36px</small></div></div></article>')
     return '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+RACES[race]+' · 立绘与裁切检查</title><style>*{box-sizing:border-box}body{margin:0;padding:32px;background:#101c20;color:#eee1c8;font:16px/1.6 system-ui}h1{font:32px Georgia,serif}main{display:flex;gap:28px;flex-wrap:wrap}article{padding:18px;border:1px solid #766642;border-radius:12px;background:#1b292b}h2{font-size:17px}img.full{display:block;width:220px;height:330px;object-fit:cover;border-radius:8px}.row{display:flex;align-items:center;gap:24px;margin-top:16px}.avatar{display:block;width:88px;height:88px;overflow:hidden;border-radius:50%;border:2px solid #c9ac75}.token{width:36px;height:36px}.avatar img{width:100%;height:100%;object-fit:cover}small{color:#c5c1b5}a{color:#e8cb91}</style><h1>'+RACES[race]+' · 基础形象</h1><p>同一立绘在角色卡、头像与棋子上的默认裁切。装备为画面表现，不授予游戏能力。</p><main>'+'\n'.join(cards)+'</main><p><a href="preview.html">完整基础图库与生成提示词</a></p></html>'
 

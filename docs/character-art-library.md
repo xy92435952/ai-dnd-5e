@@ -1,6 +1,6 @@
 # 角色性别与立绘资源
 
-人类基础包已补齐十二职业男女各一张，共 24 张。其他种族正按职业成对补齐，当前实际数量以 [character-art-todo.md](character-art-todo.md) 为准，逐批验收见 [character-art-production.md](character-art-production.md)。全种族目标为 216 张；怪物现成素材候选及授权判断见 [monster-art-sources.md](monster-art-sources.md)。
+九个基础种族的十二职业男女立绘已全部完成，共 216 张，每个种族 24 张。逐图清单见 [character-art-todo.md](character-art-todo.md)，逐批验收见 [character-art-production.md](character-art-production.md)。这是本地完整基础库；线上已部署版本以发布记录为准，资源提交不代表自动上线。子种族与年龄等额外变体独立规划；怪物素材候选及授权判断见 [monster-art-sources.md](monster-art-sources.md)。
 
 ## 玩家体验
 
@@ -48,9 +48,9 @@ source 可为 auto / builtin / upload / emblem。auto 与 emblem 不接受 asset
 
 资源在 frontend/public/assets/character-library-v1/：800×1200 WebP、originals 下的原始 PNG，以及 prompts.json 和后续各批 *-prompts.json 精确提示词与来源。使用内置 image_gen 逐图生成，没有调用用户配置的叙事模型或额外生图 API。图像仅为通用原创基础形象，不含平台美术拷贝。
 
-从「角色与棋子」的「角色立绘」进入 preview.html，可按种族/职业/男女查看已完成的基础包与默认头像裁切，并读取各批来源。运行 `python scripts/build_character_art_preview.py` 根据目录重建此便携预览和精灵 88px/36px 裁切页。既有资源 ID 保持不变；新增种族使用带种族的 ID，避免冲突。添加目录项后需重启后端以重新读取资源白名单。
+从「角色与棋子」的「角色立绘」进入 preview.html，可按种族/职业/男女查看完整基础包与默认头像裁切，并读取各批来源。运行 `python scripts/build_character_art_preview.py` 根据目录重建此便携预览和各基础种族 88px/36px 裁切页。既有资源 ID 保持不变；新增种族使用带种族的 ID，避免冲突。添加目录项后需重启后端以重新读取资源白名单。
 
-玩家可选任何图作为任何职业/种族的形象。基础图明确标注人类外观，不能表示已覆盖所有种族。敌人不通过名字自动猜图；本轮也未补全怪物插画。以后可沿用目录加入职业、种族和怪物资源，并为怪物建立明确的公开资源映射。
+玩家可选任何图作为任何职业/种族的形象。基础图明确标注种族，已覆盖创建页的九个基础种族；子种族、扩展书种族与外观变体不计入这 216 张。敌人不通过名字自动猜图；怪物与 NPC 库另见 world-art-library.md，不属于本轮基础角色矩阵。后续可沿用目录扩充额外变体，并为怪物建立明确的公开资源映射。
 
 ## 升级与维护
 
@@ -64,4 +64,6 @@ source 可为 auto / builtin / upload / emblem。auto 与 emblem 不接受 asset
 
 浏览器使用独立固定训练场夹具：旧角色未设定 → 选女性战士 → 保存 → 刷新；导入本地 WebP → 保存 → 刷新 → 战斗三处私有图片加载；390px 无横向溢出；房主更换外观后访客战场无需手动刷新即更新。固定训练场不等于本轮新增模型整局试玩。
 
-首批工作证据见 workspace outputs/character-art-report.html。人类包增量：前端相关 18 项 / 4 文件、后端立绘 9 项、lint/build 通过；目录验证覆盖完整人类矩阵、前后端一致、WebP 可解码/尺寸、原图与提示词存在。本轮浏览器检查 24 图及头像全部加载、总览筛选、390px、编辑器三页浏览及新增邪术师图保存刷新。没有重跑全量规则测试或模型整局试玩。代码未提交、推送或部署。
+首批历史工作证据见 workspace outputs/character-art-report.html：当时人类包前端相关 18 项 / 4 文件、后端立绘 9 项、lint/build 通过；浏览器检查 24 图及头像、总览筛选、390px、编辑器三页浏览及新增邪术师图保存刷新。后续各批已分别提交本地 Git，准确提交范围与验证结果见 character-art-production.md；没有将基础立绘专项测试等同于全量规则测试或模型整局试玩。
+
+完整库目录校验固定九种族 × 十二职业 × 男女的 216 项矩阵，同时验证前后端目录、来源记录唯一性、原始 PNG 与 800×1200 WebP 可解码及 SHA-256。早期 26 张的来源清单补录现存原稿和 WebP 的哈希，不重写提示词或图片。新增种族逐图覆盖自动匹配、筛选选择、性别联动与保存重载。

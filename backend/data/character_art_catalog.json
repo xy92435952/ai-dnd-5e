@@ -1680,6 +1680,54 @@
       "race": "tiefling",
       "label": "吟游诗人 · 女性 · 提夫林",
       "path": "/assets/character-library-v1/tiefling-bard-female-v1.webp"
+    },
+    {
+      "id": "tiefling-wizard-male-v1",
+      "class": "wizard",
+      "gender": "male",
+      "race": "tiefling",
+      "label": "法师 · 男性 · 提夫林",
+      "path": "/assets/character-library-v1/tiefling-wizard-male-v1.webp"
+    },
+    {
+      "id": "tiefling-wizard-female-v1",
+      "class": "wizard",
+      "gender": "female",
+      "race": "tiefling",
+      "label": "法师 · 女性 · 提夫林",
+      "path": "/assets/character-library-v1/tiefling-wizard-female-v1.webp"
+    },
+    {
+      "id": "tiefling-sorcerer-male-v1",
+      "class": "sorcerer",
+      "gender": "male",
+      "race": "tiefling",
+      "label": "术士 · 男性 · 提夫林",
+      "path": "/assets/character-library-v1/tiefling-sorcerer-male-v1.webp"
+    },
+    {
+      "id": "tiefling-sorcerer-female-v1",
+      "class": "sorcerer",
+      "gender": "female",
+      "race": "tiefling",
+      "label": "术士 · 女性 · 提夫林",
+      "path": "/assets/character-library-v1/tiefling-sorcerer-female-v1.webp"
+    },
+    {
+      "id": "tiefling-warlock-male-v1",
+      "class": "warlock",
+      "gender": "male",
+      "race": "tiefling",
+      "label": "邪术师 · 男性 · 提夫林",
+      "path": "/assets/character-library-v1/tiefling-warlock-male-v1.webp"
+    },
+    {
+      "id": "tiefling-warlock-female-v1",
+      "class": "warlock",
+      "gender": "female",
+      "race": "tiefling",
+      "label": "邪术师 · 女性 · 提夫林",
+      "path": "/assets/character-library-v1/tiefling-warlock-female-v1.webp"
     }
   ]
 }

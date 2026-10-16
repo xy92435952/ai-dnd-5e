@@ -1,0 +1,79 @@
+{
+  "date": "2026-10-16",
+  "source": "OpenAI built-in image_gen",
+  "assets": [
+    {
+      "id": "tiefling-wizard-male-v1",
+      "race": "tiefling",
+      "cls": "wizard",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult TIEFLING adventurer for a fantasy tabletop RPG portrait library. Natural adult humanoid anatomy with a distinct pair of modest curved forehead horns, slightly pointed ears, a single long slim tail subtly visible behind one hip, and solid golden eyes with NO iris, pupils or white sclera, just gentle natural catchlights. Restrained earthy reddish, copper or ash-purple skin as specified, natural facial age lines and believable hands. Neutral trustworthy capable adventurer, not devil villain and not seductive. Same practical full torso armor or clothing coverage for males and females; no midriff, no cleavage, no bikini armor, no exaggerated shoulders. Single independent vertical 2:3 portrait from head to knees. Horn tips completely inside frame with 6–8 percent empty background above them, eyes/face centered x50% around y20%, clear face for 88px upper-center avatar and 36px token. Mature painterly fantasy realism, visible fine brush texture, warm amber rimlight, dark umber atmospheric studio backdrop, restrained natural palette. No text, watermark, frame, glossy 3D, anime or large magic effects. Tail stays behind and never obstructs equipment. Opaque background.  Character: older male with muted plum-gray skin, angular thoughtful face, swept dark hair streaked with gray, compact dark backward horns, solid golden eyes. Class wizard: indigo high-neck robe, practical leather belt, copper clasp, carrying battered spellbook and simple staff. CRITICAL: eyes are uniform solid gold, no dark pupils or iris rings. Head-to-knees framing only, no feet. Two modest horns with safe top margin. Exactly one tail stays subtly behind hip. Correct hands, neutral expression.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-f839faa2-faf5-4cc1-bb41-d2d7e8d2ec38.png",
+      "original": "originals/tiefling-wizard-male-v1.png",
+      "original_sha256": "4c7df8a2767e0c6d3fc15fa033713a6a63fbaef3e2de8d52d0f2a96fdaac722e",
+      "webp_sha256": "955add3a1d1d7b57ba942dcab13377e39f49e80c475015ab53f30fdef02017f4",
+      "webp_bytes": 132380
+    },
+    {
+      "id": "tiefling-wizard-female-v1",
+      "race": "tiefling",
+      "cls": "wizard",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult TIEFLING adventurer for a fantasy tabletop RPG portrait library. Natural adult humanoid anatomy with a distinct pair of modest curved forehead horns, slightly pointed ears, a single long slim tail subtly visible behind one hip, and solid golden eyes with NO iris, pupils or white sclera, just gentle natural catchlights. Restrained earthy reddish, copper or ash-purple skin as specified, natural facial age lines and believable hands. Neutral trustworthy capable adventurer, not devil villain and not seductive. Same practical full torso armor or clothing coverage for males and females; no midriff, no cleavage, no bikini armor, no exaggerated shoulders. Single independent vertical 2:3 portrait from head to knees. Horn tips completely inside frame with 6–8 percent empty background above them, eyes/face centered x50% around y20%, clear face for 88px upper-center avatar and 36px token. Mature painterly fantasy realism, visible fine brush texture, warm amber rimlight, dark umber atmospheric studio backdrop, restrained natural palette. No text, watermark, frame, glossy 3D, anime or large magic effects. Tail stays behind and never obstructs equipment. Opaque background.  Character: older female with muted rose-copper skin, mature calm face, gray-streaked black braids coiled behind small dark horns, solid golden eyes. Class wizard: indigo high-neck robe with practical belt and copper clasp, carrying a worn spellbook and simple wooden staff. CRITICAL: eyes are uniform solid gold, no dark pupils or iris rings. Head-to-knees framing only, no feet. Two modest horns with safe top margin. Exactly one tail stays subtly behind hip. Correct hands, neutral expression.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-d14dcb5e-b182-4fd3-b6de-b1b0070690e9.png",
+      "original": "originals/tiefling-wizard-female-v1.png",
+      "original_sha256": "8c27d81afea8bfde1472a7cc36d5e218020e3dd0a514bbcc2de5f8f9732a1881",
+      "webp_sha256": "52d193ff07bae33230e8d2117dd7128cf06766d7be3f4e9555888ee32e88f489",
+      "webp_bytes": 103396
+    },
+    {
+      "id": "tiefling-sorcerer-male-v1",
+      "race": "tiefling",
+      "cls": "sorcerer",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult TIEFLING adventurer for a fantasy tabletop RPG portrait library. Natural adult humanoid anatomy with a distinct pair of modest curved forehead horns, slightly pointed ears, a single long slim tail subtly visible behind one hip, and solid golden eyes with NO iris, pupils or white sclera, just gentle natural catchlights. Restrained earthy reddish, copper or ash-purple skin as specified, natural facial age lines and believable hands. Neutral trustworthy capable adventurer, not devil villain and not seductive. Same practical full torso armor or clothing coverage for males and females; no midriff, no cleavage, no bikini armor, no exaggerated shoulders. Single independent vertical 2:3 portrait from head to knees. Horn tips completely inside frame with 6–8 percent empty background above them, eyes/face centered x50% around y20%, clear face for 88px upper-center avatar and 36px token. Mature painterly fantasy realism, visible fine brush texture, warm amber rimlight, dark umber atmospheric studio backdrop, restrained natural palette. No text, watermark, frame, glossy 3D, anime or large magic effects. Tail stays behind and never obstructs equipment. Opaque background.  Character: mature male with deep terracotta red skin, broad calm face, short coarse black curls, compact charcoal horns, solid golden eyes. Class sorcerer: burgundy high-neck travel coat over fully covered linen shirt, amber pendant, tiny gold ember above open palm below chest. CRITICAL: eyes are uniform solid gold, no dark pupils or iris rings. Head-to-knees framing only, no feet. Two modest horns with safe top margin. Exactly one tail stays subtly behind hip. Correct hands, neutral expression.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-a9528312-63b7-4b6c-8c6c-e6bf2773fc8e.png",
+      "original": "originals/tiefling-sorcerer-male-v1.png",
+      "original_sha256": "cd965d4c6cb5aa0130d991b0380eeeda9fe4fc9dc5e0be8e941d02505bd8b303",
+      "webp_sha256": "5c519babef2a808a0f5c80b608f0fd0a13f00f0ac7a72a88ead2bb957de36be9",
+      "webp_bytes": 116216
+    },
+    {
+      "id": "tiefling-sorcerer-female-v1",
+      "race": "tiefling",
+      "cls": "sorcerer",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult TIEFLING adventurer for a fantasy tabletop RPG portrait library. Natural adult humanoid anatomy with a distinct pair of modest curved forehead horns, slightly pointed ears, a single long slim tail subtly visible behind one hip, and solid golden eyes with NO iris, pupils or white sclera, just gentle natural catchlights. Restrained earthy reddish, copper or ash-purple skin as specified, natural facial age lines and believable hands. Neutral trustworthy capable adventurer, not devil villain and not seductive. Same practical full torso armor or clothing coverage for males and females; no midriff, no cleavage, no bikini armor, no exaggerated shoulders. Single independent vertical 2:3 portrait from head to knees. Horn tips completely inside frame with 6–8 percent empty background above them, eyes/face centered x50% around y20%, clear face for 88px upper-center avatar and 36px token. Mature painterly fantasy realism, visible fine brush texture, warm amber rimlight, dark umber atmospheric studio backdrop, restrained natural palette. No text, watermark, frame, glossy 3D, anime or large magic effects. Tail stays behind and never obstructs equipment. Opaque background.  Character: mature female with muted copper-red skin, angular calm face, short swept black hair, compact dark horns, solid golden eyes. Class sorcerer: burgundy high-neck travel coat over fully covered linen shirt, amber pendant, tiny gold ember above open palm below chest. CRITICAL: eyes are uniform solid gold, no dark pupils or iris rings. Head-to-knees framing only, no feet. Two modest horns with safe top margin. Exactly one tail stays subtly behind hip. Correct hands, neutral expression.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-28ccf592-1e76-4888-9326-36bc8af1e60e.png",
+      "original": "originals/tiefling-sorcerer-female-v1.png",
+      "original_sha256": "641578865e86fa9a569f1899e597c9dd7b29dccc9992ef81a871c56dd00e3a1d",
+      "webp_sha256": "e1a272e65fa197f1453d4b0529cc7650fdb71b3b3850f7dc7f289290ff03aa0f",
+      "webp_bytes": 96882
+    },
+    {
+      "id": "tiefling-warlock-male-v1",
+      "race": "tiefling",
+      "cls": "warlock",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult TIEFLING adventurer for a fantasy tabletop RPG portrait library. Natural adult humanoid anatomy with a distinct pair of modest curved forehead horns, slightly pointed ears, a single long slim tail subtly visible behind one hip, and solid golden eyes with NO iris, pupils or white sclera, just gentle natural catchlights. Restrained earthy reddish, copper or ash-purple skin as specified, natural facial age lines and believable hands. Neutral trustworthy capable adventurer, not devil villain and not seductive. Same practical full torso armor or clothing coverage for males and females; no midriff, no cleavage, no bikini armor, no exaggerated shoulders. Single independent vertical 2:3 portrait from head to knees. Horn tips completely inside frame with 6–8 percent empty background above them, eyes/face centered x50% around y20%, clear face for 88px upper-center avatar and 36px token. Mature painterly fantasy realism, visible fine brush texture, warm amber rimlight, dark umber atmospheric studio backdrop, restrained natural palette. No text, watermark, frame, glossy 3D, anime or large magic effects. Tail stays behind and never obstructs equipment. Opaque background.  Character: mature male with desaturated mauve-gray skin, long thoughtful face with short beard, shoulder-length dark hair tied behind compact swept horns, solid golden eyes. Class warlock: charcoal green closed coat and cloak, weathered bronze amulet, carries a sealed contract parchment and a short simple wand. CRITICAL: eyes are uniform solid gold, no dark pupils or iris rings. Head-to-knees framing only, no feet. Two modest horns with safe top margin. Exactly one tail stays subtly behind hip. Correct hands, neutral expression.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-abedf846-7ec3-4c31-a0b2-742541d06f08.png",
+      "original": "originals/tiefling-warlock-male-v1.png",
+      "original_sha256": "3ff9bcbde599c7d5f1fcb1dc44a07b9c544d512394499bacf14abb2459f71289",
+      "webp_sha256": "b8326d5350c2d51cee500c8af6eb284979281de039cb4286d1c490c394c1bb8f",
+      "webp_bytes": 99036
+    },
+    {
+      "id": "tiefling-warlock-female-v1",
+      "race": "tiefling",
+      "cls": "warlock",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. One ORIGINAL mature adult TIEFLING adventurer for a fantasy tabletop RPG portrait library. Natural adult humanoid anatomy with a distinct pair of modest curved forehead horns, slightly pointed ears, a single long slim tail subtly visible behind one hip, and solid golden eyes with NO iris, pupils or white sclera, just gentle natural catchlights. Restrained earthy reddish, copper or ash-purple skin as specified, natural facial age lines and believable hands. Neutral trustworthy capable adventurer, not devil villain and not seductive. Same practical full torso armor or clothing coverage for males and females; no midriff, no cleavage, no bikini armor, no exaggerated shoulders. Single independent vertical 2:3 portrait from head to knees. Horn tips completely inside frame with 6–8 percent empty background above them, eyes/face centered x50% around y20%, clear face for 88px upper-center avatar and 36px token. Mature painterly fantasy realism, visible fine brush texture, warm amber rimlight, dark umber atmospheric studio backdrop, restrained natural palette. No text, watermark, frame, glossy 3D, anime or large magic effects. Tail stays behind and never obstructs equipment. Opaque background.  Character: mature female with muted brick-red skin, strong wise face, ash-streaked dark braid behind compact swept horns, solid golden eyes. Class warlock: charcoal green closed coat and cloak, weathered bronze amulet, carries a sealed contract parchment and simple short wand. CRITICAL: eyes are uniform solid gold, no dark pupils or iris rings. Head-to-knees framing only, no feet. Two modest horns with safe top margin. Exactly one tail stays subtly behind hip. Correct hands, neutral expression.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-42f3db68-6cf6-475c-9a7d-97a1e256de93.png",
+      "original": "originals/tiefling-warlock-female-v1.png",
+      "original_sha256": "9d465d978ecd857b7aac60ff783458421f9a8e05180bbbfdb330a6552daef961",
+      "webp_sha256": "c5c3eafc7066659bc69fd02a8bdba17b7ef36dbbbc67bb6ccf12ae4638129ec5",
+      "webp_bytes": 95130
+    }
+  ],
+  "processing": "PNG archived unchanged; Lanczos resize to 800x1200 WebP quality 88. Decorative equipment does not grant game rules abilities."
+}

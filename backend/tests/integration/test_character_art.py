@@ -1,5 +1,7 @@
 import io
 import json
+from collections import Counter
+from hashlib import sha256
 from unittest.mock import AsyncMock
 
 import pytest
@@ -148,29 +150,38 @@ async def test_catalog_matches_frontend():
     root = Path(__file__).parents[3]
     assert json.loads((root / 'backend/data/character_art_catalog.json').read_text(encoding='utf-8')) == json.loads((root / 'frontend/src/data/characterArtCatalog.json').read_text(encoding='utf-8'))
     catalog = json.loads((root / 'backend/data/character_art_catalog.json').read_text(encoding='utf-8'))['assets']
-    human = [asset for asset in catalog if asset['race'] == 'human']
+    races = {'human', 'elf', 'dwarf', 'halfling', 'gnome', 'half-elf', 'half-orc', 'dragonborn', 'tiefling'}
     classes = {'fighter', 'paladin', 'barbarian', 'ranger', 'rogue', 'monk', 'cleric', 'druid', 'bard', 'wizard', 'sorcerer', 'warlock'}
-    assert len(human) == 24
-    assert {(asset['class'], asset['gender']) for asset in human} == {(cls, gender) for cls in classes for gender in ['male', 'female']}
+    # Fix the intended matrix independently of the catalog so a missing pair fails too.
+    assert Counter((a['race'], a['class'], a['gender']) for a in catalog) == Counter(
+        (race, cls, gender) for race in races for cls in classes for gender in ['male', 'female'])
     assert len({asset['id'] for asset in catalog}) == len(catalog)
     art_root = root / 'frontend/public/assets/character-library-v1'
-    prompt_ids = {item['id'] for manifest in art_root.glob('*prompts.json')
-                  for item in json.loads(manifest.read_text(encoding='utf-8'))['assets']}
-    # Every released race/class is delivered as a complete pair.
-    for race, cls in {(a['race'], a['class']) for a in catalog}:
-        assert {a['gender'] for a in catalog if a['race'] == race and a['class'] == cls} == {'male', 'female'}
+    prompt_items = [item for manifest in art_root.glob('*prompts.json')
+                    for item in json.loads(manifest.read_text(encoding='utf-8'))['assets']]
+    assert Counter(item['id'] for item in prompt_items) == Counter(a['id'] for a in catalog)
+    prompts = {item['id']: item for item in prompt_items}
     import re
     todo = (root / 'docs/character-art-todo.md').read_text(encoding='utf-8')
     tick = chr(96)
     assert set(re.findall(r'- \[x\].*?' + tick + '([^' + tick + ']+)' + tick, todo)) == {a['id'] for a in catalog}
     for asset in catalog:
-        assert asset['id'] in prompt_ids
+        record = prompts[asset['id']]
+        assert record['prompt'].strip()
+        assert (record['race'], record.get('class', record.get('cls')), record['gender']) == (
+            asset['race'], asset['class'], asset['gender'])
         path = root / 'frontend/public' / asset['path'].lstrip('/')
         with Image.open(path) as portrait:
             assert portrait.format == 'WEBP'
             assert portrait.size == (800, 1200)
             portrait.load()
-        assert (path.parent / 'originals' / f"{asset['id']}.png").is_file()
+        original_path = path.parent / 'originals' / f"{asset['id']}.png"
+        with Image.open(original_path) as original:
+            assert original.format == 'PNG'
+            assert original.width * 3 == original.height * 2
+            original.load()
+        assert sha256(original_path.read_bytes()).hexdigest() == record['original_sha256']
+        assert sha256(path.read_bytes()).hexdigest() == record['webp_sha256']
 
 
 def nonhuman_portrait_assets():
