@@ -149,3 +149,9 @@
 - 新增 6 张，累计 162/216，其中半兽人 18/24，剩余 54 张；来源记录为 half-orc-divine-nature-prompts.json。
 - 链甲罩袍与盾锤、草药木杖、旅人鲁特琴分别表达职业，宽下颌和小獠牙保持清晰。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/half-orc-divine-top.jpg、half-orc-divine-bottom.jpg。
 - 后端外观专项 147 项、前端外观专项 146 项通过；162 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 22,976,950 字节。未部署。
+
+## 2026-10-16：半兽人法师、术士与邪术师，半兽人基础包完成
+
+- 新增 6 张，半兽人十二职业男女均齐备，共 24/24。七个种族累计 168/216，剩余 48 张；来源记录为 half-orc-arcane-prompts.json。
+- 法系人物仍保留粗颈、宽下颌、小獠牙及成年表情，书卷、微光和封缄契约区分职业。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/half-orc-arcane-top.jpg、half-orc-arcane-bottom.jpg。
+- 后端外观专项 153 项、前端外观专项 152 项通过；168 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 23,747,890 字节。下一种族为龙裔；未部署。
