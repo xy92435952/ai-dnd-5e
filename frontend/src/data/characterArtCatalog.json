@@ -624,6 +624,54 @@
       "race": "halfling",
       "label": "野蛮人 · 女性 · 半身人",
       "path": "/assets/character-library-v1/halfling-barbarian-female-v1.webp"
+    },
+    {
+      "id": "halfling-ranger-male-v1",
+      "class": "ranger",
+      "gender": "male",
+      "race": "halfling",
+      "label": "游侠 · 男性 · 半身人",
+      "path": "/assets/character-library-v1/halfling-ranger-male-v1.webp"
+    },
+    {
+      "id": "halfling-ranger-female-v1",
+      "class": "ranger",
+      "gender": "female",
+      "race": "halfling",
+      "label": "游侠 · 女性 · 半身人",
+      "path": "/assets/character-library-v1/halfling-ranger-female-v1.webp"
+    },
+    {
+      "id": "halfling-rogue-male-v1",
+      "class": "rogue",
+      "gender": "male",
+      "race": "halfling",
+      "label": "游荡者 · 男性 · 半身人",
+      "path": "/assets/character-library-v1/halfling-rogue-male-v1.webp"
+    },
+    {
+      "id": "halfling-rogue-female-v1",
+      "class": "rogue",
+      "gender": "female",
+      "race": "halfling",
+      "label": "游荡者 · 女性 · 半身人",
+      "path": "/assets/character-library-v1/halfling-rogue-female-v1.webp"
+    },
+    {
+      "id": "halfling-monk-male-v1",
+      "class": "monk",
+      "gender": "male",
+      "race": "halfling",
+      "label": "武僧 · 男性 · 半身人",
+      "path": "/assets/character-library-v1/halfling-monk-male-v1.webp"
+    },
+    {
+      "id": "halfling-monk-female-v1",
+      "class": "monk",
+      "gender": "female",
+      "race": "halfling",
+      "label": "武僧 · 女性 · 半身人",
+      "path": "/assets/character-library-v1/halfling-monk-female-v1.webp"
     }
   ]
 }

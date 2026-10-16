@@ -65,3 +65,9 @@
 - 新增 6 张，累计 78/216，其中半身人 6/24，剩余 138 张；来源记录为 halfling-martial-prompts.json。
 - 成熟圆颊、卷发、小圆耳与短巧四肢形成半身人形象，装甲、纹章和皮毛斧分别表达职业，男女覆盖一致。完整图及 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/halfling-martial-top.jpg、halfling-martial-bottom.jpg。
 - 后端外观专项 63 项、前端外观专项 62 项通过；78 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 11,073,388 字节。未部署。
+
+## 2026-10-16：半身人游侠、游荡者与武僧
+
+- 新增 6 张，累计 84/216，其中半身人 12/24，剩余 132 张；来源记录为 halfling-agile-prompts.json。
+- 绿披风短弓、灰皮甲工具卷、赭色布衣木棍形成不同职业轮廓，保留成熟圆脸、自然卷发和灵巧的小体格。完整图与 88px/36px 裁切通过，证据为 workspace outputs/character-art-production/halfling-agile-top.jpg、halfling-agile-bottom.jpg。
+- 后端外观专项 69 项、前端外观专项 68 项通过；84 张已登记图片解码、尺寸与来源哈希校验通过，WebP 合计 11,862,302 字节。未部署。

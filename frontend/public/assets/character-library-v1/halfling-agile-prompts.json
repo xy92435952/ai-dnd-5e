@@ -1,0 +1,79 @@
+{
+  "date": "2026-10-16",
+  "source": "OpenAI built-in image_gen",
+  "assets": [
+    {
+      "id": "halfling-ranger-male-v1",
+      "race": "halfling",
+      "class": "ranger",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. Create one ORIGINAL mature adult HALFLING adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 portrait, head to knees, not full body. Halfling anatomy: a very short adult about three feet tall, compact rounded torso, short nimble limbs, modest shoulder width, small deft hands, round cheeks and softly rounded mature face, small rounded ears, natural curly hair. The face has adult fine lines and adult proportions, never a child or baby-faced doll. No dwarf giant shoulders, beard or thick square jaw; no pointed elf ears or tall long human limbs. Mature painterly realism with visible fine brush texture, dark umber atmospheric studio backdrop, restrained earthy colors, warm amber rim light. Face centered at x50% y18% with comfortable head margin, clear expressive eyes readable in 88px and 36px upper-center avatar crops. Practical traveling clothes, equal full torso coverage for men and women. Sole character, no text or watermark, no frame, no glossy 3D, no cartoon, no exaggerated magical effects. Opaque background. Male halfling about 40 with weathered tan skin, short dark chestnut curls, clean-shaven rounded face and shrewd kind eyes. Forest-green short cloak with hood down, fitted brown leather jerkin over long-sleeved olive shirt, belt pouches and a small quiver. One small hand carries a simple halfling-sized shortbow safely low at the side; other rests on belt. A capable wilderness pathfinder, quiet alert expression. No animal companion, no drawn arrow.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-1a7e4058-2f77-4997-a92d-0e915ee375ba.png",
+      "original": "originals/halfling-ranger-male-v1.png",
+      "original_sha256": "b736037135ad86795ad3f2df387dd2c68b984a4f5b495cf03af57f0afbe7b825",
+      "webp_sha256": "a061029b4edd6d2f77b15ed88aa03c04bf69e1bd31b7ac521106964f477dea6a",
+      "webp_bytes": 131644
+    },
+    {
+      "id": "halfling-ranger-female-v1",
+      "race": "halfling",
+      "class": "ranger",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. Create one ORIGINAL mature adult HALFLING adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 portrait, head to knees, not full body. Halfling anatomy: a very short adult about three feet tall, compact rounded torso, short nimble limbs, modest shoulder width, small deft hands, round cheeks and softly rounded mature face, small rounded ears, natural curly hair. The face has adult fine lines and adult proportions, never a child or baby-faced doll. No dwarf giant shoulders, beard or thick square jaw; no pointed elf ears or tall long human limbs. Mature painterly realism with visible fine brush texture, dark umber atmospheric studio backdrop, restrained earthy colors, warm amber rim light. Face centered at x50% y18% with comfortable head margin, clear expressive eyes readable in 88px and 36px upper-center avatar crops. Practical traveling clothes, equal full torso coverage for men and women. Sole character, no text or watermark, no frame, no glossy 3D, no cartoon, no exaggerated magical effects. Opaque background. Female halfling about 40 with brown skin, black curls gathered into a short ponytail, rounded mature cheeks and fine smile lines. Forest-green short cloak with hood down, fitted brown leather jerkin over long-sleeved olive shirt, belt pouches and a small quiver. One small hand carries a simple halfling-sized shortbow safely low at the side; other rests on belt. A capable wilderness pathfinder, quiet alert expression. No animal companion, no drawn arrow.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-2b452957-9905-4906-8e27-200bc6a0e182.png",
+      "original": "originals/halfling-ranger-female-v1.png",
+      "original_sha256": "b06587520001c2c9aaf732321eb74ee0abe28a761ec9cbf5aae0112b14a24e3d",
+      "webp_sha256": "c712dbdc7abedbf018a250082a8e8a65bf6d05b8567e7ddb2637f3004b8874cd",
+      "webp_bytes": 121906
+    },
+    {
+      "id": "halfling-rogue-male-v1",
+      "race": "halfling",
+      "class": "rogue",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. Create one ORIGINAL mature adult HALFLING adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 portrait, head to knees, not full body. Halfling anatomy: a very short adult about three feet tall, compact rounded torso, short nimble limbs, modest shoulder width, small deft hands, round cheeks and softly rounded mature face, small rounded ears, natural curly hair. The face has adult fine lines and adult proportions, never a child or baby-faced doll. No dwarf giant shoulders, beard or thick square jaw; no pointed elf ears or tall long human limbs. Mature painterly realism with visible fine brush texture, dark umber atmospheric studio backdrop, restrained earthy colors, warm amber rim light. Face centered at x50% y18% with comfortable head margin, clear expressive eyes readable in 88px and 36px upper-center avatar crops. Practical traveling clothes, equal full torso coverage for men and women. Sole character, no text or watermark, no frame, no glossy 3D, no cartoon, no exaggerated magical effects. Opaque background. Male halfling about 35 with pale freckled skin, tousled auburn curls, clean-shaven round face and a knowing half smile. Dark charcoal close-cut leather jerkin, short gray cloak with hood down, long-sleeved shirt, sturdy dark trousers. Compact belt with a closed lockpick roll and one sheathed short dagger, one small gloved hand resting on the belt, the other relaxed. Skilled traveler and locksmith. Face unobstructed, no mask or enormous weapons.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-9ec2753c-2ef2-4094-bd08-d5f395806d7b.png",
+      "original": "originals/halfling-rogue-male-v1.png",
+      "original_sha256": "18e3523f7f5c5c94679686ecab7c34fc7ead4ac8c8aca72153ceeded2af196f4",
+      "webp_sha256": "a77575e4a6ff22d40cc195fd26d5259a5483a6dc362ddf0651a0ffc3ad790af0",
+      "webp_bytes": 148886
+    },
+    {
+      "id": "halfling-rogue-female-v1",
+      "race": "halfling",
+      "class": "rogue",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. Create one ORIGINAL mature adult HALFLING adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 portrait, head to knees, not full body. Halfling anatomy: a very short adult about three feet tall, compact rounded torso, short nimble limbs, modest shoulder width, small deft hands, round cheeks and softly rounded mature face, small rounded ears, natural curly hair. The face has adult fine lines and adult proportions, never a child or baby-faced doll. No dwarf giant shoulders, beard or thick square jaw; no pointed elf ears or tall long human limbs. Mature painterly realism with visible fine brush texture, dark umber atmospheric studio backdrop, restrained earthy colors, warm amber rim light. Face centered at x50% y18% with comfortable head margin, clear expressive eyes readable in 88px and 36px upper-center avatar crops. Practical traveling clothes, equal full torso coverage for men and women. Sole character, no text or watermark, no frame, no glossy 3D, no cartoon, no exaggerated magical effects. Opaque background. Female halfling about 40 with warm olive skin, short chestnut curls brushed away from the face, mature expressive eyes and a knowing half smile. Dark charcoal close-cut leather jerkin, short gray cloak with hood down, long-sleeved shirt, sturdy dark trousers. Compact belt with a closed lockpick roll and one sheathed short dagger, one small gloved hand resting on the belt, the other relaxed. Skilled traveler and locksmith. Face unobstructed, no mask or enormous weapons.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-97d7aea8-c705-438c-a667-f0d40e76394f.png",
+      "original": "originals/halfling-rogue-female-v1.png",
+      "original_sha256": "717e36645ffc6e88132e39f81c8a2f4636854915863a6bdd11c7cde72491a749",
+      "webp_sha256": "abb8e4da38d1be4b4460403346d2417533b94bbe7bcd3792148fda4de0c0505d",
+      "webp_bytes": 125360
+    },
+    {
+      "id": "halfling-monk-male-v1",
+      "race": "halfling",
+      "class": "monk",
+      "gender": "male",
+      "prompt": "Use case: stylized-concept. Create one ORIGINAL mature adult HALFLING adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 portrait, head to knees, not full body. Halfling anatomy: a very short adult about three feet tall, compact rounded torso, short nimble limbs, modest shoulder width, small deft hands, round cheeks and softly rounded mature face, small rounded ears, natural curly hair. The face has adult fine lines and adult proportions, never a child or baby-faced doll. No dwarf giant shoulders, beard or thick square jaw; no pointed elf ears or tall long human limbs. Mature painterly realism with visible fine brush texture, dark umber atmospheric studio backdrop, restrained earthy colors, warm amber rim light. Face centered at x50% y18% with comfortable head margin, clear expressive eyes readable in 88px and 36px upper-center avatar crops. Practical traveling clothes, equal full torso coverage for men and women. Sole character, no text or watermark, no frame, no glossy 3D, no cartoon, no exaggerated magical effects. Opaque background. Male halfling about 45 with medium brown skin, very short black curls, clean-shaven rounded face and soft adult eye wrinkles. Simple layered ochre and slate cloth training tunic with full chest coverage, loose sturdy trousers, cloth wrist wraps and cord belt. One small hand holds a plain wooden quarterstaff vertically beside the body, other relaxed. Balanced compact halfling martial artist, peaceful and attentive. No metal armor, no huge prayer beads or magic effects.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-37ae1bd1-d146-413f-ab99-b1089d9b6e5e.png",
+      "original": "originals/halfling-monk-male-v1.png",
+      "original_sha256": "7ed305fad9158e44d349ed92a7132b4573a62e70904133640a97ebacf2df5832",
+      "webp_sha256": "3627217882c7767707ab8ad258088c73bbb01ed87774fb29a44b492f0b529d25",
+      "webp_bytes": 131196
+    },
+    {
+      "id": "halfling-monk-female-v1",
+      "race": "halfling",
+      "class": "monk",
+      "gender": "female",
+      "prompt": "Use case: stylized-concept. Create one ORIGINAL mature adult HALFLING adventurer for a fantasy tabletop RPG portrait library. Vertical 2:3 portrait, head to knees, not full body. Halfling anatomy: a very short adult about three feet tall, compact rounded torso, short nimble limbs, modest shoulder width, small deft hands, round cheeks and softly rounded mature face, small rounded ears, natural curly hair. The face has adult fine lines and adult proportions, never a child or baby-faced doll. No dwarf giant shoulders, beard or thick square jaw; no pointed elf ears or tall long human limbs. Mature painterly realism with visible fine brush texture, dark umber atmospheric studio backdrop, restrained earthy colors, warm amber rim light. Face centered at x50% y18% with comfortable head margin, clear expressive eyes readable in 88px and 36px upper-center avatar crops. Practical traveling clothes, equal full torso coverage for men and women. Sole character, no text or watermark, no frame, no glossy 3D, no cartoon, no exaggerated magical effects. Opaque background. Female halfling about 40 with warm tawny skin, dark auburn curls gathered neatly in a bun, rounded mature face and calm steady eyes. Simple layered ochre and slate cloth training tunic with full chest coverage, loose sturdy trousers, cloth wrist wraps and cord belt. One small hand holds a plain wooden quarterstaff vertically beside the body, other relaxed. Balanced compact halfling martial artist, peaceful and attentive. No metal armor, no huge prayer beads or magic effects.",
+      "generated_source": "C:\\Users\\xy\\.codex\\generated_images\\01a14414-6f7d-7312-af89-17a4d7c1008b\\exec-2d472aeb-17b9-44ad-935c-760e5ffe2691.png",
+      "original": "originals/halfling-monk-female-v1.png",
+      "original_sha256": "ca516d1af9e92b31b4fd6898cbd566759259220740966d8313b95a636203932f",
+      "webp_sha256": "5ea511785bf1df01488f8e720ebfd916941ed42555b1df1aadfc9554d4ddc8d2",
+      "webp_bytes": 129922
+    }
+  ],
+  "processing": "PNG archived unchanged; Lanczos resize to 800x1200 WebP quality 88. Decorative equipment does not grant game rules abilities."
+}
