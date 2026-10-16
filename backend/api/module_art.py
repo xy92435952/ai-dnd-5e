@@ -1,3 +1,5 @@
+import hashlib
+import json
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func
@@ -16,6 +18,32 @@ router = APIRouter(prefix='/module-art', tags=['module-art'])
 
 class ArtRequest(BaseModel):
     max_images: int | None = Field(default=None, ge=1)
+
+
+class ArtBriefRequest(BaseModel):
+    description: str = Field(min_length=1, max_length=1800)
+    expected_revision: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+@router.patch('/assets/{asset_id}/brief')
+async def edit_art_brief(asset_id: str, req: ArtBriefRequest,
+                         db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    from services.module_art_plan import STYLE
+    async with gameplay_session_lock('module-art:' + user_id):
+        asset = await db.get(ModuleArtAsset, asset_id)
+        if not asset or asset.user_id != user_id:
+            raise HTTPException(404, '图片不存在')
+        if asset.status not in ('failed', 'deferred', 'cancelled'):
+            raise HTTPException(409, '请先停止生成；已完成图片需要候选图工作流，当前不覆盖原图')
+        if hashlib.sha256(asset.prompt.encode()).hexdigest() != req.expected_revision:
+            raise HTTPException(409, '描述已被更新，请重新读取后再编辑')
+        description = req.description.strip()
+        if not description:
+            raise HTTPException(422, '请填写公开外观描述')
+        framing = 'Wide landscape environment, no characters. ' if asset.kind == 'scene' else 'One subject, full character portrait, face in upper center. '
+        asset.prompt = STYLE + framing + '\nSUBJECT_DATA=' + json.dumps({'visible_description': description}, ensure_ascii=False)
+        await db.commit()
+    return {'status': asset.status}
 
 
 async def permitted(db, user_id):
@@ -73,14 +101,25 @@ async def start_art(module_id: str, req: ArtRequest, db: AsyncSession = Depends(
 
 @router.get('/modules/{module_id}')
 async def get_art(module_id: str, db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
-    await owned_module(db, module_id, user_id)
+    module = await owned_module(db, module_id, user_id)
+    from services.module_preflight import module_preflight
     job = await db.get(ModuleArtJob, module_id)
     rows = (await db.scalars(select(ModuleArtAsset).where(ModuleArtAsset.module_id == module_id)
                             .order_by(ModuleArtAsset.created_at, ModuleArtAsset.id))).all()
     return {'status': job.status if job else 'none', 'error': job.error if job else None,
+            'preflight': module_preflight(module, rows),
             'max_images': job.max_images if job else settings.image_max_per_module,
             'assets': [{key: getattr(row, key) for key in ('id', 'kind', 'target_key', 'name', 'status',
-                'builtin_id', 'error', 'attempts', 'model', 'elapsed_ms', 'width', 'height')} for row in rows]}
+                'builtin_id', 'error', 'attempts', 'model', 'elapsed_ms', 'width', 'height') } | art_brief_fields(row.prompt) for row in rows]}
+
+
+def art_brief_fields(prompt):
+    try:
+        brief = json.loads(prompt.split('SUBJECT_DATA=', 1)[1])
+        description = brief.get('visible_description') or brief.get('visible_environment') or brief.get('appearance') or brief.get('name') or ''
+    except (ValueError, IndexError, AttributeError):
+        description = ''
+    return {'art_brief': description, 'brief_revision': hashlib.sha256(prompt.encode()).hexdigest()}
 
 
 @router.post('/assets/{asset_id}/retry')

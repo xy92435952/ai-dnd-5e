@@ -154,7 +154,9 @@ async def test_catalog_matches_frontend():
     assert {(asset['class'], asset['gender']) for asset in human} == {(cls, gender) for cls in classes for gender in ['male', 'female']}
     assert len({asset['id'] for asset in catalog}) == len(catalog)
     prompt_ids = {item['id'] for item in json.loads((root / 'frontend/public/assets/character-library-v1/prompts.json').read_text(encoding='utf-8'))['assets']}
-    for asset in human:
+    prompt_ids.update(item['id'] for item in json.loads((root / 'frontend/public/assets/character-library-v1/elf-fighter-prompts.json').read_text(encoding='utf-8'))['assets'])
+    assert len(catalog) == 26
+    for asset in catalog:
         assert asset['id'] in prompt_ids
         path = root / 'frontend/public' / asset['path'].lstrip('/')
         with Image.open(path) as portrait:
@@ -162,3 +164,16 @@ async def test_catalog_matches_frontend():
             assert portrait.size == (800, 1200)
             portrait.load()
         assert (path.parent / 'originals' / f"{asset['id']}.png").is_file()
+
+
+@pytest.mark.parametrize('gender', ['male', 'female'])
+async def test_elf_portrait_saves_and_reloads(client, sample_user, sample_character, gender):
+    portrait = {'source': 'builtin', 'asset_id': f'elf-fighter-{gender}-v1',
+                'crop': {'x': .5, 'y': 0, 'zoom': 1.8}}
+    response = await client.patch(f'/characters/{sample_character.id}/appearance',
+                                  headers=auth(sample_user), json=appearance(gender=gender, portrait=portrait))
+    assert response.status_code == 200, response.text
+    restored = await client.get(f'/characters/{sample_character.id}', headers=auth(sample_user))
+    assert restored.json()['portrait'] == portrait
+    assert restored.json()['gender'] == gender
+    assert restored.json()['race'] == sample_character.race

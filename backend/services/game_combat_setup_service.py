@@ -181,6 +181,15 @@ async def init_combat(
     positions = _initial_combat_positions(characters, enemies, encounter_template)
     grid_data = _grid_data_from_encounter_template(encounter_template)
     positions = _authored_start_positions(session.game_state, module, characters, enemies) or positions
+    from services.encounter_objectives import authored_objective
+    objective = authored_objective(module, session.game_state or {}, [str(c.id) for c in characters])
+    if objective:
+        grid_data['_authored_objective'] = objective
+        for cell in objective['definition'].get('cells', []):
+            key = f"{cell['x']}_{cell['y']}"
+            # Do not erase authored walls, hazards or difficult terrain.
+            if key not in grid_data:
+                grid_data[key] = {'terrain': 'objective', 'label': objective['definition']['title']}
 
     old_combats = await db.execute(select(CombatState).where(CombatState.session_id == session.id))
     for old_combat in old_combats.scalars().all():

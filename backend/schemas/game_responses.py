@@ -232,6 +232,9 @@ class EntitySnapshot(BaseModel):
     derived: dict[str, Any] = {}
 
 
+from schemas.encounter_objective import ObjectiveProgress
+
+
 class CombatStateResponse(BaseModel):
     """对应 api.combat.info.get_combat_state 的返回。"""
     model_config = ConfigDict(extra="allow")
@@ -239,6 +242,7 @@ class CombatStateResponse(BaseModel):
     session_id: str
     combat_id: Optional[str] = None
     combat_revision: int = 0
+    objective_progress: Optional[ObjectiveProgress] = None
     reaction_pending: bool = False
     turn_order: list[Any] = []
     current_turn_index: int = 0

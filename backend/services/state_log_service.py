@@ -55,6 +55,7 @@ async def write_game_logs(
             role="companion",
             content=ar.companion_reactions,
             log_type="companion",
+            visibility=visibility,
         ))
 
     for ai_turn in full_data.get("ai_turns", []):

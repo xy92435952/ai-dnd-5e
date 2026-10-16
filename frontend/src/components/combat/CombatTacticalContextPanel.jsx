@@ -1,7 +1,8 @@
 export default function CombatTacticalContextPanel({ context }) {
   if (!context?.hasContext) return null
 
-  const objective = context.objectives?.[0] || '守住阵地'
+  const progress = context.objectiveProgress
+  const objective = progress?.title || context.objectives?.[0] || '守住阵地'
   const terrain = compactLabel([
     context.cover?.[0],
     context.terrain?.[0],
@@ -16,6 +17,10 @@ export default function CombatTacticalContextPanel({ context }) {
 
   return (
     <aside className="tactical-context-panel" aria-label="战术上下文">
+      {progress && <div role="status" className="tactical-objective-progress">
+        <strong>{progress.title} · {progress.current}/{progress.target}{progress.kind === 'hold_rounds' ? ' 整轮' : ' 人已到达'}</strong>
+        <p>{progress.condition_met ? '当前条件已满足。' : progress.kind === 'hold_rounds' ? '至少一名同伴保持行动能力，撑过指定整轮。' : '参战队员需保持行动能力并同时到达目标区域。'}本阶段只追踪进度，战斗结束与奖励仍按现有规则处理。</p>
+      </div>}
       <div className="tactical-context-head">
         <span>战术</span>
         <b>{context.title}</b>

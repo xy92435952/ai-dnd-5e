@@ -33,8 +33,9 @@ export function buildCombatTacticalContext({ combat, session } = {}) {
   )
 
   return {
+    objectiveProgress: combat?.objective_progress || null,
     hasContext: Boolean(
-      template.name
+      combat?.objective_progress || template.name
       || objectives.length
       || terrain.length
       || cover.length

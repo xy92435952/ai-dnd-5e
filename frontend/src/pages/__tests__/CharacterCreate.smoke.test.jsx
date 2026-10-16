@@ -88,6 +88,8 @@ vi.mock('../../components/character-create/CharacterCreateStepFeats', () => ({
 }))
 
 import CharacterCreate from '../CharacterCreate'
+import starterCharacters from '../../data/starterCharacters.json'
+import starterOptions from './fixtures/starterOptions.json'
 
 function makeOptions(overrides = {}) {
   return {
@@ -178,6 +180,30 @@ describe('CharacterCreate shell polish', () => {
       ],
     })
     createSessionMock.mockResolvedValue({ session_id: 'session-1' })
+  })
+
+  it.each(starterCharacters)('creates the editable $label preset without clearing choices during the class change', async preset => {
+    optionsMock.mockResolvedValue(starterOptions)
+    renderCreate()
+    fireEvent.click(await screen.findByRole('button', { name: preset.label }))
+    await waitFor(() => expect(screen.getByLabelText(`英雄预览：${preset.character.name}`)).toBeTruthy())
+    fireEvent.click(screen.getByRole('button', { name: /能力值/ }))
+    fireEvent.click(screen.getByRole('button', { name: /技能熟练/ }))
+    fireEvent.click(screen.getByRole('button', { name: /装备选择/ }))
+    if (preset.id === 'cleric') fireEvent.click(screen.getByRole('button', { name: /法术选择/ }))
+    fireEvent.click(screen.getByRole('button', { name: /确认并选择队伍/ }))
+    await waitFor(() => expect(createMock).toHaveBeenCalledWith(expect.objectContaining({
+      name: preset.character.name, ability_scores: preset.character.ability_scores,
+      proficient_skills: preset.character.proficient_skills, known_spells: preset.character.known_spells,
+      cantrips: preset.character.cantrips, bonus_languages: preset.character.bonus_languages,
+      subclass: preset.character.subclass,
+    })))
+    fireEvent.click(await screen.findByRole('button', { name: '1 人' }))
+    fireEvent.click(screen.getByRole('button', { name: /DM\s*风格.*▶/ }))
+    fireEvent.click(screen.getByRole('button', { name: /开始冒险/ }))
+    await waitFor(() => expect(createSessionMock).toHaveBeenCalledWith(expect.objectContaining({ companion_ids: [] })))
+    expect(generatePartyMock).not.toHaveBeenCalled()
+    cleanup()
   })
 
   it('renders the loading state and stable create shell after module load', async () => {

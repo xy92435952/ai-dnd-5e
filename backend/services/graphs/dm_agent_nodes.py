@@ -24,6 +24,7 @@ from services.graphs.dm_agent_utils import (
 )
 from services.llm import get_llm
 from services.dm_timing import timed_stage
+from services.graphs.companion_dialogue import validate_dialogue
 
 logger = logging.getLogger(__name__)
 
@@ -129,7 +130,7 @@ async def parse_validate(state: DMAgentState) -> dict:
     if warnings:
         logger.warning("[parse_validate] adjudication repaired output: %s", warnings)
     if not state.get("combat_active"):
-        data["companion_reactions"] = ""
+        error = error or validate_dialogue(data, state)
         if (data.get("needs_check") or {}).get("required") and build_turn_brief(state)["phase"] == "resolve_check":
             error = "DM attempted to reroll a resolved check"
     if not isinstance(data.get("narrative"), str) or not data["narrative"].strip():
@@ -138,7 +139,7 @@ async def parse_validate(state: DMAgentState) -> dict:
     # partial model claim into memory or trigger an optional companion call.
     new_messages = [] if error else [
         HumanMessage(content=state.get("player_action", "")),
-        AIMessage(content=data.get("narrative", "")),
+        AIMessage(content='\n'.join(filter(None, [data.get("narrative", ""), data.get("companion_reactions", "")]))),
     ]
     return {
         "result": data,

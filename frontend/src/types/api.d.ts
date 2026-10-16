@@ -1733,6 +1733,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/module-art/assets/{asset_id}/brief": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit Art Brief */
+        patch: operations["edit_art_brief_module_art_assets__asset_id__brief_patch"];
+        trace?: never;
+    };
     "/module-art/assets/{asset_id}/retry": {
         parameters: {
             query?: never;
@@ -1850,6 +1867,26 @@ export interface paths {
         get: operations["list_modules_modules__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/modules/starter": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Starter Module
+         * @description An idempotent, private copy of the bundled adventure; no model parsing.
+         */
+        post: operations["create_starter_module_modules_starter_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2073,6 +2110,13 @@ export interface components {
              */
             gender_label: string;
             portrait?: components["schemas"]["CharacterPortrait"];
+        };
+        /** ArtBriefRequest */
+        ArtBriefRequest: {
+            /** Description */
+            description: string;
+            /** Expected Revision */
+            expected_revision: string;
         };
         /** ArtRequest */
         ArtRequest: {
@@ -2817,6 +2861,7 @@ export interface components {
             legendary_action_prompt?: {
                 [key: string]: unknown;
             } | null;
+            objective_progress?: components["schemas"]["ObjectiveProgress"] | null;
             /**
              * Reaction Pending
              * @default false
@@ -3708,6 +3753,30 @@ export interface components {
             y: number;
         } & {
             [key: string]: unknown;
+        };
+        /** ObjectiveProgress */
+        ObjectiveProgress: {
+            /** Condition Met */
+            condition_met: boolean;
+            /** Current */
+            current: number;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "hold_rounds" | "reach_zone";
+            /**
+             * Scope
+             * @default progress_only
+             * @constant
+             */
+            scope: "progress_only";
+            /** Target */
+            target: number;
+            /** Title */
+            title: string;
         };
         /** PlayerActionRequest */
         PlayerActionRequest: {
@@ -7797,6 +7866,41 @@ export interface operations {
             };
         };
     };
+    edit_art_brief_module_art_assets__asset_id__brief_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArtBriefRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     retry_art_module_art_assets__asset_id__retry_post: {
         parameters: {
             query?: never;
@@ -8023,6 +8127,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModuleListItem"][];
+                };
+            };
+        };
+    };
+    create_starter_module_modules_starter_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModuleUploadResponse"];
                 };
             };
         };

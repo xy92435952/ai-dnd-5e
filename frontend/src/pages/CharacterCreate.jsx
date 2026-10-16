@@ -6,6 +6,7 @@ import EntityMedallion from '../components/EntityMedallion'
 import { defaultPortrait } from '../utils/characterArt'
 import { creationStepIssues, recommendedStandardArray } from '../utils/characterCreateGuidance'
 import '../styles/ui-completion.css'
+import starterCharacters from '../data/starterCharacters.json'
 import LegendForge from '../components/LegendForge'
 import {
   CharacterCreateInfoModal as InfoModal,
@@ -127,7 +128,12 @@ export default function CharacterCreate() {
     loadData()
     return () => { loadRequestRef.current += 1 }
   }, [loadData])
+  const appliedPresetClassRef = useRef(null)
   useEffect(() => {
+    if (appliedPresetClassRef.current === form.char_class) {
+      appliedPresetClassRef.current = null
+      return
+    }
     setChosenSkills([]); setChosenCantrips([]); setChosenSpells([])
     setEquipChoice(0); setFightingStyle('')
     setForm(f => ({ ...f, subclass:'' }))
@@ -189,6 +195,29 @@ export default function CharacterCreate() {
       return next.length === prev.length && next.every((item, index) => item === prev[index]) ? prev : next
     })
   }, [availableSpells, spellCount])
+
+  const applyStarter = preset => {
+    const character = preset.character
+    const cls = options.classes.find(value => value === character.char_class || value === preset.class_zh)
+    const race = options.races.find(value => value === 'Human' || value === '人类')
+    const background = options.backgrounds.find(value => value === character.background || value === preset.background_zh)
+    if (!cls || !race || !background) { setError('当前模组不支持此预设，请自行创建角色。'); return }
+    appliedPresetClassRef.current = form.char_class !== cls ? cls : null
+    setForm({ ...character, char_class: cls, race, background, subclass: character.subclass || '',
+      gender_label: '', portrait: defaultPortrait(), multiclassEnabled: false, multiclass_class: '', multiclass_level: 1 })
+    setScoreMethod('standard')
+    setStandardAssigned(Object.fromEntries(Object.entries(character.ability_scores).map(([key, value]) => [key, [15, 14, 13, 12, 10, 8].indexOf(value)])))
+    setChosenSkills([...character.proficient_skills])
+    setChosenCantrips([...character.cantrips])
+    setChosenSpells([...character.known_spells])
+    setEquipChoice(character.equipment_choice)
+    setFightingStyle(character.fighting_style || '')
+    setBonusLanguages([...character.bonus_languages])
+    setChosenFeats([])
+    setNarrative({ personality: character.personality, backstory: character.backstory,
+      speech_style: character.speech_style, combat_preference: character.combat_preference, catchphrase: '' })
+    setError('')
+  }
 
   const adjustScore = (ab, delta) => {
     const cur = scores[ab], next = cur + delta
@@ -509,12 +538,9 @@ export default function CharacterCreate() {
         </div>
       )}
 
-      {step === 1 && <aside className="create-starter"><strong>初次冒险？选一个起点</strong><p>填入人类与职业，姓名、性别和背景由你决定；后续每一步都可调整。</p>
-        {[['战士', 'Fighter', '近战战士'], ['法师', 'Wizard', '施法学徒']].map(([zh, en, label]) => {
-          const cls = options.classes.find(value => value === zh || value === en)
-          const race = options.races.find(value => value === '人类' || value === 'Human')
-          return <button type="button" className="btn-ghost" key={en} disabled={!cls || !race} onClick={() => setForm(value => ({ ...value, race, char_class: cls, multiclassEnabled: false }))}>{label}</button>
-        })}</aside>}
+      {step === 1 && form.level === 1 && <aside className="create-starter"><strong>初次冒险？采用完整的 1 级预设</strong><p>包含属性、技能、装备、语言与法术。会替换当前建角内容，之后每一步都能修改。</p>
+        {starterCharacters.map(preset => <button type="button" className="btn-ghost" key={preset.id} disabled={saving || !!savedCharId} onClick={() => applyStarter(preset)}>{preset.label}</button>)}
+      </aside>}
       {step === 2 && recommendation && <aside className="create-starter"><p>可采用偏向当前职业的标准数组，再自行调整。近战、远程等不同玩法仍可重新分配。</p><button type="button" className="btn-ghost" onClick={applyRecommendedAbilities}>采用职业推荐属性</button></aside>}
       {step === 1 && <CharacterCreateStepBasics ctx={ctx} />}
       {step === 2 && <CharacterCreateStepAbilities ctx={ctx} />}

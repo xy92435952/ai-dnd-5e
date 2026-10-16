@@ -338,6 +338,27 @@
         "title": "AppearanceUpdate",
         "type": "object"
       },
+      "ArtBriefRequest": {
+        "properties": {
+          "description": {
+            "maxLength": 1800,
+            "minLength": 1,
+            "title": "Description",
+            "type": "string"
+          },
+          "expected_revision": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Expected Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "expected_revision"
+        ],
+        "title": "ArtBriefRequest",
+        "type": "object"
+      },
       "ArtRequest": {
         "properties": {
           "max_images": {
@@ -1965,6 +1986,16 @@
               }
             ],
             "title": "Legendary Action Prompt"
+          },
+          "objective_progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ObjectiveProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "reaction_pending": {
             "default": false,
@@ -4203,6 +4234,55 @@
           "y"
         ],
         "title": "MoveResult",
+        "type": "object"
+      },
+      "ObjectiveProgress": {
+        "additionalProperties": false,
+        "properties": {
+          "condition_met": {
+            "title": "Condition Met",
+            "type": "boolean"
+          },
+          "current": {
+            "title": "Current",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "hold_rounds",
+              "reach_zone"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "scope": {
+            "const": "progress_only",
+            "default": "progress_only",
+            "title": "Scope",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "kind",
+          "current",
+          "target",
+          "condition_met"
+        ],
+        "title": "ObjectiveProgress",
         "type": "object"
       },
       "PlayerActionRequest": {
@@ -11149,6 +11229,56 @@
         ]
       }
     },
+    "/module-art/assets/{asset_id}/brief": {
+      "patch": {
+        "operationId": "edit_art_brief_module_art_assets__asset_id__brief_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "asset_id",
+            "required": true,
+            "schema": {
+              "title": "Asset Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArtBriefRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Edit Art Brief",
+        "tags": [
+          "module-art"
+        ]
+      }
+    },
     "/module-art/assets/{asset_id}/retry": {
       "post": {
         "operationId": "retry_art_module_art_assets__asset_id__retry_post",
@@ -11437,6 +11567,28 @@
           }
         },
         "summary": "List Modules",
+        "tags": [
+          "modules"
+        ]
+      }
+    },
+    "/modules/starter": {
+      "post": {
+        "description": "An idempotent, private copy of the bundled adventure; no model parsing.",
+        "operationId": "create_starter_module_modules_starter_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleUploadResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Create Starter Module",
         "tags": [
           "modules"
         ]

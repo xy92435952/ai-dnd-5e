@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { charactersApi } from '../api/client'
-import { CHARACTER_ART, BUILTIN_ART, GENDERS, changeGender, chooseBuiltin, defaultPortrait, portraitAsset, portraitCrop } from '../utils/characterArt'
+import { CHARACTER_ART, BUILTIN_ART, ART_RACES, GENDERS, changeGender, chooseBuiltin, defaultPortrait, portraitAsset, portraitCrop } from '../utils/characterArt'
 import CharacterPortrait from './CharacterPortrait'
 import EntityMedallion from './EntityMedallion'
 import PortraitGenerator from './PortraitGenerator'
@@ -22,6 +22,7 @@ export default function CharacterAppearanceEditor({ value, onChange, disabled = 
   const libraryController = useRef(null)
   const libraryRevision = useRef(0)
   useEffect(() => () => { uploadController.current?.abort(); libraryController.current?.abort() }, [])
+  const [raceFilter, setRaceFilter] = useState('all')
   const [classFilter, setClassFilter] = useState('current')
   const [genderFilter, setGenderFilter] = useState('all')
   const [page, setPage] = useState(0)
@@ -32,6 +33,7 @@ export default function CharacterAppearanceEditor({ value, onChange, disabled = 
   const selectedClass = classFilter === 'current' ? classKey(value.char_class, 'unknown') : classFilter
   const filteredArt = BUILTIN_ART.filter(item => (item.kind || 'character') === artKind
     && (artKind !== 'character' || selectedClass === 'all' || item.class === selectedClass)
+    && (artKind !== 'character' || raceFilter === 'all' || item.race === raceFilter)
     && (genderFilter === 'all' || item.gender === genderFilter))
   const pageCount = Math.max(1, Math.ceil(filteredArt.length / PAGE_SIZE))
   const currentPage = Math.min(page, pageCount - 1)
@@ -95,11 +97,12 @@ export default function CharacterAppearanceEditor({ value, onChange, disabled = 
           <button type="button" disabled={locked} aria-pressed={portrait.source === 'auto'} onClick={() => update({ portrait: defaultPortrait() })}>按职业与性别匹配</button>
           <button type="button" disabled={locked} aria-pressed={portrait.source === 'emblem'} onClick={() => update({ portrait: { ...defaultPortrait(), source: 'emblem' } })}>使用职业徽章</button>
         </div>
-        <p className="appearance-hint">人类基础包覆盖十二职业，各有男女形象。其他种族可暂用或导入自设。明确标注男女的图会同步性别；生物图保留你的身份设定，立绘不改变种族、职业或能力。</p>
+        <p className="appearance-hint">人类基础包覆盖十二职业；精灵战士已有男女版本。其他种族逐步补齐，也可导入自设。明确标注男女的图会同步性别；生物图保留你的身份设定，立绘不改变种族、职业或能力。</p>
         <div className="appearance-filters">
           <label className="appearance-field">素材类型<select value={artKind} disabled={locked} onChange={e => { setArtKind(e.target.value); setGenderFilter('all'); setPage(0) }}>
             <option value="character">冒险者立绘</option><option value="npc">NPC 人物</option><option value="monster">生物与敌人</option>
           </select></label>
+          {artKind === 'character' && <label className="appearance-field">浏览种族<select value={raceFilter} disabled={locked} onChange={event => { setRaceFilter(event.target.value); setPage(0) }}><option value="all">全部种族</option>{[...new Set(CHARACTER_ART.map(item => item.race))].map(race => <option key={race} value={race}>{ART_RACES[race] || race}</option>)}</select></label>}
           {artKind === 'character' && <label className="appearance-field">浏览职业<select value={classFilter} disabled={locked} onChange={e => { setClassFilter(e.target.value); setPage(0) }}>
             <option value="current">当前职业</option><option value="all">全部职业</option>
             {ART_CLASSES.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
@@ -108,7 +111,7 @@ export default function CharacterAppearanceEditor({ value, onChange, disabled = 
             <option value="all">全部形象</option><option value="male">男性</option><option value="female">女性</option><option value="unspecified">未指定性别</option>
           </select></label>
         </div>
-        <p className="appearance-hint" aria-live="polite">{asset?.label ? `当前形象：${asset.kind ? '' : '人类 · '}${asset.label}。` : ''}符合筛选：{filteredArt.length} 张</p>
+        <p className="appearance-hint" aria-live="polite">{asset?.label ? `当前形象：${asset.kind ? '' : `${ART_RACES[asset.race] || '基础'} · `}${asset.label}。` : ''}符合筛选：{filteredArt.length} 张</p>
         <div className="appearance-gallery" aria-label="内置立绘">
           {visibleArt.map(item => <button type="button" key={item.id} disabled={locked} aria-label={item.label} aria-pressed={asset?.id === item.id}
             onClick={() => onChange(chooseBuiltin(value, item))}>

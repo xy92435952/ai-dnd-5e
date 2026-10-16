@@ -1,0 +1,17 @@
+{
+  "date": "2026-10-16",
+  "source": "OpenAI built-in image_gen",
+  "assets": [
+    {
+      "id": "elf-fighter-male-v1",
+      "original": "originals/elf-fighter-male-v1.png",
+      "prompt": "Use case: stylized-concept. Asset: standalone portrait for a fantasy tabletop RPG character library, vertical 2:3. Create one ORIGINAL adult male elf fighter, elegant lean athletic proportions, distinctly angular elven face, long pointed ears clearly visible, silver-gray braided hair swept back, calm attentive expression. Three-quarter body portrait head to knees, face centered at x50% y18%, roomy head margins so an upper-center circular avatar crop stays readable at 36px. Practical layered chain and worn steel armor, muted olive cloak, sheathed simple longsword; no magic effects. Painterly realism, visible fine brush texture, dark umber atmospheric studio backdrop, restrained slate blue/olive palette with warm amber rimlight, consistent classic fantasy portrait art direction. Sole character, face unobscured, no text, watermarks, frames or panels, no glossy 3D look, no exaggerated ornate costume. Opaque background."
+    },
+    {
+      "id": "elf-fighter-female-v1",
+      "original": "originals/elf-fighter-female-v1.png",
+      "prompt": "Use case: stylized-concept. Asset: standalone portrait for a fantasy tabletop RPG character library, vertical 2:3. Create one ORIGINAL adult female elf fighter, lean athletic proportions, distinctly angular elven face with long pointed ears clearly visible, dark chestnut braided hair swept back, calm alert expression. Three-quarter body portrait head to knees, face centered at x50% y18%, roomy head margins so an upper-center circular avatar crop stays readable at 36px. Practical layered chain and worn steel armor fully covering torso, muted olive cloak, simple sheathed longsword; no magic effects. Same functional armor coverage as a male fighter. Painterly realism, fine visible brush texture, dark umber atmospheric studio backdrop, restrained slate blue/olive palette with warm amber rimlight, consistent classic fantasy portrait art direction. Sole character, face unobscured, no text, watermarks, frames or panels, no glossy 3D look, no exaggerated ornate costume. Opaque background."
+    }
+  ],
+  "processing": "PNG archived; Lanczos resize to 800x1200 WebP quality 88. Decorative equipment does not grant rules abilities."
+}

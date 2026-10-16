@@ -16,6 +16,23 @@ export default function Home() {
   const { setSelectedModule, resetGame } = useGameStore()
 
   const [modules, setModules] = useState([])
+  const [starting, setStarting] = useState(false)
+  const startingRef = useRef(false)
+  const startFirstAdventure = async () => {
+    if (startingRef.current) return
+    startingRef.current = true
+    setStarting(true)
+    setHomeActionError('')
+    try {
+      const module = await modulesApi.starter()
+      navigate(`/setup/${module.id}`)
+    } catch (error) {
+      setHomeActionError(error.message || '入门冒险准备失败，请重试。')
+    } finally {
+      startingRef.current = false
+      setStarting(false)
+    }
+  }
   const [artCapabilities, setArtCapabilities] = useState(null)
   const [generateArt, setGenerateArt] = useState(false)
   const [artModule, setArtModule] = useState(null)
@@ -227,6 +244,11 @@ export default function Home() {
         <span className="home-hero-caption" aria-hidden="true">ADVENTURES AWAIT</span>
       </section>
 
+      <section className="home-starter" aria-label="快速开局">
+        <strong>初次冒险 · 雾港最后的灯火</strong>
+        <p>无需上传模组，领一份属于你的入门冒险。选择预设角色后可独行或邀请 AI 同伴；和朋友游玩可从模组卡创建房间。</p>
+        <button type="button" className="btn-gold" disabled={starting} onClick={startFirstAdventure}>{starting ? '正在准备…' : '开始入门冒险'}</button>
+      </section>
       <div className="home-library-heading">
         <div><p className="eyebrow">你的冒险书架</p><h2>下一页，由你决定</h2></div>
         <span className="home-library-count">{loadingModules ? '正在整理书架…' : moduleLoadError ? '等待读取' : `${readyCount} 个冒险已就绪`}</span>

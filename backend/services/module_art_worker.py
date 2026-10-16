@@ -65,6 +65,10 @@ async def claim_job(factory, module_id, user_id):
             rows = (await db.scalars(select(ModuleArtAsset).where(ModuleArtAsset.module_id == module.id)
                                     .order_by(ModuleArtAsset.created_at, ModuleArtAsset.id))).all()
             def reuse_key(row):
+                # Author-edited briefs must not be replaced by a shared portrait
+                # generated from the old appearance, or spread to other entries.
+                if '"visible_description"' in row.prompt:
+                    return ('edited-brief', row.id)
                 source = sources.get((row.kind, row.target_key), {})
                 if row.kind == 'monster' and not source.get('appearance') and not source.get('visual'):
                     return ('generic-monster', row.prompt)

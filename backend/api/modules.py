@@ -19,6 +19,43 @@ from schemas.module_responses import ModuleListItem, ModuleDetail, ModuleUploadR
 router = APIRouter(prefix="/modules", tags=["modules"])
 
 
+@router.post('/starter', response_model=ModuleUploadResponse)
+async def create_starter_module(background_tasks: BackgroundTasks,
+                                db: AsyncSession = Depends(get_db),
+                                user_id: str = Depends(get_user_id)):
+    """An idempotent, private copy of the bundled adventure; no model parsing."""
+    from sqlalchemy.exc import IntegrityError
+    from services.gameplay_lock import gameplay_session_lock
+    module_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f'ai5edm:starter:beacon:v1:{user_id}'))
+    async with gameplay_session_lock('starter:' + user_id):
+        module = await db.get(Module, module_id)
+        if module is None:
+            content = (Path(__file__).resolve().parents[2] / 'examples/modules/the-last-beacon.json').read_bytes()
+            authored = parse_authored_module(content)
+            parsed = authored.content.model_dump(mode='json')
+            parsed.update(name=authored.name, ruleset_id=authored.ruleset_id,
+                          authored_schema_version=authored.schema_version,
+                          starter_template={'id': 'the-last-beacon', 'version': 1})
+            save_path = Path(settings.upload_dir) / f'{module_id}.json'
+            save_path.parent.mkdir(parents=True, exist_ok=True)
+            async with aiofiles.open(save_path, 'wb') as handle:
+                await handle.write(content)
+            module = Module(id=module_id, user_id=user_id, name=authored.name,
+                            file_path=str(save_path), file_type='json', parse_status='done',
+                            parsed_content=parsed, level_min=parsed['level_min'],
+                            level_max=parsed['level_max'], recommended_party_size=parsed['recommended_party_size'])
+            db.add(module)
+            try:
+                await db.commit()
+            except IntegrityError:
+                await db.rollback()
+                module = await db.get(Module, module_id)
+                if module is None:
+                    raise
+            background_tasks.add_task(rag_uploader.upload_module_chunks, module_id, authored_rag_chunks(parsed))
+        return {'id': module.id, 'name': module.name, 'status': module.parse_status}
+
+
 @router.post("/upload", response_model=ModuleUploadResponse)
 async def upload_module(
     background_tasks: BackgroundTasks,

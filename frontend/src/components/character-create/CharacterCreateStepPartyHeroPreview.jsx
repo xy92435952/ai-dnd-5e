@@ -1,6 +1,5 @@
 import React from 'react'
-import Portrait from '../Portrait'
-import { classKey } from '../Crests'
+import EntityMedallion from '../EntityMedallion'
 import { ABILITY_ZH } from '../../data/dnd5e.js'
 import { ABILITY_KEYS, modifier, modStr } from '../../utils/characterCreate'
 
@@ -17,7 +16,7 @@ export default function CharacterCreateStepPartyHeroPreview({ form, finalScores,
   return (
     <div className="final-hero-card">
       <div className="fh-left">
-        <Portrait cls={classKey(form.char_class)} size="xl" />
+        <EntityMedallion entity={hero || form} size="xl" />
       </div>
       <div className="fh-right">
         <div className="fh-name">{form.name || '未命名英雄'}</div>

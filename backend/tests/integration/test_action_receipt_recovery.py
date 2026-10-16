@@ -1,6 +1,8 @@
 import asyncio
 import copy
+import json
 from datetime import datetime, timezone
+from unittest.mock import AsyncMock
 
 import pytest
 from sqlalchemy.orm.attributes import flag_modified
@@ -8,6 +10,30 @@ from sqlalchemy.orm.attributes import flag_modified
 from api.auth import create_token
 
 pytestmark = pytest.mark.integration
+
+
+async def test_companion_reply_survives_reload_and_action_replay_without_duplication(
+    client, sample_session, sample_user, monkeypatch,
+):
+    from services.langgraph_client import langgraph_client
+    reply = '[艾拉]: 先观察公告板，由你决定。'
+    model = AsyncMock(return_value={'success': True, 'result': json.dumps({
+        'action_type': 'exploration', 'narrative': '她低声回应。',
+        'companion_reactions': reply, 'state_delta': {},
+        'needs_check': {'required': False}, 'player_choices': [],
+    })})
+    monkeypatch.setattr(langgraph_client, 'call_dm_agent', model)
+    headers = {'Authorization': f'Bearer {create_token(sample_user.id, sample_user.username)}'}
+    body = {'session_id': sample_session.id, 'action_text': '我问艾拉有什么建议',
+            'idempotency_key': 'companion-once'}
+    for _ in range(2):
+        response = await client.post('/game/action', headers=headers, json=body)
+        assert response.status_code == 200, response.text
+        assert response.json()['companion_reactions'] == reply
+    restored = await client.get(f'/game/sessions/{sample_session.id}', headers=headers)
+    assert restored.status_code == 200, restored.text
+    assert [row['content'] for row in restored.json()['logs'] if row['role'] == 'companion'] == [reply]
+    assert model.await_count == 1
 
 
 @pytest.mark.parametrize("stored,expected", [

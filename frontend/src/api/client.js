@@ -45,6 +45,7 @@ export const authApi = {
 
 // ── 模组 ──────────────────────────────────────────────────
 export const modulesApi = {
+  starter: () => api.post('/modules/starter'),
   upload: (file, generateArt = false) => {
     const form = new FormData()
     form.append('file', file)

@@ -6,6 +6,7 @@ from pydantic import Field, model_validator
 from schemas.gameplay import DomainModel, MilestoneDefinition, WorldState
 from schemas.scene_visual import SceneVisual
 from schemas.entity_visual import EntityVisual
+from schemas.encounter_objective import EncounterObjective
 
 
 class CombatStartCell(DomainModel):
@@ -34,6 +35,7 @@ class AuthoredScene(DomainModel):
     order: int = Field(ge=0)
     visual: SceneVisual | None = None
     combat_start: AuthoredCombatStart | None = None
+    objective: EncounterObjective | None = None
 
 
 class AuthoredContent(DomainModel):

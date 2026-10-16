@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import ModalDialog from './ModalDialog'
 import { moduleArtApi } from '../api/moduleArt'
 import { useModuleArtUrl } from '../hooks/useModuleArtwork'
@@ -10,7 +10,7 @@ const statuses = { queued: '排队中', generating: '正在绘制', ready: '已�
   failed: '生成失败', deferred: '超出本次上限', skipped: '保持作者设置', cancelled: '已停止' }
 const kinds = { scene: '场景', npc: '人物', monster: '怪物' }
 
-function ArtCard({ asset, onRetry, onPreview, busy, canRetry, unlimited }) {
+function ArtCard({ asset, onRetry, onPreview, onEdit, busy, canRetry, unlimited }) {
   const generated = useModuleArtUrl(asset.status === 'ready' ? asset.id : null)
   const built = BUILTIN_ART.find(a => a.id === asset.builtin_id)
   const scene = scenes.assets.find(a => a.id === asset.builtin_id)
@@ -23,6 +23,7 @@ function ArtCard({ asset, onRetry, onPreview, busy, canRetry, unlimited }) {
       <h3>{asset.name}</h3>{asset.error && <p>{asset.error}</p>}
       {canRetry && asset.status === 'failed' && (unlimited || asset.attempts < 2) && <button type="button" className="btn-ghost" disabled={busy}
         onClick={() => onRetry(asset.id)}>重试这张图片</button>}
+      {['failed', 'deferred', 'cancelled'].includes(asset.status) && <button type="button" className="btn-ghost" disabled={busy} onClick={() => onEdit(asset)}>修改配图描述</button>}
       {generated && <a href={generated} download={`${asset.kind}-${asset.id}.webp`}>下载图片</a>}
     </div>
   </article>
@@ -46,6 +47,9 @@ export default function ModuleArtStudio({ module, capabilities, onClose }) {
   const [busy, setBusy] = useState(false)
   const [filter, setFilter] = useState('all')
   const [preview, setPreview] = useState(null)
+  const [editing, setEditing] = useState(null)
+  const [description, setDescription] = useState('')
+  const busyRef = useRef(false)
   const unlimited = capabilities?.unlimited
   const [maxImages, setMaxImages] = useState(Math.min(capabilities?.max_images || 6, 6))
   const refresh = useCallback(async () => setData(await moduleArtApi.get(module.id)), [module.id])
@@ -70,9 +74,11 @@ export default function ModuleArtStudio({ module, capabilities, onClose }) {
     return () => { cancelled = true; controller.abort(); clearTimeout(timer) }
   }, [module.id, data?.status])
   const run = async action => {
+    if (busyRef.current) return
+    busyRef.current = true
     setBusy(true); setError('')
     try { await action(); await refresh() } catch (e) { setError(e.message) }
-    finally { setBusy(false) }
+    finally { busyRef.current = false; setBusy(false) }
   }
   const completed = data?.assets.filter(a => ['ready', 'reused'].includes(a.status)).length || 0
   const pending = data && ['waiting', 'active'].includes(data.status)
@@ -85,6 +91,9 @@ export default function ModuleArtStudio({ module, capabilities, onClose }) {
     <p>场景、人物和怪物共用一套奇幻插画风格。已有美术会直接复用，头像与棋子使用同一张立绘。</p>
     {error && <p role="alert" className="module-art-error">{error}</p>}
     {error && <button type="button" className="btn-ghost" disabled={busy} onClick={() => run(refresh)}>重新读取</button>}
+    {data?.preflight && <details className="module-art-note"><summary>开局检查 · {data.preflight.playable ? '基本内容已具备' : '需要补充内容'} · {data.preflight.art_total ? `配图 ${data.preflight.art_ready}/${data.preflight.art_total}` : '尚未准备配图'}</summary>
+      <p>{data.preflight.scope}</p><ul>{data.preflight.issues.map((item, index) => <li key={index}>{item.level === 'error' ? '需修正：' : '请核对：'}{item.text}</li>)}</ul>
+    </details>}
     {data?.error && <p role="alert">{data.error}</p>}
     {!data && !error && <p role="status">正在读取资产…</p>}
     {data?.status === 'none' && !capabilities?.enabled && <p className="module-art-note">这个模组还没有生成配图，冒险中会使用基础素材。</p>}
@@ -106,9 +115,15 @@ export default function ModuleArtStudio({ module, capabilities, onClose }) {
     </div>}
     {!!data?.assets.length && <nav className="module-art-filters" aria-label="素材分类">{Object.entries({ all: '全部', ...kinds }).map(([key, label]) =>
       <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)}>{label} <span>{data.assets.filter(a => key === 'all' || a.kind === key).length}</span></button>)}</nav>}
-    <div className="module-art-grid">{data?.assets.filter(a => filter === 'all' || a.kind === filter).map(asset => <ArtCard key={asset.id} asset={asset} busy={busy} unlimited={unlimited} onPreview={setPreview} canRetry={capabilities?.enabled && data.status !== 'cancelled'}
+    <div className="module-art-grid">{data?.assets.filter(a => filter === 'all' || a.kind === filter).map(asset => <ArtCard key={asset.id} asset={asset} busy={busy} unlimited={unlimited} onPreview={setPreview} onEdit={asset => { setEditing(asset); setDescription(asset.art_brief || '') }} canRetry={capabilities?.enabled && data.status !== 'cancelled'}
       onRetry={id => run(() => moduleArtApi.retry(id))} />)}</div>
     {capabilities?.enabled && <p className="module-art-note">{unlimited ? '内部版不限生成张数与重试次数。补全时保留已完成图片；' : '每张失败图片最多手动重试一次；'}失败重试会再次调用生图服务。停止后，正在处理的一张仍可能完成。</p>}
+    {editing && <ModalDialog label="修改配图描述" onClose={() => { if (!busy) setEditing(null) }}>
+      <h2>{editing.name} · 配图描述</h2><p>只写玩家能看到的外观，避免秘密身份与剧情答案。保存不会开始生成；随后手动重试或补全配图。</p>
+      <label>公开外观<textarea value={description} maxLength={1800} rows={6} disabled={busy} onChange={event => setDescription(event.target.value)} /></label>
+      <button type="button" className="btn-gold" disabled={busy || !description.trim()} onClick={() => run(async () => { await moduleArtApi.editBrief(editing.id, description, editing.brief_revision); setEditing(null) })}>保存描述</button>
+      <button type="button" className="btn-ghost" disabled={busy} onClick={() => setEditing(null)}>取消</button>
+    </ModalDialog>}
     {preview && <ArtPreview asset={preview} onClose={() => setPreview(null)} />}
   </ModalDialog>
 }

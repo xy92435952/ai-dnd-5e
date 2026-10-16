@@ -100,7 +100,7 @@ def test_explore_system_prompt_keeps_public_schema_keys_visible():
     for key in PUBLIC_SCHEMA_FIELDS:
         assert f'"{key}"' in EXPLORE_SYSTEM
 
-    assert "Return `companion_reactions` as an empty string." in EXPLORE_SYSTEM
+    assert "同伴回复与主叙事一起生成" in EXPLORE_SYSTEM
     assert "companion_brief" in EXPLORE_SYSTEM
 
 
@@ -137,60 +137,20 @@ async def test_parse_validate_and_runtime_wrapper_keep_public_schema_for_regress
 
 
 @pytest.mark.asyncio
-async def test_companion_reaction_regression_prompt_uses_separate_handoff(monkeypatch):
+async def test_main_response_keeps_valid_companion_dialogue_without_handoff(monkeypatch):
+    from langgraph.checkpoint.memory import MemorySaver
+    from services.graphs import dm_agent
+    from unittest.mock import AsyncMock
+    monkeypatch.setattr(dm_agent, 'get_memory_saver', AsyncMock(return_value=MemorySaver()))
+    graph = await dm_agent.build_dm_agent_graph()
+    assert 'generate_companion_reactions' not in graph.nodes
     parsed = await parse_validate({
-        "player_action": "I study the cracked altar and wait for a sign.",
-        "llm_output": json.dumps({
-            "action_type": "investigation",
-            "narrative": "Cold dust gathers in the altar seams, outlining an old sunburst.",
-            "needs_check": {"required": False},
-            "state_delta": {
-                "characters": [],
-                "enemies": [],
-                "combat_trigger": False,
-                "combat_end": False,
-            },
-            "player_choices": [],
-            "companion_reactions": "[Aela]: This should not be drafted by the main DM node.",
-            "companion_brief": {
-                "enabled": True,
-                "scene_type": "reveal",
-                "emotion": "uneasy",
-                "focus": "The altar shows a hidden sunburst.",
-                "speaker_limit": 1,
-                "max_words": 16,
-            },
-        }),
-        "combat_active": False,
+        'player_action': 'Aela, what do you think?', 'combat_active': False,
+        'game_state': json.dumps({'characters': [{'id':'a', 'name':'Aela', 'is_player':False}]}),
+        'llm_output': json.dumps({'narrative':'Dust settles.', 'companion_reactions':'[Aela]: Let us take a closer look.'}),
     })
-
-    state = {
-        **parsed,
-        "player_action": "I study the cracked altar and wait for a sign.",
-        "combat_active": False,
-        "game_state": json.dumps({
-            "characters": [
-                {"id": "p1", "name": "Player", "is_player": True},
-                {"id": "c1", "name": "Aela", "is_player": False, "speech_style": "direct"},
-            ]
-        }),
-    }
-
-    assert parsed["result"]["companion_reactions"] == ""
-    assert route_after_parse(state) == "generate_companion_reactions"
-
-    class FakeLLM:
-        async def ainvoke(self, _messages):
-            class Response:
-                content = "[Aela]: That mark was meant to be hidden."
-
-            return Response()
-
-    monkeypatch.setattr("services.graphs.dm_agent_companions.get_llm", lambda **_kwargs: FakeLLM())
-
-    generated = await generate_companion_reactions(state)
-
-    assert generated["result"]["companion_reactions"] == "[Aela]: That mark was meant to be hidden."
+    assert not parsed['error']
+    assert parsed['result']['companion_reactions'] == '[Aela]: Let us take a closer look.'
 
 
 @pytest.mark.asyncio

@@ -68,3 +68,12 @@ describe('CombatTacticalContextPanel', () => {
     expect(container.firstChild).toBeNull()
   })
 })
+
+it('shows server objective progress without promising automatic rewards', () => {
+  render(<CombatTacticalContextPanel context={{ hasContext: true, objectiveProgress: {
+    title: '等待援军', kind: 'hold_rounds', current: 2, target: 2, condition_met: true,
+  } }} />)
+  expect(screen.getByRole('status')).toHaveTextContent('等待援军 · 2/2 整轮')
+  expect(screen.getByRole('status')).toHaveTextContent('当前条件已满足')
+  expect(screen.getByRole('status')).toHaveTextContent('本阶段只追踪进度')
+})

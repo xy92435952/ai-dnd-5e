@@ -6,6 +6,8 @@ export const CHARACTER_ART = catalog.assets
 export const WORLD_ART = worldCatalog.assets
 export const BUILTIN_ART = [...CHARACTER_ART, ...WORLD_ART]
 export const GENDERS = [['unspecified', '未设定'], ['male', '男性'], ['female', '女性'], ['custom', '自定义']]
+export const ART_RACES = { human: '人类', elf: '精灵', dwarf: '矮人', halfling: '半身人', gnome: '侏儒', 'half-elf': '半精灵', 'half-orc': '半兽人', dragonborn: '龙裔', tiefling: '提夫林' }
+export const artRaceKey = race => Object.keys(ART_RACES).find(key => key === String(race || '').toLowerCase().replaceAll(' ', '-') || ART_RACES[key] === race) || 'human'
 export const defaultPortrait = () => ({ source: 'auto', asset_id: null, crop: { x: 0.5, y: 0, zoom: 1.8 } })
 export const genderLabel = entity => entity.gender === 'custom' ? entity.gender_label || '自定义' : GENDERS.find(([key]) => key === entity.gender)?.[1] || '未设定'
 
@@ -22,7 +24,8 @@ export function portraitAsset(entity = {}) {
   }
   if (portrait.source === 'builtin') return BUILTIN_ART.find(asset => asset.id === portrait.asset_id) || null
   if (entity.is_enemy || portrait.source !== 'auto') return null
-  return CHARACTER_ART.find(asset => asset.class === classKey(entity.char_class, 'unknown') && asset.gender === entity.gender) || null
+  const choices = CHARACTER_ART.filter(asset => asset.class === classKey(entity.char_class, 'unknown') && asset.gender === entity.gender)
+  return choices.find(asset => asset.race === artRaceKey(entity.race)) || choices.find(asset => asset.race === 'human') || null
 }
 
 export function changeGender(entity, gender) {

@@ -1,0 +1,17 @@
+[
+  {"id":"fighter", "label":"持盾战士", "summary":"站在前排，用长剑与盾保护同伴。", "class_zh":"战士", "background_zh":"士兵", "character":{
+    "name":"罗恩", "race":"Human", "char_class":"Fighter", "subclass":null, "gender":"male", "level":1, "background":"Soldier", "alignment":"中立善良",
+    "ability_scores":{"str":15,"dex":13,"con":14,"int":8,"wis":12,"cha":10},
+    "proficient_skills":["洞悉","感知"], "cantrips":[], "known_spells":[], "equipment_choice":0, "fighting_style":"Defense", "bonus_languages":["Dwarvish"],
+    "personality":"稳重，愿意听取同伴的意见。", "backstory":"退役后踏上旅途，希望用自己的本领保护普通人。", "speech_style":"简短直接", "combat_preference":"持盾保护队伍"}},
+  {"id":"rogue", "label":"机敏游荡者", "summary":"侦察、开锁与寻找机会，用细剑和短弓应对危险。", "class_zh":"游荡者", "background_zh":"罪犯", "character":{
+    "name":"莉娅", "race":"Human", "char_class":"Rogue", "subclass":null, "gender":"female", "level":1, "background":"Criminal", "alignment":"中立善良",
+    "ability_scores":{"str":8,"dex":15,"con":14,"int":13,"wis":12,"cha":10},
+    "proficient_skills":["杂技","调查","感知","巧手"], "cantrips":[], "known_spells":[], "equipment_choice":0, "fighting_style":null, "bonus_languages":["Elvish"],
+    "personality":"好奇而谨慎，珍惜来之不易的信任。", "backstory":"离开旧日的犯罪团伙，开始靠探索遗迹谋生。", "speech_style":"轻快，偶尔自嘲", "combat_preference":"寻找掩护，与队友配合"}},
+  {"id":"cleric", "label":"生命牧师", "summary":"用盾牌、治疗与祝福支持队伍，也能独自冒险。", "class_zh":"牧师", "background_zh":"侍从", "character":{
+    "name":"艾琳", "race":"Human", "char_class":"Cleric", "subclass":"Life", "gender":"female", "level":1, "background":"Acolyte", "alignment":"中立善良",
+    "ability_scores":{"str":13,"dex":10,"con":14,"int":8,"wis":15,"cha":12},
+    "proficient_skills":["医疗","说服"], "cantrips":["引导","神圣烈焰","光明术"], "known_spells":["治愈之语","神力打击","侦测魔法","命令术"], "equipment_choice":0, "fighting_style":null, "bonus_languages":["Celestial","Dwarvish","Elvish"],
+    "personality":"温和但有主见，先确认事实再给建议。", "backstory":"离开神殿，学习如何在真实的困境中帮助他人。", "speech_style":"温和清楚", "combat_preference":"照看受伤同伴，保留紧急治疗"}}
+]

@@ -8,21 +8,13 @@ from services.graphs.dm_agent_explore_gameplay_prompt import EXPLORE_GAMEPLAY_SE
 from services.graphs.dm_agent_safety import SAFETY_BLOCK
 
 EXPLORE_COMPANION_HANDOFF_SECTION = """
-
-## FINAL OVERRIDE FOR COMPANION OUTPUT
-- This step owns the main DM narration, rules, checks, state changes, and player choices only.
-- Return `companion_reactions` as an empty string.
-- Do not draft companion lines here, even in important scenes.
-- Instead return a short `companion_brief` object with this shape:
-  {
-    "enabled": true|false,
-    "scene_type": "quiet|tense|reveal|danger|aftermath",
-    "emotion": "curious|uneasy|warm|grim|relieved",
-    "focus": "one-sentence summary of what companions should react to",
-    "speaker_limit": 0-2,
-    "max_words": 0-120
-  }
-- If no companion beat is needed, set `enabled` to false and keep `companion_reactions` empty.
+## 同伴回复与主叙事一起生成
+- 同一份 JSON 的 companion_reactions 输出 [名字]: 台词，每位一行；不再交给另一轮模型。
+- 只能使用本轮同伴发言名单 available 中的精确名字；真人、昏迷者、不能确认在场的分队同伴不发言。
+- addressed 中被直接询问的同伴必须给出有意义的答复；不知道就坦诚不知道，不能补造事实。等待检定或突然进入战斗时可暂缓答复。
+- 未被点名时，仅重要场景选 0–2 人简短回应，普通移动保持空字符串。
+- narrative 不重复同伴台词。建议不能替玩家决定或改变任何游戏状态。
+- companion_brief 可省略，不触发额外生成。
 """
 
 EXPLORE_SYSTEM = (

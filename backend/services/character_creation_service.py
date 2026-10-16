@@ -187,7 +187,8 @@ def build_proficient_skills(
     skill_config = CLASS_SKILL_CHOICES.get(cls_key, {"count": 2, "options": ALL_SKILLS})
     allowed_count = skill_config["count"]
     allowed_options = skill_config["options"]
-    chosen_skills = list(selected_skills or [])
+    from services.skill_names import normalize_skill_name
+    chosen_skills = [normalize_skill_name(skill) for skill in (selected_skills or [])]
 
     if len(chosen_skills) > allowed_count:
         raise CharacterCreationError(
@@ -199,7 +200,8 @@ def build_proficient_skills(
         if allowed_options != ALL_SKILLS and skill not in allowed_options:
             raise CharacterCreationError(400, f"技能【{skill}】不在该职业可选范围内")
 
-    for skill in background_skills or []:
+    for raw_skill in background_skills or []:
+        skill = normalize_skill_name(raw_skill)
         if skill not in chosen_skills:
             chosen_skills.append(skill)
 

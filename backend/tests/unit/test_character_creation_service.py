@@ -248,7 +248,7 @@ def test_build_proficient_skills_merges_background_skills_without_duplicates():
         background_skills=["运动", "威吓"],
     )
 
-    assert skills == ["运动", "感知", "威吓"]
+    assert skills == ["运动", "感知", "恐吓"]
 
 
 def test_build_proficient_skills_rejects_too_many_selected_skills():

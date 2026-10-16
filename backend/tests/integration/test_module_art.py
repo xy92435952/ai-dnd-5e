@@ -355,3 +355,45 @@ async def test_same_person_shares_successful_portrait_without_another_request(en
     assert len(rows) == 4 and all(row.status == 'ready' for row in rows)
     assert sorted(row.attempts for row in rows) == [0, 0, 1, 1]
     assert generate.await_count == 2
+
+
+async def test_edit_failed_brief_is_private_optimistic_and_never_starts_generation(client, db_session, sample_module, sample_user, art_enabled):
+    import hashlib
+    sample_module.user_id = sample_user.id
+    asset = ModuleArtAsset(id='brief-test', module_id=sample_module.id, user_id=sample_user.id,
+        kind='scene', target_key='scene_0', name='灯塔', source_hash='unchanged', status='failed',
+        prompt='SUBJECT_DATA={"visible_environment":"石塔"}')
+    db_session.add(asset)
+    await db_session.commit()
+    revision = hashlib.sha256(asset.prompt.encode()).hexdigest()
+    url = '/module-art/assets/brief-test/brief'
+    payload = {'description':'风雨中的石塔', 'expected_revision':revision}
+    other = User(id='brief-other', username='brief-other', password_hash='unused')
+    db_session.add(other)
+    await db_session.commit()
+    other_auth = {'Authorization': 'Bearer ' + create_token(other.id, other.username)}
+    assert (await client.patch(url, headers=other_auth, json=payload)).status_code == 404
+    assert (await client.patch(url, headers=art_enabled, json=payload)).status_code == 200
+    await db_session.refresh(asset)
+    assert asset.status == 'failed' and asset.source_hash == 'unchanged'
+    assert '风雨中的石塔' in asset.prompt
+    assert (await client.patch(url, headers=art_enabled, json=payload)).status_code == 409
+    result = (await client.get('/module-art/modules/' + sample_module.id, headers=art_enabled)).json()
+    assert result['assets'][0]['art_brief'] == '风雨中的石塔'
+    assert 'prompt' not in str(result)
+    assert 'preflight' in result
+    payload['expected_revision'] = result['assets'][0]['brief_revision']
+    for status in ['queued', 'generating', 'ready', 'reused']:
+        asset.status = status
+        await db_session.commit()
+        assert (await client.patch(url, headers=art_enabled, json=payload)).status_code == 409
+
+
+async def test_preflight_distinguishes_playability_from_missing_art(client, db_session, sample_module, sample_user, art_enabled):
+    sample_module.user_id = sample_user.id
+    sample_module.parse_status = 'done'
+    sample_module.parsed_content = {'scenes':[{'name':'开场','description':'港口'}]}
+    await db_session.commit()
+    result = (await client.get('/module-art/modules/' + sample_module.id, headers=art_enabled)).json()['preflight']
+    assert result['playable'] and result['art_ready'] == 0
+    assert any('剧透' in i['text'] for i in result['issues'])

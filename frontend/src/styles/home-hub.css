@@ -118,3 +118,6 @@
   .home-tools { grid-template-columns: minmax(0,1fr); gap: 10px; }
   .home-tools-links { margin-left: -10px; }
 }
+
+.home-starter { margin: 1.5rem 0; padding: 1.25rem; border: 1px solid var(--gold-dim, #766642); border-radius: 12px; background: rgba(24, 34, 34, .7); }
+.home-starter p { max-width: 65ch; line-height: 1.7; margin: .6rem 0 1rem; }

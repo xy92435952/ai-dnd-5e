@@ -209,8 +209,10 @@ async def _build_combat_snapshot(
         entities[str(enemy_id)] = enemy_snapshot
 
     projected_states = await project_pending_reactions(db, combat, project_pending_smites(combat))
+    from services.encounter_objectives import objective_progress
     return {
         **serialize_combat(combat),
+        'objective_progress': objective_progress(combat, entities),
         "reaction_pending": has_pending_reaction(projected_states),
         "turn_order": [
             {**entry, "is_player": entities[entry["character_id"]]["is_player"]}

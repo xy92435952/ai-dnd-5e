@@ -1,5 +1,6 @@
 """One proficiency identity for alternate UI/localized/English skill names."""
 _ALIASES = {
+    "医药": "医疗", "欺骗": "欺瞒",
     "察觉":"感知", "洞察":"洞悉", "劝说":"说服", "威吓":"恐吓", "特技":"杂技",
     "athletics":"运动", "acrobatics":"杂技", "sleight of hand":"巧手", "stealth":"隐匿",
     "arcana":"奥秘", "history":"历史", "investigation":"调查", "nature":"自然", "religion":"宗教",

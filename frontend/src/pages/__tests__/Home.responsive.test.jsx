@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom'
 
 const {
   modulesListMock,
+  starterMock,
   moduleDeleteMock,
   moduleUploadMock,
   moduleGetMock,
@@ -12,6 +13,7 @@ const {
   getTutorialProgressMock,
 } = vi.hoisted(() => ({
   modulesListMock: vi.fn(),
+  starterMock: vi.fn(),
   moduleDeleteMock: vi.fn(),
   moduleUploadMock: vi.fn(),
   moduleGetMock: vi.fn(),
@@ -23,6 +25,7 @@ const {
 vi.mock('../../api/client', () => ({
   modulesApi: {
     list: modulesListMock,
+    starter: starterMock,
     upload: moduleUploadMock,
     get: moduleGetMock,
     delete: moduleDeleteMock,
@@ -110,6 +113,19 @@ describe('Home responsive shell', () => {
         updated_at: '2026-06-02T10:20:30Z',
       },
     ])
+  })
+
+  it('lets a fresh account start a private adventure and retry a failed copy', async () => {
+    modulesListMock.mockResolvedValue([])
+    sessionsListMock.mockResolvedValue([])
+    starterMock.mockRejectedValueOnce(new Error('连接中断')).mockResolvedValue({ id: 'starter-1' })
+    renderHome()
+    fireEvent.click(await screen.findByRole('button', { name: '开始入门冒险' }))
+    expect(await screen.findByText('连接中断')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '开始入门冒险' }))
+    await waitFor(() => expect(screen.getByTestId('route-probe')).toHaveTextContent('/setup/starter-1'))
+    expect(starterMock).toHaveBeenCalledTimes(2)
+    cleanup()
   })
 
   it('renders the module hub with responsive page, header, tabs, and card actions', async () => {

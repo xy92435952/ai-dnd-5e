@@ -10,6 +10,8 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 from langchain_core.messages import BaseMessage, HumanMessage
+import json
+from services.graphs.companion_dialogue import dialogue_context
 
 
 def build_history_text(messages: Sequence[BaseMessage] | None, limit: int = 10) -> str:
@@ -68,5 +70,8 @@ def build_explore_user_content(state: Mapping) -> str:
 {state.get('rules_context', '')}
 
 {state.get('director_context', '')}
+
+## 本轮同伴发言名单（只有 available 中的角色可以发言；addressed 中被点名者必须答复）
+{json.dumps(dialogue_context(state), ensure_ascii=False)}
 
 请推进故事，判断是否需要技能检定，返回完整JSON："""
