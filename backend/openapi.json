@@ -4184,6 +4184,17 @@
         "additionalProperties": true,
         "description": "/move —— 含借机攻击触发结果。",
         "properties": {
+          "combat_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Revision"
+          },
           "entity_id": {
             "title": "Entity Id",
             "type": "string"
@@ -4219,6 +4230,17 @@
             "title": "Opportunity Attacks",
             "type": "array"
           },
+          "session_revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Revision"
+          },
           "x": {
             "title": "X",
             "type": "integer"
@@ -4239,6 +4261,11 @@
       "ObjectiveProgress": {
         "additionalProperties": false,
         "properties": {
+          "completed_rounds": {
+            "default": 0,
+            "title": "Completed Rounds",
+            "type": "integer"
+          },
           "condition_met": {
             "title": "Condition Met",
             "type": "boolean"
@@ -4247,6 +4274,17 @@
             "title": "Current",
             "type": "integer"
           },
+          "deadline_round": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline Round"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -4254,14 +4292,27 @@
           "kind": {
             "enum": [
               "hold_rounds",
-              "reach_zone"
+              "reach_zone",
+              "hold_then_reach"
             ],
             "title": "Kind",
             "type": "string"
           },
+          "phase": {
+            "default": "hold",
+            "enum": [
+              "hold",
+              "reach"
+            ],
+            "title": "Phase",
+            "type": "string"
+          },
           "scope": {
-            "const": "progress_only",
             "default": "progress_only",
+            "enum": [
+              "progress_only",
+              "automatic"
+            ],
             "title": "Scope",
             "type": "string"
           },

@@ -92,6 +92,10 @@ async def combat_move(
         raise HTTPException(400, "目标格子超出地图范围（20×12）")
 
     positions = dict(combat.entity_positions or {})
+    from services.combat_movement_cost_service import movement_blocked_cells
+    if movement_blocked_cells(combat.grid_data, positions.get(str(req.entity_id)),
+                              {'x': req.to_x, 'y': req.to_y}):
+        raise HTTPException(400, '移动路线被障碍阻挡，请选择途经点绕行')
     for eid, pos in positions.items():
         if eid != req.entity_id and pos.get("x") == req.to_x and pos.get("y") == req.to_y:
             raise HTTPException(400, "目标格子已有其他实体")
@@ -241,7 +245,8 @@ async def combat_move(
 
     # 借机攻击后检查战斗是否结束
     opp_combat_over, opp_outcome = False, None
-    if opp_results or hazard_result or ready_action_results:
+    from services.encounter_objectives import automatic_objective
+    if opp_results or hazard_result or ready_action_results or automatic_objective(combat):
         opp_state   = session.game_state or {}
         opp_enemies = list(opp_state.get("enemies", []))
         opp_combat_over, opp_outcome = await check_and_cleanup_combat_outcome(
@@ -284,6 +289,7 @@ async def combat_move(
         or opp_results
         or ready_action_results
         or hazard_result
+        or opp_combat_over
     )
     if combat_changed:
         await commit_revisioned(
@@ -367,6 +373,8 @@ async def combat_move(
                 hazard_result=None,
             ), db=db)
     return {
+        "session_revision":        int(session.session_revision or 0),
+        "combat_revision":         int(session.combat_revision or 0),
         "entity_id":               req.entity_id,
         "x":                       destination["x"],
         "y":                       destination["y"],

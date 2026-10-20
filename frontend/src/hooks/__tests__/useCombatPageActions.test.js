@@ -1951,6 +1951,21 @@ describe('useCombatPageActions websocket sync', () => {
     expect(deps.setAoeHover).toHaveBeenLastCalledWith('2_2')
   })
 
+  it('finishes an objective from the HTTP movement result without waiting for a websocket', async () => {
+    gameApi.move.mockResolvedValue({
+      combat_over: true, outcome: 'objective_success',
+      turn_state: { movement_used: 3 },
+    })
+    const onCombatEnded = vi.fn()
+    const { result, deps } = renderActions({ moveMode: true, onCombatEnded })
+    await act(async () => { await result.current.handleMoveTo(4, 5) })
+    expect(onCombatEnded).toHaveBeenCalledExactlyOnceWith('objective_success')
+    expect(deps.setCombat).toHaveBeenCalledWith(null)
+    expect(deps.setTurnState).toHaveBeenLastCalledWith(null)
+    expect(deps.setMoveMode).toHaveBeenCalledWith(false)
+    expect(deps.onLoadCombat).not.toHaveBeenCalled()
+  })
+
   it('uses returned combat snapshot and logs hazard damage after movement', async () => {
     const addLog = vi.fn()
     const combatSnapshot = {

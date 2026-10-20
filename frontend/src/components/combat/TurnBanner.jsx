@@ -61,7 +61,7 @@ export default function TurnBanner({
         <span className="active-name" aria-label={`当前行动者 ${currentTurnName || '未知'}`}>{currentTurnName || '—'}</span>
         {combatOver && (
           <span className={`combat-result ${combatOver === 'victory' ? 'victory' : 'defeat'}`} role="status">
-            · {combatOver === 'victory' ? '胜利' : '全灭'} ·
+            · {({victory: '胜利', objective_success: '目标达成', objective_failed: '目标未完成', ended: '已结束'})[combatOver] || '全灭'} ·
           </span>
         )}
         {!combatOver && nextTurnName && (

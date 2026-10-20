@@ -6,6 +6,12 @@ from typing import Any
 from services.combat_tactical_service import DIFFICULT_TERRAIN, terrain_kind
 
 
+def movement_blocked_cells(grid_data, from_pos, to_pos):
+    from services.combat_tactical_service import WALL_TERRAIN, TOTAL_COVER_TERRAIN
+    return [cell for cell in build_movement_path_cells(from_pos, to_pos)
+            if terrain_kind((grid_data or {}).get(cell['cell'])) in WALL_TERRAIN | TOTAL_COVER_TERRAIN]
+
+
 def build_movement_path_cells(
     from_pos: dict[str, Any] | None,
     to_pos: dict[str, Any] | None,

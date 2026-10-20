@@ -491,7 +491,7 @@ describe('Combat render smoke', () => {
     )
 
     await screen.findByText('Adventure restored')
-    expect(getSessionMock).not.toHaveBeenCalled()
+    expect(getSessionMock).toHaveBeenCalled()
     expect(screen.queryByText(/鍔犺浇鎴樻枟/)).not.toBeInTheDocument()
   })
 

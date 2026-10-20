@@ -18,9 +18,15 @@ export default function CombatTacticalContextPanel({ context }) {
   return (
     <aside className="tactical-context-panel" aria-label="战术上下文">
       {progress && <div role="status" className="tactical-objective-progress">
-        <strong>{progress.title} · {progress.current}/{progress.target}{progress.kind === 'hold_rounds' ? ' 整轮' : ' 人已到达'}</strong>
-        <p>{progress.condition_met ? '当前条件已满足。' : progress.kind === 'hold_rounds' ? '至少一名同伴保持行动能力，撑过指定整轮。' : '参战队员需保持行动能力并同时到达目标区域。'}本阶段只追踪进度，战斗结束与奖励仍按现有规则处理。</p>
+        <strong>{progress.title} · {progress.current}/{progress.target}{progress.phase === 'hold' || progress.kind === 'hold_rounds' ? ' 整轮' : ' 人已到达'}</strong>
+        <p>{progress.condition_met && '当前条件已满足。'}{progress.phase === 'hold' || progress.kind === 'hold_rounds'
+          ? (progress.kind === 'hold_then_reach' ? '出口尚未开放，撑过指定整轮后全队撤离。' : '至少一名同伴保持行动能力，撑过指定整轮。')
+          : '出口开放：参战队员需保持行动能力并同时到达目标区域。'}
+          {progress.scope === 'automatic' ? '达成后自动结算。' : '本阶段只追踪进度，战斗结束与奖励仍按现有规则处理。'}
+          {progress.deadline_round && `期限：第 ${progress.deadline_round} 轮结束前。`}</p>
       </div>}
+      <details className="tactical-details-disclosure">
+      <summary>查看地形与敌人情报</summary>
       <div className="tactical-context-head">
         <span>战术</span>
         <b>{context.title}</b>
@@ -51,6 +57,7 @@ export default function CombatTacticalContextPanel({ context }) {
           <span key={pill.key} role="listitem" aria-label={pill.label}>{pill.label}</span>
         ))}
       </div>
+      </details>
     </aside>
   )
 }

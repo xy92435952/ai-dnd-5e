@@ -191,7 +191,7 @@ async def handle_ai_attack_action(
             )
             try:
                 validate_displacement_allowed(movement_conditions, desired_distance)
-                move_result = _ai_move_toward(ai_atk_pos, ai_tgt_pos, move_remaining, positions, actor_id)
+                move_result = _ai_move_toward(ai_atk_pos, ai_tgt_pos, move_remaining, positions, actor_id, grid_data=combat.grid_data)
             except MovementRuleError:
                 move_result = None
                 all_narrations.append(f"{actor_name} 的速度为 0，无法接近目标")
@@ -534,6 +534,7 @@ async def handle_ai_attack_action(
             positions=positions,
             turn_state=_get_ts(combat, actor_id),
             target_id=target_id,
+            grid_data=combat.grid_data,
         )
         if reposition:
             positions[str(actor_id)] = {"x": reposition["x"], "y": reposition["y"]}
@@ -611,7 +612,9 @@ async def handle_ai_attack_action(
         [character.hp_current for character in alive_party],
         default=player_check.hp_current if player_check else 0,
     )
-    combat_over, outcome = svc.check_combat_over(enemies, player_hp_for_outcome)
+    from services.encounter_objectives import automatic_objective
+    combat_over, outcome = ((False, None) if automatic_objective(combat)
+                            else svc.check_combat_over(enemies, player_hp_for_outcome))
     if combat_over:
         session.combat_active = False
         try:

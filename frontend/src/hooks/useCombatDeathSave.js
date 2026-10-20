@@ -96,11 +96,12 @@ export function useCombatDeathSave({
       })
 
       const saves = result.death_saves || result.target_state?.death_saves || {}
-      const label = result.outcome === 'revive'
+      const saveOutcome = result.death_save?.outcome || result.outcome
+      const label = saveOutcome === 'revive'
         ? `${result.character_name || '角色'} 掷出自然 20，恢复 1 HP！`
-        : result.outcome === 'stable'
+        : saveOutcome === 'stable'
           ? `${result.character_name || '角色'} 死亡豁免成功并稳定下来。`
-          : result.outcome === 'dead'
+          : saveOutcome === 'dead'
             ? `${result.character_name || '角色'} 死亡豁免失败，生命消逝。`
             : `${result.character_name || '角色'} 死亡豁免 d20=${result.d20}（成功 ${saves.successes || 0}/3，失败 ${saves.failures || 0}/3）`
       addLog({
@@ -110,7 +111,7 @@ export function useCombatDeathSave({
         dice_result: {
           type: 'death_save',
           d20: result.d20,
-          outcome: result.outcome,
+          outcome: saveOutcome,
           ...(result.total != null ? { total: result.total } : {}),
           ...(result.bardic_inspiration ? { bardic_inspiration: result.bardic_inspiration } : {}),
         },

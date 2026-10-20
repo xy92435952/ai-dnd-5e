@@ -16,7 +16,16 @@ async def check_and_cleanup_combat_outcome(
     check_combat_over: Callable[[list[dict[str, Any]], int], tuple[bool, str | None]],
 ) -> tuple[bool, str | None]:
     from services.world_entity_reconciliation import sync_npc_combat_state
+    from services.encounter_objectives import automatic_objective, settle_objective
     sync_npc_combat_state(session, enemies)
+    combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
+    if automatic_objective(combat):
+        result = await settle_objective(db, session, combat)
+        if result:
+            await db.delete(combat)
+            return True, result['outcome']
+        # An authored exit/hold goal replaces the default kill-all victory.
+        return False, None
     player = await db.get(Character, session.player_character_id)
     player_hp = player.hp_current if player else 0
     combat_over, outcome = check_combat_over(enemies, player_hp)

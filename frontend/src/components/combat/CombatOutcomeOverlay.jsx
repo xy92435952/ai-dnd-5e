@@ -2,6 +2,10 @@ import { formatThrownRecoverySummary } from '../../utils/thrownRecovery'
 
 export default function CombatOutcomeOverlay({
   combatOver,
+  encounterResult,
+  resultLoading = false,
+  resultError = '',
+  onRetryResult,
   onReturn,
   recoverableThrownWeapons = [],
   recoveredThrownWeapons = [],
@@ -12,6 +16,9 @@ export default function CombatOutcomeOverlay({
   if (!combatOver) return null
 
   const isVictory = combatOver === 'victory'
+  const success = isVictory || combatOver === 'objective_success'
+  const title = ({ victory: '战斗胜利', objective_success: '目标达成',
+    objective_failed: '目标未完成', ended: '遭遇已结束' })[combatOver] || '全队阵亡'
   const recoverableSummary = formatThrownRecoverySummary(recoverableThrownWeapons)
   const recoveredSummary = formatThrownRecoverySummary(recoveredThrownWeapons)
   const canRecoverThrownWeapons = (
@@ -25,16 +32,28 @@ export default function CombatOutcomeOverlay({
 
   return (
     <section
-      className={`combat-outcome-overlay ${isVictory ? 'victory' : 'defeat'}`}
+      className={`combat-outcome-overlay ${success ? 'victory' : 'defeat'}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
       aria-describedby={hasRecoveryPanel ? recoveryPanelId : undefined}
     >
-      <div className="combat-outcome-mark" aria-hidden="true">{isVictory ? '胜' : '败'}</div>
+      <div className="combat-outcome-mark" aria-hidden="true">{success ? '成' : combatOver === 'defeat' ? '败' : '终'}</div>
       <div id={titleId} className="display-title combat-outcome-title">
-        {isVictory ? '战斗胜利' : '全队阵亡'}
+        {title}
       </div>
+      {encounterResult && <div className="encounter-result-summary">
+        <strong>{encounterResult.title}</strong>
+        <p>{encounterResult.summary}</p>
+        {!!encounterResult.reward_ids?.length && <p>奖励已解锁，返回冒险后在战利品中领取。</p>}
+      </div>}
+      {!encounterResult && resultLoading && <p role="status">正在读取已保存的遭遇结果…</p>}
+      {!encounterResult && resultError && <div role="status">
+        <p>{resultError}</p>
+        <button type="button" className="btn-secondary" disabled={resultLoading} onClick={onRetryResult}>
+          重新读取结果
+        </button>
+      </div>}
 
       {hasRecoveryPanel && (
         <div

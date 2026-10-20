@@ -17,5 +17,7 @@ it('locates a distant target, pans within bounds, restores zoom, and keeps movem
   fireEvent.click(screen.getByRole('button',{name:'恢复视野'}))
   expect(screen.getByLabelText('战场缩放')).toHaveTextContent('100%')
   fireEvent.click(container.querySelector('[data-grid-key="2_1"]'))
+  expect(onMoveTo).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', {name:'确认移动'}))
   expect(onMoveTo).toHaveBeenCalledWith(2,1)
 })

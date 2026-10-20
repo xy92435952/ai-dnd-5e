@@ -1,0 +1,86 @@
+{
+  "format": "ai-dnd-5e.module",
+  "schema_version": 1,
+  "ruleset_id": "dnd5e-2014",
+  "name": "矿洞余震：坚守与撤离",
+  "content": {
+    "setting": "独立战斗体验示范，适合1–4名一级角色。旧矿坑余震不断，升降门的配重正在缓慢复位。玩家需要抵挡追兵，等待出口开放后全队撤离。此示范使用明确的自订遭遇目标，角色行动、移动、命中、伤害和死亡豁免仍由5e2014规则引擎结算。",
+    "plot_summary": "开场位于mine场景。说明出口在西侧、三整轮后开放、第七轮结束是最后期限。确认玩家准备后开始一次战斗，使用monster_id=mine-raider；独行和双人只出现一名，三至四人可出现两名，不凭空补充敌人。不要在叙事中推进战斗轮数或结算伤害。场景objective为自动目标：先撑过三整轮，再让所有开战时的队员保持行动能力并同时位于绿色出口区；等待期间可以提前靠近出口。击倒敌人仍须完成撤离。不要将0HP视为死亡，允许死亡豁免和已实现的救治。达到期限或全员撤离要求已无法满足时，目标失败会结束遭遇并保留角色状态；失败不是自动团灭。战斗结束以last_encounter_result为准。成功后可以到安全工棚领取已解锁的20gp；失败后叙述主出口被碎石封住，仍可选择勘察通风井、呼叫救援或原地救治，不直接决定角色下一步。手动结束属于中止，没有目标奖励。不要重开已结算的这场战斗，不直接增减金币，不再生成同一奖励。",
+    "tone": "紧张但允许补救的矿洞撤离",
+    "level_min": 1,
+    "level_max": 2,
+    "recommended_party_size": 2,
+    "scenes": [
+      {
+        "id": "mine",
+        "name": "配重闸门",
+        "order": 1,
+        "description": "旧轨道延伸到西侧的升降门，门轴随着配重齿轮缓慢转动。东面的矿道传来追兵的脚步。岩柱可用来遮挡攻击，散落碎石拖慢脚步，翻倒的火盆仍在燃烧。闸门三整轮后开放，第七轮结束前必须全队抵达出口。",
+        "objective": {
+          "id": "mine-exit",
+          "title": "守住矿道，带全队撤离",
+          "kind": "hold_then_reach",
+          "rounds": 3,
+          "cells": [{"x": 1, "y": 4}, {"x": 1, "y": 5}, {"x": 1, "y": 6}, {"x": 2, "y": 4}, {"x": 2, "y": 5}, {"x": 2, "y": 6}],
+          "resolution": "automatic",
+          "deadline_round": 7,
+          "reward_ids": ["loot_gold_0"],
+          "success_text": "最后一名队员穿过闸门，配重链在身后落下。全队已安全撤出；矿工准备的二十枚金币报酬可以领取。",
+          "failure_text": "主出口被落石封住，撤离目标未完成。角色状态保留；可以勘察通风井、呼叫救援或先救治倒地同伴。"
+        },
+        "combat_start": {
+          "party": [{"x": 5, "y": 4}, {"x": 5, "y": 5}, {"x": 5, "y": 6}, {"x": 4, "y": 4}, {"x": 4, "y": 5}, {"x": 4, "y": 6}],
+          "enemies": {"mine-raider": [{"x": 9, "y": 4}, {"x": 9, "y": 7}]}
+        },
+        "battlefield": {
+          "theme": "mine",
+          "cells": [
+            {"x": 7, "y": 3, "terrain": "total_cover", "label": "厚岩柱"},
+            {"x": 7, "y": 4, "terrain": "total_cover", "label": "厚岩柱"},
+            {"x": 7, "y": 7, "terrain": "half_cover", "label": "废弃矿车"},
+            {"x": 7, "y": 8, "terrain": "half_cover", "label": "废弃矿车"},
+            {"x": 4, "y": 3, "terrain": "difficult", "label": "松散碎石"},
+            {"x": 4, "y": 7, "terrain": "difficult", "label": "松散碎石"},
+            {"x": 5, "y": 7, "terrain": "difficult", "label": "松散碎石"},
+            {"x": 8, "y": 5, "terrain": "hazard", "label": "翻倒火盆", "damage_dice": "1d4", "damage_type": "fire", "description": "踏入或在此开始回合会受到火焰伤害。"},
+            {"x": 10, "y": 2, "terrain": "wall", "label": "矿壁"},
+            {"x": 11, "y": 2, "terrain": "wall", "label": "矿壁"},
+            {"x": 10, "y": 9, "terrain": "wall", "label": "矿壁"},
+            {"x": 11, "y": 9, "terrain": "wall", "label": "矿壁"}
+          ]
+        }
+      },
+      {
+        "id": "shelter",
+        "name": "安全工棚",
+        "order": 2,
+        "description": "山坡下的工棚挡住了矿洞的尘土。水桶和干净布条放在桌上，矿工等待队伍决定下一步。"
+      }
+    ],
+    "monsters": [
+      {
+        "id": "mine-raider",
+        "name": "矿道掠夺者",
+        "type": "humanoid",
+        "size": "Medium",
+        "hp": 9,
+        "ac": 12,
+        "cr": "1/8",
+        "xp": 25,
+        "speed": 30,
+        "attack_bonus": 3,
+        "damage_dice": "1d4+1",
+        "damage_type": "slashing",
+        "ability_scores": {"str": 12, "dex": 12, "con": 10, "int": 10, "wis": 10, "cha": 8},
+        "tactical_role": "striker",
+        "tactics": "优先拦截靠近出口的目标，绕过岩柱和火盆。不知道隐藏资料，不攻击已死亡目标。",
+        "actions": [{"name": "短刃", "type": "melee_attack", "attack_bonus": 3, "damage_dice": "1d4+1", "damage_type": "slashing", "reach_or_range": "触及5尺"}],
+        "special_abilities": ["自订低等级敌人：用于内部战斗体验示范，非官方怪物数值块。"],
+        "visual": {"asset_id": "monster-bandit-v1"}
+      }
+    ],
+    "key_rewards": ["20 gp"],
+    "magic_items": [],
+    "npcs": []
+  }
+}

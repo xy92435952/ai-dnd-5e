@@ -7,6 +7,7 @@ from schemas.gameplay import DomainModel, MilestoneDefinition, WorldState
 from schemas.scene_visual import SceneVisual
 from schemas.entity_visual import EntityVisual
 from schemas.encounter_objective import EncounterObjective
+from schemas.battlefield import AuthoredBattlefield
 
 
 class CombatStartCell(DomainModel):
@@ -36,6 +37,21 @@ class AuthoredScene(DomainModel):
     visual: SceneVisual | None = None
     combat_start: AuthoredCombatStart | None = None
     objective: EncounterObjective | None = None
+    battlefield: AuthoredBattlefield | None = None
+
+    @model_validator(mode='after')
+    def accessible_start_and_exit(self):
+        if not self.battlefield:
+            return self
+        blocked = {(c.x, c.y) for c in self.battlefield.cells
+                   if c.terrain in {'wall', 'total_cover', 'half_cover', 'three_quarters_cover'}}
+        needed = list(self.objective.cells) if self.objective else []
+        if self.combat_start:
+            needed.extend(self.combat_start.party)
+            needed.extend(c for group in self.combat_start.enemies.values() for c in group)
+        if any((c.x, c.y) in blocked for c in needed):
+            raise ValueError('starts and objective zones must not overlap blocking terrain')
+        return self
 
 
 class AuthoredContent(DomainModel):
@@ -64,9 +80,15 @@ class AuthoredContent(DomainModel):
         if len(set(scene_ids)) != len(scene_ids):
             raise ValueError("scene ids must be unique, including generated scene_N ids")
         monster_ids = {m.get('id') for m in self.monsters if isinstance(m.get('id'), str)}
+        from services.loot_service import build_loot_pool_from_module
+        reward_ids = {item['id'] for item in build_loot_pool_from_module({
+            'key_rewards': self.key_rewards, 'magic_items': self.magic_items,
+        })['items']}
         for scene in self.scenes:
             if scene.combat_start and not set(scene.combat_start.enemies).issubset(monster_ids):
                 raise ValueError('combat_start enemies must reference authored monster ids')
+            if scene.objective and not set(scene.objective.reward_ids).issubset(reward_ids):
+                raise ValueError('objective rewards must reference authored loot ids')
         world = self.gameplay_world
         if world.clock.elapsed_minutes or world.clock.last_long_rest_started:
             raise ValueError("an adventure starts at minute zero, without rest history")

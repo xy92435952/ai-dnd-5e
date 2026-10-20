@@ -83,7 +83,8 @@ async def execute_natural_language_combat_action(
                     raise HTTPException(400, "无法确定移动目的地")
                 if target_id:
                     movement = _ai_move_toward(current, destination,
-                        max(0, ts["movement_max"] - ts["movement_used"]), positions, player_id)
+                        max(0, ts["movement_max"] - ts["movement_used"]), positions, player_id,
+                        grid_data=combat_state.grid_data)
                     if not movement:
                         continue
                     destination = movement

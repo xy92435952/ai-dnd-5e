@@ -217,6 +217,14 @@ def entity_snapshot(char: Character, is_enemy: bool = False) -> dict:
 
 
 def serialize_combat(combat: CombatState) -> dict:
+    from copy import deepcopy
+    grid = deepcopy(combat.grid_data or {})
+    # The author-only resolution text and reward references are not battlefield clues.
+    objective = grid.get('_authored_objective')
+    if isinstance(objective, dict) and isinstance(objective.get('definition'), dict):
+        objective.pop('reward_content', None)
+        for key in ('reward_ids', 'success_text', 'failure_text'):
+            objective['definition'].pop(key, None)
     return {
         "combat_id":         combat.id,
         "session_id":        combat.session_id,
@@ -224,7 +232,7 @@ def serialize_combat(combat: CombatState) -> dict:
         "current_turn_index":combat.current_turn_index,
         "round_number":      combat.round_number,
         "entity_positions":  combat.entity_positions or {},
-        "grid_data":         combat.grid_data or {},
+        "grid_data":         grid,
     }
 
 

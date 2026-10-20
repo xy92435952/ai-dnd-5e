@@ -45,9 +45,23 @@ async def death_saving_throw(session_id: str, req: DeathSaveRequest,
         result = resolve_turn_death_save(db, session, combat, char, use_bardic_inspiration=req.use_bardic_inspiration)
     except BardicInspirationError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
-    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+    from services.encounter_objectives import automatic_objective
+    if automatic_objective(combat):
+        from services.combat_outcome_service import check_and_cleanup_combat_outcome
+        from services.combat_service import CombatService
+        from services.combat_command_service import remember_combat_response
+        over, outcome = await check_and_cleanup_combat_outcome(
+            db, session=session, session_id=session_id,
+            enemies=list((session.game_state or {}).get('enemies', [])),
+            check_combat_over=CombatService().check_combat_over,
+        )
+        result = {**result, 'combat_over': over, **({'outcome': outcome} if over else {})}
+        remember_combat_response(session, key=key, combat_id=req.combat_id, actor_id=char.id,
+            payload=req.model_dump(exclude={'d20_value', 'bardic_inspiration_roll'}), response=result)
+    await commit_revisioned(db, session, session_changed=bool(result.get('combat_over')), combat_changed=True)
     await _broadcast_combat(session, combat, CombatUpdate(actor_id=str(char.id), actor_name=char.name,
         narration=result["narration"], action="death_save", target_id=str(char.id), target_name=char.name,
         target_state=result["target_state"], death_save=result["dice_result"], dice_result=result["dice_result"],
-        special_action=result["dice_result"]), db=db)
+        special_action=result["dice_result"], combat_over=result.get('combat_over', False),
+        outcome=result.get('outcome') if result.get('combat_over') else None), db=db)
     return result

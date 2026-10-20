@@ -3734,6 +3734,8 @@ export interface components {
          * @description /move —— 含借机攻击触发结果。
          */
         MoveResult: {
+            /** Combat Revision */
+            combat_revision?: number | null;
             /** Entity Id */
             entity_id: string;
             /** Movement Remaining */
@@ -3747,6 +3749,8 @@ export interface components {
             opportunity_attacks: {
                 [key: string]: unknown;
             }[];
+            /** Session Revision */
+            session_revision?: number | null;
             /** X */
             x: number;
             /** Y */
@@ -3756,23 +3760,36 @@ export interface components {
         };
         /** ObjectiveProgress */
         ObjectiveProgress: {
+            /**
+             * Completed Rounds
+             * @default 0
+             */
+            completed_rounds: number;
             /** Condition Met */
             condition_met: boolean;
             /** Current */
             current: number;
+            /** Deadline Round */
+            deadline_round?: number | null;
             /** Id */
             id: string;
             /**
              * Kind
              * @enum {string}
              */
-            kind: "hold_rounds" | "reach_zone";
+            kind: "hold_rounds" | "reach_zone" | "hold_then_reach";
+            /**
+             * Phase
+             * @default hold
+             * @enum {string}
+             */
+            phase: "hold" | "reach";
             /**
              * Scope
              * @default progress_only
-             * @constant
+             * @enum {string}
              */
-            scope: "progress_only";
+            scope: "progress_only" | "automatic";
             /** Target */
             target: number;
             /** Title */

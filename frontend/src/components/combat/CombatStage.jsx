@@ -8,6 +8,9 @@ import CombatTacticalContextPanel from './CombatTacticalContextPanel'
 import BattlefieldLegend from './BattlefieldLegend'
 
 export default function CombatStage({
+  theme = 'dungeon',
+  encounterResult,
+  feedback,
   viewWidth,
   viewHeight,
   cam,
@@ -72,16 +75,17 @@ export default function CombatStage({
   const stageClassName = tacticalContext?.hasContext ? 'combat-stage has-tactical-context' : 'combat-stage'
 
   return (
-    <div className={`${stageClassName} token-stage`} id="combat-battlefield" ref={stageRef}>
+    <div className={`${stageClassName} token-stage battlefield-theme-${['mine', 'forest', 'ruins'].includes(theme) ? theme : 'dungeon'}`} id="combat-battlefield" ref={stageRef}>
       <a className="token-skip-link" href="#combat-command-hud">前往操作栏 ↓</a>
       <div className="combat-stage-wash" aria-hidden="true" />
       <div className="battlefield-toolbar" role="group" aria-label="战场视野">
         <button type="button" onClick={() => locate('actor')} disabled={!entityPositions?.[playerId]}>定位我的角色</button>
-        <button type="button" onClick={() => locate('target')} disabled={!entityPositions?.[selectedTarget]}>定位目标</button>
+        <button type="button" className="battlefield-primary-target" onClick={() => locate('target')} disabled={!entityPositions?.[selectedTarget]}>定位目标</button>
         <button type="button" onClick={() => setZoom(value => Math.max(.8, Math.round((value - .2) * 10) / 10))} disabled={zoom <= .8} aria-label="缩小战场">−</button>
         <output aria-label="战场缩放">{Math.round(zoom * 100)}%</output>
         <button type="button" onClick={() => setZoom(value => Math.min(1.6, Math.round((value + .2) * 10) / 10))} disabled={zoom >= 1.6} aria-label="放大战场">＋</button>
         <details className="battlefield-view-more"><summary>更多视野</summary><div className="battlefield-view-options">
+        <button type="button" className="battlefield-mobile-target" onClick={() => locate('target')} disabled={!entityPositions?.[selectedTarget]}>定位选中目标</button>
         <button type="button" onClick={() => locate('turn')} disabled={!entityPositions?.[currentTurnCharacterId]}>当前回合</button>
         <button type="button" onClick={() => pan(-3, 0)} disabled={camera.x0 <= 0} aria-label="向左查看战场">←</button>
         <button type="button" onClick={() => pan(0, -3)} disabled={camera.y0 <= 0} aria-label="向上查看战场">↑</button>
@@ -92,7 +96,11 @@ export default function CombatStage({
         </div></details>
       </div>
 
+      <CombatTacticalContextPanel context={tacticalContext} />
       <IsoBattlefield
+        feedback={feedback}
+        key={`${moveMode}:${currentTurnCharacterId}`}
+        previewMovement
         viewWidth={viewWidth}
         viewHeight={viewHeight}
         cam={camera}
@@ -123,7 +131,8 @@ export default function CombatStage({
         onAoeLockCenter={onAoeLockCenter}
       />
 
-      <CombatTacticalContextPanel context={tacticalContext} />
+      {feedback && <div key={feedback.id} className={`battle-action-feedback feedback-${feedback.kind}`}
+        role="status">{feedback.text}</div>}
 
       <BattlefieldLegend
         showTokens
@@ -163,6 +172,7 @@ export default function CombatStage({
 
       <CombatOutcomeOverlay
         combatOver={combatOver}
+        encounterResult={encounterResult}
         recoverableThrownWeapons={recoverableThrownWeapons}
         recoveredThrownWeapons={recoveredThrownWeapons}
         isRecoveringThrownWeapons={isRecoveringThrownWeapons}

@@ -3,6 +3,26 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import CombatOutcomeOverlay from '../CombatOutcomeOverlay'
 
 describe('CombatOutcomeOverlay', () => {
+  it('distinguishes a failed objective from party death', () => {
+    render(<CombatOutcomeOverlay combatOver="objective_failed" onReturn={vi.fn()}
+      encounterResult={{ title: '撤离矿洞', summary: '通道塌方，需要寻找另一条出路。', reward_ids: [] }} />)
+    expect(screen.getByRole('dialog', { name: '目标未完成' })).toBeInTheDocument()
+    expect(screen.getByText('通道塌方，需要寻找另一条出路。')).toBeInTheDocument()
+    expect(screen.queryByText('全队阵亡')).not.toBeInTheDocument()
+    expect(screen.queryByText(/奖励已解锁/)).not.toBeInTheDocument()
+  })
+  it('offers a result-read retry and shows unlocked rewards without implying automatic payment', () => {
+    const retry = vi.fn()
+    const { rerender } = render(<CombatOutcomeOverlay combatOver="objective_success" onReturn={vi.fn()}
+      resultError="网络暂时不可用" onRetryResult={retry} />)
+    fireEvent.click(screen.getByRole('button', { name: '重新读取结果' }))
+    expect(retry).toHaveBeenCalledTimes(1)
+    rerender(<CombatOutcomeOverlay combatOver="objective_success" onReturn={vi.fn()}
+      encounterResult={{ title: '撤离矿洞', summary: '队伍已撤出。', reward_ids: ['loot_gold_0'] }} />)
+    expect(screen.getByText('奖励已解锁，返回冒险后在战利品中领取。')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '回收投掷武器' })).not.toBeInTheDocument()
+  })
+
   it('renders nothing before combat is over', () => {
     const { container } = render(<CombatOutcomeOverlay combatOver={null} onReturn={vi.fn()} />)
 

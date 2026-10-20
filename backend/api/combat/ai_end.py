@@ -33,11 +33,14 @@ async def end_combat(
     if not was_combat_active and combat is None:
         return {"ok": True}
 
+    from services.encounter_objectives import settle_objective
+    encounter_result = await settle_objective(db, session, combat, aborted=True) if combat else None
     session.combat_active = False
     if combat:
         await db.delete(combat)
-    db.add(GameLog(session_id=session_id, role="system",
-                   content="⚔️ 战斗结束，队伍继续前进。", log_type="system"))
+    if not encounter_result:
+        db.add(GameLog(session_id=session_id, role="system",
+                       content="⚔️ 战斗结束，队伍继续前进。", log_type="system"))
     await commit_revisioned(db, session, session_changed=True, combat_changed=True)
     _release_turn_advance_lock(session_id)
     await _broadcast_combat(

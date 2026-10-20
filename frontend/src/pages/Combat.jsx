@@ -18,6 +18,8 @@ import TurnBanner from '../components/combat/TurnBanner'
 import InitiativeRibbon from '../components/combat/InitiativeRibbon'
 import { buildCombatTokenLabels } from '../utils/entityVisual'
 import CombatStage from '../components/combat/CombatStage'
+import CombatOutcomeOverlay from '../components/combat/CombatOutcomeOverlay'
+import { useCombatFeedback } from '../hooks/useCombatFeedback'
 import CombatHud from '../components/combat/CombatHud'
 import CombatOverlays from '../components/combat/CombatOverlays'
 import PartyControlPanel from '../components/adventure/PartyControlPanel'
@@ -31,6 +33,7 @@ import {
 
 export default function Combat() {
   const { sessionId } = useParams()
+  const feedback = useCombatFeedback(sessionId)
   const navigate = useNavigate()
   const { showDice } = useGameStore()
 
@@ -173,11 +176,25 @@ export default function Combat() {
   const [isRecoveringThrownWeapons, setIsRecoveringThrownWeapons] = useState(false)
   const [lastRecoveredThrownWeapons, setLastRecoveredThrownWeapons] = useState([])
   const [thrownRecoveryError, setThrownRecoveryError] = useState('')
+  const [resultLoading, setResultLoading] = useState(false)
+  const [resultError, setResultError] = useState('')
   const recoverableThrownWeapons = useMemo(
     () => getRecoverableThrownWeapons(session, recoveryCharacterId),
     [session, recoveryCharacterId],
   )
   const hasCombatSnapshot = Boolean(combat)
+  const reloadEncounterResult = useCallback(async () => {
+    setResultLoading(true)
+    setResultError('')
+    try {
+      const data = await loadSessionSnapshot?.({ throwOnError: true })
+      if (!data) setResultError('暂时未能读取战后记录，可以重新读取或返回冒险。')
+    } catch {
+      setResultError('网络暂时不可用，遭遇已经结束，请重新读取战后记录。')
+    } finally {
+      setResultLoading(false)
+    }
+  }, [loadSessionSnapshot])
 
   useEffect(() => {
     if (!delayAfterEntityId) return
@@ -192,10 +209,9 @@ export default function Combat() {
       setThrownRecoveryError('')
       return undefined
     }
-    if (!hasCombatSnapshot) return undefined
-    void loadSessionSnapshot?.()
+    void reloadEncounterResult()
     return undefined
-  }, [combatOver, hasCombatSnapshot, loadSessionSnapshot])
+  }, [combatOver, hasCombatSnapshot, reloadEncounterResult])
 
   const handleRecoverThrownWeapons = useCallback(async () => {
     if (!recoveryCharacterId || isRecoveringThrownWeapons) return
@@ -310,6 +326,13 @@ export default function Combat() {
   const floats = []
 
   // ── 渲染 ───────────────────────────────────────────────
+  if (['objective_success', 'objective_failed'].includes(combatOver)) return (
+      <div className="combat-page-shell encounter-result-page">
+        <CombatOutcomeOverlay combatOver={combatOver} encounterResult={session?.game_state?.last_encounter_result}
+          resultLoading={resultLoading} resultError={resultError} onRetryResult={reloadEncounterResult}
+          onReturn={() => navigate(`/adventure/${sessionId}`)} />
+      </div>
+    )
   if (!combat) {
     return (
       <div className="combat-loading-shell">
@@ -411,8 +434,20 @@ export default function Combat() {
         initiativeChips={initiativeChips}
         onSelectTarget={setSelectedTarget}
       />
+      <nav className="combat-mobile-shortcuts" aria-label="战斗快捷操作">
+        <button type="button" className={moveMode ? 'active' : ''}
+          disabled={!canActThisTurn || isProcessing || combatSyncBlocked || !!combatOver}
+          onClick={() => { setMoveMode(value => !value); document.getElementById('combat-battlefield')?.scrollIntoView({block:'start'}) }}>
+          {moveMode ? '退出移动' : '移动'}
+        </button>
+        <a href="#combat-command-hud">选择行动</a>
+        <a href="#combat-battlefield">查看战场</a>
+      </nav>
 
       <CombatStage
+        feedback={feedback}
+        theme={combat?.grid_data?._battlefield_theme}
+        encounterResult={session?.game_state?.last_encounter_result}
         gridWidth={COMBAT_GRID.width}
         gridHeight={COMBAT_GRID.height}
         tokenLabels={tokenLabels}

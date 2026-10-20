@@ -88,6 +88,11 @@ def build_turn_brief(state: dict) -> dict:
     ]
     brief["relevant_known_facts"] = facts[-4:]
     brief["adventure_focus"] = _object(gs.get("adventure_focus"))
+    encounter = _object(gs.get('last_encounter_result'))
+    if encounter and not gs.get('combat_active'):
+        brief['last_encounter_result'] = {
+            key: encounter.get(key) for key in ('combat_id', 'title', 'status', 'reason', 'summary', 'reward_ids')
+        }
     # These are recorded resources, not a second spell/feature eligibility engine.
     # In particular, known spells are not automatically prepared or affordable.
     brief["actor_options"] = {
@@ -137,4 +142,6 @@ def build_director_context(state: dict) -> str:
         + "核对叙事与状态一致：承诺仅在实际执行完毕后核销，答应或指出路线属于准备阶段。"
         + "根据 actor_options 提供不同办法；空资源、未准备的法术和未完成的休息不能当作已可用。"
         + "pacing 只是已保存的时间与条件，不是自动倒计时；未触发事件不算已发生。"
+        + "last_encounter_result 是上次遭遇的已结算记录，不是新的行动：成功可能是撤离而非歼灭，目标失败不等于阵亡；"
+        + "奖励只解锁待领取，不叙述为已经入账，不重复发放，也不把已经结束的遭遇重新开战。"
     )

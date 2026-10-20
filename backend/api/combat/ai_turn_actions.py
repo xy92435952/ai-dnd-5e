@@ -115,7 +115,7 @@ async def handle_ai_simple_action(
             )
             try:
                 validate_displacement_allowed(movement_conditions, desired_distance)
-                dash_result = _ai_move_toward(actor_pos, dash_tgt_pos, dash_budget, positions, actor_id)
+                dash_result = _ai_move_toward(actor_pos, dash_tgt_pos, dash_budget, positions, actor_id, grid_data=getattr(combat, 'grid_data', None))
             except MovementRuleError:
                 dash_result = None
             if dash_result:

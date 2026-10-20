@@ -146,7 +146,9 @@ async def handle_ai_special_action(
 
     await advance_ai_turn(combat, session, db, turn_order, next_index)
 
-    combat_over, outcome = await _check_party_combat_outcome(db, session, enemies, all_characters)
+    from services.encounter_objectives import automatic_objective
+    combat_over, outcome = ((False, None) if automatic_objective(combat)
+                            else await _check_party_combat_outcome(db, session, enemies, all_characters))
     if combat_over:
         session.combat_active = False
         old_combat = (

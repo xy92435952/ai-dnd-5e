@@ -30,6 +30,7 @@ def choose_skirmisher_reposition(
     target_id: str | None = None,
     grid_width: int = GRID_WIDTH,
     grid_height: int = GRID_HEIGHT,
+    grid_data: dict | None = None,
 ) -> dict[str, Any] | None:
     """Choose a rules-aware post-attack reposition for skirmisher enemies."""
     if not actor or normalize_tactical_role(actor.get("tactical_role"), "") != "skirmisher":
@@ -76,12 +77,15 @@ def choose_skirmisher_reposition(
             can_leave_reach=can_leave_reach,
             grid_width=grid_width,
             grid_height=grid_height,
+            grid_data=grid_data,
+            move_budget=move_remaining,
         )
         if not candidate:
             break
         current = {"x": candidate["x"], "y": candidate["y"]}
         current_distance = candidate["nearest_party_distance"]
-        steps_taken += 1
+        from services.combat_movement_cost_service import build_movement_cost_breakdown
+        steps_taken = build_movement_cost_breakdown(grid_data, start, current)['movement_cost']
 
     if steps_taken <= 0:
         return None
@@ -108,6 +112,8 @@ def _best_reposition_step(
     can_leave_reach: bool,
     grid_width: int,
     grid_height: int,
+    grid_data: dict | None = None,
+    move_budget: int = 99,
 ) -> dict[str, int] | None:
     candidates: list[dict[str, int]] = []
     for dx in (-1, 0, 1):
@@ -122,6 +128,13 @@ def _best_reposition_step(
                 continue
 
             candidate_pos = {"x": x_pos, "y": y_pos}
+            from services.combat_movement_cost_service import build_movement_cost_breakdown, movement_blocked_cells
+            from services.combat_tactical_service import terrain_kind
+            cost = build_movement_cost_breakdown(grid_data, start, candidate_pos)
+            if (movement_blocked_cells(grid_data, start, candidate_pos)
+                    or cost['movement_cost'] > move_budget
+                    or any(terrain_kind((grid_data or {}).get(c['cell'])) == 'hazard' for c in cost['path'])):
+                continue
             nearest_distance = _nearest_party_distance(candidate_pos, alive_party, positions)
             if nearest_distance <= 1 and not can_leave_reach:
                 continue

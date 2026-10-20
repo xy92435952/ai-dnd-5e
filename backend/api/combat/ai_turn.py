@@ -123,7 +123,31 @@ async def ai_combat_turn(
     await _assert_ai_combat_driver(db, session, user_id)
 
     async with _get_turn_advance_lock(session_id):
-        return await _ai_combat_turn_locked(session_id, req, db, session, user_id)
+        from services.encounter_objectives import automatic_objective
+        from services.state_revision_service import atomic_combat_batch
+        from services.combat_outcome_service import check_and_cleanup_combat_outcome
+        from services.combat_service import CombatService
+        combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
+        if not automatic_objective(combat):
+            return await _ai_combat_turn_locked(session_id, req, db, session, user_id)
+        # Every AI branch (including dodge/death saves) and the objective receipt
+        # commit together. Suppress intermediate broadcasts from branch handlers.
+        try:
+            with atomic_combat_batch(db):
+                result = await _ai_combat_turn_locked(session_id, req, db, session, user_id)
+                over, outcome = await check_and_cleanup_combat_outcome(
+                    db, session=session, session_id=session_id,
+                    enemies=list((session.game_state or {}).get('enemies', [])),
+                    check_combat_over=CombatService().check_combat_over,
+                )
+                result = {**(result or {}), 'combat_over': over, 'outcome': outcome}
+                if over:
+                    result.update(combat=None, lair_action_prompt=None, legendary_action_prompt=None)
+            await commit_revisioned(db, session, session_changed=over, combat_changed=True)
+        except BaseException:
+            await db.rollback()
+            raise
+        return await _broadcast_ai_turn_result(session, None if over else combat, db, result, user_id)
 
 
 async def _ai_combat_turn_locked(
@@ -354,6 +378,7 @@ async def _ai_combat_turn_locked(
         _personality = f"{achar.personality or ''} 战斗偏好: {actor_derived.get('combat_preference', '平衡')}"
 
     # 调用 AI 决策
+    from services.combat_battlefield_brief import battlefield_brief, objective_aware_enemy_decision
     decision = await get_ai_decision(
         actor=actor_full,
         actor_is_enemy=is_enemy,
@@ -363,8 +388,11 @@ async def _ai_combat_turn_locked(
         module_difficulty=_difficulty,
         module_tactics=_tactics,
         actor_personality=_personality,
+        battlefield=battlefield_brief(combat, all_characters),
     )
     if is_enemy:
+        decision = objective_aware_enemy_decision(combat=combat, actor=actor_full, decision=decision,
+            characters=all_characters, positions=dict(combat.entity_positions or {}))
         decision = apply_tactical_role_decision(
             actor=actor_full,
             decision=decision,

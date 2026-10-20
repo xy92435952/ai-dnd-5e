@@ -180,6 +180,7 @@ async def init_combat(
 
     positions = _initial_combat_positions(characters, enemies, encounter_template)
     grid_data = _grid_data_from_encounter_template(encounter_template)
+    grid_data.update(_authored_battlefield(module, session.game_state or {}))
     positions = _authored_start_positions(session.game_state, module, characters, enemies) or positions
     from services.encounter_objectives import authored_objective
     objective = authored_objective(module, session.game_state or {}, [str(c.id) for c in characters])
@@ -210,6 +211,7 @@ async def init_combat(
     db.add(combat)
     session.combat_active = True
     state = dict(session.game_state or {})
+    state.pop('last_encounter_result', None)
     if encounter_template:
         state = mark_encounter_template_triggered(state, encounter_template.get("id"))
         state["last_encounter_template_id"] = encounter_template.get("id")
@@ -419,6 +421,25 @@ def _coerce_grid_cell(value) -> str | None:
         return f"{int(x)}_{int(y)}"
     except (TypeError, ValueError):
         return None
+
+
+def _authored_battlefield(module, state):
+    from schemas.battlefield import AuthoredBattlefield
+    from pydantic import ValidationError
+    current = (state.get('location_graph') or {}).get('current_location_id')
+    for index, scene in enumerate(get_module_content(module).get('scenes', [])):
+        if not isinstance(scene, dict) or (scene.get('id') or f'scene_{index}') != current:
+            continue
+        if not scene.get('battlefield'):
+            return {}
+        try:
+            field = AuthoredBattlefield.model_validate(scene['battlefield'])
+        except (ValidationError, TypeError):
+            return {}
+        return {'_battlefield_theme': field.theme, **{
+            f'{c.x}_{c.y}': c.model_dump(exclude={'x', 'y'}, exclude_none=True) for c in field.cells
+        }}
+    return {}
 
 
 def _authored_start_positions(game_state, module, characters, enemies):

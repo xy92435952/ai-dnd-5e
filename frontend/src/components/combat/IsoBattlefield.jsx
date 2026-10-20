@@ -1,4 +1,6 @@
 import IsoBattlefieldCell from './IsoBattlefieldCell'
+import { useRef, useState } from 'react'
+import TerrainMark from './TerrainMark'
 import IsoUnit from './IsoUnit'
 import { isCombatEntityDead } from '../../utils/combat'
 import { buildCombatRuleTags } from '../../utils/combatRuleTags'
@@ -13,6 +15,8 @@ export default function IsoBattlefield({
   viewHeight,
   cam,
   zoom = 1,
+  previewMovement = false,
+  feedback,
   walls,
   hazards,
   objectives = new Set(),
@@ -38,6 +42,25 @@ export default function IsoBattlefield({
   onAoeHover,
   onAoeLockCenter = () => {},
 }) {
+  const [selectedMove, setSelectedMove] = useState(null)
+  const [hoveredMove, setHoveredMove] = useState(null)
+  const confirming = useRef(false)
+  const movementContext = JSON.stringify([currentTurnCharacterId, entityPositions, turnState])
+  const picked = selectedMove?.context === movementContext ? selectedMove : null
+  const hovered = hoveredMove?.context === movementContext ? hoveredMove : null
+  const preview = previewMovement && moveMode ? (picked || hovered) : null
+  const previewState = preview ? buildMovementCellState({ ...preview, terrainDetails, walls,
+    entityPositions, entities, currentTurnCharacterId, playerId, turnState }) : null
+  const route = new Set((previewState?.path || []).map(p => `${p.x}_${p.y}`))
+  const risk = previewState?.path?.some(p => hazards.has(`${p.x}_${p.y}`)
+    && !['difficult', 'difficult_terrain'].includes(terrainDetails[`${p.x}_${p.y}`]?.terrain))
+  const origin = entityPositions?.[currentTurnCharacterId || playerId]
+  const leavesReach = origin && preview && !turnState?.disengaged && Object.entries(entities || {}).some(([id, entity]) => {
+    const position = entityPositions?.[id]
+    return entity.is_enemy && entity.hp_current > 0 && position
+      && Math.max(Math.abs(position.x - origin.x), Math.abs(position.y - origin.y)) <= 1
+      && Math.max(Math.abs(position.x - preview.x), Math.abs(position.y - preview.y)) > 1
+  })
   const renderCell = (x, y) => {
     const key = `${x}_${y}`
     const isWall = walls.has(key)
@@ -81,6 +104,7 @@ export default function IsoBattlefield({
           y,
           terrainDetail,
           terrainDetails,
+          walls,
           entityPositions,
           entities,
           currentTurnCharacterId,
@@ -109,7 +133,7 @@ export default function IsoBattlefield({
     return (
       <IsoBattlefieldCell
         key={key}
-        className={`iso-cell ${klass}${coverPathHint ? ' cover-path' : ''}${isThreat ? ' threat' : ''}${isAoeRing ? ` aoe${aoeTemplateClass}` : ''}${isAoeCenter ? ' aoe-center' : ''}`}
+        className={`iso-cell ${klass}${terrainDetail?.terrain === 'difficult' ? ' difficult' : ''}${route.has(key) ? ' movement-route' : ''}${preview?.x === x && preview?.y === y ? ' movement-destination' : ''}${moveMode && movementState && !disabledReason ? ' movement-reachable' : ''}${coverPathHint ? ' cover-path' : ''}${isThreat ? ' threat' : ''}${isAoeRing ? ` aoe${aoeTemplateClass}` : ''}${isAoeCenter ? ' aoe-center' : ''}`}
         gridKey={key}
         interactive={interactive}
         disabledReason={disabledReason}
@@ -125,14 +149,23 @@ export default function IsoBattlefield({
               onSelectTarget(entId)
             }
           } else if (moveMode && !isWall) {
-            onMoveTo(x, y)
+            if (previewMovement) setSelectedMove({ x, y, context: movementContext })
+            else onMoveTo(x, y)
           }
         }}
-        onMouseEnter={() => { if (aoePreview && !aoeLockedCenter) onAoeHover(key) }}
-        onMouseLeave={() => { if (aoePreview && !aoeLockedCenter && aoeHover === key) onAoeHover(null) }}
+        onMouseEnter={() => {
+          if (aoePreview && !aoeLockedCenter) onAoeHover(key)
+          if (moveMode && previewMovement && !ent) setHoveredMove({ x, y, context: movementContext })
+        }}
+        onMouseLeave={() => {
+          if (aoePreview && !aoeLockedCenter && aoeHover === key) onAoeHover(null)
+          if (previewMovement) setHoveredMove(null)
+        }}
       >
+        {!ent && <TerrainMark terrain={terrainDetail?.terrain || (isWall ? 'wall' : isHazard ? 'hazard' : isObjective ? 'objective' : '')} />}
         {ent && (
           <IsoUnit
+            feedback={feedback?.targetId === entId ? feedback : null}
             ent={ent}
             entId={entId}
             tokenLabel={tokenLabels[entId]}
@@ -147,6 +180,26 @@ export default function IsoBattlefield({
   }
 
   return (
+    <div className="battlefield-board">
+    {previewMovement && moveMode && <div className="movement-preview" role="status" aria-live="polite">
+      <div><strong>{preview ? `路线预览 · ${previewState?.totalCost ?? '—'} 格移动力` : '选择目的地，查看路线后确认移动'}</strong>
+        {preview && <p>{previewState?.disabledReason || `${previewState?.totalCost} 格 / 剩余 ${movementRemaining(turnState)} 格`}
+          {risk && ' · 路线经过危险格，请分段移动并留意伤害'}
+          {leavesReach && ' · 离开近战范围可能触发借机攻击'}
+        </p>}
+      </div>
+      {picked && <div className="movement-preview-actions">
+        <button type="button" className="btn-gold" disabled={!!previewState?.disabledReason}
+          onClick={async () => {
+            if (confirming.current) return
+            confirming.current = true
+            setSelectedMove(null)
+            setHoveredMove(null)
+            try { await onMoveTo(picked.x, picked.y) } finally { confirming.current = false }
+          }}>确认移动</button>
+        <button type="button" className="btn-secondary" onClick={() => { setSelectedMove(null); setHoveredMove(null) }}>取消路线</button>
+      </div>}
+    </div>}
     <div className="iso-battlefield" style={{ '--battlefield-zoom': zoom }}>
       <div className="iso-grid" style={{
         '--iso-grid-columns': `repeat(${viewWidth}, var(--combat-cell-size, 54px))`,
@@ -157,6 +210,7 @@ export default function IsoBattlefield({
         )}
       </div>
     </div>
+    </div>
   )
 }
 
@@ -165,6 +219,7 @@ function buildMovementCellState({
   y,
   terrainDetail,
   terrainDetails = {},
+  walls = new Set(),
   entityPositions = {},
   entities = {},
   currentTurnCharacterId,
@@ -202,21 +257,24 @@ function buildMovementCellState({
   }
 
   const path = actorPosition ? movementPath(actorPosition, destination) : []
+  if (path.some(p => walls.has(`${p.x}_${p.y}`))) {
+    return { disabledReason: '路线被障碍阻挡，请分段绕行', title: '路线被障碍阻挡，请分段绕行', path }
+  }
   const baseCost = path.length
-  const difficultExtra = difficultTerrainExtra(path, terrainDetails)
+  const difficultExtra = turnState.mobile_ignores_difficult_terrain ? 0 : difficultTerrainExtra(path, terrainDetails)
   const dragged = findDraggedEntity({ actorId, entities })
-  const dragCost = dragged ? baseCost * 2 : null
+  const dragCost = dragged ? baseCost * 2 + difficultExtra : null
   const normalCost = baseCost + difficultExtra
-  const totalCost = dragged ? dragCost : normalCost
+  const totalCost = (dragged ? dragCost : normalCost) + (standUp?.cost || 0)
 
-  if (dragged && dragCost > remaining) {
+  if (dragged && totalCost > remaining) {
     const reason = `拖拽 ${dragged.name} 需要 ${dragCost} 格移动力，当前剩余 ${remaining} 格`
-    return { disabledReason: reason, title: reason }
+    return { disabledReason: reason, title: reason, path, totalCost }
   }
 
-  if (!dragged && difficultExtra > 0 && normalCost > remaining) {
-    const reason = `困难地形需要 ${normalCost} 格移动力，当前剩余 ${remaining} 格`
-    return { disabledReason: reason, title: reason }
+  if (!dragged && totalCost > remaining) {
+    const reason = `${difficultExtra > 0 ? '困难地形' : '路线'}需要 ${totalCost} 格移动力，当前剩余 ${remaining} 格`
+    return { disabledReason: reason, title: reason, path, totalCost }
   }
 
   const titleParts = [`移动到 ${x}, ${y}`]
@@ -234,6 +292,7 @@ function buildMovementCellState({
     disabledReason: '',
     title: joinTitleParts(titleParts),
     totalCost,
+    path,
   }
 }
 

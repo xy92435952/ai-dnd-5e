@@ -5,7 +5,7 @@ import { entityVisual, tokenLifeLabel } from '../../utils/entityVisual'
 import { portraitAsset } from '../../utils/characterArt'
 import { getCombatLifeState, isCombatEntityDead } from '../../utils/combat'
 
-export default function IsoUnit({ ent, entId, playerId, isCurTurn, isTarget, isHelpTarget = false, tokenLabel = '' }) {
+export default function IsoUnit({ ent, entId, playerId, isCurTurn, isTarget, isHelpTarget = false, tokenLabel = '', feedback }) {
   const lifeState = getCombatLifeState(ent)
   const dead = isCombatEntityDead(ent)
   const hpPct = Math.max(0, Math.min(100, (ent.hp_current / (ent.hp_max || 1)) * 100))
@@ -16,6 +16,7 @@ export default function IsoUnit({ ent, entId, playerId, isCurTurn, isTarget, isH
       data-entity-id={entId}
     >
       <div className="base" />
+      {feedback && <span key={feedback.id} className={`token-action-feedback feedback-${feedback.kind}`} aria-hidden="true">{feedback.text}</span>}
       <div className="token-foot" aria-hidden="true" />
       <div className="sprite-wrap">
         {visual.sprite && !portraitAsset(ent) ? <Sprite kind={visual.sprite} size={44} dead={dead} dim={lifeState === 'dying' || lifeState === 'stable'} /> : <EntityMedallion entity={ent} size="sm" lifeState={lifeState} showLifeMarker={false} />}

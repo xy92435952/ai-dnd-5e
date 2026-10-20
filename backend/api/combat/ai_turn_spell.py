@@ -315,7 +315,8 @@ async def handle_ai_spell_action(
         db.add(log)
 
     await advance_ai_turn(combat, session, db, turn_order, next_index)
-    combat_over, outcome = await _check_ai_spell_combat_outcome(
+    from services.encounter_objectives import automatic_objective
+    combat_over, outcome = (False, None) if automatic_objective(combat) else await _check_ai_spell_combat_outcome(
         db,
         session,
         enemies,

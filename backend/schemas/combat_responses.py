@@ -56,6 +56,8 @@ class EndTurnResult(BaseModel):
 class MoveResult(BaseModel):
     """/move —— 含借机攻击触发结果。"""
     model_config = ConfigDict(extra="allow")
+    session_revision: int | None = None
+    combat_revision: int | None = None
 
     entity_id: str
     x: int

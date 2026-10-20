@@ -337,6 +337,8 @@ describe('CombatStage', () => {
     )
 
     fireEvent.click(legalCell)
+    expect(onMoveTo).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '确认移动' }))
     expect(onMoveTo).toHaveBeenCalledWith(7, 5)
     fireEvent.click(blockedCell)
     expect(onMoveTo).toHaveBeenCalledTimes(1)
@@ -397,6 +399,8 @@ describe('CombatStage', () => {
     expect(cell).toHaveAttribute('title', '移动到 4, 7 · 倒地 (1轮) · 移动前会先起身，消耗 3 格')
 
     fireEvent.click(cell)
+    expect(onMoveTo).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '确认移动' }))
     expect(onMoveTo).toHaveBeenCalledWith(4, 7)
   })
 
@@ -526,6 +530,8 @@ describe('CombatStage', () => {
     expect(farCell).toHaveAttribute('title', '困难地形需要 3 格移动力，当前剩余 2 格')
 
     fireEvent.click(difficultCell)
+    expect(onMoveTo).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '确认移动' }))
     expect(onMoveTo).toHaveBeenCalledWith(6, 5)
     fireEvent.click(farCell)
     expect(onMoveTo).toHaveBeenCalledTimes(1)

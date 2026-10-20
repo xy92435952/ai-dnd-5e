@@ -690,6 +690,7 @@ describe('useCombatLoader', () => {
 
   it('treats missing combat state as ended and returns through the cleanup path', async () => {
     getCombatMock.mockRejectedValue(new Error('当前没有进行中的战斗'))
+    getSessionMock.mockResolvedValue({ game_state: {}, combat_revision: 4, session_revision: 2 })
     const { result, deps, aiTimer } = renderLoader()
     aiTimer.current = setTimeout(() => {}, 1000)
 
@@ -698,9 +699,45 @@ describe('useCombatLoader', () => {
     })
 
     expect(aiTimer.current).toBeNull()
-    expect(deps.onCombatEnded).toHaveBeenCalledWith()
+    expect(deps.onCombatEnded).toHaveBeenCalledWith('ended')
     expect(deps.setError).not.toHaveBeenCalled()
-    expect(getSessionMock).not.toHaveBeenCalled()
+    expect(getSessionMock).toHaveBeenCalled()
+  })
+
+  it.each(['objective_success', 'objective_failed'])('restores saved %s after combat deletion without driving AI', async outcome => {
+    getCombatMock.mockRejectedValue(new Error('当前没有进行中的战斗'))
+    const session = { combat_active: false, combat_revision: 12,
+      game_state: { last_encounter_result: { outcome, summary: '已保存的遭遇结果' } } }
+    getSessionMock.mockResolvedValue(session)
+    const { deps } = renderLoader()
+    await act(async () => { await Promise.resolve() })
+    expect(deps.setSession).toHaveBeenCalledWith(session)
+    expect(deps.onCombatEnded).toHaveBeenCalledWith(outcome)
+    expect(deps.triggerAiTurn).not.toHaveBeenCalled()
+    expect(deps.showDice).not.toHaveBeenCalled()
+  })
+
+  it('retries a failed result read after a missing combat, without declaring it ended prematurely', async () => {
+    getCombatMock.mockRejectedValue(new Error('当前没有进行中的战斗'))
+    getSessionMock.mockRejectedValue(new Error('offline'))
+    const { deps } = renderLoader()
+    await act(async () => { await Promise.resolve() })
+    expect(deps.onCombatEnded).not.toHaveBeenCalled()
+    getSessionMock.mockResolvedValue({ combat_active: false,
+      game_state: { last_encounter_result: { outcome: 'objective_success' } } })
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+    expect(deps.onCombatEnded).toHaveBeenCalledWith('objective_success')
+    expect(deps.triggerAiTurn).not.toHaveBeenCalled()
+  })
+
+  it('does not apply a stale battle snapshot when the subsequent session has ended', async () => {
+    getCombatMock.mockResolvedValue({ combat_revision: 11, round_number: 7 })
+    getSessionMock.mockResolvedValue({ combat_active: false, combat_revision: 12,
+      game_state: { last_encounter_result: { outcome: 'objective_failed' } } })
+    const { deps } = renderLoader()
+    await act(async () => { await Promise.resolve() })
+    expect(deps.setCombat).not.toHaveBeenCalled()
+    expect(deps.onCombatEnded).toHaveBeenCalledWith('objective_failed')
   })
 
   it('rethrows non-terminal recovery failures after reporting the existing error', async () => {

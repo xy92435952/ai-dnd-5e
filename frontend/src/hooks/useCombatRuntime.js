@@ -120,7 +120,7 @@ export function useCombatRuntime({
     setSelectedTarget(null)
     clearAoePreview()
     setError('')
-    navigate?.(`/adventure/${sessionId}`)
+    if (!['objective_success', 'objective_failed'].includes(outcome)) navigate?.(`/adventure/${sessionId}`)
   }, [
     aiTimer,
     clearAoePreview,

@@ -1,9 +1,12 @@
 import { gameAudio } from './gameAudio'
+import { publishCombatFeedback } from '../utils/combatFeedback'
 
 // Only pass a new, confirmed HTTP result or an accepted revisioned WS event.
 // Never call this from snapshot loaders, history rendering or receipt recovery.
 export function combatCue(result = {}) {
   if (result.action === 'reaction_prompt' || result.action === 'spell_roll') return null
+  if (result.reaction_prompt?.resolution_stage === 'before_damage'
+      || result.dice_result?.awaiting_reaction === true) return null
   const attack = result.attack_result || result.attack_roll || result.dice_result?.attack || result
   if (result.action === 'attack_roll' && attack.hit !== false) return null
   if (Number(result.heal ?? result.healing ?? result.spell_result?.heal) > 0) return 'heal'
@@ -17,6 +20,7 @@ export function combatCue(result = {}) {
 export function playCombatResult(sessionId, result, { recovery = false, eventId, fallback } = {}) {
   if (recovery) return
   const cue = combatCue(result) || fallback
+  publishCombatFeedback(sessionId, result, { recovery, eventId, cue })
   if (!cue) return
   const revision = result?.combat_revision
   const id = Number.isInteger(revision) ? `${sessionId}:combat:${revision}` : eventId

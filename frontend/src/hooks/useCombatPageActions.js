@@ -437,6 +437,7 @@ export function useCombatPageActions({
           break
         }
       case 'entity_moved':
+        playCombatResult(sessionId, event, { eventId: event.event_id, recovery })
         appendMovementLog(addLog, event)
         ;(event.opportunity_attacks || []).forEach(opportunity => {
           const opportunityAttack = opportunity.attack_result || opportunity.attack_roll || opportunity.attack || {}
@@ -672,12 +673,19 @@ export function useCombatPageActions({
         })
         : await gameApi.move(sessionId, entityId, x, y, getCombatTurnToken(combat))
       if (result) {
-        if (result.combat) {
+        playCombatResult(sessionId, result)
+        if (result.combat_over) {
+          setCombatOver?.(result.outcome || 'ended')
+          setReactionPrompt?.(null)
+          setTurnState?.(null)
+          setCombat?.(null)
+          onCombatEnded?.(result.outcome || 'ended')
+        } else if (result.combat) {
           await onLoadCombat?.({ throwOnError: true, scheduleAi: false })
         } else {
           setCombat(prev => prev ? { ...prev, entity_positions: result.entity_positions || prev.entity_positions } : prev)
         }
-        if (result.turn_state) setTurnState(result.turn_state)
+        if (result.turn_state && !result.combat_over) setTurnState(result.turn_state)
         if (readyMoveDraft && result.narration) {
           addLog?.({
             role: 'player',
@@ -786,7 +794,7 @@ export function useCombatPageActions({
     } catch (e) {
       setError(formatCombatError(e))
     }
-  }, [actor, actorId, addLog, canActThisTurn, combat, entities, entityPositions, isProcessing, moveMode, onLoadCombat, playerPos, readyMoveDraft, sessionId, setCombat, setError, setMoveMode, setTurnState])
+  }, [actor, actorId, addLog, canActThisTurn, combat, entities, entityPositions, isProcessing, moveMode, onCombatEnded, onLoadCombat, playerPos, readyMoveDraft, sessionId, setCombat, setCombatOver, setError, setMoveMode, setReactionPrompt, setTurnState])
 
   const handleHelpTarget = useCallback(async (entityId) => {
     if (!helpMode || !canActThisTurn || isProcessing) return false

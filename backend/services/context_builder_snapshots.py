@@ -189,6 +189,7 @@ def build_game_state_payload(
         if check.phase == "completed" and check.actor_character_id == current_actor_id
     ][-3:]
     state["adventure_focus"] = build_adventure_focus(session)
+    state["last_encounter_result"] = (session.game_state or {}).get("last_encounter_result")
     # Read-only rest context: narrative must not stand in for a rest receipt.
     pending_rest = gameplay.rests.pending
     last_rest = max(gameplay.rests.results.values(), key=lambda r: r.get("world_time_minutes", -1), default={})

@@ -13,6 +13,8 @@ describe('confirmed combat sounds', () => {
     [{ heal: 8 }, 'heal'],
     [{ action: 'spell' }, 'spell'],
     [{ action: 'reaction_prompt', damage: 8 }, null],
+    [{ damage: 8, reaction_prompt: { resolution_stage: 'before_damage' } }, null],
+    [{ attack_result: { hit: true }, dice_result: { awaiting_reaction: true } }, null],
     [{ combat: { round_number: 2, enemies: [{ hp_current: 4 }] } }, null],
   ])('uses explicit result fields %j', (result, expected) => expect(combatCue(result)).toBe(expected))
   it('does not announce a recovered receipt, even when it has a successful hit', () => {

@@ -36,6 +36,7 @@ def ai_move_toward(
     move_budget: int,
     positions: dict[str, dict[str, Any]],
     actor_id: str,
+    grid_data: dict | None = None,
 ) -> dict[str, int] | None:
     if not actor_position or not target_position or move_budget <= 0:
         return None
@@ -67,8 +68,16 @@ def ai_move_toward(
         moved = False
         for next_x, next_y in candidates:
             if 0 <= next_x < 20 and 0 <= next_y < 12 and (next_x, next_y) not in occupied:
+                from services.combat_movement_cost_service import build_movement_cost_breakdown, movement_blocked_cells
+                from services.combat_tactical_service import terrain_kind
+                destination = {'x': next_x, 'y': next_y}
+                cost = build_movement_cost_breakdown(grid_data, actor_position, destination)
+                if (movement_blocked_cells(grid_data, actor_position, destination)
+                        or cost['movement_cost'] > move_budget
+                        or any(terrain_kind((grid_data or {}).get(c['cell'])) == 'hazard' for c in cost['path'])):
+                    continue
                 current_x, current_y = next_x, next_y
-                steps_taken += 1
+                steps_taken = cost['movement_cost']
                 moved = True
                 break
 

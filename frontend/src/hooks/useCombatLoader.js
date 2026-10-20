@@ -11,8 +11,15 @@ function acquireCombatSnapshot(sessionId) {
     entry = { consumers: 0, promise: null }
     entry.promise = (async () => {
       try {
-        const combat = await gameApi.getCombat(sessionId)
+        let combat
+        try { combat = await gameApi.getCombat(sessionId) }
+        catch (error) {
+          if (!isCombatEndedError(error)) throw error
+          combat = null
+        }
         const session = await gameApi.getSession(sessionId)
+        if (combat && session.combat_active === false) combat = null
+        if (!combat && session.combat_active === true) throw new Error('战斗状态正在更新，正在重新同步。')
         return { combat, session }
       } finally {
         if (inFlightCombatSnapshots.get(sessionId) === entry) {
@@ -134,7 +141,7 @@ export function useCombatLoader({
         {
           domain: 'combat',
           resource: 'combat',
-          revision: data.combat_revision,
+          revision: data?.combat_revision ?? sessionData.combat_revision,
           requestToken: combatToken,
         },
         {
@@ -149,6 +156,13 @@ export function useCombatLoader({
       clearTimeout(retryTimerRef.current)
       retryTimerRef.current = null
       retryCountRef.current = 0
+      if (!data) {
+        setSession(sessionData)
+        if (aiTimer.current) clearTimeout(aiTimer.current)
+        aiTimer.current = null
+        onCombatEnded?.(sessionData.game_state?.last_encounter_result?.outcome || 'ended')
+        return { combat: null, combatEnded: true }
+      }
       const {
         playerId: pid,
         playerEntry,
