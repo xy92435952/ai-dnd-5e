@@ -39,6 +39,7 @@ async def resolve_opportunity_attacks(
     new_pos: dict[str, Any],
     positions: dict[str, Any],
     excluded_actor_ids: list[Any] | set[Any] | tuple[Any, ...] | None = None,
+    moving_turn_state_override: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """
     检查并解析因移动触发的借机攻击（Opportunity Attack，5e PHB p.195）。
@@ -58,7 +59,7 @@ async def resolve_opportunity_attacks(
         moving_char = await db.get(Character, moving_id)
         if not moving_char:
             return results
-        moving_turn_state = get_turn_state(combat, moving_id)
+        moving_turn_state = dict(moving_turn_state_override) if moving_turn_state_override is not None else get_turn_state(combat, moving_id)
         other_entities = [*enemies, *await CharacterRoster(db, session).party()]
 
         for enemy in enemies:
@@ -205,7 +206,7 @@ async def resolve_opportunity_attacks(
         moving_enemy = next((enemy for enemy in enemies if enemy["id"] == moving_id), None)
         if not moving_enemy:
             return results
-        moving_turn_state = get_turn_state(combat, moving_id)
+        moving_turn_state = dict(moving_turn_state_override) if moving_turn_state_override is not None else get_turn_state(combat, moving_id)
 
         player = await db.get(Character, session.player_character_id)
         if (

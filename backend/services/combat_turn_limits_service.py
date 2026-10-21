@@ -78,7 +78,7 @@ def _parse_speed(raw_speed: Any) -> int:
     if isinstance(raw_speed, str):
         match = re.search(r"(\d+)", raw_speed)
         return int(match.group(1)) if match else 30
-    return int(raw_speed or 30)
+    return int(raw_speed if raw_speed is not None else 30)
 
 
 def _parse_int(raw_value: Any, default: int = 0) -> int:

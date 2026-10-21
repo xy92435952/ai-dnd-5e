@@ -1,0 +1,271 @@
+"""Ground reaction movement with an independent half-speed allowance.
+
+The caller owns the combat lock, trigger/owner validation, receipt and commit.
+This executor never borrows or replenishes the actor's ordinary movement pool.
+"""
+from copy import deepcopy
+from fractions import Fraction
+
+from fastapi import HTTPException
+from sqlalchemy.orm.attributes import flag_modified
+
+from services.character_roster import CharacterRoster
+from services.combat_action_rules_service import can_take_reaction
+from services.combat_grapple_rules_service import grapple_sources, entity_size
+from services.combat_grapple_drag_service import apply_grapple_drag_positions, _grid_dimensions
+from services.combat_movement_rules_service import validate_frightened_movement, remove_condition_alias, MovementRuleError
+from services.combat_pushing_service import _hazard_damage, _release_separated_grapples
+from services.combat_tactical_service import terrain_kind, WALL_TERRAIN, TOTAL_COVER_TERRAIN, DIFFICULT_TERRAIN
+from services.combat_turn_state_service import get_turn_state, save_turn_state
+from services.combat_turn_limits_service import _character_base_speed
+from services.combat_temporary_hp_service import build_character_target_state
+from services.dnd_rules import normalize_conditions, has_speed_zero_condition, get_exhaustion_level
+from services.weapon_bond_service import plane_of
+
+
+def _distance(a, b):
+    return max(abs(a['x'] - b['x']), abs(a['y'] - b['y']))
+
+
+def _point(point):
+    if not isinstance(point, dict) or set(point) != {'x', 'y'} or any(type(point[key]) is not int for key in ('x', 'y')):
+        raise HTTPException(400, '移动路径必须由相邻格子的整数坐标组成。')
+    return dict(point)
+
+
+def _own_turn(combat, actor):
+    order = combat.turn_order or []
+    return bool(order and str(order[combat.current_turn_index or 0].get('character_id')) == str(actor.id))
+
+
+async def _context(db, session, combat, actor, positions):
+    party = await CharacterRoster(db, session).party()
+    friends = {str(member.id) for member in party}
+    if str(actor.id) not in friends or str(actor.id) not in positions:
+        raise HTTPException(409, '移动角色不属于当前战场队伍。')
+    if not any(str(entry.get('character_id')) == str(actor.id) for entry in combat.turn_order or []):
+        raise HTTPException(409, '移动角色不在本场战斗中。')
+    enemies = (session.game_state or {}).get('enemies') or []
+    entities = {str(member.id): member for member in party}
+    entities.update({str(enemy.get('id')): enemy for enemy in enemies})
+    dragged = []
+    for identity, target in entities.items():
+        if identity == str(actor.id) or identity not in positions or plane_of(actor, session) != plane_of(target, session):
+            continue
+        get = target.get if isinstance(target, dict) else lambda key, default=None: getattr(target, key, default)
+        if str(actor.id) in grapple_sources(get('condition_durations', {}) or {}):
+            reach = max(5, int((actor.derived or {}).get('grapple_reach_ft', 5)))
+            if _distance(positions[str(actor.id)], positions[identity]) * 5 <= reach:
+                dragged.append({'id': identity, 'name': get('name'), 'conditions': ['grappled'],
+                    'condition_durations': {'grappled': {'source_id': str(actor.id)}}, 'entity': target})
+    from services.combat_rescue_service import valid_rescue_link
+    rescued = entities.get(str((actor.class_resources or {}).get('rescue_target')))
+    if rescued and plane_of(actor, session) == plane_of(rescued, session) and valid_rescue_link(actor, rescued, positions):
+        dragged.append({'id': str(rescued.id), 'name': rescued.name, 'conditions': ['grappled'],
+            'condition_durations': {'grappled': {'source_id': str(actor.id)}}, 'rescue': True, 'entity': rescued})
+    speed = Fraction(_character_base_speed(actor))
+    if has_speed_zero_condition(actor):
+        speed = Fraction(0)
+    elif get_exhaustion_level(actor) >= 2:
+        speed /= 2
+    # Grappling halves speed unless every dragged creature is >= 2 sizes smaller.
+    # Rescue keeps its explicit project rule (half speed, no weight simulation).
+    if any(target.get('rescue') or entity_size(actor) - entity_size(target['entity']) < 2 for target in dragged):
+        speed /= 2
+    return {'friends': friends, 'entities': entities, 'dragged': dragged, 'speed': speed,
+        'budget': speed / 2, 'enemies': enemies}
+
+
+def _terrain_error(grid, old, new):
+    width, height = _grid_dimensions(grid)
+    blocked = lambda p: terrain_kind(grid.get(f"{p['x']}_{p['y']}")) in WALL_TERRAIN | TOTAL_COVER_TERRAIN
+    if not (0 <= new['x'] < width and 0 <= new['y'] < height):
+        return '移动路径超出棋盘。'
+    if blocked(new):
+        return '移动路径经过无法通行的地形。'
+    if new['x'] != old['x'] and new['y'] != old['y'] and any(blocked(p) for p in (
+            {'x': new['x'], 'y': old['y']}, {'x': old['x'], 'y': new['y']})):
+        return '不能斜穿障碍物的墙角。'
+    return None
+
+
+def _step(session, combat, actor, context, positions, destination, *, final, crawling):
+    origin = positions[str(actor.id)]
+    if _distance(origin, destination) != 1:
+        raise HTTPException(400, '请逐格规划相邻的移动路径。')
+    grid = combat.grid_data or {}
+    error = _terrain_error(grid, origin, destination)
+    if error:
+        raise HTTPException(400, error)
+    try:
+        validate_frightened_movement(actor.conditions, actor.condition_durations, origin, destination, positions)
+    except MovementRuleError as exc:
+        raise HTTPException(400, '恐惧状态下不能主动靠近恐惧来源。') from exc
+    occupied = False
+    dragged_ids = {row['id'] for row in context['dragged']}
+    for identity, point in positions.items():
+        if str(identity) == str(actor.id) or str(identity) in dragged_ids or point != destination:
+            continue
+        entity = context['entities'].get(str(identity))
+        if entity is not None and plane_of(actor, session) != plane_of(entity, session):
+            continue
+        passable = entity is not None and (str(identity) in context['friends'] or abs(entity_size(actor) - entity_size(entity)) >= 2)
+        if final or not passable:
+            raise HTTPException(400, '不能在其他实体占据的格子停步，或穿过体型相近的敌人。')
+        occupied = True
+    # The existing separate-square dragging model retains relative positions.
+    drag_targets = []
+    for dragged in context['dragged']:
+        before = positions[dragged['id']]
+        after = {'x': before['x'] + destination['x'] - origin['x'],
+                 'y': before['y'] + destination['y'] - origin['y']}
+        if _terrain_error(grid, before, after):
+            raise HTTPException(400, '被拖拽的目标不能穿过墙角。')
+        if after == destination:
+            raise HTTPException(400, '移动者与被拖拽的目标需要各自的停留位置。')
+        for identity, point in positions.items():
+            if str(identity) in dragged_ids | {str(actor.id)} or point != after:
+                continue
+            entity = context['entities'].get(str(identity))
+            if entity is None or plane_of(dragged['entity'], session) == plane_of(entity, session):
+                raise HTTPException(400, '被拖拽的目标没有可通行的位置。')
+        drag_targets.append({'target_id': dragged['id'], 'target_name': dragged['name'], 'from': dict(before),
+            'to': after, 'applied': True, 'rescue': bool(dragged.get('rescue'))})
+    drag = {'applied': True, 'targets': drag_targets} if drag_targets else None
+    difficult = occupied or terrain_kind(grid.get(f"{destination['x']}_{destination['y']}")) in DIFFICULT_TERRAIN
+    own_state = get_turn_state(combat, actor.id)
+    if _own_turn(combat, actor) and own_state.get('mobile_ignores_difficult_terrain'):
+        difficult = False
+    cost = 5 * (1 + int(difficult) + int(crawling))
+    after = apply_grapple_drag_positions(positions, drag)
+    return cost, {**after, str(actor.id): dict(destination)}, drag
+
+
+async def plan_reaction_movement(db, *, session, combat, actor, path, stand_up=False):
+    """Read-only admission and total route cost; never roll or spend resources."""
+    if not session.combat_active:
+        raise HTTPException(409, '战斗已经结束。')
+    if not isinstance(path, list) or len(path) > 240 or type(stand_up) is not bool:
+        raise HTTPException(400, '移动路径无效。')
+    path = [_point(point) for point in path]
+    if not can_take_reaction(actor) or int(actor.hp_current or 0) <= 0:
+        raise HTTPException(400, '当前状态无法使用移动反应。')
+    if get_turn_state(combat, actor.id).get('reaction_used'):
+        raise HTTPException(409, '本轮反应已经使用。')
+    positions = deepcopy(combat.entity_positions or {})
+    context = await _context(db, session, combat, actor, positions)
+    prone = 'prone' in normalize_conditions(actor.conditions or [])
+    spent = context['speed'] / 2 if stand_up and prone else Fraction(0)
+    if (path or stand_up and prone) and context['budget'] <= 0:
+        raise HTTPException(400, '速度为0，不能移动或起身。')
+    crawling = prone and not stand_up
+    costs = []
+    for index, point in enumerate(path):
+        cost, positions, _ = _step(session, combat, actor, context, positions, point,
+            final=index == len(path) - 1, crawling=crawling)
+        spent += cost
+        costs.append(cost)
+    if spent > context['budget']:
+        raise HTTPException(400, '移动消耗超过本次反应可用的半速额度。')
+    return {'path': path, 'from': deepcopy(combat.entity_positions[str(actor.id)]),
+        'to': deepcopy(positions[str(actor.id)]), 'budget_ft': float(context['budget']),
+        'cost_ft': float(spent), 'step_costs_ft': costs, 'stand_cost_ft': float(context['speed'] / 2) if stand_up and prone else 0,
+        'stand_up': bool(stand_up and prone)}
+
+
+async def execute_reaction_movement(db, *, session, combat, actor, path, protected_target_id, stand_up=False):
+    plan = await plan_reaction_movement(db, session=session, combat=combat, actor=actor, path=path, stand_up=stand_up)
+    from services.combat_opportunity_attack_service import resolve_opportunity_attacks, _has_sentinel
+    from services.combat_ready_action_service import resolve_ready_actions_for_movement
+    from services.combat_fear_service import can_see_fear_source
+    from services.combat_core_spell_service import sight_blocked
+    from services.combat_service import CombatService
+    from api.combat._shared import _has_ally_adjacent_to
+    state = get_turn_state(combat, actor.id)
+    state['reaction_used'] = True
+    save_turn_state(combat, actor.id, state)
+    if plan['stand_up']:
+        actor.conditions = remove_condition_alias(actor.conditions, 'prone')
+        flag_modified(actor, 'conditions')
+    result = {**plan, 'type': 'reaction_movement', 'actor_id': str(actor.id), 'path': [],
+        'requested_path': plan['path'], 'to': plan['from'], 'cost_ft': plan['stand_cost_ft'],
+        'distance_ft': 0, 'stop_reason': None, 'opportunity_results': [], 'hazards': [], 'ready_action_results': [], 'target_results': []}
+    for index, point in enumerate(plan['path']):
+        positions = deepcopy(combat.entity_positions or {})
+        if positions.get(str(actor.id)) != result['to']:
+            result['stop_reason'] = 'displaced'
+            break
+        if not can_take_reaction(actor) or int(actor.hp_current or 0) <= 0:
+            result['stop_reason'] = 'incapacitated'
+            break
+        context = await _context(db, session, combat, actor, positions)
+        try:
+            cost, after, drag = _step(session, combat, actor, context, positions, point,
+                final=index == len(plan['path']) - 1, crawling='prone' in normalize_conditions(actor.conditions or []))
+        except HTTPException as exc:
+            result.update(stop_reason='route_changed', stop_detail=exc.detail)
+            break
+        if result['cost_ft'] + cost > min(plan['budget_ft'], context['budget']):
+            result['stop_reason'] = 'speed_reduced'
+            break
+        old = positions[str(actor.id)]
+        enemy_ids = [str(enemy['id']) for enemy in context['enemies']]
+        order = [str(entry['character_id']) for entry in combat.turn_order or []]
+        for enemy_id in sorted(enemy_ids, key=lambda key: order.index(key) if key in order else len(order)):
+            enemy = next(e for e in context['enemies'] if str(e['id']) == enemy_id)
+            origin = positions.get(enemy_id)
+            if enemy_id == str(protected_target_id) or not origin or plane_of(enemy, session) != plane_of(actor, session):
+                continue
+            if not can_see_fear_source(enemy, actor, origin, old, combat.grid_data or {}) or sight_blocked(combat.grid_data or {}, origin, old):
+                continue
+            moving_state = dict(get_turn_state(combat, actor.id))
+            if not _own_turn(combat, actor):
+                moving_state.pop('mobile_opportunity_safe_targets', None)
+            if _own_turn(combat, actor) and moving_state.get('disengaged') and not _has_sentinel(enemy):
+                continue
+            attacks = await resolve_opportunity_attacks(db, session, combat, str(actor.id), old, point, positions,
+                excluded_actor_ids=[key for key in enemy_ids if key != enemy_id], moving_turn_state_override=moving_state)
+            for attack in attacks:
+                if attack.get('log'):
+                    db.add(attack['log'])
+                result['opportunity_results'].append({**{k: v for k, v in attack.items() if k != 'log'}, 'attacker_id': enemy_id})
+                if (attack.get('result') or {}).get('movement_stop'):
+                    result['stop_reason'] = 'sentinel'
+            if not can_take_reaction(actor) or int(actor.hp_current or 0) <= 0:
+                result['stop_reason'] = 'incapacitated'
+            if result['stop_reason']:
+                break
+        if result['stop_reason']:
+            break
+        # Preserve HP/inventory changes made by opportunity attacks. Only the
+        # positions change here; never assign the pre-attack enemy snapshot.
+        combat.entity_positions = after
+        flag_modified(combat, 'entity_positions')
+        result['path'].append(dict(point))
+        result.update(to=dict(point), distance_ft=len(result['path']) * 5, cost_ft=result['cost_ft'] + cost)
+        movements = [(str(actor.id), old, point), *[(t['target_id'], t['from'], t['to']) for t in (drag or {}).get('targets', [])]]
+        for identity, before, destination in movements:
+            enemies = list((session.game_state or {}).get('enemies') or [])
+            hazard = await _hazard_damage(db, session, combat, enemies, identity, destination)
+            if hazard:
+                result['hazards'].append({**hazard, 'trigger': 'reaction_movement', 'target_id': identity})
+            ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
+                moving_id=identity, old_pos=before, new_pos=destination, combat_service=CombatService(),
+                has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=resolve_opportunity_attacks)
+            result['ready_action_results'].extend(ready)
+        current_enemies = list((session.game_state or {}).get('enemies') or [])
+        released = await _release_separated_grapples(db, session, combat, current_enemies, str(actor.id))
+        result['target_results'].extend(released)
+        if released:
+            session.game_state = {**session.game_state, 'enemies': current_enemies}
+            flag_modified(session, 'game_state')
+        if (combat.entity_positions or {}).get(str(actor.id)) != point:
+            result['stop_reason'] = 'displaced'
+            break
+        if not can_take_reaction(actor) or int(actor.hp_current or 0) <= 0:
+            result['stop_reason'] = 'incapacitated'
+            break
+    result['to'] = deepcopy((combat.entity_positions or {}).get(str(actor.id), result['to']))
+    result['actor_state'] = {**build_character_target_state(actor), 'position': result['to']}
+    result['turn_state'] = deepcopy(get_turn_state(combat, actor.id))
+    return result
