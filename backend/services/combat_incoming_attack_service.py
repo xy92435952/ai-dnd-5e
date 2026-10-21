@@ -61,7 +61,7 @@ async def offer_incoming_reaction(db, session, combat, character, pending):
 
 
 async def settle_incoming_hit(db, session, combat, character, pending, *,
-                              damage_prevented=0, hit_blocked=False, reaction_type=None):
+                              damage_prevented=0, hit_blocked=False, reaction_type=None, continuation_origin=None):
     """The caller removes the old trigger and commits this together with its receipt.
 
     New triggers retain raw typed damage until the reaction is chosen. Old saves
@@ -84,7 +84,9 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
             session.game_state = {**(session.game_state or {}), "enemies": enemies}
             flag_modified(session, "game_state")
 
-    concentration_log = await do_concentration_check(character, damage, session.id)
+    concentration_log = await do_concentration_check(character, damage, session.id, session=session,
+        combat=combat, continuation={'source': 'incoming_hit', 'pending_hit': deepcopy(pending),
+            'damage': damage, 'receipt': deepcopy(continuation_origin)})
     updates = []
     ready_clear = None
     if concentration_log:
@@ -105,16 +107,25 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
 
     # Hellish Rebuke is a distinct, post-damage trigger. A prevented hit, zero
     # damage, an unconscious reactor or a dead attacker cannot trigger it.
-    prompt = None
-    if damage > 0 and attacker and int(attacker.get("hp_current", 0)) > 0:
-        after = build_pending_attack_reaction(attacker_id=pending["attacker_id"],
-            attacker_name=pending["attacker_name"], target_id=character.id,
-            attack_events=[{**event, "damage": damage, "hp_after": character.hp_current}])
-        after["resolution_stage"] = "after_damage"
-        after["is_ranged"] = pending.get("is_ranged", False)
-        prompt = await offer_incoming_reaction(db, session, combat, character, after)
+    prompt = get_turn_state(combat, character.id).get('pending_indomitable')
+    if not prompt:
+        prompt = await offer_after_incoming_damage(db, session, combat, character, pending, damage)
     return {"damage": damage, "damage_before_reaction": int(event["damage"]),
         "damage_basis": pending.get("damage_basis", "defended_legacy"),
         "hit_blocked": bool(hit_blocked), "damage_application": damage_result,
         "target_state": target, "reaction_prompt": prompt,
         "concentration_check": concentration_log.dice_result if concentration_log else None}
+
+
+async def offer_after_incoming_damage(db, session, combat, character, pending, damage):
+    attacker = next((enemy for enemy in (session.game_state or {}).get('enemies', [])
+                     if str(enemy.get('id')) == str(pending['attacker_id'])), None)
+    if damage <= 0 or not attacker or int(attacker.get('hp_current', 0)) <= 0:
+        return None
+    after = build_pending_attack_reaction(attacker_id=pending['attacker_id'],
+        attacker_name=pending['attacker_name'], target_id=character.id,
+        attack_events=[{**pending['events'][0], 'damage': damage, 'hp_after': character.hp_current}])
+    after.update(resolution_stage='after_damage', is_ranged=pending.get('is_ranged', False))
+    if pending.get('deferred_lair_action'):
+        after['deferred_lair_action'] = deepcopy(pending['deferred_lair_action'])
+    return await offer_incoming_reaction(db, session, combat, character, after)

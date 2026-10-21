@@ -1,0 +1,76 @@
+"""Finish an already-damaged character's saved concentration decision."""
+from copy import deepcopy
+
+from fastapi import HTTPException
+
+from services.combat_command_service import combat_receipt, remember_combat_response
+from services.combat_concentration_service import finish_concentration_check
+from services.combat_concentration_effect_service import clear_concentration_effects_for_caster
+from services.combat_ready_spell_concentration_service import clear_ready_spell_for_lost_concentration
+from services.combat_incoming_attack_service import offer_after_incoming_damage
+from services.combat_temporary_hp_service import build_character_target_state
+from services.combat_turn_state_service import get_turn_state
+from services.state_revision_service import commit_revisioned
+
+
+async def resume_concentration_decision(db, *, session, combat, character, req, continuation, save, user_id):
+    if (continuation.get('source') != 'incoming_hit'
+            or character.concentration != continuation['check']['spell_name']):
+        raise HTTPException(409, '待处理专注豁免的法术已经改变，请刷新。')
+    check = {**deepcopy(continuation['check']), 'roll_result': deepcopy(save), 'broke': not save['success']}
+    pending_hit = continuation['pending_hit']
+    log = finish_concentration_check(character, check, str(session.id))
+    db.add(log)
+    updates, ready_clear = [], None
+    if check['broke']:
+        updates = await clear_concentration_effects_for_caster(db, session, character.id, spell_name=check['spell_name'])
+        ready_clear = await clear_ready_spell_for_lost_concentration(db, session, character,
+            concentration_spell_name=check['spell_name'], reason='concentration_lost', triggered_by=pending_hit['attacker_id'])
+    target = {**build_character_target_state(character), 'target_name': character.name,
+        'class_resources': dict(character.class_resources or {})}
+    if updates:
+        target['concentration_effect_updates'] = updates
+    if ready_clear and ready_clear.ready_action_failed:
+        target['ready_action_failed'] = ready_clear.ready_action_failed
+    prompt = await offer_after_incoming_damage(db, session, combat, character, pending_hit, continuation['damage'])
+    from services.combat_outcome_service import check_and_cleanup_combat_outcome
+    from services.combat_service import CombatService
+    over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
+        enemies=list((session.game_state or {}).get('enemies', [])), check_combat_over=CombatService().check_combat_over)
+    lair = None
+    if not over and not prompt:
+        from api.combat.ai_turn_utils import build_deferred_lair_action_prompt
+        lair = await build_deferred_lair_action_prompt(combat, session, db, combat.turn_order or [],
+            pending_hit.get('deferred_lair_action'))
+    response = {'action': 'saving_throw', 'reaction_type': req.reaction_type,
+        'pending_reaction_id': req.pending_reaction_id, 'reaction_resolved': True, 'pending_save': False,
+        'reaction_prompt': None if over else prompt, 'narration': log.content,
+        'target_id': str(character.id), 'target_state': target, 'actor_state': target,
+        'class_resources': dict(character.class_resources or {}), 'turn_state': get_turn_state(combat, character.id),
+        'concentration_check': log.dice_result, 'dice_result': log.dice_result,
+        'reaction_effect': {'class_resources': dict(character.class_resources or {}), 'save': save,
+            'concentration_check': log.dice_result}, 'combat_over': over, 'outcome': outcome,
+        'lair_action_prompt': lair}
+    if save.get('indomitable'):
+        response['dice_roll'] = {'faces': 20, 'result': save['d20'], 'rolls': save['indomitable']['rolls'],
+            'count': len(save['indomitable']['rolls']), 'label': '不屈：专注豁免'}
+    original = continuation.get('receipt')
+    if original:
+        record = combat_receipt(session, original['key'])
+        if record and record.response is not None:
+            refreshed = {**deepcopy(record.response), **{key: response[key] for key in (
+                'pending_save', 'reaction_prompt', 'target_state', 'actor_state', 'class_resources',
+                'turn_state', 'concentration_check', 'combat_over', 'outcome', 'lair_action_prompt')}}
+            remember_combat_response(session, key=original['key'], combat_id=str(combat.id),
+                actor_id=str(character.id), payload=original['payload'], response=refreshed)
+    remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
+        actor_id=str(character.id), payload=req.model_dump(exclude={'cutting_words_roll', 'bardic_inspiration_roll'}),
+        response=response)
+    await commit_revisioned(db, session, session_changed=over, combat_changed=True)
+    from api.combat._shared import _broadcast_combat, _project_ai_control_prompts_for_user
+    from schemas.ws_events import CombatUpdate
+    await _broadcast_combat(session, combat, CombatUpdate(action='saving_throw', actor_id=str(character.id),
+        actor_name=character.name, target_id=str(character.id), target_state=target, narration=log.content,
+        reaction_prompt=None if over else prompt, concentration_check=log.dice_result,
+        combat_over=over, outcome=outcome, lair_action_prompt=lair), db=db)
+    return await _project_ai_control_prompts_for_user(db, session, user_id, response)

@@ -5,6 +5,28 @@ import pytest
 from services.combat_concentration_service import do_concentration_check
 
 
+@pytest.mark.parametrize('ai_controlled', [False, True])
+async def test_concentration_indomitable_auto_choice_respects_controller(db_session, sample_session,
+        sample_character, combat_server_dice, ai_controlled):
+    from services.character_control_service import set_character_control
+    hero = sample_character
+    hero.char_class, hero.level, hero.hp_current = 'Fighter', 9, 40
+    hero.concentration = 'Web'
+    hero.class_resources = {'indomitable_remaining': 1}
+    if ai_controlled:
+        set_character_control(sample_session, hero, user_id=None)
+    combat_server_dice(d20=[1, 20])
+    log = await do_concentration_check(hero, damage=4, session_id=sample_session.id, session=sample_session)
+    assert log.dice_result['broke'] == (not ai_controlled)
+    assert hero.class_resources['indomitable_remaining'] == (0 if ai_controlled else 1)
+    assert hero.concentration == ('Web' if ai_controlled else None)
+    if ai_controlled:
+        assert log.dice_result['indomitable']['original_d20'] == 1
+    await db_session.commit()
+    await db_session.refresh(hero)
+    assert hero.class_resources['indomitable_remaining'] == (0 if ai_controlled else 1)
+
+
 @pytest.mark.asyncio
 async def test_concentration_check_skips_without_concentration():
     char = SimpleNamespace(concentration=None)

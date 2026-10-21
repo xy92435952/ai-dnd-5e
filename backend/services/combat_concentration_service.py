@@ -46,6 +46,7 @@ async def do_concentration_check(
     char,
     damage: int,
     session_id: str,
+    *, session=None, combat=None, continuation=None,
 ) -> Optional[GameLog]:
     """
     受伤后的专注中断检定。
@@ -78,6 +79,26 @@ async def do_concentration_check(
     if not check:
         return None
 
+    if session is not None:
+        from services.indomitable_service import maybe_auto_reroll_save, can_reroll_save, build_indomitable_prompt, PENDING_INDOMITABLE
+        from services.character_control_service import is_ai_controlled
+        from services.combat_death_save_service import turn_token
+        from services.combat_turn_state_service import get_turn_state, save_turn_state
+        check['roll_result'] = maybe_auto_reroll_save(char, check['roll_result'], session=session)
+        check['broke'] = not check['roll_result'].get('success', not check['broke'])
+        if (combat is not None and continuation and not is_ai_controlled(session, char)
+                and can_reroll_save(char, check['roll_result'])):
+            prompt = build_indomitable_prompt(char, combat, check['roll_result'], context='专注豁免',
+                continuation={**continuation, 'kind': 'concentration', 'turn_token': turn_token(combat), 'check': check})
+            state = get_turn_state(combat, char.id)
+            state[PENDING_INDOMITABLE] = prompt
+            save_turn_state(combat, char.id, state)
+            return None
+    return finish_concentration_check(char, check, session_id)
+
+
+def finish_concentration_check(char, check, session_id):
+    """Apply the selected save without rolling again; caller cleans linked effects."""
     roll_result = check["roll_result"]
     spell_name = check["spell_name"]
     war_caster_tag = "（战争施法者·优势）" if check.get("war_caster") else ""

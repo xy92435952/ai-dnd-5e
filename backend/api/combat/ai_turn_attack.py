@@ -681,6 +681,7 @@ async def _pause_ai_attack(db, session, combat, actor_id, actor_name, target, re
         dice_result={"attack": result.attack_roll, "damage": damage, "awaiting_reaction": True}))
     await commit_revisioned(db, session, session_changed=False, combat_changed=True)
     return {"actor_id": actor_id, "actor_name": actor_name, "narration": text,
+        "pending_save": prompt.get('trigger') == 'failed_saving_throw',
         "attack_result": result.attack_roll, "damage": damage, "target_id": target.id,
         "target_new_hp": target.hp_current, "target_state": build_character_target_state(target),
         "player_targeted": True, "player_can_react": True, "reaction_prompt": prompt,

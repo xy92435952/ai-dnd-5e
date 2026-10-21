@@ -475,6 +475,7 @@ async def use_reaction(
     reaction_target_name = ""
     damaged_enemy_state = None
     settled_incoming = None
+    next_prompt = None
     combat_over, outcome = False, None
     lair_action_prompt = None
     legendary_action_prompt = None
@@ -496,7 +497,7 @@ async def use_reaction(
     if req.reaction_type == "decline":
         if not pending_reaction and not pending_spell_reaction:
             raise HTTPException(409, "反应已经结束，请使用原触发事件的选择取回回执")
-        if pending_reaction:
+        if pending_reaction and pending_reaction.get("resolution_stage") != "before_damage":
             lair_action_prompt = await build_deferred_lair_action_prompt(
                 combat,
                 session,
@@ -512,17 +513,25 @@ async def use_reaction(
         ts.pop("pending_attack_reaction", None)
         _save_ts(combat, player_id, ts)
         if pending_reaction.get("resolution_stage") == "before_damage":
-            settled_incoming = await settle_incoming_hit(db, session, combat, player, pending_reaction)
-            settled_incoming.pop("reaction_prompt", None)  # private prompt is projected through turn_states
+            settled_incoming = await settle_incoming_hit(db, session, combat, player, pending_reaction,
+                continuation_origin={'key': receipt_key, 'payload': reaction_payload})
+            next_prompt = settled_incoming.pop("reaction_prompt", None)
             ts = _get_ts(combat, player_id)
             enemies = list((session.game_state or {}).get("enemies", []))
-            combat_over, outcome = await check_and_cleanup_combat_outcome(db, session=session,
-                session_id=session_id, enemies=enemies, check_combat_over=svc.check_combat_over)
+            if not next_prompt:
+                combat_over, outcome = await check_and_cleanup_combat_outcome(db, session=session,
+                    session_id=session_id, enemies=enemies, check_combat_over=svc.check_combat_over)
+                if not combat_over:
+                    lair_action_prompt = await build_deferred_lair_action_prompt(combat, session, db,
+                        combat.turn_order or [], pending_reaction.get('deferred_lair_action'))
+                    if lair_action_prompt:
+                        legendary_action_prompt = None
             narration = f"{player.name} 放弃本次防御反应，承受 {settled_incoming['damage']} 点伤害。"
             db.add(GameLog(session_id=session_id, role="system", content=narration, log_type="combat",
                 dice_result={"type": "incoming_attack", **settled_incoming}))
         response = {
             "action": "reaction_declined",
+            "pending_save": bool(ts.get('pending_indomitable')), "reaction_prompt": next_prompt,
             "pending_reaction_id": req.pending_reaction_id,
             "combat_id": str(combat.id),
             "combat_revision": int(session.combat_revision or 0) + 1,
@@ -546,7 +555,7 @@ async def use_reaction(
             CombatUpdate(
                 actor_id=str(player_id),
                 actor_name=player.name,
-                action="reaction_declined",
+                action="reaction_declined", reaction_prompt=next_prompt,
                 reaction_type=req.reaction_type,
                 target_id=req.target_id,
                 narration=narration,
@@ -942,13 +951,14 @@ async def use_reaction(
     if pending_reaction.get("resolution_stage") == "before_damage":
         settled_incoming = await settle_incoming_hit(db, session, combat, player, pending_reaction,
             damage_prevented=reaction_effect.get("damage_prevented", 0),
-            reaction_type=req.reaction_type,
+            reaction_type=req.reaction_type, continuation_origin={'key': receipt_key, 'payload': reaction_payload},
             hit_blocked=bool(reaction_effect.get("blocked_attacks") or reaction_effect.get("blocked_attack")))
-        settled_incoming.pop("reaction_prompt", None)
+        next_prompt = settled_incoming.pop("reaction_prompt", None)
         reaction_effect["incoming_attack"] = settled_incoming
         enemies = list((session.game_state or {}).get("enemies", []))
-        combat_over, outcome = await check_and_cleanup_combat_outcome(db, session=session,
-            session_id=session_id, enemies=enemies, check_combat_over=svc.check_combat_over)
+        if not next_prompt:
+            combat_over, outcome = await check_and_cleanup_combat_outcome(db, session=session,
+                session_id=session_id, enemies=enemies, check_combat_over=svc.check_combat_over)
 
     # LLM vivid narration for reactions
     vivid = await narrate_action(
@@ -960,7 +970,7 @@ async def use_reaction(
     if vivid:
         narration = vivid
 
-    if not lair_action_prompt and pending_reaction:
+    if not lair_action_prompt and pending_reaction and not next_prompt:
         lair_action_prompt = await build_deferred_lair_action_prompt(
             combat,
             session,
@@ -1011,6 +1021,7 @@ async def use_reaction(
 
     response = {
         "action": "reaction",
+        "pending_save": bool(ts.get('pending_indomitable')), "reaction_prompt": next_prompt,
         "pending_reaction_id": req.pending_reaction_id,
         "combat_id": str(combat.id),
         "combat_revision": int(session.combat_revision or 0) + 1,
@@ -1039,7 +1050,7 @@ async def use_reaction(
             actor_id=str(player_id),
             actor_name=player.name,
             narration=narration,
-            action="reaction",
+            action="reaction", reaction_prompt=next_prompt,
             reaction_type=req.reaction_type,
             reaction_effect=reaction_effect,
             target_id=req.target_id,

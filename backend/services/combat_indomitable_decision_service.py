@@ -15,13 +15,17 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
             or str(combat.id) != req.combat_id or req.reaction_type not in {'indomitable', 'decline'}):
         raise HTTPException(409, '豁免选择已经改变，请刷新战斗状态。')
     continuation = pending['continuation']
-    if continuation['kind'] not in {'death_save', 'end_turn', 'spell_save'} or continuation['turn_token'] != turn_token(combat):
+    if continuation['kind'] not in {'death_save', 'end_turn', 'spell_save', 'concentration'} or continuation['turn_token'] != turn_token(combat):
         raise HTTPException(409, '豁免所属回合已经改变，请刷新。')
     save = pending['save_result']
     if req.reaction_type == 'indomitable':
         save = reroll_failed_save(character, save, death_save=continuation['kind'] == 'death_save')
     state.pop(PENDING_INDOMITABLE, None)
     save_turn_state(combat, character.id, state)
+    if continuation['kind'] == 'concentration':
+        from services.combat_concentration_decision_service import resume_concentration_decision
+        return await resume_concentration_decision(db, session=session, combat=combat, character=character,
+            req=req, continuation=continuation, save=save, user_id=user_id)
     if continuation['kind'] == 'end_turn':
         return await _resume_end_turn(db, session, combat, character, req, continuation, save, user_id)
     if continuation['kind'] == 'spell_save':
