@@ -35,7 +35,7 @@ async def test_precision_choice_keeps_one_attack_and_resumes_damage_once(client,
     if paralyzed:
         game_state['enemies'][0]['conditions'] = ['paralyzed']
     session.game_state = game_state
-    combat.turn_states = {hero.id: {'reaction_used': True}}
+    combat.turn_states = {hero.id: {'reaction_used': True, 'additional_actions_remaining': int(level == 3)}}
     await db_session.commit()
     faces = 8 if level < 10 else 10 if level < 18 else 12
     def rng(low, high):
@@ -49,6 +49,10 @@ async def test_precision_choice_keeps_one_attack_and_resumes_damage_once(client,
     prompt = pending.json()['reaction_prompt']
     snapshot = (await client.get(url, headers=headers)).json()
     assert snapshot['turn_states'][hero.id]['pending_attack']['maneuver_prompt'] == prompt
+    if level == 3:
+        assert snapshot['turn_states'][hero.id]['attacks_made'] == 1
+        assert snapshot['turn_states'][hero.id]['action_used']
+        assert snapshot['turn_states'][hero.id]['additional_actions_remaining'] == 1
     replay = await client.post(url + '/attack-roll', headers=headers, json=body)
     assert replay.json() == pending.json()
     assert (await client.post(url + '/attack-roll', headers=headers, json={**body, 'request_id': str(uuid4())})).status_code == 409
@@ -98,6 +102,11 @@ async def test_precision_choice_keeps_one_attack_and_resumes_damage_once(client,
         await db_session.refresh(session)
         assert session.game_state['enemies'][0]['hp_current'] == 100 - damages[0].json()['total_damage']
         assert bool(damages[0].json()['critical_damage_rolls']) == paralyzed
+        if level == 3:
+            await db_session.refresh(combat)
+            assert combat.turn_states[hero.id]['attacks_made'] == 0
+            assert not combat.turn_states[hero.id]['action_used']
+            assert combat.turn_states[hero.id]['additional_actions_remaining'] == 0
     else:
         assert not combat.turn_states[hero.id].get('pending_attack')
     from services.character_control_service import set_character_control
