@@ -65,6 +65,8 @@ def get_effective_derived(character: dict | object | None) -> dict:
         derived = dict(character.get("derived") or {})
     else:
         derived = dict(getattr(character, "derived", None) or {})
+    from services.dnd_subclass_effects import refresh_subclass_derived
+    derived = refresh_subclass_derived(character, derived)
     derived["base_hp_max"] = get_effective_hp_base(character, derived)
     derived["hp_max"] = get_effective_hp_max(character, derived["base_hp_max"])
     from services.wild_shape_service import derived_in_form
@@ -794,10 +796,12 @@ def get_class_resource_defaults(char_class: str, level: int, subclass: str = Non
     """Return default class resource values for a class and level"""
     cls_key = _normalize_class(char_class)
     resources = {}
+    from services.class_resource_rules import get_action_surge_uses, channel_divinity_capacity
     if cls_key == "Fighter":
         resources["second_wind_used"] = False
         if level >= 2:
             resources["action_surge_used"] = False
+            resources["action_surge_remaining"] = get_action_surge_uses(level)
         # Samurai: Fighting Spirit uses (WIS mod, minimum 1; default 1 without ability scores)
         if subclass and ("samurai" in subclass.lower() or "武士" in subclass.lower()):
             resources["fighting_spirit_remaining"] = max(1, 1)  # default 1, recalculated with actual WIS
@@ -823,6 +827,7 @@ def get_class_resource_defaults(char_class: str, level: int, subclass: str = Non
         resources["cunning_action_available"] = True
     elif cls_key == "Paladin":
         resources["channel_divinity_used"] = False
+        resources["channel_divinity_remaining"] = channel_divinity_capacity(cls_key, level)
         resources["lay_on_hands_remaining"] = level * 5
     elif cls_key == "Monk":
         resources["ki_remaining"] = level if level >= 2 else 0
@@ -832,11 +837,13 @@ def get_class_resource_defaults(char_class: str, level: int, subclass: str = Non
     # Cleric resources
     elif cls_key == "Cleric":
         resources["channel_divinity_used"] = False
+        resources["channel_divinity_remaining"] = channel_divinity_capacity(cls_key, level)
         if subclass and ("war" in subclass.lower() or "战争" in subclass.lower()):
             resources["war_priest_remaining"] = max(1, 1)  # WIS mod, default 1
     # Druid resources
     elif cls_key == "Druid":
         resources["wild_shape_remaining"] = 999 if level >= 20 else 2 if level >= 2 else 0
+        resources["natural_recovery_used"] = False
     # Sorcerer resources
     elif cls_key == "Sorcerer":
         if level >= 2:

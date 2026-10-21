@@ -44,12 +44,16 @@ def build_skill_bar(player: Any) -> list[dict[str, Any]]:
             "dmg_hint": f"+{(level + 1) // 2}d6（优势或盟友相邻）",
         })
     elif cls == "Fighter":
-        action_surge_left = 0 if resources.get("action_surge_used") else resources.get("action_surge_remaining", 1 if level >= 2 else 0)
+        from services.class_resource_rules import remaining_uses, get_action_surge_uses
+        actual_resources = getattr(player, 'class_resources', None) or {}
+        surge_resources = actual_resources if 'action_surge_used' in actual_resources or 'action_surge_remaining' in actual_resources else resources
+        action_surge_left = remaining_uses(surge_resources, 'action_surge_remaining', 'action_surge_used', get_action_surge_uses(level))
         bar.append({
             "k": "action_surge", "label": "行动激发", "glyph": "⚡",
             "cost": "免费", "key": "2", "kind": "bonus",
             "available": level >= 2 and action_surge_left > 0,
             "reason": "战士 2 级解锁" if level < 2 else None if action_surge_left > 0 else "次数已用完，短休或长休后恢复",
+            "dmg_hint": f'剩余 {action_surge_left} 次；每回合一次，完成当前动作后使用',
         })
     elif cls == "Barbarian":
         rage_left = resources.get("rage_remaining", 2)

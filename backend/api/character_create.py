@@ -115,6 +115,11 @@ async def create_player_character(
         *CLASS_SAVE_PROFICIENCIES.get(cls_key, []),
         *resilient_ability_choices(feats),
     ]))
+    from services.subclass_choice_service import resolve_choices, SubclassChoiceError
+    try:
+        feature_choices = resolve_choices(cls_key, req.subclass, req.level, req.feature_choices)
+    except SubclassChoiceError as exc:
+        raise HTTPException(400, str(exc)) from exc
     derived = calc_derived(
         req.char_class,
         req.level,
@@ -126,6 +131,7 @@ async def create_player_character(
         race=req.race,
         proficient_skills=chosen_skills,
         proficient_saves=save_profs,
+        feature_choices=feature_choices,
     )
 
     try:
@@ -169,6 +175,8 @@ async def create_player_character(
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     class_resources = get_class_resource_defaults(cls_key, req.level, subclass=req.subclass)
+    if feature_choices:
+        class_resources['feature_choices'] = feature_choices
     class_resources.update(feat_resource_defaults(feats))
 
     await validate_appearance(req, db, user_id)

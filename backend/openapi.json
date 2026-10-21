@@ -1285,6 +1285,19 @@
             "items": {},
             "title": "Spellcaster Classes",
             "type": "array"
+          },
+          "subclass_feature_choices": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/SubclassChoiceDefinition"
+                },
+                "type": "object"
+              },
+              "type": "object"
+            },
+            "title": "Subclass Feature Choices",
+            "type": "object"
           }
         },
         "title": "CharacterOptionsResponse",
@@ -2263,6 +2276,13 @@
             },
             "title": "Feats",
             "type": "array"
+          },
+          "feature_choices": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Feature Choices",
+            "type": "object"
           },
           "fighting_style": {
             "anyOf": [
@@ -3773,6 +3793,13 @@
               }
             ],
             "title": "Feat Choice"
+          },
+          "feature_choices": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Feature Choices",
+            "type": "object"
           },
           "fighting_style_choice": {
             "anyOf": [
@@ -6729,6 +6756,57 @@
           "expected_turn_token"
         ],
         "title": "SpellRollRequest",
+        "type": "object"
+      },
+      "SubclassChoiceDefinition": {
+        "properties": {
+          "default": {
+            "title": "Default",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "level": {
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Level",
+            "type": "integer"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/SubclassChoiceOption"
+            },
+            "title": "Options",
+            "type": "array"
+          }
+        },
+        "required": [
+          "level",
+          "label",
+          "default",
+          "options"
+        ],
+        "title": "SubclassChoiceDefinition",
+        "type": "object"
+      },
+      "SubclassChoiceOption": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "SubclassChoiceOption",
         "type": "object"
       },
       "SubclassCoverage": {

@@ -117,6 +117,7 @@ def build_level_up_update(
     available_class_cantrips: list[str] | None = None,
     dice_roller: Callable[[str], dict] = roll_dice,
     condition_durations: dict | None = None,
+    feature_choices: dict | None = None,
 ) -> dict:
     old_level = level
     new_level = old_level + 1
@@ -188,6 +189,12 @@ def build_level_up_update(
     ]))
 
     old_derived = dict(derived or {})
+    from services.subclass_choice_service import resolve_choices, SubclassChoiceError
+    try:
+        next_choices = resolve_choices(cls_key, next_subclass, new_level, feature_choices,
+            existing=(class_resources or {}).get('feature_choices'), old_level=old_level)
+    except SubclassChoiceError as exc:
+        raise CharacterLevelingError(400, str(exc)) from exc
     next_derived = calc_derived(
         char_class,
         new_level,
@@ -199,6 +206,7 @@ def build_level_up_update(
         race=race,
         proficient_skills=proficient_skills or [],
         proficient_saves=next_save_profs,
+        feature_choices=next_choices,
     )
 
     new_hp_current = min(
@@ -241,6 +249,8 @@ def build_level_up_update(
         maneuver_choices=maneuver_choices,
     )
     next_class_resources = maneuver_learning["class_resources"]
+    if next_choices:
+        next_class_resources['feature_choices'] = next_choices
     if selected_feat_choice:
         next_class_resources.update(feat_resource_defaults([selected_feat_choice]))
     spell_learning = _advance_spell_learning(
@@ -533,6 +543,12 @@ def _advance_class_resources(
 ) -> dict:
     next_resources = dict(current_resources or {})
     old_defaults = old_defaults or {}
+    from services.class_resource_rules import remaining_uses
+    counters = {'action_surge_remaining': 'action_surge_used',
+                'channel_divinity_remaining': 'channel_divinity_used'}
+    for counter, used in counters.items():
+        if counter in old_defaults:
+            next_resources[counter] = remaining_uses(next_resources, counter, used, old_defaults[counter])
 
     for key, new_default in (new_defaults or {}).items():
         if isinstance(new_default, bool):
@@ -555,6 +571,9 @@ def _advance_class_resources(
 
         next_resources.setdefault(key, new_default)
 
+    for counter, used in counters.items():
+        if counter in next_resources:
+            next_resources[used] = next_resources[counter] <= 0
     return next_resources
 
 

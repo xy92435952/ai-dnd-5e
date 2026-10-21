@@ -12,6 +12,7 @@ from services.dnd_rules import (
     apply_character_healing,
     can_receive_ordinary_healing,
     get_effective_hp_max,
+    get_effective_derived,
     get_temporary_hp,
     grant_temporary_hp,
     normalize_condition,
@@ -58,7 +59,8 @@ def resolve_combat_class_feature(
 ) -> CombatClassFeatureResult:
     player_class = _normalize_class(player.char_class)
     player_level = player.level
-    derived = player.derived or {}
+    from services.dnd_subclass_effects import refresh_subclass_derived
+    derived = refresh_subclass_derived(player, player.derived or {})
     class_resources = dict(player.class_resources or {})
     narration = ""
     dice_roll = None
@@ -100,11 +102,19 @@ def resolve_combat_class_feature(
             _fail("只有战士可以使用行动奔涌")
         if player_level < 2:
             _fail("Action Surge requires Fighter level 2 or higher.")
-        if class_resources.get("action_surge_used", False):
+        from services.class_resource_rules import remaining_uses, get_action_surge_uses
+        remaining = remaining_uses(class_resources, 'action_surge_remaining', 'action_surge_used', get_action_surge_uses(player_level))
+        if remaining <= 0:
             _fail("Action Surge has already been used since the last rest.")
+        if turn_state.get('action_surge_used_this_turn'):
+            _fail('每回合只能使用一次动作如潮。')
+        if not turn_state.get('action_used'):
+            _fail('请先完成当前动作，再使用动作如潮获得额外动作；次数未消耗。')
 
-        class_resources["action_surge_used"] = True
+        class_resources['action_surge_remaining'] = remaining - 1
+        class_resources["action_surge_used"] = remaining == 1
         player.class_resources = class_resources
+        turn_state['action_surge_used_this_turn'] = True
         turn_state["action_used"] = False
         turn_state["attacks_made"] = 0
         save_turn_state(combat, player_id, turn_state)
@@ -279,8 +289,9 @@ def resolve_combat_class_feature(
         dice_roll = {"faces": 20, "result": ki_dc, "label": f"Stunning Strike DC{ki_dc}"}
 
     elif feature == "shadow_step":
-        if player_class != "Monk":
-            _fail("Only monks can use Shadow Step.")
+        _require_class_level(player_class, player_level, 'Monk', 6, 'Shadow Step')
+        if not derived.get('subclass_effects', {}).get('shadow_step'):
+            _fail('只有暗影宗武僧可以使用暗影步。')
         ki = class_resources.get("ki_remaining", 0)
         if ki < 2:
             _fail("Not enough ki points.")
@@ -290,11 +301,8 @@ def resolve_combat_class_feature(
         dice_roll = {"faces": 20, "result": roll_dice_fn("1d20")["rolls"][0], "label": "Shadow Step"}
 
     elif feature == "channel_divinity":
-        if player_class != "Paladin":
-            _fail("Only paladins can use this Channel Divinity feature.")
-        if class_resources.get("channel_divinity_used"):
-            _fail("Channel Divinity has already been used since the last short rest.")
-        class_resources["channel_divinity_used"] = True
+        _require_class_level(player_class, player_level, 'Paladin', 3, 'Channel Divinity')
+        _spend_channel_divinity(class_resources, player_class, player_level)
         subclass_effects = derived.get("subclass_effects", {})
         if subclass_effects.get("vengeance"):
             turn_state["vow_of_enmity_active"] = True
@@ -364,11 +372,12 @@ def resolve_combat_class_feature(
         narration = f"{player.name} invokes War Priest and can make a bonus weapon attack."
 
     elif feature == "destructive_wrath":
-        if player_class != "Cleric":
-            _fail("Only clerics can use Destructive Wrath.")
-        if class_resources.get("channel_divinity_used"):
-            _fail("Channel Divinity has already been used.")
-        class_resources["channel_divinity_used"] = True
+        _require_class_level(player_class, player_level, 'Cleric', 2, 'Destructive Wrath')
+        if not derived.get('subclass_effects', {}).get('destructive_wrath'):
+            _fail('只有风暴领域牧师可以使用毁灭狂怒。')
+        if turn_state.get('destructive_wrath_active'):
+            _fail('毁灭狂怒已经就绪；次数未消耗。')
+        _spend_channel_divinity(class_resources, player_class, player_level)
         turn_state["destructive_wrath_active"] = True
         save_turn_state(combat, player_id, turn_state)
         player.class_resources = class_resources
@@ -404,7 +413,6 @@ def resolve_combat_class_feature(
         turn_state['movement_max']=max(0,turn_state.get('movement_max',6)+int(speed)//5-old_base)
         turn_state['base_movement_max']=int(speed)//5
         turn_state['wild_shape_form']=class_resources.get('wild_shape_active')
-        from services.dnd_rules import get_effective_derived
         turn_state['attacks_max']=get_effective_derived(player).get('wild_shape_attacks', 1)
         save_turn_state(combat,player_id,turn_state)
 
@@ -484,6 +492,15 @@ def _spend_ki(class_resources: dict[str, Any]) -> int:
     if ki < 1:
         _fail("Not enough ki points.")
     return ki - 1
+
+
+def _spend_channel_divinity(resources, cls, level):
+    from services.class_resource_rules import remaining_uses, channel_divinity_capacity
+    left = remaining_uses(resources, 'channel_divinity_remaining', 'channel_divinity_used', channel_divinity_capacity(cls, level))
+    if left <= 0:
+        _fail('引导神力次数已用完，短休或长休后恢复。')
+    resources['channel_divinity_remaining'] = left - 1
+    resources['channel_divinity_used'] = left == 1
 
 
 def _remove_matching_conditions(character, aliases: set[str]) -> bool:

@@ -136,7 +136,7 @@ export default function CharacterCreate() {
     }
     setChosenSkills([]); setChosenCantrips([]); setChosenSpells([])
     setEquipChoice(0); setFightingStyle('')
-    setForm(f => ({ ...f, subclass:'' }))
+    setForm(f => ({ ...f, subclass:'', feature_choices: {} }))
   }, [form.char_class])
 
   const model = useMemo(() => buildCharacterCreateModel({
@@ -273,6 +273,8 @@ export default function CharacterCreate() {
         race:              form.race,
         char_class:        form.char_class,
         subclass:          form.subclass || null,
+        feature_choices:   Object.fromEntries(Object.entries(form.feature_choices || {}).filter(([key]) =>
+          (options.subclass_feature_choices?.[model.classEnKey]?.[form.subclass]?.[key]?.level || 99) <= form.level)),
         level:             form.level,
         background:        form.background || null,
         alignment:         form.alignment,

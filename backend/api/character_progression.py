@@ -159,6 +159,7 @@ async def _level_up_character_locked(*, db, character_id, req, user_id):
                 for spell in spell_service.get_cantrips_for_class(_normalize_class(char.char_class))
             ],
             condition_durations=char.condition_durations,
+            feature_choices=req.feature_choices,
         )
     except CharacterLevelingError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc

@@ -1,0 +1,75 @@
+"""Server-owned choices; client input is never treated as executable flags.
+
+New definitions can be added as each class Goal lands. A definition records a
+selection, not a completeness claim for the corresponding effect.
+"""
+from copy import deepcopy
+
+
+def choice(level, label, options):
+    return {'level': level, 'label': label, 'options': [
+        {'id': key, 'label': title} for key, title in options], 'default': options[0][0]}
+
+
+CHOICES = {
+    'Ranger': {'Hunter': {
+        'hunter_prey': choice(3, '猎物克星', [('colossus_slayer', '巨像屠夫'), ('giant_killer', '巨人杀手'), ('horde_breaker', '灭族者')]),
+        'hunter_defense': choice(7, '防守战术', [('escape_the_horde', '逃离兽群'), ('multiattack_defense', '多重攻击防御'), ('steel_will', '钢铁意志')]),
+        'hunter_multiattack': choice(11, '多重攻击', [('volley', '万箭齐发'), ('whirlwind_attack', '旋风攻击')]),
+        'hunter_superior_defense': choice(15, '高等防守', [('evasion', '反射闪避'), ('stand_against_the_tide', '逆流而上'), ('uncanny_dodge', '直觉闪避')]),
+    }},
+    'Druid': {'Land': {
+        'circle_land': choice(2, '结社地形', [(key, label) for key, label in (
+            ('forest', '森林'), ('arctic', '极地'), ('coast', '海岸'), ('desert', '沙漠'),
+            ('grassland', '草原'), ('mountain', '山地'), ('swamp', '沼泽'), ('underdark', '幽暗地域'))]),
+    }},
+}
+
+
+class SubclassChoiceError(ValueError):
+    pass
+
+
+def choice_catalog():
+    return deepcopy(CHOICES)
+
+
+def resolve_choices(cls, subclass, level, requested=None, *, existing=None, old_level=0):
+    definitions = CHOICES.get(cls, {}).get(subclass, {})
+    previous = dict(existing or {})
+    previous = {key: value for key, value in previous.items()
+                if key in definitions and value in {item['id'] for item in definitions[key]['options']}}
+    selected = dict(requested or {})
+    for key, value in selected.items():
+        definition = definitions.get(key)
+        if not definition or level < definition['level']:
+            raise SubclassChoiceError('此子职业选择尚未解锁或不属于当前职业。')
+        if value not in {entry['id'] for entry in definition['options']}:
+            raise SubclassChoiceError(f"{definition['label']}包含无效选项。")
+        if definition['level'] <= old_level and key in previous and value != previous[key]:
+            raise SubclassChoiceError('已经确定的子职业分支不能通过升级任意替换。')
+    return {key: selected.get(key, previous.get(key, definition['default']))
+            for key, definition in definitions.items() if level >= definition['level']}
+
+
+def apply_choice_flags(effects, cls, subclass, level, choices):
+    result = dict(effects)
+    selected = resolve_choices(cls, subclass, level, existing=choices)
+    if cls == 'Ranger' and subclass == 'Hunter' and level >= 3:
+        result.pop('colossus_slayer', None)
+        for key, value in selected.items():
+            if key.startswith('hunter_'):
+                result[value] = True
+    if cls == 'Druid' and subclass == 'Land' and level >= 2:
+        result['circle_land'] = selected['circle_land']
+    return result
+
+
+def preserve_learned_resources(character, recovered):
+    """Long rest resets charges, never learned options or stable ownership IDs."""
+    previous = getattr(character, 'class_resources', None) or {}
+    for key in ('feature_choices', 'maneuvers_known', 'metamagic_known', 'invocations_known',
+                'pact_boon', 'mystic_arcanum', 'companion_id'):
+        if key in previous:
+            recovered[key] = deepcopy(previous[key])
+    return recovered

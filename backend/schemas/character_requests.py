@@ -23,6 +23,7 @@ class CreateCharacterRequest(CharacterAppearance):
     race: str
     char_class: str
     subclass: Optional[str] = None
+    feature_choices: dict[str, str] = Field(default_factory=dict)
     level: int = 1
     background: Optional[str] = None
     alignment: Optional[str] = None
@@ -71,6 +72,7 @@ class LevelUpRequest(BaseModel):
     ability_score_increases: Optional[dict] = None
     feat_choice: Optional[dict] = None
     subclass_choice: Optional[str] = None
+    feature_choices: dict[str, str] = Field(default_factory=dict)
     fighting_style_choice: Optional[str] = None
     maneuver_choices: list[str] = []
     learned_spells: list[str] = []

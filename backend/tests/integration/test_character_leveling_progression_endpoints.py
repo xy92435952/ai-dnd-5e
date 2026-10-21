@@ -13,6 +13,30 @@ BASE_ABILITY_SCORES = {"str": 14, "dex": 14, "con": 14, "int": 14, "wis": 14, "c
 ALL_SUPPORTED_CLASSES = sorted(HIT_DICE)
 
 
+async def test_subclass_choices_survive_http_leveling_and_reject_respec(client, db_session, sample_user):
+    derived = calc_derived('Ranger', 2, BASE_ABILITY_SCORES)
+    character = Character(id=str(uuid.uuid4()), user_id=sample_user.id, name='Hunter choices',
+        race='Human', char_class='Ranger', level=2, ability_scores=dict(BASE_ABILITY_SCORES),
+        derived=derived, hp_current=derived['hp_max'], spell_slots=derived['spell_slots_max'],
+        class_resources={}, known_spells=[], cantrips=[], fighting_style='Archery', is_player=True)
+    db_session.add(character)
+    await db_session.commit()
+    headers = await _auth_headers(client, sample_user)
+    url = f'/characters/{character.id}/level-up'
+    chosen = await client.post(url, headers=headers, json={'expected_level': 2,
+        'subclass_choice': 'Hunter', 'feature_choices': {'hunter_prey': 'horde_breaker'}})
+    assert chosen.status_code == 200, chosen.text
+    await db_session.refresh(character)
+    assert character.class_resources['feature_choices'] == {'hunter_prey': 'horde_breaker'}
+    assert not character.derived['subclass_effects'].get('colossus_slayer')
+    denied = await client.post(url, headers=headers, json={'expected_level': 3,
+        'feature_choices': {'hunter_prey': 'colossus_slayer'}})
+    assert denied.status_code == 400, denied.text
+    await db_session.refresh(character)
+    assert character.level == 3
+    assert character.class_resources['feature_choices']['hunter_prey'] == 'horde_breaker'
+
+
 async def _auth_headers(client, sample_user):
     response = await client.post("/auth/login", json={
         "username": sample_user.username,

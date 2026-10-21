@@ -18,6 +18,8 @@ def auth(user):
 
 async def test_long_rest_advances_time_once_and_enforces_daily_limit(client, db_session, sample_session, sample_user, sample_character):
     sample_character.hp_current = 1
+    sample_character.class_resources = {'maneuvers_known': ['trip', 'precision', 'riposte'],
+        'feature_choices': {'saved_choice': 'preserve'}, 'second_wind_used': True}
     await db_session.commit()
     url = f"/game/sessions/{sample_session.id}/rest"
     first = await client.post(url, headers=auth(sample_user), json={"request_id": "rest-1"})
@@ -26,6 +28,10 @@ async def test_long_rest_advances_time_once_and_enforces_daily_limit(client, db_
     assert first.json() == retry.json()
     assert first.json()["elapsed_minutes"] == 480
     assert first.json()["characters"][0]["hp_current"] == 12
+    await db_session.refresh(sample_character)
+    assert sample_character.class_resources['maneuvers_known'] == ['trip', 'precision', 'riposte']
+    assert sample_character.class_resources['feature_choices'] == {'saved_choice': 'preserve'}
+    assert sample_character.class_resources['second_wind_used'] is False
     denied = await client.post(url, headers=auth(sample_user), json={"request_id": "rest-2"})
     assert denied.status_code == 409
     await db_session.refresh(sample_session)

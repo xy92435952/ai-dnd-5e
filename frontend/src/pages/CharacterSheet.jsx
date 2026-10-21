@@ -12,6 +12,9 @@ import { genderLabel, portraitAsset } from '../utils/characterArt'
 import { Divider } from '../components/Ornaments'
 import InventoryPanel from '../components/inventory/InventoryPanel'
 import MagicInitiateChoiceFields from '../components/feats/MagicInitiateChoiceFields'
+import SubclassChoiceFields from '../components/SubclassChoiceFields'
+import { availableSubclassChoices } from '../utils/subclassChoices'
+import { getClassEnKey } from '../utils/characterCreate'
 import {
   buildLevelUpAbilityChoicePlan,
   buildLevelUpFeatChoicePlan,
@@ -253,6 +256,7 @@ export default function CharacterSheet() {
     }
     else if (Object.keys(abilityIncreases).length) payload.ability_score_increases = abilityIncreases
     if (levelUpSelections.subclassName) payload.subclass_choice = levelUpSelections.subclassName
+    if (Object.keys(levelUpSelections.featureChoices || {}).length) payload.feature_choices = levelUpSelections.featureChoices
     if (levelUpSelections.fightingStyleName) payload.fighting_style_choice = levelUpSelections.fightingStyleName
     if (levelUpSelections.maneuvers.length) payload.maneuver_choices = levelUpSelections.maneuvers
     if (levelUpSelections.spells.length) payload.learned_spells = levelUpSelections.spells
@@ -539,6 +543,8 @@ export default function CharacterSheet() {
         />
 
         <LevelUpPanel
+          featureChoices={availableSubclassChoices(characterOptions?.subclass_feature_choices, getClassEnKey(char.char_class),
+            levelUpSelections.subclassName || char.subclass, char.level + 1, char.class_resources?.feature_choices)}
           advancement={char.advancement}
           onImportProgression={async () => {
             try {
@@ -784,6 +790,7 @@ export default function CharacterSheet() {
 // ── Sub-components ────────────────────────────────────────
 
 function LevelUpPanel({
+  featureChoices = [],
   advancement,
   onImportProgression,
   spellPlan,
@@ -901,6 +908,7 @@ function LevelUpPanel({
               onChange={(event) => onSelectionChange(prev => ({
                 ...prev,
                 subclassName: event.target.value,
+                featureChoices: {},
                 maneuvers: event.target.value === 'Battle Master' ? prev.maneuvers : [],
               }))}
             >
@@ -913,6 +921,9 @@ function LevelUpPanel({
           <LevelUpOptionDetail option={selectedSubclass} />
         </div>
       )}
+
+      <SubclassChoiceFields choices={featureChoices} value={selections.featureChoices}
+        onChange={featureChoices => onSelectionChange(prev => ({ ...prev, featureChoices }))} />
 
       {hasFightingStyleChoices && (
         <div className="character-sheet-level-up-field">

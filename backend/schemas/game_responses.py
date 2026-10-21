@@ -288,7 +288,7 @@ class CreateSessionResponse(BaseModel):
 
 # ─── /characters/options ───────────────────────────────────
 
-from schemas.rule_support import RuleSupportCatalog
+from schemas.rule_support import RuleSupportCatalog, SubclassChoiceDefinition
 
 
 class CharacterOptionsResponse(BaseModel):
@@ -307,6 +307,7 @@ class CharacterOptionsResponse(BaseModel):
     spellcaster_classes: list[Any] = []
     magic_initiate_spell_options: dict[str, Any] = {}
     rules_support: RuleSupportCatalog = Field(default_factory=RuleSupportCatalog)
+    subclass_feature_choices: dict[str, dict[str, dict[str, SubclassChoiceDefinition]]] = Field(default_factory=dict)
 
 
 # ─── 完整角色详情（GET /characters/{id} + POST /characters/create） ─

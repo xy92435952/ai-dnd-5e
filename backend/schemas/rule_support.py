@@ -21,6 +21,18 @@ class SubclassCoverage(BaseModel):
     summary: str
 
 
+class SubclassChoiceOption(BaseModel):
+    id: str
+    label: str
+
+
+class SubclassChoiceDefinition(BaseModel):
+    level: int = Field(ge=1, le=20)
+    label: str
+    default: str
+    options: list[SubclassChoiceOption]
+
+
 class RuleSupportCatalog(BaseModel):
     classes: dict[str, RuleSupport] = Field(default_factory=dict)
     spells: dict[str, RuleSupport] = Field(default_factory=dict)

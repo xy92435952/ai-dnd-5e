@@ -409,7 +409,8 @@ def _long_rest_class_resources(character, cls_key: str) -> dict:
     resources.update(_rest_calculated_resource_values(character, cls_key))
     for key in LONG_REST_TRANSIENT_RESOURCE_FLAGS:
         resources.pop(key, None)
-    return resources
+    from services.subclass_choice_service import preserve_learned_resources
+    return preserve_learned_resources(character, resources)
 
 
 def _apply_short_rest_to_character(

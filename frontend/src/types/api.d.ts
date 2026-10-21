@@ -2588,6 +2588,14 @@ export interface components {
              * @default []
              */
             spellcaster_classes: unknown[];
+            /** Subclass Feature Choices */
+            subclass_feature_choices?: {
+                [key: string]: {
+                    [key: string]: {
+                        [key: string]: components["schemas"]["SubclassChoiceDefinition"];
+                    };
+                };
+            };
         } & {
             [key: string]: unknown;
         };
@@ -2968,6 +2976,10 @@ export interface components {
             feats: {
                 [key: string]: unknown;
             }[];
+            /** Feature Choices */
+            feature_choices?: {
+                [key: string]: string;
+            };
             /** Fighting Style */
             fighting_style?: string | null;
             /**
@@ -3528,6 +3540,10 @@ export interface components {
             feat_choice?: {
                 [key: string]: unknown;
             } | null;
+            /** Feature Choices */
+            feature_choices?: {
+                [key: string]: string;
+            };
             /** Fighting Style Choice */
             fighting_style_choice?: string | null;
             /**
@@ -4731,6 +4747,24 @@ export interface components {
             target_id?: string | null;
             /** Target Ids */
             target_ids?: string[] | null;
+        };
+        /** SubclassChoiceDefinition */
+        SubclassChoiceDefinition: {
+            /** Default */
+            default: string;
+            /** Label */
+            label: string;
+            /** Level */
+            level: number;
+            /** Options */
+            options: components["schemas"]["SubclassChoiceOption"][];
+        };
+        /** SubclassChoiceOption */
+        SubclassChoiceOption: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
         };
         /** SubclassCoverage */
         SubclassCoverage: {

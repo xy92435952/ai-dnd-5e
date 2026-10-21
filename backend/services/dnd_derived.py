@@ -22,12 +22,13 @@ from services.dnd_data import (
     SPELLCASTING_ABILITY,
 )
 from services.dnd_subclass_effects import apply_subclass_effects
+from services.third_caster_service import is_third_caster, third_caster_slots, third_caster_cantrips
 
 
 def calc_derived(char_class: str, level: int, ability_scores: dict, subclass: str = None,
                  fighting_style: str = None, feats: list = None, equipment: dict = None,
                  race: str = None, proficient_skills: list = None,
-                 proficient_saves: list = None) -> dict:
+                 proficient_saves: list = None, feature_choices: dict | None = None) -> dict:
     """计算角色的所有衍生属性（输入已含种族加值的最终能力值）"""
     cls_key = _normalize_class(char_class)
 
@@ -63,6 +64,13 @@ def calc_derived(char_class: str, level: int, ability_scores: dict, subclass: st
     spell_save_dc = 8 + prof + spell_mod if spell_ability_key else 0
     spell_attack_bonus = prof + spell_mod if spell_ability_key else 0
     spell_slots_max = get_spell_slots(cls_key, level)
+    third_caster = is_third_caster(cls_key, subclass, level)
+    if third_caster:
+        spell_ability_key = 'int'
+        spell_mod = int_mod
+        spell_save_dc = 8 + prof + spell_mod
+        spell_attack_bonus = prof + spell_mod
+        spell_slots_max = third_caster_slots(level)
 
     subclass_result = apply_subclass_effects(
         cls_key=cls_key,
@@ -80,6 +88,8 @@ def calc_derived(char_class: str, level: int, ability_scores: dict, subclass: st
     bonus_healing = subclass_result["bonus_healing"]
     attack_bonus_override = subclass_result["attack_bonus_override"]
     subclass_effects = subclass_result["subclass_effects"]
+    from services.subclass_choice_service import apply_choice_flags
+    subclass_effects = apply_choice_flags(subclass_effects, cls_key, subclass, level, feature_choices)
 
     save_profs = set(CLASS_SAVE_PROFICIENCIES.get(cls_key, []))
     save_profs.update(proficient_saves or [])
@@ -181,8 +191,8 @@ def calc_derived(char_class: str, level: int, ability_scores: dict, subclass: st
         "saving_throws": saving_throws,
         "spell_slots_max": spell_slots_max,
         "hit_die": hit_die,
-        "caster_type": CASTER_TYPE.get(cls_key),
-        "cantrips_count": get_cantrips_count(cls_key, level),
+        "caster_type": 'third' if third_caster else CASTER_TYPE.get(cls_key),
+        "cantrips_count": third_caster_cantrips(cls_key, level) if third_caster else get_cantrips_count(cls_key, level),
         "crit_threshold": crit_threshold,
         "bonus_healing": bonus_healing,
         "subclass_effects": subclass_effects,

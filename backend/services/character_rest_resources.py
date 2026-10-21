@@ -3,7 +3,8 @@ from copy import deepcopy
 from types import SimpleNamespace
 
 from services.bardic_inspiration_service import BARDIC_RESOURCE_KEY
-from services.dnd_rules import _normalize_class
+from services.dnd_rules import _normalize_class, get_effective_derived
+from services.class_resource_rules import get_action_surge_uses, channel_divinity_capacity
 
 SPELL_SLOT_LEVEL_KEYS = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th"]
 
@@ -17,6 +18,7 @@ def preview_short_rest_recovery(character) -> dict:
     shadow = SimpleNamespace(
         char_class=character.char_class,
         level=character.level,
+        subclass=getattr(character, 'subclass', None),
         derived=deepcopy(character.derived or {}),
         spell_slots=deepcopy(character.spell_slots or {}),
     )
@@ -39,7 +41,8 @@ def restore_short_rest_class_resources(character, class_resources: dict) -> tupl
         class_resources["second_wind_used"] = False
         if character.level >= 2:
             class_resources["action_surge_used"] = False
-        sub_effects = (character.derived or {}).get("subclass_effects", {})
+            class_resources["action_surge_remaining"] = get_action_surge_uses(character.level)
+        sub_effects = get_effective_derived(character).get("subclass_effects", {})
         if sub_effects.get("battle_master"):
             class_resources["superiority_dice_remaining"] = sub_effects.get("superiority_dice_max", 4)
         if sub_effects.get("samurai"):
@@ -57,6 +60,7 @@ def restore_short_rest_class_resources(character, class_resources: dict) -> tupl
 
     if cls_key in {"Cleric", "Paladin"}:
         class_resources["channel_divinity_used"] = False
+        class_resources["channel_divinity_remaining"] = channel_divinity_capacity(cls_key, character.level)
         return True, {}
 
     if cls_key == "Druid":
@@ -65,7 +69,7 @@ def restore_short_rest_class_resources(character, class_resources: dict) -> tupl
         class_resources.pop("wild_shape_active", None)
         class_resources.pop("wild_shape_hp", None)
         class_resources.pop("symbiotic_entity_active", None)
-        slots_restored = _restore_druid_natural_recovery(character)
+        slots_restored = _restore_druid_natural_recovery(character, class_resources)
         return True, slots_restored
 
     if cls_key == "Wizard":
@@ -85,18 +89,23 @@ def _expire_granted_bardic_inspiration(class_resources: dict) -> bool:
     return True
 
 
-def _restore_druid_natural_recovery(character) -> dict:
-    sub_effects = (character.derived or {}).get("subclass_effects", {})
+def _restore_druid_natural_recovery(character, class_resources) -> dict:
+    if class_resources.get('natural_recovery_used'):
+        return {}
+    sub_effects = get_effective_derived(character).get("subclass_effects", {})
     if not (sub_effects.get("circle_of_land") and sub_effects.get("natural_recovery")):
         return {}
 
     max_slot_level = (character.level + 1) // 2
     recovery_budget = (character.level + 1) // 2
-    return _restore_expended_spell_slots(
+    recovered = _restore_expended_spell_slots(
         character,
         recovery_budget=recovery_budget,
         max_slot_level=min(max_slot_level, 5),
     )
+    if recovered:
+        class_resources['natural_recovery_used'] = True
+    return recovered
 
 
 def _restore_wizard_arcane_recovery(character, class_resources: dict) -> dict:

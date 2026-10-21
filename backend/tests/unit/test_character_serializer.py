@@ -96,7 +96,11 @@ def test_serialize_character_falls_back_to_safe_collections_and_derived_values()
     assert data["spell_slots"] == {}
     assert data["known_spells"] == []
     assert data["equipment"] == {}
-    assert data["subclass_effects"] == {"crit_threshold": 19}
+    # A level-one fighter cannot acquire Champion's critical range from a
+    # stale cached flag. The original record is not rewritten on a read.
+    assert data["subclass_effects"] == {}
+    assert data['derived']['crit_threshold'] == 20
+    assert char.derived['subclass_effects'] == {'crit_threshold': 19}
 
 
 def test_serialize_character_uses_effective_hp_max_for_exhaustion():

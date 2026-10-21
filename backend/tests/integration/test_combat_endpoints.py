@@ -9545,6 +9545,7 @@ async def test_assassinate_action_hit_does_not_500(
     """旧 /action 攻击路径触发 Assassinate 自动暴击时不应因局部变量顺序报 500。"""
 
     sample_character.char_class = "Rogue"
+    sample_character.subclass = 'Assassin'
     sample_character.level = 3
     sample_character.derived = {
         **(sample_character.derived or {}),

@@ -1,8 +1,29 @@
 from typing import Any
 
-from services.dnd_character_rules import get_spell_slots
+from services.third_caster_service import third_caster_slots
 from services.dnd_data import BATTLE_MASTER_MANEUVERS
 from services.dnd_subclass_progression import subclass_unlock_level
+
+
+def refresh_subclass_derived(character, derived):
+    """Read current unlocks without recalculating rolled HP or overwriting saves."""
+    read = character.get if isinstance(character, dict) else lambda key, default=None: getattr(character, key, default)
+    # Non-character stat blocks and partial test/preview records have no subclass.
+    has_subclass = 'subclass' in character if isinstance(character, dict) else hasattr(character, 'subclass')
+    if not has_subclass or not read('char_class'):
+        return derived
+    from services.dnd_character_rules import _normalize_class
+    cls = _normalize_class(read('char_class'))
+    level = int(read('level', 1) or 1)
+    result = apply_subclass_effects(cls_key=cls, level=level, subclass=read('subclass'),
+        ability_modifiers=derived.get('ability_modifiers', {}),
+        proficiency_bonus=derived.get('proficiency_bonus', 2),
+        base_ac=derived.get('ac', 10), hp_max=derived.get('hp_max', 1),
+        equipment=read('equipment', {}))
+    from services.subclass_choice_service import apply_choice_flags
+    result['subclass_effects'] = apply_choice_flags(result['subclass_effects'], cls, read('subclass'), level,
+        (read('class_resources', {}) or {}).get('feature_choices', {}))
+    return {**derived, **{key: result[key] for key in ('subclass_effects', 'crit_threshold', 'bonus_healing')}}
 
 
 def apply_subclass_effects(
@@ -21,6 +42,14 @@ def apply_subclass_effects(
     bonus_healing = False
     attack_bonus_override = None
     subclass_effects: dict[str, Any] = {}
+    # Historical public schema stores these base-class resources here. They
+    # remain available even when the player has not chosen a subclass yet.
+    if cls_key == 'Bard' and level >= 1:
+        subclass_effects['bardic_inspiration'] = True
+        subclass_effects['inspiration_die'] = 'd6' if level < 5 else 'd8' if level < 10 else 'd10' if level < 15 else 'd12'
+    if cls_key == 'Monk' and level >= 2:
+        subclass_effects['ki_pool'] = True
+        subclass_effects['ki_max'] = level
 
     if not subclass or level < subclass_unlock_level(cls_key):
         return {
@@ -109,10 +138,6 @@ def apply_subclass_effects(
         subclass_effects["superiority_die"] = sd_die
         subclass_effects["maneuvers"] = list(BATTLE_MASTER_MANEUVERS.keys())
 
-    if cls_key == "Bard":
-        subclass_effects["bardic_inspiration"] = True
-        bi_die = "d6" if level < 5 else ("d8" if level < 10 else ("d10" if level < 15 else "d12"))
-        subclass_effects["inspiration_die"] = bi_die
     if cls_key == "Bard" and ("lore" in sub or "知识" in sub):
         subclass_effects["lore_bard"] = True
         subclass_effects["cutting_words"] = True
@@ -126,9 +151,6 @@ def apply_subclass_effects(
         subclass_effects["glamour_bard"] = True
         subclass_effects["mantle_of_inspiration"] = True
 
-    if cls_key == "Monk" and level >= 2:
-        subclass_effects["ki_pool"] = True
-        subclass_effects["ki_max"] = level
     if cls_key == "Monk" and ("open hand" in sub or "虚空" in sub):
         subclass_effects["open_hand"] = True
         subclass_effects["open_hand_technique"] = True
@@ -194,16 +216,14 @@ def apply_subclass_effects(
         subclass_effects["eldritch_knight"] = True
         subclass_effects["weapon_bond"] = True
         if level >= 3:
-            ek_caster_level = (level - 2) // 3 + 1
-            subclass_effects["ek_spell_slots"] = get_spell_slots("Wizard", min(ek_caster_level, 7))
+            subclass_effects["ek_spell_slots"] = third_caster_slots(level)
         if level >= 7:
             subclass_effects["war_magic"] = True
     if cls_key == "Rogue" and ("arcane trickster" in sub or "奥法" in sub):
         subclass_effects["arcane_trickster"] = True
         subclass_effects["mage_hand_legerdemain"] = True
         if level >= 3:
-            at_caster_level = (level - 2) // 3 + 1
-            subclass_effects["at_spell_slots"] = get_spell_slots("Wizard", min(at_caster_level, 7))
+            subclass_effects["at_spell_slots"] = third_caster_slots(level)
         if level >= 9:
             subclass_effects["magical_ambush"] = True
     if cls_key == "Wizard" and ("abjuration" in sub or "防护" in sub):

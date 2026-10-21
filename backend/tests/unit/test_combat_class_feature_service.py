@@ -107,6 +107,31 @@ def test_action_surge_resets_action_and_attack_count():
     assert result.turn_state["attacks_made"] == 0
 
 
+def test_level_seventeen_surge_allows_two_distinct_turns_not_two_in_one_turn():
+    player = _character(level=17, class_resources={})
+    combat = _combat()
+    def use(turn):
+        return resolve_combat_class_feature(feature='action_surge', player=player, player_id='hero',
+            combat=combat, turn_state=turn, combat_service=CombatService(), roll_dice_fn=lambda _: None)
+    first = use(_turn_state())
+    assert first.class_resources['action_surge_remaining'] == 1
+    with pytest.raises(CombatClassFeatureError, match='每回合'):
+        use({**first.turn_state, 'action_used': True})
+    assert player.class_resources['action_surge_remaining'] == 1
+    second = use(_turn_state())
+    assert second.class_resources['action_surge_remaining'] == 0
+    with pytest.raises(CombatClassFeatureError, match='already'):
+        use(_turn_state())
+
+
+def test_surge_before_finishing_action_does_not_waste_charge():
+    player = _character(level=17, class_resources={'action_surge_remaining': 2})
+    with pytest.raises(CombatClassFeatureError, match='未消耗'):
+        resolve_combat_class_feature(feature='action_surge', player=player, player_id='hero',
+            combat=_combat(), turn_state=_turn_state(action_used=False), combat_service=CombatService(), roll_dice_fn=lambda _: None)
+    assert player.class_resources['action_surge_remaining'] == 2
+
+
 def test_cunning_action_dash_adds_base_movement_not_current_total_again():
     player = _character(char_class="Rogue", level=2)
 

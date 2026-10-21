@@ -1,4 +1,6 @@
 import React from 'react'
+import SubclassChoiceFields from '../SubclassChoiceFields'
+import { availableSubclassChoices } from '../../utils/subclassChoices'
 import { ABILITY_ZH, CLASS_INFO } from '../../data/dnd5e.js'
 import { CharacterCreateField as Field, CharacterCreateInfoBtn as InfoBtn } from './CharacterCreateShared'
 
@@ -36,7 +38,7 @@ export default function CharacterCreateStepBasicsFeatures({ ctx }) {
                 <div
                   key={sc.name}
                   className={`sub-chip ${sel ? 'sel' : ''}`}
-                  onClick={() => setForm(f => ({ ...f, subclass: sel ? '' : sc.name }))}
+                  onClick={() => setForm(f => ({ ...f, subclass: sel ? '' : sc.name, feature_choices: {} }))}
                 >
                   {sc.zh}
                 </div>
@@ -72,6 +74,9 @@ export default function CharacterCreateStepBasicsFeatures({ ctx }) {
           </div>
         </div>
       )}
+
+      <SubclassChoiceFields choices={availableSubclassChoices(options.subclass_feature_choices, classEnKey, form.subclass, form.level)}
+        value={form.feature_choices} onChange={feature_choices => setForm(f => ({ ...f, feature_choices }))} />
 
       <div className="create-multiclass">
         <div
