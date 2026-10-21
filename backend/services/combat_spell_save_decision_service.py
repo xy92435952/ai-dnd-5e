@@ -1,6 +1,7 @@
 """Finish a committed spell after its defenders choose their failed-save results."""
 from copy import deepcopy
 
+from services.combat_reaction_command_service import reaction_command_payload
 from fastapi import HTTPException
 
 from models import Character
@@ -79,10 +80,10 @@ async def resume_confirmed_spell_save(db, *, session, combat, character, req, co
         response.pop('remaining_slots', None)
         response['caster_turn_state'] = response.pop('turn_state', None)
     if save.get('indomitable'):
-        response['dice_roll'] = {'faces': 20, 'result': save['d20'], 'rolls': save['indomitable']['rolls'],
+        response['dice_roll'] = {'faces': 20, 'result': save['indomitable'].get('rolled_result', save['d20']), 'rolls': save['indomitable']['rolls'],
             'count': len(save['indomitable']['rolls']), 'label': '不屈：法术豁免'}
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
-        actor_id=str(character.id), payload=req.model_dump(exclude={'cutting_words_roll', 'bardic_inspiration_roll'}), response=response)
+        actor_id=str(character.id), payload=reaction_command_payload(req), response=response)
     await commit_revisioned(db, session, session_changed=bool(response.get('combat_over')), combat_changed=True)
     from api.combat._shared import _broadcast_combat
     await _broadcast_combat(session, combat, event, db=db)

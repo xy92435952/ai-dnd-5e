@@ -26,11 +26,12 @@ def test_level_up_only_adds_new_capacity_without_refilling_spent_uses():
 
 
 @pytest.mark.parametrize('advantage,disadvantage,rolls,chosen', [(False, False, [1], 1),
-    (True, False, [2, 19], 19), (False, True, [2, 19], 2), (True, True, [6], 6)])
+    (True, False, [19], 19), (False, True, [19], 9), (True, True, [6], 6)])
 def test_reroll_keeps_modifiers_and_uses_new_result_even_if_worse(advantage, disadvantage, rolls, chosen):
     hero = SimpleNamespace(char_class='Fighter', level=13, class_resources={'indomitable_remaining': 2})
     values = iter(rolls)
-    initial = {'d20': 8, 'total': 13, 'dc': 16, 'success': False, 'advantage': advantage, 'disadvantage': disadvantage}
+    initial = {'d20': 8, 'other_roll': 2 if advantage else 9, 'total': 13, 'dc': 16,
+        'success': False, 'advantage': advantage, 'disadvantage': disadvantage}
     result = reroll_failed_save(hero, initial, roller=lambda _: {'total': next(values)})
     assert result['d20'] == chosen and result['total'] == chosen + 5
     assert result['success'] == (chosen + 5 >= 16)

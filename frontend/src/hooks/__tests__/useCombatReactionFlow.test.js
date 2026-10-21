@@ -59,6 +59,18 @@ describe('reaction command lifecycle', () => {
     expect(useReaction.mock.calls[1]).toEqual(useReaction.mock.calls[0])
   })
 
+  it('retains the selected d20 through a lost response and remount', async () => {
+    useReaction.mockRejectedValueOnce(new Error('network'))
+    const first = renderHook(() => useCombatReactionFlow(props()))
+    await act(async () => { await first.result.current.handleReaction('indomitable', null, 'hero', { indomitable_die: 'other' }) })
+    const original = useReaction.mock.calls[0]
+    expect(original[4]).toMatchObject({ indomitableDie: 'other', pendingReactionId: 'event', combatId: 'battle' })
+    first.unmount()
+    const restored = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: null })))
+    await act(async () => { await restored.result.current.handleReaction('indomitable', null, 'hero', { indomitable_die: 'used' }) })
+    expect(useReaction.mock.calls[1]).toEqual(original)
+  })
+
   it('deduplicates clicks and displays the actual server dice', async () => {
     let resolve
     useReaction.mockImplementationOnce(() => new Promise(done => { resolve = done }))

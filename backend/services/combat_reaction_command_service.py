@@ -13,6 +13,15 @@ from services.combat_reaction_service import character_knows_counterspell, choos
 REACTION_KEYS = ("pending_attack_reaction", "pending_spell_reaction")
 
 
+def reaction_command_payload(req, *, spell_save=False):
+    excluded = {'cutting_words_roll', 'bardic_inspiration_roll'}
+    if getattr(req, 'indomitable_die', None) is None:
+        excluded.add('indomitable_die')  # Keep pre-selection receipts replayable.
+    if spell_save:
+        excluded.update({'pending_reaction_id', 'combat_id'})
+    return req.model_dump(exclude=excluded)
+
+
 def reaction_identity(combat, actor_id, pending):
     if pending.get("pending_reaction_id"):
         return pending["pending_reaction_id"]

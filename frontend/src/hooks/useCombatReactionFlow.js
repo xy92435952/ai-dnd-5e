@@ -36,6 +36,7 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
         characterId: characterId || prompt.reactor_character_id || playerId, prompt,
         options: pendingSpellId ? { pendingSpellId } : {
           pendingReactionId, combatId: option.combat_id || prompt.combat_id || combat?.combat_id,
+          ...(option.indomitable_die ? { indomitableDie: option.indomitable_die } : {}),
         } }
     }
     const remember = value => {

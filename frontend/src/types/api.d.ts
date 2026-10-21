@@ -4117,6 +4117,8 @@ export interface components {
             combat_id?: string | null;
             /** Cutting Words Roll */
             cutting_words_roll?: number | null;
+            /** Indomitable Die */
+            indomitable_die?: ("used" | "other") | null;
             /** Pending Reaction Id */
             pending_reaction_id?: string | null;
             /** Pending Spell Id */

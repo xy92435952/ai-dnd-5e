@@ -3,6 +3,22 @@ import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 
 describe('ReactionPrompt', () => {
+  it('keeps both Indomitable dice selectable and submits the selected original die', () => {
+    const onReact = vi.fn()
+    render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} onCancel={vi.fn()}
+      prompt={{ trigger: 'failed_saving_throw', reactor_character_id: 'hero', pending_reaction_id: 'save',
+        combat_id: 'battle', options: [
+          { type: 'indomitable', indomitable_die: 'used', label: '重掷采用的d20（8）' },
+          { type: 'indomitable', indomitable_die: 'other', label: '重掷另一颗d20（2） · 建议' },
+        ] }} />)
+    fireEvent.click(screen.getByRole('button', { name: /重掷另一颗/ }))
+    expect(onReact).toHaveBeenLastCalledWith('indomitable', null, 'hero', expect.objectContaining({
+      indomitable_die: 'other', pending_reaction_id: 'save', combat_id: 'battle',
+    }))
+    fireEvent.click(screen.getByRole('button', { name: /重掷采用的/ }))
+    expect(onReact).toHaveBeenLastCalledWith('indomitable', null, 'hero', expect.objectContaining({ indomitable_die: 'used' }))
+  })
+
   it('labels Indomitable as a save choice and offers the original result', () => {
     const onCancel = vi.fn(), onReact = vi.fn()
     const prompt = { trigger: 'failed_saving_throw', reactor_character_id: 'hero', pending_reaction_id: 'save-1',

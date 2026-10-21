@@ -1,6 +1,7 @@
 """Finish an already-damaged character's saved concentration decision."""
 from copy import deepcopy
 
+from services.combat_reaction_command_service import reaction_command_payload
 from fastapi import HTTPException
 
 from services.combat_command_service import combat_receipt, remember_combat_response
@@ -52,7 +53,7 @@ async def resume_concentration_decision(db, *, session, combat, character, req, 
             'concentration_check': log.dice_result}, 'combat_over': over, 'outcome': outcome,
         'lair_action_prompt': lair}
     if save.get('indomitable'):
-        response['dice_roll'] = {'faces': 20, 'result': save['d20'], 'rolls': save['indomitable']['rolls'],
+        response['dice_roll'] = {'faces': 20, 'result': save['indomitable'].get('rolled_result', save['d20']), 'rolls': save['indomitable']['rolls'],
             'count': len(save['indomitable']['rolls']), 'label': '不屈：专注豁免'}
     original = continuation.get('receipt')
     if original:
@@ -64,7 +65,7 @@ async def resume_concentration_decision(db, *, session, combat, character, req, 
             remember_combat_response(session, key=original['key'], combat_id=str(combat.id),
                 actor_id=str(character.id), payload=original['payload'], response=refreshed)
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
-        actor_id=str(character.id), payload=req.model_dump(exclude={'cutting_words_roll', 'bardic_inspiration_roll'}),
+        actor_id=str(character.id), payload=reaction_command_payload(req),
         response=response)
     await commit_revisioned(db, session, session_changed=over, combat_changed=True)
     from api.combat._shared import _broadcast_combat, _project_ai_control_prompts_for_user

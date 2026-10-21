@@ -321,6 +321,7 @@ export const gameApi = {
       ...(characterId ? { character_id: characterId } : {}),
       ...(options.pendingReactionId ? { pending_reaction_id: options.pendingReactionId, combat_id: options.combatId } : {}),
       ...(options.pendingSpellId ? { pending_spell_id: options.pendingSpellId } : {}),
+      ...(options.indomitableDie ? { indomitable_die: options.indomitableDie } : {}),
     }),
 
   // 擒抱/推撞 (Grapple/Shove)

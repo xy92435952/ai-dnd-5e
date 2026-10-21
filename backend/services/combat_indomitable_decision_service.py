@@ -1,4 +1,5 @@
 """Resume a saved failed-save decision through the existing combat command queue."""
+from services.combat_reaction_command_service import reaction_command_payload
 from fastapi import HTTPException
 
 from services.indomitable_service import PENDING_INDOMITABLE, reroll_failed_save
@@ -19,7 +20,7 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
         raise HTTPException(409, '豁免所属回合已经改变，请刷新。')
     save = pending['save_result']
     if req.reaction_type == 'indomitable':
-        save = reroll_failed_save(character, save, death_save=continuation['kind'] == 'death_save')
+        save = reroll_failed_save(character, save, death_save=continuation['kind'] == 'death_save', reroll_die=req.indomitable_die)
     state.pop(PENDING_INDOMITABLE, None)
     save_turn_state(combat, character.id, state)
     if continuation['kind'] == 'concentration':
@@ -49,14 +50,14 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
     result = {**result, 'reaction_type': req.reaction_type, 'pending_reaction_id': req.pending_reaction_id,
         'reaction_resolved': True, 'reaction_prompt': None}
     if save.get('indomitable'):
-        result['dice_roll'] = {'faces': 20, 'result': save['d20'], 'rolls': save['indomitable']['rolls'],
+        result['dice_roll'] = {'faces': 20, 'result': save['indomitable'].get('rolled_result', save['d20']), 'rolls': save['indomitable']['rolls'],
             'count': len(save['indomitable']['rolls']), 'label': '不屈：死亡豁免'}
     remember_combat_response(session, key=f'death-save:{combat.id}:{original_token}:{character.id}',
         combat_id=str(combat.id), actor_id=str(character.id), payload={'character_id': character.id,
             'combat_id': str(combat.id), 'expected_turn_token': original_token,
             'use_bardic_inspiration': continuation.get('use_bardic_inspiration', False)}, response=result)
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
-        actor_id=str(character.id), payload=req.model_dump(exclude={'cutting_words_roll', 'bardic_inspiration_roll'}), response=result)
+        actor_id=str(character.id), payload=reaction_command_payload(req), response=result)
     await commit_revisioned(db, session, session_changed=bool(result.get('combat_over')), combat_changed=True)
     from api.combat._shared import _broadcast_combat
     from schemas.ws_events import CombatUpdate
@@ -94,12 +95,12 @@ async def _resume_end_turn(db, session, combat, character, req, continuation, sa
             'condition_durations': dict(character.condition_durations or {}),
             'class_resources': dict(character.class_resources or {})}}
     if save.get('indomitable'):
-        result['dice_roll'] = {'faces': 20, 'result': save['d20'], 'rolls': save['indomitable']['rolls'],
+        result['dice_roll'] = {'faces': 20, 'result': save['indomitable'].get('rolled_result', save['d20']), 'rolls': save['indomitable']['rolls'],
             'count': len(save['indomitable']['rolls']), 'label': '不屈：回合末豁免'}
     remember_turn_command(session, turn_req, kind='delay_turn' if delay else 'end_turn',
                           actor_id=str(character.id), response=result)
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
-        actor_id=str(character.id), payload=req.model_dump(exclude={'cutting_words_roll', 'bardic_inspiration_roll'}), response=result)
+        actor_id=str(character.id), payload=reaction_command_payload(req), response=result)
     if result.get('pending_save'):
         event = CombatUpdate(action='saving_throw', actor_id=str(character.id), actor_name=character.name,
             reaction_prompt=result['reaction_prompt'], target_state=result['target_state'])

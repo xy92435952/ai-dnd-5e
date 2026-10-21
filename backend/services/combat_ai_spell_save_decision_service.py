@@ -1,6 +1,7 @@
 """Resume a paid AI cast, including its end-of-turn, in the choice transaction."""
 from copy import deepcopy
 
+from services.combat_reaction_command_service import reaction_command_payload
 from fastapi import HTTPException
 
 from services.combat_command_service import remember_combat_response
@@ -53,10 +54,10 @@ async def resume_ai_spell_save(db, *, session, combat, character, req, continuat
                 'reaction_prompt': prompt if prompt and prompt['reactor_character_id'] == str(character.id) else None,
                 'reaction_effect': {'class_resources': dict(character.class_resources or {}), 'save': save}}
             if save.get('indomitable'):
-                response['dice_roll'] = {'faces': 20, 'result': save['d20'], 'rolls': save['indomitable']['rolls'],
+                response['dice_roll'] = {'faces': 20, 'result': save['indomitable'].get('rolled_result', save['d20']), 'rolls': save['indomitable']['rolls'],
                     'count': len(save['indomitable']['rolls']), 'label': '不屈：法术豁免'}
             remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
-                actor_id=str(character.id), payload=req.model_dump(exclude={'cutting_words_roll', 'bardic_inspiration_roll'}),
+                actor_id=str(character.id), payload=reaction_command_payload(req),
                 response=response)
         await commit_revisioned(db, session, session_changed=bool(result.get('combat_over')), combat_changed=True)
     except BaseException:

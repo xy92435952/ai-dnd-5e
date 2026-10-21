@@ -59,7 +59,7 @@ from services.combat_outcome_service import check_and_cleanup_combat_outcome
 from services.combat_incoming_attack_service import settle_incoming_hit
 from services.character_roster import CharacterRoster
 from services.state_revision_service import commit_revisioned
-from services.combat_reaction_command_service import require_reaction_trigger
+from services.combat_reaction_command_service import require_reaction_trigger, reaction_command_payload
 from services.combat_command_service import remember_combat_response, replay_for_current_operator, assert_no_pending_spell, assert_no_pending_attack, assert_no_pending_smite
 from services.combat_spell_application_service import roll_server_bardic_spell_save
 from services.combat_spell_save_phase_service import SpellSavePending
@@ -364,7 +364,7 @@ async def _resolve_bardic_spell_save_reaction(
 
 
 def spell_reaction_payload(req):
-    return req.model_dump(exclude={"cutting_words_roll", "bardic_inspiration_roll", "pending_reaction_id", "combat_id"})
+    return reaction_command_payload(req, spell_save=True)
 
 
 @router.post("/combat/{session_id}/reaction", response_model=CombatActionResult)
@@ -381,7 +381,7 @@ async def use_reaction(
     """
     session = await get_session_or_404(session_id, db)
     await assert_session_access(session, user_id, db)
-    reaction_payload = req.model_dump(exclude={"cutting_words_roll", "bardic_inspiration_roll"})
+    reaction_payload = reaction_command_payload(req)
     receipt_key = f"reaction:{req.pending_reaction_id}"
     if not req.pending_spell_id:
         replay = await replay_for_current_operator(db, session, user_id, receipt_key, reaction_payload)

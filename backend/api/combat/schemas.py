@@ -3,7 +3,7 @@ api.combat.schemas — 战斗端点的 Pydantic 请求体 schemas。
 
 所有 /game/combat/* 的 POST 请求体都定义在这里，避免散落。
 """
-from typing import Optional
+from typing import Optional, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from schemas.combat_commands import CombatTurnCommand
 
@@ -99,9 +99,12 @@ class ReactionRequest(BaseModel):
     character_id: str = Field(min_length=1)  # Reacting character; important in multiplayer rooms
     cutting_words_roll: Optional[int] = None
     bardic_inspiration_roll: Optional[int] = None
+    indomitable_die: Optional[Literal['used', 'other']] = None
 
     @model_validator(mode="after")
     def server_bardic_dice(self):
+        if self.indomitable_die is not None and self.reaction_type != 'indomitable':
+            raise ValueError('只有不屈选择可以指定重掷的d20')
         if self.bardic_inspiration_roll is not None or self.cutting_words_roll is not None:
             raise ValueError("反应骰由服务端生成")
         if not self.pending_spell_id and (not self.pending_reaction_id or not self.combat_id):

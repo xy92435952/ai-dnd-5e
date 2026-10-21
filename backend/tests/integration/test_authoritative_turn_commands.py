@@ -184,8 +184,9 @@ async def test_delayed_turn_with_a_failed_save_retains_its_original_destination(
     assert retry.status_code == 200 and retry.json()['turn_order_delayed'], retry.text
 
 
+@pytest.mark.parametrize('die,new,final,retained', [(None, 3, 3, 5), ('used', 20, 5, 5), ('other', 20, 2, 2)])
 async def test_success_before_pending_and_strike_disadvantage_are_not_repeated(client, db_session,
-        turn_battle, combat_server_dice):
+        turn_battle, combat_server_dice, die, new, final, retained):
     from services.eldritch_knight_service import STRIKE_KEY
     session, hero, combat, headers, intent = turn_battle
     hero.level = 9
@@ -200,26 +201,34 @@ async def test_success_before_pending_and_strike_disadvantage_are_not_repeated(c
         condition_durations={STRIKE_KEY: {'combat_id': combat.id, 'targets': {hero.id: 2}}})
     session.game_state = state
     await db_session.commit()
-    combat_server_dice(d20=[20, 2, 5, 3, 20])
+    combat_server_dice(d20=[20, 2, 5, new])
     url = f'/game/combat/{session.id}'
     pending = await client.post(url + '/end-turn', headers=headers, json=intent)
     assert pending.status_code == 200 and pending.json()['pending_save'], pending.text
     prompt = pending.json()['reaction_prompt']
     assert prompt['save_result']['disadvantage'] and prompt['save_result']['d20'] == 2
+    assert [option['indomitable_die'] for option in prompt['options']] == ['used', 'other']
     await db_session.refresh(hero)
     await db_session.refresh(session)
     assert hero.conditions == ['paralyzed']
     assert STRIKE_KEY not in session.game_state['enemies'][0]['condition_durations']
     assert (await client.post(url + '/end-turn', headers=headers, json=intent)).json() == pending.json()
-    result = await client.post(url + '/reaction', headers=headers, json={
+    answer = {
         'reaction_type': 'indomitable', 'character_id': hero.id, 'combat_id': combat.id,
-        'pending_reaction_id': prompt['pending_reaction_id']})
+        'pending_reaction_id': prompt['pending_reaction_id'], **({'indomitable_die': die} if die else {})}
+    result, replay = await asyncio.gather(*(client.post(url + '/reaction', headers=headers, json=answer) for _ in range(2)))
     assert result.status_code == 200, result.text
+    assert replay.status_code == 200 and replay.json() == result.json()
+    altered = {**answer, 'indomitable_die': 'other' if die != 'other' else 'used'}
+    assert (await client.post(url + '/reaction', headers=headers, json=altered)).status_code == 409
     saves = result.json()['condition_end_saves']
-    assert [s['save']['d20'] for s in saves] == [20, 3]
-    assert saves[1]['save']['indomitable']['rolls'] == [3, 20]
+    assert [s['save']['d20'] for s in saves] == [20, final]
+    assert saves[1]['save']['indomitable']['rolls'] == [new]
+    assert saves[1]['save']['indomitable']['retained_roll'] == retained
+    assert result.json()['dice_roll']['result'] == new and result.json()['dice_roll']['count'] == 1
     await db_session.refresh(hero)
     assert hero.conditions == ['paralyzed'] and hero.condition_durations['paralyzed']['duration'] == 9
+    assert hero.class_resources['indomitable_remaining'] == 0
 
 
 async def test_other_member_cannot_choose_pending_indomitable(client, db_session, turn_battle, sample_user):

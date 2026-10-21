@@ -5037,6 +5037,21 @@
             ],
             "title": "Cutting Words Roll"
           },
+          "indomitable_die": {
+            "anyOf": [
+              {
+                "enum": [
+                  "used",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indomitable Die"
+          },
           "pending_reaction_id": {
             "anyOf": [
               {
