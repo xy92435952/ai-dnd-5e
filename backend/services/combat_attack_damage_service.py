@@ -134,7 +134,7 @@ async def resolve_pending_attack_damage(
     maneuver_damage = roll_attack_maneuver_damage(pending)
     if maneuver_damage:
         damage += maneuver_damage['total']
-        extra_damage_notes.append(f"突刺攻击 +{maneuver_damage['total']}")
+        extra_damage_notes.append(f"{maneuver_damage['label']} +{maneuver_damage['total']}")
     damage_extras = resolve_damage_extras(
         damage=damage,
         extra_damage_notes=extra_damage_notes,

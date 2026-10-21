@@ -2832,6 +2832,11 @@ export interface components {
              * @default false
              */
             attack_maneuver_resolved: boolean;
+            /**
+             * Attack Save Resolved
+             * @default false
+             */
+            attack_save_resolved: boolean;
             /** Attacker Hp Current */
             attacker_hp_current?: number | null;
             /** Combat Over */
@@ -2854,6 +2859,10 @@ export interface components {
             } | null;
             /** Maneuver Damage */
             maneuver_damage?: {
+                [key: string]: unknown;
+            } | null;
+            /** Maneuver Effect */
+            maneuver_effect?: {
                 [key: string]: unknown;
             } | null;
             /** Outcome */

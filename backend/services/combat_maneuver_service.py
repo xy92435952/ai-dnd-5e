@@ -68,7 +68,7 @@ async def resolve_maneuver(
         raise CombatManeuverError(400, f"无效战技: {maneuver_name}，可用: {valid_maneuvers}")
     if maneuver_name == 'precision':
         raise CombatManeuverError(400, '精准攻击请通过本次攻击检定后的战技选择使用。')
-    if maneuver_name in {'sweeping', 'lunging'}:
+    if maneuver_name in {'sweeping', 'lunging', 'trip'}:
         raise CombatManeuverError(400, '这项战技须随一次武器攻击使用，请通过攻击或命中后的战技选择。')
     if maneuver_name == 'rally':
         from services.combat_rally_service import resolve_rally
@@ -218,17 +218,6 @@ def _resolve_maneuver_effect(
         payload["effect"] = f"下次攻击骰+{sd_value}"
         payload["attack_bonus"] = sd_value
         return f"⚔️ {actor_name} 使用精准打击，攻击骰+{sd_value}"
-
-    if maneuver_name == "trip":
-        save = _roll_target_save(target, ability="str")
-        tripped = save["total"] < maneuver_dc
-        payload.update(save_roll=save["d20"], save_total=save["total"], dc=maneuver_dc)
-        payload["tripped"] = tripped
-        payload["extra_damage"] = sd_value
-        if tripped:
-            _add_target_condition(target, "prone")
-            return f"⚔️ {actor_name} 使用绊摔攻击！{target_name} 摔倒（俯卧），额外伤害{sd_value}"
-        return f"⚔️ {actor_name} 使用绊摔攻击，{target_name} 站稳了！额外伤害{sd_value}"
 
     if maneuver_name == "disarm":
         from services.weapon_bond_service import bond_prevents_disarm, read

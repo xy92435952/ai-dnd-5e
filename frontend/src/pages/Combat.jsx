@@ -388,9 +388,9 @@ export default function Combat() {
       </div>}
 
       {runtime.attackNeedsRecovery && !combatOver && <div className="combat-recovery-banner" role="status">
-        <span>上次攻击尚未确认完成，请继续结算。</span>
+        <span>{runtime.attackWaitingForSave ? '正在等待目标完成战技豁免，可以刷新进度。' : '上次攻击尚未确认完成，请继续结算。'}</span>
         <button type="button" className="btn-primary" disabled={isProcessing || combatSyncBlocked}
-          onClick={actions.handleAttack}>继续结算攻击</button>
+          onClick={actions.handleAttack}>{runtime.attackWaitingForSave ? '刷新攻击进度' : '继续结算攻击'}</button>
       </div>}
 
       {runtime.spellNeedsRecovery && !combatOver && <div className="combat-recovery-banner" role="status">

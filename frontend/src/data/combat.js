@@ -40,7 +40,7 @@ export const MANEUVERS = [
   { id: 'lunging', name: '突刺攻击', desc: '以当前近战武器攻击所选目标，本次触及增加5尺；命中后额外造成优势骰伤害', icon: '🗡️', needsTarget: true, attackManeuver: true },
   { id: 'sweeping', name: '横扫攻击', desc: '近战命中后选择：以原检定横扫相邻且在武器触及内的另一目标，仅造成一枚优势骰伤害', icon: '⚔️', needsTarget: true, triggerOnly: true },
   { id: 'rally', name: '振奋', desc: '附赠动作：同伴获得优势骰＋魅力调整值的临时生命值，不叠加、保留较高值', icon: '📯', needsTarget: true },
-  { id: 'trip',      name: '绊摔',     desc: '目标力量豁免失败则倒地 + 优越骰伤害', icon: '🦶', needsTarget: true  },
+  { id: 'trip', name: '绊摔', desc: '武器命中后选择：优势骰加入伤害；大型及更小目标力量豁免失败倒地', icon: '🦶', triggerOnly: true },
   { id: 'disarm',    name: '缴械',     desc: '目标力量豁免失败则掉落武器 + 优越骰伤害', icon: '🤚', needsTarget: true  },
   { id: 'riposte',   name: '反击',     desc: '敌人攻击未中时用反应攻击 + 优越骰伤害', icon: '⚔️', needsTarget: false },
   { id: 'menacing',  name: '威慑攻击', desc: '目标感知豁免失败则恐惧 + 优越骰伤害', icon: '😱', needsTarget: true  },

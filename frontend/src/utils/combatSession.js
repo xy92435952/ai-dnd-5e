@@ -148,6 +148,10 @@ export function getPendingReactionPrompt(turnState, playerId) {
     ...turnState.pending_indomitable,
     reactor_character_id: turnState.pending_indomitable.reactor_character_id || playerId,
   }
+  if (turnState.pending_maneuver_save) return {
+    ...turnState.pending_maneuver_save,
+    reactor_character_id: turnState.pending_maneuver_save.reactor_character_id || playerId,
+  }
 
   const bardicSpellSaveReaction = turnState.pending_bardic_spell_save_reaction
   if (

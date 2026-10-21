@@ -49,7 +49,7 @@ class FakeSession:
 
 
 @pytest.mark.asyncio
-async def test_resolve_maneuver_consumes_superiority_die_and_applies_trip(monkeypatch):
+async def test_standalone_trip_cannot_apply_without_a_hit(monkeypatch):
     from services import combat_maneuver_service as maneuver_service
 
     monkeypatch.setattr(maneuver_service, "roll_dice", lambda expr: {"formula": expr, "total": 5})
@@ -62,23 +62,11 @@ async def test_resolve_maneuver_consumes_superiority_die_and_applies_trip(monkey
         async def get(self, model, entity_id):
             return actor if entity_id == "fighter-1" else None
 
-    result = await maneuver_service.resolve_maneuver(
-        Db(),
-        session=session,
-        combat=FakeCombat(),
-        maneuver_name="trip",
-        target_id="orc-1",
-        flag_modified_func=lambda *_args: None,
-    )
-
-    assert actor.class_resources["superiority_dice_remaining"] == 1
-    assert session.game_state["enemies"][0]["conditions"] == ["prone"]
-    assert result.payload["maneuver"] == "trip"
-    assert result.payload["superiority_die_roll"] == 5
-    assert result.payload["dice_remaining"] == 1
-    assert result.payload["tripped"] is True
-    assert result.payload["dice_roll"] == {"faces": 8, "result": 5, "label": "战技·trip"}
-    assert "绊摔攻击" in result.narration
+    with pytest.raises(maneuver_service.CombatManeuverError, match='武器攻击'):
+        await maneuver_service.resolve_maneuver(Db(), session=session, combat=FakeCombat(),
+            maneuver_name='trip', target_id='orc-1', flag_modified_func=lambda *_args: None)
+    assert actor.class_resources['superiority_dice_remaining'] == 2
+    assert session.game_state['enemies'][0]['conditions'] == []
 
 
 @pytest.mark.asyncio

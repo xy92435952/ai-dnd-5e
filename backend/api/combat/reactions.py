@@ -418,9 +418,15 @@ async def use_reaction(
 
     await assert_character_in_session(player, session, db)
     ts = _get_ts(combat, player_id)
-    if (ts.get('pending_attack') or {}).get('maneuver_prompt') or req.reaction_type in {'precision_attack', 'sweeping_attack'}:
+    if (ts.get('pending_attack') or {}).get('maneuver_prompt') or req.reaction_type in {'precision_attack', 'sweeping_attack', 'trip_attack'}:
         from services.combat_precision_attack_service import resolve_precision_attack
         return await resolve_precision_attack(db, session=session, combat=combat, character=player, req=req)
+    if ts.get('pending_maneuver_save') or req.reaction_type == 'bardic_maneuver_save':
+        from services.combat_maneuver_save_service import resolve_maneuver_bardic_choice
+        return await resolve_maneuver_bardic_choice(db, session=session, combat=combat, character=player, req=req)
+    if ((ts.get('pending_indomitable') or {}).get('continuation') or {}).get('kind') == 'maneuver_save':
+        from services.combat_indomitable_decision_service import resolve_indomitable_decision
+        return await resolve_indomitable_decision(db, session=session, combat=combat, character=player, req=req, user_id=user_id)
     assert_no_pending_attack(combat)
     if ts.get('pending_indomitable') or req.reaction_type == 'indomitable':
         from services.combat_indomitable_decision_service import resolve_indomitable_decision

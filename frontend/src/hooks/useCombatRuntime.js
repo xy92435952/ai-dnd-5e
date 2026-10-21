@@ -415,6 +415,7 @@ export function useCombatRuntime({
     turnNeedsRecovery: flow.turnNeedsRecovery,
     checkNeedsRecovery,
     attackNeedsRecovery: flow.attackNeedsRecovery,
+    attackWaitingForSave: flow.attackWaitingForSave,
     maneuverNeedsRecovery: flow.maneuverNeedsRecovery,
     spellNeedsRecovery: flow.spellNeedsRecovery,
     spellWaiting: flow.spellWaiting,

@@ -1860,6 +1860,11 @@
             "title": "Attack Maneuver Resolved",
             "type": "boolean"
           },
+          "attack_save_resolved": {
+            "default": false,
+            "title": "Attack Save Resolved",
+            "type": "boolean"
+          },
           "attacker_hp_current": {
             "anyOf": [
               {
@@ -1961,6 +1966,18 @@
               }
             ],
             "title": "Maneuver Damage"
+          },
+          "maneuver_effect": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maneuver Effect"
           },
           "outcome": {
             "anyOf": [

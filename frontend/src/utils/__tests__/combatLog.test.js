@@ -7,6 +7,13 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it('keeps trip damage and its saving throw distinct', () => {
+    const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
+      maneuver_damage: { name: 'trip', count: 2, faces: 10, rolls: [3, 4], total: 7 },
+      maneuver_effect: { name: 'trip', save: { total: 8, dc: 15, success: false } },
+    } })
+    expect(view.sections.find(section => section.kind === 'dice').items).toEqual(['绊摔 2d10 (3+4) = 7', '绊摔力量豁免 8 vs DC15：失败'])
+  })
   it('identifies the secondary target and actual sweeping damage separately', () => {
     const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
       damage: 9, total_damage: 9,

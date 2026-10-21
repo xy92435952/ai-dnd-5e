@@ -42,6 +42,8 @@ class CombatActionResult(BaseModel):
     pending_save: bool = False
     pending_maneuver: bool = False
     attack_maneuver_resolved: bool = False
+    attack_save_resolved: bool = False
+    maneuver_effect: Optional[dict[str, Any]] = None
     maneuver: Optional[dict[str, Any]] = None
     maneuver_damage: Optional[dict[str, Any]] = None
     sweeping_attack: Optional[dict[str, Any]] = None

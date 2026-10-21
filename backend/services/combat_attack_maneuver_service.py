@@ -42,10 +42,11 @@ def add_precision_bonus(roll, maneuver):
 
 def roll_attack_maneuver_damage(pending):
     maneuver = pending.get('maneuver') or {}
-    if maneuver.get('name') != 'lunging':
+    if maneuver.get('name') not in {'lunging', 'trip'}:
         return None
     faces = int(maneuver['die'].split('d')[1])
     count = 2 if pending.get('is_crit') else 1
     dice = roll_dice(f'{count}d{faces}')
-    return {'name': 'lunging', 'faces': faces, 'count': count, 'rolls': dice['rolls'],
-        'result': dice['total'], 'total': dice['total'], 'label': '突刺攻击优势骰'}
+    label = '突刺攻击' if maneuver['name'] == 'lunging' else '绊摔攻击'
+    return {'name': maneuver['name'], 'faces': faces, 'count': count, 'rolls': dice['rolls'],
+        'result': dice['total'], 'total': dice['total'], 'label': f'{label}优势骰'}

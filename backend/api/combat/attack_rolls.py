@@ -332,6 +332,8 @@ async def damage_roll(
         raise HTTPException(400, "该攻击未命中，无法掷伤害骰")
     if pending.get('maneuver_prompt'):
         raise HTTPException(409, '请先完成本次攻击的战技选择。')
+    if (pending.get('maneuver') or {}).get('save_pending'):
+        raise HTTPException(409, '正在等待目标完成战技豁免选择。')
     if pending.get("combat_id") and pending["combat_id"] != str(combat.id):
         raise HTTPException(409, "待结算攻击不属于当前战斗")
     _assert_expected_turn_token(combat, pending.get("turn_token"), detail_prefix="Damage roll")
@@ -396,6 +398,10 @@ async def damage_roll(
     )
     from services.combat_hit_maneuver_service import apply_sweeping_damage
     sweeping = await apply_sweeping_damage(db, session=session, combat=combat, character=player, pending=pending, enemies=enemies)
+    from services.combat_maneuver_save_service import apply_maneuver_condition
+    maneuver_effect = await apply_maneuver_condition(db, session=session, pending=pending, enemies=enemies, target_state=target_state)
+    if maneuver_effect:
+        narration += f" {maneuver_effect['narration']}"
     target_results = [sweeping['target_state']] if sweeping and sweeping.get('target_state') else []
     if sweeping:
         narration += f" {sweeping['narration']}"
@@ -448,6 +454,7 @@ async def damage_roll(
             ),
             "crit_extra": damage_resolution.crit_extra,
             "maneuver_damage": damage_resolution.maneuver_damage,
+            "maneuver_effect": maneuver_effect,
             "sweeping_attack": sweeping,
             "target_results": target_results,
             "total_damage": damage_resolution.total_damage,
@@ -498,6 +505,7 @@ async def damage_roll(
         "damage_total":         damage_resolution.damage_roll_result["total"],
         "damage_roll":          damage_resolution.damage_roll_result,
         "maneuver_damage": damage_resolution.maneuver_damage,
+        "maneuver_effect": maneuver_effect,
         "sweeping_attack": sweeping,
         "target_results": target_results,
         "crit_extra":           damage_resolution.crit_extra,
@@ -578,6 +586,7 @@ async def damage_roll(
             ),
             extra_damage_notes=damage_resolution.extra_damage_notes,
             maneuver_damage=damage_resolution.maneuver_damage,
+            maneuver_effect=maneuver_effect,
             sweeping_attack=sweeping,
             target_results=target_results,
             defender_interception=damage_resolution.attack_roll_result.get("defender_interception"),

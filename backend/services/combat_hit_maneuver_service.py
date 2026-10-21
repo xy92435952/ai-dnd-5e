@@ -46,22 +46,37 @@ async def sweeping_targets(db, *, session, combat, character, pending):
 
 
 async def offer_hit_maneuver(db, *, session, combat, character, pending, origin):
-    if pending.get('maneuver') or 'sweeping' not in known_maneuvers(character) or (character.class_resources or {}).get('superiority_dice_remaining', 0) <= 0:
+    learned = set(known_maneuvers(character))
+    if not pending.get('hit') or pending.get('maneuver') or (character.class_resources or {}).get('superiority_dice_remaining', 0) <= 0:
         return None
-    targets = await sweeping_targets(db, session=session, combat=combat, character=character, pending=pending)
-    if not targets:
+    targets = await sweeping_targets(db, session=session, combat=combat, character=character, pending=pending) if 'sweeping' in learned else []
+    options = [{'type': 'sweeping_attack', 'label': f"横扫攻击：{target.name}{'（友方）' if not target.is_enemy else ''}",
+        'target_id': target.id, 'character_id': str(character.id),
+        'cost': '消耗1枚优势骰；第二目标须被原攻击检定命中，不消耗反应'} for target in targets]
+    if 'trip' in learned:
+        options.append({'type': 'trip_attack', 'label': '绊摔攻击', 'target_id': pending['target_id'],
+            'character_id': str(character.id), 'cost': '消耗1枚优势骰加入伤害；大型及更小目标力量豁免失败倒地，不消耗反应'})
+    if not options:
         return None
     prompt = {'trigger': 'weapon_attack_roll', 'resolution_stage': 'before_attack_effect', 'can_react': True,
         'pending_reaction_id': f"hit_maneuver_{pending['pending_attack_id']}", 'combat_id': str(combat.id),
         'reactor_character_id': str(character.id), 'reactor_name': character.name,
         'target_id': pending['target_id'], 'pending_attack_id': pending['pending_attack_id'],
-        'context': f"已命中{pending['target_name']}。可横扫另一目标，或直接继续原攻击伤害。",
-        'options': [{'type': 'sweeping_attack', 'label': f"横扫攻击：{target.name}{'（友方）' if not target.is_enemy else ''}",
-            'target_id': target.id, 'character_id': str(character.id),
-            'cost': '消耗1枚优势骰；第二目标须被原攻击检定命中，不消耗反应'} for target in targets]}
+        'context': f"已命中{pending['target_name']}。选择一项战技，或直接继续原攻击伤害。", 'options': options}
     pending['maneuver_prompt'] = prompt
     pending['attack_origin'] = deepcopy(origin)
     return prompt
+
+
+async def choose_trip_attack(db, *, session, combat, character, pending):
+    if not pending.get('hit') or pending.get('maneuver') or 'trip' not in known_maneuvers(character):
+        raise HTTPException(400, '本次攻击不能使用绊摔攻击。')
+    if (character.class_resources or {}).get('superiority_dice_remaining', 0) <= 0:
+        raise HTTPException(400, '没有剩余优势骰。')
+    from services.combat_attack_maneuver_service import spend_declared_maneuver
+    from services.combat_maneuver_save_service import start_maneuver_save
+    pending['maneuver'] = spend_declared_maneuver(character, 'trip')
+    return await start_maneuver_save(db, session=session, combat=combat, character=character, pending=pending)
 
 
 async def choose_sweeping_attack(db, *, session, combat, character, pending, target_id):

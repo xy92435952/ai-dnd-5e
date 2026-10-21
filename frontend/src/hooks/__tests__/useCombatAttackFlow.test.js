@@ -37,6 +37,22 @@ describe('authoritative combat attacks', () => {
     attackRoll.mockResolvedValue(hit)
     damageRoll.mockResolvedValue(damage)
   })
+  it('waits for the defender save without damage, then resumes the original hit from a fresh snapshot', async () => {
+    const pending = { ...hit, maneuver: { name: 'trip', save_pending: true } }
+    const hook = setup({ combat: { combat_id: 'battle', turn_states: { hero: { pending_attack: pending } } } })
+    expect(hook.result.current.attackWaitingForSave).toBe(true)
+    await run(hook.result)
+    expect(attackRoll).not.toHaveBeenCalled()
+    expect(damageRoll).not.toHaveBeenCalled()
+    expect(hook.deps.setError).toHaveBeenCalledWith(expect.stringContaining('等待目标'))
+    expect(hook.deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    hook.rerender({ ...hook.deps, combat: { combat_id: 'battle', turn_states: { hero: {
+      pending_attack: { ...pending, maneuver: { name: 'trip', save_pending: false } },
+    } } } })
+    await run(hook.result)
+    expect(damageRoll).toHaveBeenCalledExactlyOnceWith('session', 'hit-1')
+    expect(attackRoll).not.toHaveBeenCalled()
+  })
   it.each([false, true])('pauses an attack with hit=%s for a maneuver and resumes only its saved hit', async initiallyHit => {
     const prompt = { trigger: 'weapon_attack_roll', pending_reaction_id: 'precision-1', reactor_character_id: 'hero' }
     attackRoll.mockResolvedValueOnce({ ...hit, hit: initiallyHit, pending_maneuver: true, reaction_prompt: prompt })

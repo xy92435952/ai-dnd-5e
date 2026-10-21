@@ -3,6 +3,17 @@ import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 
 describe('ReactionPrompt', () => {
+  it('shows a maneuver inspiration choice as a saving throw without spending a reaction', () => {
+    const onReact = vi.fn(), onCancel = vi.fn()
+    const prompt = { trigger: 'maneuver_saving_throw', reactor_character_id: 'hero', target_id: 'hero',
+      pending_reaction_id: 'trip-save', options: [{ type: 'bardic_maneuver_save', label: '使用吟游激励', cost: '不消耗反应' }] }
+    render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onReact={onReact} onCancel={onCancel} />)
+    expect(screen.getByRole('dialog', { name: '战技豁免：吟游激励' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /使用吟游激励/ }))
+    expect(onReact).toHaveBeenCalledWith('bardic_maneuver_save', 'hero', 'hero', expect.objectContaining({ pending_reaction_id: 'trip-save' }))
+    fireEvent.click(screen.getByRole('button', { name: '采用原结果' }))
+    expect(onCancel).toHaveBeenCalledWith(prompt)
+  })
   it('keeps distinct sweeping target options and labels a friendly target', () => {
     const onReact = vi.fn()
     render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={{

@@ -205,7 +205,7 @@ export function useCombatFlowHandlers({
     canDriveAiTurnsNow,
   })
 
-  const { handleAttack, attackNeedsRecovery, onAttackManeuverResolved } = useCombatAttackFlow({
+  const { handleAttack, attackNeedsRecovery, attackWaitingForSave, onAttackManeuverResolved } = useCombatAttackFlow({
     setReactionPrompt,
     isMultiplayer: session?.is_multiplayer === true,
     loadCombatSnapshot,
@@ -406,6 +406,7 @@ export function useCombatFlowHandlers({
     turnNeedsRecovery,
     handleAttack,
     attackNeedsRecovery,
+    attackWaitingForSave,
     spellNeedsRecovery,
     spellWaiting,
     handleCastSpell,

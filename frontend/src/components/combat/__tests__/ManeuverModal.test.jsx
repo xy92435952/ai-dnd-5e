@@ -57,8 +57,9 @@ describe('ManeuverModal', () => {
 
     fireEvent.click(trip)
 
-    expect(onUse).toHaveBeenCalledWith('trip')
-    expect(onClose).toHaveBeenCalledTimes(1)
+    expect(trip).toBeDisabled()
+    expect(onUse).not.toHaveBeenCalled()
+    expect(onClose).not.toHaveBeenCalled()
   })
 
   it('closes when the backdrop is clicked', () => {

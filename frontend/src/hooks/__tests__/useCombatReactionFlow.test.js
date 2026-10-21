@@ -32,7 +32,7 @@ describe('reaction command lifecycle', () => {
     expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: true })
   })
 
-  it.each(['shield', 'indomitable', 'precision_attack', 'sweeping_attack'])('restores the original %s choice after a lost response and remount', async type => {
+  it.each(['shield', 'indomitable', 'precision_attack', 'sweeping_attack', 'trip_attack', 'bardic_maneuver_save'])('restores the original %s choice after a lost response and remount', async type => {
     useReaction.mockRejectedValueOnce(new Error('network'))
     const first = renderHook(() => useCombatReactionFlow(props()))
     await act(async () => { await first.result.current.handleReaction(type, type === 'sweeping_attack' ? 'secondary' : null) })
@@ -46,6 +46,15 @@ describe('reaction command lifecycle', () => {
     await act(async () => { await restored.result.current.handleReaction('hellish_rebuke', 'different') })
     expect(useReaction.mock.calls[1]).toEqual(original)
     expect(restored.result.current.reactionNeedsRecovery).toBe(false)
+  })
+  it('does not advance AI after a defender resolves a weapon maneuver save', async () => {
+    useReaction.mockResolvedValueOnce({ attack_save_resolved: true, pending_save: false, reaction_prompt: null,
+      turn_state: { reaction_used: false }, target_state: { target_id: 'hero', class_resources: { indomitable_remaining: 0 } } })
+    const deps = props()
+    const hook = renderHook(() => useCombatReactionFlow(deps))
+    await act(async () => hook.result.current.handleReaction('indomitable'))
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(deps.setClassResources).toHaveBeenCalledWith({ indomitable_remaining: 0 })
   })
 
   it('hands an attack maneuver back to the attack flow without advancing AI or consuming a reaction', async () => {

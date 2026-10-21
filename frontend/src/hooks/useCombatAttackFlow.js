@@ -97,7 +97,7 @@ export function useCombatAttackFlow({
     try {
       let attack = pendingAttack
       // Re-read the original receipt if another device may have resolved this choice.
-      if (attack?.pending_maneuver && saved?.intent) attack = null
+      if ((attack?.pending_maneuver || attack?.pending_save) && saved?.intent && !pending) attack = null
       if (!attack) {
         if (!saved) {
           saved = { intent: {
@@ -159,6 +159,11 @@ export function useCombatAttackFlow({
         needsRefresh = true
         return
       }
+      if (attack.pending_save || attack.maneuver?.save_pending) {
+        setError('正在等待目标完成战技豁免；选择完成后可继续结算本次攻击。')
+        needsRefresh = true
+        return
+      }
 
       // Persist a snapshot-recovered hit before submitting damage too. This also
       // recovers a lost winning-hit response after CombatState has been deleted.
@@ -176,7 +181,7 @@ export function useCombatAttackFlow({
       showDice({ source: 'server', faces, result: rolls.reduce((a, b) => a + b, 0),
         rolls, count: rolls.length,
         label: `${damage.is_crit ? '伤害骰（暴击）' : '伤害骰'}${damage.maneuver_damage
-          ? ` · 突刺 d${damage.maneuver_damage.faces}：${damage.maneuver_damage.rolls.join('+')}` : ''}${damage.sweeping_attack
+          ? ` · ${damage.maneuver_damage.name === 'trip' ? '绊摔' : '突刺'} d${damage.maneuver_damage.faces}：${damage.maneuver_damage.rolls.join('+')}` : ''}${damage.sweeping_attack
           ? ` · 横扫：${damage.sweeping_attack.damage_roll.total}` : ''}`,
       })
       if (!command) {
@@ -189,6 +194,7 @@ export function useCombatAttackFlow({
       addLog({ role: 'player', content: damage.narration, log_type: 'combat',
         dice_result: { damage: damage.damage_total, total_damage: damage.total_damage,
           ...(damage.maneuver_damage ? { maneuver_damage: damage.maneuver_damage } : {}),
+          ...(damage.maneuver_effect ? { maneuver_effect: damage.maneuver_effect } : {}),
           ...(damage.sweeping_attack ? { sweeping_attack: damage.sweeping_attack } : {}) },
         rule_result: `实际伤害 ${damage.total_damage}`,
         state_changes: buildCombatStateChangeSummary(damage, { targetName: attack.target_name }),
@@ -228,7 +234,8 @@ export function useCombatAttackFlow({
     setError, showDice, addLog, setTurnState, setCombat, setSelectedTarget,
     setSmitePrompt, setCombatOver, loadCombatSnapshot, classResources,
     useLuckyAttack, setUseLuckyAttack, useBardicAttack, setUseBardicAttack,
-    setClassResources, setReactionPrompt, command, pendingAttack, key, remember])
+    setClassResources, setReactionPrompt, command, pendingAttack, pending, key, remember])
 
-  return { handleAttack, onAttackManeuverResolved, attackNeedsRecovery: Boolean(command || pendingAttack) }
+  return { handleAttack, onAttackManeuverResolved, attackNeedsRecovery: Boolean(command || pendingAttack),
+    attackWaitingForSave: Boolean(pending?.maneuver?.save_pending) }
 }

@@ -18,7 +18,7 @@ async def sweeping_battle(battle, db_session, sample_character):
     hero.level, hero.subclass = 5, 'Battle Master'
     hero.derived = calc_derived('Fighter', hero.level, hero.ability_scores, hero.subclass)
     hero.equipment = {'weapons': [{'name': 'Greatsword', 'equipped': True, 'damage': '2d6', 'damage_type': 'slashing'}]}
-    hero.class_resources = {'superiority_dice_remaining': 3, 'maneuvers_known': ['sweeping', 'precision', 'trip']}
+    hero.class_resources = {'superiority_dice_remaining': 3, 'maneuvers_known': ['sweeping', 'precision', 'rally']}
     second = {'id': 'second', 'name': 'Second', 'hp_current': 20, 'derived': {'hp_max': 20, 'ac': 12}}
     outside = {'id': 'outside', 'name': 'Outside', 'hp_current': 20, 'derived': {'hp_max': 20, 'ac': 12}}
     session.game_state = {**session.game_state, 'enemies': [*session.game_state['enemies'], second, outside]}
@@ -143,7 +143,7 @@ async def test_sweeping_not_offered_without_a_legal_unused_melee_hit(client, db_
     session, combat, hero, headers, body, calls = sweeping_battle
     hero.class_resources = {**hero.class_resources, 'maneuvers_known': ['sweeping', 'lunging']}
     if reason == 'no_dice': hero.class_resources['superiority_dice_remaining'] = 0
-    if reason == 'unlearned': hero.class_resources['maneuvers_known'] = ['trip']
+    if reason == 'unlearned': hero.class_resources['maneuvers_known'] = ['rally']
     if reason == 'declared_maneuver': body = {**body, 'maneuver': 'lunging'}
     if reason == 'ranged':
         hero.equipment = {'weapons': [{'name': 'Longbow', 'equipped': True, 'ammo': 3}]}

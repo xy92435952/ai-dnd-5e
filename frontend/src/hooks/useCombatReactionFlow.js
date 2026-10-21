@@ -84,7 +84,7 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
         setLairActionPrompt?.(result.lair_action_prompt)
         setLegendaryActionPrompt?.(null)
       } else if (result.legendary_action_prompt) setLegendaryActionPrompt?.(result.legendary_action_prompt)
-      allowAi = !bardicChoice && !result.pending_save && !result.reaction_prompt && !result.attack_maneuver_resolved
+      allowAi = !bardicChoice && !result.pending_save && !result.reaction_prompt && !result.attack_maneuver_resolved && !result.attack_save_resolved
         && !result.combat_over && !result.lair_action_prompt && !result.legendary_action_prompt
     } catch (error) {
       const status = error.response?.status ?? error.status

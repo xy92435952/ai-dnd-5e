@@ -157,7 +157,7 @@ async def test_declared_attack_maneuvers_keep_reach_and_damage_on_one_attack(cli
     hero = sample_character
     hero.level, hero.subclass = level, 'Battle Master'
     hero.derived = calc_derived('Fighter', level, hero.ability_scores, hero.subclass)
-    hero.class_resources = {'superiority_dice_remaining': 3, 'maneuvers_known': ['lunging', 'precision', 'trip']}
+    hero.class_resources = {'superiority_dice_remaining': 3, 'maneuvers_known': ['lunging', 'precision', 'rally']}
     hero.equipment = {'weapons': [{'name': weapon, 'damage': '2d6' if weapon == 'Greatsword' else '1d10',
         'damage_type': 'slashing', 'equipped': True}]}
     combat.entity_positions = {**combat.entity_positions, 'target': {'x': 5 + distance, 'y': 5}}
