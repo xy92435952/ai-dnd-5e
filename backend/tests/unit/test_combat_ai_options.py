@@ -16,6 +16,16 @@ def plan(data):
     return build_decision_options(**data)
 
 
+@pytest.mark.parametrize('weapon,can_attack', [('Glaive', True), ('Longsword', False)])
+def test_immobile_companion_can_attack_with_its_actual_weapon_reach(weapon, can_attack):
+    actor = {'id': 'ally', 'name': 'Ally', 'hp_current': 20, 'derived': {'speed': 0},
+        'conditions': ['grappled'], 'equipment': {'weapons': [{'name': weapon, 'equipped': True}]}}
+    enemy = {'id': 'enemy', 'name': 'Enemy', 'hp_current': 10}
+    options = build_decision_options(actor=actor, actor_is_enemy=False, all_characters=[actor], all_enemies=[enemy],
+        positions={'ally': {'x': 0, 'y': 0}, 'enemy': {'x': 2, 'y': 0}})
+    assert any(option['action_type'] == 'attack' for option in options) == can_attack
+
+
 def test_rescue_candidate_targets_downed_friend_not_dead_or_enemy():
     data = scenario('rescue_downed')
     choice = select_decision(plan(data))

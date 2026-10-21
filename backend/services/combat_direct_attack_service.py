@@ -10,7 +10,8 @@ from services.combat_attack_modifier_service import (
     choose_feat_power_attack,
 )
 from services.combat_action_rules_service import CombatActionRuleError, validate_can_take_action
-from services.combat_ammunition_service import consume_attack_weapon_resource
+from services.combat_ammunition_service import consume_attack_weapon_resource, character_melee_reach
+from services.combat_grid_service import check_attack_range
 from services.combat_attack_roll_service import CombatAttackRollError
 from services.combat_attack_targeting_service import get_target_conditions, resolve_attack_target
 from services.combat_charmed_service import CHARMED_ATTACK_ERROR, is_charmed_by_target
@@ -103,6 +104,14 @@ async def prepare_direct_attack(
         resolved_target_id,
     ):
         raise CombatAttackRollError(400, CHARMED_ATTACK_ERROR)
+
+    positions = dict(positions_override or combat.entity_positions or {})
+    in_range, _, range_error = check_attack_range(
+        positions.get(str(player_id)), positions.get(str(resolved_target_id)), is_ranged,
+        melee_reach=character_melee_reach(player),
+    )
+    if not in_range:
+        raise CombatAttackRollError(400, range_error)
 
     player_conditions = list(player.conditions or []) if player else []
     target_conditions = await get_target_conditions(db, target, enemies)

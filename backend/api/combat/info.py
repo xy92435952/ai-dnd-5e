@@ -217,6 +217,7 @@ async def predict_action_endpoint(
     defense_modifiers = svc.get_defense_modifiers(target_conditions)
 
     weapon_profile = None
+    reach_preview = {}
     if req.action_key == "atk":
         weapon = choose_attack_weapon(attacker.equipment, is_ranged=req.is_ranged, weapon_name=req.weapon_name)
         if req.weapon_name and (not weapon or weapon.get("name") != req.weapon_name):
@@ -225,8 +226,19 @@ async def predict_action_endpoint(
         weapon_profile = {"name": (weapon or {}).get("zh") or (weapon or {}).get("name") or "默认攻击",
                           "dice": damage.damage_dice, "modifier": damage.dmg_mod,
                           "type": (weapon or {}).get("damage_type") or "bludgeoning"}
+        if not req.is_ranged:
+            from services.combat_ammunition_service import melee_weapon_reach
+            from services.combat_grid_service import check_attack_range
+            from services.wild_shape_service import natural_weapon
+            reach = melee_weapon_reach(natural_weapon(attacker) or weapon)
+            reach_preview['melee_reach_ft'] = reach
+            positions = (combat.entity_positions or {}) if combat else {}
+            origin, destination = positions.get(str(req.attacker_id)), positions.get(str(req.target_id))
+            if origin is not None and destination is not None:
+                in_range, distance, _ = check_attack_range(origin, destination, False, melee_reach=reach)
+                reach_preview.update(in_range=in_range, distance_ft=distance * 5)
 
-    return build_combat_prediction(
+    prediction = build_combat_prediction(
         attacker_derived=a_derived,
         attacker_conditions=attacker_conditions,
         target={
@@ -245,6 +257,7 @@ async def predict_action_endpoint(
         cover_detail=cover_info.to_prediction_detail(),
         weapon_profile=weapon_profile,
     )
+    return {**prediction, **reach_preview}
 
 
 # ── 玩家战斗行动 ──────────────────────────────────────────

@@ -256,6 +256,25 @@ async def test_declared_precision_uses_one_arrow_and_one_die_or_rejects_empty_qu
     assert hero.class_resources['superiority_dice_remaining'] == (2 if ammo else 3)
 
 
+async def test_weapon_reach_preview_matches_two_step_attack_without_mutation(client, db_session, battle, sample_character):
+    session, combat, headers, body, calls = battle
+    sample_character.equipment = {'weapons': [{'name': 'Glaive', 'equipped': True}, {'name': 'Longsword'}]}
+    combat.entity_positions = {**combat.entity_positions, 'target': {'x': 7, 'y': 5}}
+    await db_session.commit()
+    url = f'/game/combat/{session.id}'
+    for weapon, reach, in_range in [('Glaive', 10, True), ('Longsword', 5, False)]:
+        response = await client.post(url + '/predict', headers=headers, json={
+            'attacker_id': sample_character.id, 'target_id': 'target', 'action_key': 'atk', 'weapon_name': weapon})
+        assert response.status_code == 200, response.text
+        assert response.json()['in_range'] == in_range
+        assert response.json()['melee_reach_ft'] == reach and response.json()['distance_ft'] == 10
+    assert not calls
+    await db_session.refresh(combat)
+    assert not combat.turn_states
+    attack = await client.post(url + '/attack-roll', headers=headers, json={**body, 'weapon_name': 'Glaive'})
+    assert attack.status_code == 200, attack.text
+
+
 async def test_attack_and_damage_retry_once_and_hide_receipts(client, db_session, battle):
     session, combat, headers, body, calls = battle
     url = f"/game/combat/{session.id}"

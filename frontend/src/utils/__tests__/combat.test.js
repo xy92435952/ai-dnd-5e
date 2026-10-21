@@ -740,6 +740,14 @@ describe('combat grid helpers', () => {
     ])
   })
 
+  it('shows actual reach and distance instead of a usable hit chance for an unreachable target', () => {
+    const rows = buildCombatPreviewRows({ prediction: { weapon_name: 'Glaive', melee_reach_ft: 10,
+      distance_ft: 15, in_range: false, hit_rate: 0.8 } })
+    expect(rows).toContainEqual({ label: '武器触及', value: '10 尺' })
+    expect(rows).toContainEqual({ label: '目标距离', value: '15 尺', tone: 'bad' })
+    expect(rows).toContainEqual({ label: '命中率', value: '超出武器触及', tone: 'bad' })
+  })
+
   it('getCombatPredictionActionKey 按职业推导预测动作', () => {
     expect(getCombatPredictionActionKey('Paladin')).toBe('smite')
     expect(getCombatPredictionActionKey('游荡者')).toBe('sneak')

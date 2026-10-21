@@ -159,7 +159,10 @@ async def handle_ai_attack_action(
             actor_id=actor_id,
         )
 
-        in_range, ai_dist, _ = _check_attack_range(ai_atk_pos, ai_tgt_pos, ai_is_ranged)
+        from services.combat_ammunition_service import character_melee_reach
+        ai_reach = character_melee_reach(achar) if achar else 5
+        reach_kwargs = {'melee_reach': ai_reach} if not ai_is_ranged and ai_reach != 5 else {}
+        in_range, ai_dist, _ = _check_attack_range(ai_atk_pos, ai_tgt_pos, ai_is_ranged, **reach_kwargs)
         if not in_range and ai_atk_pos and ai_tgt_pos:
             actor_ts_pre = _get_ts(combat, actor_id)
             actor_conditions = (
@@ -253,7 +256,7 @@ async def handle_ai_attack_action(
                         ready_action_results.extend(move_ready_results)
                         positions = dict(combat.entity_positions or positions)
                 all_narrations.append(f"🏃 {actor_name} 向目标移动了 {move_result['steps']*5}ft")
-                in_range, ai_dist, _ = _check_attack_range(new_pos, ai_tgt_pos, ai_is_ranged)
+                in_range, ai_dist, _ = _check_attack_range(new_pos, ai_tgt_pos, ai_is_ranged, **reach_kwargs)
                 if in_range:
                     ai_cover = svc.get_cover_bonus(ai_grid, new_pos, ai_tgt_pos)
                     if ai_cover > 0:

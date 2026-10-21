@@ -11,6 +11,7 @@ from services.combat_concentration_effect_service import clear_concentration_eff
 from services.combat_damage_bonus_service import apply_sustained_damage_effects
 from services.combat_guiding_bolt_service import consume_guiding_bolt_condition
 from services.combat_grid_service import chebyshev_distance
+from services.combat_ammunition_service import character_melee_reach
 from services.combat_service import CombatService
 from services.combat_temporary_hp_service import (
     apply_armor_of_agathys_retaliation_to_enemy,
@@ -43,7 +44,7 @@ async def resolve_opportunity_attacks(
 
     规则：
       - 移动方未脱离接战（disengaged=False）
-      - 从威胁者的临近格（Chebyshev<=1）移入非临近格
+      - 从威胁者所用近战武器的触及内移出触及（角色触及属性包括长柄武器）
       - 威胁者本轮 reaction 尚未使用
     """
     state = session.game_state or {}
@@ -199,10 +200,11 @@ async def resolve_opportunity_attacks(
             and str(session.player_character_id) not in excluded
         ):
             player_position = positions.get(str(session.player_character_id))
+            player_reach = character_melee_reach(player) // 5
             if (
                 player_position
-                and chebyshev_distance(player_position, old_pos) <= 1
-                and chebyshev_distance(player_position, new_pos) > 1
+                and chebyshev_distance(player_position, old_pos) <= player_reach
+                and chebyshev_distance(player_position, new_pos) > player_reach
             ):
                 player_turn_state = get_turn_state(combat, session.player_character_id)
                 if not player_turn_state.get("reaction_used"):
@@ -305,9 +307,10 @@ async def resolve_opportunity_attacks(
             companion_position = positions.get(str(companion_id))
             if not companion_position:
                 continue
+            companion_reach = character_melee_reach(companion) // 5
             if (
-                chebyshev_distance(companion_position, old_pos) <= 1
-                and chebyshev_distance(companion_position, new_pos) > 1
+                chebyshev_distance(companion_position, old_pos) <= companion_reach
+                and chebyshev_distance(companion_position, new_pos) > companion_reach
             ):
                 if mobile_blocks_opportunity_from(moving_turn_state, companion_id):
                     continue

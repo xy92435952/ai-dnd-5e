@@ -49,7 +49,9 @@ export function buildCombatPreviewRows({ prediction = null, skill = null, player
 
   if (prediction) {
     if (prediction.weapon_name) rows.push({ label: '武器', value: prediction.weapon_name })
-    rows.push({ label: '命中率', value: formatPercent(prediction.hit_rate), tone: prediction.advantage ? 'good' : prediction.disadvantage ? 'bad' : 'neutral' })
+    if (prediction.melee_reach_ft !== undefined) rows.push({ label: '武器触及', value: `${prediction.melee_reach_ft} 尺` })
+    if (prediction.distance_ft !== undefined) rows.push({ label: '目标距离', value: `${prediction.distance_ft} 尺`, tone: prediction.in_range === false ? 'bad' : 'neutral' })
+    rows.push({ label: '命中率', value: prediction.in_range === false ? '超出武器触及' : formatPercent(prediction.hit_rate), tone: prediction.in_range === false ? 'bad' : prediction.advantage ? 'good' : prediction.disadvantage ? 'bad' : 'neutral' })
     if (prediction.crit_rate !== undefined) rows.push({ label: '暴击率', value: formatPercent(prediction.crit_rate) })
     rows.push({ label: '伤害', value: formatDamagePreview(prediction) })
     const damageRange = formatDamageRange(prediction)

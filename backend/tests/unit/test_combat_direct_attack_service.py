@@ -487,18 +487,22 @@ async def test_prepare_direct_ranged_attack_against_distant_prone_target_has_dis
 
 
 @pytest.mark.asyncio
-async def test_prepare_direct_attack_uses_positions_override_for_ready_reach():
+@pytest.mark.parametrize('weapon,distance', [(None, 1), ('Glaive', 2)])
+async def test_prepare_direct_attack_uses_positions_override_for_ready_reach(weapon, distance):
     from services import combat_direct_attack_service as direct_attack
 
     combat_service = FakeCombatService()
     combat = FakeCombat()
     combat.turn_states["char-1"]["being_helped"] = False
     combat.entity_positions["goblin-1"] = {"x": 4, "y": 0}
+    actor = FakeFighter()
+    if weapon:
+        actor.equipment = {'weapons': [{'name': weapon, 'equipped': True}]}
 
     prepared = await direct_attack.prepare_direct_attack(
         FakeDb(),
         combat=combat,
-        player=FakeFighter(),
+        player=actor,
         player_id="char-1",
         target_id="goblin-1",
         enemies=[{
@@ -513,12 +517,19 @@ async def test_prepare_direct_attack_uses_positions_override_for_ready_reach():
         save_turn_state_func=save_turn_state,
         positions_override={
             "char-1": {"x": 0, "y": 0},
-            "goblin-1": {"x": 1, "y": 0},
+            "goblin-1": {"x": distance, "y": 0},
         },
     )
 
-    assert combat_service.last_attack_kwargs["distance"] == 1
+    assert combat_service.last_attack_kwargs["distance"] == distance
     assert prepared.attack_result["hit"] is True
+
+    from services.combat_attack_roll_service import CombatAttackRollError
+    with pytest.raises(CombatAttackRollError, match='近战范围'):
+        await direct_attack.prepare_direct_attack(FakeDb(), combat=FakeCombat(), player=actor,
+            player_id='char-1', target_id='goblin-1', enemies=[{'id':'goblin-1', 'name':'Goblin', 'hp_current':8, 'derived':{}}],
+            is_ranged=False, combat_service=FakeCombatService(), save_turn_state_func=save_turn_state,
+            positions_override={'char-1':{'x':0,'y':0}, 'goblin-1':{'x':distance + 1,'y':0}})
 
 
 @pytest.mark.asyncio

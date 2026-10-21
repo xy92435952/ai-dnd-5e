@@ -65,7 +65,8 @@ def fake_save_turn_state(combat, entity_id, turn_state):
 
 
 @pytest.mark.asyncio
-async def test_ai_attack_action_records_action_usage(monkeypatch):
+@pytest.mark.parametrize('weapon,distance', [(None, 1), ('Glaive', 2)])
+async def test_ai_attack_action_records_action_usage(monkeypatch, weapon, distance):
     import api.combat.ai_turn_attack as attack
 
     async def fake_advance_ai_turn(combat, *_args, **_kwargs):
@@ -81,6 +82,8 @@ async def test_ai_attack_action_records_action_usage(monkeypatch):
         "derived": {"hp_max": 10, "ac": 10},
     }
     combat = FakeCombat()
+    combat.entity_positions['enemy-1'] = {'x': distance, 'y': 0}
+    combat.turn_states['ally-1']['movement_max'] = 0
     db = FakeDb()
 
     monkeypatch.setattr(attack, "advance_ai_turn", fake_advance_ai_turn)
@@ -124,7 +127,7 @@ async def test_ai_attack_action_records_action_usage(monkeypatch):
             concentration=None,
             conditions=[],
             condition_durations={},
-            equipment={},
+            equipment={'weapons': [{'name': weapon, 'equipped': True}]} if weapon else {},
         ),
         actor_derived={"attack_bonus": 5, "damage_type": "slashing"},
         player=SimpleNamespace(id="player-1", hp_current=20),
@@ -145,6 +148,7 @@ async def test_ai_attack_action_records_action_usage(monkeypatch):
     assert turn_state["attacks_made"] == 1
     assert combat.current_turn_index == 1
     assert db.committed is True
+    assert combat.entity_positions['ally-1'] == {'x': 0, 'y': 0}
 
 
 @pytest.mark.asyncio

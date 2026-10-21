@@ -78,6 +78,8 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
     add('dodge', score=0, reason='保持警戒，等待可行的行动机会')
     ranged = infer_ai_is_ranged(archer=None if actor_is_enemy else SimpleNamespace(equipment=actor.get('equipment') or {}),
                                enemies=[actor], actor_id=str(actor.get('id')))
+    from services.combat_ammunition_service import character_melee_reach
+    reach = character_melee_reach(actor) if not actor_is_enemy else 5
     exits = (battlefield or {}).get('exit_cells') or []
     role = actor.get('tactical_role', 'striker')
     for target in targets:
@@ -95,10 +97,10 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
             anchor = actor.get('guard_position') or origin
             if chebyshev_distance(anchor, pos) > profile['guard_radius'] and not exits:
                 continue
-        in_range = check_attack_range(origin, pos, ranged)[0]
+        in_range = check_attack_range(origin, pos, ranged, melee_reach=reach)[0]
         moved = None if in_range else ai_move_toward(origin, pos, budget, positions, str(actor['id']), grid_data)
         can_approach = moved and _movement_allowed(actor, origin, moved, positions)
-        if in_range or (can_approach and check_attack_range(moved, pos, ranged)[0]):
+        if in_range or (can_approach and check_attack_range(moved, pos, ranged, melee_reach=reach)[0]):
             add('attack', target, score=score, reason='拦截接近出口的对手' if exits and actor_is_enemy else
                 '攻击可见的落单目标' if profile['archetype'] == 'beast' and isolated else '攻击当前可接战目标',
                 _approach=bool(can_approach))

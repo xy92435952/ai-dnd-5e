@@ -176,6 +176,14 @@ def is_thrown_weapon(weapon: dict[str, Any]) -> bool:
     return _has_thrown_property(weapon)
 
 
+def character_melee_reach(character) -> int:
+    """Default character weapon reach; temporary one-attack maneuvers never enter here."""
+    from services.wild_shape_service import natural_weapon
+    natural = natural_weapon(character)
+    equipment = character.get('equipment') if isinstance(character, dict) else getattr(character, 'equipment', None)
+    return melee_weapon_reach(natural or choose_attack_weapon(equipment or {}, is_ranged=False))
+
+
 def _select_attack_weapon_index(
     weapons: list[Any],
     *,

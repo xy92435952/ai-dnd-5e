@@ -93,6 +93,31 @@ async def test_incapacitated_enemy_cannot_make_opportunity_attack(monkeypatch):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize('companion', [False, True])
+@pytest.mark.parametrize('old,new,triggered', [(1, 2, False), (2, 3, True), (3, 4, False)])
+async def test_reach_weapon_opportunity_waits_until_target_leaves_ten_feet(monkeypatch, companion, old, new, triggered):
+    from services import combat_opportunity_attack_service as opportunity
+    from unittest.mock import Mock
+    actor = SimpleNamespace(id='ally' if companion else 'hero-1', name='Fighter', hp_current=20,
+        conditions=[], derived={}, equipment={'weapons': [{'name': 'Glaive', 'equipped': True}]})
+    class Roster:
+        def __init__(self, *args): pass
+        async def companions_alive(self): return [actor] if companion else []
+    attack = Mock(return_value=FakeAttackResult())
+    monkeypatch.setattr(opportunity, 'CharacterRoster', Roster)
+    monkeypatch.setattr(opportunity.svc, 'resolve_melee_attack', attack)
+    monkeypatch.setattr(opportunity.svc, '_build_narration', lambda *args: 'Miss')
+    monkeypatch.setattr(opportunity, 'save_turn_state', lambda combat, id, state: combat.turn_states.update({id: state}))
+    enemy = {'id': 'enemy', 'name': 'Enemy', 'hp_current': 10, 'derived': {}}
+    combat = _combat()
+    result = await opportunity.resolve_opportunity_attacks(FakeDb({actor.id: actor}), _session([enemy]), combat,
+        'enemy', {'x': old, 'y': 0}, {'x': new, 'y': 0}, {actor.id: {'x': 0, 'y': 0}})
+    assert len(result) == int(triggered)
+    assert attack.call_count == int(triggered)
+    assert bool(combat.turn_states.get(actor.id, {}).get('reaction_used')) == triggered
+
+
+@pytest.mark.asyncio
 async def test_mobile_target_does_not_make_opportunity_attack(monkeypatch):
     from services import combat_opportunity_attack_service as opportunity
 
