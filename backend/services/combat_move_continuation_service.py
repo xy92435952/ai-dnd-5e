@@ -97,6 +97,7 @@ def public_move_state(state):
 
 def movement_owner_for_prompt(pending):
     return (pending.get('movement_owner_id') or
+        (pending.get('continuation') or {}).get('movement_owner_id') or
         ((pending.get('continuation') or {}).get('pending_hit') or {}).get('movement_owner_id'))
 
 
@@ -105,7 +106,7 @@ def movement_waiting_prompt(states, owner_id):
     ordered = [owner_id, *(actor_id for actor_id in states if actor_id != owner_id)]
     for actor_id in ordered:
         state = states.get(actor_id) or {}
-        for key in ('pending_indomitable', 'pending_attack_reaction'):
+        for key in ('pending_indomitable', 'pending_reaction_save', 'pending_attack_reaction'):
             pending = state.get(key) or {}
             owner = movement_owner_for_prompt(pending)
             if owner != owner_id and not (actor_id == owner_id and owner is None):
@@ -196,7 +197,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
     state = get_turn_state(combat, req.character_id) if combat else {}
     owner_id = req.character_id
-    for pending in (state.get('pending_indomitable') or {}, state.get('pending_attack_reaction') or {}):
+    for pending in (state.get('pending_indomitable') or {}, state.get('pending_reaction_save') or {}, state.get('pending_attack_reaction') or {}):
         if pending.get('pending_reaction_id') == req.pending_reaction_id:
             owner_id = movement_owner_for_prompt(pending) or owner_id
     owner_state = get_turn_state(combat, owner_id) if combat else {}
@@ -231,7 +232,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             receipt = combat_receipt(session, f'move:{move_req.request_id}') if move_req.request_id else None
             moved = deepcopy(receipt.response) if receipt else {
                 'entity_id': owner_id, **(combat.entity_positions or {}).get(owner_id, {})}
-            moved.update(pending_movement=True, pending_save=waiting.get('trigger') == 'failed_saving_throw',
+            moved.update(pending_movement=True, pending_save=waiting.get('trigger') in {'failed_saving_throw', 'reaction_saving_throw'},
                 reaction_prompt=waiting, turn_state=public_move_state(state))
             saved = state[PENDING_MOVE]
             moved['opportunity_attacks'] = [{'attacker': entry['attacker'], 'target': entry['target'], **entry['result']}

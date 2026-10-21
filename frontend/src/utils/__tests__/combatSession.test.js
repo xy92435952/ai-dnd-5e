@@ -8,6 +8,10 @@ import {
 import { buildCombatLogView } from '../combatLog'
 
 describe('applyCombatSessionSnapshot', () => {
+  it('restores a reaction spell save after the attacker has spent its reaction', () => {
+    const prompt = { trigger: 'reaction_saving_throw', pending_reaction_id: 'rebuke-save', reactor_character_id: 'hero' }
+    expect(getPendingReactionPrompt({ reaction_used: true, pending_reaction_save: prompt }, 'hero')).toEqual(prompt)
+  })
   it('restores a maneuver saving throw choice independently of the reaction budget', () => {
     const prompt = { trigger: 'maneuver_saving_throw', pending_reaction_id: 'save-trip', reactor_character_id: 'hero' }
     expect(getPendingReactionPrompt({ reaction_used: true, pending_maneuver_save: prompt }, 'hero')).toEqual(prompt)

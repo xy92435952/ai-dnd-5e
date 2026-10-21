@@ -44,11 +44,10 @@ async def offer_incoming_reaction(db, session, combat, character, pending):
     if not pending or not await character_operator(db, session, character):
         return None
     if pending.get("resolution_stage") == "after_damage":
-        attacker = next((enemy for enemy in (session.game_state or {}).get("enemies", [])
-                         if str(enemy.get("id")) == str(pending["attacker_id"])), None)
+        attacker = await incoming_damage_source(db, session, pending['attacker_id'])
         if not attacker or not resolve_counterspell_eligibility(reactor=character,
                 caster_id=pending["attacker_id"], combat=combat,
-                caster_conditions=attacker.get("conditions", []))["can_counterspell"]:
+                caster_conditions=(attacker.get('conditions', []) if isinstance(attacker, dict) else attacker.conditions or []))["can_counterspell"]:
             return None
     state = get_turn_state(combat, character.id)
     state["pending_attack_reaction"] = pending
@@ -147,10 +146,20 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
         "concentration_check": concentration_log.dice_result if concentration_log else None}
 
 
-async def offer_after_incoming_damage(db, session, combat, character, pending, damage):
+async def incoming_damage_source(db, session, actor_id):
+    """Resolve only a participant of this session, never a foreign character."""
     attacker = next((enemy for enemy in (session.game_state or {}).get('enemies', [])
-                     if str(enemy.get('id')) == str(pending['attacker_id'])), None)
-    if damage <= 0 or not attacker or int(attacker.get('hp_current', 0)) <= 0:
+                     if str(enemy.get('id')) == str(actor_id)), None)
+    if attacker is not None:
+        return attacker
+    character = await db.get(Character, actor_id)
+    return character if character and str(character.session_id) == str(session.id) else None
+
+
+async def offer_after_incoming_damage(db, session, combat, character, pending, damage):
+    attacker = await incoming_damage_source(db, session, pending['attacker_id'])
+    hp = attacker.get('hp_current', 0) if isinstance(attacker, dict) else getattr(attacker, 'hp_current', 0)
+    if damage <= 0 or not attacker or int(hp or 0) <= 0 or str(pending['attacker_id']) == str(character.id):
         return None
     after = build_pending_attack_reaction(attacker_id=pending['attacker_id'],
         attacker_name=pending['attacker_name'], target_id=character.id,

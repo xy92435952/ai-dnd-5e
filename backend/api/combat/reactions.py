@@ -444,6 +444,10 @@ async def _use_reaction(
 
     await assert_character_in_session(player, session, db)
     ts = _get_ts(combat, player_id)
+    if ts.get('pending_reaction_save') or req.reaction_type == 'bardic_reaction_save':
+        from services.combat_reaction_spell_save_service import resolve_reaction_save_choice
+        response = await resolve_reaction_save_choice(db, session=session, combat=combat, character=player, req=req)
+        return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     if ts.get('pending_maneuver_move') or req.reaction_type == 'maneuver_move':
         from services.combat_maneuvering_service import resolve_maneuver_movement
         return await resolve_maneuver_movement(db, session=session, combat=combat, character=player, req=req)
@@ -824,16 +828,23 @@ async def _use_reaction(
         known = set(player.known_spells or []) | set(player.prepared_spells or [])
         if "Hellish Rebuke" not in known and "hellish_rebuke" not in known:
             raise HTTPException(400, "You have not learned Hellish Rebuke")
-        attacker = next((enemy for enemy in enemies if str(enemy.get("id")) == str(req.target_id)), None)
-        if not attacker or int(attacker.get("hp_current", 0) or 0) <= 0:
-            raise HTTPException(400, "Hellish Rebuke requires its living attacking enemy")
+        from services.combat_incoming_attack_service import incoming_damage_source
+        attacker = await incoming_damage_source(db, session, req.target_id)
+        attacker_hp = attacker.get('hp_current', 0) if isinstance(attacker, dict) else getattr(attacker, 'hp_current', 0)
+        if not attacker or int(attacker_hp or 0) <= 0 or str(req.target_id) == str(player.id):
+            raise HTTPException(400, "Hellish Rebuke requires its living attacker")
         eligibility = resolve_counterspell_eligibility(reactor=player, caster_id=req.target_id,
-            combat=combat, caster_conditions=attacker.get("conditions", []))
+            combat=combat, caster_conditions=(attacker.get('conditions', []) if isinstance(attacker, dict) else attacker.conditions or []))
         if not eligibility["can_counterspell"]:
             raise HTTPException(400, "Hellish Rebuke requires seeing the attacker within 60 feet")
         slots = dict(player.spell_slots or {})
         if slots.get("1st", 0) <= 0:
             raise HTTPException(400, "没有可用的1环法术位")
+        if isinstance(attacker, Character):
+            from services.combat_reaction_spell_save_service import start_character_rebuke
+            response = await start_character_rebuke(db, session=session, combat=combat, caster=player,
+                target=attacker, req=req, pending=pending_reaction, command_payload=reaction_payload)
+            return await _project_ai_control_prompts_for_user(db, session, user_id, response)
         slots["1st"] -= 1
         player.spell_slots = slots
 

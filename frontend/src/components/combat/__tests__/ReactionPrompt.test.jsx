@@ -27,6 +27,17 @@ it('keeps two same-name objects as separate disarm choices', () => {
 })
 
 describe('ReactionPrompt', () => {
+  it('labels a retaliation spell defense as a save and forwards the saved choice', () => {
+    const onReact = vi.fn(), onCancel = vi.fn()
+    const prompt = { trigger: 'reaction_saving_throw', reactor_character_id: 'hero', target_id: 'hero',
+      pending_reaction_id: 'rebuke-save', options: [{ type: 'bardic_reaction_save', label: '使用吟游激励', cost: '不消耗反应' }] }
+    render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onReact={onReact} onCancel={onCancel} />)
+    expect(screen.getByRole('dialog', { name: '法术豁免：吟游激励' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /使用吟游激励/ }))
+    expect(onReact).toHaveBeenCalledWith('bardic_reaction_save', 'hero', 'hero', expect.objectContaining({ pending_reaction_id: 'rebuke-save' }))
+    fireEvent.click(screen.getByRole('button', { name: '采用原结果' }))
+    expect(onCancel).toHaveBeenCalledWith(prompt)
+  })
   it.each([0, 15])('forwards the chosen push distance %i from the server prompt', distance => {
     const onReact = vi.fn()
     render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={{

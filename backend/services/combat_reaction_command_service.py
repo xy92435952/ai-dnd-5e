@@ -74,7 +74,7 @@ def has_pending_reaction(states):
     return any(any((state.get(key) or {}).get("can_react")
                    or (state.get(key) or {}).get("resolution_stage") == "before_damage" for key in REACTION_KEYS)
                or state.get("pending_bardic_spell_save_reaction") or state.get('pending_indomitable')
-               or state.get('pending_maneuver_save') or state.get('pending_maneuver_move')
+               or state.get('pending_maneuver_save') or state.get('pending_reaction_save') or state.get('pending_maneuver_move')
                or state.get('pending_movement_continuation') for state in states.values())
 
 
