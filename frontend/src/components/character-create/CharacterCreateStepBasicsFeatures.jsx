@@ -1,6 +1,7 @@
 import React from 'react'
 import SubclassChoiceFields from '../SubclassChoiceFields'
 import { availableSubclassChoices } from '../../utils/subclassChoices'
+import { creationManeuverPlan } from '../../utils/battleMaster'
 import { ABILITY_ZH, CLASS_INFO } from '../../data/dnd5e.js'
 import { CharacterCreateField as Field, CharacterCreateInfoBtn as InfoBtn } from './CharacterCreateShared'
 
@@ -23,6 +24,7 @@ export default function CharacterCreateStepBasicsFeatures({ ctx }) {
     setFightingStyle,
   } = ctx
   const subclassCoverage = options.rules_support?.subclasses?.[classEnKey]?.[form.subclass]
+  const maneuvers = creationManeuverPlan(classEnKey, form, options)
 
   return (
     <>
@@ -38,7 +40,7 @@ export default function CharacterCreateStepBasicsFeatures({ ctx }) {
                 <div
                   key={sc.name}
                   className={`sub-chip ${sel ? 'sel' : ''}`}
-                  onClick={() => setForm(f => ({ ...f, subclass: sel ? '' : sc.name, feature_choices: {} }))}
+                  onClick={() => setForm(f => ({ ...f, subclass: sel ? '' : sc.name, feature_choices: {}, maneuver_choices: undefined }))}
                 >
                   {sc.zh}
                 </div>
@@ -86,6 +88,24 @@ export default function CharacterCreateStepBasicsFeatures({ ctx }) {
 
       <SubclassChoiceFields choices={availableSubclassChoices(options.subclass_feature_choices, classEnKey, form.subclass, form.level, {}, fightingStyle)}
         value={form.feature_choices} onChange={feature_choices => setForm(f => ({ ...f, feature_choices }))} />
+
+      {maneuvers.active && <fieldset className="create-field">
+        <legend className="lbl">已学战技（{maneuvers.selected.length}/{maneuvers.count}）</legend>
+        <p className="hint">按角色等级选择战技；7、10、15级学习新战技时，还可替换一项旧战技。</p>
+        <div className="fstyle-grid">
+          {maneuvers.choices.map(option => <label className="fstyle-card" key={option.id}>
+            <input type="checkbox" aria-label={`学习战技 ${option.name || option.id}`}
+              checked={maneuvers.selected.includes(option.id)}
+              disabled={!maneuvers.selected.includes(option.id) && maneuvers.selected.length >= maneuvers.count}
+              onChange={() => setForm(current => {
+                const selected = creationManeuverPlan(classEnKey, current, options).selected
+                return { ...current, maneuver_choices: selected.includes(option.id)
+                  ? selected.filter(id => id !== option.id) : [...selected, option.id] }
+              })} />
+            <span className="n">{option.name || option.id}</span><span className="d">{option.desc}</span>
+          </label>)}
+        </div>
+      </fieldset>}
 
       <div className="create-multiclass">
         <div

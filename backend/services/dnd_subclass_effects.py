@@ -23,6 +23,9 @@ def refresh_subclass_derived(character, derived):
     from services.subclass_choice_service import apply_choice_flags
     result['subclass_effects'] = apply_choice_flags(result['subclass_effects'], cls, read('subclass'), level,
         (read('class_resources', {}) or {}).get('feature_choices', {}), fighting_style=read('fighting_style'))
+    if result['subclass_effects'].get('battle_master'):
+        from services.battle_master_service import known_maneuvers
+        result['subclass_effects']['maneuvers'] = known_maneuvers(character)
     athlete_bonus = result['subclass_effects'].get('remarkable_athlete_bonus', 0)
     initiative = derived.get('initiative', derived.get('ability_modifiers', {}).get('dex', 0))
     initiative += athlete_bonus - derived.get('remarkable_athlete_initiative_bonus', 0)

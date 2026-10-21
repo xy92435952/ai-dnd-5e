@@ -119,6 +119,7 @@ def build_level_up_update(
     condition_durations: dict | None = None,
     feature_choices: dict | None = None,
     unrestricted_spells: list[str] | None = None,
+    maneuver_replacement: dict | None = None,
 ) -> dict:
     old_level = level
     new_level = old_level + 1
@@ -250,6 +251,7 @@ def build_level_up_update(
         subclass=next_subclass,
         current_resources=next_class_resources,
         maneuver_choices=maneuver_choices,
+        replacement=maneuver_replacement,
     )
     next_class_resources = maneuver_learning["class_resources"]
     if next_choices:
@@ -412,18 +414,26 @@ def _advance_maneuver_choices(
     subclass: str | None,
     current_resources: dict | None,
     maneuver_choices: list[str] | None,
+    replacement: dict | None = None,
 ) -> dict:
     requested = _clean_choices(maneuver_choices)
     resources = dict(current_resources or {})
     has_explicit_maneuver_list = "maneuvers_known" in resources or "maneuvers" in resources
-    existing = _clean_choices(resources.get("maneuvers_known") or resources.get("maneuvers") or [])
+    existing = _clean_choices(resources.get("maneuvers_known", resources.get("maneuvers", [])))
 
     if cls_key != "Fighter" or (subclass or "").strip().lower() != "battle master":
-        if requested:
+        if requested or replacement:
             raise CharacterLevelingError(400, "Only Battle Master fighters can learn maneuvers.")
         return {"class_resources": resources, "maneuver_choices": []}
 
     required_total = _battle_master_maneuvers_known_for_level(new_level)
+    if replacement:
+        old, new = replacement.get('old_maneuver'), replacement.get('new_maneuver')
+        if new_level not in {7, 10, 15} or old_level < 3 or not has_explicit_maneuver_list:
+            raise CharacterLevelingError(400, '仅在7、10、15级学习新战技时可替换一项已记录的战技。')
+        if old not in existing or new not in BATTLE_MASTER_MANEUVERS or new in existing or new in requested:
+            raise CharacterLevelingError(400, '请选择一项已学战技，并替换为尚未学会且不在本次新增列表中的战技。')
+        existing = [new if item == old else item for item in existing]
     required_new = max(0, required_total - len(existing))
     initial_maneuver_unlock = old_level < 3 <= new_level
     must_choose = required_new > 0 and (initial_maneuver_unlock or has_explicit_maneuver_list)
@@ -433,6 +443,9 @@ def _advance_maneuver_choices(
                 400,
                 f"Level {new_level} Battle Master must choose {required_new} new maneuver(s).",
             )
+        if not has_explicit_maneuver_list and old_level >= 3:
+            from services.battle_master_service import default_maneuvers
+            resources['maneuvers_known'] = default_maneuvers(new_level)
         return {"class_resources": resources, "maneuver_choices": []}
 
     if cls_key != "Fighter" or (subclass or "").strip().lower() != "battle master":

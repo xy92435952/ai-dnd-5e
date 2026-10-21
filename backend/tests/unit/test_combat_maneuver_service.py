@@ -9,6 +9,7 @@ class FakeDb:
 
 
 class FakeActor:
+    char_class, subclass, level = 'Fighter', 'Battle Master', 5
     id = "fighter-1"
     name = "战士"
     hp_current = 44

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { useState } from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import CharacterCreateStepBasicsFeatures from '../CharacterCreateStepBasicsFeatures'
 
@@ -45,6 +46,21 @@ function makeCtx(overrides = {}) {
 }
 
 describe('CharacterCreateStepBasicsFeatures', () => {
+  it('lets a Battle Master replace a default creation selection without exceeding capacity', () => {
+    const maneuvers = Object.fromEntries(['precision', 'trip', 'disarm', 'rally'].map(id => [id, { name: id }]))
+    function Harness() {
+      const [form, setForm] = useState({ char_class: 'Fighter', level: 3, subclass: 'Battle Master' })
+      return <CharacterCreateStepBasicsFeatures ctx={makeCtx({ form, setForm, options: { maneuvers } })} />
+    }
+    render(<Harness />)
+    expect(screen.getByLabelText('学习战技 rally')).toBeDisabled()
+    fireEvent.click(screen.getByLabelText('学习战技 trip'))
+    fireEvent.click(screen.getByLabelText('学习战技 rally'))
+    expect(screen.getByLabelText('学习战技 rally')).toBeChecked()
+    expect(screen.getByLabelText('学习战技 trip')).not.toBeChecked()
+    expect(screen.getAllByRole('checkbox', { checked: true })).toHaveLength(3)
+  })
+
   it('shows the selected subclass scope and actual feature milestones', () => {
     const ctx = makeCtx({
       form: { char_class: 'Fighter', level: 3, subclass: 'Champion' },

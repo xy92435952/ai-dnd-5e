@@ -3059,6 +3059,8 @@ export interface components {
              * @default 1
              */
             level: number;
+            /** Maneuver Choices */
+            maneuver_choices?: string[] | null;
             /** Module Id */
             module_id: string;
             /** Multiclass Info */
@@ -3628,6 +3630,7 @@ export interface components {
              * @default []
              */
             maneuver_choices: string[];
+            maneuver_replacement?: components["schemas"]["ManeuverReplacementRequest"] | null;
             /** Request Id */
             request_id?: string | null;
             /**
@@ -3667,6 +3670,13 @@ export interface components {
             password: string;
             /** Username */
             username: string;
+        };
+        /** ManeuverReplacementRequest */
+        ManeuverReplacementRequest: {
+            /** New Maneuver */
+            new_maneuver: string;
+            /** Old Maneuver */
+            old_maneuver: string;
         };
         /** ManeuverRequest */
         ManeuverRequest: {

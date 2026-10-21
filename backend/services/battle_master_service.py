@@ -68,3 +68,36 @@ def recover_relentless_at_initiative(actor):
             from sqlalchemy.orm.attributes import flag_modified
             flag_modified(actor, 'class_resources')
     return {'feature': 'relentless', 'superiority_dice_remaining': 1, 'recovered': 1}
+
+
+def maneuver_capacity(level):
+    from services.dnd_data import BATTLE_MASTER_MANEUVERS_KNOWN_BY_LEVEL
+    return max((count for threshold, count in BATTLE_MASTER_MANEUVERS_KNOWN_BY_LEVEL.items() if level >= threshold), default=0)
+
+
+def default_maneuvers(level):
+    from services.dnd_data import BATTLE_MASTER_MANEUVERS
+    return list(BATTLE_MASTER_MANEUVERS)[:maneuver_capacity(level)]
+
+
+def known_maneuvers(actor):
+    from services.dnd_data import BATTLE_MASTER_MANEUVERS
+    level = battle_master_level(actor)
+    resources = _read(actor, 'class_resources', {}) or {}
+    values = resources.get('maneuvers_known', resources.get('maneuvers', default_maneuvers(level)))
+    return list(dict.fromkeys(item for item in values or [] if item in BATTLE_MASTER_MANEUVERS))[:maneuver_capacity(level)]
+
+
+def initial_maneuvers(cls, subclass, level, requested=None):
+    from services.dnd_data import BATTLE_MASTER_MANEUVERS
+    capacity = maneuver_capacity(battle_master_level({'char_class': cls, 'subclass': subclass, 'level': level}))
+    if not capacity:
+        if requested:
+            raise ValueError('只有3级及以上战斗大师可以选择战技。')
+        return []
+    selected = default_maneuvers(level) if requested is None else list(requested)
+    if len(selected) != len(set(selected)) or any(item not in BATTLE_MASTER_MANEUVERS for item in selected):
+        raise ValueError('请选择不重复的2014版战斗大师战技。')
+    if len(selected) != capacity:
+        raise ValueError(f'{level}级战斗大师须选择{capacity}项战技。')
+    return selected

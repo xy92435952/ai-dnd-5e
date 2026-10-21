@@ -320,7 +320,7 @@ export function buildLevelUpManeuverChoicePlan(character, options = {}, pendingS
   const nextLevel = currentLevel + 1
   const subclass = character?.subclass || pendingSubclassName || ''
   const isBattleMaster = classKey === 'Fighter' && subclass.toLowerCase() === 'battle master'
-  const currentKnown = unique(character?.class_resources?.maneuvers_known || [])
+  const currentKnown = unique(character?.class_resources?.maneuvers_known ?? character?.class_resources?.maneuvers ?? [])
   const requiredCount = isBattleMaster
     ? countFromLevelTable(options?.battle_master_maneuvers_known_by_level || { 3: 3, 7: 5, 10: 7, 15: 9 }, nextLevel)
     : 0
@@ -338,6 +338,8 @@ export function buildLevelUpManeuverChoicePlan(character, options = {}, pendingS
     requiredCount,
     requiredChoices,
     maneuverOptions,
+    canReplace: isBattleMaster && [7, 10, 15].includes(nextLevel) && currentKnown.length > 0,
+    replacementKnownOptions: normalizeManeuverOptions(options?.maneuvers).filter(option => currentKnown.includes(option.id)),
     needsChoices: requiredChoices > 0 && maneuverOptions.length > 0,
   }
 }

@@ -5,6 +5,7 @@ import {
   MULTICLASS_REQUIREMENTS,
 } from '../data/dnd5e.js'
 import { thirdCasterPlan, unrestrictedSelection } from './thirdCaster'
+import { creationManeuverPlan } from './battleMaster'
 
 export const POINT_BUY_TOTAL = 27
 export const SCORE_COSTS = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 }
@@ -454,10 +455,12 @@ export function buildCharacterCreateModel({
   const multiReqs = MULTICLASS_REQUIREMENTS[multiclassEnKey] || {}
   const multiReqMet = Object.entries(multiReqs).every(([ab, min]) => (finalScores[ab] || 0) >= min)
 
+  const maneuverPlan = creationManeuverPlan(classEnKey, form, options)
   const step1Valid = !!(
     form?.name?.trim()
     && form?.race
     && form?.char_class
+    && maneuverPlan.valid
     && (!form?.multiclassEnabled || (form?.multiclass_class && multiReqMet))
   )
   const step2Valid = scoreMethod === 'pointbuy'
@@ -496,6 +499,7 @@ export function buildCharacterCreateModel({
   return {
     classEnKey,
     thirdCaster,
+    maneuverPlan,
     thirdCasterDetails,
     unrestrictedSpells: unrestricted.names,
     spellSelectionError: unrestricted.error,

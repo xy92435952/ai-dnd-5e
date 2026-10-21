@@ -24,6 +24,7 @@ class CreateCharacterRequest(CharacterAppearance):
     char_class: str
     subclass: Optional[str] = None
     feature_choices: dict[str, str] = Field(default_factory=dict)
+    maneuver_choices: Optional[list[str]] = None
     unrestricted_spells: list[str] = Field(default_factory=list)
     level: int = 1
     background: Optional[str] = None
@@ -77,6 +78,11 @@ class SpellReplacementRequest(BaseModel):
     new_spell: str
 
 
+class ManeuverReplacementRequest(BaseModel):
+    old_maneuver: str
+    new_maneuver: str
+
+
 class LevelUpRequest(BaseModel):
     expected_level: Optional[int] = Field(default=None, ge=1, le=20)
     request_id: Optional[str] = Field(default=None, min_length=1, max_length=100)
@@ -88,6 +94,7 @@ class LevelUpRequest(BaseModel):
     unrestricted_spells: list[str] = Field(default_factory=list)
     fighting_style_choice: Optional[str] = None
     maneuver_choices: list[str] = []
+    maneuver_replacement: Optional[ManeuverReplacementRequest] = None
     learned_spells: list[str] = []
     learned_cantrips: list[str] = []
     spell_replacements: list[SpellReplacementRequest] = []

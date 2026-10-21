@@ -2378,6 +2378,20 @@
             "title": "Level",
             "type": "integer"
           },
+          "maneuver_choices": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maneuver Choices"
+          },
           "module_id": {
             "title": "Module Id",
             "type": "string"
@@ -3913,6 +3927,16 @@
             "title": "Maneuver Choices",
             "type": "array"
           },
+          "maneuver_replacement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ManeuverReplacementRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "request_id": {
             "anyOf": [
               {
@@ -3997,6 +4021,24 @@
           "password"
         ],
         "title": "LoginRequest",
+        "type": "object"
+      },
+      "ManeuverReplacementRequest": {
+        "properties": {
+          "new_maneuver": {
+            "title": "New Maneuver",
+            "type": "string"
+          },
+          "old_maneuver": {
+            "title": "Old Maneuver",
+            "type": "string"
+          }
+        },
+        "required": [
+          "old_maneuver",
+          "new_maneuver"
+        ],
+        "title": "ManeuverReplacementRequest",
         "type": "object"
       },
       "ManeuverRequest": {

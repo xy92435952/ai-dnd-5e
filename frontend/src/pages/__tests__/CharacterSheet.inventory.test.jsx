@@ -977,4 +977,27 @@ describe('CharacterSheet inventory integration', () => {
 
     cleanup()
   })
+
+  it('submits two new maneuvers and one optional replacement at level seven', async () => {
+    const fighter = { ...characterFixture, level: 6, subclass: 'Battle Master', fighting_style: 'Defense',
+      class_resources: { maneuvers_known: ['precision', 'trip', 'disarm'] } }
+    charactersGetMock.mockResolvedValue(fighter)
+    charactersOptionsMock.mockResolvedValue({ maneuvers: Object.fromEntries(
+      ['precision', 'trip', 'disarm', 'rally', 'lunging', 'feinting'].map(id => [id, { name: id }])) })
+    levelUpMock.mockResolvedValue({ character: { ...fighter, level: 7 }, level_up_details: {} })
+    render(<MemoryRouter initialEntries={['/character/char-1']}><Routes>
+      <Route path="/character/:characterId" element={<CharacterSheet />} />
+    </Routes></MemoryRouter>)
+    fireEvent.click(await screen.findByLabelText('Learn maneuver rally'))
+    fireEvent.click(screen.getByLabelText('Learn maneuver lunging'))
+    fireEvent.change(screen.getByLabelText('替换的旧战技'), { target: { value: 'trip' } })
+    expect(screen.getByRole('button', { name: 'Level Up' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('替换的新战技'), { target: { value: 'feinting' } })
+    expect(within(screen.getByLabelText('替换的新战技')).queryByRole('option', { name: 'rally' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Level Up' }))
+    await waitFor(() => expect(levelUpMock).toHaveBeenCalledWith('char-1', expect.objectContaining({
+      maneuver_choices: ['rally', 'lunging'], maneuver_replacement: { old_maneuver: 'trip', new_maneuver: 'feinting' },
+    })))
+    cleanup()
+  })
 })

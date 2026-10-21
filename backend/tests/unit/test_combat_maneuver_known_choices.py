@@ -2,6 +2,7 @@ import pytest
 
 
 class FakeActor:
+    char_class, subclass, level = 'Fighter', 'Battle Master', 5
     id = "fighter-1"
     name = "Battle Master"
     hp_current = 44
@@ -65,3 +66,16 @@ async def test_resolve_maneuver_uses_known_maneuver_list_when_present():
 
     assert exc.value.status_code == 400
     assert "trip" in exc.value.detail
+
+
+@pytest.mark.parametrize('name', ['rally', 'parry', 'sweeping', 'commanders', 'evasive', 'feinting', 'lunging', 'maneuvering', 'distracting'])
+async def test_unimplemented_trigger_never_spends_or_rolls_a_die(monkeypatch, name):
+    from services import combat_maneuver_service as service
+    actor = FakeActor()
+    actor.class_resources['maneuvers_known'] = [name]
+    def forbidden_roll(*args):
+        raise AssertionError('Unavailable trigger must not roll')
+    monkeypatch.setattr(service, 'roll_dice', forbidden_roll)
+    with pytest.raises(service.CombatManeuverError, match='尚在接入'):
+        await service.resolve_maneuver(FakeDb(actor), session=FakeSession(), combat=FakeCombat(), maneuver_name=name, target_id='orc-1')
+    assert actor.class_resources['superiority_dice_remaining'] == 2

@@ -6,7 +6,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from models import Character
 from services.combat_action_rules_service import CombatActionRuleError, validate_can_take_action
-from services.dnd_rules import roll_dice
+from services.dnd_rules import roll_dice, get_effective_derived
 from services.session_access_service import assert_character_in_session
 
 
@@ -52,7 +52,7 @@ async def resolve_maneuver(
     except CombatActionRuleError as exc:
         raise CombatManeuverError(exc.status_code, exc.detail) from exc
 
-    derived = actor_char.derived or {}
+    derived = get_effective_derived(actor_char)
     sub_effects = derived.get("subclass_effects", {})
     if not sub_effects.get("battle_master"):
         raise CombatManeuverError(400, "当前角色不是战争大师，无法使用战技")
@@ -62,10 +62,12 @@ async def resolve_maneuver(
     if sd_remaining <= 0:
         raise CombatManeuverError(400, "优势骰已耗尽（短休后恢复）")
 
-    known_maneuvers = class_resources.get("maneuvers_known") or class_resources.get("maneuvers") or []
-    valid_maneuvers = known_maneuvers or sub_effects.get("maneuvers", [])
+    from services.battle_master_service import known_maneuvers
+    valid_maneuvers = known_maneuvers(actor_char)
     if maneuver_name not in valid_maneuvers:
         raise CombatManeuverError(400, f"无效战技: {maneuver_name}，可用: {valid_maneuvers}")
+    if maneuver_name not in {'precision', 'trip', 'disarm', 'riposte', 'menacing', 'pushing', 'goading'}:
+        raise CombatManeuverError(400, '此战技的攻击或反应流程尚在接入，当前不会消耗优势骰。')
 
     class_resources["superiority_dice_remaining"] = sd_remaining - 1
     actor_char.class_resources = class_resources

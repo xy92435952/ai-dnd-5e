@@ -9,8 +9,9 @@
  */
 import { MANEUVERS } from '../../data/combat'
 
-export default function ManeuverModal({ diceType, remaining, onUse, onClose }) {
+export default function ManeuverModal({ diceType, remaining, known, onUse, onClose }) {
   const hasDice = remaining > 0
+  const available = MANEUVERS.filter(m => !known || known.includes(m.id))
   const unavailableReason = hasDice ? '' : '没有可用优越骰'
   const handleUse = (maneuverId) => {
     if (!hasDice) return
@@ -38,7 +39,8 @@ export default function ManeuverModal({ diceType, remaining, onUse, onClose }) {
           </div>
         </div>
         <div className="maneuver-modal-list" role="list" aria-label="可用战技">
-          {MANEUVERS.map(m => (
+          {!available.length && <p role="status">没有可在此处使用的已学战技。</p>}
+          {available.map(m => (
             <div
               key={m.id}
               className="maneuver-modal-item"

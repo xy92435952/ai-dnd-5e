@@ -33,6 +33,14 @@ function renderOverlays(overrides = {}) {
   )
 }
 
+it('uses the server learned list instead of offering every maneuver', () => {
+  renderOverlays({ maneuverModalOpen: true, classResources: { superiority_dice_remaining: 2, maneuvers_known: ['trip'] },
+    playerSubclassEffects: { superiority_die: 'd10', maneuvers: ['trip', 'precision', 'disarm'] } })
+  expect(screen.getByRole('button', { name: /绊摔/ })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /精准攻击/ })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /缴械/ })).not.toBeInTheDocument()
+})
+
 describe('CombatOverlays', () => {
   it('renders combat errors as a stable alert toast', () => {
     renderOverlays({ error: '目标超出法术射程' })

@@ -273,6 +273,7 @@ export default function CharacterCreate() {
         race:              form.race,
         char_class:        form.char_class,
         subclass:          form.subclass || null,
+        ...(model.maneuverPlan.active ? { maneuver_choices: model.maneuverPlan.selected } : {}),
         feature_choices:   Object.fromEntries(Object.entries(form.feature_choices || {}).filter(([key]) =>
           (options.subclass_feature_choices?.[model.classEnKey]?.[form.subclass]?.[key]?.level || 99) <= form.level)),
         level:             form.level,

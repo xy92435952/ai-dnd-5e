@@ -1,6 +1,7 @@
 from services.character_mutation_service import commit_character_changes
 from fastapi import HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
 
 from api.deps import assert_character_write_access
 from models import Character, Session, GameLog
@@ -99,6 +100,8 @@ async def _level_up_character_locked(*, db, character_id, req, user_id):
 
     session = await db.get(Session, char.session_id) if char.session_id else None
     payload = req.model_dump()
+    if req.maneuver_replacement is None:
+        payload.pop('maneuver_replacement', None)
     if session:
         state = read_gameplay_state(session)
         cached = state.progression.level_up_results.get(req.request_id or "")
@@ -144,6 +147,7 @@ async def _level_up_character_locked(*, db, character_id, req, user_id):
             subclass_choice=req.subclass_choice,
             fighting_style_choice=req.fighting_style_choice,
             maneuver_choices=req.maneuver_choices,
+            maneuver_replacement=req.maneuver_replacement.model_dump() if req.maneuver_replacement else None,
             learned_spells=req.learned_spells,
             learned_cantrips=req.learned_cantrips,
             unrestricted_spells=req.unrestricted_spells,
@@ -180,6 +184,8 @@ async def _level_up_character_locked(*, db, character_id, req, user_id):
     char.class_resources = update["class_resources"]
     from services.battle_master_service import effective_tool_proficiencies
     char.tool_proficiencies = effective_tool_proficiencies(char)
+    flag_modified(char, 'class_resources')
+    flag_modified(char, 'tool_proficiencies')
     char.known_spells = update["known_spells"]
     char.cantrips = update["cantrips"]
     if update["preparation_type"] == "known":

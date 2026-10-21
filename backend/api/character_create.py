@@ -176,6 +176,13 @@ async def create_player_character(
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     class_resources = get_class_resource_defaults(cls_key, req.level, subclass=req.subclass)
+    from services.battle_master_service import initial_maneuvers
+    try:
+        learned_maneuvers = initial_maneuvers(cls_key, req.subclass, req.level, req.maneuver_choices)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if learned_maneuvers:
+        class_resources['maneuvers_known'] = learned_maneuvers
     if 'unrestricted_spells' in spell_choices:
         class_resources['third_caster_unrestricted_spells'] = spell_choices['unrestricted_spells']
     if feature_choices:

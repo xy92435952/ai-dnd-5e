@@ -1,4 +1,5 @@
 import pytest
+import asyncio
 from sqlalchemy import select
 
 from api.auth import create_token
@@ -10,14 +11,17 @@ pytestmark = pytest.mark.integration
 SCORES = dict(str=14, dex=14, con=14, int=14, wis=14, cha=14)
 
 
-async def test_student_tool_persists_through_http_creation_and_cannot_be_respecced(client, db_session, sample_module, sample_user):
+@pytest.mark.parametrize('selected', [None, ['rally', 'feinting', 'lunging']])
+async def test_student_tool_persists_through_http_creation_and_cannot_be_respecced(client, db_session, sample_module, sample_user, selected):
     headers = {'Authorization': f'Bearer {create_token(sample_user.id, sample_user.username)}'}
     response = await client.post('/characters/create', headers=headers, json={'module_id': sample_module.id,
         'name': 'Artisan', 'race': 'Human', 'char_class': 'Fighter', 'subclass': 'Battle Master', 'level': 3,
-        'ability_scores': SCORES, 'feature_choices': {'student_of_war_tool': 'weaver'}})
+        'ability_scores': SCORES, 'feature_choices': {'student_of_war_tool': 'weaver'},
+        **({'maneuver_choices': selected} if selected is not None else {})})
     assert response.status_code == 200, response.text
     character = response.json()
     actor = await db_session.get(Character, character['id'])
+    assert actor.class_resources['maneuvers_known'] == (selected or ['precision', 'trip', 'disarm'])
     assert '织布工具' in actor.tool_proficiencies and '铁匠工具' not in actor.tool_proficiencies
     invalid = await client.post(f'/characters/{actor.id}/level-up', headers=headers, json={
         'expected_level': 3, 'ability_score_increases': {'str': 2}, 'feature_choices': {'student_of_war_tool': 'smith'}})
@@ -71,3 +75,38 @@ async def test_relentless_recovers_at_new_initiative_but_never_on_snapshot(clien
         assert snapshot.status_code == 200, snapshot.text
     await db_session.refresh(hero)
     assert hero.class_resources['superiority_dice_remaining'] == 0
+
+
+@pytest.mark.parametrize('replace', [False, True])
+async def test_learning_and_optional_replacement_commit_once_with_milestone(client, db_session,
+        sample_session, sample_character, sample_user, replace):
+    from schemas.gameplay import MilestoneDefinition, MilestoneRequirement, WorldFact
+    from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+    from services.progression_service import evaluate_milestones
+    hero = sample_character
+    hero.char_class, hero.subclass, hero.level = 'Fighter', 'Battle Master', 6
+    hero.derived = calc_derived('Fighter', 6, hero.ability_scores, 'Battle Master')
+    hero.class_resources = {'superiority_dice_remaining': 2, 'maneuvers_known': ['precision', 'trip', 'disarm']}
+    state = read_gameplay_state(sample_session)
+    state.progression.milestones['learn'] = MilestoneDefinition(id='learn', title='Learn', target_level=7,
+        requirements=[MilestoneRequirement(kind='fact', subject_id='won')])
+    state.world.facts['won'] = WorldFact(id='won', subject_id='hero', text='Complete')
+    write_gameplay_state(sample_session, state)
+    evaluate_milestones(sample_session, [hero])
+    await db_session.commit()
+    payload = {'expected_level': 6, 'request_id': 'learn-seven', 'maneuver_choices': ['rally', 'lunging']}
+    if replace:
+        payload['maneuver_replacement'] = {'old_maneuver': 'trip', 'new_maneuver': 'feinting'}
+    headers = {'Authorization': f'Bearer {create_token(sample_user.id, sample_user.username)}'}
+    url = f'/characters/{hero.id}/level-up'
+    results = await asyncio.gather(*(client.post(url, headers=headers, json=payload) for _ in range(2)))
+    assert all(r.status_code == 200 for r in results), [r.text for r in results]
+    assert results[0].json() == results[1].json()
+    await db_session.refresh(hero)
+    assert hero.level == 7 and hero.class_resources['superiority_dice_remaining'] == 3
+    assert hero.class_resources['maneuvers_known'] == ['precision', 'feinting' if replace else 'trip', 'disarm', 'rally', 'lunging']
+    altered = {**payload, 'maneuver_replacement': {'old_maneuver': 'disarm', 'new_maneuver': 'evasive'}}
+    assert (await client.post(url, headers=headers, json=altered)).status_code == 409
+    await db_session.refresh(sample_session)
+    receipt = read_gameplay_state(sample_session).progression.level_up_results['learn-seven']
+    assert ('maneuver_replacement' in receipt['payload']) == replace

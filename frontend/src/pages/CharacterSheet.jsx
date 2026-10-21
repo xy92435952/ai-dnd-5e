@@ -263,6 +263,10 @@ export default function CharacterSheet() {
     if (Object.keys(levelUpSelections.featureChoices || {}).length) payload.feature_choices = levelUpSelections.featureChoices
     if (levelUpSelections.fightingStyleName) payload.fighting_style_choice = levelUpSelections.fightingStyleName
     if (levelUpSelections.maneuvers.length) payload.maneuver_choices = levelUpSelections.maneuvers
+    if (levelUpManeuverPlan?.canReplace && levelUpSelections.maneuverReplacementOld && levelUpSelections.maneuverReplacementNew) {
+      payload.maneuver_replacement = { old_maneuver: levelUpSelections.maneuverReplacementOld,
+        new_maneuver: levelUpSelections.maneuverReplacementNew }
+    }
     if (levelUpSelections.spells.length) payload.learned_spells = levelUpSelections.spells
     if (levelUpSpellPlan?.thirdCaster) {
       payload.unrestricted_spells = unrestrictedSelection(levelUpSpellPlan.thirdCaster, levelUpSelections.spells,
@@ -298,7 +302,7 @@ export default function CharacterSheet() {
     } finally {
       setLevelUpBusy(false)
     }
-  }, [char, levelUpBusy, levelUpSelections, levelUpSpellPlan, resetLevelUpSelections])
+  }, [char, levelUpBusy, levelUpSelections, levelUpSpellPlan, levelUpManeuverPlan?.canReplace, resetLevelUpSelections])
 
   if (error && !char) {
     return (
@@ -860,6 +864,9 @@ function LevelUpPanel({
   const hasCompletedSubclassChoice = !hasSubclassChoices || Boolean(selections.subclassName)
   const hasCompletedFightingStyleChoice = !hasFightingStyleChoices || Boolean(selections.fightingStyleName)
   const hasCompletedManeuverChoice = !hasManeuverChoices || selectedManeuverCount === maneuverPlan.requiredChoices
+  const maneuverReplacementOptions = (maneuverPlan?.maneuverOptions || []).filter(option => !selections.maneuvers.includes(option.id))
+  const hasCompletedManeuverReplacement = !maneuverPlan?.canReplace || !selections.maneuverReplacementOld
+    || maneuverReplacementOptions.some(option => option.id === selections.maneuverReplacementNew)
   const thirdSelection = unrestrictedSelection(spellPlan?.thirdCaster, selections.spells,
     spellPlan?.thirdCasterDetails, selections.unrestrictedSpells)
   const hasCompletedThirdCaster = !spellPlan?.thirdCaster || (
@@ -872,6 +879,7 @@ function LevelUpPanel({
     && hasCompletedSubclassChoice
     && hasCompletedFightingStyleChoice
     && hasCompletedManeuverChoice
+    && hasCompletedManeuverReplacement
     && hasCompletedThirdCaster
   const selectedSubclass = (subclassPlan?.subclassOptions || [])
     .find(option => levelUpChoiceValue(option) === selections.subclassName)
@@ -976,6 +984,25 @@ function LevelUpPanel({
           labelPrefix="Learn maneuver"
         />
       )}
+
+      {maneuverPlan?.canReplace && <div className="character-sheet-level-up-field">
+        <label className="character-sheet-level-up-label">替换一项已学战技（可选）
+          <select className="character-sheet-level-up-select" aria-label="替换的旧战技"
+            value={selections.maneuverReplacementOld || ''}
+            onChange={event => onSelectionChange(prev => ({ ...prev, maneuverReplacementOld: event.target.value, maneuverReplacementNew: '' }))}>
+            <option value="">保留全部已学战技</option>
+            {maneuverPlan.replacementKnownOptions.map(option => <option key={option.id} value={option.id}>{option.name || option.id}</option>)}
+          </select>
+        </label>
+        {selections.maneuverReplacementOld && <label className="character-sheet-level-up-label">替换为
+          <select className="character-sheet-level-up-select" aria-label="替换的新战技"
+            value={selections.maneuverReplacementNew || ''}
+            onChange={event => onSelectionChange(prev => ({ ...prev, maneuverReplacementNew: event.target.value }))}>
+            <option value="">选择尚未学会的战技</option>
+            {maneuverReplacementOptions.map(option => <option key={option.id} value={option.id}>{option.name || option.id}</option>)}
+          </select>
+        </label>}
+      </div>}
 
       {hasAbilityChoices && (
         <div className="character-sheet-level-up-asi-group">

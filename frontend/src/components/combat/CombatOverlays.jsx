@@ -105,6 +105,7 @@ export default function CombatOverlays({
         <ManeuverModal
           diceType={playerSubclassEffects?.superiority_die || 'd8'}
           remaining={classResources?.superiority_dice_remaining ?? 0}
+          known={classResources?.maneuvers_known ?? classResources?.maneuvers ?? playerSubclassEffects?.maneuvers ?? []}
           onUse={onUseManeuver}
           onClose={onCloseManeuver}
         />
