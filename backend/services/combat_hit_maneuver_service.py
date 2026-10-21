@@ -53,6 +53,12 @@ async def offer_hit_maneuver(db, *, session, combat, character, pending, origin)
     options = [{'type': 'sweeping_attack', 'label': f"横扫攻击：{target.name}{'（友方）' if not target.is_enemy else ''}",
         'target_id': target.id, 'character_id': str(character.id),
         'cost': '消耗1枚优势骰；第二目标须被原攻击检定命中，不消耗反应'} for target in targets]
+    if 'maneuvering' in learned:
+        from services.combat_maneuvering_service import movement_beneficiaries
+        allies = await movement_beneficiaries(db, session=session, combat=combat, character=character)
+        options.extend({'type': 'maneuvering_attack', 'label': f'机动攻击：{ally.name}',
+            'target_id': str(ally.id), 'character_id': str(character.id),
+            'cost': '消耗1枚优势骰加入伤害；受益角色可用反应移动至多半速'} for ally in allies)
     if 'distracting' in learned:
         options.append({'type': 'distracting_attack', 'label': '扰乱攻击', 'target_id': pending['target_id'],
             'character_id': str(character.id), 'cost': '消耗1枚优势骰加入伤害；其他角色的下一次攻击具有优势，至你下一回合开始；无需豁免，不消耗反应'})

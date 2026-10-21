@@ -472,6 +472,8 @@ async def damage_roll(
     if conc_log:
         db.add(conc_log)
 
+    from services.combat_maneuvering_service import offer_maneuver_movement
+    movement_prompt = await offer_maneuver_movement(db, session=session, combat=combat, character=player, pending=pending)
     # ── Check combat over ──
     combat_over, outcome = await check_and_cleanup_combat_outcome(
         db,
@@ -545,7 +547,8 @@ async def damage_roll(
         "narration":            narration,
         "combat_over":          combat_over,
         "outcome":              outcome,
-        "can_smite":            can_smite,
+        "can_smite":            can_smite and not movement_prompt,
+        "pending_movement": bool(movement_prompt),
         "is_crit":              damage_resolution.is_crit,
         "concentration_check":  conc_log.dice_result if conc_log else None,
         "thrown_weapon_recovery_pool": public_thrown_recovery_pool(

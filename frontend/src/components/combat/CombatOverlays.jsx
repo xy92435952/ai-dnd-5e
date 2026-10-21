@@ -115,6 +115,7 @@ export default function CombatOverlays({
       )}
 
       <ReactionPrompt
+        combat={combat}
         prompt={reactionPrompt}
         retryPending={reactionRetryPending}
         busy={isProcessing}

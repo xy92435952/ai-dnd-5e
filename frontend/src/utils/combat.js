@@ -819,6 +819,7 @@ export function isMyCombatTurn({ room, combat, myCharacterId, controlledCharacte
  * 当前登录用户是否能主动操作本回合。
  */
 export function canActInCombatTurn({ room, combat, myCharacterId, controlledCharacterIds, actorId }) {
+  if (combat?.reaction_pending) return false
   if (Array.isArray(controlledCharacterIds)) {
     const current = combat?.turn_order?.[combat.current_turn_index ?? 0]
     return isMyCombatTurn({ combat, controlledCharacterIds }) && current.character_id === actorId

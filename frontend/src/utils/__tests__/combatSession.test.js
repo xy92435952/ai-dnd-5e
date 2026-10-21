@@ -621,4 +621,28 @@ describe('applyCombatSessionSnapshot', () => {
       options: [{ type: 'counterspell', target_id: 'enemy-mage' }],
     })
   })
+
+  it('prioritizes a controlled movement beneficiary before another character pending smite', () => {
+    const pending = { trigger: 'maneuver_movement', reactor_character_id: 'ally', pending_reaction_id: 'movement' }
+    const setters = createSetters({ setSmitePrompt: vi.fn() })
+    const combatData = { reaction_pending: true, turn_order: [{ character_id: 'hero' }], turn_states: {
+      hero: { pending_smite: { target_id: 'enemy', used: false } }, ally: { pending_maneuver_move: pending },
+    } }
+    const sessionData = { player: { id: 'hero' }, companions: [{ id: 'ally' }], controlled_character_ids: ['hero', 'ally'] }
+    expect(applyCombatSessionSnapshot({ combatData, sessionData, ...setters }).playerId).toBe('ally')
+    expect(setters.setSmitePrompt).toHaveBeenLastCalledWith(null)
+    expect(setters.setReactionPrompt).toHaveBeenLastCalledWith(pending)
+    combatData.turn_states.ally = {}
+    combatData.reaction_pending = false
+    expect(applyCombatSessionSnapshot({ combatData, sessionData, ...setters }).playerId).toBe('hero')
+    expect(setters.setSmitePrompt).toHaveBeenLastCalledWith(expect.objectContaining({ show: true }))
+  })
+
+  it('hides the attacker smite dialog while another owner is moving', () => {
+    const setters = createSetters({ setSmitePrompt: vi.fn() })
+    applyCombatSessionSnapshot({ combatData: { reaction_pending: true, turn_states: {
+      hero: { pending_smite: { target_id: 'enemy', used: false } }, ally: {},
+    } }, sessionData: { player: { id: 'hero' }, controlled_character_ids: ['hero'] }, ...setters })
+    expect(setters.setSmitePrompt).toHaveBeenLastCalledWith(null)
+  })
 })

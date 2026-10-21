@@ -144,6 +144,9 @@ async def _execute_combat_move(
 
     # ── 使用回合状态追踪移动力 ────────────────────────────
     ts  = _get_ts(combat, req.entity_id)
+    from services.combat_death_save_service import turn_token
+    if ts.get('sentinel_stop_turn_token') == turn_token(combat):
+        raise HTTPException(400, '哨兵攻击令你的速度降为0，持续至当前回合结束。')
     from services.combat_turn_limits_service import refresh_form_turn_limits
     ts = await refresh_form_turn_limits(db, session, combat, req.entity_id, ts)
     stand_result = await _apply_stand_up_for_moving_entity(db, session, req.entity_id, ts)
@@ -233,6 +236,8 @@ async def _execute_combat_move(
             ),
             None,
         )
+        if movement_stop and movement_stop.get('type') == 'sentinel':
+            ts['sentinel_stop_turn_token'] = turn_token(combat)
         mover=await db.get(Character,req.entity_id)
         if mover:
             from services.combat_action_rules_service import validate_can_take_action, CombatActionRuleError

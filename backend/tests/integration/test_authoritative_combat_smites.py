@@ -130,7 +130,7 @@ async def test_invalid_hits_do_not_offer_smite(client, db_session, smite_battle,
     combat.turn_states = {}
     hero.spell_slots = {"1st": slots}
     if ranged:
-        hero.equipment = {"weapons": [{"name": "Javelin", "damage": "1d6", "type": "simple_melee", "properties": ["thrown"], "quantity": 2}]}
+        hero.equipment = {"weapons": [{"name": "Javelin", "equipped": True, "damage": "1d6", "type": "simple_melee", "properties": ["thrown"], "quantity": 2}]}
     session.game_state = {**session.game_state, "enemies": [
         {**session.game_state["enemies"][0], "hp_current": hp},
         {"id": "other", "name": "Other", "hp_current": 100, "derived": {"hp_max": 100}}]}

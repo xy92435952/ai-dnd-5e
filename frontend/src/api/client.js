@@ -325,7 +325,11 @@ export const gameApi = {
       ...(options.indomitableDie ? { indomitable_die: options.indomitableDie } : {}),
       ...(options.maneuverDistanceFt != null ? { maneuver_distance_ft: options.maneuverDistanceFt } : {}),
       ...(options.maneuverItemKey ? { maneuver_item_key: options.maneuverItemKey } : {}),
+      ...(options.maneuverMovePath != null ? { maneuver_move_path: options.maneuverMovePath } : {}),
+      ...(options.maneuverStandUp != null ? { maneuver_stand_up: options.maneuverStandUp } : {}),
     }),
+
+  previewReactionMove: (sessionId, body) => api.post(`/game/combat/${sessionId}/reaction-move-preview`, body),
 
   // 擒抱/推撞 (Grapple/Shove)
   useLegendaryAction: (sessionId, actorId, actionId = null, targetId = null, context = {}) => {

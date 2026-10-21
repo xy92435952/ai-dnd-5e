@@ -21,6 +21,7 @@ from services.combat_turn_limits_service import _character_base_speed
 from services.combat_temporary_hp_service import build_character_target_state
 from services.dnd_rules import normalize_conditions, has_speed_zero_condition, get_exhaustion_level
 from services.weapon_bond_service import plane_of
+from services.combat_death_save_service import turn_token
 
 
 def _distance(a, b):
@@ -64,7 +65,7 @@ async def _context(db, session, combat, actor, positions):
         dragged.append({'id': str(rescued.id), 'name': rescued.name, 'conditions': ['grappled'],
             'condition_durations': {'grappled': {'source_id': str(actor.id)}}, 'rescue': True, 'entity': rescued})
     speed = Fraction(_character_base_speed(actor))
-    if has_speed_zero_condition(actor):
+    if has_speed_zero_condition(actor) or get_turn_state(combat, actor.id).get('sentinel_stop_turn_token') == turn_token(combat):
         speed = Fraction(0)
     elif get_exhaustion_level(actor) >= 2:
         speed /= 2
@@ -231,6 +232,9 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
                 result['opportunity_results'].append({**{k: v for k, v in attack.items() if k != 'log'}, 'attacker_id': enemy_id})
                 if (attack.get('result') or {}).get('movement_stop'):
                     result['stop_reason'] = 'sentinel'
+                    stopped = get_turn_state(combat, actor.id)
+                    stopped['sentinel_stop_turn_token'] = turn_token(combat)
+                    save_turn_state(combat, actor.id, stopped)
             if not can_take_reaction(actor) or int(actor.hp_current or 0) <= 0:
                 result['stop_reason'] = 'incapacitated'
             if result['stop_reason']:

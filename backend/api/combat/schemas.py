@@ -4,7 +4,7 @@ api.combat.schemas — 战斗端点的 Pydantic 请求体 schemas。
 所有 /game/combat/* 的 POST 请求体都定义在这里，避免散落。
 """
 from typing import Optional, Literal
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictBool, model_validator
 from schemas.combat_commands import CombatTurnCommand
 
 
@@ -90,6 +90,12 @@ class ClassFeatureRequest(BaseModel):
     target_id:    Optional[str] = None  # 部分能力需要目标
 
 
+class ReactionMovePoint(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    x: StrictInt
+    y: StrictInt
+
+
 class ReactionRequest(BaseModel):
     pending_reaction_id: Optional[str] = None
     combat_id: Optional[str] = None
@@ -102,9 +108,15 @@ class ReactionRequest(BaseModel):
     indomitable_die: Optional[Literal['used', 'other']] = None
     maneuver_distance_ft: Optional[Literal[0, 5, 10, 15]] = None
     maneuver_item_key: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    maneuver_move_path: Optional[list[ReactionMovePoint]] = Field(default=None, max_length=240)
+    maneuver_stand_up: Optional[StrictBool] = None
 
     @model_validator(mode="after")
     def server_bardic_dice(self):
+        if (self.reaction_type == 'maneuver_move') != (self.maneuver_move_path is not None):
+            raise ValueError('机动移动必须提交路线；其他反应不可指定移动路线')
+        if self.maneuver_stand_up is not None and self.reaction_type != 'maneuver_move':
+            raise ValueError('只有机动移动可以指定起身')
         if (self.reaction_type == 'disarm_attack') != (self.maneuver_item_key is not None):
             raise ValueError('缴械攻击必须选择一件手持物品；其他反应不可指定缴械物品')
         if (self.reaction_type == 'pushing_attack') != (self.maneuver_distance_ft is not None):

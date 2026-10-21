@@ -39,6 +39,8 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
           ...(option.indomitable_die ? { indomitableDie: option.indomitable_die } : {}),
           ...(option.maneuver_distance_ft != null ? { maneuverDistanceFt: option.maneuver_distance_ft } : {}),
           ...(option.maneuver_item_key ? { maneuverItemKey: option.maneuver_item_key } : {}),
+          ...(option.maneuver_move_path != null ? { maneuverMovePath: option.maneuver_move_path } : {}),
+          ...(option.maneuver_stand_up != null ? { maneuverStandUp: option.maneuver_stand_up } : {}),
         } }
     }
     const remember = value => {

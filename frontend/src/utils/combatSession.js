@@ -10,7 +10,7 @@ export function selectCombatCharacter(combat, session) {
   const attackId = ids.find(id => getPlayerTurnState(combat, id)?.pending_attack?.hit)
   const spellId = ids.find(id => getPlayerTurnState(combat, id)?.pending_spell)
   const smiteId = ids.find(id => getPlayerTurnState(combat, id)?.pending_smite && !getPlayerTurnState(combat, id).pending_smite.used)
-  const id = attackId || smiteId || reactionId || spellId
+  const id = attackId || reactionId || smiteId || spellId
     || (ids.includes(currentId) ? currentId : null)
     || (ids.includes(session?.player?.id) ? session.player.id : ids[0])
   return party.find(character => character.id === id) || null
@@ -57,7 +57,7 @@ export function applyCombatSessionSnapshot({
   const playerTurnState = getPlayerTurnState(combatData, playerId)
   setTurnState(playerTurnState)
   const smite = playerTurnState?.pending_smite
-  setSmitePrompt?.(smite && !smite.used ? {
+  setSmitePrompt?.(smite && !smite.used && !combatData?.reaction_pending ? {
     show: true, targetId: smite.target_id, isCrit: Boolean(smite.is_crit),
     pendingSmiteId: smite.pending_smite_id, turnToken: smite.turn_token,
     targetIsUndeadOrFiend: Boolean(smite.target_is_undead_or_fiend),
@@ -142,6 +142,11 @@ export function getPendingReactionPrompt(turnState, playerId) {
   if (turnState.pending_attack?.maneuver_prompt) return {
     ...turnState.pending_attack.maneuver_prompt,
     reactor_character_id: turnState.pending_attack.maneuver_prompt.reactor_character_id || playerId,
+  }
+
+  if (turnState.pending_maneuver_move) return {
+    ...turnState.pending_maneuver_move,
+    reactor_character_id: turnState.pending_maneuver_move.reactor_character_id || playerId,
   }
 
   if (turnState.pending_indomitable) return {

@@ -5333,6 +5333,25 @@
         "title": "PreparedSpellsResult",
         "type": "object"
       },
+      "ReactionMovePoint": {
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "title": "X",
+            "type": "integer"
+          },
+          "y": {
+            "title": "Y",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "ReactionMovePoint",
+        "type": "object"
+      },
       "ReactionRequest": {
         "properties": {
           "bardic_inspiration_roll": {
@@ -5417,6 +5436,32 @@
               }
             ],
             "title": "Maneuver Item Key"
+          },
+          "maneuver_move_path": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ReactionMovePoint"
+                },
+                "maxItems": 240,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maneuver Move Path"
+          },
+          "maneuver_stand_up": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maneuver Stand Up"
           },
           "pending_reaction_id": {
             "anyOf": [
@@ -10357,6 +10402,56 @@
           }
         },
         "summary": "Use Reaction",
+        "tags": [
+          "combat"
+        ]
+      }
+    },
+    "/game/combat/{session_id}/reaction-move-preview": {
+      "post": {
+        "operationId": "reaction_move_preview_game_combat__session_id__reaction_move_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReactionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Reaction Move Preview",
         "tags": [
           "combat"
         ]

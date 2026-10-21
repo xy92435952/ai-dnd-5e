@@ -1011,6 +1011,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/game/combat/{session_id}/reaction-move-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reaction Move Preview */
+        post: operations["reaction_move_preview_game_combat__session_id__reaction_move_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/game/combat/{session_id}/ready-action": {
         parameters: {
             query?: never;
@@ -4248,6 +4265,13 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** ReactionMovePoint */
+        ReactionMovePoint: {
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
         /** ReactionRequest */
         ReactionRequest: {
             /** Bardic Inspiration Roll */
@@ -4264,6 +4288,10 @@ export interface components {
             maneuver_distance_ft?: (0 | 5 | 10 | 15) | null;
             /** Maneuver Item Key */
             maneuver_item_key?: string | null;
+            /** Maneuver Move Path */
+            maneuver_move_path?: components["schemas"]["ReactionMovePoint"][] | null;
+            /** Maneuver Stand Up */
+            maneuver_stand_up?: boolean | null;
             /** Pending Reaction Id */
             pending_reaction_id?: string | null;
             /** Pending Spell Id */
@@ -6925,6 +6953,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CombatActionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reaction_move_preview_game_combat__session_id__reaction_move_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReactionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

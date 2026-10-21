@@ -164,8 +164,9 @@ export default function Combat() {
   const nextTurnName = getInitiativeChipName(nextTurnChip)
   const nextTurnTone = nextTurnChip?.t?.is_enemy || nextTurnChip?.ent?.is_enemy ? 'enemy' : 'ally'
   const canDelayTurn = (
-    canActThisTurn
+    !combat?.reaction_pending && (canActThisTurn
     || (canDriveAiTurns && currentTurnEntry && currentTurnEntry.is_player !== true)
+    )
   )
   const delayTurnOptions = useMemo(
     () => buildDelayTurnOptions(combat, entities),
@@ -358,6 +359,9 @@ export default function Combat() {
   return (
     <div className="combat-page-shell">
       <DiceRollerOverlay />
+      {combat.reaction_pending && !reactionPrompt && !reactionRecoveryPrompt && <aside className="reaction-watch" role="status">
+        正在等待角色完成反应选择，完成后继续当前回合。
+      </aside>}
       {controllers && <PartyControlPanel
         party={party}
         controllers={controllers}

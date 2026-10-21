@@ -769,6 +769,7 @@ describe('combat grid helpers', () => {
     expect(isMyCombatTurn({ room, combat, myCharacterId: 'c2' })).toBe(false)
     expect(isMyCombatTurn({ room: null, combat, myCharacterId: null })).toBe(true)
     expect(canActInCombatTurn({ room, combat, myCharacterId: 'c1' })).toBe(true)
+    expect(canActInCombatTurn({ room, combat: { ...combat, reaction_pending: true }, myCharacterId: 'c1' })).toBe(false)
     expect(canActInCombatTurn({ room, combat, myCharacterId: 'c2' })).toBe(false)
     expect(canActInCombatTurn({
       room: null,

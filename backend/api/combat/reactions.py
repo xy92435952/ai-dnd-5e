@@ -89,6 +89,23 @@ from api.combat.mutation_route import CombatMutationRoute
 router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRoute)
 
 
+@router.post('/combat/{session_id}/reaction-move-preview')
+async def reaction_move_preview(session_id: str, req: ReactionRequest,
+        db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    session = await get_session_or_404(session_id, db)
+    await assert_session_access(session, user_id, db)
+    await assert_can_act(session, user_id, req.character_id, db, require_current_turn=False, allow_incapacitated=True)
+    combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
+    if not combat or not session.combat_active:
+        raise HTTPException(409, '战斗已经结束。')
+    actor = await db.get(Character, req.character_id)
+    if not actor:
+        raise HTTPException(404, '移动角色不存在。')
+    await assert_character_in_session(actor, session, db)
+    from services.combat_maneuvering_service import preview_maneuver_movement
+    return await preview_maneuver_movement(db, session=session, combat=combat, character=actor, req=req)
+
+
 def _actor_snapshot_for_attack_reaction(player, pending_reaction: dict):
     if not pending_reaction or pending_reaction.get("trigger") != "incoming_attack":
         return player
@@ -401,7 +418,6 @@ async def use_reaction(
     if not combat:
         raise HTTPException(404, "战斗状态不存在")
 
-    assert_no_pending_smite(combat)
     player_id = req.character_id
     await assert_can_act(
         session,
@@ -418,7 +434,13 @@ async def use_reaction(
 
     await assert_character_in_session(player, session, db)
     ts = _get_ts(combat, player_id)
-    if (ts.get('pending_attack') or {}).get('maneuver_prompt') or req.reaction_type in {'precision_attack', 'sweeping_attack', 'distracting_attack', 'trip_attack', 'goading_attack', 'menacing_attack', 'pushing_attack', 'disarm_attack'}:
+    if ts.get('pending_maneuver_move') or req.reaction_type == 'maneuver_move':
+        from services.combat_maneuvering_service import resolve_maneuver_movement
+        return await resolve_maneuver_movement(db, session=session, combat=combat, character=player, req=req)
+    if any(state.get('pending_maneuver_move') for state in (combat.turn_states or {}).values()):
+        raise HTTPException(409, '请等待受益角色完成机动攻击的移动选择。')
+    assert_no_pending_smite(combat)
+    if (ts.get('pending_attack') or {}).get('maneuver_prompt') or req.reaction_type in {'maneuvering_attack', 'precision_attack', 'sweeping_attack', 'distracting_attack', 'trip_attack', 'goading_attack', 'menacing_attack', 'pushing_attack', 'disarm_attack'}:
         from services.combat_precision_attack_service import resolve_precision_attack
         return await resolve_precision_attack(db, session=session, combat=combat, character=player, req=req)
     if ts.get('pending_maneuver_save') or req.reaction_type == 'bardic_maneuver_save':

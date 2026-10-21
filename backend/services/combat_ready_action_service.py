@@ -662,6 +662,9 @@ def _ready_action_reaction_already_used_result(
             failure["move_from"] = dict(ready_action["move_from"])
 
     updated_turn_state = dict(turn_state)
+    if movement_stop and movement_stop.get('type') == 'sentinel':
+        from services.combat_death_save_service import turn_token
+        updated_turn_state['sentinel_stop_turn_token'] = turn_token(combat)
     updated_turn_state.pop("ready_action", None)
     updated_turn_state["ready_action_failed"] = failure
     save_turn_state(combat, actor_id, updated_turn_state)

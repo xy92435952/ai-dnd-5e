@@ -1,0 +1,17 @@
+.maneuver-movement-card { max-height: 90dvh; overflow-y: auto; }
+.maneuver-movement-card h2 { font-size: 1.1rem; color: #e6c47d; }
+.maneuver-movement-layout { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
+.maneuver-route-map { margin: 0; flex: 1 1 180px; min-width: 0; }
+.maneuver-route-map svg { width: 100%; max-height: 270px; background: #151821; border-radius: 8px; }
+.maneuver-route-map figcaption { font-size: .75rem; color: #b6b4b1; }
+.maneuver-direction-pad { display: grid; grid-template-columns: repeat(3, 44px); gap: 4px; }
+.maneuver-direction-pad button { min-height: 44px; font-size: 1.1rem; }
+.maneuver-route-description { overflow-wrap: anywhere; max-height: 5rem; overflow-y: auto; }
+.maneuver-movement-actions { display: flex; gap: .6rem; margin: .8rem 0; flex-wrap: wrap; }
+.route-floor { fill: #1b2230; stroke: #414754; stroke-width: .5; }
+.route-wall { fill: #5d626a; stroke: #818995; stroke-width: .5; }
+.route-terrain { fill: #59452e; stroke: #897054; stroke-width: .5; }
+.route-line { fill: none; stroke: #e5bf73; stroke-width: 3; }
+.route-self { fill: #e5bf73; }
+.route-unit { fill: #cd7b7b; }
+.route-destination { fill: none; stroke: #fff3d2; stroke-width: 2; }

@@ -193,3 +193,19 @@ describe('reaction command lifecycle', () => {
     expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: true })
   })
 })
+
+
+it('recovers the exact movement route and stand-up choice after reload', async () => {
+  sessionStorage.clear()
+  useReaction.mockReset().mockRejectedValueOnce(new Error('network')).mockResolvedValue({ reaction_resolved: true })
+  const first = renderHook(() => useCombatReactionFlow(props()))
+  await act(async () => first.result.current.handleReaction('maneuver_move', 'enemy', 'hero', {
+    maneuver_move_path: [{ x: 4, y: 5 }, { x: 3, y: 5 }], maneuver_stand_up: false,
+  }))
+  const original = useReaction.mock.calls[0]
+  expect(original[4]).toMatchObject({ maneuverMovePath: [{ x: 4, y: 5 }, { x: 3, y: 5 }], maneuverStandUp: false })
+  first.unmount()
+  const restored = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: null })))
+  await act(async () => restored.result.current.handleReaction('decline'))
+  expect(useReaction.mock.calls[1]).toEqual(original)
+})

@@ -15,6 +15,9 @@ REACTION_KEYS = ("pending_attack_reaction", "pending_spell_reaction")
 
 def reaction_command_payload(req, *, spell_save=False):
     excluded = {'cutting_words_roll', 'bardic_inspiration_roll'}
+    for key in ('maneuver_move_path', 'maneuver_stand_up'):
+        if getattr(req, key, None) is None:
+            excluded.add(key)
     if getattr(req, 'maneuver_item_key', None) is None:
         excluded.add('maneuver_item_key')
     if getattr(req, 'maneuver_distance_ft', None) is None:
@@ -71,7 +74,7 @@ def has_pending_reaction(states):
     return any(any((state.get(key) or {}).get("can_react")
                    or (state.get(key) or {}).get("resolution_stage") == "before_damage" for key in REACTION_KEYS)
                or state.get("pending_bardic_spell_save_reaction") or state.get('pending_indomitable')
-               or state.get('pending_maneuver_save') for state in states.values())
+               or state.get('pending_maneuver_save') or state.get('pending_maneuver_move') for state in states.values())
 
 
 async def assert_no_pending_reaction(db, combat):

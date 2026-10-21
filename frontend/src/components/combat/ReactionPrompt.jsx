@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import ManeuverMovementPrompt from './ManeuverMovementPrompt'
 import {
   getReactionPromptContext,
   getReactionPromptMeta,
@@ -9,6 +10,7 @@ import {
 export default function ReactionPrompt({
   prompt,
   currentCharacterId = null,
+  combat,
   onReact,
   onCancel,
   retryPending = false,
@@ -41,6 +43,10 @@ export default function ReactionPrompt({
       </aside>
     )
   }
+
+  if (prompt.trigger === 'maneuver_movement') return <ManeuverMovementPrompt
+    key={prompt.pending_reaction_id} prompt={prompt} combat={combat} onReact={onReact}
+    onCancel={onCancel} retryPending={retryPending} busy={busy} error={error} />
 
   return (
     <div
