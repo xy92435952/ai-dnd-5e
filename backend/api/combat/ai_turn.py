@@ -215,7 +215,7 @@ async def _ai_combat_turn_locked(
     from services.combat_death_save_service import record_turn_start, death_save_due, resolve_turn_death_save
     record_turn_start(combat, current_character, db=db, session_id=session.id)
     if death_save_due(session, combat, current_character):
-        resolve_turn_death_save(db, session, combat, current_character)
+        resolve_turn_death_save(db, session, combat, current_character, auto_use_indomitable=True)
         await commit_revisioned(db, session, session_changed=False, combat_changed=True)
 
     # ── 获取施动者数据 ─────────────────────────────────────

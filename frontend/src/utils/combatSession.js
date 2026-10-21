@@ -140,6 +140,11 @@ function getCombatLogKeys(log = {}) {
 export function getPendingReactionPrompt(turnState, playerId) {
   if (!turnState || !playerId) return null
 
+  if (turnState.pending_indomitable) return {
+    ...turnState.pending_indomitable,
+    reactor_character_id: turnState.pending_indomitable.reactor_character_id || playerId,
+  }
+
   const bardicSpellSaveReaction = turnState.pending_bardic_spell_save_reaction
   if (
     bardicSpellSaveReaction?.trigger === 'spell_save'

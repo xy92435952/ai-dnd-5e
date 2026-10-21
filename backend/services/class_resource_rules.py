@@ -9,6 +9,10 @@ def get_action_surge_uses(level: int) -> int:
     return 0
 
 
+def get_indomitable_uses(level: int) -> int:
+    return 3 if level >= 17 else 2 if level >= 13 else 1 if level >= 9 else 0
+
+
 def channel_divinity_capacity(cls: str, level: int) -> int:
     if cls == 'Cleric':
         return 3 if level >= 18 else 2 if level >= 6 else 1 if level >= 2 else 0

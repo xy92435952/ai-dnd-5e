@@ -57,7 +57,7 @@ async def project_pending_reactions(db, combat, turn_states=None):
 def has_pending_reaction(states):
     return any(any((state.get(key) or {}).get("can_react")
                    or (state.get(key) or {}).get("resolution_stage") == "before_damage" for key in REACTION_KEYS)
-               or state.get("pending_bardic_spell_save_reaction") for state in states.values())
+               or state.get("pending_bardic_spell_save_reaction") or state.get('pending_indomitable') for state in states.values())
 
 
 async def assert_no_pending_reaction(db, combat):

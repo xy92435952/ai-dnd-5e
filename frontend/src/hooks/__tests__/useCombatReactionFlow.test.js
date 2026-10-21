@@ -32,10 +32,10 @@ describe('reaction command lifecycle', () => {
     expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: true })
   })
 
-  it('restores the original choice after a lost response and remount', async () => {
+  it.each(['shield', 'indomitable'])('restores the original %s choice after a lost response and remount', async type => {
     useReaction.mockRejectedValueOnce(new Error('network'))
     const first = renderHook(() => useCombatReactionFlow(props()))
-    await act(async () => { await first.result.current.handleReaction('shield') })
+    await act(async () => { await first.result.current.handleReaction(type) })
     const original = useReaction.mock.calls[0]
     expect(first.result.current.reactionRetryPending).toBe(true)
     first.unmount()

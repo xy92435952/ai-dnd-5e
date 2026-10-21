@@ -8,6 +8,10 @@ import {
 import { buildCombatLogView } from '../combatLog'
 
 describe('applyCombatSessionSnapshot', () => {
+  it('restores a failed-save choice even after the reaction was already used', () => {
+    const pending = { trigger: 'failed_saving_throw', pending_reaction_id: 'save-1', reactor_character_id: 'hero' }
+    expect(getPendingReactionPrompt({ reaction_used: true, pending_indomitable: pending }, 'hero')).toEqual(pending)
+  })
   it('selects the owned unfinished hit and restores the saved smite window', () => {
     const setters = createSetters({ setSmitePrompt: vi.fn() })
     const combatData = { turn_order: [{ character_id: 'wizard' }], turn_states: {

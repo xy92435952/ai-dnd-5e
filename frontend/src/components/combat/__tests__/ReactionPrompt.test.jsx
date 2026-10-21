@@ -3,6 +3,17 @@ import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 
 describe('ReactionPrompt', () => {
+  it('labels Indomitable as a save choice and offers the original result', () => {
+    const onCancel = vi.fn(), onReact = vi.fn()
+    const prompt = { trigger: 'failed_saving_throw', reactor_character_id: 'hero', pending_reaction_id: 'save-1',
+      combat_id: 'battle', context: '死亡豁免失败', options: [{ type: 'indomitable', label: '不屈：重掷豁免', cost: '不消耗反应' }] }
+    render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onReact={onReact} onCancel={onCancel} />)
+    expect(screen.getByRole('dialog', { name: '豁免失败：不屈' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /不屈：重掷豁免/ }))
+    expect(onReact).toHaveBeenCalledWith('indomitable', null, 'hero', expect.objectContaining({ pending_reaction_id: 'save-1' }))
+    fireEvent.click(screen.getByRole('button', { name: '采用原结果' }))
+    expect(onCancel).toHaveBeenCalledWith(prompt)
+  })
   it('retries an uncertain original choice even after the selected actor changed', () => {
     const onReact = vi.fn()
     render(<ReactionPrompt prompt={{ reactor_character_id: 'hero' }} currentCharacterId="other"

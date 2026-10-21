@@ -399,6 +399,9 @@ async def use_reaction(
 
     await assert_character_in_session(player, session, db)
     ts = _get_ts(combat, player_id)
+    if ts.get('pending_indomitable') or req.reaction_type == 'indomitable':
+        from services.combat_indomitable_decision_service import resolve_indomitable_decision
+        return await resolve_indomitable_decision(db, session=session, combat=combat, character=player, req=req)
     pending_reaction = ts.get("pending_attack_reaction") or {}
     pending_spell_reaction = ts.get("pending_spell_reaction") or {}
     pending_bardic_spell_save_reaction = ts.get(PENDING_BARDIC_SPELL_SAVE_REACTION_KEY) or {}

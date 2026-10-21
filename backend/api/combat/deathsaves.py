@@ -38,7 +38,8 @@ async def death_saving_throw(session_id: str, req: DeathSaveRequest,
     _assert_expected_turn_token(combat, req.expected_turn_token, detail_prefix="Death save")
     assert_no_pending_attack(combat)
     assert_no_pending_smite(combat)
-    await assert_no_pending_reaction(db, combat)
+    if not (combat.turn_states or {}).get(str(req.character_id), {}).get('pending_indomitable'):
+        await assert_no_pending_reaction(db, combat)
     assert_no_pending_spell(combat)
     char = await db.get(Character, req.character_id)
     try:
@@ -46,7 +47,7 @@ async def death_saving_throw(session_id: str, req: DeathSaveRequest,
     except BardicInspirationError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
     from services.encounter_objectives import automatic_objective
-    if automatic_objective(combat):
+    if automatic_objective(combat) and not result.get('pending_save'):
         from services.combat_outcome_service import check_and_cleanup_combat_outcome
         from services.combat_service import CombatService
         from services.combat_command_service import remember_combat_response

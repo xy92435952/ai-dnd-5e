@@ -796,9 +796,11 @@ def get_class_resource_defaults(char_class: str, level: int, subclass: str = Non
     """Return default class resource values for a class and level"""
     cls_key = _normalize_class(char_class)
     resources = {}
-    from services.class_resource_rules import get_action_surge_uses, channel_divinity_capacity
+    from services.class_resource_rules import get_action_surge_uses, get_indomitable_uses, channel_divinity_capacity
     if cls_key == "Fighter":
         resources["second_wind_used"] = False
+        if level >= 9:
+            resources['indomitable_remaining'] = get_indomitable_uses(level)
         if level >= 2:
             resources["action_surge_used"] = False
             resources["action_surge_remaining"] = get_action_surge_uses(level)

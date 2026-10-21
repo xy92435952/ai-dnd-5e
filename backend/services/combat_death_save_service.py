@@ -58,11 +58,17 @@ def death_save_due(session, combat, character):
     return started_down and started_dying and combat_receipt(session, death_save_key(combat, character.id)) is None
 
 
-def resolve_turn_death_save(db, session, combat, char, *, use_bardic_inspiration=False):
+def resolve_turn_death_save(db, session, combat, char, *, use_bardic_inspiration=False, auto_use_indomitable=False):
     key = death_save_key(combat, char.id)
     record = combat_receipt(session, key)
     if record is not None:
         return record.response
+    from services.indomitable_service import PENDING_INDOMITABLE, can_reroll_save, reroll_failed_save, build_indomitable_prompt
+    pending = get_turn_state(combat, char.id).get(PENDING_INDOMITABLE)
+    if pending:
+        if pending['continuation'].get('use_bardic_inspiration') != bool(use_bardic_inspiration):
+            raise HTTPException(409, '本次豁免已掷出，请先完成不屈选择。')
+        return _pending_death_save_result(combat, char, pending)
     if get_life_state(char) == "dead":
         raise HTTPException(400, "Character is dead and needs a resurrection effect")
     if not death_save_due(session, combat, char):
@@ -72,11 +78,38 @@ def resolve_turn_death_save(db, session, combat, char, *, use_bardic_inspiration
         raise BardicInspirationError(400, "No valid Bardic Inspiration die available.")
     record_turn_start(combat, char)
     d20 = roll_dice("1d20")["total"]
-    save_roll = {"d20": d20, "total": d20, "success": d20 >= 10}
+    save_roll = {"d20": d20, "total": d20, "success": d20 >= 10, 'dc': 10}
     if use_bardic_inspiration:
         bardic = spend_bardic_inspiration(char,
             bardic_roll=roll_dice(f"1{bardic_die}")["total"], context="death_save")
         save_roll = apply_bardic_inspiration_to_saving_throw(save_roll, bardic_inspiration=bardic, dc=10)
+    if can_reroll_save(char, save_roll, death_save=True):
+        if auto_use_indomitable:
+            save_roll = reroll_failed_save(char, save_roll, roller=roll_dice, death_save=True)
+        else:
+            pending = build_indomitable_prompt(char, combat, save_roll, context='死亡豁免', continuation={
+                'kind': 'death_save', 'turn_token': turn_token(combat), 'use_bardic_inspiration': bool(use_bardic_inspiration)})
+            state = get_turn_state(combat, char.id)
+            state[PENDING_INDOMITABLE] = pending
+            save_turn_state(combat, char.id, state)
+            return _pending_death_save_result(combat, char, pending)
+    return finish_turn_death_save(db, session, combat, char, save_roll, use_bardic_inspiration=use_bardic_inspiration)
+
+
+def _pending_death_save_result(combat, char, pending):
+    save = pending['save_result']
+    target = _build_death_save_target_state(char, char.id)
+    dice = {'type': 'death_save', 'd20': save['d20'], 'total': save['total'], 'outcome': 'awaiting_choice'}
+    return {**dice, 'pending_save': True, 'character_id': char.id, 'character_name': char.name,
+        'target_id': char.id, 'target_state': target, 'death_saves': char.death_saves,
+        'class_resources': char.class_resources, 'narration': pending['context'], 'log_msg': pending['context'],
+        'dice_result': dice, 'death_save': dice, 'reaction_prompt': pending,
+        'turn_state': get_turn_state(combat, char.id), 'combat_id': str(combat.id)}
+
+
+def finish_turn_death_save(db, session, combat, char, save_roll, *, use_bardic_inspiration=False):
+    key = death_save_key(combat, char.id)
+    d20 = save_roll['d20']
     saves = dict(char.death_saves or default_death_saves())
     if d20 == 20:
         apply_character_healing(char, 1)
@@ -99,6 +132,8 @@ def resolve_turn_death_save(db, session, combat, char, *, use_bardic_inspiration
         "hp_current": char.hp_current, "hp": char.hp_current, "death_saves": char.death_saves,
         "class_resources": char.class_resources or {}, "life_state": get_life_state(char), "target_state": target,
         **({"bardic_inspiration": save_roll["bardic_inspiration"]} if save_roll.get("bardic_inspiration") else {})}
+    if save_roll.get('indomitable'):
+        result['indomitable'] = save_roll['indomitable']
     labels = {"revive": "自然 20，恢复 1 HP", "dead": "累计三次失败，死亡", "stable": "累计三次成功，已稳定", "success": "成功", "failure": "失败"}
     message = f"{char.name} 死亡豁免 d20={d20}：{labels[outcome]}。"
     db.add(GameLog(session_id=session.id, role="system", content=message, log_type="dice", dice_result=result))

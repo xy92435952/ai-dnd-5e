@@ -27,13 +27,15 @@ export default function ReactionPrompt({
   const titleId = `${promptDomId}-title`
   const contextId = `${promptDomId}-context`
   const statusId = `${promptDomId}-status`
-  const optionCountLabel = options.length > 0 ? `${options.length} 个可用反应` : '没有可用反应'
+  const choosingSave = prompt.trigger === 'failed_saving_throw'
+  const choiceLabel = choosingSave ? '豁免选择' : '反应'
+  const optionCountLabel = options.length > 0 ? `${options.length} 个可用${choiceLabel}` : `没有可用${choiceLabel}`
 
   if (!canReact) {
     return (
       <aside className="reaction-watch" role="status" aria-live="polite">
-        <strong>反应窗口</strong>
-        <span>{reactorLabel} 正在选择反应</span>
+        <strong>{choosingSave ? '豁免选择' : '反应窗口'}</strong>
+        <span>{reactorLabel} 正在选择{choiceLabel}</span>
       </aside>
     )
   }
@@ -51,7 +53,7 @@ export default function ReactionPrompt({
         <header className="reaction-prompt-head">
           <span className="reaction-prompt-icon" aria-hidden="true">⚡</span>
           <div>
-            <p id={titleId} className="reaction-prompt-title">反应触发</p>
+            <p id={titleId} className="reaction-prompt-title">{choosingSave ? '豁免失败：不屈' : '反应触发'}</p>
             <p id={contextId} className="reaction-prompt-context">{context}</p>
           </div>
         </header>
@@ -95,7 +97,7 @@ export default function ReactionPrompt({
             </div>
           ))}
           <button disabled={busy || retryPending} className="btn-ghost reaction-prompt-decline" onClick={() => onCancel?.(prompt)}>
-            放弃反应
+            {choosingSave ? '采用原结果' : '放弃反应'}
           </button>
         </div>
       </section>

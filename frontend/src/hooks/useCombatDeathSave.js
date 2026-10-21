@@ -97,7 +97,7 @@ export function useCombatDeathSave({
 
       const saves = result.death_saves || result.target_state?.death_saves || {}
       const saveOutcome = result.death_save?.outcome || result.outcome
-      const label = saveOutcome === 'revive'
+      const label = result.pending_save ? result.narration : saveOutcome === 'revive'
         ? `${result.character_name || '角色'} 掷出自然 20，恢复 1 HP！`
         : saveOutcome === 'stable'
           ? `${result.character_name || '角色'} 死亡豁免成功并稳定下来。`

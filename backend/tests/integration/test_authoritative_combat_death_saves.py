@@ -8,6 +8,70 @@ from services.combat_death_save_service import record_turn_start
 
 pytestmark = pytest.mark.integration
 
+
+async def test_indomitable_recovers_on_long_rest_only(client, db_session, dying_battle):
+    session, hero, _, headers, _ = dying_battle
+    session.combat_active = False
+    hero.hp_current, hero.conditions, hero.death_saves = 1, [], None
+    hero.level = 13
+    hero.class_resources = {'indomitable_remaining': 0}
+    await db_session.commit()
+    url = f'/game/sessions/{session.id}/rest'
+    short = await client.post(url + '?rest_type=short', headers=headers, json={'request_id': 'indomitable-short'})
+    assert short.status_code == 200, short.text
+    await db_session.refresh(hero)
+    assert hero.class_resources['indomitable_remaining'] == 0
+    long = await client.post(url, headers=headers, json={'request_id': 'indomitable-long'})
+    assert long.status_code == 200, long.text
+    await db_session.refresh(hero)
+    assert hero.class_resources['indomitable_remaining'] == 2
+
+
+@pytest.mark.parametrize('multiplayer', [False, True])
+@pytest.mark.parametrize('choice,rerolled,expected_hp,expected_failures', [
+    ('decline', 20, 0, 3), ('indomitable', 20, 1, 0), ('indomitable', 1, 0, 3), ('indomitable', 15, 0, 2)])
+async def test_failed_death_save_pauses_for_indomitable_and_reconnects(client, db_session, dying_battle,
+        sample_user, combat_server_dice, combat_turn_intent, multiplayer, choice, rerolled, expected_hp, expected_failures):
+    from models import SessionMember
+    session, hero, combat, headers, body = dying_battle
+    hero.level = 9
+    hero.death_saves = {'successes': 0, 'failures': 2, 'stable': False}
+    hero.class_resources = {'indomitable_remaining': 1}
+    combat.turn_states = {hero.id: {**combat.turn_states[hero.id], 'reaction_used': True}}
+    if multiplayer:
+        session.is_multiplayer, session.host_user_id = True, sample_user.id
+        db_session.add(SessionMember(session_id=session.id, user_id=sample_user.id, character_id=hero.id, role='host'))
+    await db_session.commit()
+    combat_server_dice(d20=[3, rerolled])
+    url = f'/game/combat/{session.id}'
+    response = await client.post(url + '/death-save', headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    assert response.json()['pending_save'] and response.json()['outcome'] == 'awaiting_choice'
+    pending = response.json()['reaction_prompt']
+    await db_session.refresh(hero)
+    assert hero.death_saves['failures'] == 2
+    assert hero.class_resources['indomitable_remaining'] == 1
+    snapshot = (await client.get(url, headers=headers)).json()
+    assert snapshot['turn_states'][hero.id]['pending_indomitable']['pending_reaction_id'] == pending['pending_reaction_id']
+    retry = await client.post(url + '/death-save', headers=headers, json=body)
+    assert retry.json() == response.json()
+    blocked = await client.post(url + '/end-turn', headers=headers, json=await combat_turn_intent(session.id))
+    assert blocked.status_code == 409, blocked.text
+    decision = {'reaction_type': choice, 'character_id': hero.id, 'combat_id': combat.id,
+        'pending_reaction_id': pending['pending_reaction_id'], 'target_id': hero.id}
+    first, repeat = await asyncio.gather(*(client.post(url + '/reaction', headers=headers, json=decision) for _ in range(2)))
+    assert first.status_code == repeat.status_code == 200, (first.text, repeat.text)
+    assert first.json() == repeat.json()
+    await db_session.refresh(hero)
+    await db_session.refresh(combat)
+    assert hero.hp_current == expected_hp and (hero.death_saves or {}).get('failures', 0) == expected_failures
+    assert hero.class_resources['indomitable_remaining'] == (1 if choice == 'decline' else 0)
+    assert combat.turn_states[hero.id]['reaction_used']
+    assert 'pending_indomitable' not in combat.turn_states[hero.id]
+    final = await client.post(url + '/death-save', headers=headers, json=body)
+    assert final.status_code == 200, final.text
+    assert final.json()['d20'] == (3 if choice == 'decline' else rerolled)
+
 @pytest.fixture
 async def dying_battle(db_session, sample_session, sample_character, sample_user, combat_server_dice):
     sample_session.combat_active = True
@@ -141,13 +205,17 @@ async def test_invalid_bardic_choice_does_not_commit_a_death_save(client, db_ses
     assert valid.status_code == 200 and valid.json()["successes"] == 1, valid.text
 
 
-async def test_ai_natural_twenty_recovers_before_deciding_its_action(client, db_session, dying_battle, combat_server_dice, monkeypatch):
+@pytest.mark.parametrize('rolls', [[20], [3, 20]])
+async def test_ai_natural_twenty_recovers_before_deciding_its_action(client, db_session, dying_battle, combat_server_dice, monkeypatch, rolls):
     from unittest.mock import AsyncMock
     from services import ai_combat_agent
     session, hero, combat, headers, body = dying_battle
+    if len(rolls) == 2:
+        hero.level = 9
+        hero.class_resources = {'indomitable_remaining': 1}
     set_character_control(session, hero, user_id=None)
     await db_session.commit()
-    combat_server_dice(d20=[20], damage=[1])
+    combat_server_dice(d20=rolls, damage=[1])
     decide = AsyncMock(return_value={"action_type": "dodge", "target_id": hero.id})
     monkeypatch.setattr(ai_combat_agent, "get_ai_decision", decide)
     result = await client.post(f"/game/combat/{session.id}/ai-turn", headers=headers,
@@ -157,3 +225,5 @@ async def test_ai_natural_twenty_recovers_before_deciding_its_action(client, db_
     assert decide.call_args.kwargs["actor"]["hp_current"] == 1
     await db_session.refresh(hero)
     assert hero.hp_current == 1 and hero.death_saves is None
+    if len(rolls) == 2:
+        assert hero.class_resources['indomitable_remaining'] == 0
