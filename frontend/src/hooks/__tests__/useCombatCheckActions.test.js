@@ -28,6 +28,22 @@ beforeEach(() => {
 afterEach(() => sessionStorage.clear())
 
 describe('persistent combat checks', () => {
+  it('accepts movement already completed before a readied hit and waits on the saved reaction', async () => {
+    gameApi.move.mockResolvedValue({ pending_movement: true, x: 6, y: 5,
+      ready_action_results: [{ awaiting_damage: true }], movement: { from: { x: 7, y: 5 }, to: { x: 6, y: 5 } } })
+    const combat = { combat_id: 'battle', entity_positions: { hero: { x: 6, y: 5 } },
+      turn_states: { hero: { movement_used: 1, pending_attack_reaction: { pending_reaction_id: 'ready-hit' } } } }
+    const view = mount({ onLoadCombat: vi.fn().mockResolvedValue({ combat }) })
+    let response
+    await act(async () => { response = await view.result.current.handleCheckAction({ kind: 'move', x: 6, y: 5 }) })
+    expect(response.pending_movement).toBe(true)
+    expect(response.entity_positions.hero).toEqual({ x: 6, y: 5 })
+    expect(response.turn_state.movement_used).toBe(1)
+    expect(response.turn_state.pending_attack_reaction.pending_reaction_id).toBe('ready-hit')
+    expect(view.result.current.checkNeedsRecovery).toBe(false)
+    expect(view.deps.onLoadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(gameApi.move).toHaveBeenCalledTimes(1)
+  })
   it('keeps the evasive movement choice after a lost response and remount', async () => {
     gameApi.move.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({
       movement: { evasive_footwork: { faces: 10, rolls: [4], total: 4, ac_bonus: 4, ended: true } },

@@ -233,7 +233,7 @@ async def test_shared_attack_entries_honor_feint(client, db_session, feint_battl
     state[hero.id]['reaction_used'] = False
     if kind == 'ready':
         state[hero.id]['ready_action'] = build_ready_attack_payload(actor_id=hero.id, actor_name=hero.name,
-            target_id='target', target_name='Target', trigger_match='leaves_reach')
+            target_id='target', target_name='Target', trigger_match='any_movement')
     combat.turn_states = state
     if kind == 'ai_spell':
         hero.cantrips = ['火焰射线']
@@ -256,7 +256,7 @@ async def test_shared_attack_entries_honor_feint(client, db_session, feint_battl
         assert result
     elif kind == 'ready':
         result = await resolve_ready_actions_for_movement(db=db_session, session=session, combat=combat,
-            moving_id='target', old_pos={'x': 6, 'y': 5}, new_pos={'x': 7, 'y': 5},
+            moving_id='target', old_pos={'x': 6, 'y': 4}, new_pos={'x': 6, 'y': 5},
             combat_service=CombatService(), has_ally_adjacent_to=has_ally_adjacent_to)
         assert result
     elif kind == 'confusion':

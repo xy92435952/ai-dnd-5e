@@ -71,6 +71,7 @@ async def prepare_direct_attack(
     save_turn_state_func: Callable[[Any, str, dict[str, Any]], None] = save_turn_state,
     has_ally_adjacent_to: Callable[[str, str, list[dict[str, Any]], dict[str, Any]], bool] | None = None,
     positions_override: dict[str, Any] | None = None,
+    reaction_attack: bool = False,
 ) -> PreparedDirectAttack:
     """Prepare and roll the legacy immediate-damage /action attack path."""
     turn_state = get_turn_state_func(combat, player_id)
@@ -86,7 +87,7 @@ async def prepare_direct_attack(
     max_attacks = combat_service.get_attack_count(player_derived, player_level, player_class)
     turn_state.setdefault("attacks_made", 0)
     turn_state["attacks_max"] = max_attacks
-    if turn_state["attacks_made"] >= max_attacks:
+    if not reaction_attack and turn_state["attacks_made"] >= max_attacks:
         if turn_state.get("action_used"):
             raise CombatAttackRollError(400, "本回合行动已用尽，请使用「结束回合」")
         raise CombatAttackRollError(400, "本回合攻击次数已达上限")

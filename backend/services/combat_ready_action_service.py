@@ -11,7 +11,6 @@ from services.combat_attack_roll_service import CombatAttackRollError
 from services.combat_attack_targeting_service import get_target_conditions, resolve_attack_target
 from services.combat_ai_spell_service import resolve_ai_spell_action
 from services.combat_direct_attack_service import (
-    consume_direct_attack_turn,
     prepare_direct_attack,
 )
 from services.combat_direct_spell_service import CombatDirectSpellError, cast_direct_spell
@@ -298,6 +297,7 @@ async def resolve_ready_actions_for_movement(
     combat_service,
     has_ally_adjacent_to,
     resolve_opportunity_attacks=None,
+    allow_incoming_reactions: bool = False,
 ) -> list[dict[str, Any]]:
     if not old_pos or not new_pos or old_pos == new_pos:
         return []
@@ -361,13 +361,14 @@ async def resolve_ready_actions_for_movement(
                 combat_service=combat_service,
                 has_ally_adjacent_to=has_ally_adjacent_to,
                 old_pos=old_pos,
+                allow_incoming_reactions=allow_incoming_reactions,
             )
         if result:
             results.append(result)
             if result.get("target_is_enemy") or result.get("actor_is_enemy"):
                 session.game_state = {**(session.game_state or {}), 'enemies': enemies}
                 flag_modified(session, "game_state")
-            if result.get("target_new_hp") is not None and result.get("target_new_hp") <= 0:
+            if result.get('reaction_prompt') or (result.get("target_new_hp") is not None and result.get("target_new_hp") <= 0):
                 break
 
     return results
@@ -386,6 +387,7 @@ async def _resolve_ready_attack(
     combat_service,
     has_ally_adjacent_to,
     old_pos: dict[str, Any] | None = None,
+    allow_incoming_reactions: bool = False,
 ) -> dict[str, Any] | None:
     if turn_state.get("reaction_used"):
         return _ready_action_reaction_already_used_result(
@@ -415,6 +417,7 @@ async def _resolve_ready_attack(
                 enemies=enemies,
                 combat_service=combat_service,
                 old_pos=old_pos,
+                allow_incoming_reactions=allow_incoming_reactions,
             )
         return None
     if int(actor.hp_current or 0) <= 0:
@@ -430,13 +433,6 @@ async def _resolve_ready_attack(
 
     try:
         is_ranged = bool(ready_action.get("is_ranged"))
-        positions_override = _ready_leaves_reach_positions_override(
-            combat,
-            moving_id,
-            old_pos=old_pos,
-            ready_action=ready_action,
-            is_ranged=is_ranged,
-        )
         prepared = await prepare_direct_attack(
             db,
             combat=combat,
@@ -448,7 +444,7 @@ async def _resolve_ready_attack(
             session=session,
             combat_service=combat_service,
             has_ally_adjacent_to=has_ally_adjacent_to,
-            positions_override=positions_override,
+            reaction_attack=True,
         )
     except CombatAttackRollError as exc:
         turn_state.pop("ready_action", None)
@@ -502,7 +498,9 @@ async def _resolve_ready_attack(
         if concentration_log:
             db.add(concentration_log)
 
-    updated_turn_state = consume_direct_attack_turn(prepared.turn_state, attacks_max=prepared.attacks_max)
+    # Ready already paid an action when declared. This attack spends only the
+    # reaction and must not consume/refresh an attack in the actor's own turn.
+    updated_turn_state = dict(prepared.turn_state)
     updated_turn_state["reaction_used"] = True
     updated_turn_state.pop("ready_action", None)
     updated_turn_state["ready_action_resolved"] = {
@@ -724,25 +722,17 @@ def _ready_enemy_attack_derived(enemy: dict[str, Any], ready_action: dict[str, A
     return (enemy_action_derived(enemy, action), action) if action else ({}, None)
 
 
-def _ready_leaves_reach_positions_override(
-    combat,
-    moving_id: str,
-    *,
-    old_pos: dict[str, Any] | None,
-    ready_action: dict[str, Any],
-    is_ranged: bool,
-) -> dict[str, Any] | None:
-    if is_ranged:
-        return None
-    if normalize_ready_trigger_match(ready_action.get("trigger_match")) != READY_TRIGGER_MATCH_LEAVES_REACH:
-        return None
-    if not old_pos:
-        return None
-    positions = dict(combat.entity_positions or {})
-    positions[str(moving_id)] = dict(old_pos)
-    combat.entity_positions = positions
-    flag_modified(combat, "entity_positions")
-    return positions
+def _ready_typed_damage(target, components):
+    """Immediate Ready paths still defend each combined damage type exactly once."""
+    from services.combat_resistance_service import (
+        normalize_damage_type, apply_character_damage_resistance, apply_enemy_damage_resistance,
+    )
+    grouped = {}
+    for component in components:
+        kind = normalize_damage_type(component['damage_type'])
+        grouped[kind] = grouped.get(kind, 0) + int(component['damage'])
+    defend = apply_enemy_damage_resistance if isinstance(target, dict) else apply_character_damage_resistance
+    return sum(defend(target, amount, kind)[0] for kind, amount in grouped.items())
 
 
 async def _resolve_enemy_ready_attack(
@@ -758,6 +748,7 @@ async def _resolve_enemy_ready_attack(
     enemies: list[dict[str, Any]],
     combat_service,
     old_pos: dict[str, Any] | None = None,
+    allow_incoming_reactions: bool = False,
 ) -> dict[str, Any] | None:
     if int(enemy_actor.get("hp_current") or 0) <= 0:
         return None
@@ -818,13 +809,9 @@ async def _resolve_enemy_ready_attack(
     if target_turn_state.get("dodging") and "dodging" not in target_conditions:
         target_conditions.append("dodging")
 
-    positions = _ready_leaves_reach_positions_override(
-        combat,
-        moving_id,
-        old_pos=old_pos,
-        ready_action=ready_action,
-        is_ranged=is_ranged,
-    ) or dict(combat.entity_positions or {})
+    # A readied reaction happens after its trigger. Range is checked against
+    # the real resulting position; it must never rewind the target like an OA.
+    positions = dict(combat.entity_positions or {})
     from services.combat_fear_service import fear_in_sight
     fear_visible = await fear_in_sight(db, enemy_actor, combat=combat, session=session, positions=positions)
     attack_advantage, attack_disadvantage = combat_service.get_attack_modifiers(actor_conditions, enemy_actor,
@@ -877,26 +864,45 @@ async def _resolve_enemy_ready_attack(
     target_new_hp = None
     target_state = None
     concentration_log = None
+    incoming_result = None
+    reaction_prompt = None
     if attack_result.get("hit"):
         from services.eldritch_knight_service import record_eldritch_strike
         record_eldritch_strike(enemy_actor, combat, target.id)
-        target_new_hp, concentration_log, target_state = await apply_attack_damage_to_target(
-            db,
-            session_id=str(session.id),
-            enemies=enemies,
-            target_id=target.id,
-            target_is_enemy=target.is_enemy,
-            damage=int(attack_result_obj.damage or 0),
-            session=session,
-            is_critical=bool(attack_result.get("is_crit")),
-            attacker_id=actor_id,
-            attacker_is_enemy=True,
-            is_melee=not is_ranged,
-        )
-        if concentration_log:
-            db.add(concentration_log)
+        from services.combat_damage_bonus_service import apply_sustained_damage_effects
+        sustained = apply_sustained_damage_effects(damage=attack_result_obj.damage, extra_damage_notes=[],
+            attacker_concentration=enemy_actor.get('concentration'), target_conditions=target_conditions,
+            target_id=target.id, target_is_enemy=target.is_enemy, enemies=enemies,
+            weapon_damage_type=attack_result_obj.damage_type or enemy_action.get('damage_type', 'bludgeoning'),
+            # Defenses wait until all components of this hit have been grouped.
+            apply_damage_with_resistance=lambda amount, *_args: amount,
+            is_crit=bool(attack_result.get('is_crit')))
+        attack_result_obj.damage = sustained.damage
+        if allow_incoming_reactions and not target.is_enemy:
+            from services.combat_move_continuation_service import resolve_movement_hit
+            character = await db.get(Character, target.id)
+            attack_result_obj.attack_roll = attack_result
+            entry = await resolve_movement_hit(db, session, combat, character,
+                attacker=enemy_actor, result=attack_result_obj, is_ranged=is_ranged, source='ready',
+                damage_components=sustained.damage_components)
+            incoming_result, reaction_prompt = entry['result'], entry['reaction_prompt']
+            if not incoming_result['awaiting_damage']:
+                target_new_hp = character.hp_current
+                target_state = incoming_result['incoming_attack']['target_state']
+            # The shared resolver may have applied retaliation to this attacker.
+            enemies[:] = list((session.game_state or {}).get('enemies') or [])
+        else:
+            defender = (_ready_enemy_by_id(enemies, target.id) if target.is_enemy else await db.get(Character, target.id))
+            attack_result_obj.damage = _ready_typed_damage(defender, sustained.damage_components)
+            target_new_hp, concentration_log, target_state = await apply_attack_damage_to_target(
+                db, session_id=str(session.id), enemies=enemies, target_id=target.id,
+                target_is_enemy=target.is_enemy, damage=int(attack_result_obj.damage or 0),
+                session=session, is_critical=bool(attack_result.get('is_crit')),
+                attacker_id=actor_id, attacker_is_enemy=True, is_melee=not is_ranged)
+            if concentration_log:
+                db.add(concentration_log)
 
-    damage = int(attack_result_obj.damage or 0) if attack_result.get("hit") else 0
+    damage = incoming_result['damage'] if incoming_result else int(attack_result_obj.damage or 0) if attack_result.get('hit') else 0
     updated_turn_state = dict(turn_state)
     updated_turn_state["reaction_used"] = True
     updated_turn_state.pop("ready_action", None)
@@ -910,12 +916,13 @@ async def _resolve_enemy_ready_attack(
         "hit": bool(attack_result.get("hit")),
         "damage": damage,
         "actor_is_enemy": True,
+        **({'awaiting_damage': incoming_result['awaiting_damage']} if incoming_result else {}),
     }
     save_turn_state(combat, actor_id, updated_turn_state)
 
     actor_name = enemy_actor.get("name") or str(actor_id)
     outcome = "hits" if attack_result.get("hit") else "misses"
-    narration = f"{actor_name}'s ready action triggers as {target.name} moves and {outcome}."
+    narration = incoming_result['narration'] if incoming_result else f"{actor_name}'s ready action triggers as {target.name} moves and {outcome}."
     dice_result = {
         "type": "ready_action",
         "action_type": "attack",
@@ -933,6 +940,7 @@ async def _resolve_enemy_ready_attack(
         "damage": attack_result_obj.damage_roll,
         "total_damage": damage,
         "reaction_used": True,
+        **({'awaiting_damage': incoming_result['awaiting_damage']} if incoming_result else {}),
     }
     if target_state is not None:
         dice_result["target_state"] = target_state
@@ -964,6 +972,8 @@ async def _resolve_enemy_ready_attack(
         "target_state": target_state,
         "turn_state": updated_turn_state,
         "narration": narration,
+        **({'awaiting_damage': incoming_result['awaiting_damage'], 'raw_damage': incoming_result['raw_damage'],
+            'incoming_attack': incoming_result.get('incoming_attack'), 'reaction_prompt': reaction_prompt} if incoming_result else {}),
     }
 
 

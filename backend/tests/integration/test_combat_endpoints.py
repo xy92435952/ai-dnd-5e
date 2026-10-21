@@ -5093,7 +5093,7 @@ async def test_ready_action_enters_reach_match_waits_until_target_moves_into_rea
     assert enemy_turn_state["ready_action_resolved"]["trigger_match"] == "enters_reach"
 
 
-async def test_ready_action_leaves_reach_match_waits_until_target_moves_out_of_reach(
+async def test_ready_action_leaves_reach_does_not_rewind_target_for_melee_attack(
     client, db_session, sample_session, sample_character, combat_state, sample_user, monkeypatch,
 ):
     from sqlalchemy.orm.attributes import flag_modified
@@ -5251,19 +5251,8 @@ async def test_ready_action_leaves_reach_match_waits_until_target_moves_out_of_r
     )
     assert second_move.status_code == 200, second_move.text
     body = second_move.json()
-    result = body["ready_action_results"][0]
-    assert result["applied"] is True
-    assert result["action_type"] == "attack"
-    assert result["trigger_match"] == "leaves_reach"
-    assert result["actor_id"] == ready_enemy["id"]
-    assert result["actor_is_enemy"] is True
-    assert result["condition_text"] == condition_text
-    assert result["attack_result"]["hit"] is True
-    assert result["damage"] == 5
-    assert result["target_state"]["hp_current"] == 15
-    assert result["turn_state"]["reaction_used"] is True
-    assert result["turn_state"]["ready_action_resolved"]["trigger_match"] == "leaves_reach"
-    assert "ready_action" not in result["turn_state"]
+    assert body['ready_action_results'] == []
+    assert body['entity_positions'][sample_character.id] == {'x': 7, 'y': 6}
 
     move_events = [
         event for event in broadcasts
@@ -5271,16 +5260,16 @@ async def test_ready_action_leaves_reach_match_waits_until_target_moves_out_of_r
         and event.get("entity_id") == sample_character.id
     ]
     assert move_events[0]["ready_action_results"] == []
-    assert move_events[-1]["ready_action_results"][0]["trigger_match"] == "leaves_reach"
-    assert move_events[-1]["combat"]["entities"][sample_character.id]["hp_current"] == 15
+    assert move_events[-1]['ready_action_results'] == []
+    assert move_events[-1]['combat']['entities'][sample_character.id]['hp_current'] == 20
+    assert move_events[-1]['combat']['entity_positions'][sample_character.id] == {'x': 7, 'y': 6}
 
     await db_session.refresh(sample_character)
     await db_session.refresh(combat_state)
-    assert sample_character.hp_current == 15
+    assert sample_character.hp_current == 20
     enemy_turn_state = combat_state.turn_states[ready_enemy["id"]]
-    assert enemy_turn_state["reaction_used"] is True
-    assert "ready_action" not in enemy_turn_state
-    assert enemy_turn_state["ready_action_resolved"]["trigger_match"] == "leaves_reach"
+    assert enemy_turn_state['reaction_used'] is False
+    assert enemy_turn_state['ready_action']['trigger_match'] == 'leaves_reach'
 
 
 async def test_ready_move_trigger_broadcasts_multiplayer_entity_moved_resolution(

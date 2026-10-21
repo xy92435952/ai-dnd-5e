@@ -162,8 +162,11 @@ async def _execute_combat_move(
         stand_result = await _apply_stand_up_for_moving_entity(db, session, req.entity_id, ts)
     ts = stand_result.turn_state
     cur = positions.get(str(req.entity_id))
+    resume_ready = bool(continuation and continuation.get('phase') == 'ready')
+    if resume_ready:
+        cur = continuation['movement_start']
     evasive = None
-    if req.evasive_footwork and (not cur or cur == {'x': req.to_x, 'y': req.to_y}):
+    if not continuation and req.evasive_footwork and (not cur or cur == {'x': req.to_x, 'y': req.to_y}):
         raise HTTPException(400, '闪避步法需要实际离开当前格，不能仅原地起身。')
     opp_results = []
     movement_stop = None
@@ -175,7 +178,7 @@ async def _execute_combat_move(
     destination = {"x": req.to_x, "y": req.to_y}
     entity_name = await _get_entity_name(db, session, req.entity_id)
     condition_durations = await _get_moving_condition_durations(db, session, req.entity_id)
-    if cur:
+    if cur and not resume_ready:
         # Chebyshev 距离（对角移动和直线移动同等消耗，符合 5e 标准规则）
         dist      = max(abs(cur["x"] - req.to_x), abs(cur["y"] - req.to_y))
         if continuation:
@@ -245,27 +248,12 @@ async def _execute_combat_move(
         ts = _get_ts(combat, req.entity_id)
         pending_prompt = next((entry.get('reaction_prompt') for entry in new_opportunities if entry.get('reaction_prompt')), None)
         if pending_prompt:
-            from services.combat_move_continuation_service import save_paused_move, public_move_state
-            ts = save_paused_move(combat, req, turn_state=ts, stand_result=stand_result, evasive=evasive,
+            from services.combat_move_continuation_service import pause_move
+            return await pause_move(db, session, combat, req, entity_name=entity_name,
+                pending_prompt=pending_prompt, enemy_inventory_before=enemy_inventory_before,
+                turn_state=ts, stand_result=stand_result, evasive=evasive,
                 opp_results=opp_results, movement_cost=movement_cost,
-                movement_cost_breakdown=movement_cost_breakdown, grapple_drag=grapple_drag)
-            stop_evasive(req.entity_id)
-            await commit_revisioned(db, session, session_changed=enemy_inventory_snapshot(session) != enemy_inventory_before, combat_changed=True)
-            snapshot = await _build_combat_snapshot(db, session, combat, viewer_character_id=str(req.entity_id))
-            from schemas.ws_events import CombatUpdate
-            await _broadcast_combat(session, combat, CombatUpdate(actor_id=req.entity_id, action='move',
-                reaction_prompt=pending_prompt), db=db)
-            return {'entity_id': req.entity_id, 'x': cur['x'], 'y': cur['y'],
-                'positions': positions, 'entity_positions': positions, 'combat': snapshot,
-                'combat_revision': int(session.combat_revision or 0), 'session_revision': int(session.session_revision or 0),
-                'pending_movement': True, 'reaction_prompt': pending_prompt,
-                'pending_save': bool(ts.get('pending_indomitable')), 'turn_state': public_move_state(ts),
-                'movement_used': ts['movement_used'], 'movement_max': ts['movement_max'],
-                'narration': f'{entity_name} 的移动等待反应结算，尚未离开当前格。',
-                'movement': {'type': 'movement', 'pending': True, 'from': cur, 'to': cur,
-                    'attempted_to': destination, **({'evasive_footwork': {**evasive, 'ended': False}} if evasive else {})},
-                'opportunity_attacks': [{'attacker': entry['attacker'], 'target': entry['target'], **entry['result']} for entry in opp_results],
-                'combat_over': False, 'outcome': None}
+                movement_cost_breakdown=movement_cost_breakdown, grapple_drag=grapple_drag, movement_start=cur)
 
         movement_stop = next(
             (
@@ -298,15 +286,28 @@ async def _execute_combat_move(
             ts["movement_used"] += movement_cost
             moved_distance = dist
         _save_ts(combat, req.entity_id, ts)
+    elif resume_ready:
+        from services.combat_evasive_service import restore_evasive
+        evasive = continuation['evasive']
+        restore_evasive(req.entity_id, evasive)
+        opp_results = continuation['opportunities']
+        movement_cost = continuation['movement_cost']
+        movement_cost_breakdown = continuation['movement_cost_breakdown']
+        grapple_drag = continuation['grapple_drag']
+        moved_distance = continuation['moved_distance']
+        movement_stop = continuation['movement_stop']
+        ready_action_results = [{key: value for key, value in entry.items() if key != 'reaction_prompt'}
+            for entry in continuation['ready_actions']]
     elif stand_result.stood_up:
         _save_ts(combat, req.entity_id, ts)
 
-    positions = apply_grapple_drag_positions(positions, grapple_drag)
-    positions[str(req.entity_id)] = destination
-    combat.entity_positions        = positions
+    if not resume_ready:
+        positions = apply_grapple_drag_positions(positions, grapple_drag)
+        positions[str(req.entity_id)] = destination
+        combat.entity_positions = positions
 
     if moved_distance > 0 and cur:
-        ready_action_results = await resolve_ready_actions_for_movement(
+        new_ready_results = await resolve_ready_actions_for_movement(
             db=db,
             session=session,
             combat=combat,
@@ -316,9 +317,21 @@ async def _execute_combat_move(
             combat_service=svc,
             has_ally_adjacent_to=_has_ally_adjacent_to,
             resolve_opportunity_attacks=_resolve_opportunity_attacks,
+            allow_incoming_reactions=True,
         )
+        ready_action_results = [*ready_action_results, *new_ready_results]
+        ts = _get_ts(combat, req.entity_id)
         if ready_action_results:
             positions = dict(combat.entity_positions or positions)
+        pending_prompt = next((entry.get('reaction_prompt') for entry in new_ready_results if entry.get('reaction_prompt')), None)
+        if pending_prompt:
+            from services.combat_move_continuation_service import pause_move
+            return await pause_move(db, session, combat, req, entity_name=entity_name,
+                pending_prompt=pending_prompt, enemy_inventory_before=enemy_inventory_before,
+                turn_state=_get_ts(combat, req.entity_id), stand_result=stand_result, evasive=evasive,
+                opp_results=opp_results, movement_cost=movement_cost, movement_cost_breakdown=movement_cost_breakdown,
+                grapple_drag=grapple_drag, phase='ready', movement_start=cur, moved_distance=moved_distance,
+                movement_stop=movement_stop, ready_action_results=ready_action_results)
 
     hazard_result = None
     if moved_distance > 0:

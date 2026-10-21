@@ -15,11 +15,11 @@ PENDING_MOVE = 'pending_movement_continuation'
 
 
 async def resolve_movement_hit(db, session, combat, character, *, attacker, result,
-                               damage_components, movement_stop):
+                               damage_components, movement_stop=None, is_ranged=False, source='opportunity'):
     pending = capture_incoming_hit(character, attacker_id=attacker['id'],
         attacker_name=attacker['name'], attack_roll=result.attack_roll, damage=result.damage,
         damage_type=result.damage_type or damage_components[0]['damage_type'],
-        damage_components=damage_components, is_ranged=False)
+        damage_components=damage_components, is_ranged=is_ranged)
     prompt = await offer_incoming_reaction(db, session, combat, character, pending)
     settled = None
     if not prompt:
@@ -32,21 +32,25 @@ async def resolve_movement_hit(db, session, combat, character, *, attacker, resu
         payload['movement_stop' if settled else 'pending_movement_stop'] = movement_stop
     if settled:
         payload['incoming_attack'] = {key: value for key, value in settled.items() if key != 'reaction_prompt'}
-    narration = (f"⚔️ 借机攻击！{attacker['name']} 对 {character.name} 命中，等待防御反应。"
-                 if not settled else f"⚔️ 借机攻击！{attacker['name']} 对 {character.name} 造成 {settled['damage']} 点伤害。")
+    label = '借机攻击' if source == 'opportunity' else '准备攻击'
+    narration = (f"⚔️ {label}！{attacker['name']} 对 {character.name} 命中，等待防御反应。"
+                 if not settled else f"⚔️ {label}！{attacker['name']} 对 {character.name} 造成 {settled['damage']} 点伤害。")
     payload['narration'] = narration
     return {'attacker': attacker['name'], 'target': character.name, 'result': payload,
         'reaction_prompt': prompt, 'log': GameLog(session_id=session.id, role='system',
-            content=narration, log_type='combat', dice_result={'opportunity': True, **payload})}
+            content=narration, log_type='combat', dice_result={'opportunity': source == 'opportunity', **payload})}
 
 
 def save_paused_move(combat, req, *, turn_state, stand_result, evasive, opp_results,
-                     movement_cost, movement_cost_breakdown, grapple_drag):
+                     movement_cost, movement_cost_breakdown, grapple_drag, phase='opportunity',
+                     movement_start=None, moved_distance=0, movement_stop=None, ready_action_results=None):
     # Never persist ORM logs or an old copy of the actor's reaction/resources.
     from services.combat_death_save_service import turn_token
     frame = {'request': req.model_dump(), 'stand': {'stood_up': stand_result.stood_up,
         'movement_cost': stand_result.movement_cost},
         'origin': deepcopy(combat.entity_positions[req.entity_id]), 'turn_token': turn_token(combat),
+        'phase': phase, 'movement_start': deepcopy(movement_start), 'moved_distance': moved_distance,
+        'movement_stop': deepcopy(movement_stop), 'ready_actions': deepcopy(ready_action_results or []),
         'evasive': deepcopy(evasive), 'opportunities': [
             {key: deepcopy(value) for key, value in entry.items() if key not in {'log', 'reaction_prompt'}}
             for entry in opp_results], 'movement_cost': movement_cost,
@@ -61,22 +65,60 @@ def record_settled_movement_hit(combat, actor_id, settled):
     frame = deepcopy(state.get(PENDING_MOVE))
     if not frame or not settled:
         return
-    result = frame['opportunities'][-1]['result']
+    ready = frame.get('phase') == 'ready'
+    result = frame['ready_actions'][-1] if ready else frame['opportunities'][-1]['result']
     if not result.get('awaiting_damage'):
         return
     result.update(awaiting_damage=False, damage=settled['damage'], incoming_attack=deepcopy(settled))
+    result.pop('reaction_prompt', None)
     stop = result.pop('pending_movement_stop', None)
     if stop and not settled.get('hit_blocked'):
         result['movement_stop'] = stop
     if settled.get('hit_blocked'):
         result['attack_result'] = {**result['attack_result'], 'hit': False, 'blocked_by_reaction': True}
-    result['narration'] = f"借机攻击结算：承受 {settled['damage']} 点伤害。"
+    result['narration'] = f"{'准备' if ready else '借机'}攻击结算：承受 {settled['damage']} 点伤害。"
+    if ready:
+        result.update(target_new_hp=settled['target_state']['hp_current'], target_state=deepcopy(settled['target_state']))
+        source_state = get_turn_state(combat, result['actor_id'])
+        source_state['ready_action_resolved'] = {**source_state.get('ready_action_resolved', {}),
+            'damage': settled['damage'], 'hit': not settled.get('hit_blocked'), 'awaiting_damage': False}
+        save_turn_state(combat, result['actor_id'], source_state)
+        result['turn_state'] = deepcopy(source_state)
     state[PENDING_MOVE] = frame
     save_turn_state(combat, actor_id, state)
 
 
 def public_move_state(state):
     return {key: value for key, value in state.items() if key != PENDING_MOVE}
+
+
+async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, enemy_inventory_before, **frame_args):
+    from api.combat._shared import _build_combat_snapshot, _broadcast_combat
+    from services.combat_enemy_weapon_service import enemy_inventory_snapshot
+    from services.combat_evasive_service import stop_evasive
+    from services.state_revision_service import commit_revisioned
+    from schemas.ws_events import CombatUpdate
+    state = save_paused_move(combat, req, **frame_args)
+    stop_evasive(req.entity_id)
+    await commit_revisioned(db, session, session_changed=enemy_inventory_snapshot(session) != enemy_inventory_before, combat_changed=True)
+    snapshot = await _build_combat_snapshot(db, session, combat, viewer_character_id=str(req.entity_id))
+    await _broadcast_combat(session, combat, CombatUpdate(actor_id=req.entity_id, action='move', reaction_prompt=pending_prompt), db=db)
+    positions = dict(combat.entity_positions or {})
+    current = positions[req.entity_id]
+    evasive = frame_args.get('evasive')
+    moved = frame_args.get('phase') == 'ready'
+    return {'entity_id': req.entity_id, 'x': current['x'], 'y': current['y'],
+        'positions': positions, 'entity_positions': positions, 'combat': snapshot,
+        'combat_revision': int(session.combat_revision or 0), 'session_revision': int(session.session_revision or 0),
+        'pending_movement': True, 'reaction_prompt': pending_prompt, 'pending_save': bool(state.get('pending_indomitable')),
+        'turn_state': public_move_state(state), 'movement_used': state['movement_used'], 'movement_max': state['movement_max'],
+        'narration': f"{entity_name} {'已移动至目标格，等待准备攻击结算' if moved else '的移动等待反应结算，尚未离开当前格'}。",
+        'movement': {'type': 'movement', 'pending': True, 'from': frame_args.get('movement_start') or current,
+            'to': current, 'attempted_to': {'x': req.to_x, 'y': req.to_y},
+            **({'evasive_footwork': {**evasive, 'ended': False}} if evasive else {})},
+        'opportunity_attacks': [{'attacker': entry['attacker'], 'target': entry['target'], **entry['result']}
+            for entry in frame_args['opp_results']], 'ready_action_results': frame_args.get('ready_action_results') or [],
+        'combat_over': False, 'outcome': None}
 
 
 async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reaction):
@@ -129,6 +171,11 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                 'entity_id': req.character_id, **(combat.entity_positions or {}).get(req.character_id, {})}
             moved.update(pending_movement=True, pending_save=bool(state.get('pending_indomitable')),
                 reaction_prompt=response.get('reaction_prompt'), turn_state=public_move_state(state))
+            saved = state[PENDING_MOVE]
+            moved['opportunity_attacks'] = [{'attacker': entry['attacker'], 'target': entry['target'], **entry['result']}
+                for entry in saved['opportunities']]
+            moved['ready_action_results'] = [{key: value for key, value in entry.items() if key != 'reaction_prompt'}
+                for entry in saved.get('ready_actions', [])]
         stamp = combat_revision_after_commit(db, session)
         state = get_turn_state(combat, req.character_id)
         actor = await db.get(Character, req.character_id)

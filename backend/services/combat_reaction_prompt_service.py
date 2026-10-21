@@ -52,6 +52,14 @@ def build_reaction_prompt(
     p_level = player_check.level or 1
     known_spells = set(player_check.known_spells or []) | set(player_check.prepared_spells or [])
     p_slots = dict(player_check.spell_slots or {})
+    event = (pending_reaction.get('events') or [{}])[0]
+    # Temporary movement AC and cover belong to the captured attack, even
+    # after the request-local movement window has closed for a player choice.
+    incoming_ac = event.get('target_ac')
+    if incoming_ac is None:
+        incoming_ac = (result_obj.attack_roll if result_obj else {}).get('target_ac')
+    if incoming_ac is None:
+        incoming_ac = p_derived_r.get('ac', 10)
     available_reactions = []
     from services.combat_parry_service import parry_option
     parry = parry_option(player_check, pending_reaction)
@@ -68,7 +76,7 @@ def build_reaction_prompt(
             "slot_level": "1st",
             "slots_remaining": p_slots.get("1st", 0),
             "effect": "+5 AC（持续到你的下个回合开始）",
-            "resulting_ac": p_derived_r.get("ac", 10) + 5,
+            "resulting_ac": incoming_ac + 5,
             "damage_prevented": shield_preview["damage_prevented"],
             "blocked_attacks": shield_preview["blocked_attacks"],
         })
@@ -192,7 +200,7 @@ def build_reaction_prompt(
         "can_react": True,
         "reaction_used": player_ts.get("reaction_used", False),
         "attack_roll": result_obj.attack_roll.get("attack_total", 0) if result_obj else 0,
-        "player_ac": p_derived_r.get("ac", 10),
+        "player_ac": incoming_ac,
         "incoming_damage": total_damage,
         "damage_basis": pending_reaction.get("damage_basis"),
         "damage_without_reaction": damage_without_reaction,

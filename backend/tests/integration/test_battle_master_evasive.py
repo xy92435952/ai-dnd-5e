@@ -34,8 +34,9 @@ async def test_evasive_applies_during_attack_then_ends_and_replays(client, db_se
         hero.level = int(kind.removeprefix('level'))
         hero.derived = calc_derived('Fighter', hero.level, hero.ability_scores, hero.subclass)
     if kind == 'ready':
+        combat.entity_positions = {**combat.entity_positions, 'target': {'x': 3, 'y': 5}}
         combat.turn_states = {**combat.turn_states, 'target': {'ready_action': build_ready_attack_payload(
-            actor_id='target', actor_name='Target', target_id=hero.id, target_name=hero.name, trigger_match='leaves_reach')}}
+            actor_id='target', actor_name='Target', target_id=hero.id, target_name=hero.name, trigger_match='enters_reach')}}
     if kind in {'sentinel', 'down'}:
         combat_server_dice(d20=[20], damage=[3])
         if kind == 'sentinel':
