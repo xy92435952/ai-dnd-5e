@@ -147,7 +147,9 @@ async def recall_bound_weapon(db, *, session, character, weapon_id, combat=None,
             if isinstance(item, dict) and item.get('instance_id') == weapon_id:
                 candidates.append((item, holder, None, plane_of(holder, session)))
     from services.combat_thrown_recovery_service import THROWN_RECOVERY_POOL_KEY
-    for entry in [*(state.get(THROWN_RECOVERY_POOL_KEY) or {}).get('items', []), *(state.get(WORLD_WEAPONS) or [])]:
+    from services.combat_held_item_service import GROUND_ITEMS, occupied_hands
+    ground_weapons = [entry for entry in state.get(GROUND_ITEMS, []) if entry.get('category') == 'weapon']
+    for entry in [*(state.get(THROWN_RECOVERY_POOL_KEY) or {}).get('items', []), *(state.get(WORLD_WEAPONS) or []), *ground_weapons]:
         if entry.get('status') == 'available' and (entry.get('item') or {}).get('instance_id') == weapon_id:
             candidates.append((entry['item'], None, entry, entry.get('plane', 'material')))
     if len(candidates) != 1:
@@ -158,18 +160,9 @@ async def recall_bound_weapon(db, *, session, character, weapon_id, combat=None,
     if plane != plane_of(character, session):
         raise HTTPException(400, '绑定武器不在同一位面，无法召回。')
     equipment = copy_equipment(character.equipment)
-    held = [w for w in equipment.get('weapons', []) if w.get('equipped')]
     if holder is character and item.get('equipped'):
         raise HTTPException(400, '这把武器已经在你手中。')
-    shield = equipment.get('shield')
-    hands = len(held) + int(isinstance(shield, dict) and shield.get('equipped') is not False)
-    # Each grapple or rescue occupies one hand, including when no movement remains.
-    if combat:
-        from services.combat_grapple_rules_service import grapple_sources
-        for target in [*party, *(state.get('enemies') or [])]:
-            if str(character.id) in grapple_sources(read(target, 'condition_durations', {})):
-                hands += 1
-        hands += bool((character.class_resources or {}).get('rescue_target'))
+    hands = occupied_hands(character, others=[*party, *(state.get('enemies') or [])] if combat else ())
     if hands >= 2:
         raise HTTPException(400, '召回需要一只空手，请先收起或放下手中物品。')
     if holder is not None:

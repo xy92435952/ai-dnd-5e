@@ -98,6 +98,10 @@ def public_game_state(
     # Cached responses and request fingerprints are internal recovery data. A
     # response may contain a private action or check, even after last_turn moves on.
     public_state.pop("action_idempotency", None)
+    # Physical-item storage contains old locations and complete item metadata.
+    # Combat/exploration must expose their own scoped, visible item projections.
+    public_state.pop('ground_items', None)
+    public_state.pop('world_weapon_locations', None)
     if "gameplay" in public_state:
         public_state["gameplay"] = public_gameplay_state(
             SimpleNamespace(game_state=game_state), viewer_character_id=viewer_character_id,

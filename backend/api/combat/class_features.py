@@ -188,7 +188,9 @@ async def use_class_feature(
         log_type="combat",
         dice_result=class_feature_payload,
     ))
-    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+    # Recall changes both inventory and the campaign's physical-item locations.
+    # Invalidate sheet commands prepared before this transfer as well as combat.
+    await commit_revisioned(db, session, session_changed=req.feature_name == 'weapon_recall', combat_changed=True)
     await _broadcast_combat(
         session,
         combat,
