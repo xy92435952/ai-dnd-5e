@@ -268,7 +268,8 @@ def build_skill_bar(player: Any) -> list[dict[str, Any]]:
         'glyph':'援','key':'','kind':'free' if rescue else 'action','cost':'免费' if rescue else '动作',
         'available':not bool(resources.get('wild_shape_active')),'requires_target':not bool(rescue),
         'target_type':'ally' if not rescue else 'none','allows_downed_target':True,
-        'desc':'简化规则：一个动作和一只空手扶住同等或更小体型的倒地同伴，基础移动代价翻倍；不自动稳定或治疗。两人到撤离区且伤者稳定后才算安全撤离。'})
+        'desc':('免费放下同伴，停止拖拽。同伴留在当前格，生命值和稳定状态不变。' if rescue else
+            '自订简化规则：一个动作和一只空手扶住同等或更小体型的倒地同伴，基础移动代价翻倍；不自动稳定或治疗。两人到撤离区且伤者稳定后才算安全撤离。')})
     return bar
 
 

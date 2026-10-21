@@ -256,3 +256,29 @@ def test_size_and_hand_admission_boundaries(race, target_size, allowed):
     error = grapple_admission_error(player, {"id": "goblin-1", "size": target_size},
         FakeCombat().entity_positions, action_type="grapple")
     assert (error is None) is allowed
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('other_hand', ['weapon', 'grapple', 'empty'])
+async def test_rescue_reserves_one_hand_for_later_grapple(other_hand):
+    from services.combat_grapple_service import CombatGrappleError, resolve_grapple_shove
+    player, session, combat = FakePlayer(), FakeSession(), FakeCombat()
+    player.class_resources = {'rescue_target': 'fallen-ally'}
+    player.equipment = {'weapons': [{'name': 'Longsword', 'equipped': True}]} if other_hand == 'weapon' else {}
+    if other_hand == 'grapple':
+        session.game_state['enemies'].append({'id': 'held-foe', 'conditions': ['grappled'],
+            'condition_durations': {'grappled': {'source_id': player.id}}})
+    async def execute():
+        return await resolve_grapple_shove(FakeDb(player), session=session, combat=combat,
+            action_type='grapple', target_id='goblin-1', combat_service=FakeCombatService(),
+            flag_modified_func=lambda *_: None, save_turn_state_func=save_turn_state,
+            narrate_action_func=lambda **_: None)
+    if other_hand == 'empty':
+        result = await execute()
+        assert result.payload['success']
+    else:
+        with pytest.raises(CombatGrappleError, match='空手'):
+            await execute()
+        assert not combat.turn_states[player.id]['action_used']
+        assert combat.turn_states[player.id]['attacks_made'] == 0
+        assert session.game_state['enemies'][0]['conditions'] == []

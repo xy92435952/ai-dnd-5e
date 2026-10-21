@@ -97,7 +97,7 @@ async def test_boss_window_rejects_foreign_context_action_and_targets(client, db
 
 async def test_active_window_blocks_turn_advance_and_new_attacks(combat_turn_intent, client, boss_battle, combat_attack_intent):
     session, hero, _, headers, _, _ = boss_battle
-    for path, body in [("ai-turn", None), ("end-turn", await combat_turn_intent(session.id)), ("move", {"entity_id": hero.id, "x": 5, "y": 6})]:
+    for path, body in [("ai-turn", None), ("end-turn", await combat_turn_intent(session.id)), ("move", {"entity_id": hero.id, "to_x": 5, "to_y": 6})]:
         result = await client.post(f"/game/combat/{session.id}/{path}", headers=headers, json=body)
         assert result.status_code == 409, result.text
     intent = await combat_attack_intent(session.id, {"entity_id": hero.id, "target_id": "boss"})

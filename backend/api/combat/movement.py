@@ -74,7 +74,7 @@ async def combat_move(session_id: str, req: MoveRequest,
     db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
     from api.deps import assert_session_access
     from services.combat_command_service import replay_for_current_operator,remember_combat_response
-    from services.state_revision_service import atomic_combat_batch
+    from services.state_revision_service import atomic_combat_batch, combat_revision_after_commit
     session=await get_session_or_404(session_id,db)
     await assert_session_access(session,user_id,db)
     key=f'move:{req.request_id}' if req.request_id else None
@@ -95,6 +95,11 @@ async def combat_move(session_id: str, req: MoveRequest,
     combat_id=str(combat.id) if combat else req.combat_id
     with atomic_combat_batch(db):
         response=await _execute_combat_move(session_id,req,db,user_id)
+        # Even a same-cell command persists a receipt. Stamp that transaction's
+        # revision before saving the response, so HTTP, replay and WS agree.
+        response['combat_revision']=combat_revision_after_commit(db,session)
+        if response.get('combat'):
+            response['combat']['combat_revision']=response['combat_revision']
         remember_combat_response(session,key=key,combat_id=combat_id,actor_id=req.entity_id,payload=req.model_dump(),response=response)
     await commit_revisioned(db,session,session_changed=bool(response.get('combat_over')),combat_changed=True)
     from schemas.ws_events import CombatUpdate

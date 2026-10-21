@@ -122,6 +122,10 @@ async def resolve_grapple_shove(
         if (character and "grappled" in [normalize_condition(item) for item in character.conditions or []]
                 and str(player_id) in grapple_sources(getattr(character, "condition_durations", None))):
             held_targets.add(str(character.id))
+    # Carrying a downed ally occupies the same free hand as a grapple.
+    rescued_id = (getattr(player, "class_resources", None) or {}).get("rescue_target")
+    if rescued_id:
+        held_targets.add(str(rescued_id))
     error = grapple_admission_error(player, target.get("enemy") or target.get("character"),
         combat.entity_positions, action_type=action_type, held_targets=held_targets)
     if error:

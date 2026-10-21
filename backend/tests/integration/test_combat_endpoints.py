@@ -11347,7 +11347,7 @@ async def test_replacing_player_concentration_spell_returns_cleanup_updates(
 
     sample_character.char_class = "Wizard"
     sample_character.spell_slots = {"2nd": 2}
-    sample_character.known_spells = ["网", "蜘蛛爬行"]
+    sample_character.known_spells = ["网", "引导"]
     sample_character.concentration = "网"
     sample_character.derived = {
         **(sample_character.derived or {}),
@@ -11385,7 +11385,7 @@ async def test_replacing_player_concentration_spell_returns_cleanup_updates(
     spell_roll = await client.post(
         f"/game/combat/{sample_session.id}/spell-roll",
         headers=headers,
-        json=await combat_attack_intent(sample_session.id, {"caster_id": sample_character.id, "spell_name": "蜘蛛爬行", "spell_level": 2, "target_ids": []}),
+        json=await combat_attack_intent(sample_session.id, {"caster_id": sample_character.id, "spell_name": "引导", "spell_level": 0, "target_ids": [sample_character.id]}),
     )
     assert spell_roll.status_code == 200, spell_roll.text
 
@@ -11405,15 +11405,15 @@ async def test_replacing_player_concentration_spell_returns_cleanup_updates(
         "condition_durations": {},
     }]
     assert data["is_concentration"] is True
-    assert data["actor_state"]["concentration"] == "蜘蛛爬行"
-    assert data["caster_state"]["concentration"] == "蜘蛛爬行"
+    assert data["actor_state"]["concentration"] == "引导"
+    assert data["caster_state"]["concentration"] == "引导"
     assert data["concentration_effect_updates"] == expected_updates
     assert data["actor_state"]["concentration_effect_updates"] == expected_updates
-    assert data["remaining_slots"]["2nd"] == 1
+    assert data["remaining_slots"]["2nd"] == 2
 
     await db_session.refresh(sample_character)
     await db_session.refresh(sample_session)
-    assert sample_character.concentration == "蜘蛛爬行"
+    assert sample_character.concentration == "引导"
     cleaned = sample_session.game_state["enemies"][0]
     assert cleaned["conditions"] == []
     assert cleaned["condition_durations"] == {}
