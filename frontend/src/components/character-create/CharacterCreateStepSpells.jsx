@@ -2,6 +2,7 @@ import React from 'react'
 import CharacterCreateStepSpellsHeader from './CharacterCreateStepSpellsHeader'
 import CharacterCreateStepSpellsCantrips from './CharacterCreateStepSpellsCantrips'
 import CharacterCreateStepSpellsKnown from './CharacterCreateStepSpellsKnown'
+import ThirdCasterSpellChoices from '../ThirdCasterSpellChoices'
 
 export default function CharacterCreateStepSpells({ ctx }) {
   const {
@@ -43,6 +44,8 @@ export default function CharacterCreateStepSpells({ ctx }) {
         availableSpells={availableSpells}
         toggleSpell={toggleSpell}
       />
+      <ThirdCasterSpellChoices plan={ctx.thirdCaster} details={ctx.thirdCasterDetails} spells={chosenSpells}
+        value={ctx.form?.unrestricted_spells} onChange={unrestricted_spells => ctx.setForm(form => ({ ...form, unrestricted_spells }))} />
     </div>
   )
 }

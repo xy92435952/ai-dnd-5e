@@ -24,6 +24,7 @@ class CreateCharacterRequest(CharacterAppearance):
     char_class: str
     subclass: Optional[str] = None
     feature_choices: dict[str, str] = Field(default_factory=dict)
+    unrestricted_spells: list[str] = Field(default_factory=list)
     level: int = 1
     background: Optional[str] = None
     alignment: Optional[str] = None
@@ -73,6 +74,7 @@ class LevelUpRequest(BaseModel):
     feat_choice: Optional[dict] = None
     subclass_choice: Optional[str] = None
     feature_choices: dict[str, str] = Field(default_factory=dict)
+    unrestricted_spells: list[str] = Field(default_factory=list)
     fighting_style_choice: Optional[str] = None
     maneuver_choices: list[str] = []
     learned_spells: list[str] = []

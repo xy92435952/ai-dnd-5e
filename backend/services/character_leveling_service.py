@@ -118,6 +118,7 @@ def build_level_up_update(
     dice_roller: Callable[[str], dict] = roll_dice,
     condition_durations: dict | None = None,
     feature_choices: dict | None = None,
+    unrestricted_spells: list[str] | None = None,
 ) -> dict:
     old_level = level
     new_level = old_level + 1
@@ -220,9 +221,11 @@ def build_level_up_update(
             next_derived["hp_max"],
         ),
     )
+    from services.third_caster_service import is_third_caster, third_caster_slots
+    old_slots_max = third_caster_slots(old_level) if is_third_caster(cls_key, subclass, old_level) else old_derived.get('spell_slots_max', {})
     next_spell_slots = _advance_spell_slots(
         current_slots=spell_slots,
-        old_slots_max=old_derived.get("spell_slots_max", {}),
+        old_slots_max=old_slots_max,
         new_slots_max=next_derived.get("spell_slots_max", {}),
     )
     next_class_resources = _advance_class_resources(
@@ -255,6 +258,9 @@ def build_level_up_update(
         next_class_resources.update(feat_resource_defaults([selected_feat_choice]))
     spell_learning = _advance_spell_learning(
         cls_key=cls_key,
+        subclass=next_subclass,
+        unrestricted_spells=unrestricted_spells,
+        previous_unrestricted=(class_resources or {}).get('third_caster_unrestricted_spells'),
         old_level=old_level,
         new_level=new_level,
         next_spell_slots_max=next_derived.get("spell_slots_max", {}),
@@ -266,6 +272,8 @@ def build_level_up_update(
         available_class_spells=available_class_spells,
         available_class_cantrips=available_class_cantrips,
     )
+    if 'unrestricted_spells' in spell_learning:
+        next_class_resources['third_caster_unrestricted_spells'] = spell_learning['unrestricted_spells']
     if selected_feat_choice:
         try:
             validate_feat_prerequisites(
@@ -590,8 +598,18 @@ def _advance_spell_learning(
     spell_replacements: list[dict] | None,
     available_class_spells: list | None,
     available_class_cantrips: list[str] | None,
+    subclass: str | None = None,
+    unrestricted_spells: list[str] | None = None,
+    previous_unrestricted: list[str] | None = None,
 ) -> dict:
+    from services.third_caster_service import is_third_caster, third_caster_known, third_caster_cantrips
+    from services.third_caster_learning_service import assign_unrestricted_spells, school_is_allowed, require_mage_hand
+    third_caster = is_third_caster(cls_key, subclass, new_level)
     preparation_type = SPELL_PREPARATION_TYPE.get(cls_key)
+    if third_caster:
+        preparation_type = 'known'
+    elif unrestricted_spells:
+        raise CharacterLevelingError(400, '当前职业没有第三施法者的不限学派名额。')
     requested_spells = _clean_choices(learned_spells)
     requested_cantrips = _clean_choices(learned_cantrips)
     requested_replacements = _clean_replacements(spell_replacements)
@@ -608,6 +626,17 @@ def _advance_spell_learning(
         0,
         get_cantrips_count(cls_key, new_level) - get_cantrips_count(cls_key, old_level),
     )
+    free_spells = []
+    if third_caster:
+        spell_capacity = max(0, third_caster_known(new_level) - len(next_known_spells))
+        cantrip_capacity = max(0, third_caster_cantrips(cls_key, new_level) - len(next_cantrips))
+        if len(requested_spells) != spell_capacity or len(requested_cantrips) != cantrip_capacity:
+            raise CharacterLevelingError(400, f'请为此等级补齐 {spell_capacity} 个已知法术和 {cantrip_capacity} 个戏法。')
+        try:
+            free_spells = list(previous_unrestricted) if previous_unrestricted is not None else assign_unrestricted_spells(
+                cls_key, old_level, next_known_spells, available_class_spells or [])
+        except ValueError as exc:
+            raise CharacterLevelingError(400, str(exc)) from exc
 
     if len(requested_spells) > spell_capacity:
         raise CharacterLevelingError(
@@ -660,6 +689,11 @@ def _advance_spell_learning(
             raise CharacterLevelingError(400, f"Spell '{old_spell}' is not currently known.")
         if new_spell in known_set:
             raise CharacterLevelingError(400, f"Spell '{new_spell}' is already known.")
+        if third_caster:
+            spell_detail = next((spell for spell in (available_class_spells or []) if isinstance(spell, dict) and spell.get('name') == new_spell), None)
+            if old_spell not in free_spells and not school_is_allowed(cls_key, spell_detail):
+                raise CharacterLevelingError(400, '这个法术来自受限学派名额，替换时仍须遵守学派限制。')
+            free_spells = [new_spell if name == old_spell else name for name in free_spells]
         _validate_leveled_class_spell(
             spell_name=new_spell,
             spell_levels=spell_levels,
@@ -693,7 +727,7 @@ def _advance_spell_learning(
         next_cantrips.append(cantrip_name)
         cantrip_set.add(cantrip_name)
 
-    return {
+    result = {
         "known_spells": next_known_spells,
         "cantrips": next_cantrips,
         "learned_spells": requested_spells,
@@ -701,6 +735,14 @@ def _advance_spell_learning(
         "spell_replacements": requested_replacements,
         "preparation_type": preparation_type,
     }
+    if third_caster:
+        try:
+            result['unrestricted_spells'] = assign_unrestricted_spells(cls_key, new_level, next_known_spells,
+                available_class_spells or [], requested=unrestricted_spells, locked=free_spells, new_names=requested_spells)
+            require_mage_hand(cls_key, next_cantrips, [{'name': name} for name in (available_class_cantrips or [])])
+        except ValueError as exc:
+            raise CharacterLevelingError(400, str(exc)) from exc
+    return result
 
 
 def _leveled_spell_learning_capacity(

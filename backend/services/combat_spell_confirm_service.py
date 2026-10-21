@@ -93,7 +93,8 @@ async def confirm_pending_spell(
 ) -> ConfirmedSpellResult:
     spell_name = pending["spell_name"]
     from services.rule_support_service import spell_admission_error
-    support_error = spell_admission_error(spell_name, spell)
+    from services.third_caster_learning_service import third_caster_spell_access_error
+    support_error = spell_admission_error(spell_name, spell) or third_caster_spell_access_error(caster, spell_name, spell, pending['spell_level'])
     from services.combat_core_spell_service import validate_core_spell
     resolved_core_targets = pending.get('target_ids', [])
     core_error = None
@@ -182,7 +183,8 @@ async def confirm_pending_spell(
 
     from services.metamagic_service import spend_metamagic
     spend_metamagic(caster, pending.get('metamagic'))
-    spell_context = build_spell_resolution_context(caster.derived)
+    from services.dnd_rules import get_effective_derived
+    spell_context = build_spell_resolution_context(get_effective_derived(caster))
     spell_application = await apply_confirmed_spell_effects(
         db,
         session=session,

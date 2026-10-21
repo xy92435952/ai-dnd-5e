@@ -1298,6 +1298,13 @@
             },
             "title": "Subclass Feature Choices",
             "type": "object"
+          },
+          "third_caster_rules": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ThirdCasterRules"
+            },
+            "title": "Third Caster Rules",
+            "type": "object"
           }
         },
         "title": "CharacterOptionsResponse",
@@ -2403,6 +2410,13 @@
               }
             ],
             "title": "Subclass"
+          },
+          "unrestricted_spells": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unrestricted Spells",
+            "type": "array"
           }
         },
         "required": [
@@ -3867,6 +3881,13 @@
               }
             ],
             "title": "Subclass Choice"
+          },
+          "unrestricted_spells": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Unrestricted Spells",
+            "type": "array"
           },
           "use_average_hp": {
             "default": true,
@@ -6874,6 +6895,83 @@
           "action_text"
         ],
         "title": "SubmitGroupActionRequest",
+        "type": "object"
+      },
+      "ThirdCasterRules": {
+        "properties": {
+          "ability": {
+            "title": "Ability",
+            "type": "string"
+          },
+          "cantrips_by_level": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Cantrips By Level",
+            "type": "object"
+          },
+          "known_by_level": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Known By Level",
+            "type": "object"
+          },
+          "required_cantrip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Cantrip"
+          },
+          "schools": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Schools",
+            "type": "array"
+          },
+          "slots_by_level": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            "title": "Slots By Level",
+            "type": "object"
+          },
+          "spell_list_class": {
+            "title": "Spell List Class",
+            "type": "string"
+          },
+          "subclass": {
+            "title": "Subclass",
+            "type": "string"
+          },
+          "unrestricted_levels": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Unrestricted Levels",
+            "type": "array"
+          }
+        },
+        "required": [
+          "subclass",
+          "spell_list_class",
+          "ability",
+          "schools",
+          "unrestricted_levels",
+          "known_by_level",
+          "cantrips_by_level",
+          "slots_by_level"
+        ],
+        "title": "ThirdCasterRules",
         "type": "object"
       },
       "TokenResponse": {

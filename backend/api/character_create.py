@@ -143,6 +143,7 @@ async def create_player_character(
             derived=derived,
             cantrips=req.cantrips,
             known_spells=req.known_spells,
+            unrestricted_spells=req.unrestricted_spells,
         )
     except CharacterStartingSpellError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
@@ -175,6 +176,8 @@ async def create_player_character(
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     class_resources = get_class_resource_defaults(cls_key, req.level, subclass=req.subclass)
+    if 'unrestricted_spells' in spell_choices:
+        class_resources['third_caster_unrestricted_spells'] = spell_choices['unrestricted_spells']
     if feature_choices:
         class_resources['feature_choices'] = feature_choices
     class_resources.update(feat_resource_defaults(feats))

@@ -121,7 +121,8 @@ def available_spells_with_subclass_bonus(
     *,
     level: int | None = None,
 ) -> list[dict]:
-    spells = list(spell_service.get_for_class(char_class))
+    from services.third_caster_service import spell_list_class
+    spells = list(spell_service.get_for_class(spell_list_class(char_class, subclass, level or 1)))
     seen = {spell.get("name") for spell in spells if spell.get("name")}
     for bonus_spell in resolved_subclass_bonus_spell_details(
         spell_service,

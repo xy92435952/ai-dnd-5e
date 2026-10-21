@@ -2596,6 +2596,10 @@ export interface components {
                     };
                 };
             };
+            /** Third Caster Rules */
+            third_caster_rules?: {
+                [key: string]: components["schemas"]["ThirdCasterRules"];
+            };
         } & {
             [key: string]: unknown;
         };
@@ -3027,6 +3031,8 @@ export interface components {
             speech_style?: string | null;
             /** Subclass */
             subclass?: string | null;
+            /** Unrestricted Spells */
+            unrestricted_spells?: string[];
         };
         /** CreateRoomRequest */
         CreateRoomRequest: {
@@ -3570,6 +3576,8 @@ export interface components {
             spell_replacements: components["schemas"]["SpellReplacementRequest"][];
             /** Subclass Choice */
             subclass_choice?: string | null;
+            /** Unrestricted Spells */
+            unrestricted_spells?: string[];
             /**
              * Use Average Hp
              * @default true
@@ -4796,6 +4804,35 @@ export interface components {
              * @default main
              */
             group_id: string;
+        };
+        /** ThirdCasterRules */
+        ThirdCasterRules: {
+            /** Ability */
+            ability: string;
+            /** Cantrips By Level */
+            cantrips_by_level: {
+                [key: string]: number;
+            };
+            /** Known By Level */
+            known_by_level: {
+                [key: string]: number;
+            };
+            /** Required Cantrip */
+            required_cantrip?: string | null;
+            /** Schools */
+            schools: string[];
+            /** Slots By Level */
+            slots_by_level: {
+                [key: string]: {
+                    [key: string]: number;
+                };
+            };
+            /** Spell List Class */
+            spell_list_class: string;
+            /** Subclass */
+            subclass: string;
+            /** Unrestricted Levels */
+            unrestricted_levels: number[];
         };
         /** TokenResponse */
         TokenResponse: {

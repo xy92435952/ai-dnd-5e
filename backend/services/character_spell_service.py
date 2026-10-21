@@ -19,10 +19,14 @@ def build_prepared_spells_update(
     level: int,
     derived: dict | None,
     char_class: str | None = None,
+    subclass: str | None = None,
     available_class_spells: list[str] | None = None,
 ) -> dict:
     cls_key = _normalize_class(char_class) if char_class else None
     preparation_type = SPELL_PREPARATION_TYPE.get(cls_key) if cls_key else None
+    from services.third_caster_service import is_third_caster
+    if is_third_caster(cls_key, subclass, level):
+        preparation_type = 'known'
     known = set(known_spells or [])
     requested = list(requested_spells)
     if len(set(requested)) != len(requested):

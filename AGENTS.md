@@ -564,6 +564,8 @@ npm run dev
 
 ## 12. TODO / 已知问题
 
+Goal 3.1增量A/B已接入额外动作排队、冠军成长及第三施法者学习。`class_resources.third_caster_unrestricted_spells`保存不限学派名额身份，升级替换继承，休息保留。新字段和目录已生成API类型。低环目录不足、战争魔法/奥能打击/绑定武器、不屈、全部战技仍未验收完成；详见专项文档，不得把当前战士Goal标成完成。
+
 2026-10-21 完整职业与高环专项已启动，执行计划见 `docs/dnd-complete-experience-program.md`。Goal 1新增独立的子职业审计目录（40 PHB + 14扩展；不是执行能力证明），修正新derived的子职业等级门槛及7项高环法术元数据。Mass Heal、Delayed Blast Fireball、Regenerate、Resurrection在专用执行流程落地前拒绝错误的通用结算。后续维护必须同步目录状态、执行路径和生成的API类型；不得仅加标记即称完整支持。
 
 Goal 2已接入服务器子职业选择目录、创建/升级 `feature_choices` 与表单，持久选择放 `class_resources.feature_choices`，长休保留已学战技与选择。动作如潮/引导神力有独立剩余次数并兼容旧布尔值；自然恢复在长休周期内只恢复一次。`get_effective_derived` 按实际身份重新校验子职业能力，不改写掷骰HP；基础吟游激励/气不依赖子职选择。第三施法者仅先校正法术位、智力施法和戏法数量，完整学习及各能力仍由Goal 3后续验收。详细边界及测试证据见专项文档。

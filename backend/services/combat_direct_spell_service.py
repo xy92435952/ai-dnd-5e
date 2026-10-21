@@ -160,7 +160,8 @@ async def cast_direct_spell(
         raise CombatDirectSpellError(400, f"未知法术：{spell_name}")
 
     from services.rule_support_service import spell_admission_error
-    support_error = spell_admission_error(spell_name, spell)
+    from services.third_caster_learning_service import third_caster_spell_access_error
+    support_error = spell_admission_error(spell_name, spell) or third_caster_spell_access_error(caster, spell_name, spell, spell_level)
     if support_error:
         raise CombatDirectSpellError(400, support_error)
 
@@ -188,7 +189,8 @@ async def cast_direct_spell(
         except CombatSpellRollError as exc:
             raise CombatDirectSpellError(exc.status_code, exc.detail) from exc
 
-    spell_context = build_spell_resolution_context(caster.derived)
+    from services.dnd_rules import get_effective_derived
+    spell_context = build_spell_resolution_context(get_effective_derived(caster))
     state = session.game_state or {}
     enemies = list(state.get("enemies", []))
     is_aoe = spell.get("aoe", False)

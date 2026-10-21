@@ -7,6 +7,8 @@ from services.dnd_rules import (
     get_cantrips_count,
 )
 from services.subclass_spell_service import available_spells_with_subclass_bonus
+from services.third_caster_service import is_third_caster, third_caster_cantrips, third_caster_known, spell_list_class
+from services.third_caster_learning_service import assign_unrestricted_spells, require_mage_hand
 
 
 SLOT_LEVELS = {
@@ -40,12 +42,16 @@ def validate_starting_spell_choices(
     derived: dict | None,
     cantrips: list[str] | None,
     known_spells: list[str] | None,
+    unrestricted_spells: list[str] | None = None,
 ) -> dict:
     cls_key = _normalize_class(char_class)
     requested_cantrips = _clean_choices(cantrips)
     requested_spells = _clean_choices(known_spells)
 
-    if cls_key not in SPELLCASTER_CLASSES:
+    third_caster = is_third_caster(cls_key, subclass, level)
+    if unrestricted_spells and not third_caster:
+        raise CharacterStartingSpellError(400, '当前职业没有第三施法者的不限学派名额。')
+    if cls_key not in SPELLCASTER_CLASSES and not third_caster:
         if requested_cantrips or requested_spells:
             raise CharacterStartingSpellError(400, f"{cls_key} does not choose starting spells.")
         return {"cantrips": [], "known_spells": []}
@@ -53,8 +59,8 @@ def validate_starting_spell_choices(
     _reject_duplicate_choices(requested_cantrips, "cantrips")
     _reject_duplicate_choices(requested_spells, "known_spells")
 
-    expected_cantrips = get_cantrips_count(cls_key, level)
-    expected_spells = STARTING_SPELLS_COUNT.get(cls_key, 0)
+    expected_cantrips = third_caster_cantrips(cls_key, level) if third_caster else get_cantrips_count(cls_key, level)
+    expected_spells = third_caster_known(level) if third_caster else STARTING_SPELLS_COUNT.get(cls_key, 0)
     if len(requested_cantrips) != expected_cantrips:
         raise CharacterStartingSpellError(
             400,
@@ -68,7 +74,7 @@ def validate_starting_spell_choices(
 
     available_cantrips = {
         spell.get("name")
-        for spell in spell_service.get_cantrips_for_class(cls_key)
+        for spell in spell_service.get_cantrips_for_class(spell_list_class(cls_key, subclass, level))
         if spell.get("name")
     }
     for cantrip in requested_cantrips:
@@ -96,10 +102,18 @@ def validate_starting_spell_choices(
                 f"Spell '{spell_name}' requires level {spell_level}; max allowed is {max_spell_level}.",
             )
 
-    return {
+    result = {
         "cantrips": requested_cantrips,
         "known_spells": requested_spells,
     }
+    if third_caster:
+        try:
+            details = spell_service.get_for_class('Wizard')
+            result['unrestricted_spells'] = assign_unrestricted_spells(cls_key, level, requested_spells, details, requested=unrestricted_spells)
+            require_mage_hand(cls_key, requested_cantrips, details)
+        except ValueError as exc:
+            raise CharacterStartingSpellError(400, str(exc)) from exc
+    return result
 
 
 def _clean_choices(choices: list[str] | None) -> list[str]:

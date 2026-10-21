@@ -4,6 +4,7 @@ import {
   RACE_INFO,
   MULTICLASS_REQUIREMENTS,
 } from '../data/dnd5e.js'
+import { thirdCasterPlan, unrestrictedSelection } from './thirdCaster'
 
 export const POINT_BUY_TOTAL = 27
 export const SCORE_COSTS = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 }
@@ -352,8 +353,10 @@ function choicesAreValid(choices = [], available = [], expectedCount = 0) {
 
 export function buildStartingSpellOptions(options = {}, classEnKey = '', subclass = '', level = 1) {
   const characterLevel = Number(level) || 1
-  const maxSpellLevel = maxSpellLevelForClassLevel(classEnKey, characterLevel)
-  const classSpells = options?.class_spell_details?.[classEnKey] || options?.class_spells?.[classEnKey] || []
+  const third = thirdCasterPlan(options, classEnKey, subclass, characterLevel)
+  const spellClass = third?.spell_list_class || classEnKey
+  const maxSpellLevel = third?.maxSpellLevel || maxSpellLevelForClassLevel(classEnKey, characterLevel)
+  const classSpells = options?.class_spell_details?.[spellClass] || options?.class_spells?.[spellClass] || []
   const subclassSpells = subclassSpellDetailsForLevel(options, subclass, characterLevel)
   return uniqueSpellNames(
     [...classSpells, ...subclassSpells].filter(spell => isAvailableAtSpellLevel(spell, maxSpellLevel)),
@@ -415,10 +418,13 @@ export function buildCharacterCreateModel({
     || []
   )
 
-  const isSpellcaster = !!options?.spellcaster_classes?.includes(classEnKey)
-  const cantripCount = options?.starting_cantrips_count?.[classEnKey] || 0
-  const spellCount = options?.starting_spells_count?.[classEnKey] || 0
-  const availableCantrips = options?.class_cantrips?.[classEnKey] || []
+  const thirdCaster = thirdCasterPlan(options, classEnKey, form?.subclass, Number(form?.level) || 1)
+  const isSpellcaster = !!thirdCaster || !!options?.spellcaster_classes?.includes(classEnKey)
+  const cantripCount = thirdCaster?.cantripCount ?? options?.starting_cantrips_count?.[classEnKey] ?? 0
+  const spellCount = thirdCaster?.knownCount ?? options?.starting_spells_count?.[classEnKey] ?? 0
+  const availableCantrips = options?.class_cantrips?.[thirdCaster?.spell_list_class || classEnKey] || []
+  const thirdCasterDetails = options?.class_spell_details?.[thirdCaster?.spell_list_class] || []
+  const unrestricted = unrestrictedSelection(thirdCaster, chosenSpells, thirdCasterDetails, form?.unrestricted_spells)
   const availableSpells = buildStartingSpellOptions(
     options,
     classEnKey,
@@ -460,6 +466,8 @@ export function buildCharacterCreateModel({
   const step3Valid = (chosenSkills || []).length === skillConfig.count
   const step4Valid = choicesAreValid(chosenCantrips, availableCantrips, cantripCount)
     && choicesAreValid(chosenSpells, availableSpells, spellCount)
+    && !unrestricted.error
+    && (!thirdCaster?.required_cantrip || chosenCantrips.includes(thirdCaster.required_cantrip))
   const stepFeatValid = (chosenFeats || []).every((feat) => {
     if (!feat || feat.name === '__ASI__') return true
     const info = options?.feats?.[feat.name] || {}
@@ -487,6 +495,10 @@ export function buildCharacterCreateModel({
 
   return {
     classEnKey,
+    thirdCaster,
+    thirdCasterDetails,
+    unrestrictedSpells: unrestricted.names,
+    spellSelectionError: unrestricted.error,
     classInfo,
     raceEnKey,
     racialBonuses,

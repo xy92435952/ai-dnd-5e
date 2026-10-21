@@ -4,6 +4,7 @@ import {
   getClassEnKey,
   getFeatPrerequisiteFailure,
 } from './characterCreate'
+import { thirdCasterPlan, unrestrictedSelection, schoolAllowed } from './thirdCaster'
 
 const ABILITY_KEYS = ['str', 'dex', 'con', 'int', 'wis', 'cha']
 
@@ -153,7 +154,8 @@ function subclassSpellDetailsForLevel(options = {}, subclass = '', level = 1) {
 }
 
 function classAndSubclassSpellDetails(character, options = {}, classKey, nextLevel) {
-  const classSpells = options?.class_spell_details?.[classKey] || options?.class_spells?.[classKey] || []
+  const spellClass = thirdCasterPlan(options, classKey, character?.subclass, nextLevel)?.spell_list_class || classKey
+  const classSpells = options?.class_spell_details?.[spellClass] || options?.class_spells?.[spellClass] || []
   const subclassSpells = subclassSpellDetailsForLevel(options, character?.subclass, nextLevel)
   return [...classSpells, ...subclassSpells]
 }
@@ -340,33 +342,43 @@ export function buildLevelUpManeuverChoicePlan(character, options = {}, pendingS
   }
 }
 
-export function buildLevelUpSpellChoicePlan(character, options = {}) {
+export function buildLevelUpSpellChoicePlan(character, options = {}, selections = {}) {
   const classKey = getClassEnKey(character?.char_class)
   const currentLevel = Number(character?.level) || 1
   const nextLevel = currentLevel + 1
-  const preparationType = options?.spell_preparation_type?.[classKey] || character?.preparation_type || ''
+  const thirdCaster = thirdCasterPlan(options, classKey, character?.subclass, nextLevel)
+  const preparationType = thirdCaster ? 'known' : options?.spell_preparation_type?.[classKey] || character?.preparation_type || ''
   const knownSpells = character?.known_spells || []
   const cantrips = character?.cantrips || []
   const classSpells = classAndSubclassSpellDetails(character, options, classKey, nextLevel)
-  const classCantrips = options?.class_cantrips?.[classKey] || []
+  const classCantrips = options?.class_cantrips?.[thirdCaster?.spell_list_class || classKey] || []
   const nextSpellSlotsMax = options?.spell_slots_by_class_level?.[classKey]?.[nextLevel]
     || character?.next_level_spell_slots_max
     || character?.derived_next?.spell_slots_max
     || character?.derived?.next_spell_slots_max
     || {}
-  const maxSpellLevel = maxSlotLevelFromSlots(nextSpellSlotsMax) || maxSpellLevelForClassLevel(classKey, nextLevel)
+  const maxSpellLevel = thirdCaster?.maxSpellLevel || maxSlotLevelFromSlots(nextSpellSlotsMax) || maxSpellLevelForClassLevel(classKey, nextLevel)
 
-  const spellCapacity = preparationType === 'spellbook' && classKey === 'Wizard'
+  const spellCapacity = thirdCaster ? Math.max(0, thirdCaster.knownCount - knownSpells.length)
+    : preparationType === 'spellbook' && classKey === 'Wizard'
     ? 2
     : preparationType === 'known'
       ? Math.max(0, spellsKnownForClass(classKey, nextLevel) - spellsKnownForClass(classKey, currentLevel))
       : 0
   const canReplaceSpell = preparationType === 'known' && knownSpells.length > 0
-  const cantripCapacity = Math.max(
+  const cantripCapacity = thirdCaster ? Math.max(0, thirdCaster.cantripCount - cantrips.length) : Math.max(
     0,
     cantripCountForClass(classKey, nextLevel) - cantripCountForClass(classKey, currentLevel),
   )
   const eligibleSpellOptions = eligibleLeveledSpellNames(classSpells, maxSpellLevel)
+  const previousPlan = thirdCasterPlan(options, classKey, character?.subclass, currentLevel)
+  const previousFree = character?.class_resources?.third_caster_unrestricted_spells
+    ?? unrestrictedSelection(previousPlan, knownSpells, classSpells).names
+  const newFreeCount = thirdCaster ? Math.max(0, thirdCaster.unrestrictedCount - previousFree.length) : 0
+  const learnedOptions = thirdCaster && newFreeCount === 0
+    ? eligibleSpellOptions.filter(name => schoolAllowed(thirdCaster, classSpells, name)) : eligibleSpellOptions
+  const replacementOptions = thirdCaster && !previousFree.includes(selections.replacementOld)
+    ? eligibleSpellOptions.filter(name => schoolAllowed(thirdCaster, classSpells, name)) : eligibleSpellOptions
 
   return {
     classKey,
@@ -377,9 +389,12 @@ export function buildLevelUpSpellChoicePlan(character, options = {}) {
     cantripCapacity,
     canReplaceSpell,
     maxSpellLevel,
-    spellOptions: spellCapacity > 0 ? availableNew(knownSpells, eligibleSpellOptions) : [],
+    thirdCaster: thirdCaster ? { ...thirdCaster, unrestrictedCount: newFreeCount,
+      required_cantrip: cantrips.includes(thirdCaster.required_cantrip) ? null : thirdCaster.required_cantrip } : null,
+    thirdCasterDetails: classSpells,
+    spellOptions: spellCapacity > 0 ? availableNew(knownSpells, learnedOptions) : [],
     replacementKnownOptions: canReplaceSpell ? unique(knownSpells) : [],
-    replacementNewOptions: canReplaceSpell ? availableNew(knownSpells, eligibleSpellOptions) : [],
+    replacementNewOptions: canReplaceSpell ? availableNew(knownSpells, replacementOptions) : [],
     cantripOptions: cantripCapacity > 0 ? availableNew(cantrips, classCantrips) : [],
     needsChoices: spellCapacity > 0 || cantripCapacity > 0,
   }

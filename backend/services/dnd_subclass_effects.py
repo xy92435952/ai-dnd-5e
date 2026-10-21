@@ -28,6 +28,11 @@ def refresh_subclass_derived(character, derived):
     initiative += athlete_bonus - derived.get('remarkable_athlete_initiative_bonus', 0)
     refreshed = {**derived, **{key: result[key] for key in ('subclass_effects', 'crit_threshold', 'bonus_healing')},
                  'initiative': initiative, 'remarkable_athlete_initiative_bonus': athlete_bonus}
+    from services.third_caster_service import is_third_caster, third_caster_cantrips
+    if is_third_caster(cls, read('subclass'), level):
+        attack = derived.get('proficiency_bonus', 2) + derived.get('ability_modifiers', {}).get('int', 0)
+        refreshed.update(spell_ability='int', spell_attack_bonus=attack, spell_save_dc=8 + attack,
+            caster_type='third', spell_slots_max=third_caster_slots(level), cantrips_count=third_caster_cantrips(cls, level))
     # Partial non-character fixtures may intentionally supply only a stat block.
     has_style = 'fighting_style' in character if isinstance(character, dict) else hasattr(character, 'fighting_style')
     if has_style:

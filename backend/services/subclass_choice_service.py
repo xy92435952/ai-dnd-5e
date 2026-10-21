@@ -82,7 +82,7 @@ def preserve_learned_resources(character, recovered):
     """Long rest resets charges, never learned options or stable ownership IDs."""
     previous = getattr(character, 'class_resources', None) or {}
     for key in ('feature_choices', 'maneuvers_known', 'metamagic_known', 'invocations_known',
-                'pact_boon', 'mystic_arcanum', 'companion_id'):
+                'pact_boon', 'mystic_arcanum', 'companion_id', 'third_caster_unrestricted_spells'):
         if key in previous:
             recovered[key] = deepcopy(previous[key])
     return recovered

@@ -15,6 +15,7 @@ from services.character_feat_service import magic_initiate_spell_options
 from services.character_leveling_service import CharacterLevelingError, build_level_up_update
 from services.character_serializer import serialize_character
 from services.character_spell_service import CharacterSpellError, build_prepared_spells_update
+from services.third_caster_service import spell_list_class
 from services.dnd_rules import (
     _normalize_class,
     clamp_current_hp_to_effective_max,
@@ -48,6 +49,7 @@ async def update_character_prepared_spells(
             level=char.level,
             derived=char.derived,
             char_class=cls_key,
+            subclass=char.subclass,
             available_class_spells=[
                 spell["name"]
                 for spell in available_spells_with_subclass_bonus(
@@ -144,6 +146,7 @@ async def _level_up_character_locked(*, db, character_id, req, user_id):
             maneuver_choices=req.maneuver_choices,
             learned_spells=req.learned_spells,
             learned_cantrips=req.learned_cantrips,
+            unrestricted_spells=req.unrestricted_spells,
             spell_replacements=[
                 replacement.model_dump()
                 for replacement in req.spell_replacements
@@ -156,7 +159,7 @@ async def _level_up_character_locked(*, db, character_id, req, user_id):
             ),
             available_class_cantrips=[
                 spell["name"]
-                for spell in spell_service.get_cantrips_for_class(_normalize_class(char.char_class))
+                for spell in spell_service.get_cantrips_for_class(spell_list_class(_normalize_class(char.char_class), req.subclass_choice or char.subclass, char.level + 1))
             ],
             condition_durations=char.condition_durations,
             feature_choices=req.feature_choices,

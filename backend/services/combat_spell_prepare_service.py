@@ -24,6 +24,8 @@ from services.combat_spell_target_service import (
 from services.combat_temporary_hp_service import is_armor_of_agathys
 from services.dnd_rules import roll_attack
 from services.magic_initiate_spell_service import magic_initiate_spell_resource
+from services.third_caster_learning_service import third_caster_spell_access_error
+from services.dnd_rules import get_effective_derived
 
 
 @dataclass
@@ -69,7 +71,7 @@ async def prepare_spell_roll(
     store_pending_spell_result: bool = True,
 ) -> PreparedSpellRoll:
     from services.rule_support_service import spell_admission_error
-    support_error = spell_admission_error(spell_name, spell)
+    support_error = spell_admission_error(spell_name, spell) or third_caster_spell_access_error(caster, spell_name, spell, spell_level)
     if support_error:
         raise CombatSpellRollError(400, support_error)
     try:
@@ -142,7 +144,7 @@ async def prepare_spell_roll(
         spell_range_ft=spell.get("range", 0),
     )
 
-    ability_context = build_spell_ability_context(caster.derived or {})
+    ability_context = build_spell_ability_context(get_effective_derived(caster))
     spell_attack_required = (
         bool(raw_ids)
         and not is_aoe

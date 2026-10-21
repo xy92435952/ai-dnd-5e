@@ -40,6 +40,7 @@ from services.subclass_spell_service import all_subclass_bonus_spell_details
 def build_character_options(spell_service) -> dict:
     from services.subclass_coverage_service import subclass_coverage_catalog
     from services.subclass_choice_service import choice_catalog
+    from services.third_caster_service import third_caster_catalog
     from services.rule_support_service import class_support_catalog, spell_support
     spell_support_catalog = {s['name']: spell_support(s['name'], s)
                              for cls in SPELLCASTER_CLASSES for s in spell_service.get_for_class(cls)}
@@ -53,7 +54,7 @@ def build_character_options(spell_service) -> dict:
     }
     class_spell_details = {
         cls: [
-            {"name": spell["name"], "level": spell["level"]}
+            {"name": spell["name"], "level": spell["level"], **({'school': spell['school']} if spell.get('school') else {})}
             for spell in spell_service.get_for_class(cls)
             if spell["level"] > 0
         ]
@@ -97,6 +98,7 @@ def build_character_options(spell_service) -> dict:
         "subclass_unlock_levels": SUBCLASS_UNLOCK_LEVELS,
         "subclass_options": SUBCLASS_OPTIONS,
         "subclass_feature_choices": choice_catalog(),
+        "third_caster_rules": third_caster_catalog(),
         "feats": FEATS,
         "magic_initiate_spell_options": magic_initiate_spell_options(spell_service),
         "maneuvers": BATTLE_MASTER_MANEUVERS,

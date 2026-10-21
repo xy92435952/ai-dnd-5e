@@ -6,6 +6,7 @@ from services.dnd_rules import get_effective_derived, get_effective_hp_base, get
 
 def serialize_character(char: Any) -> dict:
     derived = get_effective_derived(char)
+    from services.dnd_rules import SPELL_PREPARATION_TYPE, _normalize_class
     base_hp_max = get_effective_hp_base(char, char.derived or {})
     return {
         **appearance_fields(char),
@@ -32,6 +33,7 @@ def serialize_character(char: Any) -> dict:
         "cantrips": char.cantrips or [],
         "concentration": char.concentration,
         "caster_type": derived.get("caster_type"),
+        "preparation_type": 'known' if derived.get('caster_type') == 'third' else SPELL_PREPARATION_TYPE.get(_normalize_class(char.char_class)),
         "cantrips_count": derived.get("cantrips_count", 0),
         "proficient_skills": char.proficient_skills or [],
         "proficient_saves": char.proficient_saves or [],

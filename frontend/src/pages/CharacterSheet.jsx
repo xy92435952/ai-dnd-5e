@@ -13,6 +13,8 @@ import { Divider } from '../components/Ornaments'
 import InventoryPanel from '../components/inventory/InventoryPanel'
 import MagicInitiateChoiceFields from '../components/feats/MagicInitiateChoiceFields'
 import SubclassChoiceFields from '../components/SubclassChoiceFields'
+import ThirdCasterSpellChoices from '../components/ThirdCasterSpellChoices'
+import { unrestrictedSelection } from '../utils/thirdCaster'
 import { availableSubclassChoices } from '../utils/subclassChoices'
 import { getClassEnKey } from '../utils/characterCreate'
 import {
@@ -94,6 +96,7 @@ export default function CharacterSheet() {
   const [partyMembers, setPartyMembers] = useState([])
   const [characterOptions, setCharacterOptions] = useState(null)
   const [levelUpSelections, setLevelUpSelections] = useState({
+    unrestrictedSpells: [],
     spells: [],
     cantrips: [],
     replacementOld: '',
@@ -139,8 +142,8 @@ export default function CharacterSheet() {
   useEffect(() => { loadCharacter() }, [loadCharacter])
 
   const levelUpSpellPlan = useMemo(
-    () => (char ? buildLevelUpSpellChoicePlan(char, characterOptions || {}) : null),
-    [char, characterOptions],
+    () => (char ? buildLevelUpSpellChoicePlan({ ...char, subclass: levelUpSelections.subclassName || char.subclass }, characterOptions || {}, { replacementOld: levelUpSelections.replacementOld }) : null),
+    [char, characterOptions, levelUpSelections.subclassName, levelUpSelections.replacementOld],
   )
   const levelUpAbilityPlan = useMemo(
     () => (char ? buildLevelUpAbilityChoicePlan(char, characterOptions || {}) : null),
@@ -165,6 +168,7 @@ export default function CharacterSheet() {
 
   const resetLevelUpSelections = useCallback(() => {
     setLevelUpSelections({
+      unrestrictedSpells: [],
       spells: [],
       cantrips: [],
       replacementOld: '',
@@ -260,6 +264,10 @@ export default function CharacterSheet() {
     if (levelUpSelections.fightingStyleName) payload.fighting_style_choice = levelUpSelections.fightingStyleName
     if (levelUpSelections.maneuvers.length) payload.maneuver_choices = levelUpSelections.maneuvers
     if (levelUpSelections.spells.length) payload.learned_spells = levelUpSelections.spells
+    if (levelUpSpellPlan?.thirdCaster) {
+      payload.unrestricted_spells = unrestrictedSelection(levelUpSpellPlan.thirdCaster, levelUpSelections.spells,
+        levelUpSpellPlan.thirdCasterDetails, levelUpSelections.unrestrictedSpells).names
+    }
     if (levelUpSelections.cantrips.length) payload.learned_cantrips = levelUpSelections.cantrips
     const selectedLearnedSpells = new Set(levelUpSelections.spells || [])
     const hasReplacementOverlap = selectedLearnedSpells.has(levelUpSelections.replacementOld)
@@ -290,7 +298,7 @@ export default function CharacterSheet() {
     } finally {
       setLevelUpBusy(false)
     }
-  }, [char, levelUpBusy, levelUpSelections, resetLevelUpSelections])
+  }, [char, levelUpBusy, levelUpSelections, levelUpSpellPlan, resetLevelUpSelections])
 
   if (error && !char) {
     return (
@@ -852,11 +860,19 @@ function LevelUpPanel({
   const hasCompletedSubclassChoice = !hasSubclassChoices || Boolean(selections.subclassName)
   const hasCompletedFightingStyleChoice = !hasFightingStyleChoices || Boolean(selections.fightingStyleName)
   const hasCompletedManeuverChoice = !hasManeuverChoices || selectedManeuverCount === maneuverPlan.requiredChoices
+  const thirdSelection = unrestrictedSelection(spellPlan?.thirdCaster, selections.spells,
+    spellPlan?.thirdCasterDetails, selections.unrestrictedSpells)
+  const hasCompletedThirdCaster = !spellPlan?.thirdCaster || (
+    selectedSpellCount === spellPlan.spellCapacity && selectedCantripCount === spellPlan.cantripCapacity
+    && !thirdSelection.error
+    && (!spellPlan.thirdCaster.required_cantrip || selections.cantrips.includes(spellPlan.thirdCaster.required_cantrip))
+    && (!selections.replacementNew || replacementNewOptions.includes(selections.replacementNew)))
   const canSubmitLevelUp = hasCompletedAsiChoice
     && advancement?.available !== false
     && hasCompletedSubclassChoice
     && hasCompletedFightingStyleChoice
     && hasCompletedManeuverChoice
+    && hasCompletedThirdCaster
   const selectedSubclass = (subclassPlan?.subclassOptions || [])
     .find(option => levelUpChoiceValue(option) === selections.subclassName)
   const selectedFightingStyle = (fightingStylePlan?.styleOptions || [])
@@ -909,6 +925,7 @@ function LevelUpPanel({
                 ...prev,
                 subclassName: event.target.value,
                 featureChoices: {},
+                spells: [], cantrips: [], unrestrictedSpells: [], replacementOld: '', replacementNew: '',
                 maneuvers: event.target.value === 'Battle Master' ? prev.maneuvers : [],
               }))}
             >
@@ -1133,6 +1150,10 @@ function LevelUpPanel({
         />
       )}
 
+      <ThirdCasterSpellChoices plan={spellPlan?.thirdCaster} details={spellPlan?.thirdCasterDetails}
+        spells={selections.spells} value={selections.unrestrictedSpells}
+        onChange={unrestrictedSpells => onSelectionChange(prev => ({ ...prev, unrestrictedSpells }))} />
+
       {hasReplacementChoices && (
         <div className="character-sheet-level-up-replacement-grid">
           <label className="character-sheet-level-up-label character-sheet-level-up-replacement-label">
@@ -1144,6 +1165,7 @@ function LevelUpPanel({
               onChange={(event) => onSelectionChange(prev => ({
                 ...prev,
                 replacementOld: event.target.value,
+                replacementNew: '',
               }))}
             >
               <option value="">None</option>

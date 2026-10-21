@@ -33,6 +33,18 @@ class SubclassChoiceDefinition(BaseModel):
     options: list[SubclassChoiceOption]
 
 
+class ThirdCasterRules(BaseModel):
+    subclass: str
+    spell_list_class: str
+    ability: str
+    schools: list[str]
+    unrestricted_levels: list[int]
+    known_by_level: dict[int, int]
+    cantrips_by_level: dict[int, int]
+    slots_by_level: dict[int, dict[str, int]]
+    required_cantrip: str | None = None
+
+
 class RuleSupportCatalog(BaseModel):
     classes: dict[str, RuleSupport] = Field(default_factory=dict)
     spells: dict[str, RuleSupport] = Field(default_factory=dict)
