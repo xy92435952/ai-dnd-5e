@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Optional, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from schemas.character_appearance import CharacterAppearance
@@ -59,6 +59,17 @@ class CharacterCommand(BaseModel):
 
 class PreparedSpellsRequest(CharacterCommand):
     prepared_spells: list[str]
+
+
+class WeaponBondRequest(CharacterCommand):
+    item_name: str = Field(default='', max_length=160)
+    item_index: int = Field(default=0, ge=0)
+    replace_weapon_id: Optional[str] = Field(default=None, max_length=100)
+    mode: Literal['ritual', 'during_rest', 'cancel'] = 'ritual'
+
+
+class RecallWeaponRequest(CharacterCommand):
+    weapon_id: str = Field(min_length=1, max_length=100)
 
 
 class SpellReplacementRequest(BaseModel):

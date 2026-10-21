@@ -85,6 +85,7 @@ class ClassFeatureRequest(BaseModel):
     expected_turn_token: Optional[str] = None
     form_name: Optional[str] = None
     destination: Optional[str] = Field(default=None, max_length=20)
+    weapon_id: Optional[str] = Field(default=None, max_length=100)
     feature_name: str                   # "second_wind" | "action_surge" | "rage" | "cunning_action_dash" | ...
     target_id:    Optional[str] = None  # 部分能力需要目标
 

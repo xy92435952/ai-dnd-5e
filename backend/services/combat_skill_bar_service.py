@@ -283,6 +283,13 @@ def build_skill_bar(player: Any) -> list[dict[str, Any]]:
         bar.append({'k': 'arcane_charge', 'label': '奥能冲锋', 'glyph': '✦', 'cost': '免费',
             'key': '', 'kind': 'free', 'available': True, 'requires_target': False, 'requires_destination': True,
             'desc': '动作如潮所在回合，可在额外动作之前或之后瞬移一次，落点须为30尺内可见空格。不消耗移动力，不触发借机攻击。'})
+    if get_effective_derived(player).get('subclass_effects', {}).get('weapon_bond'):
+        bonds = (player.class_resources or {}).get('weapon_bonds', [])
+        if bonds:
+            bar.append({'k': 'weapon_recall', 'label': '召回绑定武器', 'glyph': '✧', 'cost': '附赠',
+                'key': '', 'kind': 'bonus', 'available': True, 'requires_target': False,
+                'weapon_choices': [{'value': b['weapon_id'], 'label': b['name']} for b in bonds],
+                'desc': '以附赠动作将一把绑定武器召回空手。同一位面内不限距离；每次仅召回一把。'})
     return bar
 
 

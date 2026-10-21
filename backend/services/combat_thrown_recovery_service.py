@@ -27,6 +27,7 @@ def record_recoverable_thrown_weapon(
     character_name: str,
     weapon_resource: dict[str, Any] | None,
     source: str = "attack",
+    plane: str | None = None,
 ) -> dict[str, Any] | None:
     if not is_recoverable_thrown_resource(weapon_resource):
         return None
@@ -52,6 +53,7 @@ def record_recoverable_thrown_weapon(
         "quantity": item_snapshot["quantity"],
         "item": item_snapshot,
         "source": source,
+        "plane": plane or weapon_resource.get('plane', 'material'),
         "recovery_timing": weapon_resource.get("recovery_timing") or "after_combat_search",
         "public": True,
     })
@@ -119,6 +121,9 @@ def grant_recovered_thrown_weapon(
     weapons = list(updated.get("weapons") or [])
     for index, weapon in enumerate(weapons):
         if not isinstance(weapon, dict) or weapon.get("name") != weapon_name:
+            continue
+        # Identified weapons cannot be merged with another physical item.
+        if weapon.get('instance_id') or item.get('instance_id'):
             continue
         current_quantity = _positive_int(weapon.get("quantity"), 1)
         weapons[index] = {

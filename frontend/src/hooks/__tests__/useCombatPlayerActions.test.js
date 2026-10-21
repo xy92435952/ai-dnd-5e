@@ -92,6 +92,7 @@ describe('useCombatPlayerActions', () => {
   it.each([
     ['wild_shape', { form_name: 'Wolf' }],
     ['arcane_charge', { destination: '5_6' }],
+    ['weapon_recall', { weapon_id: 'weapon-1' }],
   ])('replays the same %s parameters after a lost response and remount', async (feature, params) => {
     classFeatureMock.mockRejectedValueOnce(new Error('network'))
     const first = renderActions()

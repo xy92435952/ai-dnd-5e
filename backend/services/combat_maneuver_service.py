@@ -222,6 +222,13 @@ def _resolve_maneuver_effect(
         return f"⚔️ {actor_name} 使用绊摔攻击，{target_name} 站稳了！额外伤害{sd_value}"
 
     if maneuver_name == "disarm":
+        from services.weapon_bond_service import bond_prevents_disarm, read
+        wielder = target.get('enemy') or target.get('character')
+        weapons = (read(wielder, 'equipment', {}) or {}).get('weapons', [])
+        held_weapon = next((w for w in weapons if isinstance(w, dict) and w.get('equipped')), None)
+        if bond_prevents_disarm(wielder, held_weapon):
+            payload.update(disarmed=False, weapon_bond_protected=True, extra_damage=sd_value)
+            return f"⚔️ {actor_name} 使用缴械打击，但{target_name}的武器绑定阻止了武器脱手。"
         save = _roll_target_save(target, ability="str")
         disarmed = save["total"] < maneuver_dc
         payload.update(save_roll=save["d20"], save_total=save["total"], dc=maneuver_dc)

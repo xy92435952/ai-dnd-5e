@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import CharacterCommandRecovery from './CharacterCommandRecovery'
+import WeaponBondPanel from './WeaponBondPanel'
 import { charactersApi } from '../../api/client'
 import {
   canSellInventoryItem,
@@ -58,6 +59,7 @@ function mergeCharacterInventory(char, payload) {
   return {
     ...char,
     equipment,
+    class_resources: payload.class_resources || char.class_resources,
     derived: payload.derived || char.derived,
     hp_current: payload.hp_after ?? char.hp_current,
     conditions: mergeConditions(char.conditions || [], payload),
@@ -209,6 +211,10 @@ export default function InventoryPanel({ character, partyMembers = [], onCharact
   return (
     <div className="panel inventory-panel">
       <CharacterCommandRecovery characterId={character?.id} onRecovered={applyResult} onError={onError} />
+      {character?.derived?.subclass_effects?.weapon_bond && <WeaponBondPanel character={character} busy={Boolean(busyKey)} disabled={!canTrade}
+        onBind={params => runAction('weapon-bond', () => charactersApi.bindWeapon(character.id, params),
+          payload => payload.status === 'scheduled' ? '已安排在下一次休息时进行绑定仪式' : payload.status === 'interrupted' ? '仪式被打断，原有绑定保留' : payload.status === 'cancelled' ? '已取消仪式安排' : '武器绑定完成')}
+        onRecall={id => runAction('weapon-recall', () => charactersApi.recallWeapon(character.id, id), payload => payload.narration)} />}
       {character?.session_id && <p className="inventory-message">战役资源由规则结算；战斗中使用消耗品需要一个动作。</p>}
       {!canTrade && <p className="inventory-message">装备整理、交易和物品转交将在战斗结束后开放。</p>}
       <div className="inventory-panel-header">

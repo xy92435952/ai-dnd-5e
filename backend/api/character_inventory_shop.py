@@ -71,6 +71,13 @@ async def sell_character_item(
     except InventoryError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
 
+    if item_category == 'weapon':
+        from services.inventory_models import find_named_item
+        from services.weapon_bond_service import archive_sold_weapon
+        sold = find_named_item((char.equipment or {}).get('weapons', []), item_name, item_index)
+        if sold:
+            session = await db.get(Session, char.session_id) if char.session_id else None
+            archive_sold_weapon(session, sold[1], char)
     equipment = result["equipment"]
     char.equipment = equipment
     if item_category == "armor":

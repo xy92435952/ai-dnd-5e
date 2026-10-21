@@ -28,11 +28,36 @@ from schemas.character_requests import (
     SellItemRequest,
     TransferItemRequest,
     UseItemRequest,
+    WeaponBondRequest,
+    RecallWeaponRequest,
 )
 from schemas.game_responses import AmmoUpdateResult, GoldUpdateResult
 from services.shop_pricing_service import build_shop_inventory
 
 router = APIRouter(prefix="/characters", tags=["characters"])
+
+
+@router.post('/{character_id}/weapon-bond')
+@campaign_character_write()
+async def bind_weapon(character_id: str, req: WeaponBondRequest,
+        db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    from models import Session
+    from services.weapon_bond_service import conduct_weapon_bond
+    char = await _load_character_or_404(db, character_id, user_id=user_id, write=True)
+    session = await db.get(Session, char.session_id) if char.session_id else None
+    result = await conduct_weapon_bond(db, session, char, req)
+    return {**result, 'equipment': char.equipment, 'class_resources': char.class_resources}
+
+
+@router.post('/{character_id}/recall-weapon')
+@campaign_character_write()
+async def recall_weapon(character_id: str, req: RecallWeaponRequest,
+        db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    from models import Session
+    from services.weapon_bond_service import recall_bound_weapon
+    char = await _load_character_or_404(db, character_id, user_id=user_id, write=True)
+    session = await db.get(Session, char.session_id) if char.session_id else None
+    return await recall_bound_weapon(db, session=session, character=char, weapon_id=req.weapon_id)
 
 
 @router.get("/shop/inventory")

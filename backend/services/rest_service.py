@@ -174,6 +174,11 @@ async def take_party_rest(*, db, session, user_id: str, rest_type: str, request:
                 from services.character_preparation_service import grant_preparation
                 grant_preparation(state, character, f"long_rest:{plan.id}")
         result["conditions_removed"] = list(dict.fromkeys(expired + result.get("conditions_removed", [])))
+        from services.weapon_bond_service import finish_weapon_bond
+        bond = finish_weapon_bond(character, interrupted=interrupted or timing['elapsed_minutes'] < 60)
+        if bond:
+            result['weapon_bond'] = bond
+            result['class_resources'] = character.class_resources
         results.append({"character_id": character.id, **result})
     response = {"rest_type": rest_type, "rest_id": plan.id, "status": "interrupted" if interrupted else "completed",
                 "interrupted": interrupted, "interruption_reason": interruption_reason or ("世界事件阻止休息完成" if interrupted else None),

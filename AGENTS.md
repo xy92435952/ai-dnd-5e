@@ -564,7 +564,7 @@ npm run dev
 
 ## 12. TODO / 已知问题
 
-Goal 3.1增量A/B/C已接入额外动作排队、冠军成长、第三施法者学习、战争魔法及奥能打击。`class_resources.third_caster_unrestricted_spells`保存不限学派名额身份，升级替换继承，休息保留；奥能打击在施法者的condition_durations中按战斗和目标保存，并由普通/AI/持续豁免共同消耗。新字段和目录已生成API类型。低环目录不足、绑定武器/瞬移、不屈、全部战技及部分战斗风格仍未验收完成；详见专项文档，不得把当前战士Goal标成完成。
+Goal 3.1增量A–E已接入额外动作排队、冠军成长、第三施法者学习、战争魔法、奥能打击、奥能冲锋及武器绑定。`class_resources.third_caster_unrestricted_spells`保存不限学派名额身份，升级替换继承，休息保留；奥能打击在施法者condition_durations中按战斗和目标保存，普通/AI/持续豁免共同消耗。绑定武器以装备instance_id定位，不能从绑定记录复制物品；weapon_bonds/pending_weapon_bond/current_plane须跨长休保留。新字段和目录已生成API类型。低环目录不足、不屈、全部战技、部分战斗风格及职业AI决策仍未验收完成；详见专项文档，不得把当前战士Goal标成完成。
 
 2026-10-21 完整职业与高环专项已启动，执行计划见 `docs/dnd-complete-experience-program.md`。Goal 1新增独立的子职业审计目录（40 PHB + 14扩展；不是执行能力证明），修正新derived的子职业等级门槛及7项高环法术元数据。Mass Heal、Delayed Blast Fireball、Regenerate、Resurrection在专用执行流程落地前拒绝错误的通用结算。后续维护必须同步目录状态、执行路径和生成的API类型；不得仅加标记即称完整支持。
 

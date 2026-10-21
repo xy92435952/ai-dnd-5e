@@ -1702,6 +1702,18 @@
               }
             ],
             "title": "Target Id"
+          },
+          "weapon_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weapon Id"
           }
         },
         "required": [
@@ -5146,6 +5158,68 @@
         "title": "ReadyActionRequest",
         "type": "object"
       },
+      "RecallWeaponRequest": {
+        "properties": {
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_session_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Session Revision"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "weapon_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Weapon Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "weapon_id"
+        ],
+        "title": "RecallWeaponRequest",
+        "type": "object"
+      },
       "RecoverThrownWeaponsRequest": {
         "properties": {
           "character_id": {
@@ -7233,6 +7307,93 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "WeaponBondRequest": {
+        "properties": {
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_session_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Session Revision"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
+          "item_index": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Item Index",
+            "type": "integer"
+          },
+          "item_name": {
+            "default": "",
+            "maxLength": 160,
+            "title": "Item Name",
+            "type": "string"
+          },
+          "mode": {
+            "default": "ritual",
+            "enum": [
+              "ritual",
+              "during_rest",
+              "cancel"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "replace_weapon_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replace Weapon Id"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          }
+        },
+        "title": "WeaponBondRequest",
+        "type": "object"
       }
     }
   },
@@ -8103,6 +8264,56 @@
         ]
       }
     },
+    "/characters/{character_id}/recall-weapon": {
+      "post": {
+        "operationId": "recall_weapon_characters__character_id__recall_weapon_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecallWeaponRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Recall Weapon",
+        "tags": [
+          "characters"
+        ]
+      }
+    },
     "/characters/{character_id}/shop/buy": {
       "post": {
         "description": "Buy an item from the shop. Deducts gold and adds to equipment.",
@@ -8302,6 +8513,56 @@
           }
         },
         "summary": "Use Item",
+        "tags": [
+          "characters"
+        ]
+      }
+    },
+    "/characters/{character_id}/weapon-bond": {
+      "post": {
+        "operationId": "bind_weapon_characters__character_id__weapon_bond_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WeaponBondRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bind Weapon",
         "tags": [
           "characters"
         ]

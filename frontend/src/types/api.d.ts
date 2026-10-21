@@ -370,6 +370,23 @@ export interface paths {
         patch: operations["update_prepared_spells_characters__character_id__prepared_spells_patch"];
         trace?: never;
     };
+    "/characters/{character_id}/recall-weapon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Recall Weapon */
+        post: operations["recall_weapon_characters__character_id__recall_weapon_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/characters/{character_id}/shop/buy": {
         parameters: {
             query?: never;
@@ -444,6 +461,23 @@ export interface paths {
          * @description Use a direct-effect consumable item.
          */
         post: operations["use_item_characters__character_id__use_item_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/characters/{character_id}/weapon-bond": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Bind Weapon */
+        post: operations["bind_weapon_characters__character_id__weapon_bond_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2742,6 +2776,8 @@ export interface components {
             request_id?: string | null;
             /** Target Id */
             target_id?: string | null;
+            /** Weapon Id */
+            weapon_id?: string | null;
         };
         /** ClearGroupActionsRequest */
         ClearGroupActionsRequest: {
@@ -4111,6 +4147,19 @@ export interface components {
             /** Trigger Match */
             trigger_match?: string | null;
         };
+        /** RecallWeaponRequest */
+        RecallWeaponRequest: {
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Session Revision */
+            expected_session_revision?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
+            /** Request Id */
+            request_id?: string | null;
+            /** Weapon Id */
+            weapon_id: string;
+        };
         /** RecoverThrownWeaponsRequest */
         RecoverThrownWeaponsRequest: {
             /** Character Id */
@@ -4914,6 +4963,35 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /** WeaponBondRequest */
+        WeaponBondRequest: {
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Session Revision */
+            expected_session_revision?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
+            /**
+             * Item Index
+             * @default 0
+             */
+            item_index: number;
+            /**
+             * Item Name
+             * @default
+             */
+            item_name: string;
+            /**
+             * Mode
+             * @default ritual
+             * @enum {string}
+             */
+            mode: "ritual" | "during_rest" | "cancel";
+            /** Replace Weapon Id */
+            replace_weapon_id?: string | null;
+            /** Request Id */
+            request_id?: string | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -5550,6 +5628,41 @@ export interface operations {
             };
         };
     };
+    recall_weapon_characters__character_id__recall_weapon_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecallWeaponRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     buy_item_characters__character_id__shop_buy_post: {
         parameters: {
             query?: never;
@@ -5667,6 +5780,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UseItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bind_weapon_characters__character_id__weapon_bond_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WeaponBondRequest"];
             };
         };
         responses: {

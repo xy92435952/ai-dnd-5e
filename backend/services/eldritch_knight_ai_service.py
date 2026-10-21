@@ -41,8 +41,9 @@ async def resolve_companion_war_magic(db, *, session, combat, character, spell, 
         return None
     if prepared.weapon_resource and prepared.weapon_resource.get('recoverable'):
         from services.combat_thrown_recovery_service import record_recoverable_thrown_weapon
+        from services.weapon_bond_service import plane_of
         recovered_state = record_recoverable_thrown_weapon(session.game_state, character_id=str(character.id),
-            character_name=character.name, weapon_resource=prepared.weapon_resource, source='war_magic')
+            character_name=character.name, weapon_resource=prepared.weapon_resource, source='war_magic', plane=plane_of(character, session))
         if recovered_state is not None:
             session.game_state = recovered_state
     result = {'feature': 'war_magic', 'attacker_id': str(character.id),

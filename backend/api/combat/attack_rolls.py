@@ -125,12 +125,14 @@ async def attack_roll(
         prepared.turn_state.pop("pending_attack", None)
     _save_ts(combat, player_id, prepared.turn_state)
     if prepared.weapon_resource and prepared.weapon_resource.get("recoverable"):
+        from services.weapon_bond_service import plane_of
         recovery_state = record_recoverable_thrown_weapon(
             session.game_state,
             character_id=str(player.id),
             character_name=player.name,
             weapon_resource=prepared.weapon_resource,
             source="attack_roll",
+            plane=plane_of(player, session),
         )
         if recovery_state is not None:
             session.game_state = recovery_state

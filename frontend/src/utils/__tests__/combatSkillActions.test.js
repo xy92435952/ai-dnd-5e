@@ -52,6 +52,12 @@ it('passes the chosen Arcane Charge destination into the recoverable class featu
   expect(fns.handleClassFeature).toHaveBeenCalledWith('arcane_charge', { destination: '5_6' })
 })
 
+it('recalls the selected physical weapon through the recoverable command', async () => {
+  const { fns, handler } = makeHandler()
+  await handler({ k: 'weapon_recall', weapon_id: 'weapon-2', available: true })
+  expect(fns.handleClassFeature).toHaveBeenCalledWith('weapon_recall', { weapon_id: 'weapon-2' })
+})
+
 describe('createCombatSkillClickHandler', () => {
   it('routes War Magic to one recoverable weapon attack', async () => {
     const { handler, fns } = makeHandler()

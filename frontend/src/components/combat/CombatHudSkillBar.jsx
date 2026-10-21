@@ -34,6 +34,7 @@ export default function CombatHudSkillBar({
   const [selectedSkill, setSelectedSkill] = useState(null)
   const [selectedForm, setSelectedForm] = useState('')
   const [selectedPoint, setSelectedPoint] = useState('')
+  const [selectedWeapon, setSelectedWeapon] = useState('')
   const [executionError, setExecutionError] = useState('')
   const executingRef = useRef(false)
   const selectedTargetEntity = entities[selectedTarget]
@@ -84,7 +85,7 @@ export default function CombatHudSkillBar({
       : skillRequiresTarget(chosen.skill)
         ? `目标：${selectedTargetEntity?.name || '未选择目标'}${selectedTargetEntity?.is_enemy ? '（敌方）' : ''}`
         : '此行动不需要预先选择战场目标。'
-  const choose = skill => { setSelectedSkill(skill.k); setSelectedForm(skill.form_choices?.[0]?.value || ''); setSelectedPoint(''); setExecutionError('') }
+  const choose = skill => { setSelectedSkill(skill.k); setSelectedForm(skill.form_choices?.[0]?.value || ''); setSelectedWeapon(skill.weapon_choices?.[0]?.value || ''); setSelectedPoint(''); setExecutionError('') }
   const execute = async () => {
     if (!chosen?.canUse || executingRef.current || (chosen.skill.requires_destination && !selectedPoint)) return
     executingRef.current = true
@@ -93,6 +94,7 @@ export default function CombatHudSkillBar({
       const params = { ...chosen.skill,
         ...(chosen.skill.form_choices?.length ? { form_name: selectedForm } : {}),
         ...(chosen.skill.requires_destination ? { destination: selectedPoint } : {}),
+        ...(chosen.skill.weapon_choices?.length ? { weapon_id: selectedWeapon } : {}),
       }
       await onSkillClick(params)
       setSelectedSkill(null)
@@ -151,6 +153,9 @@ export default function CombatHudSkillBar({
             <small>基础版默认见过这些陆地野兽；装备合并保留。扑倒、集群战术等特殊兽类特性待扩展。</small>
           </label>}
           {chosen.unavailableReason && <p role="status">{chosen.unavailableReason}</p>}
+          {chosen.skill.weapon_choices?.length > 0 && <label>召回哪把武器 <select aria-label="召回哪把武器" value={selectedWeapon} onChange={e => setSelectedWeapon(e.target.value)}>
+            {chosen.skill.weapon_choices.map((weapon, index) => <option key={weapon.value} value={weapon.value}>{index + 1}. {weapon.label}</option>)}
+          </select></label>}
           {chosen.skill.requires_destination && <SpellPointPicker combat={combat}
             playerId={character?.id || session?.player?.id} teleport value={selectedPoint} onChange={setSelectedPoint} />}
           {executionError && <p role="alert">{executionError}</p>}

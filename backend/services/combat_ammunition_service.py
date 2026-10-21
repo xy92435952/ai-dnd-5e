@@ -19,6 +19,7 @@ class WeaponResourceUse:
     weapon_removed: bool = False
     recoverable: bool = False
     recoverable_weapon: dict[str, Any] | None = None
+    plane: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         if not self.consumed:
@@ -40,6 +41,8 @@ class WeaponResourceUse:
             payload["recovery_timing"] = "after_combat_search"
             if self.recoverable_weapon:
                 payload["recoverable_weapon"] = deepcopy(self.recoverable_weapon)
+            if self.plane is not None:
+                payload['plane'] = self.plane
         return payload
 
 
@@ -111,7 +114,9 @@ def consume_attack_weapon_resource(
             weapons[weapon_index] = updated_weapon
         else:
             weapons.pop(weapon_index)
-            _equip_replacement_thrown_weapon(weapons, weapon_name)
+            bonds = (getattr(character, 'class_resources', None) or {}).get('weapon_bonds', [])
+            if not weapon.get('instance_id') or not any(b.get('weapon_id') == weapon['instance_id'] for b in bonds):
+                _equip_replacement_thrown_weapon(weapons, weapon_name)
 
         equipment["weapons"] = weapons
         character.equipment = equipment
@@ -125,6 +130,7 @@ def consume_attack_weapon_resource(
             weapon_removed=weapon_removed,
             recoverable=True,
             recoverable_weapon=recoverable_weapon,
+            plane=(getattr(character, 'class_resources', None) or {}).get('current_plane', 'material') if weapon.get('instance_id') else None,
         )
 
     return WeaponResourceUse(
@@ -218,7 +224,8 @@ def _find_named_available_weapon(
         candidate for candidate in named
         if _has_available_resource(candidate[1])
     ]
-    return (available or named or [None])[0]
+    equipped = [candidate for candidate in available if candidate[1].get('equipped')]
+    return (equipped or available or named or [None])[0]
 
 
 def _has_available_resource(weapon: dict[str, Any]) -> bool:

@@ -104,6 +104,10 @@ async def use_class_feature(
         if req.feature_name == 'arcane_charge':
             result = await resolve_arcane_charge(db, session=session, player=player, combat=combat,
                 turn_state=turn_state, destination=req.destination)
+        elif req.feature_name == 'weapon_recall':
+            from services.weapon_bond_service import resolve_combat_weapon_recall
+            result = await resolve_combat_weapon_recall(db, session=session, character=player, combat=combat,
+                turn_state=turn_state, weapon_id=req.weapon_id)
         else:
             result = resolve_combat_class_feature(
                 feature=req.feature_name,
@@ -121,7 +125,7 @@ async def use_class_feature(
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     narration = result.narration
-    vivid = None if req.feature_name in {'wild_shape','wild_shape_end','arcane_charge'} else await narrate_action(
+    vivid = None if req.feature_name in {'wild_shape','wild_shape_end','arcane_charge','weapon_recall'} else await narrate_action(
         actor_name=player.name,
         actor_class=result.character_class,
         target_name="",

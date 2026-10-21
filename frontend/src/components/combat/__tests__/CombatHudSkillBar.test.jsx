@@ -10,6 +10,15 @@ function setup(overrides = {}) {
 const selectAttack = () => fireEvent.click(screen.getByRole('button', { name: /^攻击：/ }))
 
 describe('CombatHudSkillBar decision flow', () => {
+  it('selects a specific bonded weapon even when the names match', async () => {
+    const skill = { k: 'weapon_recall', label: '召回绑定武器', kind: 'bonus', available: true,
+      weapon_choices: [{ value: 'first', label: 'Dagger' }, { value: 'second', label: 'Dagger' }] }
+    const { props } = setup({ skillBar: [skill] })
+    fireEvent.click(screen.getByRole('button', { name: /^召回绑定武器：/ }))
+    fireEvent.change(screen.getByRole('combobox', { name: '召回哪把武器' }), { target: { value: 'second' } })
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '继续：召回绑定武器' })))
+    expect(props.onSkillClick).toHaveBeenCalledWith({ ...skill, weapon_id: 'second' })
+  })
   it('selects a visible teleport point without spending an action until confirmed', async () => {
     const skill = { k: 'arcane_charge', label: '奥能冲锋', kind: 'free', available: true, requires_destination: true }
     const { props, rerender } = setup({ skillBar: [skill], character: { id: 'hero' },
