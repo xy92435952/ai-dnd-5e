@@ -46,6 +46,12 @@ function makeHandler(overrides = {}) {
   }
 }
 
+it('passes the chosen Arcane Charge destination into the recoverable class feature command', async () => {
+  const { fns, handler } = makeHandler()
+  await handler({ k: 'arcane_charge', destination: '5_6', available: true })
+  expect(fns.handleClassFeature).toHaveBeenCalledWith('arcane_charge', { destination: '5_6' })
+})
+
 describe('createCombatSkillClickHandler', () => {
   it('routes War Magic to one recoverable weapon attack', async () => {
     const { handler, fns } = makeHandler()

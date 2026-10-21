@@ -38,6 +38,7 @@ class CombatClassFeatureResult:
     hp_max: int
     temporary_hp: int = 0
     target: Any | None = None
+    effects: dict[str, Any] | None = None
 
 
 def _fail(detail: str, status_code: int = 400) -> None:

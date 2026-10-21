@@ -1630,6 +1630,18 @@
             ],
             "title": "Combat Id"
           },
+          "destination": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination"
+          },
           "entity_id": {
             "anyOf": [
               {

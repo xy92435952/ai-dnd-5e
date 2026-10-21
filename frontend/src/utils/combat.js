@@ -1106,6 +1106,11 @@ export function getSkillUnavailableReason({
   const key = skill.k
   const kind = skill.kind
   if (key === 'war_magic' && !turnState?.war_magic_ready) return '先用动作施放戏法；18级后动作法术也可触发'
+  if (key === 'arcane_charge') {
+    if (!turnState?.action_surge_used_this_turn) return '先在本回合使用动作如潮'
+    if (turnState?.arcane_charge_used) return '本次动作如潮的瞬移已使用'
+    if (!turnState?.additional_actions_remaining && turnState?.actions_completed && turnState?.attacks_made && !turnState?.action_used) return '先完成额外攻击动作，再进行瞬移'
+  }
 
   if (kind === 'bonus' || key === 'off_attack') {
     if (turnState?.bonus_action_used) return '本回合附赠动作已使用'

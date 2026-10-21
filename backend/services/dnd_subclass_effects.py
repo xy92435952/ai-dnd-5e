@@ -241,6 +241,8 @@ def apply_subclass_effects(
             subclass_effects["war_magic"] = True
         if level >= 10:
             subclass_effects['eldritch_strike'] = True
+        if level >= 15:
+            subclass_effects['arcane_charge'] = True
         if level >= 18:
             subclass_effects["improved_war_magic"] = True
     if cls_key == "Rogue" and ("arcane trickster" in sub or "奥法" in sub):

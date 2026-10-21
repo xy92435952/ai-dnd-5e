@@ -21,6 +21,7 @@ from services.combat_class_feature_service import (
     resolve_combat_class_feature,
 )
 from services.combat_narrator import narrate_action
+from services.arcane_charge_service import resolve_arcane_charge
 from api.combat._shared import _assert_expected_turn_token
 from services.combat_command_service import replay_for_current_operator, remember_combat_response, assert_no_pending_attack, assert_no_pending_spell, assert_no_pending_smite
 from services.combat_reaction_command_service import assert_no_pending_reaction
@@ -100,23 +101,27 @@ async def use_class_feature(
 
     turn_state = _get_ts(combat, player_id)
     try:
-        result = resolve_combat_class_feature(
-            feature=req.feature_name,
-            player=player,
-            player_id=player_id,
-            combat=combat,
-            turn_state=turn_state,
-            combat_service=svc,
-            roll_dice_fn=roll_dice,
-            target=target,
-            target_id=req.target_id,
-            form_name=req.form_name,
-        )
+        if req.feature_name == 'arcane_charge':
+            result = await resolve_arcane_charge(db, session=session, player=player, combat=combat,
+                turn_state=turn_state, destination=req.destination)
+        else:
+            result = resolve_combat_class_feature(
+                feature=req.feature_name,
+                player=player,
+                player_id=player_id,
+                combat=combat,
+                turn_state=turn_state,
+                combat_service=svc,
+                roll_dice_fn=roll_dice,
+                target=target,
+                target_id=req.target_id,
+                form_name=req.form_name,
+            )
     except CombatClassFeatureError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     narration = result.narration
-    vivid = None if req.feature_name in {'wild_shape','wild_shape_end'} else await narrate_action(
+    vivid = None if req.feature_name in {'wild_shape','wild_shape_end','arcane_charge'} else await narrate_action(
         actor_name=player.name,
         actor_class=result.character_class,
         target_name="",
@@ -128,6 +133,8 @@ async def use_class_feature(
 
     target_character = result.target or player
     actor_state = _class_feature_entity_state(player)
+    if result.effects:
+        actor_state['position'] = (combat.entity_positions or {}).get(str(player_id))
     if target_character.id == player.id:
         target_state = actor_state
     else:
@@ -147,6 +154,8 @@ async def use_class_feature(
     }
     if result.dice_roll is not None:
         class_feature_payload["dice_roll"] = result.dice_roll
+    if result.effects:
+        class_feature_payload.update(result.effects)
 
     response = {
         "action": "class_feature",

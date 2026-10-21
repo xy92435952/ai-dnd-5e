@@ -10,6 +10,22 @@ function setup(overrides = {}) {
 const selectAttack = () => fireEvent.click(screen.getByRole('button', { name: /^攻击：/ }))
 
 describe('CombatHudSkillBar decision flow', () => {
+  it('selects a visible teleport point without spending an action until confirmed', async () => {
+    const skill = { k: 'arcane_charge', label: '奥能冲锋', kind: 'free', available: true, requires_destination: true }
+    const { props, rerender } = setup({ skillBar: [skill], character: { id: 'hero' },
+      turnState: { action_used: true, bonus_action_used: true, action_surge_used_this_turn: true },
+      combat: { entity_positions: { hero: { x: 5, y: 5 }, e: { x: 6, y: 5 } }, grid_data: {} } })
+    fireEvent.click(screen.getByRole('button', { name: /^奥能冲锋：/ }))
+    expect(screen.getByRole('button', { name: '继续：奥能冲锋' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '单位 6,5 · 5 尺' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '空格 5,6 · 5 尺' }))
+    expect(props.onSkillClick).not.toHaveBeenCalled()
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '继续：奥能冲锋' })))
+    expect(props.onSkillClick).toHaveBeenCalledWith({ ...skill, destination: '5_6' })
+    rerender(<CombatHudSkillBar {...props} turnState={{ ...props.turnState, arcane_charge_used: true }} />)
+    fireEvent.click(screen.getByRole('button', { name: /^奥能冲锋：/ }))
+    expect(screen.getByRole('button', { name: '继续：奥能冲锋' })).toBeDisabled()
+  })
   it('inspects and selects a supported beast before confirming', async () => {
     const shape={k:'wild_shape',label:'野性变身',kind:'action',available:true,cost:'动作',form_choices:[
       {value:'Wolf',label:'狼',detail:'HP 11'}, {value:'Bear',label:'棕熊',detail:'HP 34'}]}

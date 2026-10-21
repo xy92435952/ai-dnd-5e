@@ -150,6 +150,9 @@ export function createCombatSkillClickHandler({
         case 'action_surge':
           await handleClassFeature?.('action_surge')
           break
+        case 'arcane_charge':
+          await handleClassFeature?.('arcane_charge', { destination: skill.destination })
+          break
         case 'rage':
           await handleClassFeature?.('rage')
           break

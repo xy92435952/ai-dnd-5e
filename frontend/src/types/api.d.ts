@@ -2728,6 +2728,8 @@ export interface components {
         ClassFeatureRequest: {
             /** Combat Id */
             combat_id?: string | null;
+            /** Destination */
+            destination?: string | null;
             /** Entity Id */
             entity_id?: string | null;
             /** Expected Turn Token */

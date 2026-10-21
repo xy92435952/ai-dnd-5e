@@ -89,14 +89,17 @@ describe('useCombatPlayerActions', () => {
     return { deps, processingRef, ...renderHook(() => useCombatPlayerActions(deps)) }
   }
 
-  it('replays the same feature after a lost response and remount', async () => {
+  it.each([
+    ['wild_shape', { form_name: 'Wolf' }],
+    ['arcane_charge', { destination: '5_6' }],
+  ])('replays the same %s parameters after a lost response and remount', async (feature, params) => {
     classFeatureMock.mockRejectedValueOnce(new Error('network'))
     const first = renderActions()
-    await act(() => first.result.current.handleClassFeature('wild_shape', { form_name: 'Wolf' }))
+    await act(() => first.result.current.handleClassFeature(feature, params))
     const original = classFeatureMock.mock.calls[0]
     first.unmount()
     const next = renderActions()
-    await act(() => next.result.current.handleClassFeature('wild_shape', { form_name: 'Wolf' }))
+    await act(() => next.result.current.handleClassFeature(feature, params))
     expect(classFeatureMock.mock.calls[1]).toEqual(original)
     expect(sessionStorage.getItem('combat-feature:sess-1:char-1')).toBeNull()
   })

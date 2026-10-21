@@ -1,4 +1,5 @@
 import React, { useRef, useState } from 'react'
+import SpellPointPicker from './SpellPointPicker'
 import { SKILL_INFO } from '../../data/combat'
 import { buildCombatPreviewRows, getSkillUnavailableReason, skillRequiresTarget } from '../../utils/combat'
 import { buildCombatRuleTags } from '../../utils/combatRuleTags'
@@ -18,6 +19,7 @@ const PREDICTED_ATTACK_SKILLS = new Set(['atk', 'sneak', 'smite', 'firebolt', 's
 
 export default function CombatHudSkillBar({
   skillBar,
+  combat,
   session,
   character = null,
   entities = {},
@@ -31,6 +33,7 @@ export default function CombatHudSkillBar({
 }) {
   const [selectedSkill, setSelectedSkill] = useState(null)
   const [selectedForm, setSelectedForm] = useState('')
+  const [selectedPoint, setSelectedPoint] = useState('')
   const [executionError, setExecutionError] = useState('')
   const executingRef = useRef(false)
   const selectedTargetEntity = entities[selectedTarget]
@@ -81,12 +84,19 @@ export default function CombatHudSkillBar({
       : skillRequiresTarget(chosen.skill)
         ? `目标：${selectedTargetEntity?.name || '未选择目标'}${selectedTargetEntity?.is_enemy ? '（敌方）' : ''}`
         : '此行动不需要预先选择战场目标。'
-  const choose = skill => { setSelectedSkill(skill.k); setSelectedForm(skill.form_choices?.[0]?.value || ''); setExecutionError('') }
+  const choose = skill => { setSelectedSkill(skill.k); setSelectedForm(skill.form_choices?.[0]?.value || ''); setSelectedPoint(''); setExecutionError('') }
   const execute = async () => {
-    if (!chosen?.canUse || executingRef.current) return
+    if (!chosen?.canUse || executingRef.current || (chosen.skill.requires_destination && !selectedPoint)) return
     executingRef.current = true
     setExecutionError('')
-    try { await onSkillClick(chosen.skill.form_choices?.length ? { ...chosen.skill, form_name: selectedForm } : chosen.skill); setSelectedSkill(null) }
+    try {
+      const params = { ...chosen.skill,
+        ...(chosen.skill.form_choices?.length ? { form_name: selectedForm } : {}),
+        ...(chosen.skill.requires_destination ? { destination: selectedPoint } : {}),
+      }
+      await onSkillClick(params)
+      setSelectedSkill(null)
+    }
     catch (error) { setExecutionError(error.message || '行动未确认，请检查战斗状态后重试') }
     finally { executingRef.current = false }
   }
@@ -141,9 +151,11 @@ export default function CombatHudSkillBar({
             <small>基础版默认见过这些陆地野兽；装备合并保留。扑倒、集群战术等特殊兽类特性待扩展。</small>
           </label>}
           {chosen.unavailableReason && <p role="status">{chosen.unavailableReason}</p>}
+          {chosen.skill.requires_destination && <SpellPointPicker combat={combat}
+            playerId={character?.id || session?.player?.id} teleport value={selectedPoint} onChange={setSelectedPoint} />}
           {executionError && <p role="alert">{executionError}</p>}
           <div className="combat-action-preview-buttons">
-            <button type="button" className="btn-gold" disabled={!chosen.canUse || isProcessing || syncBlocked} onClick={execute}>继续：{chosen.skill.label}</button>
+            <button type="button" className="btn-gold" disabled={!chosen.canUse || isProcessing || syncBlocked || (chosen.skill.requires_destination && !selectedPoint)} onClick={execute}>继续：{chosen.skill.label}</button>
             <button type="button" className="btn-ghost" onClick={() => setSelectedSkill(null)}>取消选择</button>
           </div>
           <small>此按钮进入该行动的下一步；需要施法、选点或反应选择时会继续提示。</small>

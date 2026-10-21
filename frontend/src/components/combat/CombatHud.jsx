@@ -95,6 +95,7 @@ export default function CombatHud({
 
         <CombatHudSkillBar
           character={controlledCharacter}
+          combat={combat}
           key={`${controlledCharacter?.id || session?.player?.id}:${combat?.round_number}:${combat?.current_turn_index}`}
           skillBar={skillBar}
           session={session}

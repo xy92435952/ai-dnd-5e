@@ -72,6 +72,17 @@ function renderHud(overrides = {}) {
 }
 
 describe('CombatHud', () => {
+  it('passes current battle positions to the class-feature destination picker', async () => {
+    const { props } = renderHud({
+      combat: { entity_positions: { 'hero-1': { x: 5, y: 5 } }, grid_data: {} },
+      turnState: { action_surge_used_this_turn: true },
+      skillBar: [{ k: 'arcane_charge', label: '奥能冲锋', available: true, kind: 'free', requires_destination: true }],
+    })
+    fireEvent.click(screen.getByRole('button', { name: /^奥能冲锋：/ }))
+    fireEvent.click(screen.getByRole('button', { name: '空格 5,6 · 5 尺' }))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '继续：奥能冲锋' })))
+    expect(props.onSkillClick).toHaveBeenCalledWith(expect.objectContaining({ destination: '5_6' }))
+  })
   it('exposes responsive HUD regions while preserving command clicks', async () => {
     const { container, props } = renderHud()
 
