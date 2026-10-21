@@ -1,11 +1,11 @@
-"""Battle Master counterattack bound to one completed enemy melee miss."""
+"""Battle Master counterattack bound to one completed melee miss."""
 from copy import deepcopy
 from uuid import uuid4
 
 from fastapi import HTTPException
 from sqlalchemy.orm.attributes import flag_modified
 
-from models import GameLog
+from models import Character, GameLog
 from services.battle_master_service import battle_master_level, known_maneuvers
 from services.character_control_service import character_operator
 from services.combat_action_rules_service import can_take_reaction
@@ -14,7 +14,7 @@ from services.combat_attack_damage_service import apply_attack_damage_to_target
 from services.combat_attack_maneuver_service import spend_declared_maneuver
 from services.combat_attack_roll_service import CombatAttackRollError
 from services.combat_charmed_service import is_charmed_by_target
-from services.combat_command_service import remember_combat_response
+from services.combat_command_service import combat_receipt, remember_combat_response
 from services.combat_death_save_service import turn_token
 from services.combat_direct_attack_service import prepare_direct_attack
 from services.combat_grid_service import check_attack_range
@@ -50,12 +50,15 @@ def riposte_option(character, combat, pending):
 
 async def offer_riposte(db, session, combat, character, *, attacker_id, attacker_name, attack, is_ranged, movement_owner_id=None):
     # Only callers which can suspend their enclosing action opt in.
-    enemy = next((item for item in (session.game_state or {}).get('enemies', [])
-        if str(item.get('id')) == str(attacker_id) and int(item.get('hp_current', 0) or 0) > 0), None)
+    from services.combat_incoming_attack_service import incoming_damage_source
+    source = await incoming_damage_source(db, session, attacker_id)
+    hp = source.get('hp_current', 0) if isinstance(source, dict) else getattr(source, 'hp_current', 0)
+    if isinstance(source, Character) and (not movement_owner_id or not get_turn_state(combat, source.id).get('reaction_used')):
+        return None  # Character Ready has spent its reaction; other attack parents still need suspension support.
     pending = {'attacker_id': str(attacker_id), 'attacker_name': attacker_name,
         'attack': deepcopy(attack), 'is_ranged': bool(is_ranged), 'turn_token': turn_token(combat)}
     option = riposte_option(character, combat, pending)
-    if enemy is None or not option or not await character_operator(db, session, character):
+    if source is None or int(hp or 0) <= 0 or not option or not await character_operator(db, session, character):
         return None
     prompt = {**pending, 'pending_reaction_id': f'riposte_{uuid4().hex}', 'combat_id': str(combat.id),
         'trigger': 'melee_attack_missed', 'can_react': True, 'reactor_character_id': str(character.id),
@@ -79,12 +82,20 @@ async def resolve_riposte(db, *, session, combat, character, req):
         raise HTTPException(409, '反击触发事件已改变，请刷新战斗。')
     enemies = deepcopy((session.game_state or {}).get('enemies', []))
     target = next((item for item in enemies if str(item.get('id')) == pending['attacker_id']), None)
+    if target is None:
+        from services.combat_incoming_attack_service import incoming_damage_source
+        target = await incoming_damage_source(db, session, pending['attacker_id'])
     effect = {'type': 'reaction', 'reaction_type': req.reaction_type, 'trigger_attack': pending['attack'],
         'target_id': pending['attacker_id']}
     target_state = None
+    next_prompt = None
+    settled = None
     dice = None
     if req.reaction_type == 'riposte':
-        if not target or int(target.get('hp_current', 0) or 0) <= 0 or not riposte_option(character, combat, pending):
+        target_hp = target.get('hp_current', 0) if isinstance(target, dict) else getattr(target, 'hp_current', 0)
+        character_ready = isinstance(target, Character)
+        if (not target or int(target_hp or 0) <= 0 or not riposte_option(character, combat, pending)
+                or (character_ready and (not pending.get('movement_owner_id') or not get_turn_state(combat, target.id).get('reaction_used')))):
             raise HTTPException(409, '当前已无法反击该攻击者，可以放弃本次反应。')
         maneuver = spend_declared_maneuver(character, 'riposte')
         # Spend before the attack; a miss still costs both resources. No Attack
@@ -95,26 +106,42 @@ async def resolve_riposte(db, *, session, combat, character, req):
         try:
             attack = await prepare_direct_attack(db, combat=combat, player=character, player_id=str(character.id),
                 target_id=pending['attacker_id'], enemies=enemies, is_ranged=False, session=session,
-                reaction_attack=True, attack_maneuver=maneuver)
+                reaction_attack=True, attack_maneuver=maneuver, defer_hit_effects=character_ready)
         except CombatAttackRollError as exc:
             raise HTTPException(exc.status_code, exc.detail) from exc
-        if attack.attack_result['hit']:
+        if attack.attack_result['hit'] and character_ready:
+            from services.combat_incoming_attack_service import capture_incoming_hit, settle_incoming_hit
+            hit = capture_incoming_hit(target, attacker_id=character.id, attacker_name=character.name,
+                attack_roll=attack.attack_result, damage=attack.raw_damage, damage_type=attack.damage_type,
+                is_ranged=False, damage_components=attack.damage_components)
+            hit.update(deferred_hit_effects=deepcopy(attack.deferred_hit_effects),
+                movement_owner_id=pending['movement_owner_id'], riposte_origin={
+                    'key': f'reaction:{req.pending_reaction_id}', 'actor_id': str(character.id),
+                    'target_id': str(target.id), 'payload': reaction_command_payload(req)})
+            settled = await settle_incoming_hit(db, session, combat, target, hit)
+            next_prompt = settled.pop('reaction_prompt')
+            target_state = settled['target_state']
+        elif attack.attack_result['hit']:
             _, _, target_state = await apply_attack_damage_to_target(db, session_id=str(session.id),
                 session=session, enemies=enemies, target_id=attack.target_id, target_is_enemy=True,
                 damage=attack.damage, is_critical=bool(attack.attack_result.get('is_crit')),
                 attacker_id=str(character.id))
-        session.game_state = {**session.game_state, 'enemies': enemies}
-        flag_modified(session, 'game_state')
-        effect.update(attack=attack.attack_result, damage=attack.damage, raw_damage=attack.raw_damage,
+        if not character_ready:
+            session.game_state = {**session.game_state, 'enemies': enemies}
+            flag_modified(session, 'game_state')
+        damage = settled['damage'] if settled else attack.damage
+        effect.update(attack=attack.attack_result, damage=damage, raw_damage=attack.raw_damage,
             damage_type=attack.damage_type, damage_components=list(attack.damage_components),
             damage_roll=attack.damage_roll, riposte=attack.maneuver_damage,
             maneuver=maneuver, superiority_dice_remaining=character.class_resources['superiority_dice_remaining'])
+        if settled:
+            effect['incoming_attack'] = settled
         attack_dice = [attack.attack_result['d20']]
         if attack.attack_result.get('other_roll') is not None:
             attack_dice.append(attack.attack_result['other_roll'])
         dice = {'faces': 20, 'result': attack.attack_result['d20'], 'rolls': attack_dice,
             'count': len(attack_dice), 'label': '反击攻击检定'}
-        narration = (f'{character.name} 使用反击，命中 {attack.target_name}，造成 {attack.damage} 点伤害。'
+        narration = (f'{character.name} 使用反击，命中 {attack.target_name}，造成 {damage} 点伤害。'
             if attack.attack_result['hit'] else f'{character.name} 使用反击，但未命中 {attack.target_name}。')
     else:
         state.pop(PENDING_RIPOSTE)
@@ -127,8 +154,8 @@ async def resolve_riposte(db, *, session, combat, character, req):
     db.add(GameLog(session_id=session.id, role='player', content=narration, log_type='combat', dice_result=effect))
     response = {'action': 'reaction', 'actor_id': str(character.id), 'combat_id': str(combat.id),
         'combat_revision': combat_revision_after_commit(db, session), 'reaction_type': req.reaction_type,
-        'pending_reaction_id': req.pending_reaction_id, 'reaction_resolved': True, 'reaction_prompt': None,
-        'pending_save': False, 'narration': narration, 'reaction_effect': effect, 'dice_result': effect,
+        'pending_reaction_id': req.pending_reaction_id, 'reaction_resolved': True, 'reaction_prompt': next_prompt,
+        'pending_save': bool(next_prompt), 'narration': narration, 'reaction_effect': effect, 'dice_result': effect,
         'dice_roll': dice, 'turn_state': get_turn_state(combat, character.id), 'target_state': target_state,
         'actor_state': build_character_target_state(character), 'class_resources': dict(character.class_resources or {}),
         'combat_over': over, 'outcome': outcome}
@@ -139,6 +166,47 @@ async def resolve_riposte(db, *, session, combat, character, req):
     from schemas.ws_events import CombatUpdate
     await _broadcast_combat(session, None if over else combat, CombatUpdate(action='reaction', actor_id=str(character.id),
         actor_name=character.name, narration=narration, reaction_type=req.reaction_type, reaction_effect=effect,
-        target_state=target_state, actor_state=response['actor_state'], dice_result=effect,
+        target_state=target_state, actor_state=response['actor_state'], dice_result=effect, reaction_prompt=next_prompt,
         combat_over=over, outcome=outcome), db=db)
     return response
+
+
+async def refresh_riposte_receipt(db, session, combat, origin, *, reactor_id=None, concentration_check=None, movement=None):
+    """Refresh the original attack's receipt after either participant's saved check."""
+    from services.combat_move_continuation_service import public_move_state
+    record = combat_receipt(session, origin['key'])
+    if record is None or record.response is None or str(record.actor_character_id) != origin['actor_id']:
+        return
+    actor = await db.get(Character, origin['actor_id'])
+    target = await db.get(Character, origin['target_id'])
+    if any(entity is None or str(entity.session_id) != str(session.id) for entity in (actor, target)):
+        raise HTTPException(409, '原反击参与角色已不属于当前战役。')
+    response = deepcopy(record.response)
+    effect = response['reaction_effect']
+    incoming = effect.get('incoming_attack')
+    target_state = build_character_target_state(target)
+    if incoming:
+        previous = incoming['target_state']
+        retaliation = previous.get('retaliation')
+        if retaliation:
+            retaliation.update(target_state=build_character_target_state(actor), target_new_hp=actor.hp_current)
+            if str(reactor_id) == str(actor.id) and concentration_check:
+                retaliation['concentration_check'] = deepcopy(concentration_check)
+        incoming['target_state'] = {**previous, **target_state}
+        target_state = incoming['target_state']
+        if str(reactor_id) == str(target.id) and concentration_check:
+            incoming['concentration_check'] = deepcopy(concentration_check)
+    prompts = [get_turn_state(combat, entity.id).get('pending_indomitable') for entity in (actor, target)]
+    prompt = next((item for item in prompts if item and
+        ((item.get('continuation') or {}).get('pending_hit') or {}).get('riposte_origin', {}).get('key') == origin['key']), None)
+    response.update(target_state=target_state, actor_state=build_character_target_state(actor),
+        turn_state=public_move_state(get_turn_state(combat, actor.id)), class_resources=dict(actor.class_resources or {}),
+        reaction_prompt=prompt, pending_save=bool(prompt), dice_result=deepcopy(effect),
+        combat_revision=combat_revision_after_commit(db, session))
+    if movement is not None:
+        response.update(movement_result=deepcopy(movement), pending_movement=bool(movement.get('pending_movement')),
+            reaction_prompt=movement.get('reaction_prompt'), pending_save=bool(movement.get('pending_save')),
+            entity_positions=dict(combat.entity_positions or {}), combat_over=bool(movement.get('combat_over')),
+            outcome=movement.get('outcome'))
+    remember_combat_response(session, key=origin['key'], combat_id=str(combat.id), actor_id=str(actor.id),
+        payload=origin['payload'], response=response)

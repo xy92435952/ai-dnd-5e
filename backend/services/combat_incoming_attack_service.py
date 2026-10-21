@@ -104,6 +104,8 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
         returned.update(is_attack=False, damage_source='armor_of_agathys')
         if pending.get('movement_owner_id'):
             returned['movement_owner_id'] = pending['movement_owner_id']
+        if pending.get('riposte_origin'):
+            returned['riposte_origin'] = deepcopy(pending['riposte_origin'])
         reflected = await settle_incoming_hit(db, session, combat, source_character, returned)
         retaliation_prompt = reflected.pop('reaction_prompt')
         retaliation = {'source': 'armor_of_agathys', 'defender_id': character.id,

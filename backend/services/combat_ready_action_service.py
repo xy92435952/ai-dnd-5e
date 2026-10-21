@@ -489,7 +489,7 @@ async def _resolve_ready_attack(
     source_state = {**get_turn_state(combat, actor_id), 'reaction_used': True}
     source_state.pop('ready_action', None)
     save_turn_state(combat, actor_id, source_state)
-    if prepared.attack_result['hit'] and allow_incoming_reactions and not prepared.target_is_enemy:
+    if allow_incoming_reactions and not prepared.target_is_enemy:
         from services.combat_move_continuation_service import resolve_movement_hit
         from services.combat_service import AttackResult
         character = await db.get(Character, prepared.target_id)
@@ -502,7 +502,7 @@ async def _resolve_ready_attack(
         incoming_result, reaction_prompt = entry['result'], entry['reaction_prompt']
         if not incoming_result['awaiting_damage']:
             target_new_hp = character.hp_current
-            target_state = incoming_result['incoming_attack']['target_state']
+            target_state = (incoming_result.get('incoming_attack') or {}).get('target_state')
         enemies[:] = list((session.game_state or {}).get('enemies') or [])
     elif prepared.attack_result["hit"]:
         target_new_hp, concentration_log, target_state = await apply_attack_damage_to_target(

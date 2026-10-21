@@ -37,6 +37,10 @@ async def resume_concentration_decision(db, *, session, combat, character, req, 
     if pending_hit.get('reaction_spell_origin'):
         from services.combat_reaction_spell_save_service import refresh_rebuke_after_concentration
         await refresh_rebuke_after_concentration(db, session, combat, pending_hit['reaction_spell_origin'], log.dice_result, prompt)
+    if pending_hit.get('riposte_origin'):
+        from services.combat_riposte_service import refresh_riposte_receipt
+        await refresh_riposte_receipt(db, session, combat, pending_hit['riposte_origin'],
+            reactor_id=character.id, concentration_check=log.dice_result)
     from services.combat_outcome_service import check_and_cleanup_combat_outcome
     from services.combat_service import CombatService
     over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,

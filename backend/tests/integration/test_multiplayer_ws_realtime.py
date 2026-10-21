@@ -2743,6 +2743,9 @@ async def test_multiplayer_damage_roll_broadcasts_combat_update(
     guest = room_data["guest"]
     sid = room_data["session_id"]
     host_char = room_data["host_char"]
+    # A weapon die requires an actual held weapon, not only legacy derived data.
+    host_char.equipment = {"weapons": [{"name": "Longsword", "equipped": True}]}
+    await db_session.commit()
 
     host_ws = QueueWebSocket()
     guest_ws = QueueWebSocket()
@@ -2921,6 +2924,8 @@ async def test_multiplayer_direct_attack_broadcasts_action_details(
     guest = room_data["guest"]
     sid = room_data["session_id"]
     host_char = room_data["host_char"]
+    host_char.equipment = {"weapons": [{"name": "Longsword", "equipped": True}]}
+    await db_session.commit()
 
     host_ws = FailFirstMatchingSendWebSocket(
         lambda event: event.get("type") == "combat_update"
@@ -3667,7 +3672,7 @@ async def test_multiplayer_maneuver_broadcasts_maneuver_result_details(
     """Battle Master maneuvers should give observers the same public result detail as the actor."""
     import json
     import api.ws as ws_api
-    import services.combat_maneuver_service as maneuver_service
+    import services.combat_rally_service as maneuver_service
     import services.langgraph_client as lc
     from services.ws_manager import ws_manager
 
@@ -3710,7 +3715,6 @@ async def test_multiplayer_maneuver_broadcasts_maneuver_result_details(
 
     monkeypatch.setattr(lc.langgraph_client, "call_dm_agent", fake_call_dm_agent)
     monkeypatch.setattr(maneuver_service, "roll_dice", lambda expr: {"formula": expr, "total": 5})
-    monkeypatch.setattr(maneuver_service.random, "randint", lambda *_args: 1)
 
     room_data = await _create_multiplayer_combat_room(
         client,
@@ -3739,13 +3743,13 @@ async def test_multiplayer_maneuver_broadcasts_maneuver_result_details(
         },
         "subclass_effects": {
             "battle_master": True,
-            "maneuvers": ["trip"],
+            "maneuvers": ["rally"],
             "superiority_die": "d8",
         },
     }
     host_char.class_resources = {
         "superiority_dice_remaining": 1,
-        "maneuvers_known": ["trip"],
+        "maneuvers_known": ["rally"],
     }
     await db_session.commit()
 
@@ -3761,7 +3765,7 @@ async def test_multiplayer_maneuver_broadcasts_maneuver_result_details(
 
         start_response = await client.post("/game/action", headers=_h(host["token"]), json={
             "session_id": sid,
-            "action_text": "I sweep low at the sentry's legs.",
+            "action_text": "I rally my companion against the sentry.",
         })
         assert start_response.status_code == 200, start_response.text
         await _wait_for_event(guest_ws, "dm_responded", timeout=2)
@@ -3783,21 +3787,25 @@ async def test_multiplayer_maneuver_broadcasts_maneuver_result_details(
         await db_session.commit()
 
         before_count = len(guest_ws.sent)
+        from services.combat_death_save_service import turn_token
         maneuver = await client.post(
             f"/game/combat/{sid}/maneuver",
             headers=_h(host["token"]),
-            json={"maneuver_name": "trip", "target_id": enemy["id"]},
+            json={"maneuver_name": "rally", "target_id": room_data["guest_char"].id,
+                "request_id": "ws-rally", "combat_id": combat_row.id,
+                "character_id": host_char.id, "expected_turn_token": turn_token(combat_row)},
         )
         assert maneuver.status_code == 200, maneuver.text
         body = maneuver.json()
         assert body["action"] == "maneuver"
         assert body["type"] == "maneuver"
-        assert body["maneuver"] == "trip"
+        assert body["maneuver"] == "rally"
         assert body["dice_result"]["type"] == "maneuver"
         assert body["dice_result"]["target_state"] == body["target_state"]
         assert body["special_action"] == body["dice_result"]
         assert body["class_resources"]["superiority_dice_remaining"] == 0
-        assert body["target_state"]["conditions"] == ["prone"]
+        assert body["target_state"]["temporary_hp_after"] == 5
+        assert body["turn_state"]["bonus_action_used"] is True
 
         update = await _wait_for_event(
             guest_ws,
@@ -3810,7 +3818,7 @@ async def test_multiplayer_maneuver_broadcasts_maneuver_result_details(
         assert update["actor_id"] == host_char.id
         assert update["actor_name"] == host_char.name
         assert update["action"] == "maneuver"
-        assert update["maneuver"] == "trip"
+        assert update["maneuver"] == "rally"
         assert update["narration"] == body["narration"]
         assert update["target_id"] == body["target_id"]
         assert update["target_name"] == body["target_name"]
@@ -3819,8 +3827,8 @@ async def test_multiplayer_maneuver_broadcasts_maneuver_result_details(
         assert update["special_action"] == body["special_action"]
         assert update["class_resources"] == body["class_resources"]
         assert "turn_state" not in update
-        updated_enemy = update["combat"]["entities"][enemy["id"]]
-        assert "prone" in updated_enemy["conditions"]
+        updated_ally = update["combat"]["entities"][room_data["guest_char"].id]
+        assert updated_ally["class_resources"]["temporary_hp"] == 5
     finally:
         await host_ws.disconnect()
         await guest_ws.disconnect()

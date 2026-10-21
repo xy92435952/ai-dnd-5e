@@ -209,9 +209,11 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
     state = get_turn_state(combat, req.character_id) if combat else {}
     owner_id = req.character_id
+    riposte_origin = None
     for pending in (state.get('pending_indomitable') or {}, state.get('pending_reaction_save') or {}, state.get('pending_riposte') or {}, state.get('pending_attack_reaction') or {}):
         if pending.get('pending_reaction_id') == req.pending_reaction_id:
             owner_id = movement_owner_for_prompt(pending) or owner_id
+            riposte_origin = deepcopy(((pending.get('continuation') or {}).get('pending_hit') or {}).get('riposte_origin'))
     owner_state = get_turn_state(combat, owner_id) if combat else {}
     frame = deepcopy(owner_state.get(PENDING_MOVE))
     if not frame:
@@ -275,6 +277,11 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                 actor_id=owner_id, payload=move_command_payload(move_req), response=moved)
         remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=req.character_id,
             payload=payload, response=response)
+        if riposte_origin:
+            from services.combat_riposte_service import refresh_riposte_receipt
+            await refresh_riposte_receipt(db, session, combat, riposte_origin,
+                reactor_id=req.character_id, concentration_check=response.get('concentration_check'),
+                movement=moved if riposte_origin['actor_id'] == str(owner_id) else None)
     await commit_revisioned(db, session, session_changed=bool(response['combat_over']), combat_changed=True)
     await _broadcast_combat(session, None if response['combat_over'] else combat,
         CombatUpdate(actor_id=req.character_id, action='reaction', narration=response.get('narration'),
