@@ -1,3 +1,4 @@
+from services.dnd_rules import get_effective_derived
 from typing import Optional
 
 from models import GameLog
@@ -12,6 +13,9 @@ def break_concentration_if_incapacitated(
     session_id: str,
 ) -> Optional[GameLog]:
     """End concentration automatically when a character is incapacitated."""
+    if 'unconscious' in (getattr(char, 'conditions', None) or []):
+        from services.wild_shape_service import end_form
+        if (getattr(char, 'class_resources', None) or {}).get('wild_shape_active'): end_form(char)
     if not getattr(char, "concentration", None):
         return None
 
@@ -62,7 +66,7 @@ async def do_concentration_check(
     check = svc.check_concentration(
         character_dict={
             "concentration": char.concentration,
-            "derived": char.derived or {},
+            "derived": get_effective_derived(char),
             "proficient_saves": char.proficient_saves or [],
             "conditions": getattr(char, "conditions", None) or [],
             "condition_durations": getattr(char, "condition_durations", None) or {},

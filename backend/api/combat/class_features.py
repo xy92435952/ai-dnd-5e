@@ -21,6 +21,10 @@ from services.combat_class_feature_service import (
     resolve_combat_class_feature,
 )
 from services.combat_narrator import narrate_action
+from api.combat._shared import _assert_expected_turn_token
+from services.combat_command_service import replay_for_current_operator, remember_combat_response, assert_no_pending_attack, assert_no_pending_spell, assert_no_pending_smite
+from services.combat_reaction_command_service import assert_no_pending_reaction
+from services.combat_boss_command_service import assert_no_pending_boss_window
 from services.dnd_rules import roll_dice
 from services.state_revision_service import commit_revisioned
 from schemas.combat_responses import CombatActionResult
@@ -49,6 +53,10 @@ async def use_class_feature(
     """
     session = await get_session_or_404(session_id, db)
     await assert_session_access(session, user_id, db)
+    receipt_key = f'feature:{req.request_id}' if req.request_id else None
+    if receipt_key:
+        replay = await replay_for_current_operator(db,session,user_id,receipt_key,req.model_dump())
+        if replay is not None: return replay
     if not session.combat_active:
         raise HTTPException(400, "当前不在战斗中")
 
@@ -66,7 +74,17 @@ async def use_class_feature(
                 player_id = current_id
         except (IndexError, AttributeError):
             pass
+    if req.entity_id and str(req.entity_id) != str(player_id):
+        raise HTTPException(409, '当前行动者已改变，请刷新战斗状态。')
+    if req.combat_id and str(req.combat_id) != str(combat.id):
+        raise HTTPException(409, '战斗已改变，请刷新后重试。')
+    _assert_expected_turn_token(combat,req.expected_turn_token,detail_prefix='Class feature')
     await assert_can_act(session, user_id, player_id, db)
+    assert_no_pending_boss_window(session)
+    assert_no_pending_attack(combat)
+    assert_no_pending_spell(combat)
+    assert_no_pending_smite(combat)
+    await assert_no_pending_reaction(db,combat)
     player = await db.get(Character, player_id)
     if not player:
         raise HTTPException(404, "Player character not found")
@@ -92,12 +110,13 @@ async def use_class_feature(
             roll_dice_fn=roll_dice,
             target=target,
             target_id=req.target_id,
+            form_name=req.form_name,
         )
     except CombatClassFeatureError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     narration = result.narration
-    vivid = await narrate_action(
+    vivid = None if req.feature_name in {'wild_shape','wild_shape_end'} else await narrate_action(
         actor_name=player.name,
         actor_class=result.character_class,
         target_name="",
@@ -129,6 +148,26 @@ async def use_class_feature(
     if result.dice_roll is not None:
         class_feature_payload["dice_roll"] = result.dice_roll
 
+    response = {
+        "action": "class_feature",
+        "feature": req.feature_name,
+        "narration": narration,
+        "turn_state": result.turn_state,
+        "class_resources": result.class_resources,
+        "hp_current": player.hp_current,
+        "temporary_hp": result.temporary_hp,
+        "hp_max": result.hp_max,
+        "dice_roll": result.dice_roll,
+        "target_id": str(target_character.id),
+        "target_name": target_character.name,
+        "target_state": target_state,
+        "actor_state": actor_state,
+        "dice_result": class_feature_payload,
+        "special_action": class_feature_payload,
+    }
+    if receipt_key:
+        remember_combat_response(session,key=receipt_key,combat_id=str(combat.id),actor_id=str(player_id),payload=req.model_dump(),response=response)
+
     db.add(GameLog(
         session_id=session_id,
         role="player",
@@ -156,23 +195,7 @@ async def use_class_feature(
         db=db,
     )
 
-    return {
-        "action": "class_feature",
-        "feature": req.feature_name,
-        "narration": narration,
-        "turn_state": result.turn_state,
-        "class_resources": result.class_resources,
-        "hp_current": player.hp_current,
-        "temporary_hp": result.temporary_hp,
-        "hp_max": result.hp_max,
-        "dice_roll": result.dice_roll,
-        "target_id": str(target_character.id),
-        "target_name": target_character.name,
-        "target_state": target_state,
-        "actor_state": actor_state,
-        "dice_result": class_feature_payload,
-        "special_action": class_feature_payload,
-    }
+    return response
 
 
 def _assert_class_feature_target_in_combat(target_id: str, combat: CombatState) -> None:

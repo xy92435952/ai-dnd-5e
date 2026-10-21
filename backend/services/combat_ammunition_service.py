@@ -50,6 +50,12 @@ def consume_attack_weapon_resource(
     weapon_name: str | None = None,
 ) -> WeaponResourceUse:
     """Consume ammo/thrown inventory for a committed ranged weapon attack."""
+    from services.wild_shape_service import natural_weapon
+    natural = natural_weapon(character)
+    if natural:
+        if is_ranged:
+            raise CombatAttackRollError(400, '此野兽形态只能使用近战天生武器。')
+        return WeaponResourceUse(weapon=natural, weapon_name=natural['name'])
     equipment = deepcopy(getattr(character, "equipment", None) or {})
     weapons = list(equipment.get("weapons", []))
 

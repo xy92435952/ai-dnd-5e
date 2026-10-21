@@ -71,14 +71,20 @@ def resolve_melee_attack(
         dmg_mod = 0 if is_offhand and not attacker_derived.get("two_weapon_fighting", False) else raw_mod
         style_effects = attacker_derived.get("style_effects", {})
         use_gwf = not is_ranged and not is_offhand and style_effects.get("reroll_low", False)
-        if use_gwf:
+        natural_damage = attacker_derived.get('natural_weapon_damage')
+        if natural_damage:
+            damage_roll = roll_dice(natural_damage)
+        elif use_gwf:
             from services.dnd_rules import roll_dice_gwf
             damage_roll = roll_dice_gwf(f"1d{hit_die}+{dmg_mod}")
         else:
             damage_roll = roll_dice(f"1d{hit_die}+{dmg_mod}")
         damage = damage_roll["total"]
         if attack_roll["is_crit"]:
-            if use_gwf:
+            if natural_damage:
+                import re
+                extra = roll_dice(re.match(r'\d+d\d+', natural_damage).group())
+            elif use_gwf:
                 from services.dnd_rules import roll_dice_gwf
                 extra = roll_dice_gwf(f"1d{hit_die}")
             else:

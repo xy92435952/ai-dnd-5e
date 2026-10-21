@@ -60,7 +60,8 @@ def restore_short_rest_class_resources(character, class_resources: dict) -> tupl
         return True, {}
 
     if cls_key == "Druid":
-        class_resources["wild_shape_remaining"] = 2
+        class_resources["wild_shape_remaining"] = 999 if character.level >= 20 else 2 if character.level >= 2 else 0
+        class_resources.pop("wild_shape_rounds", None)
         class_resources.pop("wild_shape_active", None)
         class_resources.pop("wild_shape_hp", None)
         class_resources.pop("symbiotic_entity_active", None)

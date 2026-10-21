@@ -152,6 +152,12 @@ export function createCombatSkillClickHandler({
         case 'cunning_action_hide':
           await handleClassFeature?.('cunning_action_hide')
           break
+        case 'wild_shape':
+          await handleClassFeature?.('wild_shape', { form_name: skill.form_name })
+          break
+        case 'wild_shape_end':
+          await handleClassFeature?.('wild_shape_end')
+          break
         case 'portent':
           await handleClassFeature?.('portent')
           break

@@ -1,3 +1,4 @@
+from services.dnd_rules import get_effective_derived
 """
 api.combat.info — 战斗状态查询 / 技能栏 / 命中率预测
 
@@ -159,7 +160,7 @@ async def predict_action_endpoint(
     await assert_character_access(attacker, user_id, db)
     await assert_character_in_session(attacker, session, db)
 
-    a_derived = attacker.derived or {}
+    a_derived = get_effective_derived(attacker)
     combat_result = await db.execute(select(CombatState).where(CombatState.session_id == session_id))
     combat = combat_result.scalars().first()
 
@@ -174,7 +175,7 @@ async def predict_action_endpoint(
     tgt_char = await db.get(Character, req.target_id)
     if tgt_char:
         await assert_character_in_session(tgt_char, session, db)
-        target_ac = (tgt_char.derived or {}).get("ac", 10)
+        target_ac = get_effective_derived(tgt_char).get("ac", 10)
         target_name = tgt_char.name
         target_hp = tgt_char.hp_current
         target_hp_max = get_effective_hp_max(tgt_char)

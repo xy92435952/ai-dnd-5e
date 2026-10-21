@@ -1,5 +1,5 @@
 import { useCombatAudio } from '../audio/useCombatAudio'
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import { charactersApi, gameApi } from '../api/client'
 import { applyActionResultEntityStates, applyPlayerHpUpdate, getCombatTurnToken } from '../utils/combat'
 import { formatCombatError } from '../utils/combatErrors'
@@ -29,6 +29,7 @@ export function useCombatPlayerActions({
   showDice,
   addLog,
 }) {
+  const uncertainFeature = useRef(null)
   const playResult = useCombatAudio(sessionId, session?.is_multiplayer === true)
   const runSimpleAction = useCallback(async (actionText, fallbackNarration) => {
     if (!canActThisTurn || !isPlayerTurn(combat) || isProcessing || processingRef.current) return
@@ -63,14 +64,31 @@ export function useCombatPlayerActions({
   ])
 
   const handleClassFeature = useCallback(async (featureName, params = {}) => {
-    if (!canActThisTurn || isProcessing) return
+    if (!canActThisTurn || isProcessing || processingRef.current) return
     processingRef.current = true
     setIsProcessing(true)
     setError('')
+    const key = `combat-feature:${sessionId}:${playerId}`
+    const intent = JSON.stringify({ featureName, params, turn: getCombatTurnToken(combat) })
     try {
-      const result = Object.keys(params || {}).length
-        ? await gameApi.classFeature(sessionId, featureName, params)
-        : await gameApi.classFeature(sessionId, featureName)
+      if (!uncertainFeature.current) {
+        try { uncertainFeature.current = JSON.parse(sessionStorage.getItem(key)) } catch { /* Memory retry remains available. */ }
+      }
+      let command = uncertainFeature.current
+      if (command && command.intent !== intent) {
+        await loadCombatSnapshot?.({ throwOnError: true, scheduleAi: false })
+        if (command.turn === getCombatTurnToken(combat)) throw new Error('上次职业能力结果尚未确认，请再次选择相同能力和参数以核对结果')
+        command = null
+      }
+      command ||= { intent, turn: getCombatTurnToken(combat), payload: {
+        ...params, request_id: crypto.randomUUID(), combat_id: combat?.combat_id || combat?.id,
+        entity_id: playerId, expected_turn_token: getCombatTurnToken(combat),
+      } }
+      uncertainFeature.current = command
+      try { sessionStorage.setItem(key, JSON.stringify(command)) } catch { /* Memory retry remains available. */ }
+      const result = await gameApi.classFeature(sessionId, featureName, command.payload)
+      uncertainFeature.current = null
+      try { sessionStorage.removeItem(key) } catch { /* Already confirmed. */ }
       // Other legacy feature metadata may be a DC or HP amount, not a die roll.
       if (['second_wind', 'portent'].includes(featureName) && result.dice_roll) {
         showDice({ ...result.dice_roll, source: 'server', count: 1 })
@@ -100,7 +118,12 @@ export function useCombatPlayerActions({
         }
         return updated
       })
+      await loadCombatSnapshot?.({ throwOnError:true, scheduleAi:false })
     } catch (e) {
+      if (e.response?.status >= 400 && e.response?.status < 500 && ![408, 429].includes(e.response.status)) {
+        uncertainFeature.current = null
+        try { sessionStorage.removeItem(key) } catch { /* Rejected by server. */ }
+      }
       setError(formatCombatError(e))
     } finally {
       processingRef.current = false
@@ -108,6 +131,8 @@ export function useCombatPlayerActions({
     }
   }, [
     addLog,
+    combat,
+    loadCombatSnapshot,
     canActThisTurn,
     isProcessing,
     playerId,

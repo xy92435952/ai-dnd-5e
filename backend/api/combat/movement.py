@@ -102,6 +102,8 @@ async def combat_move(
 
     # ── 使用回合状态追踪移动力 ────────────────────────────
     ts  = _get_ts(combat, req.entity_id)
+    from services.combat_turn_limits_service import refresh_form_turn_limits
+    ts = await refresh_form_turn_limits(db, session, combat, req.entity_id, ts)
     stand_result = await _apply_stand_up_for_moving_entity(db, session, req.entity_id, ts)
     ts = stand_result.turn_state
     cur = positions.get(str(req.entity_id))

@@ -238,6 +238,8 @@ export function getSpellCastDisabledReason({
   combat = null,
 } = {}) {
   if (!spell) return '请选择法术'
+  const caster = combat?.entities?.[playerId] || combat?.player
+  if (caster?.class_resources?.wild_shape_active && (caster.level || 1) < 18) return '野性变身中不能施法，请先恢复原形'
 
   if (spell.support?.combat_mode === 'unavailable') {
     return spell.support.summary || '此法术尚无可执行的战斗效果'

@@ -56,6 +56,7 @@ async def prepare_spell_roll(
     target_ids: list[str] | None,
     aoe_center: dict[str, Any] | None = None,
     destination: str | None = None,
+    metamagic: str | None = None,
     enemies: list[dict[str, Any]],
     d20_value: int | None = None,
     second_d20_value: int | None = None,
@@ -76,6 +77,8 @@ async def prepare_spell_roll(
     except CombatActionRuleError as exc:
         raise CombatSpellRollError(exc.status_code, exc.detail) from exc
 
+    from services.metamagic_service import tune_spell
+    spell = tune_spell(caster, spell, metamagic)
     is_cantrip = spell["level"] == 0
     action_cost = spell_action_cost(spell)
     spell_turn_state = get_turn_state(combat_obj, caster_id) if combat_obj else dict(default_turn_state)
@@ -255,6 +258,8 @@ async def prepare_spell_roll(
 
     if destination is not None:
         pending_spell['destination'] = destination
+    if metamagic:
+        pending_spell['metamagic'] = metamagic
     if combat_obj and store_pending_spell_result:
         store_pending_spell(combat_obj, caster_id, spell_turn_state, pending_spell)
 

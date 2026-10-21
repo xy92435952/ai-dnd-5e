@@ -402,6 +402,9 @@ async def use_reaction(
     pending_reaction = ts.get("pending_attack_reaction") or {}
     pending_spell_reaction = ts.get("pending_spell_reaction") or {}
     pending_bardic_spell_save_reaction = ts.get(PENDING_BARDIC_SPELL_SAVE_REACTION_KEY) or {}
+    if req.reaction_type in {'shield','counterspell','hellish_rebuke','absorb_elements','feather_fall'}:
+        from services.metamagic_service import tune_spell
+        tune_spell(player, {})
     is_bardic_spell_save = req.reaction_type == BARDIC_SPELL_SAVE_REACTION_TYPE
     is_bardic_spell_save_decline = (
         req.reaction_type == "decline"

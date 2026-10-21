@@ -180,10 +180,12 @@ async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_
     dice = (roller or roll_dice)(f'{5 + 2 * max(0, spell_level - 1)}d8')
     remaining = int(dice['total'])
     targets = [await resolve_target(db, enemies, tid) for tid in dict.fromkeys(target_ids)]
-    targets = sorted([t for t in targets if t is not None], key=lambda t: (int(field(t, 'hp_current', 0) or 0), str(field(t, 'id'))))
+    from services.dnd_rules import get_wild_shape_hp
+    def current_hp(t): return get_wild_shape_hp(t) or int(field(t,'hp_current',0) or 0)
+    targets = sorted([t for t in targets if t is not None], key=lambda t:(current_hp(t),str(field(t,'id'))))
     affected = []
     for target in targets:
-        hp = int(field(target, 'hp_current', 0) or 0)
+        hp = current_hp(target)
         conditions = list(field(target, 'conditions', []) or [])
         reason = sleep_immunity(target)
         if hp <= 0 or 'unconscious' in conditions:
@@ -197,6 +199,8 @@ async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_
             if 'prone' not in conditions:
                 conditions.append('prone')
             put(target, 'conditions', conditions)
+            from services.wild_shape_service import end_form
+            if get_wild_shape_hp(target): end_form(target)
             durations = dict(field(target, 'condition_durations', {}) or {})
             durations.update({'unconscious': 10, 'magical_sleep': {'source_id': str(caster_id)}})
             put(target, 'condition_durations', durations)
@@ -205,7 +209,7 @@ async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_
                 await set_concentration_with_cleanup(db, session, target, None, caster_id=str(field(target, 'id')))
             affected.append(str(field(target, 'name', '?')))
         result.aoe_results.append({'target_id': str(field(target, 'id')), 'target_name': field(target, 'name'),
-            'hp_current': hp, 'new_hp': hp, 'applied': applied, 'sleep_applied': applied,
+            'hp_current': field(target,'hp_current'), 'new_hp': field(target,'hp_current'), 'wild_shape_hp': get_wild_shape_hp(target), 'class_resources': field(target,'class_resources',{}), 'applied': applied, 'sleep_applied': applied,
             'reason': reason, 'conditions': field(target, 'conditions', []) or [],
             'condition_durations': field(target, 'condition_durations', {}) or {}, 'pool_remaining': remaining})
     result.enemies_changed = True

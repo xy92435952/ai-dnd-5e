@@ -155,6 +155,9 @@ def build_reaction_prompt(
     elif stage == "after_damage":
         available_reactions = [item for item in available_reactions if item["type"] == "hellish_rebuke"]
 
+    if (getattr(player_check,'class_resources',None) or {}).get('wild_shape_active') and (getattr(player_check,'level',1) or 1) < 18:
+        available_reactions = [item for item in available_reactions if item['type'] not in {'shield', 'absorb_elements', 'hellish_rebuke', 'counterspell', 'feather_fall'}]
+
     if not available_reactions:
         return True, False, None
 

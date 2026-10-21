@@ -1,3 +1,4 @@
+from services.dnd_rules import get_effective_derived
 from typing import Any
 
 from sqlalchemy.orm.attributes import flag_modified
@@ -88,7 +89,7 @@ async def resolve_opportunity_attacks(
                     ]
                 result = svc.resolve_melee_attack(
                     attacker_derived=enemy.get("derived", {}),
-                    target_derived=moving_char.derived or {},
+                    target_derived=get_effective_derived(moving_char),
                     advantage=advantage,
                     attacker_conditions=list(enemy.get("conditions", [])),
                     target_conditions=moving_conditions,
@@ -325,7 +326,7 @@ async def resolve_opportunity_attacks(
                         if condition != "guiding_bolt"
                     ]
                 result = svc.resolve_melee_attack(
-                    attacker_derived=companion.derived or {},
+                    attacker_derived=get_effective_derived(companion),
                     target_derived=moving_enemy.get("derived", {}),
                     advantage=advantage,
                     attacker_conditions=list(companion.conditions or []),

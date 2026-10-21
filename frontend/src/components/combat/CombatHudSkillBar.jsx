@@ -29,6 +29,7 @@ export default function CombatHudSkillBar({
   syncBlocked = false,
 }) {
   const [selectedSkill, setSelectedSkill] = useState(null)
+  const [selectedForm, setSelectedForm] = useState('')
   const [executionError, setExecutionError] = useState('')
   const executingRef = useRef(false)
   const selectedTargetEntity = entities[selectedTarget]
@@ -78,12 +79,12 @@ export default function CombatHudSkillBar({
       : skillRequiresTarget(chosen.skill)
         ? `目标：${selectedTargetEntity?.name || '未选择目标'}${selectedTargetEntity?.is_enemy ? '（敌方）' : ''}`
         : '此行动不需要预先选择战场目标。'
-  const choose = skill => { setSelectedSkill(skill.k); setExecutionError('') }
+  const choose = skill => { setSelectedSkill(skill.k); setSelectedForm(skill.form_choices?.[0]?.value || ''); setExecutionError('') }
   const execute = async () => {
     if (!chosen?.canUse || executingRef.current) return
     executingRef.current = true
     setExecutionError('')
-    try { await onSkillClick(chosen.skill); setSelectedSkill(null) }
+    try { await onSkillClick(chosen.skill.form_choices?.length ? { ...chosen.skill, form_name: selectedForm } : chosen.skill); setSelectedSkill(null) }
     catch (error) { setExecutionError(error.message || '行动未确认，请检查战斗状态后重试') }
     finally { executingRef.current = false }
   }
@@ -131,6 +132,12 @@ export default function CombatHudSkillBar({
           <p>{chosen.info.desc || chosen.skill.reason || '继续后按该行动的规则选择并结算。'}</p>
           <p>{targetStep}</p>
           {chosen.stats?.length > 0 && <dl className="combat-action-stats">{chosen.stats.map((row, index) => <div key={index}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>}
+          {chosen.skill.form_choices?.length > 0 && <label>选择野兽形态
+            <select aria-label="野兽形态" value={selectedForm} onChange={e=>setSelectedForm(e.target.value)}>
+              {chosen.skill.form_choices.map(form=><option key={form.value} value={form.value}>{form.label} · {form.detail}</option>)}
+            </select>
+            <small>基础版默认见过这些陆地野兽；装备合并保留。扑倒、集群战术等特殊兽类特性待扩展。</small>
+          </label>}
           {chosen.unavailableReason && <p role="status">{chosen.unavailableReason}</p>}
           {executionError && <p role="alert">{executionError}</p>}
           <div className="combat-action-preview-buttons">

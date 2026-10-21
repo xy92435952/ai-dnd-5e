@@ -1,3 +1,4 @@
+from services.dnd_rules import get_effective_derived
 from dataclasses import dataclass
 from typing import Any, Callable
 from uuid import uuid4
@@ -103,7 +104,7 @@ async def prepare_attack_roll(
     """Prepare the first step of the two-step attack flow and store pending_attack."""
     turn_state = get_turn_state_func(combat, player_id)
 
-    player_derived = player.derived or {}
+    player_derived = get_effective_derived(player)
     player_class = _normalize_class(player.char_class)
     player_level = player.level
     try:
@@ -120,6 +121,10 @@ async def prepare_attack_roll(
         is_offhand=is_offhand,
         is_bonus_action_attack=is_martial_arts,
     )
+    from services.wild_shape_service import active_form, natural_weapon
+    form = active_form(player)
+    if form and (is_offhand or is_martial_arts or action_type == 'ranged'):
+        raise CombatAttackRollError(400, '此野兽形态请使用普通近战天生武器攻击。')
     offhand_weapon = select_offhand_weapon(player, turn_state, weapon_name) if is_offhand else None
 
     target = await resolve_attack_target(db, target_id, enemies, allow_auto_enemy=False, session=session)
@@ -148,7 +153,11 @@ async def prepare_attack_roll(
     if not in_range:
         raise CombatAttackRollError(400, range_error or "目标不在攻击范围内")
 
-    if is_offhand and not is_ranged:
+    if form:
+        natural = natural_weapon(player, int(turn_state.get('attacks_made',0)))
+        weapon_resource_use = WeaponResourceUse(weapon=natural, weapon_name=natural['name'])
+        weapon_resource = None
+    elif is_offhand and not is_ranged:
         weapon_resource_use = WeaponResourceUse(weapon=offhand_weapon, weapon_name=offhand_weapon.get("name"))
         weapon_resource = None
     elif is_martial_arts:

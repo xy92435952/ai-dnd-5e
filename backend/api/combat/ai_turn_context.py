@@ -25,7 +25,7 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
     else:
         achar = await db.get(Character, actor_id)
         if achar:
-            actor_derived = achar.derived or {}
+            actor_derived = get_effective_derived(achar)
             actor_hp = achar.hp_current
 
     _roster = CharacterRoster(db, session)

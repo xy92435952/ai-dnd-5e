@@ -67,7 +67,8 @@ def get_effective_derived(character: dict | object | None) -> dict:
         derived = dict(getattr(character, "derived", None) or {})
     derived["base_hp_max"] = get_effective_hp_base(character, derived)
     derived["hp_max"] = get_effective_hp_max(character, derived["base_hp_max"])
-    return derived
+    from services.wild_shape_service import derived_in_form
+    return derived_in_form(character, derived)
 
 
 def get_effective_hp_base(character: dict | object | None, derived: dict | None = None) -> int:
@@ -430,6 +431,7 @@ def set_wild_shape_hp(character: dict | object, amount: int) -> int:
     else:
         resources.pop("wild_shape_active", None)
         resources.pop("wild_shape_hp", None)
+        resources.pop("wild_shape_rounds", None)
     _set_class_resources(character, resources)
     return next_amount
 
@@ -576,20 +578,19 @@ def apply_character_damage(character: object, damage: int, *, is_critical: bool 
     dealt = max(0, int(damage or 0))
     from services.combat_core_spell_service import wake_magical_sleep
     wake_magical_sleep(character, dealt)
-    wild_shape_hp_before = get_wild_shape_hp(character)
-    damage_to_wild_shape_hp = min(wild_shape_hp_before, dealt)
-    remaining_after_wild_shape = max(0, dealt - damage_to_wild_shape_hp)
-    wild_shape_hp_after = wild_shape_hp_before - damage_to_wild_shape_hp
-    if damage_to_wild_shape_hp:
-        set_wild_shape_hp(character, wild_shape_hp_after)
-
     temporary_hp_before = get_temporary_hp(character)
-    damage_to_temporary_hp = min(temporary_hp_before, remaining_after_wild_shape)
-    damage_to_hp = max(0, remaining_after_wild_shape - damage_to_temporary_hp)
+    damage_to_temporary_hp = min(temporary_hp_before, dealt)
     temporary_hp_after = temporary_hp_before - damage_to_temporary_hp
     if damage_to_temporary_hp:
         source = _class_resources(character).get("temporary_hp_source")
         set_temporary_hp(character, temporary_hp_after, source=source)
+    remaining_after_temporary = max(0, dealt - damage_to_temporary_hp)
+    wild_shape_hp_before = get_wild_shape_hp(character)
+    damage_to_wild_shape_hp = min(wild_shape_hp_before, remaining_after_temporary)
+    wild_shape_hp_after = wild_shape_hp_before - damage_to_wild_shape_hp
+    if damage_to_wild_shape_hp:
+        set_wild_shape_hp(character, wild_shape_hp_after)
+    damage_to_hp = max(0, remaining_after_temporary - damage_to_wild_shape_hp)
 
     after_hp = max(0, before_hp - damage_to_hp)
     character.hp_current = after_hp
@@ -671,6 +672,14 @@ def apply_character_healing(character: object, healing: int) -> dict:
             "death_saves": getattr(character, "death_saves", None),
             "conditions": _condition_list(character),
         }
+    from services.wild_shape_service import active_form
+    form = active_form(character)
+    if form and get_wild_shape_hp(character) > 0:
+        before_form = get_wild_shape_hp(character)
+        set_wild_shape_hp(character, min(form['hp'], before_form + amount))
+        return {'hp_before':before_hp,'hp_after':before_hp,'healing':amount,'revived':False,'revival_blocked':False,
+                'wild_shape_hp_before':before_form,'wild_shape_hp_after':get_wild_shape_hp(character),
+                'death_saves':getattr(character,'death_saves',None),'conditions':_condition_list(character)}
     hp_max = get_effective_hp_max(character)
     after_hp = min(hp_max, before_hp + amount)
     character.hp_current = after_hp
@@ -827,9 +836,11 @@ def get_class_resource_defaults(char_class: str, level: int, subclass: str = Non
             resources["war_priest_remaining"] = max(1, 1)  # WIS mod, default 1
     # Druid resources
     elif cls_key == "Druid":
-        resources["wild_shape_remaining"] = 999 if level >= 20 else 2
+        resources["wild_shape_remaining"] = 999 if level >= 20 else 2 if level >= 2 else 0
     # Sorcerer resources
     elif cls_key == "Sorcerer":
+        if level >= 2:
+            resources["sorcery_points"] = level
         if subclass and ("wild" in subclass.lower() or "野蛮" in subclass.lower()):
             resources["tides_of_chaos_used"] = False
     # Wizard resources

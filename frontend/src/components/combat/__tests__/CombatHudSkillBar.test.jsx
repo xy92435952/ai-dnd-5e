@@ -10,6 +10,17 @@ function setup(overrides = {}) {
 const selectAttack = () => fireEvent.click(screen.getByRole('button', { name: /^攻击：/ }))
 
 describe('CombatHudSkillBar decision flow', () => {
+  it('inspects and selects a supported beast before confirming', async () => {
+    const shape={k:'wild_shape',label:'野性变身',kind:'action',available:true,cost:'动作',form_choices:[
+      {value:'Wolf',label:'狼',detail:'HP 11'}, {value:'Bear',label:'棕熊',detail:'HP 34'}]}
+    const {props}=setup({skillBar:[shape]})
+    fireEvent.click(screen.getByRole('button',{name:/^野性变身：/}))
+    fireEvent.change(screen.getByRole('combobox',{name:'野兽形态'}),{target:{value:'Bear'}})
+    expect(props.onSkillClick).not.toHaveBeenCalled()
+    await act(async()=>fireEvent.click(screen.getByRole('button',{name:'继续：野性变身'})))
+    expect(props.onSkillClick).toHaveBeenCalledWith({...shape,form_name:'Bear'})
+  })
+
   it('shows names and explains an action before spending anything', async () => {
     const { props } = setup()
     expect(screen.getByText('攻击')).toBeInTheDocument()

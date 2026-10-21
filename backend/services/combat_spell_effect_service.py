@@ -1,3 +1,4 @@
+from services.dnd_rules import get_effective_derived
 """
 services.combat_spell_effect_service — shared spell damage/healing effect helpers.
 """
@@ -152,6 +153,8 @@ def resolve_spell_condition_duration(
     default_rounds: int | None = None,
 ) -> int | None:
     """Return combat-round duration for a spell-applied condition."""
+    if spell and spell.get('_metamagic_duration'):
+        return int(spell['_metamagic_duration'])
     for name in _spell_lookup_names(spell_name, spell):
         if name in SPELL_CONDITION_DURATION_OVERRIDES:
             return SPELL_CONDITION_DURATION_OVERRIDES[name]
@@ -355,7 +358,7 @@ async def roll_spell_save(
     if target_character:
         save_detail = roll_saving_throw(
             {
-                "derived": target_character.derived or {},
+                "derived": get_effective_derived(target_character),
                 "conditions": target_character.conditions or [],
                 "condition_durations": target_character.condition_durations or {},
             },

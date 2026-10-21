@@ -51,6 +51,9 @@ export default function SpellModal({
   const [selectedSpell, setSelectedSpell] = useState(null)
   const [level, setLevel] = useState(0)  // 0 = 戏法标签页
   const [pointChoice, setPointChoice] = useState(null)
+  const [metaChoice, setMetaChoice] = useState(null)
+  const metamagic = metaChoice?.spell === selectedSpell?.name ? (metaChoice?.value || '') : ''
+  const effectiveSpell = useMemo(() => metamagic === 'quickened' ? { ...selectedSpell, casting_time: 'bonus_action' } : selectedSpell, [selectedSpell, metamagic])
   const teleport = Boolean(selectedSpell?.teleport_range)
   const needsPoint = teleport || Boolean(selectedSpell?.hp_pool_dice)
   const selectedPoint = pointChoice && pointChoice.spell === selectedSpell?.name ? pointChoice.key : null
@@ -79,8 +82,11 @@ export default function SpellModal({
     onSpellHover?.(picked)
   }, [cantrips, onSpellHover, quickPick, spells])
 
-  const castDisabledReason = getSpellCastDisabledReason({
-    spell: selectedSpell,
+  const isSorcerer = ['Sorcerer', '术士'].includes(caster?.char_class) && caster?.level >= 3
+  const sorceryPoints = caster?.class_resources?.sorcery_points ?? (caster?.level || 0)
+  const metamagicCost = metamagic === 'quickened' ? 2 : metamagic === 'extended' ? 1 : 0
+  const castDisabledReason = (metamagicCost > sorceryPoints ? '术法点不足' : '') || getSpellCastDisabledReason({
+    spell: effectiveSpell,
     level,
     cantrips,
     available: selectedAvailable,
@@ -95,7 +101,7 @@ export default function SpellModal({
   const selectedTargetBardic = getBardicInspiration(selectedTargetEntity)
   const showBardicSpellSave = Boolean(selectedSpell?.save && selectedTargetBardic)
   const castPlan = useMemo(() => buildSpellCastPlan({
-    spell: selectedSpell,
+    spell: effectiveSpell,
     level,
     cantrips,
     slots,
@@ -106,7 +112,7 @@ export default function SpellModal({
     destination: teleport ? selectedPoint : null,
     aoeLockedCenter: selectedPoint || aoeLockedCenter,
     disabledReason: castDisabledReason,
-  }), [effectiveAoe, aoeLockedCenter, cantrips, castDisabledReason, combat, level, playerId, selectedSpell, selectedTarget, slots, teleport, selectedPoint])
+  }), [effectiveAoe, aoeLockedCenter, cantrips, castDisabledReason, combat, level, playerId, effectiveSpell, selectedTarget, slots, teleport, selectedPoint])
   const castPlanId = 'spell-modal-cast-plan'
 
   return (
@@ -156,6 +162,15 @@ export default function SpellModal({
           onSpellHover={onSpellHover}
         />
 
+        {isSorcerer && selectedSpell && <label className="spell-metamagic">
+          超魔 · 术法点 {sorceryPoints}
+          <select aria-label="超魔选择" value={metamagic} onChange={event => setMetaChoice({spell:selectedSpell.name,value:event.target.value})}>
+            <option value="">普通施法</option>
+            <option value="quickened" disabled={sorceryPoints < 2 || /bonus|reaction|附赠|反应/i.test(selectedSpell.casting_time || '')}>瞬发 · 2 点 · 附赠动作</option>
+            <option value="extended" disabled={sorceryPoints < 1 || !['Guidance','Resistance','Bless','Hold Person','Entangle','Web','Faerie Fire','Blindness/Deafness','Fear','Silence','Hex',"Hunter's Mark",'Divine Favor','Bane'].includes(selectedSpell.name_en)}>延时 · 1 点 · 持续时间翻倍</option>
+          </select>
+          <small>{metamagic ? `确认施法时消耗 ${metamagicCost} 点，剩余 ${sorceryPoints-metamagicCost} 点。` : '基础版提供瞬发与已接入持续效果的延时；其余超魔待扩展。'}</small>
+        </label>}
         {needsPoint && <SpellPointPicker key={selectedSpell.name} combat={combat} playerId={playerId}
           teleport={teleport} value={teleport ? selectedPoint : effectiveAoe}
           onChange={key => setPointChoice({ spell: selectedSpell.name, key })} />}
@@ -180,8 +195,8 @@ export default function SpellModal({
           disabledReason={castDisabledReason}
           selectedSpell={selectedSpell}
           level={level}
-          onCast={(spell, castLevel) => needsPoint
-            ? onCast(spell, castLevel, teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe })
+          onCast={(spell, castLevel) => needsPoint || metamagic
+            ? onCast(spell, castLevel, { ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(metamagic ? { metamagic } : {}) })
             : onCast(spell, castLevel)}
           onClose={onClose}
         />

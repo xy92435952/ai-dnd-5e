@@ -54,6 +54,7 @@ def resolve_combat_class_feature(
     roll_dice_fn: Callable[[str], dict[str, Any]],
     target=None,
     target_id: str | None = None,
+    form_name: str | None = None,
 ) -> CombatClassFeatureResult:
     player_class = _normalize_class(player.char_class)
     player_level = player.level
@@ -373,21 +374,39 @@ def resolve_combat_class_feature(
         player.class_resources = class_resources
         narration = f"{player.name} uses Channel Divinity: Destructive Wrath."
 
-    elif feature == "wild_shape":
-        if player_class != "Druid":
-            _fail("Only druids can use Wild Shape.")
-        remaining = class_resources.get("wild_shape_remaining", 0)
-        if remaining <= 0:
-            _fail("No Wild Shape uses remaining.")
-        class_resources["wild_shape_remaining"] = remaining - 1
-        max_cr = derived.get("subclass_effects", {}).get("wild_shape_max_cr", 0.25)
-        form_name = "Bear" if max_cr >= 1 else "Wolf"
-        form = WILD_SHAPE_FORMS.get(form_name, {})
-        class_resources["wild_shape_active"] = form_name
-        class_resources["wild_shape_hp"] = form.get("hp", 20)
-        player.class_resources = class_resources
-        narration = f"{player.name} uses Wild Shape: {form_name}, gaining {form.get('hp', 20)} form HP."
-        dice_roll = {"faces": 20, "result": form.get("hp", 20), "label": f"Wild Shape {form_name}"}
+    elif feature in {'wild_shape', 'wild_shape_end'}:
+        from services.wild_shape_service import FORMS, form_options, end_form
+        _require_class_level(player_class, player_level, 'Druid', 2, '野性变身')
+        bonus = feature == 'wild_shape_end' or bool(derived.get('subclass_effects',{}).get('combat_wild_shape'))
+        if bonus: _require_bonus_action(turn_state)
+        else:
+            _require_action(turn_state)
+            if turn_state.get('attacks_made',0): _fail('本回合已开始攻击动作')
+        if feature == 'wild_shape_end':
+            if not class_resources.get('wild_shape_active'): _fail('当前未处于野性变身')
+            end_form(player)
+            class_resources = dict(player.class_resources)
+            narration = f'{player.name}恢复原形。'
+            speed = derived.get('base_speed',30)
+        else:
+            if form_name not in {item['value'] for item in form_options(player)}:
+                _fail('请选择当前等级可用的野兽形态。')
+            remaining = class_resources.get('wild_shape_remaining',2)
+            if remaining <= 0: _fail('野性变身次数已用完，短休或长休恢复。')
+            form = FORMS[form_name]
+            class_resources.update(wild_shape_remaining=remaining-1,wild_shape_active=form_name,
+                wild_shape_hp=form['hp'],wild_shape_rounds=max(1,player_level//2)*600)
+            player.class_resources = class_resources
+            speed = form['speed']
+            narration = f"{player.name}变为{form['label']}，形态 HP {form['hp']}、AC {form['ac']}，持续 {player_level//2} 小时。"
+        turn_state['bonus_action_used' if bonus else 'action_used'] = True
+        old_base=turn_state.get('base_movement_max',turn_state.get('movement_max',6))
+        turn_state['movement_max']=max(0,turn_state.get('movement_max',6)+int(speed)//5-old_base)
+        turn_state['base_movement_max']=int(speed)//5
+        turn_state['wild_shape_form']=class_resources.get('wild_shape_active')
+        from services.dnd_rules import get_effective_derived
+        turn_state['attacks_max']=get_effective_derived(player).get('wild_shape_attacks', 1)
+        save_turn_state(combat,player_id,turn_state)
 
     elif feature == "symbiotic_entity":
         if player_class != "Druid":

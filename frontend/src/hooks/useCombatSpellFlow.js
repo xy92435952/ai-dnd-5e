@@ -53,7 +53,7 @@ export function useCombatSpellFlow({
       const available = playerSpellSlots ? lvl => (playerSpellSlots[slotLabel(lvl)] || 0)
         + (getMagicInitiateSpellCastInfo({ spell, character: caster, castLevel: lvl }).canUse ? 1 : 0) : null
       const center = placement.aoe_center || aoeHover
-      const blocked = getSpellCastDisabledReason({ spell, level, available, selectedTarget, playerId, combat,
+      const blocked = getSpellCastDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...spell, casting_time: 'bonus_action' } : spell, level, available, selectedTarget, playerId, combat,
         aoeHover: center, destination: placement.destination })
       if (blocked) { setError(blocked); return }
       const targetIds = collectSpellCastTargetIds({ spell, selectedTarget, playerId, combat, aoeHover: center, level })
@@ -68,6 +68,7 @@ export function useCombatSpellFlow({
         spell_name: spell.name, spell_level: level, target_id: targetIds[0] || null, target_ids: targetIds,
         ...(spell.aoe && center ? { aoe_center: center } : {}),
         ...(spell.teleport_range ? { destination: placement.destination } : {}),
+        ...(placement.metamagic ? { metamagic: placement.metamagic } : {}),
       }, options: useBardic ? { useBardicInspiration: true, bardicTargetId: bardicTarget } : {} }
       remember(saved)
     }

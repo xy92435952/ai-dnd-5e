@@ -1594,9 +1594,66 @@
       },
       "ClassFeatureRequest": {
         "properties": {
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
           "feature_name": {
             "title": "Feature Name",
             "type": "string"
+          },
+          "form_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Form Name"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
           },
           "target_id": {
             "anyOf": [
@@ -6451,6 +6508,17 @@
             "title": "Expected Turn Token",
             "type": "string"
           },
+          "metamagic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metamagic"
+          },
           "request_id": {
             "maxLength": 128,
             "minLength": 1,
@@ -6555,6 +6623,17 @@
             "minLength": 1,
             "title": "Expected Turn Token",
             "type": "string"
+          },
+          "metamagic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metamagic"
           },
           "request_id": {
             "maxLength": 128,

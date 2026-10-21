@@ -163,6 +163,11 @@ def build_weapon_damage_dice(
     weapon: dict[str, Any] | None = None,
 ) -> WeaponDamageDice:
     """Build the damage dice expression used by the two-step attack flow."""
+    if weapon and weapon.get('natural'):
+        import re
+        match=re.fullmatch(r'(\d+d\d+)([+-]\d+)?',weapon['damage'])
+        modifier=int(match.group(2) or 0)
+        return WeaponDamageDice(damage_dice=weapon['damage'],hit_die=int(match.group(1).split('d')[1]),dmg_mod=modifier)
     derived = character.derived or {}
     equipment = character.equipment or {}
     equipped_weapons = equipment.get("weapons", [])

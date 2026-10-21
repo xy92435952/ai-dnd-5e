@@ -44,6 +44,7 @@ LONG_REST_TRANSIENT_RESOURCE_FLAGS = {
     "raging",
     "wild_shape_active",
     "wild_shape_hp",
+    "wild_shape_rounds",
     "symbiotic_entity_active",
     "portent_value",
 }

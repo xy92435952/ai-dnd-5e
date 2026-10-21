@@ -9,3 +9,7 @@
 .spell-point-grid button[aria-pressed="true"] { outline: 2px solid #f1cb72; background: #5c4628; }
 .spell-point-picker button:disabled { opacity: .4; cursor: not-allowed; }
 .spell-point-picker p { font-size: 12px; color: #c8b99d; line-height: 1.5; margin: 8px 0 0; }
+
+.spell-metamagic { display: grid; gap: 8px; margin: 12px 0; color: var(--parchment); }
+.spell-metamagic select { padding: 8px; background: #1c1912; color: inherit; border: 1px solid #77623c; border-radius: 6px; width: 100%; }
+.spell-metamagic small { line-height: 1.5; }

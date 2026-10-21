@@ -5,6 +5,8 @@ from services.combat_concentration_effect_service import discard_condition_sourc
 
 def tick_character_conditions(char, *, elapsed_rounds: int = 1) -> list[str]:
     """Decrease active character condition durations and remove expired conditions."""
+    from services.wild_shape_service import tick_form
+    tick_form(char, elapsed_rounds)
     durations = dict(char.condition_durations or {})
     conditions = list(char.conditions or [])
     removed = []

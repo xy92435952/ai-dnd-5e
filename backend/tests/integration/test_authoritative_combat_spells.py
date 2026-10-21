@@ -300,3 +300,71 @@ async def test_spell_receipts_cannot_be_reused_for_a_different_intent(client, sp
     changed = await client.post(url + "/spell-confirm", headers=headers,
         json={**payload, "use_bardic_inspiration": True, "bardic_target_id": body["caster_id"]})
     assert changed.status_code == 409
+
+
+@pytest.mark.parametrize('multiplayer',[False,True])
+@pytest.mark.parametrize('option',['quickened','extended'])
+async def test_metamagic_http_pending_recovery_and_once_cost(client,db_session,spell_battle,sample_user,multiplayer,option):
+    from models import SessionMember
+    session,caster,combat,headers,body=spell_battle
+    caster.char_class='Sorcerer';caster.level=3;caster.class_resources={'sorcery_points':3}
+    caster.known_spells=['魔法飞弹','网'];caster.spell_slots={'1st':3,'2nd':2}
+    if multiplayer:
+        session.is_multiplayer=True;session.host_user_id=sample_user.id
+        db_session.add(SessionMember(session_id=session.id,user_id=sample_user.id,character_id=caster.id,role='host'))
+    await db_session.commit()
+    url=f'/game/combat/{session.id}'
+    payload={**body,'metamagic':option}
+    if option=='extended':payload.update(spell_name='网',spell_level=2,aoe_center='6_5')
+    proposal=await client.post(url+'/spell-roll',headers=headers,json=payload)
+    assert proposal.status_code==200,proposal.text
+    await db_session.refresh(caster)
+    assert caster.class_resources['sorcery_points']==3
+    snapshot=await client.get(url,headers=headers)
+    pending=snapshot.json()['turn_states'][caster.id]['pending_spell']
+    assert pending['metamagic']==option
+    confirmation={'pending_spell_id':pending['pending_spell_id']}
+    result=await client.post(url+'/spell-confirm',headers=headers,json=confirmation)
+    assert result.status_code==200,result.text
+    repeat=await client.post(url+'/spell-confirm',headers=headers,json=confirmation)
+    assert repeat.json()==result.json()
+    await db_session.refresh(caster);await db_session.refresh(combat)
+    assert caster.class_resources['sorcery_points']==(1 if option=='quickened' else 2)
+    if option=='quickened':
+        assert combat.turn_states[caster.id]['bonus_action_used']
+        assert not combat.turn_states[caster.id]['action_used']
+
+
+@pytest.mark.parametrize('multiplayer',[False,True])
+async def test_wild_shape_choice_attack_refresh_and_replay(client,db_session,spell_battle,sample_user,multiplayer):
+    from models import SessionMember
+    from services.dnd_rules import calc_derived
+    session,caster,combat,headers,body=spell_battle
+    caster.char_class='Druid';caster.level=2;caster.subclass='Circle of the Moon'
+    caster.derived=calc_derived('Druid',2,caster.ability_scores,subclass=caster.subclass)
+    caster.class_resources={'wild_shape_remaining':2}
+    if multiplayer:
+        session.is_multiplayer=True;session.host_user_id=sample_user.id
+        db_session.add(SessionMember(session_id=session.id,user_id=sample_user.id,character_id=caster.id,role='host'))
+    await db_session.commit()
+    url=f'/game/combat/{session.id}'
+    payload={'feature_name':'wild_shape','form_name':'Bear','request_id':str(uuid4()),'combat_id':combat.id,
+        'entity_id':caster.id,'expected_turn_token':body['expected_turn_token']}
+    result=await client.post(url+'/class-feature',headers=headers,json=payload)
+    assert result.status_code==200,result.text
+    repeat=await client.post(url+'/class-feature',headers=headers,json=payload)
+    assert repeat.json()==result.json()
+    await db_session.refresh(caster);await db_session.refresh(combat)
+    assert caster.class_resources['wild_shape_remaining']==1 and caster.class_resources['wild_shape_hp']==34
+    assert result.json()['actor_state']['ac']==11
+    attack=await client.post(url+'/attack-roll',headers=headers,json={'request_id':str(uuid4()),'combat_id':combat.id,
+        'entity_id':caster.id,'target_id':'target','action_type':'melee','expected_turn_token':body['expected_turn_token']})
+    assert attack.status_code==200,attack.text
+    assert attack.json()['damage_dice']=='1d8+4'
+    pending=attack.json()['pending_attack_id']
+    damage=await client.post(url+'/damage-roll',headers=headers,json={'pending_attack_id':pending})
+    assert damage.status_code==200,damage.text
+    again=await client.post(url+'/attack-roll',headers=headers,json={'request_id':str(uuid4()),'combat_id':combat.id,
+        'entity_id':caster.id,'target_id':'target','action_type':'melee','expected_turn_token':body['expected_turn_token']})
+    assert again.status_code==200,again.text
+    assert again.json()['damage_dice']=='2d6+4'

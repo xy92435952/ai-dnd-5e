@@ -1,3 +1,4 @@
+from services.dnd_rules import get_effective_derived
 from dataclasses import dataclass
 from typing import Any, Callable
 
@@ -72,7 +73,7 @@ async def prepare_direct_attack(
 ) -> PreparedDirectAttack:
     """Prepare and roll the legacy immediate-damage /action attack path."""
     turn_state = get_turn_state_func(combat, player_id)
-    player_derived = player.derived or {} if player else {}
+    player_derived = get_effective_derived(player) if player else {}
     player_class = _normalize_class(player.char_class) if player else ""
     player_level = player.level if player else 1
     player_name = player.name if player else "你"

@@ -333,6 +333,13 @@ async def resolve_ai_spell_action(
     from services.rule_support_service import spell_admission_error
     if spell_admission_error(spell_name, spell_data):
         return None
+    if not isinstance(caster, dict):
+        from services.metamagic_service import tune_spell
+        from fastapi import HTTPException
+        try:
+            spell_data = tune_spell(caster, spell_data)
+        except HTTPException:
+            return None
     spell_level = resolve_ai_spell_level(decision, spell_data)
 
     spell_mod = _spell_modifier(actor_derived)

@@ -1,3 +1,4 @@
+from services.dnd_rules import get_effective_derived
 """
 services.combat_attack_damage_service — helpers for the two-step damage-roll endpoint.
 """
@@ -83,7 +84,7 @@ async def resolve_pending_attack_damage(
     damage_values: list[int] | None,
     has_ally_adjacent_to: Callable[[str, str, list[dict[str, Any]], dict[str, Any]], bool],
 ) -> AttackDamageResolution:
-    player_derived = player.derived or {}
+    player_derived = get_effective_derived(player)
     player_class = _normalize_class(player.char_class)
     player_level = player.level
 

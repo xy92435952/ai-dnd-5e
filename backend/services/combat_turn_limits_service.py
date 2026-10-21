@@ -1,3 +1,4 @@
+from services.dnd_rules import get_effective_derived
 import re
 from typing import Any
 
@@ -13,7 +14,7 @@ async def calculate_entity_turn_limits(db, session, entity_id: str) -> tuple[int
     """计算实体的每回合攻击次数和移动格数。返回 (attacks_max, movement_max)。"""
     char = await db.get(Character, entity_id)
     if char:
-        derived = char.derived or {}
+        derived = get_effective_derived(char)
         normalized_class = _normalize_class(char.char_class)
         level = char.level or 1
         attacks_max = svc.get_attack_count(derived, level, normalized_class)
@@ -40,8 +41,26 @@ async def calculate_entity_turn_limits(db, session, entity_id: str) -> tuple[int
     return 1, 6
 
 
+async def refresh_form_turn_limits(db, session, combat, entity_id, turn_state):
+    char = await db.get(Character, entity_id)
+    if not char:
+        return turn_state
+    resources = char.class_resources or {}
+    form = resources.get('wild_shape_active')
+    if not form and not turn_state.get('wild_shape_form'):
+        return turn_state
+    attacks, movement = await calculate_entity_turn_limits(db, session, entity_id)
+    previous = int(turn_state.get('base_movement_max', movement))
+    # Preserve already-spent movement and any Dash allowance; never refund distance.
+    turn_state['movement_max'] = max(0, int(turn_state.get('movement_max', previous)) + movement - previous)
+    turn_state['base_movement_max'] = movement
+    turn_state['attacks_max'] = attacks
+    turn_state['wild_shape_form'] = form
+    return turn_state
+
+
 def _character_base_speed(char: Character | Any) -> int:
-    derived = getattr(char, "derived", None) or {}
+    derived = get_effective_derived(char)
     speed = _parse_speed(derived.get("base_speed", 30))
     mobile_bonus = _parse_int(
         get_feat_list_effect_value(

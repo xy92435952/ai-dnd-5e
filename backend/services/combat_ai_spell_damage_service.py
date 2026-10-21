@@ -1,3 +1,4 @@
+from services.dnd_rules import get_effective_derived
 from typing import Any, Callable
 
 from sqlalchemy.orm.attributes import flag_modified
@@ -347,7 +348,7 @@ def resolve_ai_character_save_damage(
 ) -> dict[str, Any]:
     return resolve_ai_save_damage(
         {
-            "derived": character.derived or {},
+            "derived": get_effective_derived(character),
             "conditions": character.conditions or [],
             "condition_durations": character.condition_durations or {},
         },

@@ -114,7 +114,7 @@ async def spell_roll(
             target_id=req.target_id,
             target_ids=req.target_ids,
             aoe_center=req.aoe_center,
-            destination=req.destination,
+            destination=req.destination, metamagic=req.metamagic,
             enemies=list((session.game_state or {}).get("enemies", [])),
             d20_value=None,
             second_d20_value=None,

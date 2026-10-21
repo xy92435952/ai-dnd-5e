@@ -2712,8 +2712,18 @@ export interface components {
         };
         /** ClassFeatureRequest */
         ClassFeatureRequest: {
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Entity Id */
+            entity_id?: string | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
             /** Feature Name */
             feature_name: string;
+            /** Form Name */
+            form_name?: string | null;
+            /** Request Id */
+            request_id?: string | null;
             /** Target Id */
             target_id?: string | null;
         };
@@ -4662,6 +4672,8 @@ export interface components {
             destination?: string | null;
             /** Expected Turn Token */
             expected_turn_token: string;
+            /** Metamagic */
+            metamagic?: string | null;
             /** Request Id */
             request_id: string;
             /**
@@ -4695,6 +4707,8 @@ export interface components {
             destination?: string | null;
             /** Expected Turn Token */
             expected_turn_token: string;
+            /** Metamagic */
+            metamagic?: string | null;
             /** Request Id */
             request_id: string;
             /** Second D20 Value */

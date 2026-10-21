@@ -27,6 +27,7 @@ import { useCombatPlayerActions } from '../useCombatPlayerActions'
 describe('useCombatPlayerActions', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    sessionStorage.clear()
     combatActionMock.mockResolvedValue({
       narration: '你采取了闪避姿态',
       turn_state: { action_used: true, dodging: true },
@@ -88,6 +89,18 @@ describe('useCombatPlayerActions', () => {
     return { deps, processingRef, ...renderHook(() => useCombatPlayerActions(deps)) }
   }
 
+  it('replays the same feature after a lost response and remount', async () => {
+    classFeatureMock.mockRejectedValueOnce(new Error('network'))
+    const first = renderActions()
+    await act(() => first.result.current.handleClassFeature('wild_shape', { form_name: 'Wolf' }))
+    const original = classFeatureMock.mock.calls[0]
+    first.unmount()
+    const next = renderActions()
+    await act(() => next.result.current.handleClassFeature('wild_shape', { form_name: 'Wolf' }))
+    expect(classFeatureMock.mock.calls[1]).toEqual(original)
+    expect(sessionStorage.getItem('combat-feature:sess-1:char-1')).toBeNull()
+  })
+
   it('runs dodge through the existing combat action endpoint', async () => {
     const { result, deps, processingRef } = renderActions()
 
@@ -122,7 +135,7 @@ describe('useCombatPlayerActions', () => {
       label: 'Second Wind 1d10+1',
       count: 1,
     })
-    expect(classFeatureMock).toHaveBeenCalledWith('sess-1', 'second_wind')
+    expect(classFeatureMock).toHaveBeenCalledWith('sess-1', 'second_wind', expect.objectContaining({entity_id:'char-1',request_id:expect.any(String)}))
     expect(deps.setClassResources).toHaveBeenCalledWith({ second_wind_used: true })
 
     const hpUpdater = deps.setCombat.mock.calls[0][0]
@@ -174,7 +187,7 @@ describe('useCombatPlayerActions', () => {
     })
 
     expect(rollDice3DMock).not.toHaveBeenCalled()
-    expect(classFeatureMock).toHaveBeenCalledWith('sess-1', 'bardic_inspiration', { target_id: 'ally-1' })
+    expect(classFeatureMock).toHaveBeenCalledWith('sess-1', 'bardic_inspiration', expect.objectContaining({ target_id: 'ally-1', entity_id:'char-1', request_id:expect.any(String) }))
     expect(deps.setClassResources).toHaveBeenCalledWith({ bardic_inspiration_remaining: 1 })
     const combatUpdater = deps.setCombat.mock.calls[0][0]
     const updated = combatUpdater({

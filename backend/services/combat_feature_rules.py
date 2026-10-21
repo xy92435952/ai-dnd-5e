@@ -2,6 +2,8 @@ from services.dnd_rules import roll_dice
 
 
 def get_attack_count(char_derived: dict, level: int, char_class: str) -> int:
+    if char_derived.get("wild_shape_attacks"):
+        return int(char_derived["wild_shape_attacks"])
     cls = char_class
     if cls in ("Fighter",) and level >= 20:
         return 4

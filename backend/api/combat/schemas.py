@@ -77,6 +77,11 @@ class SmiteRequest(BaseModel):
 
 
 class ClassFeatureRequest(BaseModel):
+    request_id: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    combat_id: Optional[str] = None
+    entity_id: Optional[str] = None
+    expected_turn_token: Optional[str] = None
+    form_name: Optional[str] = None
     feature_name: str                   # "second_wind" | "action_surge" | "rage" | "cunning_action_dash" | ...
     target_id:    Optional[str] = None  # 部分能力需要目标
 
@@ -188,6 +193,7 @@ class SpellRequest(BaseModel):
     target_ids: Optional[list[str]] = None
     aoe_center: Optional[str] = None
     destination: Optional[str] = None
+    metamagic: Optional[str] = None
     use_bardic_inspiration: bool = False
     bardic_inspiration_roll: Optional[int] = None
     bardic_target_id: Optional[str] = None
@@ -210,6 +216,7 @@ class SpellRollRequest(BaseModel):
     target_ids:  Optional[list[str]] = None
     aoe_center:  Optional[str]       = None
     destination: Optional[str] = None
+    metamagic: Optional[str] = None
     d20_value: Optional[int] = None  # Legacy values are rejected.
     second_d20_value: Optional[int] = None
     expected_turn_token: str = Field(min_length=1)

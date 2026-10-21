@@ -174,6 +174,8 @@ async def cast_direct_spell(
         raise CombatDirectSpellError(400, slot_error)
 
     spell_turn_state = get_turn_state(combat_obj, caster_id) if combat_obj else dict(DEFAULT_TURN_STATE)
+    from services.metamagic_service import tune_spell
+    spell = tune_spell(caster, spell)
     is_cantrip = spell["level"] == 0
     action_cost = spell_action_cost(spell)
     if not skip_turn_state_validation:

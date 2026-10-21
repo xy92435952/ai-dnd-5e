@@ -349,6 +349,10 @@ async def handle_ai_attack_action(
         attacks_attempted = attack_offset
         for atk_idx in range(attack_offset, num_attacks):
             attacks_attempted += 1
+            if achar:
+                from services.wild_shape_service import natural_weapon
+                natural = natural_weapon(achar, atk_idx)
+                if natural: actor_derived = {**actor_derived, 'natural_weapon_damage':natural['damage'],'damage_type':natural['damage_type']}
             result_obj = svc.resolve_melee_attack(
                 attacker_derived=actor_derived,
                 target_derived=ai_target_derived,

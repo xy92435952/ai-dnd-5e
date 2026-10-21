@@ -1,3 +1,4 @@
+from services.dnd_rules import get_effective_derived
 from typing import Any
 
 from services.combat_grid_service import chebyshev_distance
@@ -50,7 +51,7 @@ def choose_ai_attack_target(
         player_payload = {
             "id": getattr(player, "id", None),
             "hp_current": getattr(player, "hp_current", 0),
-            "derived": getattr(player, "derived", {}) or {},
+            "derived": get_effective_derived(player),
         }
 
     return combat_service.choose_ai_target(
@@ -207,6 +208,8 @@ def infer_ai_is_ranged(
     actor_id: str,
 ) -> bool:
     """Infer whether the AI actor's default attack should use ranged range rules."""
+    from services.wild_shape_service import active_form
+    if archer and active_form(archer): return False
     if archer and archer.equipment:
         weapons = (archer.equipment or {}).get("weapons", [])
         for weapon in weapons:

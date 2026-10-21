@@ -248,6 +248,20 @@ def build_skill_bar(player: Any) -> list[dict[str, Any]]:
             "cost": "动作", "key": "0", "kind": "item", "available": True,
         })
 
+    if cls == 'Druid' and level >= 2:
+        from services.wild_shape_service import form_options
+        active = resources.get('wild_shape_active')
+        bonus = bool(active or derived.get('subclass_effects',{}).get('combat_wild_shape'))
+        remaining = resources.get('wild_shape_remaining',2)
+        bar[5] = {'k':'wild_shape_end' if active else 'wild_shape','label':'恢复原形' if active else '野性变身',
+            'glyph':'♧','cost':'附赠' if bonus else '动作','key':'6','kind':'bonus' if bonus else 'action',
+            'available':bool(active or remaining>0),'reason':None if active or remaining>0 else '次数耗尽，休息后恢复',
+            'form_choices':[] if active else form_options(player), 'dmg_hint':f'剩余 {remaining} 次'}
+        if active:
+            bar[0] = {**bar[0],'label':'天生武器攻击'}
+            for i,item in enumerate(bar):
+                if item['kind']=='spell' or item['kind']=='item':
+                    bar[i]={**item,'available':False,'reason':'野性变身中请先恢复原形'}
     return bar[:10]
 
 

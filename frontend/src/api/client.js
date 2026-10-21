@@ -237,6 +237,7 @@ export const gameApi = {
       target_id: intent.target_id || null, target_ids: intent.target_ids || [],
       ...(intent.aoe_center != null ? { aoe_center: intent.aoe_center } : {}),
       ...(intent.destination != null ? { destination: intent.destination } : {}),
+      ...(intent.metamagic ? { metamagic: intent.metamagic } : {}),
       use_bardic_inspiration: Boolean(intent.use_bardic_inspiration),
       bardic_target_id: intent.bardic_target_id || null,
     }),
@@ -248,6 +249,7 @@ export const gameApi = {
       target_id: intent.target_id || null, target_ids: intent.target_ids || [],
       ...(intent.aoe_center != null ? { aoe_center: intent.aoe_center } : {}),
       ...(intent.destination != null ? { destination: intent.destination } : {}),
+      ...(intent.metamagic ? { metamagic: intent.metamagic } : {}),
     }),
   spellConfirm: (sessionId, pendingSpellId, options = {}) =>
     api.post(`/game/combat/${sessionId}/spell-confirm`, {

@@ -1,3 +1,4 @@
+from services.dnd_rules import get_effective_derived
 from dataclasses import dataclass
 from typing import Any
 
@@ -30,7 +31,7 @@ async def resolve_attack_target(
             return AttackTarget(
                 id=target_character.id,
                 name=target_character.name,
-                derived=target_character.derived or {},
+                derived=get_effective_derived(target_character),
                 is_enemy=False,
             )
 

@@ -99,6 +99,8 @@ async def confirm_pending_spell(
     core_error = None
     if not support_error:
         try:
+            from services.metamagic_service import tune_spell
+            spell = tune_spell(caster, spell, pending.get('metamagic'))
             resolved_core_targets = await validate_core_spell(db, name=spell_name, spell=spell, caster=caster,
                 caster_id=caster_entity_id, positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
                 grid=dict(getattr(combat_obj, 'grid_data', None) or {}), enemies=enemies,
@@ -178,6 +180,8 @@ async def confirm_pending_spell(
             caster_id=caster_entity_id,
         )
 
+    from services.metamagic_service import spend_metamagic
+    spend_metamagic(caster, pending.get('metamagic'))
     spell_context = build_spell_resolution_context(caster.derived)
     spell_application = await apply_confirmed_spell_effects(
         db,

@@ -85,7 +85,7 @@ def reset_turn_state(
 ) -> None:
     previous = get_turn_state(combat, entity_id)
     turn_state = dict(DEFAULT_TURN_STATE)
-    for key in ("turn_start_token", "turn_start_hp", "turn_start_life_state", "death_save_resolved_token"):
+    for key in ("turn_start_token", "turn_start_hp", "turn_start_life_state", "death_save_resolved_token", "wild_shape_form"):
         if key in previous:
             turn_state[key] = previous[key]
     turn_state["attacks_max"] = attacks_max

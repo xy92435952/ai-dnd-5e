@@ -3,6 +3,20 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import SpellModal from '../SpellModal'
 
 describe('SpellModal', () => {
+  it('selects quickened with a bonus-action preview and preserves the selected spell', async () => {
+    const spell = { name:'魔法飞弹', name_en:'Magic Missile', level:1, type:'damage', casting_time:'action' }
+    const onCast=vi.fn()
+    render(<SpellModal spells={[spell]} slots={{'1st':2}} quickPick="魔法飞弹" playerId="p" selectedTarget="e"
+      combat={{entities:{p:{id:'p', char_class:'Sorcerer', level:3, class_resources:{sorcery_points:3}}, e:{id:'e',hp_current:20,is_enemy:true}}}}
+      onCast={onCast} onClose={vi.fn()} />)
+    const select=await screen.findByRole('combobox',{name:'超魔选择'})
+    fireEvent.change(select,{target:{value:'quickened'}})
+    expect(screen.getByText('确认施法时消耗 2 点，剩余 1 点。')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button',{name:/施放/}))
+    expect(onCast).toHaveBeenCalledWith(spell,1,{metamagic:'quickened'})
+    expect(spell.casting_time).toBe('action')
+  })
+
   it('preselects a quick-picked cantrip by localized name and casts it as a cantrip', async () => {
     const onCast = vi.fn()
     const onSpellHover = vi.fn()
