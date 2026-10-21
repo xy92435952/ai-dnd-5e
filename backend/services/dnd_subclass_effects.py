@@ -157,6 +157,9 @@ def apply_subclass_effects(
         subclass_effects["superiority_dice_max"] = sd_count
         subclass_effects["superiority_die"] = sd_die
         subclass_effects["maneuvers"] = list(BATTLE_MASTER_MANEUVERS.keys())
+        subclass_effects['student_of_war'] = True
+        if level >= 15:
+            subclass_effects['relentless'] = True
 
     if cls_key == "Bard" and ("lore" in sub or "知识" in sub):
         subclass_effects["lore_bard"] = True

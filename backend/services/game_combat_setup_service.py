@@ -4,7 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
-from models import CombatState, Module, Session
+from models import CombatState, GameLog, Module, Session
 from services.dnd_rules import roll_initiative, get_effective_derived
 from services.combat_legendary_action_service import initialize_legendary_actions
 from services.combat_legendary_resistance_service import initialize_legendary_resistances
@@ -178,6 +178,18 @@ async def init_combat(
         for character in characters
     ] + enemies
     initiative_order = roll_initiative(combatants)
+    from services.battle_master_service import recover_relentless_at_initiative
+    for actor in [*characters, *enemies]:
+        recovery = recover_relentless_at_initiative(actor)
+        if recovery:
+            actor_id = str(actor['id'] if isinstance(actor, dict) else actor.id)
+            name = actor.get('name', '战斗大师') if isinstance(actor, dict) else actor.name
+            for entry in initiative_order:
+                if str(entry['character_id']) == actor_id:
+                    entry['initiative_recovery'] = recovery
+            db.add(GameLog(session_id=session.id, role='system', log_type='combat',
+                content=f'{name}在掷先攻时因百折不挠恢复1枚优势骰。',
+                dice_result={'type': 'class_feature', 'actor_id': actor_id, **recovery}))
 
     positions = _initial_combat_positions(characters, enemies, encounter_template)
     grid_data = _grid_data_from_encounter_template(encounter_template)

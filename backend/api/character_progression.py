@@ -178,6 +178,8 @@ async def _level_up_character_locked(*, db, character_id, req, user_id):
     char.hp_current = update["hp_current"] if old_hp > 0 else 0
     char.spell_slots = update["spell_slots"]
     char.class_resources = update["class_resources"]
+    from services.battle_master_service import effective_tool_proficiencies
+    char.tool_proficiencies = effective_tool_proficiencies(char)
     char.known_spells = update["known_spells"]
     char.cantrips = update["cantrips"]
     if update["preparation_type"] == "known":

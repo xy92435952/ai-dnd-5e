@@ -1,5 +1,6 @@
 from typing import Any
 from services.character_appearance_service import appearance_fields
+from services.battle_master_service import effective_tool_proficiencies
 
 from services.dnd_rules import get_effective_derived, get_effective_hp_base, get_life_state
 
@@ -40,7 +41,7 @@ def serialize_character(char: Any) -> dict:
         "equipment": char.equipment or {},
         "fighting_style": char.fighting_style,
         "languages": char.languages or [],
-        "tool_proficiencies": char.tool_proficiencies or [],
+        "tool_proficiencies": effective_tool_proficiencies(char),
         "feats": char.feats or [],
         "conditions": char.conditions or [],
         "death_saves": char.death_saves,

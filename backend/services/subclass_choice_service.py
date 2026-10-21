@@ -5,6 +5,7 @@ selection, not a completeness claim for the corresponding effect.
 """
 from copy import deepcopy
 from services.dnd_data import FIGHTING_STYLES
+from services.battle_master_service import ARTISAN_TOOLS
 
 
 def choice(level, label, options):
@@ -16,6 +17,8 @@ CHOICES = {
     'Fighter': {'Champion': {
         'additional_fighting_style': choice(10, '第二战斗风格', [
             (key, value['zh']) for key, value in FIGHTING_STYLES.items()]),
+    }, 'Battle Master': {
+        'student_of_war_tool': choice(3, '战争学徒：工匠工具熟练', [(key, names[1]) for key, names in ARTISAN_TOOLS.items()]),
     }},
     'Ranger': {'Hunter': {
         'hunter_prey': choice(3, '猎物克星', [('colossus_slayer', '巨像屠夫'), ('giant_killer', '巨人杀手'), ('horde_breaker', '灭族者')]),

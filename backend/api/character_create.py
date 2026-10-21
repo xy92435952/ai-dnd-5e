@@ -219,6 +219,8 @@ async def create_player_character(
         combat_preference=req.combat_preference,
         catchphrase=req.catchphrase,
     )
+    from services.battle_master_service import effective_tool_proficiencies
+    character.tool_proficiencies = effective_tool_proficiencies(character)
     db.add(character)
     await db.commit()
     await db.refresh(character)

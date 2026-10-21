@@ -900,6 +900,10 @@ describe('CharacterSheet inventory integration', () => {
         riposte: { name: 'Riposte' },
       },
       battle_master_maneuvers_known_by_level: { 3: 3, 7: 5 },
+      subclass_feature_choices: { Fighter: { 'Battle Master': {
+        student_of_war_tool: { level: 3, label: '战争学徒：工匠工具熟练', default: 'smith',
+          options: [{ id: 'smith', label: '铁匠工具' }, { id: 'weaver', label: '织布工具' }] },
+      } } },
     })
     levelUpMock.mockResolvedValue({
       character: {
@@ -942,6 +946,7 @@ describe('CharacterSheet inventory integration', () => {
       target: { value: 'Battle Master' },
     })
     expect(screen.getByText('Battle Master turns superiority dice into tactical techniques.')).toHaveClass('character-sheet-level-up-option-detail')
+    fireEvent.change(screen.getByLabelText('战争学徒：工匠工具熟练'), { target: { value: 'weaver' } })
     expect(await screen.findByText('Add superiority die to an attack roll.')).toHaveClass('character-sheet-level-up-choice-description')
     const maneuvers = screen.getByRole('list', { name: 'Maneuvers 0/3' })
     expect(maneuvers).toHaveClass('character-sheet-level-up-choice-list')
@@ -966,6 +971,7 @@ describe('CharacterSheet inventory integration', () => {
         subclass_choice: 'Battle Master',
         fighting_style_choice: 'Defense',
         maneuver_choices: ['precision', 'trip', 'disarm'],
+        feature_choices: { student_of_war_tool: 'weaver' },
       })
     })
 

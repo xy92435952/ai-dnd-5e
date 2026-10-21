@@ -834,14 +834,16 @@ def _has_no_surprise(character: dict[str, Any] | object) -> bool:
 
 
 def _has_tool_proficiency(character: dict[str, Any] | object, tool: str) -> bool:
+    from services.battle_master_service import effective_tool_proficiencies, normalize_artisan_tool
     target = _normalize_tool_name(tool)
     proficiencies = (
-        _read_list(character, "tool_proficiencies")
+        effective_tool_proficiencies(character)
         + _read_list(character, "proficient_tools")
         + _read_list(character, "proficiencies")
     )
     for item in proficiencies:
-        if _normalize_tool_name(item) == target:
+        if (_normalize_tool_name(item) == target
+                or normalize_artisan_tool(item) == normalize_artisan_tool(tool)):
             return True
     return False
 
