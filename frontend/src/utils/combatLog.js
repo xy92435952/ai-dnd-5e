@@ -407,6 +407,10 @@ function buildDiceSections(dice = null) {
     const maneuver = displayDice.maneuver_damage
     entries.push(`突刺 ${maneuver.count}d${maneuver.faces} (${maneuver.rolls.join('+')}) = ${maneuver.total}`)
   }
+  if (displayDice.sweeping_attack) {
+    const sweeping = displayDice.sweeping_attack
+    entries.push(`横扫 ${sweeping.target_name}：优势骰 ${sweeping.damage_roll.total}，实际伤害 ${sweeping.total_damage}`)
+  }
 
   const totalDamage = formatDamageValue(displayDice.total_damage)
   if (totalDamage !== null && totalDamage !== damage) {

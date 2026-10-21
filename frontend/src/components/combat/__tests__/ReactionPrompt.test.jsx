@@ -3,6 +3,16 @@ import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 
 describe('ReactionPrompt', () => {
+  it('keeps distinct sweeping target options and labels a friendly target', () => {
+    const onReact = vi.fn()
+    render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={{
+      trigger: 'weapon_attack_roll', target_id: 'primary', pending_reaction_id: 'sweep', reactor_character_id: 'hero',
+      options: [{ type: 'sweeping_attack', label: '横扫攻击：敌人', target_id: 'second' },
+        { type: 'sweeping_attack', label: '横扫攻击：同伴（友方）', target_id: 'ally' }],
+    }} />)
+    fireEvent.click(screen.getByRole('button', { name: '横扫攻击：同伴（友方）' }))
+    expect(onReact).toHaveBeenCalledWith('sweeping_attack', 'ally', 'hero', expect.objectContaining({ pending_reaction_id: 'sweep' }))
+  })
   it('presents Precision as a maneuver and keeps a failed choice recoverable', () => {
     const onReact = vi.fn(), onCancel = vi.fn()
     const prompt = { trigger: 'weapon_attack_roll', reactor_character_id: 'hero', target_id: 'enemy',

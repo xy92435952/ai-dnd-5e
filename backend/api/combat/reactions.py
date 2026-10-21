@@ -418,7 +418,7 @@ async def use_reaction(
 
     await assert_character_in_session(player, session, db)
     ts = _get_ts(combat, player_id)
-    if (ts.get('pending_attack') or {}).get('maneuver_prompt') or req.reaction_type == 'precision_attack':
+    if (ts.get('pending_attack') or {}).get('maneuver_prompt') or req.reaction_type in {'precision_attack', 'sweeping_attack'}:
         from services.combat_precision_attack_service import resolve_precision_attack
         return await resolve_precision_attack(db, session=session, combat=combat, character=player, req=req)
     assert_no_pending_attack(combat)

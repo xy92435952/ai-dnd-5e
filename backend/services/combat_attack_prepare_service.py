@@ -450,6 +450,8 @@ async def prepare_attack_roll(
         pending_attack["defender_interception"] = defender_interception
     if attack_maneuver:
         pending_attack['maneuver'] = attack_maneuver
+    if not is_ranged:
+        pending_attack['weapon_reach_ft'] = reach
     if use_war_magic:
         pending_attack['war_magic'] = True
         turn_state['war_magic_ready'] = False

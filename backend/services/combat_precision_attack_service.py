@@ -1,4 +1,4 @@
-"""Precision Attack modifies one saved attack before any damage is applied."""
+"""Resolve a saved weapon-attack maneuver choice before its damage."""
 from copy import deepcopy
 from fastapi import HTTPException
 from sqlalchemy.orm.attributes import flag_modified
@@ -35,10 +35,13 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
     state = get_turn_state(combat, character.id)
     pending = deepcopy(state.get('pending_attack') or {})
     prompt = pending.get('maneuver_prompt') or {}
+    offered = any(option.get('type') == req.reaction_type and
+        (str(option['target_id']) == str(req.target_id) if option.get('target_id') else req.target_id in {None, pending.get('target_id')})
+        for option in prompt.get('options', []))
+    declining = req.reaction_type == 'decline' and req.target_id in {None, pending.get('target_id')}
     if (prompt.get('pending_reaction_id') != req.pending_reaction_id or req.combat_id != str(combat.id)
             or pending.get('turn_token') != turn_token(combat)
-            or req.pending_spell_id or req.reaction_type not in {'precision_attack', 'decline'}
-            or (req.target_id is not None and req.target_id != pending.get('target_id'))):
+            or req.pending_spell_id or not (offered or declining)):
         raise HTTPException(409, '本次攻击的战技选择已经改变，请刷新。')
     dice = None
     if req.reaction_type == 'precision_attack':
@@ -63,6 +66,9 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
         pending['hit'], pending['maneuver'] = roll['hit'], info
         pending['is_crit'] = bool(roll.get('is_crit'))
         dice = {'faces': int(die[2:]), 'count': 1, 'rolls': [value], 'result': value, 'label': '精准攻击优势骰'}
+    elif req.reaction_type == 'sweeping_attack':
+        from services.combat_hit_maneuver_service import choose_sweeping_attack
+        await choose_sweeping_attack(db, session=session, combat=combat, character=character, pending=pending, target_id=req.target_id)
     origin = pending.pop('attack_origin')
     pending.pop('maneuver_prompt', None)
     if pending['hit']:
@@ -72,6 +78,8 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
     save_turn_state(combat, character.id, state)
     roll = pending['attack_roll']
     narration = f"{character.name}的攻击{'命中' if pending['hit'] else '未命中'}（{roll['attack_total']} vs AC{roll['target_ac']}）。"
+    if req.reaction_type == 'sweeping_attack':
+        narration += f"已选择横扫{pending['maneuver']['target_name']}，等待伤害结算。"
     result = {**deepcopy(roll), 'action': 'attack_roll', 'attack_maneuver_resolved': True,
         'combat_id': str(combat.id), 'combat_revision': combat_revision_after_commit(db, session),
         'pending_attack_id': pending['pending_attack_id'], 'pending_attack': pending if pending['hit'] else None,
@@ -82,6 +90,7 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
         'reaction_type': req.reaction_type, 'pending_reaction_id': req.pending_reaction_id,
         'reaction_resolved': True, 'reaction_prompt': None, 'pending_maneuver': False,
         'narration': narration, 'dice_roll': dice,
+        'maneuver': pending.get('maneuver'),
         'dice_result': {'type': 'attack_maneuver', 'attack': deepcopy(roll), 'maneuver': pending.get('maneuver')}}
     remember_combat_response(session, key=origin['key'], combat_id=str(combat.id), actor_id=str(character.id),
         payload=origin['payload'], response=result)

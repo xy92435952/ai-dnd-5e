@@ -176,7 +176,8 @@ export function useCombatAttackFlow({
       showDice({ source: 'server', faces, result: rolls.reduce((a, b) => a + b, 0),
         rolls, count: rolls.length,
         label: `${damage.is_crit ? '伤害骰（暴击）' : '伤害骰'}${damage.maneuver_damage
-          ? ` · 突刺 d${damage.maneuver_damage.faces}：${damage.maneuver_damage.rolls.join('+')}` : ''}`,
+          ? ` · 突刺 d${damage.maneuver_damage.faces}：${damage.maneuver_damage.rolls.join('+')}` : ''}${damage.sweeping_attack
+          ? ` · 横扫：${damage.sweeping_attack.damage_roll.total}` : ''}`,
       })
       if (!command) {
         setCombat(previous => {
@@ -187,7 +188,8 @@ export function useCombatAttackFlow({
       }
       addLog({ role: 'player', content: damage.narration, log_type: 'combat',
         dice_result: { damage: damage.damage_total, total_damage: damage.total_damage,
-          ...(damage.maneuver_damage ? { maneuver_damage: damage.maneuver_damage } : {}) },
+          ...(damage.maneuver_damage ? { maneuver_damage: damage.maneuver_damage } : {}),
+          ...(damage.sweeping_attack ? { sweeping_attack: damage.sweeping_attack } : {}) },
         rule_result: `实际伤害 ${damage.total_damage}`,
         state_changes: buildCombatStateChangeSummary(damage, { targetName: attack.target_name }),
       })

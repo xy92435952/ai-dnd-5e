@@ -2877,6 +2877,10 @@ export interface components {
              * @default true
              */
             success: boolean;
+            /** Sweeping Attack */
+            sweeping_attack?: {
+                [key: string]: unknown;
+            } | null;
             /** Target Hp Current */
             target_hp_current?: number | null;
         } & {

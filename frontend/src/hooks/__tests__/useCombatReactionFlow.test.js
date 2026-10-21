@@ -32,11 +32,12 @@ describe('reaction command lifecycle', () => {
     expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: true })
   })
 
-  it.each(['shield', 'indomitable', 'precision_attack'])('restores the original %s choice after a lost response and remount', async type => {
+  it.each(['shield', 'indomitable', 'precision_attack', 'sweeping_attack'])('restores the original %s choice after a lost response and remount', async type => {
     useReaction.mockRejectedValueOnce(new Error('network'))
     const first = renderHook(() => useCombatReactionFlow(props()))
-    await act(async () => { await first.result.current.handleReaction(type) })
+    await act(async () => { await first.result.current.handleReaction(type, type === 'sweeping_attack' ? 'secondary' : null) })
     const original = useReaction.mock.calls[0]
+    if (type === 'sweeping_attack') expect(original[2]).toBe('secondary')
     expect(first.result.current.reactionRetryPending).toBe(true)
     first.unmount()
     const deps = props({ reactionPrompt: null })

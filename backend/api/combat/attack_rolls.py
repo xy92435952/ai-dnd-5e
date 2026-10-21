@@ -127,6 +127,10 @@ async def attack_roll(
     from services.combat_precision_attack_service import offer_precision_attack
     maneuver_prompt = offer_precision_attack(player, combat, prepared.pending_attack,
         origin={'key': receipt_key, 'payload': payload})
+    if not maneuver_prompt:
+        from services.combat_hit_maneuver_service import offer_hit_maneuver
+        maneuver_prompt = await offer_hit_maneuver(db, session=session, combat=combat, character=player,
+            pending=prepared.pending_attack, origin={'key': receipt_key, 'payload': payload})
     if not prepared.attack_roll_result["hit"] and not maneuver_prompt:
         prepared.turn_state.pop("pending_attack", None)
     _save_ts(combat, player_id, prepared.turn_state)
@@ -326,6 +330,8 @@ async def damage_roll(
 
     if not pending["hit"]:
         raise HTTPException(400, "该攻击未命中，无法掷伤害骰")
+    if pending.get('maneuver_prompt'):
+        raise HTTPException(409, '请先完成本次攻击的战技选择。')
     if pending.get("combat_id") and pending["combat_id"] != str(combat.id):
         raise HTTPException(409, "待结算攻击不属于当前战斗")
     _assert_expected_turn_token(combat, pending.get("turn_token"), detail_prefix="Damage roll")
@@ -388,9 +394,13 @@ async def damage_roll(
         attacker_is_enemy=False,
         is_melee=not bool(pending.get("is_ranged")),
     )
-    if damage_resolution.target_is_enemy:
-        state["enemies"]   = enemies
-        session.game_state = dict(state)
+    from services.combat_hit_maneuver_service import apply_sweeping_damage
+    sweeping = await apply_sweeping_damage(db, session=session, combat=combat, character=player, pending=pending, enemies=enemies)
+    target_results = [sweeping['target_state']] if sweeping and sweeping.get('target_state') else []
+    if sweeping:
+        narration += f" {sweeping['narration']}"
+    if damage_resolution.target_is_enemy or sweeping:
+        session.game_state = {**(session.game_state or {}), 'enemies': enemies}
         flag_modified(session, "game_state")
 
     # ── Dark One's Blessing: Warlock gains temp HP on kill ──
@@ -438,6 +448,8 @@ async def damage_roll(
             ),
             "crit_extra": damage_resolution.crit_extra,
             "maneuver_damage": damage_resolution.maneuver_damage,
+            "sweeping_attack": sweeping,
+            "target_results": target_results,
             "total_damage": damage_resolution.total_damage,
             "damage_type": damage_resolution.damage_type,
             "damage_before_resistance": damage_resolution.damage_before_resistance,
@@ -486,6 +498,8 @@ async def damage_roll(
         "damage_total":         damage_resolution.damage_roll_result["total"],
         "damage_roll":          damage_resolution.damage_roll_result,
         "maneuver_damage": damage_resolution.maneuver_damage,
+        "sweeping_attack": sweeping,
+        "target_results": target_results,
         "crit_extra":           damage_resolution.crit_extra,
         "damage_type":          damage_resolution.damage_type,
         "sneak_attack_dice":    (
@@ -564,6 +578,8 @@ async def damage_roll(
             ),
             extra_damage_notes=damage_resolution.extra_damage_notes,
             maneuver_damage=damage_resolution.maneuver_damage,
+            sweeping_attack=sweeping,
+            target_results=target_results,
             defender_interception=damage_resolution.attack_roll_result.get("defender_interception"),
             weapon_resource=pending.get("weapon_resource"),
             concentration_check=conc_log.dice_result if conc_log else None,

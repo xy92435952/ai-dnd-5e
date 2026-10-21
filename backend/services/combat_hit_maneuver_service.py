@@ -1,0 +1,117 @@
+"""Hit-time maneuvers keep the original attack and damage receipt."""
+from copy import deepcopy
+
+from fastapi import HTTPException
+
+from models import Character
+from services.battle_master_service import known_maneuvers
+from services.combat_ammunition_service import character_melee_reach
+from services.combat_attack_targeting_service import resolve_attack_target, get_target_conditions
+from services.combat_grid_service import chebyshev_distance
+from services.combat_tactical_service import get_cover_analysis
+from services.dnd_rules import normalize_conditions, is_dead
+
+
+async def sweeping_targets(db, *, session, combat, character, pending):
+    if pending.get('is_ranged') or not pending.get('hit'):
+        return []
+    positions = combat.entity_positions or {}
+    origin, primary = positions.get(str(character.id)), positions.get(str(pending['target_id']))
+    if origin is None or primary is None:
+        return []
+    reach = pending.get('weapon_reach_ft', character_melee_reach(character))
+    enemies = (session.game_state or {}).get('enemies') or []
+    targets = []
+    for entry in combat.turn_order or []:
+        identity = str(entry.get('character_id'))
+        position = positions.get(identity)
+        if identity in {str(character.id), str(pending['target_id'])} or position is None:
+            continue
+        if chebyshev_distance(primary, position) > 1 or chebyshev_distance(origin, position) * 5 > reach:
+            continue
+        if get_cover_analysis(combat.grid_data or {}, origin, position)['blocks_target']:
+            continue
+        target = await resolve_attack_target(db, identity, enemies, allow_auto_enemy=False, session=session)
+        if not target:
+            continue
+        conditions = await get_target_conditions(db, target, enemies)
+        if set(normalize_conditions(conditions)) & {'dead', 'hidden', 'invisible'}:
+            continue
+        if target.is_enemy and next((e.get('hp_current', 0) for e in enemies if str(e.get('id')) == identity), 0) <= 0:
+            continue
+        if not target.is_enemy and is_dead(await db.get(Character, identity)):
+            continue
+        targets.append(target)
+    return targets
+
+
+async def offer_hit_maneuver(db, *, session, combat, character, pending, origin):
+    if pending.get('maneuver') or 'sweeping' not in known_maneuvers(character) or (character.class_resources or {}).get('superiority_dice_remaining', 0) <= 0:
+        return None
+    targets = await sweeping_targets(db, session=session, combat=combat, character=character, pending=pending)
+    if not targets:
+        return None
+    prompt = {'trigger': 'weapon_attack_roll', 'resolution_stage': 'before_attack_effect', 'can_react': True,
+        'pending_reaction_id': f"hit_maneuver_{pending['pending_attack_id']}", 'combat_id': str(combat.id),
+        'reactor_character_id': str(character.id), 'reactor_name': character.name,
+        'target_id': pending['target_id'], 'pending_attack_id': pending['pending_attack_id'],
+        'context': f"已命中{pending['target_name']}。可横扫另一目标，或直接继续原攻击伤害。",
+        'options': [{'type': 'sweeping_attack', 'label': f"横扫攻击：{target.name}{'（友方）' if not target.is_enemy else ''}",
+            'target_id': target.id, 'character_id': str(character.id),
+            'cost': '消耗1枚优势骰；第二目标须被原攻击检定命中，不消耗反应'} for target in targets]}
+    pending['maneuver_prompt'] = prompt
+    pending['attack_origin'] = deepcopy(origin)
+    return prompt
+
+
+async def choose_sweeping_attack(db, *, session, combat, character, pending, target_id):
+    if 'sweeping' not in known_maneuvers(character) or pending.get('maneuver'):
+        raise HTTPException(400, '本次攻击不能使用横扫攻击。')
+    if (character.class_resources or {}).get('superiority_dice_remaining', 0) <= 0:
+        raise HTTPException(400, '没有剩余优势骰。')
+    targets = await sweeping_targets(db, session=session, combat=combat, character=character, pending=pending)
+    target = next((target for target in targets if str(target.id) == str(target_id)), None)
+    if not target:
+        raise HTTPException(409, '横扫目标已不符合本次攻击的位置条件，请刷新。')
+    from services.combat_attack_maneuver_service import spend_declared_maneuver
+    pending['maneuver'] = {**spend_declared_maneuver(character, 'sweeping'), 'target_id': target.id, 'target_name': target.name}
+
+
+async def apply_sweeping_damage(db, *, session, combat, character, pending, enemies):
+    maneuver = pending.get('maneuver') or {}
+    if maneuver.get('name') != 'sweeping':
+        return None
+    target = await resolve_attack_target(db, maneuver['target_id'], enemies, allow_auto_enemy=False, session=session)
+    if not target:
+        raise HTTPException(409, '横扫目标已不存在，请刷新战场。')
+    from services.combat_attack_modifier_service import calculate_cover_info
+    from services.combat_attack_damage_service import apply_attack_damage_to_target
+    from services.combat_resistance_service import apply_character_damage_resistance, apply_enemy_damage_resistance
+    from services.dnd_rules import get_effective_derived, roll_dice
+    cover = calculate_cover_info(grid_data=combat.grid_data or {}, positions=combat.entity_positions or {},
+        attacker_id=str(character.id), target_id=target.id, attacker_derived=get_effective_derived(character), is_ranged=False)
+    target_ac = int(target.derived.get('ac', 10)) + cover.bonus
+    roll = pending['attack_roll']
+    natural_crit = roll.get('is_crit') and not roll.get('forced_crit')
+    hit = bool(natural_crit or roll['attack_total'] >= target_ac)
+    dice = roll_dice(maneuver['die'])  # Splash damage is one die, even if the original hit was critical.
+    damage_type = pending.get('damage_type') or get_effective_derived(character).get('damage_type', 'bludgeoning')
+    raw = dice['total'] if hit else 0
+    if target.is_enemy:
+        entity = next(e for e in enemies if str(e['id']) == str(target.id))
+        damage, resisted = apply_enemy_damage_resistance(entity, raw, damage_type)
+    else:
+        entity = await db.get(Character, target.id)
+        damage, resisted = apply_character_damage_resistance(entity, raw, damage_type)
+    target_state = None
+    if hit:
+        _, concentration, target_state = await apply_attack_damage_to_target(db, session_id=session.id,
+            session=session, enemies=enemies, target_id=target.id, target_is_enemy=target.is_enemy, damage=damage,
+            is_critical=False, is_melee=False, attacker_id=str(character.id))
+        if concentration:
+            db.add(concentration)
+    return {'target_id': target.id, 'target_name': target.name, 'target_ac': target_ac,
+        'hit': hit, 'attack_total': roll['attack_total'], 'damage_roll': dice,
+        'damage_type': damage_type, 'damage_before_resistance': raw, 'total_damage': damage,
+        'resistance_applied': resisted, 'target_state': target_state,
+        'narration': f"横扫攻击对{target.name}{f'造成{damage}点伤害' if hit else '未能造成伤害'}。"}

@@ -2000,6 +2000,18 @@
             "title": "Success",
             "type": "boolean"
           },
+          "sweeping_attack": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sweeping Attack"
+          },
           "target_hp_current": {
             "anyOf": [
               {

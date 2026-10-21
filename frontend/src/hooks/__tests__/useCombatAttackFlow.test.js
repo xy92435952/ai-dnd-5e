@@ -37,9 +37,9 @@ describe('authoritative combat attacks', () => {
     attackRoll.mockResolvedValue(hit)
     damageRoll.mockResolvedValue(damage)
   })
-  it('pauses a missed attack for Precision, restores the same intent, and resumes only its saved hit', async () => {
+  it.each([false, true])('pauses an attack with hit=%s for a maneuver and resumes only its saved hit', async initiallyHit => {
     const prompt = { trigger: 'weapon_attack_roll', pending_reaction_id: 'precision-1', reactor_character_id: 'hero' }
-    attackRoll.mockResolvedValueOnce({ ...hit, hit: false, pending_maneuver: true, reaction_prompt: prompt })
+    attackRoll.mockResolvedValueOnce({ ...hit, hit: initiallyHit, pending_maneuver: true, reaction_prompt: prompt })
     const first = setup({ setReactionPrompt: vi.fn() })
     await run(first.result)
     const intent = attackRoll.mock.calls[0][1]
@@ -139,6 +139,18 @@ describe('authoritative combat attacks', () => {
     await act(async () => second.result.current.handleAttack({ maneuver: 'lunging' }))
     expect(second.deps.showDice).toHaveBeenLastCalledWith(expect.objectContaining({ faces: 6, rolls: [2, 5], label: '伤害骰（暴击） · 突刺 d8：3+4' }))
     expect(second.deps.addLog).toHaveBeenCalledWith(expect.objectContaining({ dice_result: expect.objectContaining({ maneuver_damage: maneuverDamage }) }))
+  })
+  it('keeps sweeping damage separate and applies both target snapshots', async () => {
+    const sweeping = { target_id: 'enemy-2', target_name: 'Second', damage_roll: { total: 3 }, total_damage: 1 }
+    damageRoll.mockResolvedValue({ ...damage, sweeping_attack: sweeping,
+      target_results: [{ target_id: 'enemy-2', hp_current: 19 }] })
+    const { result, deps } = setup()
+    await run(result)
+    const updated = deps.setCombat.mock.calls[0][0]({ combat_revision: 0,
+      entities: { 'enemy-1': { hp_current: 30 }, 'enemy-2': { hp_current: 20 } } })
+    expect(updated.entities['enemy-2'].hp_current).toBe(19)
+    expect(deps.showDice).toHaveBeenLastCalledWith(expect.objectContaining({ rolls: [2, 5], label: '伤害骰 · 横扫：3' }))
+    expect(deps.addLog).toHaveBeenCalledWith(expect.objectContaining({ dice_result: expect.objectContaining({ sweeping_attack: sweeping }) }))
   })
   it('lets accepted multiplayer events own audio instead of duplicating HTTP feedback', async () => {
     const { result } = setup({ isMultiplayer: true })

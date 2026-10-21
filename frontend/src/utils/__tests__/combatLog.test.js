@@ -7,6 +7,13 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it('identifies the secondary target and actual sweeping damage separately', () => {
+    const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
+      damage: 9, total_damage: 9,
+      sweeping_attack: { target_name: 'Second', damage_roll: { total: 3 }, total_damage: 1 },
+    } })
+    expect(view.sections.find(section => section.kind === 'dice').items).toEqual(['伤害 9', '横扫 Second：优势骰 3，实际伤害 1'])
+  })
   it('explains Precision and critical Lunging dice in persistent combat logs', () => {
     const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
       attack: { d20: 5, attack_bonus: 5, attack_total: 16, hit: true, maneuver: { name: 'precision', roll: 6 } },
