@@ -45,6 +45,11 @@ def resolve_melee_attack(
     target_id: str | None = None,
     fear_visible: bool | None = None,
 ) -> AttackResult:
+    enemy_action = None
+    if isinstance(attacker_entity, dict) and '_weapon_profile' not in attacker_derived:
+        from services.combat_enemy_weapon_service import choose_enemy_action, enemy_action_derived
+        enemy_action = choose_enemy_action(attacker_entity, is_ranged=is_ranged, distance=distance, melee_only=not is_ranged)
+        attacker_derived = enemy_action_derived({**attacker_entity, 'derived': attacker_derived}, enemy_action)
     if (attacker_entity is not None and not isinstance(attacker_entity, dict)
             and '_weapon_profile' not in attacker_derived and not attacker_derived.get('natural_weapon_damage')):
         from services.combat_weapon_profile_service import character_attack_profile
@@ -64,6 +69,9 @@ def resolve_melee_attack(
         disadvantage=disadvantage,
         crit_threshold=crit_threshold,
     )
+    if enemy_action:
+        attack_roll['enemy_action'] = {key: enemy_action[key] for key in
+            ('name', 'type', 'attack_bonus', 'damage_dice', 'damage_type') if key in enemy_action}
     forced_crit = should_auto_crit_melee_target(
         target_conditions or [],
         distance=distance,
@@ -100,7 +108,7 @@ def resolve_melee_attack(
             if use_gwf:
                 from services.dnd_rules import roll_dice_gwf
                 damage_roll = roll_dice_gwf(profile['dice'])
-            elif profile.get('unarmed'):
+            elif profile.get('unarmed') or profile.get('static'):
                 value = int(profile['dice'])
                 damage_roll = {'rolls': [], 'bonus': value, 'total': value, 'notation': str(value)}
             else:

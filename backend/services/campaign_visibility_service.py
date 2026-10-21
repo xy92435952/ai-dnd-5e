@@ -116,6 +116,10 @@ def public_game_state(
         enemy.pop("source_monster_id", None)
         enemy.pop('ai_behavior', None)
         enemy.pop('guard_position', None)
+        # Inventory includes packed/hidden loot. A future disarm/pickup UI must
+        # expose a scoped held-object projection, never this entire ledger.
+        enemy.pop('equipment', None)
+        enemy.pop('physical_weapons_version', None)
         if portrait:
             enemy["portrait"] = portrait
     public_state.pop("active_lair_action_prompt", None)

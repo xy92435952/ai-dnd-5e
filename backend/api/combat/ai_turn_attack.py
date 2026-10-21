@@ -44,6 +44,12 @@ from services.combat_temporary_hp_service import (
     build_character_target_state,
 )
 from services.state_revision_service import commit_revisioned
+from services.combat_enemy_weapon_service import (
+    initialize_enemy_weapons, persist_enemy_weapons, choose_enemy_action,
+    enemy_action_derived, enemy_action_reach, enemy_action_in_range,
+    ready_enemy_weapon, consume_enemy_weapon, _action_is_ranged,
+)
+from services.combat_attack_roll_service import CombatAttackRollError
 from services.dnd_rules import (
     roll_dice,
     _normalize_class,
@@ -75,6 +81,10 @@ async def handle_ai_attack_action(
     resume_attack: dict | None = None,
 ):
     """Resolve the remaining AI turn as an attack/default action."""
+    inventory_changed = False
+    if is_enemy and e and initialize_enemy_weapons(e):
+        persist_enemy_weapons(session, e)
+        inventory_changed = True
     target_data = choose_ai_attack_target(
         decided_target_id=decided_target_id,
         enemies_alive=enemies_alive,
@@ -159,10 +169,25 @@ async def handle_ai_attack_action(
             actor_id=actor_id,
         )
 
+        enemy_action = None
+        enemy_weapon_ready = True
+        if is_enemy and e:
+            from services.combat_grid_service import chebyshev_distance
+            enemy_action = choose_enemy_action(e, is_ranged=ai_is_ranged,
+                distance=chebyshev_distance(ai_atk_pos, ai_tgt_pos), include_stowed=True,
+                index=attack_offset, count=num_attacks, others=[*enemies, *all_characters])
+            enemy_weapon_ready, equipment_notes = ready_enemy_weapon(session, combat, e, enemy_action,
+                others=[*enemies, *all_characters])
+            inventory_changed = inventory_changed or bool(equipment_notes)
+            all_narrations.extend(f'{actor_name}：{note}' for note in equipment_notes)
+            ai_is_ranged = _action_is_ranged(enemy_action)
+
         from services.combat_ammunition_service import character_melee_reach
-        ai_reach = character_melee_reach(achar) if achar else 5
+        ai_reach = character_melee_reach(achar) if achar else enemy_action_reach(enemy_action or {})
         reach_kwargs = {'melee_reach': ai_reach} if not ai_is_ranged and ai_reach != 5 else {}
         in_range, ai_dist, _ = _check_attack_range(ai_atk_pos, ai_tgt_pos, ai_is_ranged, **reach_kwargs)
+        if enemy_action:
+            in_range = enemy_action_in_range(enemy_action, ai_dist)
         if not in_range and ai_atk_pos and ai_tgt_pos:
             actor_ts_pre = _get_ts(combat, actor_id)
             actor_conditions = (
@@ -257,10 +282,22 @@ async def handle_ai_attack_action(
                         positions = dict(combat.entity_positions or positions)
                 all_narrations.append(f"🏃 {actor_name} 向目标移动了 {move_result['steps']*5}ft")
                 in_range, ai_dist, _ = _check_attack_range(new_pos, ai_tgt_pos, ai_is_ranged, **reach_kwargs)
+                if enemy_action:
+                    in_range = enemy_action_in_range(enemy_action, ai_dist)
                 if in_range:
                     ai_cover = svc.get_cover_bonus(ai_grid, new_pos, ai_tgt_pos)
                     if ai_cover > 0:
                         ai_target_derived["ac"] = target_derived.get("ac", 10) + ai_cover
+
+        # Movement can trigger readied damage, death, or inventory changes.
+        # Equipment persistence copies JSON, so re-read the authoritative actor
+        # instead of allowing the earlier turn snapshot to restore old HP.
+        state = session.game_state or {}
+        enemies = list(state.get('enemies', enemies))
+        if is_enemy:
+            e = next((entry for entry in enemies if str(entry.get('id')) == str(actor_id)), e)
+            if e and int(e.get('hp_current', 0)) <= 0:
+                enemy_weapon_ready = False
 
         if not in_range:
             all_narrations.append(f"{actor_name} 无法到达目标（距离 {ai_dist*5}ft）")
@@ -293,7 +330,7 @@ async def handle_ai_attack_action(
             flag_modified(session, "game_state")
             flag_modified(combat, "entity_positions")
             flag_modified(combat, "turn_states")
-            await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+            await commit_revisioned(db, session, session_changed=inventory_changed, combat_changed=True)
             return {
                 "actor_name": actor_name,
                 "actor_id": actor_id,
@@ -351,14 +388,42 @@ async def handle_ai_attack_action(
 
         attacks_attempted = attack_offset
         for atk_idx in range(attack_offset, num_attacks):
-            attacks_attempted += 1
+            if enemy_action and not enemy_weapon_ready:
+                break
+            attack_derived = actor_derived
+            weapon_resource = None
+            if is_enemy and e:
+                enemy_action = choose_enemy_action(e, is_ranged=ai_is_ranged, distance=ai_dist,
+                    include_stowed=True, index=atk_idx, count=num_attacks, others=[*enemies, *all_characters])
+                if enemy_action.get('_unavailable_multiattack'):
+                    all_narrations.append(f'{actor_name} 的这一次多重攻击所需武器不可用。')
+                    continue
+                if enemy_action.get('_unarmed_fallback') and atk_idx > 0:
+                    break  # Losing a weapon does not grant extra unarmed attacks.
+                enemy_weapon_ready, equipment_notes = ready_enemy_weapon(session, combat, e, enemy_action,
+                    others=[*enemies, *all_characters])
+                inventory_changed = inventory_changed or bool(equipment_notes)
+                all_narrations.extend(f'{actor_name}：{note}' for note in equipment_notes)
+                if not enemy_weapon_ready or not enemy_action_in_range(enemy_action, ai_dist):
+                    break
+                ai_is_ranged = _action_is_ranged(enemy_action)
+                try:
+                    attack_derived = enemy_action_derived(e, enemy_action)
+                    weapon_resource = consume_enemy_weapon(session, e, enemy_action)
+                except CombatAttackRollError as exc:
+                    all_narrations.append(f'{actor_name}：{exc.detail}')
+                    break
+                inventory_changed = True
+            # Continuations resume an authored sequence slot, including slots
+            # skipped because their weapon was lost. Never repeat a later hit.
+            attacks_attempted = atk_idx + 1
             if achar:
                 from services.wild_shape_service import natural_weapon
                 natural = natural_weapon(achar, atk_idx)
-                if natural: actor_derived = {**actor_derived, 'natural_weapon_damage':natural['damage'],'damage_type':natural['damage_type']}
+                if natural: attack_derived = {**actor_derived, 'natural_weapon_damage':natural['damage'],'damage_type':natural['damage_type']}
             from services.combat_fear_service import fear_in_sight
             result_obj = svc.resolve_melee_attack(
-                attacker_derived=actor_derived,
+                attacker_derived=attack_derived,
                 attacker_entity=e if is_enemy else achar,
                 fear_visible=await fear_in_sight(db, e if is_enemy else achar, combat=combat, session=session),
                 target_id=target_id,
@@ -374,6 +439,14 @@ async def handle_ai_attack_action(
                 target_conditions=ai_target_conditions,
                 distance=ai_dist,
             )
+            if enemy_action:
+                result_obj.attack_roll['enemy_action'] = {key: enemy_action[key] for key in
+                    ('name', 'type', 'attack_bonus', 'damage_dice', 'damage_type') if key in enemy_action}
+                if weapon_resource:
+                    result_obj.attack_roll['weapon_resource'] = weapon_resource
+                spent = _get_ts(combat, actor_id)
+                spent.update(attacks_made=attacks_attempted, action_used=True)
+                _save_ts(combat, actor_id, spent)
             if atk_idx == 0 and "guiding_bolt" in ai_target_conditions:
                 await consume_guiding_bolt_condition(
                     db,
@@ -528,6 +601,8 @@ async def handle_ai_attack_action(
 
             if (target_new_hp is not None and target_new_hp <= 0) or (is_enemy and e and int(e.get("hp_current", 0)) <= 0):
                 break
+            if enemy_action and enemy_action.get('_unarmed_fallback'):
+                break
 
         if attacks_attempted:
             actor_ts_after_attack = _get_ts(combat, actor_id)
@@ -647,7 +722,7 @@ async def handle_ai_attack_action(
     await commit_revisioned(
         db,
         session,
-        session_changed=bool(combat_over),
+        session_changed=bool(combat_over) or inventory_changed,
         combat_changed=True,
     )
     return {
@@ -688,7 +763,7 @@ async def _pause_ai_attack(db, session, combat, actor_id, actor_name, target, re
     text = " | ".join([*narrations, f"{actor_name} 的第 {completed} 次攻击等待 {target.name} 的反应选择。"])
     db.add(GameLog(session_id=session.id, role="enemy", content=text, log_type="combat",
         dice_result={"attack": result.attack_roll, "damage": damage, "awaiting_reaction": True}))
-    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+    await commit_revisioned(db, session, session_changed=True, combat_changed=True)
     return {"actor_id": actor_id, "actor_name": actor_name, "narration": text,
         "pending_save": prompt.get('trigger') == 'failed_saving_throw',
         "attack_result": result.attack_roll, "damage": damage, "target_id": target.id,

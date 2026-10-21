@@ -3,6 +3,12 @@ from types import SimpleNamespace
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def fake_inventory_persistence(monkeypatch):
+    # This module uses SimpleNamespace sessions, not mapped SQLAlchemy rows.
+    monkeypatch.setattr('services.combat_enemy_weapon_service.flag_modified', lambda *_: None)
+
+
 class FakeDb:
     def __init__(self, characters=None):
         self.characters = characters or {}
@@ -47,6 +53,7 @@ def _combat(turn_states=None):
 def _session(enemies):
     return SimpleNamespace(
         id="sess-1",
+        is_multiplayer=False,
         player_character_id="hero-1",
         game_state={"enemies": enemies},
     )

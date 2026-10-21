@@ -135,6 +135,22 @@ async def test_ai_turn_context_preserves_enemy_spell_fields():
     assert actor_full["tactical_role"] == "controller"
 
 
+@pytest.mark.asyncio
+async def test_disarmed_enemy_context_keeps_nonweapon_actions():
+    from api.combat.ai_turn_context import build_ai_turn_context
+    from services.game_combat_setup_service import build_enemy_from_module
+    enemy = build_enemy_from_module({'name': 'Veteran', 'actions': [
+        {'name': 'Greatsword', 'type': 'melee_attack', 'damage_dice': '2d6+3'},
+        {'name': 'Command', 'type': 'special', 'description': 'Orders an ally to advance.'},
+    ]})
+    enemy['equipment']['weapons'] = []
+    context = await build_ai_turn_context(FakeDb(), FakeSession(), combat=None,
+        actor_id=enemy['id'], actor_name=enemy['name'], enemies=[enemy])
+    actions = context['actor_full']['actions']
+    assert [action['name'] for action in actions] == ['徒手攻击', 'Command']
+    assert all(not key.startswith('_') for action in actions for key in action)
+
+
 def test_ai_decision_target_validation_accepts_special_action():
     from services.ai_combat_agent_parser import ensure_valid_ai_decision_targets
 

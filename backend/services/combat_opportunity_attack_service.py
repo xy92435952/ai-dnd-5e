@@ -59,6 +59,7 @@ async def resolve_opportunity_attacks(
         if not moving_char:
             return results
         moving_turn_state = get_turn_state(combat, moving_id)
+        other_entities = [*enemies, *await CharacterRoster(db, session).party()]
 
         for enemy in enemies:
             if str(enemy.get("id")) in excluded:
@@ -70,7 +71,16 @@ async def resolve_opportunity_attacks(
             enemy_position = positions.get(str(enemy["id"]))
             if not enemy_position:
                 continue
-            if chebyshev_distance(enemy_position, old_pos) <= 1 and chebyshev_distance(enemy_position, new_pos) > 1:
+            from services.combat_enemy_weapon_service import initialize_enemy_weapons, persist_enemy_weapons, choose_enemy_action, enemy_action_reach, enemy_action_derived
+            if initialize_enemy_weapons(enemy):
+                persist_enemy_weapons(session, enemy)
+            old_distance = chebyshev_distance(enemy_position, old_pos)
+            enemy_action = choose_enemy_action(enemy, distance=old_distance, melee_only=True, others=other_entities)
+            from services.combat_enemy_weapon_service import enemy_attack_hands_available, unarmed_action
+            if not enemy_attack_hands_available(enemy, enemy_action, others=other_entities):
+                enemy_action = unarmed_action(enemy)
+            reach_tiles = enemy_action_reach(enemy_action) / 5
+            if old_distance <= reach_tiles and chebyshev_distance(enemy_position, new_pos) > reach_tiles:
                 if mobile_blocks_opportunity_from(moving_turn_state, enemy["id"]):
                     continue
                 enemy_turn_state = get_turn_state(combat, enemy["id"])
@@ -91,7 +101,7 @@ async def resolve_opportunity_attacks(
                         if condition != "guiding_bolt"
                     ]
                 result = svc.resolve_melee_attack(
-                    attacker_derived=enemy.get("derived", {}),
+                    attacker_derived=enemy_action_derived(enemy, enemy_action),
                     attacker_entity=enemy, target_id=moving_id,
                     fear_visible=await fear_in_sight(db, enemy, combat=combat, session=session, positions=positions),
                     target_derived=get_effective_derived(moving_char),
@@ -111,7 +121,7 @@ async def resolve_opportunity_attacks(
                         target_id=moving_char.id,
                         target_is_enemy=False,
                         enemies=enemies,
-                        weapon_damage_type=enemy.get("damage_type") or enemy.get("derived", {}).get("damage_type", "piercing"),
+                        weapon_damage_type=getattr(result, 'damage_type', None) or enemy_action.get('damage_type', 'bludgeoning'),
                         apply_damage_with_resistance=svc.apply_damage_with_resistance,
                     )
                     result.damage = sustained.damage

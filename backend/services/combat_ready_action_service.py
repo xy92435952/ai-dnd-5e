@@ -364,8 +364,7 @@ async def resolve_ready_actions_for_movement(
         if result:
             results.append(result)
             if result.get("target_is_enemy") or result.get("actor_is_enemy"):
-                state["enemies"] = enemies
-                session.game_state = dict(state)
+                session.game_state = {**(session.game_state or {}), 'enemies': enemies}
                 flag_modified(session, "game_state")
             if result.get("target_new_hp") is not None and result.get("target_new_hp") <= 0:
                 break
@@ -706,57 +705,22 @@ def _ready_action_reaction_already_used_result(
 
 
 def _ready_enemy_attack_action(enemy: dict[str, Any], ready_action: dict[str, Any], *, is_ranged: bool) -> dict[str, Any] | None:
+    from services.combat_enemy_weapon_service import available_enemy_actions, _action_is_ranged, unarmed_action
+    actions = available_enemy_actions(enemy)
     explicit = ready_action.get("enemy_action")
     if isinstance(explicit, dict):
-        return explicit
-    for action in enemy.get("actions") or []:
-        action_type = str(action.get("type") or "").lower()
-        if "attack" not in action_type:
-            continue
-        if is_ranged and "ranged" not in action_type:
-            continue
-        if not is_ranged and "ranged" in action_type:
-            continue
-        return action
-    for action in enemy.get("actions") or []:
-        if "attack" in str(action.get("type") or "").lower():
-            return action
-    return None
+        # Saved metadata describes an intention, not a second copy of a weapon.
+        return next((action for action in actions if
+            (explicit.get('id') and action.get('id') == explicit['id']) or
+            (not explicit.get('id') and action.get('name') == explicit.get('name'))), None)
+    return next((action for action in actions if _action_is_ranged(action) == is_ranged),
+        None if is_ranged else unarmed_action(enemy))
 
 
 def _ready_enemy_attack_derived(enemy: dict[str, Any], ready_action: dict[str, Any], *, is_ranged: bool) -> tuple[dict[str, Any], dict[str, Any] | None]:
-    derived = dict(enemy.get("derived") or {})
-    derived.setdefault("name", enemy.get("name") or enemy.get("id") or "Enemy")
+    from services.combat_enemy_weapon_service import enemy_action_derived
     action = _ready_enemy_attack_action(enemy, ready_action, is_ranged=is_ranged)
-    if not action:
-        return derived, None
-
-    attack_bonus = action.get("attack_bonus")
-    if attack_bonus is None:
-        attack_bonus = action.get("to_hit")
-    if attack_bonus is not None:
-        try:
-            if is_ranged:
-                derived["ranged_attack_bonus"] = int(attack_bonus)
-            else:
-                derived["attack_bonus"] = int(attack_bonus)
-        except (TypeError, ValueError):
-            pass
-
-    damage_dice = action.get("damage_dice") or action.get("damage")
-    if damage_dice:
-        derived["damage_dice"] = str(damage_dice)
-    damage_type = action.get("damage_type") or action.get("type_damage")
-    if damage_type:
-        derived["damage_type"] = str(damage_type)
-
-    metadata = {
-        key: action.get(key)
-        for key in ("id", "name", "type", "attack_bonus", "damage_dice", "damage_type")
-        if action.get(key) is not None
-    }
-    metadata["is_ranged"] = bool(is_ranged)
-    return derived, metadata
+    return (enemy_action_derived(enemy, action), action) if action else ({}, None)
 
 
 def _ready_leaves_reach_positions_override(
@@ -827,7 +791,26 @@ async def _resolve_enemy_ready_attack(
         }
 
     is_ranged = bool(ready_action.get("is_ranged"))
-    attacker_derived, enemy_action = _ready_enemy_attack_derived(enemy_actor, ready_action, is_ranged=is_ranged)
+    from services.combat_enemy_weapon_service import initialize_enemy_weapons, persist_enemy_weapons, consume_enemy_weapon, enemy_action_in_range
+    if initialize_enemy_weapons(enemy_actor):
+        persist_enemy_weapons(session, enemy_actor)
+    try:
+        attacker_derived, enemy_action = _ready_enemy_attack_derived(enemy_actor, ready_action, is_ranged=is_ranged)
+    except CombatAttackRollError:
+        attacker_derived, enemy_action = {}, None
+    if enemy_action:
+        from services.character_roster import CharacterRoster
+        from services.combat_enemy_weapon_service import enemy_attack_hands_available
+        if not enemy_attack_hands_available(enemy_actor, enemy_action,
+                others=[*enemies, *await CharacterRoster(db, session).party()]):
+            enemy_action = None
+    if enemy_action is None:
+        turn_state.pop('ready_action', None)
+        turn_state['ready_action_expired'] = {'reason': 'weapon_unavailable', 'triggered_by': moving_id}
+        save_turn_state(combat, actor_id, turn_state)
+        return None
+    from services.combat_enemy_weapon_service import _action_is_ranged
+    is_ranged = _action_is_ranged(enemy_action)
     actor_conditions = list(enemy_actor.get("conditions") or [])
     target_conditions = await get_target_conditions(db, target, enemies)
     target_turn_state = get_turn_state(combat, target.id)
@@ -852,6 +835,9 @@ async def _resolve_enemy_ready_attack(
         abs(int(attacker_pos.get("x", 0) or 0) - int(target_pos.get("x", 0) or 0)),
         abs(int(attacker_pos.get("y", 0) or 0) - int(target_pos.get("y", 0) or 0)),
     )
+    if not enemy_action_in_range(enemy_action, distance):
+        return None
+    weapon_resource = consume_enemy_weapon(session, enemy_actor, enemy_action)
     attack_result_obj = combat_service.resolve_melee_attack(
         attacker_derived=attacker_derived,
         fear_visible=fear_visible,
@@ -878,7 +864,10 @@ async def _resolve_enemy_ready_attack(
         ),
     }
     if enemy_action:
-        attack_result["enemy_action"] = enemy_action
+        attack_result["enemy_action"] = {key: enemy_action[key] for key in
+            ('id', 'name', 'type', 'attack_bonus', 'damage_dice', 'damage_type') if key in enemy_action}
+    if weapon_resource:
+        attack_result['weapon_resource'] = weapon_resource
 
     target_new_hp = None
     target_state = None

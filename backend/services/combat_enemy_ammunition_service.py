@@ -336,17 +336,16 @@ def _action_can_reach_distance(action: dict[str, Any], distance_tiles: int) -> b
 
 
 def _action_reach_tiles(action: dict[str, Any]) -> int:
+    reach_text = str(action.get('reach_or_range') or '')
     explicit = _first_number(
         action.get("reach"),
         action.get("reach_ft"),
         action.get("reach_feet"),
-        action.get("reach_or_range"),
-        *_properties(action),
+        reach_text if 'reach' in reach_text.lower() or '触及' in reach_text else None,
+        *(prop for prop in _properties(action) if 'reach' in prop or '触及' in prop),
     )
     if explicit is None:
         return 2 if _has_property(action, "reach") else 1
-    if explicit <= 3:
-        return max(1, explicit)
     return max(1, (explicit + 4) // 5)
 
 
@@ -361,8 +360,6 @@ def _action_range_tiles(action: dict[str, Any]) -> int:
     if not numbers:
         return 24
     value = max(numbers)
-    if value <= 12:
-        return max(1, value)
     return max(1, (value + 4) // 5)
 
 

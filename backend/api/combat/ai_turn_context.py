@@ -38,6 +38,7 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
             "hp_current": c.hp_current, "hp_max": derived.get("hp_max", c.hp_current),
             "ac": derived.get("ac", 10), "derived": derived,
             "conditions": c.conditions or [], "concentration": c.concentration,
+            "condition_durations": c.condition_durations or {},
             "death_saves": c.death_saves,
             "life_state": get_life_state(c),
             "known_spells": c.known_spells or [], "cantrips": c.cantrips or [],
@@ -55,10 +56,20 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
     actor_full["id"] = actor_id
     actor_full["name"] = actor_name
     if is_enemy and e:
+        from services.combat_enemy_weapon_service import available_enemy_actions, unarmed_action
+        from services.combat_enemy_ammunition_service import _is_attack_action
+        actual_actions = e.get('actions', [])
+        if e.get('physical_weapons_version'):
+            attacks = available_enemy_actions(e, include_stowed=True, others=[*enemies, *party_alive])
+            actual_actions = (attacks or [unarmed_action(e)]) + [action for action in e.get('actions', [])
+                if isinstance(action, dict) and not _is_attack_action(action)]
+        shown_actions = [{key: value for key, value in action.items() if not key.startswith('_')}
+            for action in (actual_actions or [unarmed_action(e)])]
         actor_full.update({
             "hp_current": e.get("hp_current", 0), "hp_max": e.get("hp_max", e.get("derived", {}).get("hp_max", 10)),
             "ac": e.get("ac", e.get("derived", {}).get("ac", 10)),
-            "actions": list(e.get("actions", [])) + list(e.get("recharge_abilities", [])), "speed": e.get("speed", 30),
+            "actions": shown_actions + list(e.get("recharge_abilities", [])), "speed": e.get("speed", 30),
+            "equipment": e.get('equipment') or {},
             "recharge_abilities": e.get("recharge_abilities", []),
             "tactics": e.get("tactics", ""), "type": e.get("type", ""),
             "tactical_role": e.get("tactical_role"),

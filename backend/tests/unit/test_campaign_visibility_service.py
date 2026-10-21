@@ -3,6 +3,14 @@ import json
 from services.campaign_visibility_service import public_campaign_state, public_game_state, public_log_entry, public_text
 
 
+def test_public_enemy_state_hides_physical_inventory_without_mutating_save():
+    enemy = {'id': 'enemy', 'name': 'Guard', 'physical_weapons_version': 1,
+        'equipment': {'weapons': [], 'gear': [{'name': 'Secret key', 'held': False}]}}
+    visible = public_game_state({'enemies': [enemy]}, None)
+    assert visible['enemies'] == [{'id': 'enemy', 'name': 'Guard'}]
+    assert enemy['equipment']['gear'][0]['name'] == 'Secret key'
+
+
 def test_public_campaign_state_hides_clues_recent_updates_and_related_refs():
     state = {
         "quest_log": [{

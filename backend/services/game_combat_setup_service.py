@@ -1,4 +1,5 @@
 import uuid
+from copy import deepcopy
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -98,6 +99,8 @@ def build_enemy_from_module(monster: dict) -> dict:
         "condition_immunities": monster.get("condition_immunities", []),
         "special_abilities": monster.get("special_abilities", []),
         "actions": monster.get("actions", []),
+        **({'equipment': deepcopy(monster['equipment'])} if isinstance(monster.get('equipment'), dict) else {}),
+        **{key: deepcopy(monster[key]) for key in ('multiattack_actions', 'multiattack_sequence') if key in monster},
         "legendary_actions": monster.get("legendary_actions", []),
         "recharge_abilities": recharge_abilities,
         "multiattack": multiattack,
@@ -136,12 +139,13 @@ def build_enemy_from_module(monster: dict) -> dict:
     if monster.get("id"):
         enemy["source_monster_id"] = monster["id"]
     if monster.get("id") and monster.get("visual"):
-        from copy import deepcopy
         enemy["source_monster_id"] = monster["id"]
         enemy["visual"] = deepcopy(monster["visual"])
     enemy["legendary_resistances_remaining"] = monster.get("legendary_resistances_remaining")
     initialize_legendary_resistances(enemy)
     initialize_legendary_actions(enemy)
+    from services.combat_enemy_weapon_service import initialize_enemy_weapons
+    initialize_enemy_weapons(enemy, fresh_instance=True)
     return enemy
 
 
@@ -614,6 +618,8 @@ def _fallback_enemy_from_dm(item, name: str) -> dict:
         "condition_immunities": item.get("condition_immunities", []),
         "special_abilities": item.get("special_abilities", []),
         "actions": item.get("actions", []),
+        **({'equipment': deepcopy(item['equipment'])} if isinstance(item.get('equipment'), dict) else {}),
+        **{key: deepcopy(item[key]) for key in ('multiattack_actions', 'multiattack_sequence') if key in item},
         "legendary_actions": item.get("legendary_actions", []),
         "recharge_abilities": recharge_abilities,
         "multiattack": multiattack,
@@ -641,6 +647,8 @@ def _fallback_enemy_from_dm(item, name: str) -> dict:
     enemy["legendary_resistances_remaining"] = item.get("legendary_resistances_remaining")
     initialize_legendary_resistances(enemy)
     initialize_legendary_actions(enemy)
+    from services.combat_enemy_weapon_service import initialize_enemy_weapons
+    initialize_enemy_weapons(enemy, fresh_instance=True)
     return enemy
 
 

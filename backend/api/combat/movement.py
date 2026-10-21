@@ -117,6 +117,8 @@ async def _execute_combat_move(
 ):
     """在战斗格子上移动实体（每回合最多 6 格 = 30ft）"""
     session = await get_session_or_404(session_id, db)
+    from services.combat_enemy_weapon_service import enemy_inventory_snapshot
+    enemy_inventory_before = enemy_inventory_snapshot(session)
     if not session.combat_active:
         raise HTTPException(400, "当前不在战斗中")
     await assert_can_act(session, user_id, req.entity_id, db)
@@ -361,7 +363,7 @@ async def _execute_combat_move(
         await commit_revisioned(
             db,
             session,
-            session_changed=bool(opp_combat_over),
+            session_changed=bool(opp_combat_over) or enemy_inventory_snapshot(session) != enemy_inventory_before,
             combat_changed=True,
         )
     else:
