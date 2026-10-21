@@ -225,6 +225,8 @@ def apply_absorb_elements_damage_rider(
     return DamageExtraResult(
         damage=damage + applied_extra,
         extra_damage_notes=notes,
+        # Only this rider: callers can append it to an already typed base hit.
+        damage_components=({'damage': applied_extra, 'damage_type': damage_type},),
     )
 
 

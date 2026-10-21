@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 import pytest
 
 from services.combat_service import AttackResult
@@ -22,6 +24,9 @@ class FakeCombat:
     grid_data = {}
 
     def __init__(self):
+        self.entity_positions = deepcopy(type(self).entity_positions)
+        self.turn_order = deepcopy(type(self).turn_order)
+        self.grid_data = deepcopy(type(self).grid_data)
         self.turn_states = {
             "char-1": {
                 "attacks_made": 0,

@@ -536,6 +536,8 @@ async def _resolve_ready_attack(
         "attack": prepared.attack_result,
         "damage": prepared.damage_roll,
         "total_damage": damage,
+        "raw_damage": prepared.raw_damage,
+        "damage_components": list(prepared.damage_components),
         "reaction_used": True,
     }
     if target_state is not None:
@@ -562,6 +564,8 @@ async def _resolve_ready_attack(
         "target_name": prepared.target_name,
         "attack_result": prepared.attack_result,
         "damage": damage,
+        "raw_damage": prepared.raw_damage,
+        "damage_components": list(prepared.damage_components),
         "damage_roll": prepared.damage_roll,
         "target_new_hp": target_new_hp,
         "target_state": target_state,
@@ -722,19 +726,6 @@ def _ready_enemy_attack_derived(enemy: dict[str, Any], ready_action: dict[str, A
     return (enemy_action_derived(enemy, action), action) if action else ({}, None)
 
 
-def _ready_typed_damage(target, components):
-    """Immediate Ready paths still defend each combined damage type exactly once."""
-    from services.combat_resistance_service import (
-        normalize_damage_type, apply_character_damage_resistance, apply_enemy_damage_resistance,
-    )
-    grouped = {}
-    for component in components:
-        kind = normalize_damage_type(component['damage_type'])
-        grouped[kind] = grouped.get(kind, 0) + int(component['damage'])
-    defend = apply_enemy_damage_resistance if isinstance(target, dict) else apply_character_damage_resistance
-    return sum(defend(target, amount, kind)[0] for kind, amount in grouped.items())
-
-
 async def _resolve_enemy_ready_attack(
     *,
     db,
@@ -893,7 +884,8 @@ async def _resolve_enemy_ready_attack(
             enemies[:] = list((session.game_state or {}).get('enemies') or [])
         else:
             defender = (_ready_enemy_by_id(enemies, target.id) if target.is_enemy else await db.get(Character, target.id))
-            attack_result_obj.damage = _ready_typed_damage(defender, sustained.damage_components)
+            from services.combat_resistance_service import apply_typed_damage_resistance
+            attack_result_obj.damage = apply_typed_damage_resistance(defender, sustained.damage_components)
             target_new_hp, concentration_log, target_state = await apply_attack_damage_to_target(
                 db, session_id=str(session.id), enemies=enemies, target_id=target.id,
                 target_is_enemy=target.is_enemy, damage=int(attack_result_obj.damage or 0),

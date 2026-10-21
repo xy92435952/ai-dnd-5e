@@ -355,6 +355,7 @@ def test_absorb_elements_damage_rider_applies_to_next_melee_hit_and_is_consumed(
 
     assert result.damage == 13
     assert result.extra_damage_notes == ["Absorb Elements+3(7) fire"]
+    assert result.damage_components == ({'damage': 3, 'damage_type': 'fire'},)
     assert "absorb_elements" not in attacker.class_resources
 
 
@@ -391,6 +392,7 @@ def test_absorb_elements_damage_rider_crit_doubles_absorb_dice(monkeypatch):
 
     assert result.damage == 18
     assert result.extra_damage_notes == ["Absorb Elements+8 fire"]
+    assert result.damage_components == ({'damage': 8, 'damage_type': 'fire'},)
     assert "absorb_elements" not in attacker.class_resources
 
 

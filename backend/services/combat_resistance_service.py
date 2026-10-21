@@ -122,6 +122,21 @@ def apply_character_damage_resistance(
     return applied_damage, applied_damage != final_damage
 
 
+def group_damage_components(components, *, default_type=None):
+    """Combine a single hit's raw components before any division/rounding."""
+    grouped = {}
+    for component in components:
+        kind = normalize_damage_type(component.get('damage_type') or default_type)
+        grouped[kind] = grouped.get(kind, 0) + max(0, int(component.get('damage', 0)))
+    return grouped
+
+
+def apply_typed_damage_resistance(target, components):
+    """Defend one complete hit without mutating HP or the raw components."""
+    defend = apply_enemy_damage_resistance if isinstance(target, dict) else apply_character_damage_resistance
+    return sum(defend(target, amount, kind)[0] for kind, amount in group_damage_components(components).items())
+
+
 def resolve_incoming_damage(character, pending, *, damage_prevented=0, reaction_type=None, hit_blocked=False):
     """Use the same damage basis for live settlement and deterministic UI previews."""
     if hit_blocked:
@@ -129,10 +144,8 @@ def resolve_incoming_damage(character, pending, *, damage_prevented=0, reaction_
     event = pending["events"][0]
     if pending.get("damage_basis") != "raw_v1":
         return max(0, int(event["damage"]) - max(0, int(damage_prevented)))
-    grouped = {}
-    for component in event.get("damage_components") or [event]:
-        kind = component.get("damage_type") or event.get("damage_type")
-        grouped[kind] = grouped.get(kind, 0) + max(0, int(component.get("damage", 0)))
+    grouped = group_damage_components(event.get("damage_components") or [event],
+        default_type=event.get("damage_type"))
     remaining = max(0, int(damage_prevented)) if reaction_type != "absorb_elements" else 0
     damage = 0
     for kind, amount in grouped.items():

@@ -2,6 +2,7 @@ from services.dnd_rules import get_effective_derived
 from dataclasses import dataclass
 from typing import Any, Callable
 
+from models import Character
 from services.character_roster import CharacterRoster
 from services.combat_attack_modifier_service import (
     apply_ranged_close_penalty,
@@ -24,6 +25,7 @@ from services.combat_defender_reaction_service import apply_defender_interceptio
 from services.combat_guiding_bolt_service import consume_guiding_bolt_condition
 from services.combat_service import CombatService
 from services.combat_temporary_hp_service import apply_generic_temporary_hp_to_character
+from services.combat_resistance_service import apply_typed_damage_resistance
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.dnd_rules import _normalize_class, roll_dice
 
@@ -54,6 +56,8 @@ class PreparedDirectAttack:
     turn_state: dict[str, Any]
     attacks_max: int
     defender_interception: dict[str, Any] | None
+    raw_damage: int
+    damage_components: tuple[dict[str, Any], ...]
 
 
 async def prepare_direct_attack(
@@ -300,16 +304,8 @@ async def prepare_direct_attack(
         sneak_attack_damage = sneak_result["sneak_attack_damage"]
 
     damage_type = attack_attacker_derived['damage_type']
-    if attack_result["hit"] and target.is_enemy:
-        enemy_data = next((enemy for enemy in enemies if enemy["id"] == resolved_target_id), {})
-        damage = combat_service.apply_damage_with_resistance(
-            damage,
-            damage_type,
-            enemy_data.get("resistances", []),
-            enemy_data.get("immunities", []),
-            enemy_data.get("vulnerabilities", []),
-        )
-
+    damage_components = ()
+    raw_damage = 0
     if attack_result["hit"]:
         sustained = apply_sustained_damage_effects(
             damage=damage,
@@ -320,7 +316,8 @@ async def prepare_direct_attack(
             target_is_enemy=target.is_enemy,
             enemies=enemies,
             weapon_damage_type=damage_type,
-            apply_damage_with_resistance=combat_service.apply_damage_with_resistance,
+            # Build the whole raw hit before applying any defenses.
+            apply_damage_with_resistance=lambda amount, *_args: amount,
             is_crit=bool(attack_result.get("is_crit")),
         )
         damage = sustained.damage
@@ -333,11 +330,16 @@ async def prepare_direct_attack(
             target_id=resolved_target_id,
             target_is_enemy=target.is_enemy,
             enemies=enemies,
-            apply_damage_with_resistance=combat_service.apply_damage_with_resistance,
+            apply_damage_with_resistance=lambda amount, *_args: amount,
             is_crit=bool(attack_result.get("is_crit")),
         )
         damage = absorb.damage
         extra_damage_notes = absorb.extra_damage_notes
+        damage_components = sustained.damage_components + absorb.damage_components
+        raw_damage = damage
+        defender = (next((enemy for enemy in enemies if enemy['id'] == resolved_target_id), None)
+            if target.is_enemy else await db.get(Character, resolved_target_id))
+        damage = apply_typed_damage_resistance(defender, damage_components)
 
     save_turn_state_func(combat, player_id, turn_state)
 
@@ -364,6 +366,8 @@ async def prepare_direct_attack(
         turn_state=turn_state,
         attacks_max=max_attacks,
         defender_interception=defender_interception,
+        raw_damage=raw_damage,
+        damage_components=damage_components,
     )
 
 
