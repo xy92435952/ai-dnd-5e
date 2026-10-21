@@ -23,6 +23,8 @@ def strip_json_markdown(raw: str) -> str:
 
 def parse_ai_decision_response(raw: str) -> dict:
     decision = json.loads(strip_json_markdown(raw))
+    if not isinstance(decision, dict):
+        raise ValueError('combat decision must be an object')
     decision.setdefault("action_type", "attack")
     decision.setdefault("target_id", None)
     decision.setdefault("action_name", None)

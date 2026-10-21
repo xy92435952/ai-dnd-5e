@@ -46,7 +46,7 @@ def build_combat_user_content(state: Mapping) -> str:
 
 {state.get('rules_context', '')}
 
-请裁定玩家行动，依次处理所有AI单位的回合，返回完整JSON："""
+请只处理当前玩家意图并解释权威结果；AI单位由独立回合接口驱动，ai_turns 返回空数组。返回完整JSON："""
 
 
 def build_explore_user_content(state: Mapping) -> str:

@@ -31,7 +31,7 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
     _roster = CharacterRoster(db, session)
     player = await _roster.player()
     party_alive = []
-    for c in await _roster.allies_alive():
+    for c in await _roster.party():
         derived = get_effective_derived(c)
         party_alive.append({
             "id": c.id, "name": c.name, "char_class": c.char_class, "level": c.level,
@@ -44,7 +44,7 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
             "spell_slots": c.spell_slots or {}, "is_player": not is_ai_controlled(session, c),
             "equipment": c.equipment or {},
         })
-    companions_alive = [c for c in party_alive if str(c["id"]) != str(session.player_character_id)]
+    companions_alive = [c for c in party_alive if str(c["id"]) != str(session.player_character_id) and c['hp_current'] > 0]
 
     enemies_alive = [x for x in enemies if x.get("hp_current", 0) > 0]
 
@@ -67,6 +67,12 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
             "cantrips": e.get("cantrips", []),
             "spell_slots": e.get("spell_slots", {}),
             "concentration": e.get("concentration"),
+            "conditions": e.get('conditions') or [],
+            "condition_durations": e.get('condition_durations') or {},
+            "ai_behavior": e.get('ai_behavior') or {},
+            "ability_scores": e.get('ability_scores') or {},
+            "special_abilities": e.get('special_abilities') or [],
+            "guard_position": e.get('guard_position'),
         })
     elif achar:
         effective_actor_derived = get_effective_derived(achar)
@@ -74,7 +80,9 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
             "hp_current": achar.hp_current, "hp_max": get_effective_hp_max(achar),
             "ac": effective_actor_derived.get("ac", 10), "char_class": achar.char_class, "level": achar.level,
             "known_spells": achar.known_spells or [], "cantrips": achar.cantrips or [],
-            "spell_slots": achar.spell_slots or [], "speed": 30,
+            "spell_slots": achar.spell_slots or {}, "speed": effective_actor_derived.get('speed', 30),
+            "conditions": achar.conditions or [],
+            "condition_durations": achar.condition_durations or {},
             "death_saves": achar.death_saves, "life_state": get_life_state(achar),
             "equipment": achar.equipment or {}, "personality": achar.personality or "",
             "actions": [{"name": w.get("name", "武器"), "type": "melee_attack",
@@ -82,6 +90,10 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
                         for w in (achar.equipment or {}).get("weapons", [])],
             "prepared_spells": achar.prepared_spells or [],
         })
+
+    if combat is not None:
+        from api.combat._shared import _get_ts
+        actor_full['turn_state'] = dict(_get_ts(combat, actor_id))
 
     return {
         "is_enemy": is_enemy,

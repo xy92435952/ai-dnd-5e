@@ -179,6 +179,9 @@ async def handle_ai_simple_action(
         ts_dis["action_used"] = True
         ts_dis["disengaged"] = True
         _save_ts(combat, actor_id, ts_dis)
+        from services.combat_ai_planned_movement import move_after_disengage
+        movement = await move_after_disengage(db=db, session=session, combat=combat,
+            actor_id=actor_id, enemy=enemy if is_enemy else None, character=character, decision=decision)
         tick_logs = tick_ai_actor_conditions(
             session_id=session_id,
             session=session,
@@ -198,7 +201,7 @@ async def handle_ai_simple_action(
         return {
             "actor_name": actor_name,
             "actor_id": actor_id,
-            "narration": f"🚪 {actor_name} 脱离战斗！{decided_reason}",
+            "narration": f"🚪 {actor_name} 脱离接战{'并调整位置' if movement.get('moved') else ''}。{decided_reason}",
             "attack_result": {},
             "damage": 0,
             "target_id": None,
@@ -211,6 +214,7 @@ async def handle_ai_simple_action(
             "confusion_end_save": confusion_end_save,
             "condition_end_saves": condition_end_saves,
             "tactical_decision": tactical_decision,
+            "ready_action_results": movement.get('ready_action_results') or [],
             **advance_result,
         }
 

@@ -104,6 +104,7 @@ def build_enemy_from_module(monster: dict) -> dict:
         "attacks_max": multiattack,
         "pack_tactics": bool(monster.get("pack_tactics", False)),
         "tactical_role": infer_enemy_tactical_role(monster),
+        "ai_behavior": dict(monster.get('ai_behavior') or {}) if isinstance(monster.get('ai_behavior'), dict) else {},
         "known_spells": list(monster.get("known_spells") or []),
         "prepared_spells": list(monster.get("prepared_spells") or []),
         "cantrips": list(monster.get("cantrips") or []),
@@ -182,6 +183,8 @@ async def init_combat(
     grid_data = _grid_data_from_encounter_template(encounter_template)
     grid_data.update(_authored_battlefield(module, session.game_state or {}))
     positions = _authored_start_positions(session.game_state, module, characters, enemies) or positions
+    for enemy in enemies:
+        enemy['guard_position'] = dict(positions.get(str(enemy['id'])) or {})
     from services.encounter_objectives import authored_objective
     objective = authored_objective(module, session.game_state or {}, [str(c.id) for c in characters])
     if objective:
@@ -605,6 +608,7 @@ def _fallback_enemy_from_dm(item, name: str) -> dict:
         "attacks_max": multiattack,
         "pack_tactics": bool(item.get("pack_tactics", False)),
         "tactical_role": infer_enemy_tactical_role(item),
+        "ai_behavior": dict(item.get('ai_behavior') or {}) if isinstance(item.get('ai_behavior'), dict) else {},
         "tactics": item.get("tactics", "直接攻击最近的目标"),
         "is_player": False,
         "initiative": ability_modifiers["dex"],

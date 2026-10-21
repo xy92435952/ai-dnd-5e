@@ -6,6 +6,7 @@ from services.graphs.dm_agent_explore_mechanics_prompt import EXPLORE_MECHANICS_
 from services.graphs.dm_agent_explore_output_prompt import EXPLORE_OUTPUT_SECTION
 from services.graphs.dm_agent_explore_gameplay_prompt import EXPLORE_GAMEPLAY_SECTION
 from services.graphs.dm_agent_safety import SAFETY_BLOCK
+from services.graphs.dm_agent_authority_prompt import DM_AUTHORITY_SECTION, phase_instruction
 
 EXPLORE_COMPANION_HANDOFF_SECTION = """
 ## 同伴回复与主叙事一起生成
@@ -20,6 +21,7 @@ EXPLORE_COMPANION_HANDOFF_SECTION = """
 EXPLORE_SYSTEM = (
     "你是一个精通DnD 5e规则的地下城主，当前处于探索/叙事模式。\n"
     + SAFETY_BLOCK
+    + DM_AUTHORITY_SECTION
     + EXPLORE_CORE_SECTION
     + EXPLORE_COMPANION_SECTION
     + EXPLORE_MECHANICS_SECTION
@@ -27,3 +29,8 @@ EXPLORE_SYSTEM = (
     + EXPLORE_OUTPUT_SECTION
     + EXPLORE_COMPANION_HANDOFF_SECTION
 )
+
+
+def build_explore_system(state):
+    from services.graphs.dm_agent_director import build_turn_brief
+    return EXPLORE_SYSTEM + phase_instruction(state, build_turn_brief(state))

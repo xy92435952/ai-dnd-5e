@@ -64,6 +64,12 @@ async def handle_ai_special_action(
         actor_id=actor_id,
         positions=positions or {},
     )
+    if decision.get('_planned'):
+        from services.combat_tactical_service import get_cover_analysis
+        origin = (positions or {}).get(str(actor_id))
+        targets = [target for target in targets
+                   if (positions or {}).get(str(target['id'])) and origin
+                   and not get_cover_analysis(combat.grid_data or {}, origin, positions[str(target['id'])])['blocks_target']]
     if not targets:
         return None
 
@@ -687,14 +693,8 @@ def _area_special_targets(
 
 
 def _area_range_tiles(ability: dict[str, Any]) -> int:
-    text = " ".join(
-        str(ability.get(key, ""))
-        for key in ("area", "targeting", "description", "extra_effects", "reach_or_range")
-    )
-    distances = [int(match) for match in __import__("re").findall(r"(\d+)\s*(?:ft|feet|foot|灏?)", text)]
-    if distances:
-        return max(1, max(distances) // 5)
-    return 6
+    from services.combat_ai_role_decision_service import _recharge_range_tiles
+    return _recharge_range_tiles(ability)
 
 
 def _area_template_type(ability: dict[str, Any]) -> str:

@@ -389,8 +389,9 @@ async def _ai_combat_turn_locked(
         module_tactics=_tactics,
         actor_personality=_personality,
         battlefield=battlefield_brief(combat, all_characters),
+        grid_data=dict(combat.grid_data or {}),
     )
-    if is_enemy:
+    if is_enemy and not decision.get('_planned'):
         decision = objective_aware_enemy_decision(combat=combat, actor=actor_full, decision=decision,
             characters=all_characters, positions=dict(combat.entity_positions or {}))
         decision = apply_tactical_role_decision(

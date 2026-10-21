@@ -89,6 +89,7 @@ def build_turn_brief(state: dict) -> dict:
     brief["relevant_known_facts"] = facts[-4:]
     brief["adventure_focus"] = _object(gs.get("adventure_focus"))
     encounter = _object(gs.get('last_encounter_result'))
+    brief['encounter_recorded'] = bool(encounter or _object(gs.get('previous_encounter')))
     if encounter and not gs.get('combat_active'):
         brief['last_encounter_result'] = {
             key: encounter.get(key) for key in ('combat_id', 'title', 'status', 'reason', 'summary', 'reward_ids')

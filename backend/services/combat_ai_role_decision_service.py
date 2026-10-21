@@ -426,7 +426,7 @@ def _recharge_range_tiles(ability: dict[str, Any]) -> int:
         str(ability.get(key) or "")
         for key in ("area", "targeting", "reach_or_range", "description", "extra_effects")
     )
-    distances = [int(match) for match in re.findall(r"(\d+)\s*(?:ft|feet|foot)", text.lower())]
+    distances = [int(match) for match in re.findall(r"(\d+)\s*(?:ft|feet|foot|英尺|尺)", text.lower())]
     if distances:
         return max(1, max(distances) // 5)
     return 6

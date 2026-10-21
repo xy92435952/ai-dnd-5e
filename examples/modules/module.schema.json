@@ -1,5 +1,31 @@
 {
   "$defs": {
+    "AuthoredBattlefield": {
+      "additionalProperties": false,
+      "properties": {
+        "theme": {
+          "default": "dungeon",
+          "enum": [
+            "dungeon",
+            "mine",
+            "forest",
+            "ruins"
+          ],
+          "title": "Theme",
+          "type": "string"
+        },
+        "cells": {
+          "items": {
+            "$ref": "#/$defs/BattlefieldCell"
+          },
+          "maxItems": 160,
+          "title": "Cells",
+          "type": "array"
+        }
+      },
+      "title": "AuthoredBattlefield",
+      "type": "object"
+    },
     "AuthoredCombatStart": {
       "additionalProperties": false,
       "properties": {
@@ -172,6 +198,9 @@
                     "type": "null"
                   }
                 ]
+              },
+              "ai_behavior": {
+                "$ref": "#/$defs/EnemyBehavior"
               }
             },
             "if": {
@@ -302,6 +331,28 @@
             }
           ],
           "default": null
+        },
+        "objective": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EncounterObjective"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "battlefield": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AuthoredBattlefield"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -310,6 +361,89 @@
         "order"
       ],
       "title": "AuthoredScene",
+      "type": "object"
+    },
+    "BattlefieldCell": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "exclusiveMaximum": 20,
+          "minimum": 0,
+          "title": "X",
+          "type": "integer"
+        },
+        "y": {
+          "exclusiveMaximum": 12,
+          "minimum": 0,
+          "title": "Y",
+          "type": "integer"
+        },
+        "terrain": {
+          "enum": [
+            "wall",
+            "total_cover",
+            "half_cover",
+            "three_quarters_cover",
+            "difficult",
+            "hazard"
+          ],
+          "title": "Terrain",
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Label",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "maxLength": 300,
+          "title": "Description",
+          "type": "string"
+        },
+        "damage_dice": {
+          "anyOf": [
+            {
+              "pattern": "^[1-4]d(4|6|8|10|12)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Damage Dice"
+        },
+        "damage_type": {
+          "anyOf": [
+            {
+              "enum": [
+                "fire",
+                "cold",
+                "acid",
+                "poison",
+                "piercing",
+                "slashing",
+                "bludgeoning"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Damage Type"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "terrain",
+        "label"
+      ],
+      "title": "BattlefieldCell",
       "type": "object"
     },
     "CombatStartCell": {
@@ -333,6 +467,105 @@
         "y"
       ],
       "title": "CombatStartCell",
+      "type": "object"
+    },
+    "EncounterObjective": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "hold_rounds",
+            "reach_zone",
+            "hold_then_reach"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "rounds": {
+          "anyOf": [
+            {
+              "maximum": 20,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rounds"
+        },
+        "cells": {
+          "items": {
+            "$ref": "#/$defs/ObjectiveCell"
+          },
+          "maxItems": 40,
+          "title": "Cells",
+          "type": "array"
+        },
+        "resolution": {
+          "default": "progress_only",
+          "enum": [
+            "progress_only",
+            "automatic"
+          ],
+          "title": "Resolution",
+          "type": "string"
+        },
+        "deadline_round": {
+          "anyOf": [
+            {
+              "maximum": 40,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Deadline Round"
+        },
+        "reward_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "title": "Reward Ids",
+          "type": "array"
+        },
+        "success_text": {
+          "default": "",
+          "maxLength": 500,
+          "title": "Success Text",
+          "type": "string"
+        },
+        "failure_text": {
+          "default": "",
+          "maxLength": 500,
+          "title": "Failure Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "kind"
+      ],
+      "title": "EncounterObjective",
       "type": "object"
     },
     "FactVisibility": {
@@ -457,6 +690,29 @@
         "subject_id"
       ],
       "title": "MilestoneRequirement",
+      "type": "object"
+    },
+    "ObjectiveCell": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "exclusiveMaximum": 20,
+          "minimum": 0,
+          "title": "X",
+          "type": "integer"
+        },
+        "y": {
+          "exclusiveMaximum": 12,
+          "minimum": 0,
+          "title": "Y",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "ObjectiveCell",
       "type": "object"
     },
     "RestConditions": {
@@ -656,6 +912,14 @@
           "title": "Interrupts Rest",
           "type": "boolean"
         },
+        "rest_location_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Rest Location Ids",
+          "type": "array"
+        },
         "visibility": {
           "$ref": "#/$defs/FactVisibility"
         },
@@ -756,6 +1020,13 @@
             }
           ],
           "default": null
+        },
+        "location_rest_conditions": {
+          "additionalProperties": {
+            "$ref": "#/$defs/RestConditions"
+          },
+          "title": "Location Rest Conditions",
+          "type": "object"
         }
       },
       "title": "WorldPatch",
@@ -790,6 +1061,13 @@
         },
         "rest_conditions": {
           "$ref": "#/$defs/RestConditions"
+        },
+        "location_rest_conditions": {
+          "additionalProperties": {
+            "$ref": "#/$defs/RestConditions"
+          },
+          "title": "Location Rest Conditions",
+          "type": "object"
         }
       },
       "title": "WorldState",
@@ -834,10 +1112,178 @@
             "bard-male-v1",
             "cleric-female-v1",
             "cleric-male-v1",
+            "dragonborn-barbarian-female-v1",
+            "dragonborn-barbarian-male-v1",
+            "dragonborn-bard-female-v1",
+            "dragonborn-bard-male-v1",
+            "dragonborn-cleric-female-v1",
+            "dragonborn-cleric-male-v1",
+            "dragonborn-druid-female-v1",
+            "dragonborn-druid-male-v1",
+            "dragonborn-fighter-female-v1",
+            "dragonborn-fighter-male-v1",
+            "dragonborn-monk-female-v1",
+            "dragonborn-monk-male-v1",
+            "dragonborn-paladin-female-v1",
+            "dragonborn-paladin-male-v1",
+            "dragonborn-ranger-female-v1",
+            "dragonborn-ranger-male-v1",
+            "dragonborn-rogue-female-v1",
+            "dragonborn-rogue-male-v1",
+            "dragonborn-sorcerer-female-v1",
+            "dragonborn-sorcerer-male-v1",
+            "dragonborn-warlock-female-v1",
+            "dragonborn-warlock-male-v1",
+            "dragonborn-wizard-female-v1",
+            "dragonborn-wizard-male-v1",
             "druid-female-v1",
             "druid-male-v1",
+            "dwarf-barbarian-female-v1",
+            "dwarf-barbarian-male-v1",
+            "dwarf-bard-female-v1",
+            "dwarf-bard-male-v1",
+            "dwarf-cleric-female-v1",
+            "dwarf-cleric-male-v1",
+            "dwarf-druid-female-v1",
+            "dwarf-druid-male-v1",
+            "dwarf-fighter-female-v1",
+            "dwarf-fighter-male-v1",
+            "dwarf-monk-female-v1",
+            "dwarf-monk-male-v1",
+            "dwarf-paladin-female-v1",
+            "dwarf-paladin-male-v1",
+            "dwarf-ranger-female-v1",
+            "dwarf-ranger-male-v1",
+            "dwarf-rogue-female-v1",
+            "dwarf-rogue-male-v1",
+            "dwarf-sorcerer-female-v1",
+            "dwarf-sorcerer-male-v1",
+            "dwarf-warlock-female-v1",
+            "dwarf-warlock-male-v1",
+            "dwarf-wizard-female-v1",
+            "dwarf-wizard-male-v1",
+            "elf-barbarian-female-v1",
+            "elf-barbarian-male-v1",
+            "elf-bard-female-v1",
+            "elf-bard-male-v1",
+            "elf-cleric-female-v1",
+            "elf-cleric-male-v1",
+            "elf-druid-female-v1",
+            "elf-druid-male-v1",
+            "elf-fighter-female-v1",
+            "elf-fighter-male-v1",
+            "elf-monk-female-v1",
+            "elf-monk-male-v1",
+            "elf-paladin-female-v1",
+            "elf-paladin-male-v1",
+            "elf-ranger-female-v1",
+            "elf-ranger-male-v1",
+            "elf-rogue-female-v1",
+            "elf-rogue-male-v1",
+            "elf-sorcerer-female-v1",
+            "elf-sorcerer-male-v1",
+            "elf-warlock-female-v1",
+            "elf-warlock-male-v1",
+            "elf-wizard-female-v1",
+            "elf-wizard-male-v1",
             "fighter-female-v1",
             "fighter-male-v1",
+            "gnome-barbarian-female-v1",
+            "gnome-barbarian-male-v1",
+            "gnome-bard-female-v1",
+            "gnome-bard-male-v1",
+            "gnome-cleric-female-v1",
+            "gnome-cleric-male-v1",
+            "gnome-druid-female-v1",
+            "gnome-druid-male-v1",
+            "gnome-fighter-female-v1",
+            "gnome-fighter-male-v1",
+            "gnome-monk-female-v1",
+            "gnome-monk-male-v1",
+            "gnome-paladin-female-v1",
+            "gnome-paladin-male-v1",
+            "gnome-ranger-female-v1",
+            "gnome-ranger-male-v1",
+            "gnome-rogue-female-v1",
+            "gnome-rogue-male-v1",
+            "gnome-sorcerer-female-v1",
+            "gnome-sorcerer-male-v1",
+            "gnome-warlock-female-v1",
+            "gnome-warlock-male-v1",
+            "gnome-wizard-female-v1",
+            "gnome-wizard-male-v1",
+            "half-elf-barbarian-female-v1",
+            "half-elf-barbarian-male-v1",
+            "half-elf-bard-female-v1",
+            "half-elf-bard-male-v1",
+            "half-elf-cleric-female-v1",
+            "half-elf-cleric-male-v1",
+            "half-elf-druid-female-v1",
+            "half-elf-druid-male-v1",
+            "half-elf-fighter-female-v1",
+            "half-elf-fighter-male-v1",
+            "half-elf-monk-female-v1",
+            "half-elf-monk-male-v1",
+            "half-elf-paladin-female-v1",
+            "half-elf-paladin-male-v1",
+            "half-elf-ranger-female-v1",
+            "half-elf-ranger-male-v1",
+            "half-elf-rogue-female-v1",
+            "half-elf-rogue-male-v1",
+            "half-elf-sorcerer-female-v1",
+            "half-elf-sorcerer-male-v1",
+            "half-elf-warlock-female-v1",
+            "half-elf-warlock-male-v1",
+            "half-elf-wizard-female-v1",
+            "half-elf-wizard-male-v1",
+            "half-orc-barbarian-female-v1",
+            "half-orc-barbarian-male-v1",
+            "half-orc-bard-female-v1",
+            "half-orc-bard-male-v1",
+            "half-orc-cleric-female-v1",
+            "half-orc-cleric-male-v1",
+            "half-orc-druid-female-v1",
+            "half-orc-druid-male-v1",
+            "half-orc-fighter-female-v1",
+            "half-orc-fighter-male-v1",
+            "half-orc-monk-female-v1",
+            "half-orc-monk-male-v1",
+            "half-orc-paladin-female-v1",
+            "half-orc-paladin-male-v1",
+            "half-orc-ranger-female-v1",
+            "half-orc-ranger-male-v1",
+            "half-orc-rogue-female-v1",
+            "half-orc-rogue-male-v1",
+            "half-orc-sorcerer-female-v1",
+            "half-orc-sorcerer-male-v1",
+            "half-orc-warlock-female-v1",
+            "half-orc-warlock-male-v1",
+            "half-orc-wizard-female-v1",
+            "half-orc-wizard-male-v1",
+            "halfling-barbarian-female-v1",
+            "halfling-barbarian-male-v1",
+            "halfling-bard-female-v1",
+            "halfling-bard-male-v1",
+            "halfling-cleric-female-v1",
+            "halfling-cleric-male-v1",
+            "halfling-druid-female-v1",
+            "halfling-druid-male-v1",
+            "halfling-fighter-female-v1",
+            "halfling-fighter-male-v1",
+            "halfling-monk-female-v1",
+            "halfling-monk-male-v1",
+            "halfling-paladin-female-v1",
+            "halfling-paladin-male-v1",
+            "halfling-ranger-female-v1",
+            "halfling-ranger-male-v1",
+            "halfling-rogue-female-v1",
+            "halfling-rogue-male-v1",
+            "halfling-sorcerer-female-v1",
+            "halfling-sorcerer-male-v1",
+            "halfling-warlock-female-v1",
+            "halfling-warlock-male-v1",
+            "halfling-wizard-female-v1",
+            "halfling-wizard-male-v1",
             "monk-female-v1",
             "monk-male-v1",
             "monster-bandit-v1",
@@ -884,6 +1330,30 @@
             "rogue-male-v1",
             "sorcerer-female-v1",
             "sorcerer-male-v1",
+            "tiefling-barbarian-female-v1",
+            "tiefling-barbarian-male-v1",
+            "tiefling-bard-female-v1",
+            "tiefling-bard-male-v1",
+            "tiefling-cleric-female-v1",
+            "tiefling-cleric-male-v1",
+            "tiefling-druid-female-v1",
+            "tiefling-druid-male-v1",
+            "tiefling-fighter-female-v1",
+            "tiefling-fighter-male-v1",
+            "tiefling-monk-female-v1",
+            "tiefling-monk-male-v1",
+            "tiefling-paladin-female-v1",
+            "tiefling-paladin-male-v1",
+            "tiefling-ranger-female-v1",
+            "tiefling-ranger-male-v1",
+            "tiefling-rogue-female-v1",
+            "tiefling-rogue-male-v1",
+            "tiefling-sorcerer-female-v1",
+            "tiefling-sorcerer-male-v1",
+            "tiefling-warlock-female-v1",
+            "tiefling-warlock-male-v1",
+            "tiefling-wizard-female-v1",
+            "tiefling-wizard-male-v1",
             "warlock-female-v1",
             "warlock-male-v1",
             "wizard-female-v1",
@@ -926,6 +1396,47 @@
         "asset_id"
       ],
       "title": "EntityVisual",
+      "type": "object"
+    },
+    "EnemyBehavior": {
+      "additionalProperties": false,
+      "properties": {
+        "archetype": {
+          "default": "auto",
+          "enum": [
+            "auto",
+            "beast",
+            "raider",
+            "guard",
+            "mindless",
+            "leader"
+          ],
+          "title": "Archetype",
+          "type": "string"
+        },
+        "retreat_threshold": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Retreat Threshold"
+        },
+        "guard_radius": {
+          "default": 3,
+          "maximum": 20,
+          "minimum": 0,
+          "title": "Guard Radius",
+          "type": "integer"
+        }
+      },
+      "title": "EnemyBehavior",
       "type": "object"
     }
   },

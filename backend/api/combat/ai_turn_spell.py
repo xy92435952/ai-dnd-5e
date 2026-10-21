@@ -266,6 +266,10 @@ async def handle_ai_spell_action(
     )
     if spell_resolution is None:
         return None
+    spell_turn = _get_ts(combat, actor_id)
+    budget_key = 'bonus_action_used' if spell_resolution.spell_data.get('casting_time') == 'bonus_action' else 'action_used'
+    spell_turn[budget_key] = True
+    _save_ts(combat, actor_id, spell_turn)
     spell_dice_result = _build_ai_spell_dice_result(spell_resolution, decision)
 
     ai_class = _normalize_class(achar.char_class) if achar else actor_name

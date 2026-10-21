@@ -99,3 +99,9 @@ NPC 放在 `content.npcs`，`entity_id` 必须引用 `gameplay_world.entities` �
 作者描述须区分玩家当下可知信息和 DM 裁定；替代方案的约定见模组主线。旧存档保留原有世界与里程碑，不会自动改写，完整体验应重新导入 JSON 并开新档。
 
 自动化覆盖上传、创建、准备/开局、时钟中断、隐私、成长及替代救援/重复领取；这些测试中的 DM 为固定输出。当前真实模型与浏览器试玩证据单独记录在 `docs/adventure-experience-goal.md`，测试通过不代表真人体验或全部模型裁定稳定。
+
+## 敌人行为（2026-10-21）
+
+`content.monsters` 的怪物对象可选 `ai_behavior`，例如 `{"archetype":"guard","retreat_threshold":0.15,"guard_radius":3}`。支持 auto、beast、raider、guard、mindless、leader；退却阈值为 0–1 的自身生命比例，0 表示不因伤势自动退却。guard_radius 为岗位追击范围（格）。上传会校验字段，未知配置不默默接受。新敌人继承作者设置；旧存档不批量改写。
+
+行为影响当前合法候选的选择，不新增技能、不修改骰子、不自动结算投降或撤离。完整默认值、实现与验收边界见 [AI 行为专项](ai-behavior-specialization.md)。

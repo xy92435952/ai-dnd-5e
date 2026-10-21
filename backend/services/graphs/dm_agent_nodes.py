@@ -12,6 +12,7 @@ from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from services.graphs.dm_agent_messages import build_combat_user_content, build_explore_user_content
 from services.graphs.dm_agent_prompts import COMBAT_SYSTEM as COMBAT_SYSTEM_PROMPT
 from services.graphs.dm_agent_prompts import EXPLORE_SYSTEM as EXPLORE_SYSTEM_PROMPT
+from services.graphs.dm_agent_explore_prompt import build_explore_system
 from services.graphs.dm_agent_runtime import build_pre_rolled_dice, read_combat_active
 from services.graphs.dm_agent_state import DMAgentState
 from services.graphs.dm_agent_output_validator import validate_dm_output_adjudication
@@ -116,7 +117,7 @@ async def combat_dm(state: DMAgentState) -> dict:
 async def explore_dm(state: DMAgentState) -> dict:
     llm = get_llm(temperature=0.82, max_tokens=2000)
     resp = await llm.ainvoke([
-        SystemMessage(content=EXPLORE_SYSTEM_PROMPT),
+        SystemMessage(content=build_explore_system(state)),
         HumanMessage(content=build_explore_user_content(state)),
     ])
     return {"llm_output": resp.content}

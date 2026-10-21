@@ -8,6 +8,7 @@ from schemas.scene_visual import SceneVisual
 from schemas.entity_visual import EntityVisual
 from schemas.encounter_objective import EncounterObjective
 from schemas.battlefield import AuthoredBattlefield
+from schemas.enemy_behavior import EnemyBehavior
 
 
 class CombatStartCell(DomainModel):
@@ -72,6 +73,9 @@ class AuthoredContent(DomainModel):
 
     @model_validator(mode="after")
     def validate_authoring(self):
+        for monster in self.monsters:
+            if 'ai_behavior' in monster:
+                EnemyBehavior.model_validate(monster['ai_behavior'])
         if self.level_max < self.level_min:
             raise ValueError("level_max must be at least level_min")
         if [s.order for s in self.scenes] != sorted({s.order for s in self.scenes}):

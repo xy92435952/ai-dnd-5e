@@ -167,13 +167,15 @@ export function formatTacticalRole(role) {
     defender: '防卫',
     healer: '治疗',
     skirmisher: '游击',
+    planner: '战术行动',
+    interceptor: '拦截',
   })[normalized] || role
 }
 
 export function getTacticalRoleHint(role) {
   const normalized = String(role || '').trim().toLowerCase()
   return ({
-    striker: '会优先压低血量、专注或低 AC 目标。',
+    striker: '倾向攻击可接战目标，行为也取决于其动机与战场目标。',
     controller: '会优先用控制或区域威胁限制行动。',
     defender: '会贴近盟友保护目标，可能用反应制造劣势。',
     healer: '会优先维持敌方队伍血线。',

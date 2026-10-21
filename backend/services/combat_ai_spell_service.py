@@ -336,6 +336,14 @@ async def resolve_ai_spell_action(
     bonus_healing = actor_derived.get("bonus_healing", False)
     is_cantrip = spell_data.get("level", 0) == 0
     spell_type = spell_data.get("type", "damage")
+    planned_area = None
+    if decision.get('_planned') and spell_data.get('aoe') and spell_type == 'damage':
+        from services.combat_ai_area_targets import planned_area_targets
+        planned_area = planned_area_targets(spell_data, _caster_id(caster), spell_target,
+            all_characters if is_enemy else enemies_alive,
+            enemies if is_enemy else all_characters, positions or {}, grid_data or {})
+        if not planned_area:
+            return None
 
     if (
         spell_target
@@ -438,8 +446,8 @@ async def resolve_ai_spell_action(
                 resolution=resolution,
                 session=session,
                 enemies=enemies,
-                enemies_alive=enemies_alive,
-                all_characters=all_characters,
+                enemies_alive=[e for e in enemies_alive if str(e.get('id')) in planned_area] if planned_area is not None else enemies_alive,
+                all_characters=[c for c in all_characters if str(c.get('id')) in planned_area] if planned_area is not None else all_characters,
                 is_enemy=is_enemy,
                 spell_mod=spell_mod,
                 spell_save_dc=spell_save_dc,

@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import json
+from services.graphs.dm_agent_authority_prompt import DM_AUTHORITY_SECTION
 
 
 MULTIPLAYER_TABLE_SYSTEM = """你是多人跑团的桌面秩序裁决器，不负责写剧情正文。
 
 你的任务只是在多人分队、待处理行动、切镜头、秘密行动、同时行动发生冲突时，决定下一步桌面流程。
+""" + DM_AUTHORITY_SECTION + """
 
 硬性规则：
 - 不生成正式叙事，不替基础 DM 描写场景结果。

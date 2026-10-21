@@ -1,0 +1,216 @@
+"""Bounded executable choices shared by model selection and local fallback.
+
+These are plans, never adjudication. Existing executors still own rolls,
+reactions, resources and persistence. No model-supplied coordinates are used.
+"""
+from types import SimpleNamespace
+
+from schemas.enemy_behavior import behavior_profile
+from services.combat_ai_attack_service import infer_ai_is_ranged
+from services.combat_ai_movement_service import choose_skirmisher_reposition
+from services.combat_ai_perception import isolated_target, visible_targets
+from services.combat_ai_role_decision_service import (
+    _available_spell_level, _resolve_spell_name, _recharge_range_tiles,
+    _offensive_control_condition,
+)
+from services.combat_grid_service import ai_move_toward, check_attack_range, chebyshev_distance
+from services.combat_movement_rules_service import (
+    MovementRuleError, apply_stand_up_from_prone, validate_displacement_allowed,
+    validate_frightened_movement,
+)
+from services.combat_recharge_service import normalize_recharge_abilities
+from services.combat_spell_target_service import parse_spell_range_tiles
+from services.combat_tactical_service import get_cover_analysis
+from services.dnd_rules import can_receive_ordinary_healing, _normalize_class
+from services.combat_ai_area_targets import planned_area_targets
+
+
+def usable_spell_names(actor):
+    mode = actor.get('spell_preparation_type')
+    if mode is None and _normalize_class(actor.get('char_class') or '') in {'Cleric', 'Druid', 'Paladin', 'Wizard'}:
+        mode = 'prepared'
+    learned = actor.get('prepared_spells') if mode in {'prepared', 'spellbook'} else (
+        list(actor.get('known_spells') or []) + list(actor.get('prepared_spells') or []))
+    return sorted(set(list(actor.get('cantrips') or []) + list(learned or [])))
+
+
+def movement_budget(actor):
+    state = dict(actor.get('turn_state') or {})
+    state.setdefault('movement_max', max(0, int(actor.get('speed', 30) or 0)) // 5)
+    state.setdefault('movement_used', 0)
+    try:
+        stand = apply_stand_up_from_prone(state, actor.get('conditions') or [], actor.get('condition_durations'))
+        validate_displacement_allowed(stand.conditions, 1, actor.get('condition_durations'))
+        return max(0, stand.turn_state['movement_max'] - stand.turn_state['movement_used'])
+    except MovementRuleError:
+        return 0
+
+
+def _movement_allowed(actor, origin, destination, positions):
+    from services.combat_movement_cost_service import build_movement_path_cells
+    occupied = {f"{p['x']}_{p['y']}" for key, p in positions.items() if str(key) != str(actor['id'])}
+    if any(cell['cell'] in occupied for cell in build_movement_path_cells(origin, destination)):
+        return False
+    try:
+        validate_displacement_allowed(actor.get('conditions') or [], chebyshev_distance(origin, destination), actor.get('condition_durations'))
+        validate_frightened_movement(actor.get('conditions') or [], actor.get('condition_durations') or {},
+                                    origin, destination, positions)
+        return True
+    except MovementRuleError:
+        return False
+
+
+def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies,
+                           positions, battlefield=None, grid_data=None, difficulty='normal'):
+    hostiles = all_characters if actor_is_enemy else all_enemies
+    targets = visible_targets(actor, hostiles, positions, grid_data)
+    friends = all_enemies if actor_is_enemy else all_characters
+    profile = behavior_profile(actor)
+    origin = positions.get(str(actor.get('id')))
+    hp_max = actor.get('hp_max') or (actor.get('derived') or {}).get('hp_max') or 1
+    retreating = actor.get('hp_current', hp_max) / hp_max <= profile['retreat_threshold']
+    budget = movement_budget(actor)
+    options = []
+    def add(action, target=None, name=None, score=0, reason='', **extra):
+        options.append(dict(action_type=action, target_id=str(target['id']) if target else None,
+            action_name=name, spell_level=None, move_first=False, reason=reason,
+            _score=score, **extra))
+    add('dodge', score=0, reason='保持警戒，等待可行的行动机会')
+    ranged = infer_ai_is_ranged(archer=None if actor_is_enemy else SimpleNamespace(equipment=actor.get('equipment') or {}),
+                               enemies=[actor], actor_id=str(actor.get('id')))
+    exits = (battlefield or {}).get('exit_cells') or []
+    role = actor.get('tactical_role', 'striker')
+    for target in targets:
+        pos = positions[str(target['id'])]
+        distance = chebyshev_distance(origin, pos)
+        score = 40 - min(distance, 20)
+        cover = get_cover_analysis(grid_data or {}, origin, pos)
+        score -= cover['bonus']
+        isolated = isolated_target(target, targets, positions)
+        if profile['archetype'] == 'beast' and isolated:
+            score += 12
+        if exits and actor_is_enemy:
+            score += 35 - min(chebyshev_distance(pos, cell) for cell in exits)
+        if profile['archetype'] == 'guard':
+            anchor = actor.get('guard_position') or origin
+            if chebyshev_distance(anchor, pos) > profile['guard_radius'] and not exits:
+                continue
+        in_range = check_attack_range(origin, pos, ranged)[0]
+        moved = None if in_range else ai_move_toward(origin, pos, budget, positions, str(actor['id']), grid_data)
+        can_approach = moved and _movement_allowed(actor, origin, moved, positions)
+        if in_range or (can_approach and check_attack_range(moved, pos, ranged)[0]):
+            add('attack', target, score=score, reason='拦截接近出口的对手' if exits and actor_is_enemy else
+                '攻击可见的落单目标' if profile['archetype'] == 'beast' and isolated else '攻击当前可接战目标',
+                _approach=bool(can_approach))
+        elif can_approach:
+            # Disengage + move is a complete conservative approach turn; no
+            # phantom attack after an unreachable target or free extra action.
+            add('disengage', score=score-12, reason='谨慎接近可见对手',
+                _destination={'x': moved['x'], 'y': moved['y']})
+
+    if targets and budget and profile['archetype'] != 'mindless' and (retreating or profile['archetype'] != 'guard'):
+        retreat = choose_skirmisher_reposition(actor={**actor, 'tactical_role': 'skirmisher'}, party=targets,
+            positions=positions, turn_state={'movement_max': budget, 'movement_used': 0, 'disengaged': True},
+            grid_data=grid_data)
+        if retreat and _movement_allowed(actor, origin, retreat, positions):
+            add('disengage', score=100 if retreating else 15,
+                reason='负伤后脱离接战，向安全位置退却' if retreating else '脱离接战，拉开距离',
+                _destination={'x': retreat['x'], 'y': retreat['y']})
+
+    from services.dnd_rules import normalize_conditions
+    silenced = 'silenced' in normalize_conditions(actor.get('conditions') or [])
+    for name in usable_spell_names(actor):
+        resolved = _resolve_spell_name(name)
+        if not resolved or silenced:
+            continue
+        name, spell = resolved
+        level = _available_spell_level(actor, spell)
+        kind = spell.get('type')
+        if level is None or spell.get('casting_time', 'action') not in {'action', 'bonus_action'}:
+            continue
+        if kind == 'utility' and _offensive_control_condition(name, spell):
+            kind = 'control'
+        if kind not in {'damage', 'heal', 'control'}:
+            continue
+        # Do not spend concentration just to reapply the same effect.
+        if spell.get('concentration') and actor.get('concentration'):
+            continue
+        condition = _offensive_control_condition(name, spell) if kind == 'control' else None
+        if kind == 'control' and not condition:
+            continue
+        for target in friends if kind == 'heal' else targets:
+            pos = positions.get(str(target.get('id')))
+            if not origin or not pos or chebyshev_distance(origin, pos) > parse_spell_range_tiles(spell.get('range')):
+                continue
+            if get_cover_analysis(grid_data or {}, origin, pos)['blocks_target']:
+                continue
+            if spell.get('aoe') and kind == 'damage' and not planned_area_targets(
+                    spell, actor['id'], target['id'], targets, friends, positions, grid_data):
+                continue
+            if kind == 'heal':
+                maximum = target.get('hp_max') or (target.get('derived') or {}).get('hp_max') or 1
+                if not can_receive_ordinary_healing(target) or target.get('hp_current', 0) >= maximum:
+                    continue
+                score = 120 if target.get('hp_current', 0) <= 0 else 65 if target.get('hp_current', 0)/maximum < .5 else 10
+                reason = '救起倒地同伴' if target.get('hp_current', 0) <= 0 else '治疗负伤同伴'
+            else:
+                if condition and condition in (target.get('conditions') or []):
+                    continue
+                score = 55 if (role == 'controller' or profile.get('phase') == 'bloodied') and kind == 'control' else 42
+                if int(spell.get('level') or 0) > 0:
+                    score -= 4  # Conserve finite resources when a cantrip suffices.
+                if exits and actor_is_enemy:
+                    score += 35 - min(chebyshev_distance(pos, c) for c in exits)
+                reason = '使用当前可用的控制法术' if kind == 'control' else '使用当前可用的伤害法术'
+            add('spell', target, name, score, reason)
+            options[-1]['spell_level'] = level
+
+    if actor_is_enemy:
+        for ability in normalize_recharge_abilities(actor):
+            if not ability.get('available', True) or not ability.get('damage_dice'):
+                continue
+            for target in targets:
+                if chebyshev_distance(origin, positions[str(target['id'])]) > _recharge_range_tiles(ability):
+                    continue
+                add('special', target, ability['name'], (68 if profile['archetype'] == 'leader' else 58) if difficulty != 'easy' else 35,
+                    '使用已经充能的特殊能力')
+
+    # Survival and urgent rescue are priorities, not requests to make the model
+    # role-play ignoring information it was given. Everyone uses the same pool.
+    urgent = [o for o in options if o['_score'] >= 100]
+    if urgent:
+        options = urgent
+    options.sort(key=lambda o: (-o['_score'], o['action_type'], o.get('action_name') or '', o.get('target_id') or ''))
+    # Keep a small diverse choice set, even for spellcasters with large lists.
+    best_by_action = {}
+    for option in options:
+        best_by_action.setdefault(option['action_type'], option)
+    chosen = list(best_by_action.values())
+    seen = set()
+    for option in options:
+        key = (option['action_type'], option.get('action_name'), option.get('target_id'), str(option.get('_destination')))
+        if key not in seen and option not in chosen:
+            chosen.append(option)
+        seen.add(key)
+        if len(chosen) >= 12:
+            break
+    chosen.sort(key=lambda o: (-o['_score'], o['action_type'], o.get('action_name') or '', o.get('target_id') or ''))
+    for i, option in enumerate(chosen):
+        option['option_id'] = f'c{i+1}'
+        option['move_first'] = option.pop('_approach', False)
+    return chosen
+
+
+def public_options(options):
+    return [{k: v for k, v in o.items() if not k.startswith('_')} |
+            ({'destination': o['_destination']} if '_destination' in o else {}) for o in options]
+
+
+def select_decision(options, response=None, *, fallback=False):
+    choice = next((o for o in options if o['option_id'] == (response or {}).get('option_id')), None)
+    if choice is None:
+        choice = options[0]
+        fallback = True
+    # Trust only the server candidate, never free-form target/action/coordinates.
+    return {**choice, '_planned': True, '_fallback': fallback,
+            '_tactical_role_override': 'planner'}
