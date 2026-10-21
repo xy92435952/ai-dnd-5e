@@ -4299,6 +4299,12 @@ export interface components {
             spells?: {
                 [key: string]: components["schemas"]["RuleSupport"];
             };
+            /** Subclasses */
+            subclasses?: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["SubclassCoverage"];
+                };
+            };
         };
         /** RulesProfile */
         RulesProfile: {
@@ -4725,6 +4731,27 @@ export interface components {
             target_id?: string | null;
             /** Target Ids */
             target_ids?: string[] | null;
+        };
+        /** SubclassCoverage */
+        SubclassCoverage: {
+            /**
+             * Audit Status
+             * @enum {string}
+             */
+            audit_status: "in_progress" | "deferred" | "verified";
+            /**
+             * Complete
+             * @default false
+             */
+            complete: boolean;
+            /** Feature Levels */
+            feature_levels?: number[];
+            /** Source */
+            source: string;
+            /** Summary */
+            summary: string;
+            /** Unlock Level */
+            unlock_level: number;
         };
         /** SubmitGroupActionRequest */
         SubmitGroupActionRequest: {

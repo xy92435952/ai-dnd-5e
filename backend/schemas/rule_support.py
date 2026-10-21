@@ -12,9 +12,19 @@ class RuleSupport(BaseModel):
     scope: str = '当前游戏实现'
 
 
+class SubclassCoverage(BaseModel):
+    source: str
+    unlock_level: int
+    feature_levels: list[int] = Field(default_factory=list)
+    audit_status: Literal['in_progress', 'deferred', 'verified']
+    complete: bool = False
+    summary: str
+
+
 class RuleSupportCatalog(BaseModel):
     classes: dict[str, RuleSupport] = Field(default_factory=dict)
     spells: dict[str, RuleSupport] = Field(default_factory=dict)
+    subclasses: dict[str, dict[str, SubclassCoverage]] = Field(default_factory=dict)
 
 
 class SpellCatalogEntry(BaseModel):

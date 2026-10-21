@@ -562,6 +562,8 @@ npm run dev
 
 ## 12. TODO / 已知问题
 
+2026-10-21 完整职业与高环专项已启动，执行计划见 `docs/dnd-complete-experience-program.md`。Goal 1新增独立的子职业审计目录（40 PHB + 14扩展；不是执行能力证明），修正新derived的子职业等级门槛及7项高环法术元数据。Mass Heal、Delayed Blast Fireball、Regenerate、Resurrection在专用执行流程落地前拒绝错误的通用结算。后续维护必须同步目录状态、执行路径和生成的API类型；不得仅加标记即称完整支持。
+
 2026-10-08 接手评估发现的三项 P1 已在本地修复：五个战斗写接口的匿名分支、后端 greenlet 缺失与未锁定依赖、Alembic 空基线无法建表。迁移同时修复 PostgreSQL 版本列长度和 room-code 索引差异，旧库必须经 `adopt_database.py` 校验后显式接入。具体迁移流程见 `backend/alembic/README.md`。
 
 仍有待处理事项：bcrypt 长密码边界、WebSocket 查询参数中的令牌、依赖漏洞逐项评估、进程内锁/广播对单 worker 的约束，以及 RAG/前端复杂度。不得将依赖锁定或本地迁移通过解释为上述风险或 Stage 8 发布门禁已关闭。

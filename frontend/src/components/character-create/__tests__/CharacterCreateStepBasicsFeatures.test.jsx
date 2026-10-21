@@ -45,6 +45,22 @@ function makeCtx(overrides = {}) {
 }
 
 describe('CharacterCreateStepBasicsFeatures', () => {
+  it('shows the selected subclass scope and actual feature milestones', () => {
+    const ctx = makeCtx({
+      form: { char_class: 'Fighter', level: 3, subclass: 'Champion' },
+      showSubclass: true,
+      subclassOptions: ['Champion'],
+      options: { rules_support: { subclasses: { Fighter: { Champion: {
+        source: 'PHB 2014', summary: '全部等级能力尚未验收完成。',
+        feature_levels: [3, 7, 10, 15, 18],
+      } } } } },
+    })
+    render(<CharacterCreateStepBasicsFeatures ctx={ctx} />)
+    expect(screen.getByRole('status')).toHaveTextContent('PHB 2014')
+    expect(screen.getByRole('status')).toHaveTextContent('3级 / 7级 / 10级 / 15级 / 18级')
+    expect(screen.getByRole('status')).toHaveTextContent('尚未验收完成')
+  })
+
   it('renders the multiclass toggle and preserves the enable callback', () => {
     const ctx = makeCtx()
     render(<CharacterCreateStepBasicsFeatures ctx={ctx} />)

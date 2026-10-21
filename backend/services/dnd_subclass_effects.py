@@ -2,6 +2,7 @@ from typing import Any
 
 from services.dnd_character_rules import get_spell_slots
 from services.dnd_data import BATTLE_MASTER_MANEUVERS
+from services.dnd_subclass_progression import subclass_unlock_level
 
 
 def apply_subclass_effects(
@@ -21,7 +22,7 @@ def apply_subclass_effects(
     attack_bonus_override = None
     subclass_effects: dict[str, Any] = {}
 
-    if not subclass:
+    if not subclass or level < subclass_unlock_level(cls_key):
         return {
             "base_ac": base_ac,
             "hp_max": hp_max,
@@ -249,6 +250,13 @@ def apply_subclass_effects(
         if level >= 13:
             subclass_effects["use_magic_device"] = True
 
+    feature_levels = {
+        'aura_of_devotion': 7, 'aura_of_warding': 7, 'shadow_step': 6,
+        'destructive_wrath': 2, 'transmuters_stone': 6,
+        'misty_escape': 6, 'thought_shield': 10,
+    }
+    subclass_effects = {key: value for key, value in subclass_effects.items()
+                        if level >= feature_levels.get(key, 1)}
     return {
         "base_ac": base_ac,
         "hp_max": hp_max,

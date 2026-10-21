@@ -16,7 +16,12 @@ NARRATIVE = {'Mage Hand', 'Light', 'Prestidigitation', 'Druidcraft', 'Minor Illu
              'Thaumaturgy', 'Message', 'Detect Magic', 'Disguise Self', 'Speak with Animals'}
 # These descriptions promise specific mechanics which a generic status cannot
 # reproduce. Enable each only when its own executor and persistence are present.
-MISSING = {}
+MISSING = {
+    'Mass Heal': '共享治疗池的分配流程正在补齐，不能按每个目标各恢复700点结算。',
+    'Delayed Blast Fireball': '蓄能、触碰与延迟引爆流程正在补齐。',
+    'Regenerate': '一分钟施法与逐回合再生流程正在补齐。',
+    'Resurrection': '一小时施法、复活材料及恢复后果正在补齐。',
+}
 
 
 def support_entry(status, summary, *, combat_mode='unavailable', limitations=()):

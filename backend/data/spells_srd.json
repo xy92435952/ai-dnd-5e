@@ -99,23 +99,23 @@
 
   // ─── 6环 ────────────────────────────────────────────────
   {"name":"强效驱逐","name_en":"Forbiddance","type":"utility","level":6,"school":"驱逐","casting_time":"10 minutes","range":0,"concentration":false,"save":null,"desc":"圣化40000平方尺区域，阻止传送，设定禁止生物类型，进入者受辐射/坏死伤害，持续1天。","classes":["Cleric"]},
-  {"name":"瓦解术","name_en":"Disintegrate","type":"damage","level":6,"school":"变化","casting_time":"action","range":12,"concentration":false,"save":"dex","damage_dice":"10d6+40","upcast_dice":"3d6","desc":"DEX豁免失败受10d6+40强制伤害（杀死则化尘），成功只受5d6+20。升环：多3d6。","classes":["Sorcerer","Wizard"]},
-  {"name":"连锁闪电","name_en":"Chain Lightning","type":"damage","level":6,"school":"咒法","casting_time":"action","range":30,"concentration":false,"save":"dex","damage_dice":"10d8","upcast_dice":"1d8","desc":"闪电从主目标跳跃到最多3个额外目标，各需DEX豁免失败受10d8，无法跳回已打目标。升环：多1条跳跃。","classes":["Sorcerer","Wizard"]},
+  {"name":"瓦解术","name_en":"Disintegrate","type":"damage","level":6,"school":"变化","casting_time":"action","range":12,"concentration":false,"save":"dex","damage_dice":"10d6+40","upcast_dice":"3d6","desc":"DEX豁免失败受10d6+40力场伤害，成功不受伤害；伤害结算后仍为0 HP的目标化为尘埃。升环：每高一环多3d6。","classes":["Sorcerer","Wizard"],"half_on_save":false},
+  {"name":"连锁闪电","name_en":"Chain Lightning","type":"damage","level":6,"school":"咒法","casting_time":"action","range":30,"concentration":false,"save":"dex","damage_dice":"10d8","upcast_dice":null,"desc":"闪电从主目标跳跃到最多3个额外目标，各需DEX豁免失败受10d8，无法跳回已打目标。升环：多1条跳跃。","classes":["Sorcerer","Wizard"],"half_on_save":true},
   {"name":"治疗","name_en":"Heal","type":"heal","level":6,"school":"咒法","casting_time":"action","range":12,"concentration":false,"save":null,"heal_dice":"70","upcast_dice":"10","desc":"目标恢复70HP，并终止失明、耳聋和所有疾病。升环：每高一环多10HP。","classes":["Cleric","Druid"]},
   {"name":"真实视野","name_en":"True Seeing","type":"utility","level":6,"school":"占卜","casting_time":"action","range":1,"concentration":false,"save":null,"desc":"目标获得真实视野：看穿幻术/隐形/变形，看见原始形态，以及60尺乙太位面视野，持续1小时。","classes":["Bard","Cleric","Sorcerer","Warlock","Wizard"]},
 
   // ─── 7环 ────────────────────────────────────────────────
-  {"name":"奥术火球","name_en":"Delayed Blast Fireball","type":"damage","level":7,"school":"咒法","casting_time":"action","range":30,"concentration":true,"save":"dex","aoe":true,"half_on_save":true,"damage_dice":"12d6","upcast_dice":"1d6","desc":"创造蓄能火球，每回合伤害增加1d6（最高20d6），引爆或专注结束时爆发。升环：初始多1d6。","classes":["Sorcerer","Wizard"]},
-  {"name":"再生术","name_en":"Regenerate","type":"heal","level":7,"school":"变化","casting_time":"action","range":1,"concentration":false,"save":null,"heal_dice":"4d8+15","desc":"目标恢复4d8+15HP，此后1小时内每回合开始恢复1HP，甚至可再生断肢。","classes":["Bard","Cleric","Druid"]},
+  {"name":"奥术火球","name_en":"Delayed Blast Fireball","type":"damage","level":7,"school":"咒法","casting_time":"action","range":30,"concentration":true,"save":"dex","aoe":true,"half_on_save":true,"damage_dice":"12d6","upcast_dice":"1d6","desc":"维持专注最多1分钟；每个施法者回合结束时珠子尚未引爆则伤害增加1d6。专注结束或触碰触发时爆炸；初始12d6火焰，DEX成功减半。升环：初始每高一环多1d6。","classes":["Sorcerer","Wizard"]},
+  {"name":"再生术","name_en":"Regenerate","type":"heal","level":7,"school":"变化","casting_time":"1 minute","range":1,"concentration":false,"save":null,"heal_dice":"4d8+15","desc":"目标恢复4d8+15HP，此后1小时内每回合开始恢复1HP，甚至可再生断肢。","classes":["Bard","Cleric","Druid"]},
   {"name":"神圣之词","name_en":"Divine Word","type":"utility","level":7,"school":"咒法","casting_time":"bonus_action","range":6,"concentration":false,"save":"cha","aoe":true,"desc":"30尺内所有敌人需CHA豁免，依HP施加致盲/耳聋/击晕/立即死亡效果；非本位面生物直接被驱逐。","classes":["Cleric"]},
   {"name":"指引之触","name_en":"Finger of Death","type":"damage","level":7,"school":"死灵","casting_time":"action","range":12,"concentration":false,"save":"con","damage_dice":"7d8+30","desc":"CON豁免失败受7d8+30坏死伤害，成功受一半；被此法术杀死的人形生物当场变成僵尸服从你。","classes":["Sorcerer","Warlock","Wizard"]},
-  {"name":"复生","name_en":"Resurrection","type":"utility","level":7,"school":"死灵","casting_time":"action","range":1,"concentration":false,"save":null,"desc":"使死亡不超过100年的生物复活（HP满值），可以复活被摧毁的身体，但不适用于不死生物。","classes":["Bard","Cleric"]},
+  {"name":"复生","name_en":"Resurrection","type":"utility","level":7,"school":"死灵","casting_time":"1 hour","range":1,"concentration":false,"save":null,"desc":"触及死亡未超过100年、非老死且非亡灵的遗体；灵魂自由且愿意时恢复生命与缺失部位。消耗价值至少1000金币的钻石，复活后的衰弱及施法者疲惫按规则处理。","classes":["Bard","Cleric"]},
 
   // ─── 8环 ────────────────────────────────────────────────
   {"name":"大地震","name_en":"Earthquake","type":"utility","level":8,"school":"咒法","casting_time":"action","range":100,"concentration":true,"save":"dex","aoe":true,"damage_dice":"2d6","desc":"100尺半径震动，专注1分钟；区域变困难地形，倒地/建筑受损，每回合CON豁免保持专注。","classes":["Cleric","Druid","Sorcerer"]},
-  {"name":"总治愈","name_en":"Mass Heal","type":"heal","level":8,"school":"咒法","casting_time":"action","range":12,"concentration":false,"save":null,"heal_dice":"700","desc":"60尺内所有友方共分700HP恢复，并终止失明、耳聋和所有疾病。","classes":["Cleric"]},
+  {"name":"总治愈","name_en":"Mass Heal","type":"heal","level":9,"school":"咒法","casting_time":"action","range":12,"concentration":false,"save":null,"heal_dice":"700","desc":"60尺内所有友方共分700HP恢复，并终止失明、耳聋和所有疾病。","classes":["Cleric"]},
 
   // ─── 9环 ────────────────────────────────────────────────
-  {"name":"陨石群","name_en":"Meteor Swarm","type":"damage","level":9,"school":"咒法","casting_time":"action","range":200,"concentration":false,"save":"dex","aoe":true,"half_on_save":true,"damage_dice":"20d6+20d6","desc":"4颗陨石砸向4个40尺球形区域（可重叠），DEX豁免失败受20d6火焰+20d6钝击伤害，成功减半。","classes":["Sorcerer","Wizard"]},
+  {"name":"陨石群","name_en":"Meteor Swarm","type":"damage","level":9,"school":"咒法","casting_time":"action","range":1056,"concentration":false,"save":"dex","aoe":true,"half_on_save":true,"damage_dice":"20d6+20d6","desc":"1英里内选择4个可见点，各形成40尺半径球形区域。DEX豁免失败受20d6火焰+20d6钝击伤害，成功减半；重叠区域不重复伤害同一生物。","classes":["Sorcerer","Wizard"]},
   {"name":"愿望术","name_en":"Wish","type":"utility","level":9,"school":"咒法","casting_time":"action","range":0,"concentration":false,"save":null,"desc":"游戏中最强法术，可复制任何8环以下法术，或请求DM实现一项合理愿望（有施法代价）。","classes":["Sorcerer","Wizard"]}
 ]

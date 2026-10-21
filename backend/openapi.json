@@ -5587,6 +5587,16 @@
             },
             "title": "Spells",
             "type": "object"
+          },
+          "subclasses": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "$ref": "#/components/schemas/SubclassCoverage"
+              },
+              "type": "object"
+            },
+            "title": "Subclasses",
+            "type": "object"
           }
         },
         "title": "RuleSupportCatalog",
@@ -6719,6 +6729,51 @@
           "expected_turn_token"
         ],
         "title": "SpellRollRequest",
+        "type": "object"
+      },
+      "SubclassCoverage": {
+        "properties": {
+          "audit_status": {
+            "enum": [
+              "in_progress",
+              "deferred",
+              "verified"
+            ],
+            "title": "Audit Status",
+            "type": "string"
+          },
+          "complete": {
+            "default": false,
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "feature_levels": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Feature Levels",
+            "type": "array"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "unlock_level": {
+            "title": "Unlock Level",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "source",
+          "unlock_level",
+          "audit_status",
+          "summary"
+        ],
+        "title": "SubclassCoverage",
         "type": "object"
       },
       "SubmitGroupActionRequest": {

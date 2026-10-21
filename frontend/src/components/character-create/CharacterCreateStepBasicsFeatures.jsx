@@ -20,6 +20,7 @@ export default function CharacterCreateStepBasicsFeatures({ ctx }) {
     fightingStyle,
     setFightingStyle,
   } = ctx
+  const subclassCoverage = options.rules_support?.subclasses?.[classEnKey]?.[form.subclass]
 
   return (
     <>
@@ -43,6 +44,10 @@ export default function CharacterCreateStepBasicsFeatures({ ctx }) {
             })}
           </div>
           {!form.subclass && <div className="hint">可跳过，稍后决定</div>}
+          {subclassCoverage && <div className="hint" role="status">
+            <strong>{subclassCoverage.source}</strong> · {subclassCoverage.summary}
+            <div>能力阶段：{subclassCoverage.feature_levels.map(level => `${level}级`).join(' / ')}</div>
+          </div>}
         </div>
       )}
 

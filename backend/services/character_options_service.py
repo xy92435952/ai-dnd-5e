@@ -38,6 +38,7 @@ from services.subclass_spell_service import all_subclass_bonus_spell_details
 
 
 def build_character_options(spell_service) -> dict:
+    from services.subclass_coverage_service import subclass_coverage_catalog
     from services.rule_support_service import class_support_catalog, spell_support
     spell_support_catalog = {s['name']: spell_support(s['name'], s)
                              for cls in SPELLCASTER_CLASSES for s in spell_service.get_for_class(cls)}
@@ -63,7 +64,8 @@ def build_character_options(spell_service) -> dict:
     }
 
     return {
-        "rules_support": {"classes": class_support_catalog(), "spells": spell_support_catalog},
+        "rules_support": {"classes": class_support_catalog(), "spells": spell_support_catalog,
+                          "subclasses": subclass_coverage_catalog()},
         "races": RACES,
         "classes": CLASSES,
         "backgrounds": BACKGROUNDS,
