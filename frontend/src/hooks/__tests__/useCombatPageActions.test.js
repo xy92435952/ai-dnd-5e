@@ -2357,7 +2357,7 @@ describe('useCombatPageActions websocket sync', () => {
     expect(deps.setMoveMode).toHaveBeenCalledWith(false)
   })
 
-  it('declares ready movement after the ready move mode picks a destination cell', async () => {
+  it.each([false, true])('declares ready movement with independent speed and optional evasive %s', async evasive => {
     const addLog = vi.fn()
     const combatSnapshot = {
       entity_positions: {
@@ -2390,6 +2390,7 @@ describe('useCombatPageActions websocket sync', () => {
       },
       playerPos: { x: 5, y: 5 },
       combat: {
+        combat_id: 'battle-ready',
         round_number: 1,
         current_turn_index: 0,
         turn_order: [{ character_id: 'guest-char', id: 'guest-char' }],
@@ -2401,8 +2402,9 @@ describe('useCombatPageActions websocket sync', () => {
           'guest-char': {
             action_used: false,
             reaction_used: false,
-            movement_used: 0,
-            movement_max: 6,
+            movement_used: 12,
+            movement_max: 12,
+            base_movement_max: 6,
           },
         },
       },
@@ -2421,7 +2423,7 @@ describe('useCombatPageActions websocket sync', () => {
     expect(deps.setMoveMode).toHaveBeenCalledWith(true)
 
     await act(async () => {
-      await result.current.handleMoveTo(5, 6)
+      await result.current.handleMoveTo(5, 6, evasive ? { evasiveFootwork: true } : {})
     })
 
     expect(gameApi.move).not.toHaveBeenCalled()
@@ -2432,6 +2434,7 @@ describe('useCombatPageActions websocket sync', () => {
       moveToY: 6,
       conditionText: '当 Goblin 冲过桥头时移动',
       expectedTurnToken: '1:0:guest-char',
+      ...(evasive ? { evasiveFootwork: true, combatId: 'battle-ready' } : {}),
     })
     expect(deps.onLoadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
     expect(deps.setCombat).not.toHaveBeenCalledWith(combatSnapshot)

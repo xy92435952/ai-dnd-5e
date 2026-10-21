@@ -5540,6 +5540,17 @@
             "title": "Action Type",
             "type": "string"
           },
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
           "condition_text": {
             "anyOf": [
               {
@@ -5554,6 +5565,17 @@
           "entity_id": {
             "title": "Entity Id",
             "type": "string"
+          },
+          "evasive_footwork": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evasive Footwork"
           },
           "expected_turn_token": {
             "anyOf": [

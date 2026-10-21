@@ -214,9 +214,14 @@ async def test_protection_does_not_suppress_hit_foe_readied_attack(db_session, e
     assert len(session.game_state['thrown_weapon_recovery_pool']['items']) == 1
 
 
-async def test_another_readied_move_can_block_remaining_route_without_undoing_first_step(db_session, enemy_battle):
+@pytest.mark.parametrize('ready_speed', [0, 30])
+async def test_another_readied_move_can_block_remaining_route_without_undoing_first_step(db_session, enemy_battle, ready_speed):
     from services.combat_ready_action_service import build_ready_move_payload
     session, actor, enemy_id, combat = await setup(db_session, enemy_battle, extra=True)
+    # The physical-weapon fixture is stationary; this actor must actually have speed.
+    game = deepcopy(session.game_state)
+    next(enemy for enemy in game['enemies'] if enemy['id'] == 'other')['speed'] = ready_speed
+    session.game_state = game
     ready = build_ready_move_payload(actor_id='other', actor_name='Other enemy', target_id=actor.id,
         target_name=actor.name, move_from={'x': 7, 'y': 6}, move_to={'x': 8, 'y': 5}, move_distance=1)
     combat.turn_states = {**combat.turn_states, 'other': {'action_used': True, 'movement_max': 6, 'movement_used': 0, 'ready_action': ready}}
@@ -225,6 +230,13 @@ async def test_another_readied_move_can_block_remaining_route_without_undoing_fi
         path=line(7, 8, 9), protected_target_id=enemy_id)
     await db_session.commit()
     await db_session.refresh(combat)
+    if not ready_speed:
+        assert result['path'] == line(7, 8, 9) and result['stop_reason'] is None
+        assert combat.entity_positions['other'] == {'x': 7, 'y': 6}
+        assert combat.turn_states['other']['ready_action_failed']
+        # A stationary creature can still spend its unspent reaction on a later OA.
+        assert any(attack['attacker_id'] == 'other' for attack in result['opportunity_results'])
+        return
     assert result['path'] == line(7) and result['stop_reason'] == 'route_changed'
     assert result['cost_ft'] == 5 and combat.entity_positions['other'] == {'x': 8, 'y': 5}
     assert combat.turn_states[actor.id]['reaction_used'] and combat.turn_states['other']['reaction_used']

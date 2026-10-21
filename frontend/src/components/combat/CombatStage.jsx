@@ -31,6 +31,7 @@ export default function CombatStage({
   aoeCells,
   moveMode,
   evasiveAvailable = false,
+  readyMove = false,
   helpMode,
   aoePreview,
   aoeHover,
@@ -104,10 +105,13 @@ export default function CombatStage({
       </div>
 
       <CombatTacticalContextPanel context={tacticalContext} />
+      {moveMode && readyMove && <p className="battlefield-toolbar" role="status">
+        选择准备移动的目的地：现在消耗动作，选定目标移动时自动使用反应；独立计算速度，不扣普通移动力。倒伏时先起身。
+      </p>}
       {moveMode && evasiveAvailable && <label className="battlefield-toolbar">
         <input type="checkbox" checked={useEvasive} disabled={inspectBusy}
           onChange={event => setEvasiveChoice(event.target.checked ? playerId : null)} />
-        下次移动使用闪避步法（1枚优势骰；仅移动期间提升AC，停步即结束）
+        {readyMove ? '准备移动触发时使用闪避步法（届时支付1枚优势骰；未触发不扣骰）' : '下次移动使用闪避步法（1枚优势骰；仅移动期间提升AC，停步即结束）'}
       </label>}
       <IsoBattlefield
         feedback={feedback}

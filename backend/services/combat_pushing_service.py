@@ -129,6 +129,7 @@ async def _hazard_damage(db, session, combat, enemies, target_id, point):
         return None
     target = await _entity(db, session, enemies, target_id)
     is_enemy = isinstance(target, dict)
+    hp_before = target.get('hp_current', 0) if is_enemy else target.hp_current
     save = _resolve_hazard_saving_throw(target if is_enemy else _character_rule_snapshot(target), hazard)
     after_save = _damage_after_hazard_save(hazard['rolled_damage'], hazard, save)
     resist = apply_enemy_damage_resistance if is_enemy else apply_character_damage_resistance
@@ -139,6 +140,7 @@ async def _hazard_damage(db, session, combat, enemies, target_id, point):
     if concentration:
         db.add(concentration)
     return {**hazard, 'trigger': 'forced_movement', 'saving_throw': save,
+        'target_id': str(target_id), 'target_type': 'enemy' if is_enemy else 'character', 'hp_before': hp_before,
         'damage_after_save': after_save, 'final_damage': damage, 'damage': damage,
         'resistance_applied': resisted, 'hp_after': hp, 'target_state': state,
         'concentration_check': concentration.dice_result if concentration else None}

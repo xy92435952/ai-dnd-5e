@@ -1,7 +1,8 @@
-"""Ground reaction movement with an independent half-speed allowance.
+"""Ground reaction movement with an independent speed allowance.
 
 The caller owns the combat lock, trigger/owner validation, receipt and commit.
 This executor never borrows or replenishes the actor's ordinary movement pool.
+Maneuvering Attack uses half speed; Ready movement uses full speed.
 """
 from copy import deepcopy
 from fractions import Fraction
@@ -40,7 +41,7 @@ def _own_turn(combat, actor):
     return bool(order and str(order[combat.current_turn_index or 0].get('character_id')) == str(actor.id))
 
 
-async def _context(db, session, combat, actor, positions):
+async def _context(db, session, combat, actor, positions, speed_fraction=Fraction(1, 2)):
     party = await CharacterRoster(db, session).party()
     friends = {str(member.id) for member in party}
     if str(actor.id) not in friends or str(actor.id) not in positions:
@@ -75,7 +76,7 @@ async def _context(db, session, combat, actor, positions):
     if any(target.get('rescue') or entity_size(actor) - entity_size(target['entity']) < 2 for target in dragged):
         speed /= 2
     return {'friends': friends, 'entities': entities, 'dragged': dragged, 'speed': speed,
-        'budget': speed / 2, 'enemies': enemies}
+        'budget': speed * speed_fraction, 'enemies': enemies}
 
 
 def _terrain_error(grid, old, new):
@@ -143,7 +144,7 @@ def _step(session, combat, actor, context, positions, destination, *, final, cra
     return cost, {**after, str(actor.id): dict(destination)}, drag
 
 
-async def plan_reaction_movement(db, *, session, combat, actor, path, stand_up=False, evasive_footwork=False):
+async def plan_reaction_movement(db, *, session, combat, actor, path, stand_up=False, evasive_footwork=False, speed_fraction=Fraction(1, 2)):
     """Read-only admission and total route cost; never roll or spend resources."""
     if not session.combat_active:
         raise HTTPException(409, '战斗已经结束。')
@@ -159,7 +160,7 @@ async def plan_reaction_movement(db, *, session, combat, actor, path, stand_up=F
     if get_turn_state(combat, actor.id).get('reaction_used'):
         raise HTTPException(409, '本轮反应已经使用。')
     positions = deepcopy(combat.entity_positions or {})
-    context = await _context(db, session, combat, actor, positions)
+    context = await _context(db, session, combat, actor, positions, speed_fraction)
     prone = 'prone' in normalize_conditions(actor.conditions or [])
     spent = context['speed'] / 2 if stand_up and prone else Fraction(0)
     if (path or stand_up and prone) and context['budget'] <= 0:
@@ -172,7 +173,7 @@ async def plan_reaction_movement(db, *, session, combat, actor, path, stand_up=F
         spent += cost
         costs.append(cost)
     if spent > context['budget']:
-        raise HTTPException(400, '移动消耗超过本次反应可用的半速额度。')
+        raise HTTPException(400, '移动消耗超过本次反应可用的速度额度。')
     return {'path': path, 'from': deepcopy(combat.entity_positions[str(actor.id)]),
         'to': deepcopy(positions[str(actor.id)]), 'budget_ft': float(context['budget']),
         'cost_ft': float(spent), 'step_costs_ft': costs, 'stand_cost_ft': float(context['speed'] / 2) if stand_up and prone else 0,
@@ -180,9 +181,9 @@ async def plan_reaction_movement(db, *, session, combat, actor, path, stand_up=F
 
 
 @movement_scope
-async def execute_reaction_movement(db, *, session, combat, actor, path, protected_target_id, stand_up=False, evasive_footwork=False):
+async def execute_reaction_movement(db, *, session, combat, actor, path, protected_target_id, stand_up=False, evasive_footwork=False, speed_fraction=Fraction(1, 2)):
     plan = await plan_reaction_movement(db, session=session, combat=combat, actor=actor, path=path,
-        stand_up=stand_up, evasive_footwork=evasive_footwork)
+        stand_up=stand_up, evasive_footwork=evasive_footwork, speed_fraction=speed_fraction)
     from services.combat_opportunity_attack_service import resolve_opportunity_attacks, _has_sentinel
     from services.combat_ready_action_service import resolve_ready_actions_for_movement
     from services.combat_fear_service import can_see_fear_source
@@ -207,7 +208,7 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
         if not can_take_reaction(actor) or int(actor.hp_current or 0) <= 0:
             result['stop_reason'] = 'incapacitated'
             break
-        context = await _context(db, session, combat, actor, positions)
+        context = await _context(db, session, combat, actor, positions, speed_fraction)
         try:
             cost, after, drag = _step(session, combat, actor, context, positions, point,
                 final=index == len(plan['path']) - 1, crawling='prone' in normalize_conditions(actor.conditions or []))

@@ -433,8 +433,6 @@ export default function Combat() {
         selectedTargetEntity={selectedTargetEntity}
         prediction={prediction}
         moveMode={moveMode}
-        evasiveAvailable={!actions.isReadyMove && (classResources?.superiority_dice_remaining || 0) > 0
-          && (classResources?.maneuvers_known || classResources?.maneuvers || []).includes('evasive')}
         helpMode={helpMode}
         isRanged={isRanged}
         selectedWeaponName={selectedWeaponName}
@@ -453,8 +451,14 @@ export default function Combat() {
       <nav className="combat-mobile-shortcuts" aria-label="战斗快捷操作">
         <button type="button" className={moveMode ? 'active' : ''}
           disabled={!canActThisTurn || isProcessing || combatSyncBlocked || !!combatOver}
-          onClick={() => { setMoveMode(value => !value); document.getElementById('combat-battlefield')?.scrollIntoView({block:'start'}) }}>
+          onClick={() => { actions.cancelReadyMove?.(); setMoveMode(value => !value); document.getElementById('combat-battlefield')?.scrollIntoView({block:'start'}) }}>
           {moveMode ? '退出移动' : '移动'}
+        </button>
+        <button type="button" disabled={!canActThisTurn || isProcessing || combatSyncBlocked || !!combatOver
+          || turnState?.action_used || turnState?.reaction_used || !selectedTarget}
+          title="先选定触发目标，再选目的地；消耗本回合动作，目标移动时使用反应移动"
+          onClick={() => actions.onSkillClick({ k: 'ready_move', mode: 'ready_move', ready_action_type: 'move', available: true })}>
+          准备移动
         </button>
         <a href="#combat-command-hud">选择行动</a>
         <a href="#combat-battlefield">查看战场</a>
@@ -483,6 +487,10 @@ export default function Combat() {
         threatCells={threatCells}
         aoeCells={aoeCells}
         moveMode={moveMode}
+        turnState={actions.isReadyMove ? actions.readyMoveTurnState : turnState}
+        readyMove={actions.isReadyMove}
+        evasiveAvailable={(classResources?.superiority_dice_remaining || 0) > 0
+          && (classResources?.maneuvers_known || classResources?.maneuvers || []).includes('evasive')}
         helpMode={helpMode}
         aoePreview={aoePreview}
         aoeHover={aoeHover}

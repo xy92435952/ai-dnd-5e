@@ -21,6 +21,7 @@ const {
   maneuverMock,
   damageRollMock,
   moveMock,
+  readyActionMock,
   combatActionMock,
   useReactionMock,
   endTurnMock,
@@ -111,6 +112,7 @@ const {
   maneuverMock: vi.fn(),
   damageRollMock: vi.fn(),
   moveMock: vi.fn(),
+  readyActionMock: vi.fn(),
   combatActionMock: vi.fn(),
   useReactionMock: vi.fn(),
   endTurnMock: vi.fn(),
@@ -140,6 +142,7 @@ vi.mock('../../api/client', () => ({
     maneuver: maneuverMock,
     damageRoll: damageRollMock,
     move: moveMock,
+    readyAction: readyActionMock,
     combatAction: combatActionMock,
     useReaction: useReactionMock,
   },
@@ -190,6 +193,7 @@ describe('Combat render smoke', () => {
     wsConnectedMock.mockReturnValue(false)
     wsSendMock.mockReturnValue(false)
     getCombatMock.mockResolvedValue(combatFixture)
+    readyActionMock.mockResolvedValue({})
     getSessionMock.mockResolvedValue(sessionFixture)
     getSpellsMock.mockResolvedValue([])
     getSkillBarMock.mockResolvedValue({ bar: [] })
@@ -369,6 +373,41 @@ describe('Combat render smoke', () => {
     await waitFor(() => expect(setControllerMock).toHaveBeenCalledWith('sess-1', 'char-1', 'ai'))
     await waitFor(() => expect(getSessionMock.mock.calls.length).toBeGreaterThan(1))
     expect(screen.queryByLabelText('行动角色')).not.toBeInTheDocument()
+  })
+
+  it('wires the character maneuver selection into the actual movement stage', async () => {
+    getSessionMock.mockResolvedValue({ ...sessionFixture, player: { ...sessionFixture.player,
+      class_resources: { superiority_dice_remaining: 3, maneuvers_known: ['evasive'] } } })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    await screen.findByText(/结束回合/)
+    fireEvent.click(screen.getByRole('button', { name: '移动', exact: true }))
+    const option = await screen.findByRole('checkbox', { name: /下次移动使用闪避步法/ })
+    fireEvent.click(option)
+    expect(option).toBeChecked()
+  })
+
+  it('prepares an evasive move from the real page even after ordinary movement is spent', async () => {
+    getSessionMock.mockResolvedValue({ ...sessionFixture, player: { ...sessionFixture.player,
+      class_resources: { superiority_dice_remaining: 3, maneuvers_known: ['evasive'] } } })
+    getCombatMock.mockResolvedValue({ ...combatFixture, turn_states: { 'char-1': {
+      ...combatFixture.turn_states['char-1'], movement_used: 12, movement_max: 12, base_movement_max: 6,
+    } } })
+    const { container } = render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    await screen.findByText(/结束回合/)
+    fireEvent.click(container.querySelector('.unit-chip.enemy'))
+    fireEvent.click(screen.getByRole('button', { name: '准备移动', exact: true }))
+    fireEvent.click(await screen.findByRole('checkbox', { name: /准备移动触发时使用闪避步法/ }))
+    fireEvent.click(container.querySelector('[data-grid-key="4_5"]'))
+    fireEvent.click(screen.getByRole('button', { name: '确认移动' }))
+    await waitFor(() => expect(readyActionMock).toHaveBeenCalledWith('sess-1', 'char-1', 'enemy-1', {
+      actionType: 'move', trigger: 'target_moves', moveToX: 4, moveToY: 5,
+      combatId: 'battle-1', expectedTurnToken: '2:0:char-1', evasiveFootwork: true,
+    }))
+    expect(moveMock).not.toHaveBeenCalled()
   })
 
   it('能从加载态切到战斗 HUD，且不触发 hook 顺序错误', async () => {

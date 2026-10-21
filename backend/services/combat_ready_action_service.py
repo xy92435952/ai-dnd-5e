@@ -245,6 +245,7 @@ def validate_ready_move_destination(
     to_y: int | None,
     turn_state: dict[str, Any],
     actor_conditions: list[str] | None = None,
+    speed_ft: int | None = None,
 ) -> dict[str, Any]:
     if to_x is None or to_y is None:
         raise HTTPException(400, "Ready movement requires a destination cell")
@@ -276,9 +277,8 @@ def validate_ready_move_destination(
     except MovementRuleError as exc:
         raise HTTPException(400, "Cannot ready movement while speed is 0") from exc
 
-    movement_max = max(0, int(turn_state.get("movement_max", 0) or 0))
-    movement_used = max(0, int(turn_state.get("movement_used", 0) or 0))
-    remaining = movement_max - movement_used
+    # Ready grants its own speed allowance, independent of ordinary movement/Dash.
+    remaining = max(0, int(speed_ft) // 5) if speed_ft is not None else max(0, int(turn_state.get('base_movement_max', turn_state.get('movement_max', 0)) or 0))
     if distance > remaining:
         raise HTTPException(
             400,
@@ -310,8 +310,9 @@ async def resolve_ready_actions_for_movement(
     enemies = list(state.get("enemies") or [])
     results: list[dict[str, Any]] = []
 
-    for actor_id, raw_turn_state in list(states.items()):
-        turn_state = dict(raw_turn_state or {})
+    for actor_id in list(states):
+        # A nested reaction may already have consumed another actor's Ready.
+        turn_state = get_turn_state(combat, actor_id)
         ready = turn_state.get("ready_action") or {}
         if not _ready_action_matches_movement(
             ready,
@@ -662,9 +663,6 @@ def _ready_action_reaction_already_used_result(
             failure["move_from"] = dict(ready_action["move_from"])
 
     updated_turn_state = dict(turn_state)
-    if movement_stop and movement_stop.get('type') == 'sentinel':
-        from services.combat_death_save_service import turn_token
-        updated_turn_state['sentinel_stop_turn_token'] = turn_token(combat)
     updated_turn_state.pop("ready_action", None)
     updated_turn_state["ready_action_failed"] = failure
     save_turn_state(combat, actor_id, updated_turn_state)
@@ -1094,6 +1092,19 @@ async def _resolve_ready_move(
         save_turn_state(combat, actor_id, turn_state)
         return None
 
+    if actor:
+        from services.combat_ready_movement_service import resolve_character_ready_move
+        return await resolve_character_ready_move(db, session=session, combat=combat, actor=actor,
+            moving_id=moving_id, ready=ready_action)
+
+    from services.combat_turn_limits_service import _parse_speed
+    from services.dnd_rules import get_exhaustion_level
+    from services.combat_death_save_service import turn_token
+    ready_speed = _parse_speed(enemy_actor.get('speed', 30))
+    if get_exhaustion_level(enemy_actor) >= 2:
+        ready_speed //= 2
+    if get_exhaustion_level(enemy_actor) >= 5 or turn_state.get('sentinel_stop_turn_token') == turn_token(combat):
+        ready_speed = 0
     move_to = ready_action.get("move_to") if isinstance(ready_action.get("move_to"), dict) else {}
     try:
         move_validation = validate_ready_move_destination(
@@ -1103,6 +1114,7 @@ async def _resolve_ready_move(
             to_y=move_to.get("y"),
             turn_state=turn_state,
             actor_conditions=actor_conditions,
+            speed_ft=ready_speed,
         )
     except HTTPException as exc:
         detail = getattr(exc, "detail", str(exc))
@@ -1208,14 +1220,9 @@ async def _resolve_ready_move(
         opportunity["ready_actor_id"] = str(actor_id)
         opportunity["ready_target_id"] = str(moving_id)
 
-    updated_turn_state = dict(turn_state)
-    if movement_stop and movement_stop.get("movement_used_to_max"):
-        updated_turn_state["movement_used"] = max(
-            int(updated_turn_state.get("movement_used", 0) or 0),
-            int(updated_turn_state.get("movement_max", 0) or 0),
-        )
-    else:
-        updated_turn_state["movement_used"] = int(updated_turn_state.get("movement_used", 0) or 0) + steps
+    updated_turn_state = get_turn_state(combat, actor_id)
+    if movement_stop and movement_stop.get('type') == 'sentinel':
+        updated_turn_state['sentinel_stop_turn_token'] = turn_token(combat)
     updated_turn_state["reaction_used"] = True
     updated_turn_state.pop("ready_action", None)
     updated_turn_state["ready_action_resolved"] = {

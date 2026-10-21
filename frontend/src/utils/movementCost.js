@@ -1,5 +1,11 @@
 const DIFFICULT_TERRAIN = new Set(['difficult', 'difficult_terrain'])
 
+export function readyMovementTurnState(turnState = {}, actor = {}) {
+  // A preview only: the server revalidates actual speed when Ready triggers.
+  const base = turnState.base_movement_max ?? Math.floor(Number(actor?.derived?.base_speed ?? 30) / 5)
+  return { ...turnState, movement_used: 0, movement_max: base, base_movement_max: base }
+}
+
 export function buildMovementPathCells(from = null, to = null) {
   const ax = readInteger(from?.x)
   const ay = readInteger(from?.y)

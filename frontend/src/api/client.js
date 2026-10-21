@@ -307,6 +307,18 @@ export const gameApi = {
     }),
 
   // 战技 (Battle Master Maneuvers)
+  readyAction: (sessionId, entityId, targetId, options = {}) =>
+    api.post(`/game/combat/${sessionId}/ready-action`, {
+      entity_id: entityId, target_id: targetId, action_type: options.actionType || 'attack',
+      trigger: options.trigger || 'target_moves', expected_turn_token: options.expectedTurnToken,
+      ...(options.triggerMatch ? { trigger_match: options.triggerMatch } : {}),
+      ...(options.conditionText ? { condition_text: options.conditionText } : {}),
+      ...(options.moveToX != null ? { move_to_x: options.moveToX, move_to_y: options.moveToY } : {}),
+      ...(options.spellName ? { spell_name: options.spellName, spell_level: options.spellLevel || 0 } : {}),
+      ...(options.isRanged != null ? { is_ranged: options.isRanged } : {}),
+      ...(options.combatId ? { combat_id: options.combatId } : {}),
+      ...(options.evasiveFootwork != null ? { evasive_footwork: options.evasiveFootwork } : {}),
+    }),
   maneuver: (sessionId, maneuverName, targetId, intent = {}) =>
     api.post(`/game/combat/${sessionId}/maneuver`, {
       ...intent,

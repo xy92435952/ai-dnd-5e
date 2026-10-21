@@ -29,7 +29,6 @@ from services.combat_ready_action_service import (
     build_ready_spell_actor_state,
     build_ready_spell_payload,
     set_ready_spell_concentration_hold,
-    validate_ready_move_destination,
     validate_ready_spell,
 )
 from services.spell_service import spell_service
@@ -56,6 +55,8 @@ async def ready_action(
     combat = combat_result.scalars().first()
     if not combat:
         raise HTTPException(404, "战斗状态不存在")
+    if req.combat_id and str(combat.id) != req.combat_id:
+        raise HTTPException(409, '准备动作所属战斗已变更，请刷新。')
     _assert_expected_turn_token(combat, req.expected_turn_token, detail_prefix="Ready action")
 
     turn_order = combat.turn_order or []
@@ -138,14 +139,9 @@ async def ready_action(
         )
         narration = f"{actor.name} 准备法术：{ready_payload['condition_text']}。"
     elif req.action_type == "move":
-        move_validation = validate_ready_move_destination(
-            combat=combat,
-            actor_id=req.entity_id,
-            to_x=req.move_to_x,
-            to_y=req.move_to_y,
-            turn_state=turn_state,
-            actor_conditions=list(actor.conditions or []),
-        )
+        from services.combat_ready_movement_service import plan_character_ready_move
+        move_validation = await plan_character_ready_move(db, session=session, combat=combat, actor=actor,
+            destination={'x': req.move_to_x, 'y': req.move_to_y}, evasive_footwork=bool(req.evasive_footwork))
         ready_payload = build_ready_move_payload(
             actor_id=req.entity_id,
             actor_name=actor.name,
@@ -153,10 +149,14 @@ async def ready_action(
             target_name=target_name,
             move_from=move_validation["from"],
             move_to=move_validation["to"],
-            move_distance=move_validation["distance"],
+            move_distance=len(move_validation['path']),
             condition_text=req.condition_text,
             trigger_match=req.trigger_match,
         )
+        ready_payload['movement_budget_ft'] = move_validation['budget_ft']
+        ready_payload['movement_cost_ft'] = move_validation['cost_ft']
+        if req.evasive_footwork:
+            ready_payload['evasive_footwork'] = True
         narration = f"{actor.name} \u51c6\u5907\u79fb\u52a8\uff1a{ready_payload['condition_text']}\u3002"
     else:
         ready_payload = build_ready_attack_payload(

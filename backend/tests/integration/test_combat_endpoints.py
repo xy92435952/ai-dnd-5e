@@ -7304,7 +7304,7 @@ async def test_ready_move_triggers_when_target_moves_on_ai_turn(
     await db_session.refresh(ai_turn_combat)
     turn_state = ai_turn_combat.turn_states[sample_character.id]
     assert turn_state["reaction_used"] is True
-    assert turn_state["movement_used"] == 1
+    assert turn_state["movement_used"] == 0  # Ready uses its own movement allowance.
     assert "ready_action" not in turn_state
     assert turn_state["ready_action_resolved"]["action_type"] == "move"
     assert turn_state["ready_action_resolved"]["to"] == {"x": 5, "y": 6}
@@ -7508,7 +7508,7 @@ async def test_ready_move_into_hazard_triggers_environment_damage_on_ai_turn(
     assert sample_character.hp_current == 14
     turn_state = ai_turn_combat.turn_states[sample_character.id]
     assert turn_state["reaction_used"] is True
-    assert turn_state["movement_used"] == 1
+    assert turn_state["movement_used"] == 0  # Ready uses its own movement allowance.
     assert turn_state["ready_action_resolved"]["action_type"] == "move"
     assert turn_state["ready_action_resolved"]["hazard_result"]["cell"] == "5_6"
     assert turn_state["ready_action_resolved"]["actor_state"]["hp_current"] == 14
@@ -7697,7 +7697,7 @@ async def test_ready_move_provokes_opportunity_attack_on_ai_turn(
     assert sample_character.hp_current == 16
     guard_turn_state = ai_turn_combat.turn_states[guard["id"]]
     assert result["turn_state"]["reaction_used"] is True
-    assert result["turn_state"]["movement_used"] == 1
+    assert result["turn_state"]["movement_used"] == 0  # Ready uses its own movement allowance.
     assert result["turn_state"]["ready_action_resolved"]["action_type"] == "move"
     assert result["turn_state"]["ready_action_resolved"]["opportunity_attacks"][0]["attacker"] == guard["name"]
     assert result["turn_state"]["ready_action_resolved"]["actor_state"]["hp_current"] == 16
@@ -11277,7 +11277,7 @@ async def test_spell_attack_roll_response_uses_second_d20_for_disadvantage(
     assert attack_roll["attack_total"] == 9
     assert attack_roll["disadvantage"] is True
     assert attack_roll["roll_state"] == "disadvantage"
-    assert attack_roll["disadvantage_sources"] == ["attacker poisoned"]
+    assert attack_roll["disadvantage_sources"] == ["attacker poisoned", "close range"]
     pending = roll_data["turn_state"]["pending_spell"]
     assert pending["attack_roll"]["d20_rolls"] == [18, 4]
     assert pending["attack_roll"]["d20_selection"] == "disadvantage"

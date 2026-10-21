@@ -153,6 +153,16 @@ class ReadyActionRequest(BaseModel):
     condition_text: Optional[str] = None
     trigger_match: Optional[str] = None
     expected_turn_token: Optional[str] = None
+    combat_id: Optional[str] = None
+    evasive_footwork: Optional[StrictBool] = None
+
+    @model_validator(mode='after')
+    def evasive_move_only(self):
+        if self.evasive_footwork is not None and self.action_type != 'move':
+            raise ValueError('闪避步法只适用于准备移动')
+        if self.evasive_footwork and not (self.combat_id and self.expected_turn_token):
+            raise ValueError('闪避步法的准备移动需要绑定战斗和回合')
+        return self
 
 
 class GrappleShoveRequest(CombatTurnCommand):

@@ -4312,10 +4312,14 @@ export interface components {
              * @default attack
              */
             action_type: string;
+            /** Combat Id */
+            combat_id?: string | null;
             /** Condition Text */
             condition_text?: string | null;
             /** Entity Id */
             entity_id: string;
+            /** Evasive Footwork */
+            evasive_footwork?: boolean | null;
             /** Expected Turn Token */
             expected_turn_token?: string | null;
             /**

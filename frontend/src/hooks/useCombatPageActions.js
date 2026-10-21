@@ -21,7 +21,7 @@ import {
   buildConditionStandUpMoveNotice,
 } from '../utils/conditionRules'
 import { buildGrappleDragMovePreview } from '../utils/grappleDrag'
-import { buildDifficultTerrainMovePreview } from '../utils/movementCost'
+import { buildDifficultTerrainMovePreview, readyMovementTurnState } from '../utils/movementCost'
 import { formatConditionEndSaveLog, formatDelayedTurnLog, formatReadyActionExpiryLog } from '../utils/turnLogs'
 import { mergeRealtimeRoomEvent } from './useRoomRealtime'
 
@@ -157,6 +157,7 @@ function appendReadyActionResultLogs(addLog, readyActionResults = []) {
         dice: readyAction.dice_detail || readyAction.dice || null,
         target_state: readyAction.target_state || null,
         actor_state: readyAction.actor_state || null,
+        evasive_footwork: readyAction.evasive_footwork || null,
         hazard_result: readyAction.hazard_result || null,
         opportunity_attacks: readyAction.opportunity_attacks || readyAction.opportunityAttacks || [],
       },
@@ -604,6 +605,9 @@ export function useCombatPageActions({
     try {
       const entityId = actorId
       if (!entityId) return
+      const movementPreviewState = readyMoveDraft
+        ? readyMovementTurnState(combat?.turn_states?.[entityId], actor)
+        : combat?.turn_states?.[entityId]
       const movementBlockedReason = buildConditionSpeedLockReason(
         actor?.conditions || [],
         actor?.condition_durations || {},
@@ -616,7 +620,7 @@ export function useCombatPageActions({
       const standUpNotice = buildConditionStandUpMoveNotice({
         conditions: actor?.conditions || [],
         durations: actor?.condition_durations || {},
-        turnState: combat?.turn_states?.[entityId],
+        turnState: movementPreviewState,
       })
       if (standUpNotice?.blocksMovement) {
         setError(standUpNotice.reason)
@@ -641,7 +645,7 @@ export function useCombatPageActions({
         destination: { x, y },
         entities: entities || combat?.entities || {},
         entityPositions: entityPositions || combat?.entity_positions || {},
-        turnState: combat?.turn_states?.[entityId],
+        turnState: movementPreviewState,
         reservedMovementCost: standUpNotice?.cost || 0,
       })
       if (grappleDragPreview?.blockedReason) {
@@ -653,7 +657,7 @@ export function useCombatPageActions({
         actorPosition: playerPos || combat?.entity_positions?.[entityId],
         destination: { x, y },
         gridData: combat?.grid_data || {},
-        turnState: combat?.turn_states?.[entityId],
+        turnState: movementPreviewState,
         reservedMovementCost: standUpNotice?.cost || 0,
         baseMovementCost: grappleDragPreview?.movementCost ?? null,
       })
@@ -675,6 +679,7 @@ export function useCombatPageActions({
             ? { conditionText: readyMoveDraft.conditionText || readyMoveDraft.condition_text }
             : {}),
           expectedTurnToken: getCombatTurnToken(combat),
+          ...(options.evasiveFootwork ? { evasiveFootwork: true, combatId: combat?.combat_id } : {}),
         })
         : await handleCheckAction({ kind: 'move', x, y, ...(options.evasiveFootwork ? { evasiveFootwork: true } : {}) })
       if (result) {
@@ -743,6 +748,7 @@ export function useCombatPageActions({
               dice: readyAction.dice_detail || readyAction.dice || null,
               target_state: readyAction.target_state || null,
               actor_state: readyAction.actor_state || null,
+              evasive_footwork: readyAction.evasive_footwork || null,
               hazard_result: readyAction.hazard_result || null,
               opportunity_attacks: readyAction.opportunity_attacks || readyAction.opportunityAttacks || [],
             },
@@ -867,6 +873,8 @@ export function useCombatPageActions({
     onWsEvent,
     onSkillClick,
     isReadyMove: Boolean(readyMoveDraft),
+    cancelReadyMove: () => setReadyMoveDraft(null),
+    readyMoveTurnState: readyMoveDraft ? readyMovementTurnState(combat?.turn_states?.[actorId], actor) : null,
     handleMoveTo,
     handleHelpTarget,
     handleInspectTarget,

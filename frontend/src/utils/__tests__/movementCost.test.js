@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { buildDifficultTerrainMovePreview, buildMovementPathCells } from '../movementCost'
+import { buildDifficultTerrainMovePreview, buildMovementPathCells, readyMovementTurnState } from '../movementCost'
 
 describe('movementCost', () => {
+  it('previews Ready against base speed without borrowing Dash or spent ordinary movement', () => {
+    const state = { movement_used: 12, movement_max: 12, base_movement_max: 6 }
+    const ready = readyMovementTurnState(state)
+    expect(ready.movement_max).toBe(6)
+    expect(ready.movement_used).toBe(0)
+    expect(state.movement_used).toBe(12)
+    expect(readyMovementTurnState({ base_movement_max: 0 }).movement_max).toBe(0)
+  })
   it('builds movement path cells from the actor position to the destination', () => {
     expect(buildMovementPathCells({ x: 5, y: 5 }, { x: 7, y: 5 })).toEqual([
       { key: '6_5', cell: '6_5', x: 6, y: 5 },
