@@ -20,7 +20,8 @@ async def test_character_ready_hit_defends_typed_damage_and_move_replay_preserve
     body = await prepare_ready(db_session, incoming_battle)
     hero.conditions = ['hunters_marked', 'hexed']
     hero.derived = {**hero.derived, 'resistances': ['piercing'], 'immunities': ['cold'], 'vulnerabilities': ['necrotic']}
-    hero.class_resources = {**hero.class_resources, 'temporary_hp': 2}
+    # This suite covers automatic settlement when no defensive resource remains.
+    hero.class_resources = {**hero.class_resources, 'temporary_hp': 2, 'superiority_dice_remaining': 0}
     attacker = Character(id=str(uuid4()), user_id=hero.user_id, session_id=session.id, name='Readied ally',
         char_class='Fighter', race='Human', level=10, hp_current=30, ability_scores=deepcopy(hero.ability_scores),
         derived={'hp_max': 30, 'ac': 15}, is_player=False, conditions=[], condition_durations={},

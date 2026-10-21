@@ -445,6 +445,7 @@ async def _resolve_ready_attack(
             combat_service=combat_service,
             has_ally_adjacent_to=has_ally_adjacent_to,
             reaction_attack=True,
+            defer_hit_effects=allow_incoming_reactions,
         )
     except CombatAttackRollError as exc:
         turn_state.pop("ready_action", None)
@@ -481,7 +482,29 @@ async def _resolve_ready_attack(
     target_new_hp = None
     target_state = None
     concentration_log = None
-    if prepared.attack_result["hit"]:
+    incoming_result = None
+    reaction_prompt = None
+    # Pay before any retaliation: the readied attacker cannot spend this
+    # reaction again on its own incoming damage.
+    source_state = {**get_turn_state(combat, actor_id), 'reaction_used': True}
+    source_state.pop('ready_action', None)
+    save_turn_state(combat, actor_id, source_state)
+    if prepared.attack_result['hit'] and allow_incoming_reactions and not prepared.target_is_enemy:
+        from services.combat_move_continuation_service import resolve_movement_hit
+        from services.combat_service import AttackResult
+        character = await db.get(Character, prepared.target_id)
+        raw_result = AttackResult(prepared.attack_result, prepared.raw_damage,
+            prepared.damage_roll, '', prepared.damage_type)
+        entry = await resolve_movement_hit(db, session, combat, character,
+            attacker={'id': actor_id, 'name': actor.name}, result=raw_result,
+            damage_components=prepared.damage_components, is_ranged=is_ranged, source='ready',
+            deferred_hit_effects=prepared.deferred_hit_effects)
+        incoming_result, reaction_prompt = entry['result'], entry['reaction_prompt']
+        if not incoming_result['awaiting_damage']:
+            target_new_hp = character.hp_current
+            target_state = incoming_result['incoming_attack']['target_state']
+        enemies[:] = list((session.game_state or {}).get('enemies') or [])
+    elif prepared.attack_result["hit"]:
         target_new_hp, concentration_log, target_state = await apply_attack_damage_to_target(
             db,
             session_id=str(session.id),
@@ -500,7 +523,7 @@ async def _resolve_ready_attack(
 
     # Ready already paid an action when declared. This attack spends only the
     # reaction and must not consume/refresh an attack in the actor's own turn.
-    updated_turn_state = dict(prepared.turn_state)
+    updated_turn_state = {**prepared.turn_state, **get_turn_state(combat, actor_id)}
     updated_turn_state["reaction_used"] = True
     updated_turn_state.pop("ready_action", None)
     updated_turn_state["ready_action_resolved"] = {
@@ -511,17 +534,20 @@ async def _resolve_ready_attack(
         "target_id": prepared.target_id,
         "target_name": prepared.target_name,
         "hit": prepared.attack_result["hit"],
-        "damage": prepared.damage if prepared.attack_result["hit"] else 0,
+        "damage": incoming_result['damage'] if incoming_result else prepared.damage if prepared.attack_result["hit"] else 0,
+        **({'awaiting_damage': incoming_result['awaiting_damage']} if incoming_result else {}),
     }
     save_turn_state(combat, actor_id, updated_turn_state)
 
-    damage = prepared.damage if prepared.attack_result["hit"] else 0
+    damage = incoming_result['damage'] if incoming_result else prepared.damage if prepared.attack_result["hit"] else 0
     outcome = "命中" if prepared.attack_result["hit"] else "未命中"
     narration = (
         f"{prepared.player_name} 的准备动作触发："
         f"{prepared.target_name} 移动时发动攻击，{outcome}"
         f"{f'，造成 {damage} 伤害' if damage else ''}。"
     )
+    if incoming_result:
+        narration = incoming_result['narration']
     dice_result = {
         "type": "ready_action",
         "action_type": "attack",
@@ -539,6 +565,7 @@ async def _resolve_ready_attack(
         "raw_damage": prepared.raw_damage,
         "damage_components": list(prepared.damage_components),
         "reaction_used": True,
+        **({'awaiting_damage': incoming_result['awaiting_damage']} if incoming_result else {}),
     }
     if target_state is not None:
         dice_result["target_state"] = target_state
@@ -572,6 +599,8 @@ async def _resolve_ready_attack(
         "target_is_enemy": prepared.target_is_enemy,
         "turn_state": updated_turn_state,
         "narration": narration,
+        **({'awaiting_damage': incoming_result['awaiting_damage'],
+            'incoming_attack': incoming_result.get('incoming_attack'), 'reaction_prompt': reaction_prompt} if incoming_result else {}),
     }
 
 

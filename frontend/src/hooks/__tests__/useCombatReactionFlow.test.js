@@ -62,6 +62,19 @@ describe('reaction command lifecycle', () => {
     expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
   })
 
+  it('waits for another player’s child save even when its private prompt is absent', async () => {
+    useReaction.mockResolvedValue({ pending_movement: true, pending_save: true, reaction_prompt: null,
+      actor_state: { target_id: 'hero', class_resources: { superiority_dice_remaining: 3 } },
+      turn_state: { reaction_used: true }, movement_result: { entity_id: 'hero', x: 6, y: 5 } })
+    const deps = props()
+    const hook = renderHook(() => useCombatReactionFlow(deps))
+    await act(async () => hook.result.current.handleReaction('parry'))
+    expect(deps.setReactionPrompt).toHaveBeenCalledWith(null)
+    expect(deps.setClassResources).toHaveBeenCalledWith({ superiority_dice_remaining: 3 })
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(hook.result.current.reactionRetryPending).toBe(false)
+  })
+
   it.each(['parry', 'shield', 'indomitable', 'precision_attack', 'sweeping_attack', 'trip_attack', 'bardic_maneuver_save'])('restores the original %s choice after a lost response and remount', async type => {
     useReaction.mockRejectedValueOnce(new Error('network'))
     const first = renderHook(() => useCombatReactionFlow(props()))

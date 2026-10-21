@@ -3,6 +3,7 @@ from copy import deepcopy
 from types import SimpleNamespace
 
 from sqlalchemy.orm.attributes import flag_modified
+from models import Character
 
 from services.character_control_service import character_operator
 from services.combat_concentration_service import do_concentration_check
@@ -73,9 +74,21 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
     enemies = list((session.game_state or {}).get("enemies", []))
     attacker = next((enemy for enemy in enemies if str(enemy.get("id")) == str(pending["attacker_id"])), None)
     retaliation_amount = (get_armor_of_agathys_retaliation_damage(character)
-                          if not hit_blocked and not pending.get("is_ranged") else 0)
+                          if not hit_blocked and pending.get('is_attack', True) and not pending.get("is_ranged") else 0)
+    source_character = None if attacker else await db.get(Character, pending['attacker_id'])
+    if source_character and not hit_blocked:
+        effects = pending.get('deferred_hit_effects') or {}
+        if effects.get('eldritch_strike'):
+            from services.eldritch_knight_service import record_eldritch_strike
+            record_eldritch_strike(source_character, combat, character.id)
+        if effects.get('absorb_elements') == (source_character.class_resources or {}).get('absorb_elements') and effects.get('absorb_elements'):
+            resources = dict(source_character.class_resources or {})
+            resources.pop('absorb_elements', None)
+            source_character.class_resources = resources
+            flag_modified(source_character, 'class_resources')
     damage_result = apply_character_damage(character, damage, is_critical=bool(event.get("is_crit")))
     retaliation = None
+    retaliation_prompt = None
     if retaliation_amount and attacker:
         retaliation = apply_armor_of_agathys_retaliation_to_enemy(defender=character,
             attacker_enemy=attacker, enemies=enemies, melee_hit=True,
@@ -83,6 +96,22 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
         if retaliation:
             session.game_state = {**(session.game_state or {}), "enemies": enemies}
             flag_modified(session, "game_state")
+    elif retaliation_amount and source_character:
+        # The readied attacker already spent its reaction. This fixed cold
+        # damage is not an attack and cannot recursively trigger another armor.
+        returned = capture_incoming_hit(source_character, attacker_id=character.id,
+            attacker_name=character.name, attack_roll={'hit': True}, damage=retaliation_amount,
+            damage_type='cold', is_ranged=False)
+        returned.update(is_attack=False, damage_source='armor_of_agathys')
+        if pending.get('movement_owner_id'):
+            returned['movement_owner_id'] = pending['movement_owner_id']
+        reflected = await settle_incoming_hit(db, session, combat, source_character, returned)
+        retaliation_prompt = reflected.pop('reaction_prompt')
+        retaliation = {'source': 'armor_of_agathys', 'defender_id': character.id,
+            'defender_name': character.name, 'target_id': source_character.id,
+            'target_name': source_character.name, 'damage_type': 'cold', 'damage': reflected['damage'],
+            'base_damage': retaliation_amount, 'target_new_hp': source_character.hp_current,
+            'target_state': reflected['target_state'], 'concentration_check': reflected['concentration_check']}
 
     concentration_log = await do_concentration_check(character, damage, session.id, session=session,
         combat=combat, continuation={'source': 'incoming_hit', 'pending_hit': deepcopy(pending),
@@ -110,6 +139,7 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
     prompt = get_turn_state(combat, character.id).get('pending_indomitable')
     if not prompt:
         prompt = await offer_after_incoming_damage(db, session, combat, character, pending, damage)
+    prompt = prompt or retaliation_prompt
     return {"damage": damage, "damage_before_reaction": int(event["damage"]),
         "damage_basis": pending.get("damage_basis", "defended_legacy"),
         "hit_blocked": bool(hit_blocked), "damage_application": damage_result,
@@ -126,6 +156,8 @@ async def offer_after_incoming_damage(db, session, combat, character, pending, d
         attacker_name=pending['attacker_name'], target_id=character.id,
         attack_events=[{**pending['events'][0], 'damage': damage, 'hp_after': character.hp_current}])
     after.update(resolution_stage='after_damage', is_ranged=pending.get('is_ranged', False))
+    if pending.get('movement_owner_id'):
+        after['movement_owner_id'] = pending['movement_owner_id']
     if pending.get('deferred_lair_action'):
         after['deferred_lair_action'] = deepcopy(pending['deferred_lair_action'])
     return await offer_incoming_reaction(db, session, combat, character, after)

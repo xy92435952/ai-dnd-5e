@@ -1,5 +1,6 @@
 from services.dnd_rules import get_effective_derived
 from dataclasses import dataclass
+from copy import deepcopy
 from typing import Any, Callable
 
 from models import Character
@@ -58,6 +59,7 @@ class PreparedDirectAttack:
     defender_interception: dict[str, Any] | None
     raw_damage: int
     damage_components: tuple[dict[str, Any], ...]
+    deferred_hit_effects: dict[str, Any]
 
 
 async def prepare_direct_attack(
@@ -76,6 +78,7 @@ async def prepare_direct_attack(
     has_ally_adjacent_to: Callable[[str, str, list[dict[str, Any]], dict[str, Any]], bool] | None = None,
     positions_override: dict[str, Any] | None = None,
     reaction_attack: bool = False,
+    defer_hit_effects: bool = False,
 ) -> PreparedDirectAttack:
     """Prepare and roll the legacy immediate-damage /action attack path."""
     turn_state = get_turn_state_func(combat, player_id)
@@ -99,6 +102,8 @@ async def prepare_direct_attack(
     target = await resolve_attack_target(db, target_id, enemies, allow_auto_enemy=True, session=session)
     if not target:
         raise CombatAttackRollError(400, "没有可攻击的目标")
+    defer_hit_effects = defer_hit_effects and not target.is_enemy
+    deferred_hit_effects = {}
 
     target_derived = target.derived
     target_name = target.name
@@ -234,7 +239,10 @@ async def prepare_direct_attack(
     attack_result = attack_result_obj.attack_roll
     if attack_result.get('hit'):
         from services.eldritch_knight_service import record_eldritch_strike
-        record_eldritch_strike(player, combat, resolved_target_id)
+        if defer_hit_effects:
+            deferred_hit_effects['eldritch_strike'] = True
+        else:
+            record_eldritch_strike(player, combat, resolved_target_id)
     damage = attack_result_obj.damage
     damage_roll = attack_result_obj.damage_roll
     extra_damage_notes: list[str] = []
@@ -332,7 +340,10 @@ async def prepare_direct_attack(
             enemies=enemies,
             apply_damage_with_resistance=lambda amount, *_args: amount,
             is_crit=bool(attack_result.get("is_crit")),
+            consume=not defer_hit_effects,
         )
+        if defer_hit_effects and absorb.damage_components:
+            deferred_hit_effects['absorb_elements'] = deepcopy(player.class_resources['absorb_elements'])
         damage = absorb.damage
         extra_damage_notes = absorb.extra_damage_notes
         damage_components = sustained.damage_components + absorb.damage_components
@@ -368,6 +379,7 @@ async def prepare_direct_attack(
         defender_interception=defender_interception,
         raw_damage=raw_damage,
         damage_components=damage_components,
+        deferred_hit_effects=deferred_hit_effects,
     )
 
 

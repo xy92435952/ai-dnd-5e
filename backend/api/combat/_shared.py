@@ -464,6 +464,30 @@ def _project_combat_event_for_viewer(
     viewer_can_drive_ai_combat: bool = True,
 ) -> dict:
     projected = payload
+    # A child reaction may return another character's resumed move. Project
+    # each layer by its own actor, including receipts and embedded snapshots.
+    nested_move = payload.get('movement_result')
+    if isinstance(nested_move, dict):
+        projected = {**projected, 'movement_result': _project_combat_event_for_viewer(
+            nested_move, viewer_character_id=viewer_character_id,
+            viewer_can_drive_ai_combat=viewer_can_drive_ai_combat)}
+    owner_id = payload.get('actor_id') or payload.get('entity_id')
+    if owner_id and isinstance(payload.get('turn_state'), dict):
+        clean = _project_turn_states_for_viewer({str(owner_id): payload['turn_state']},
+            viewer_character_id=viewer_character_id)[str(owner_id)]
+        if payload.get('actor_is_enemy'):
+            # Completed monster Ready events are public tactical feedback.
+            # Keep that feedback, without exposing its private pending states.
+            for key in ('ready_action_resolved', 'ready_action_failed', 'ready_action_expired'):
+                if key in payload['turn_state']:
+                    clean[key] = payload['turn_state'][key]
+        projected = {**projected, 'turn_state': clean}
+    snapshot = payload.get('combat')
+    if isinstance(snapshot, dict) and isinstance(snapshot.get('turn_states'), dict):
+        projected = {**projected, 'combat': {**snapshot, 'turn_states': _project_turn_states_for_viewer(
+            snapshot['turn_states'], viewer_character_id=viewer_character_id,
+            public_ready_action_actor_ids={str(entry.get('character_id')) for entry in snapshot.get('turn_order', [])
+                if isinstance(entry, dict) and entry.get('is_enemy')})}}
     prompt = payload.get("reaction_prompt")
     if prompt:
         reactor_character_id = _reaction_prompt_reactor_character_id(prompt)
@@ -565,7 +589,10 @@ def _project_combat_event_for_viewer(
                 clean_results.append(result)
                 continue
             result_actor_id = result.get("actor_id")
-            if result_actor_id and not _viewer_matches_character(viewer_character_id, result_actor_id):
+            result = _project_combat_event_for_viewer(result, viewer_character_id=viewer_character_id,
+                viewer_can_drive_ai_combat=viewer_can_drive_ai_combat)
+            changed = True
+            if result_actor_id and not result.get('actor_is_enemy') and not _viewer_matches_character(viewer_character_id, result_actor_id):
                 clean_results.append(_redact_ready_action_result_payload(result))
                 changed = True
             else:

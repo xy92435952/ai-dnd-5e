@@ -182,6 +182,7 @@ def apply_absorb_elements_damage_rider(
     apply_damage_with_resistance: Callable[[int, str, list, list, list], int],
     roll_dice_func: Callable[[str], dict[str, Any]] | None = None,
     is_crit: bool = False,
+    consume: bool = True,
 ) -> DamageExtraResult:
     """Consume Absorb Elements' one-shot next-melee-hit damage rider."""
     if not attacker or is_ranged:
@@ -215,12 +216,13 @@ def apply_absorb_elements_damage_rider(
     else:
         notes.append(f"Absorb Elements+{applied_extra}({raw_extra}) {damage_type}")
 
-    resources.pop("absorb_elements", None)
-    attacker.class_resources = resources
-    try:
-        flag_modified(attacker, "class_resources")
-    except Exception:
-        pass
+    if consume:
+        resources.pop("absorb_elements", None)
+        attacker.class_resources = resources
+        try:
+            flag_modified(attacker, "class_resources")
+        except Exception:
+            pass
 
     return DamageExtraResult(
         damage=damage + applied_extra,

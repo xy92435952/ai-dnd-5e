@@ -74,6 +74,7 @@ router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRo
 async def combat_move(session_id: str, req: MoveRequest,
     db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
     from api.deps import assert_session_access
+    from api.combat._shared import _project_ai_control_prompts_for_user
     from services.combat_command_service import replay_for_current_operator,remember_combat_response
     from services.state_revision_service import atomic_combat_batch, combat_revision_after_commit
     session=await get_session_or_404(session_id,db)
@@ -81,7 +82,7 @@ async def combat_move(session_id: str, req: MoveRequest,
     key=f'move:{req.request_id}' if req.request_id else None
     if key:
         replay=await replay_for_current_operator(db,session,user_id,key,move_command_payload(req))
-        if replay is not None:return replay
+        if replay is not None:return await _project_ai_control_prompts_for_user(db,session,user_id,replay)
     # Same guards as the old route dependency, after replay admission.
     from services.combat_command_service import assert_no_pending_attack,assert_no_pending_spell,assert_no_pending_smite
     from services.combat_reaction_command_service import assert_no_pending_reaction
@@ -92,7 +93,9 @@ async def combat_move(session_id: str, req: MoveRequest,
         assert_no_pending_attack(combat);assert_no_pending_spell(combat);assert_no_pending_smite(combat)
         await assert_no_pending_reaction(db,combat)
         if req.combat_id and str(req.combat_id)!=str(combat.id):raise HTTPException(409,'战斗已改变，请刷新。')
-    if not key:return await _execute_combat_move(session_id,req,db,user_id)
+    if not key:
+        response = await _execute_combat_move(session_id,req,db,user_id)
+        return await _project_ai_control_prompts_for_user(db,session,user_id,response)
     combat_id=str(combat.id) if combat else req.combat_id
     with atomic_combat_batch(db):
         response=await _execute_combat_move(session_id,req,db,user_id)
@@ -108,7 +111,7 @@ async def combat_move(session_id: str, req: MoveRequest,
         actor_id=req.entity_id,action='move',narration=response.get('narration'),
         combat_over=response.get('combat_over',False),outcome=response.get('outcome'),
         dice_result=response.get('movement')),db=db)
-    return response
+    return await _project_ai_control_prompts_for_user(db,session,user_id,response)
 
 
 @movement_scope
@@ -124,12 +127,23 @@ async def _execute_combat_move(
     enemy_inventory_before = enemy_inventory_snapshot(session)
     if not session.combat_active:
         raise HTTPException(400, "当前不在战斗中")
-    await assert_can_act(session, user_id, req.entity_id, db, allow_incapacitated=bool(continuation))
+    if not continuation:
+        await assert_can_act(session, user_id, req.entity_id, db)
+    else:
+        # A different character's authorized child decision can resume only the
+        # exact saved move, without giving that user control of the mover.
+        from api.deps import assert_session_access
+        await assert_session_access(session, user_id, db)
 
     combat_result = await db.execute(select(CombatState).where(CombatState.session_id == session_id))
     combat = combat_result.scalars().first()
     if not combat:
         raise HTTPException(404, "战斗状态不存在")
+    if continuation:
+        from services.combat_death_save_service import turn_token
+        if (continuation['request'] != req.model_dump() or continuation['turn_token'] != turn_token(combat)
+                or continuation['origin'] != (combat.entity_positions or {}).get(req.entity_id)):
+            raise HTTPException(409, '待恢复移动的请求、位置或回合已经改变，请刷新。')
 
     _assert_expected_turn_token(combat, req.expected_turn_token, detail_prefix="Move")
 

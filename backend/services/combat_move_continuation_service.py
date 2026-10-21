@@ -15,11 +15,14 @@ PENDING_MOVE = 'pending_movement_continuation'
 
 
 async def resolve_movement_hit(db, session, combat, character, *, attacker, result,
-                               damage_components, movement_stop=None, is_ranged=False, source='opportunity'):
+                               damage_components, movement_stop=None, is_ranged=False, source='opportunity', deferred_hit_effects=None):
     pending = capture_incoming_hit(character, attacker_id=attacker['id'],
         attacker_name=attacker['name'], attack_roll=result.attack_roll, damage=result.damage,
         damage_type=result.damage_type or damage_components[0]['damage_type'],
         damage_components=damage_components, is_ranged=is_ranged)
+    pending['movement_owner_id'] = str(character.id)
+    if deferred_hit_effects:
+        pending['deferred_hit_effects'] = deepcopy(deferred_hit_effects)
     prompt = await offer_incoming_reaction(db, session, combat, character, pending)
     settled = None
     if not prompt:
@@ -92,6 +95,56 @@ def public_move_state(state):
     return {key: value for key, value in state.items() if key != PENDING_MOVE}
 
 
+def movement_owner_for_prompt(pending):
+    return (pending.get('movement_owner_id') or
+        ((pending.get('continuation') or {}).get('pending_hit') or {}).get('movement_owner_id'))
+
+
+def movement_waiting_prompt(states, owner_id):
+    """Only saved children of this move can hold up or resume its execution."""
+    ordered = [owner_id, *(actor_id for actor_id in states if actor_id != owner_id)]
+    for actor_id in ordered:
+        state = states.get(actor_id) or {}
+        for key in ('pending_indomitable', 'pending_attack_reaction'):
+            pending = state.get(key) or {}
+            owner = movement_owner_for_prompt(pending)
+            if owner != owner_id and not (actor_id == owner_id and owner is None):
+                continue
+            if pending and (key == 'pending_indomitable' or pending.get('can_react') or
+                    pending.get('resolution_stage') == 'before_damage'):
+                return pending
+    return None
+
+
+async def refresh_movement_hit_state(db, combat, owner_id, reactor_id, response):
+    """Saved results follow completed child saves without replaying damage."""
+    from models import Character
+    from services.combat_temporary_hp_service import build_character_target_state
+    state = get_turn_state(combat, owner_id)
+    frame = deepcopy(state.get(PENDING_MOVE))
+    if not frame or frame.get('phase') != 'ready' or not frame.get('ready_actions'):
+        return
+    result = frame['ready_actions'][-1]
+    result['turn_state'] = deepcopy(get_turn_state(combat, result['actor_id']))
+    incoming = result.get('incoming_attack')
+    if incoming:
+        target = incoming['target_state']
+        retaliation = target.get('retaliation')
+        if retaliation and str(retaliation.get('target_id')) == str(reactor_id):
+            reactor = await db.get(Character, reactor_id)
+            retaliation.update(target_state=build_character_target_state(reactor), target_new_hp=reactor.hp_current)
+            if response.get('concentration_check'):
+                retaliation['concentration_check'] = deepcopy(response['concentration_check'])
+        if str(owner_id) == str(reactor_id) and response.get('concentration_check'):
+            incoming['concentration_check'] = deepcopy(response['concentration_check'])
+        mover = await db.get(Character, owner_id)
+        incoming['target_state'] = {**target, **build_character_target_state(mover)}
+        result['target_state'] = deepcopy(incoming['target_state'])
+        result['target_new_hp'] = mover.hp_current
+    state[PENDING_MOVE] = frame
+    save_turn_state(combat, owner_id, state)
+
+
 async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, enemy_inventory_before, **frame_args):
     from api.combat._shared import _build_combat_snapshot, _broadcast_combat
     from services.combat_enemy_weapon_service import enemy_inventory_snapshot
@@ -110,7 +163,8 @@ async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, e
     return {'entity_id': req.entity_id, 'x': current['x'], 'y': current['y'],
         'positions': positions, 'entity_positions': positions, 'combat': snapshot,
         'combat_revision': int(session.combat_revision or 0), 'session_revision': int(session.session_revision or 0),
-        'pending_movement': True, 'reaction_prompt': pending_prompt, 'pending_save': bool(state.get('pending_indomitable')),
+        'pending_movement': True, 'reaction_prompt': pending_prompt,
+        'pending_save': bool(state.get('pending_indomitable')) or pending_prompt.get('trigger') == 'failed_saving_throw',
         'turn_state': public_move_state(state), 'movement_used': state['movement_used'], 'movement_max': state['movement_max'],
         'narration': f"{entity_name} {'已移动至目标格，等待准备攻击结算' if moved else '的移动等待反应结算，尚未离开当前格'}。",
         'movement': {'type': 'movement', 'pending': True, 'from': frame_args.get('movement_start') or current,
@@ -131,7 +185,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     from api.combat.schemas import MoveRequest
     from services.combat_command_service import combat_receipt, replay_for_current_operator, remember_combat_response
     from services.combat_evasive_service import move_command_payload
-    from services.combat_reaction_command_service import reaction_command_payload, has_pending_reaction, project_pending_reactions
+    from services.combat_reaction_command_service import reaction_command_payload, project_pending_reactions
     from services.combat_temporary_hp_service import build_character_target_state
     from services.state_revision_service import atomic_combat_batch, combat_revision_after_commit, commit_revisioned
     from schemas.ws_events import CombatUpdate
@@ -141,7 +195,12 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     await assert_session_access(session, user_id, db)
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
     state = get_turn_state(combat, req.character_id) if combat else {}
-    frame = deepcopy(state.get(PENDING_MOVE))
+    owner_id = req.character_id
+    for pending in (state.get('pending_indomitable') or {}, state.get('pending_attack_reaction') or {}):
+        if pending.get('pending_reaction_id') == req.pending_reaction_id:
+            owner_id = movement_owner_for_prompt(pending) or owner_id
+    owner_state = get_turn_state(combat, owner_id) if combat else {}
+    frame = deepcopy(owner_state.get(PENDING_MOVE))
     if not frame:
         return await resolve_reaction(session_id, req, db, user_id)
     key = f'reaction:{req.pending_reaction_id}'
@@ -151,26 +210,29 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
     from fastapi import HTTPException
     from services.combat_death_save_service import turn_token
-    if frame['turn_token'] != turn_token(combat) or frame['origin'] != (combat.entity_positions or {}).get(req.character_id):
+    if frame['turn_token'] != turn_token(combat) or frame['origin'] != (combat.entity_positions or {}).get(owner_id):
         raise HTTPException(409, '待恢复移动的位置或回合已经改变，请刷新。')
 
     with atomic_combat_batch(db):
         response = await resolve_reaction(session_id, req, db, user_id)
-        record_settled_movement_hit(combat, req.character_id,
-            (response.get('reaction_effect') or {}).get('incoming_attack'))
-        state = get_turn_state(combat, req.character_id)
+        settled = (response.get('reaction_effect') or {}).get('incoming_attack')
+        if settled and str((settled.get('target_state') or {}).get('target_id')) == str(owner_id):
+            record_settled_movement_hit(combat, owner_id, settled)
+        await refresh_movement_hit_state(db, combat, owner_id, req.character_id, response)
+        state = get_turn_state(combat, owner_id)
         move_req = MoveRequest(**frame['request'])
         projected = await project_pending_reactions(db, combat)
-        if not has_pending_reaction({req.character_id: public_move_state(projected[req.character_id])}):
+        waiting = movement_waiting_prompt(projected, owner_id)
+        if not waiting:
             frame = deepcopy(state.pop(PENDING_MOVE))
-            save_turn_state(combat, req.character_id, state)
+            save_turn_state(combat, owner_id, state)
             moved = await _execute_combat_move(session_id, move_req, db, user_id, continuation=frame)
         else:
             receipt = combat_receipt(session, f'move:{move_req.request_id}') if move_req.request_id else None
             moved = deepcopy(receipt.response) if receipt else {
-                'entity_id': req.character_id, **(combat.entity_positions or {}).get(req.character_id, {})}
-            moved.update(pending_movement=True, pending_save=bool(state.get('pending_indomitable')),
-                reaction_prompt=response.get('reaction_prompt'), turn_state=public_move_state(state))
+                'entity_id': owner_id, **(combat.entity_positions or {}).get(owner_id, {})}
+            moved.update(pending_movement=True, pending_save=waiting.get('trigger') == 'failed_saving_throw',
+                reaction_prompt=waiting, turn_state=public_move_state(state))
             saved = state[PENDING_MOVE]
             moved['opportunity_attacks'] = [{'attacker': entry['attacker'], 'target': entry['target'], **entry['result']}
                 for entry in saved['opportunities']]
@@ -182,19 +244,22 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         actor_state = {**(response.get('actor_state') or {}), **build_character_target_state(actor),
             'target_name': actor.name}
         snapshot = None if moved.get('combat_over') else await _build_combat_snapshot(
-            db, session, combat, viewer_character_id=str(req.character_id))
+            db, session, combat, viewer_character_id=str(owner_id))
         moved.update(combat_revision=stamp, combat=snapshot)
         moved = MoveResult.model_validate(moved).model_dump(mode='json')
-        response.update(combat_revision=stamp, movement_result=moved,
+        actor_move_view = deepcopy(moved)
+        if str(owner_id) != str(req.character_id) and snapshot is not None:
+            actor_move_view['combat'] = await _build_combat_snapshot(db, session, combat, viewer_character_id=str(req.character_id))
+        response.update(combat_revision=stamp, movement_result=actor_move_view, actor_id=req.character_id,
             entity_positions=dict(combat.entity_positions or {}), actor_state=actor_state,
-            turn_state=public_move_state(state), pending_movement=bool(state.get(PENDING_MOVE)),
-            reaction_prompt=moved.get('reaction_prompt'), pending_save=bool(state.get('pending_indomitable')),
+            turn_state=public_move_state(state), pending_movement=bool(get_turn_state(combat, owner_id).get(PENDING_MOVE)),
+            reaction_prompt=moved.get('reaction_prompt'), pending_save=bool(moved.get('pending_save')),
             combat_over=bool(moved.get('combat_over')), outcome=moved.get('outcome'))
         if (response.get('target_state') or {}).get('target_id') == req.character_id:
             response['target_state'] = {**response['target_state'], **actor_state}
         if move_req.request_id:
             remember_combat_response(session, key=f'move:{move_req.request_id}', combat_id=str(combat.id),
-                actor_id=req.character_id, payload=move_command_payload(move_req), response=moved)
+                actor_id=owner_id, payload=move_command_payload(move_req), response=moved)
         remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=req.character_id,
             payload=payload, response=response)
     await commit_revisioned(db, session, session_changed=bool(response['combat_over']), combat_changed=True)
