@@ -9,6 +9,8 @@ from schemas.combat_commands import CombatTurnCommand
 
 
 class MoveRequest(BaseModel):
+    request_id: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    combat_id: Optional[str] = None
     entity_id: str
     to_x: int
     to_y: int

@@ -33,6 +33,11 @@ async def maybe_handle_pre_attack_action(
     """处理不会进入普通攻击主流程的前置动作。"""
     ts = _get_ts(combat, player_id)
 
+    if action_text in {'rescue_drag','release_rescue'}:
+        from services.combat_rescue_service import resolve_rescue
+        return await resolve_rescue(db,session=session,combat=combat,player=player,target_id=target_id,
+            turn_state=ts,release=action_text=='release_rescue')
+
     # Helping a magically sleeping ally uses the 2014 wake action, not an
     # attack advantage on an incapacitated creature.
     if target_id and ('协助' in action_text or 'help' in action_text.lower()):

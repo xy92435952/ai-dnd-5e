@@ -11,6 +11,7 @@ const SKILL_KIND_LABELS = {
   bonus: '附赠',
   move: '移动',
   item: '物品',
+  free: '免费',
 }
 
 const PREDICTED_ATTACK_SKILLS = new Set(['atk', 'sneak', 'smite', 'firebolt', 'sacred_flame'])
@@ -53,7 +54,8 @@ export default function CombatHudSkillBar({
       ? buildCombatRuleTags(prediction, selectedTargetEntity)
       : []
     const info = SKILL_INFO[s.k] || {}
-    const unavailableReason = getSkillUnavailableReason({
+    const rescueIssue = s.k === 'rescue_drag' && selectedTarget && (selectedTargetEntity?.is_enemy || Number(selectedTargetEntity?.hp_current || 0) > 0 || Number(selectedTargetEntity?.death_saves?.failures || 0) >= 3) ? '请选择活着的倒地同伴' : ''
+    const unavailableReason = rescueIssue || getSkillUnavailableReason({
       skill: s,
       turnState,
       isPlayerTurn,
@@ -129,7 +131,7 @@ export default function CombatHudSkillBar({
       <section className="combat-action-preview" id="combat-action-preview" aria-label="行动预览">
         {chosen ? <>
           <div className="combat-action-preview-head"><strong>{chosen.skill.label}</strong><span>{SKILL_KIND_LABELS[chosen.skill.kind] || '行动'} · {chosen.skill.cost || '以规则结算为准'}</span></div>
-          <p>{chosen.info.desc || chosen.skill.reason || '继续后按该行动的规则选择并结算。'}</p>
+          <p>{chosen.skill.desc || chosen.info.desc || chosen.skill.reason || '继续后按该行动的规则选择并结算。'}</p>
           <p>{targetStep}</p>
           {chosen.stats?.length > 0 && <dl className="combat-action-stats">{chosen.stats.map((row, index) => <div key={index}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>}
           {chosen.skill.form_choices?.length > 0 && <label>选择野兽形态

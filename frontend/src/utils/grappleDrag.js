@@ -82,6 +82,7 @@ export function buildGrappleDragMovePreview({
 }
 
 function isGrappledBy(entity, actorId) {
+  if (entity?.class_resources?.assisted_by === String(actorId) && Number(entity.hp_current || 0) <= 0 && !entity.is_dead && !entity.death_saves?.dead) return true
   const conditions = Array.isArray(entity?.conditions) ? entity.conditions : []
   if (!conditions.some(condition => conditionKey(condition) === 'grappled')) return false
 

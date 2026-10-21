@@ -70,7 +70,42 @@ router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRo
 
 
 @router.post("/combat/{session_id}/move", response_model=MoveResult)
-async def combat_move(
+async def combat_move(session_id: str, req: MoveRequest,
+    db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    from api.deps import assert_session_access
+    from services.combat_command_service import replay_for_current_operator,remember_combat_response
+    from services.state_revision_service import atomic_combat_batch
+    session=await get_session_or_404(session_id,db)
+    await assert_session_access(session,user_id,db)
+    key=f'move:{req.request_id}' if req.request_id else None
+    if key:
+        replay=await replay_for_current_operator(db,session,user_id,key,req.model_dump())
+        if replay is not None:return replay
+    # Same guards as the old route dependency, after replay admission.
+    from services.combat_command_service import assert_no_pending_attack,assert_no_pending_spell,assert_no_pending_smite
+    from services.combat_reaction_command_service import assert_no_pending_reaction
+    from services.combat_boss_command_service import assert_no_pending_boss_window
+    combat=await db.scalar(select(CombatState).where(CombatState.session_id==session_id))
+    assert_no_pending_boss_window(session)
+    if combat:
+        assert_no_pending_attack(combat);assert_no_pending_spell(combat);assert_no_pending_smite(combat)
+        await assert_no_pending_reaction(db,combat)
+        if req.combat_id and str(req.combat_id)!=str(combat.id):raise HTTPException(409,'战斗已改变，请刷新。')
+    if not key:return await _execute_combat_move(session_id,req,db,user_id)
+    combat_id=str(combat.id) if combat else req.combat_id
+    with atomic_combat_batch(db):
+        response=await _execute_combat_move(session_id,req,db,user_id)
+        remember_combat_response(session,key=key,combat_id=combat_id,actor_id=req.entity_id,payload=req.model_dump(),response=response)
+    await commit_revisioned(db,session,session_changed=bool(response.get('combat_over')),combat_changed=True)
+    from schemas.ws_events import CombatUpdate
+    await _broadcast_combat(session,None if response.get('combat_over') else combat,CombatUpdate(
+        actor_id=req.entity_id,action='move',narration=response.get('narration'),
+        combat_over=response.get('combat_over',False),outcome=response.get('outcome'),
+        dice_result=response.get('movement')),db=db)
+    return response
+
+
+async def _execute_combat_move(
     session_id: str, req: MoveRequest,
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
@@ -139,7 +174,7 @@ async def combat_move(
             actor_from=cur,
             actor_to=destination,
             positions=positions,
-            targets=await _get_grapple_drag_candidates(db, session, req.entity_id),
+            targets=await _get_grapple_drag_candidates(db, session, req.entity_id, positions),
             grid_data=dict(combat.grid_data or {}),
         )
         if grapple_drag and not grapple_drag.get("applied"):
@@ -191,6 +226,15 @@ async def combat_move(
             ),
             None,
         )
+        mover=await db.get(Character,req.entity_id)
+        if mover:
+            from services.combat_action_rules_service import validate_can_take_action, CombatActionRuleError
+            try:validate_can_take_action(mover)
+            except CombatActionRuleError:
+                movement_stop={'reason':'incapacitated','to':dict(cur)}
+            ts=await refresh_form_turn_limits(db,session,combat,req.entity_id,ts)
+            if not movement_stop and movement_cost > ts['movement_max']-ts['movement_used']:
+                movement_stop={'reason':'speed_changed','to':dict(cur)}
         if movement_stop:
             destination = dict(movement_stop.get("to") or cur)
             grapple_drag = None
@@ -244,6 +288,21 @@ async def combat_move(
                 log_type="combat",
                 dice_result={"hazard": hazard_result},
             ))
+
+    if moved_distance > 0:
+        for dragged in (grapple_drag or {}).get('targets',[]):
+            if dragged.get('rescue') and dragged.get('applied'):
+                passenger_hazard=await apply_movement_hazard(db=db,session=session,combat_state=combat,
+                    entity_id=dragged['target_id'],position=positions[dragged['target_id']],combat_service=svc)
+                if passenger_hazard:
+                    dragged['hazard_result']=passenger_hazard
+                    hazard_result=hazard_result or passenger_hazard
+                    db.add(GameLog(session_id=session_id,role='system',content=hazard_result_to_log_text(passenger_hazard),log_type='combat',dice_result={'hazard':passenger_hazard}))
+        from services.combat_rescue_service import rescue_candidate
+        await rescue_candidate(db,await db.get(Character,req.entity_id),positions)
+
+    from services.combat_rescue_service import rescue_candidate
+    await rescue_candidate(db,await db.get(Character,req.entity_id),positions)
 
     # 借机攻击后检查战斗是否结束
     opp_combat_over, opp_outcome = False, None
@@ -455,7 +514,7 @@ async def _get_moving_condition_durations(db, session, entity_id: str) -> dict:
     return dict(character.condition_durations or {})
 
 
-async def _get_grapple_drag_candidates(db, session, actor_id: str) -> list[dict]:
+async def _get_grapple_drag_candidates(db, session, actor_id: str, positions=None) -> list[dict]:
     state = session.game_state or {}
     candidates: list[dict] = []
     for enemy in state.get("enemies", []) or []:
@@ -482,6 +541,13 @@ async def _get_grapple_drag_candidates(db, session, actor_id: str) -> list[dict]
             "condition_durations": dict(character.condition_durations or {}),
             "is_enemy": False,
         })
+    from services.combat_rescue_service import rescue_candidate
+    actor=await db.get(Character,actor_id)
+    target=await rescue_candidate(db,actor,positions)
+    if target:
+        candidates=[c for c in candidates if c['id']!=str(target.id)]
+        candidates.append({'id':str(target.id),'name':target.name,'conditions':['grappled'],
+            'condition_durations':{'grappled':{'source_id':str(actor_id)}},'rescue':True})
     return candidates
 
 

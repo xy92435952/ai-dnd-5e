@@ -102,6 +102,13 @@ export function createCombatSkillClickHandler({
           if (!getSelectedTarget()) { setError('请先选择目标'); return }
           await handleCheckAction?.({ kind: skill.k, targetId: getSelectedTarget() })
           break
+        case 'rescue_drag':
+          if (!getSelectedTarget()) { setError('请先选择倒地同伴'); return }
+          await handleCheckAction?.({kind:'rescue_drag',targetId:getSelectedTarget()})
+          break
+        case 'release_rescue':
+          await handleCheckAction?.({kind:'release_rescue'})
+          break
         case 'grapple_escape':
           await handleCheckAction?.({ kind: 'grapple_escape' })
           break

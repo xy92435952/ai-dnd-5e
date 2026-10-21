@@ -671,7 +671,7 @@ export function useCombatPageActions({
             : {}),
           expectedTurnToken: getCombatTurnToken(combat),
         })
-        : await gameApi.move(sessionId, entityId, x, y, getCombatTurnToken(combat))
+        : await handleCheckAction({ kind: 'move', x, y })
       if (result) {
         playCombatResult(sessionId, result)
         if (result.combat_over) {
@@ -794,7 +794,7 @@ export function useCombatPageActions({
     } catch (e) {
       setError(formatCombatError(e))
     }
-  }, [actor, actorId, addLog, canActThisTurn, combat, entities, entityPositions, isProcessing, moveMode, onCombatEnded, onLoadCombat, playerPos, readyMoveDraft, sessionId, setCombat, setCombatOver, setError, setMoveMode, setReactionPrompt, setTurnState])
+  }, [actor, actorId, addLog, canActThisTurn, combat, entities, entityPositions, handleCheckAction, isProcessing, moveMode, onCombatEnded, onLoadCombat, playerPos, readyMoveDraft, sessionId, setCombat, setCombatOver, setError, setMoveMode, setReactionPrompt, setTurnState])
 
   const handleHelpTarget = useCallback(async (entityId) => {
     if (!helpMode || !canActThisTurn || isProcessing) return false

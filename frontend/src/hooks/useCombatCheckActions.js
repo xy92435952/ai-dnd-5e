@@ -50,7 +50,11 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
         const body = { combat_id: combat.combat_id, expected_turn_token: token,
           request_id: globalThis.crypto?.randomUUID?.() || `check-${Date.now()}-${Math.random()}` }
         command = { kind: intent.kind, body }
-        if (intent.kind === 'inspect') {
+        if (intent.kind === 'move') {
+          Object.assign(body,{entity_id:actorId,to_x:intent.x,to_y:intent.y})
+        } else if (['rescue_drag','release_rescue'].includes(intent.kind)) {
+          Object.assign(body,{entity_id:actorId,action_text:intent.kind,target_id:intent.targetId || null})
+        } else if (intent.kind === 'inspect') {
           Object.assign(body, { character_id: actorId, target_id: intent.targetId,
             skill: intent.skill || 'investigation' })
         } else {
@@ -69,13 +73,18 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
         }
         remember(command)
       }
-      const result = command.kind === 'inspect'
+      const result = command.kind === 'move'
+        ? await gameApi.move(sessionId,command.body.entity_id,command.body.to_x,command.body.to_y,command.body.expected_turn_token,
+          {request_id:command.body.request_id,combat_id:command.body.combat_id})
+        : ['rescue_drag','release_rescue'].includes(command.kind)
+        ? await gameApi.rescueAlly(sessionId,command.body)
+        : command.kind === 'inspect'
         ? await gameApi.inspectEnemy(sessionId, command.body)
         : command.kind === 'grapple_escape'
           ? await gameApi.grappleEscape(sessionId, command.body)
           : await gameApi.grappleShove(sessionId, command.body)
       if (!current()) return false
-      if (!command.logged) {
+      if (!command.logged && command.kind !== 'move') {
         const cutting = result.cutting_words
         if (cutting?.spent && Number.isFinite(cutting.roll)) {
           const faces = Number(String(cutting.die).replace(/^d/, ''))
@@ -94,11 +103,15 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
       }
       // The receipt may predate a new turn, controller or battle. Never merge its
       // old combat, conditions or resources over the latest accepted snapshot.
-      const fresh = await onLoadCombat?.({ throwOnError: true, scheduleAi: true })
+      const fresh = await onLoadCombat?.({ throwOnError: true, scheduleAi: command.kind !== 'move' && !['rescue_drag','release_rescue'].includes(command.kind) })
       if (!fresh) throw new Error('尚未确认最新战斗状态，请重试取回检定结果。')
       if (!current()) return false
       remember(null)
-      return true
+      if (command.kind !== 'move') return true
+      if (!Object.hasOwn(fresh, 'combat')) return result
+      return { ...result, combat: fresh.combat, combat_over: Boolean(fresh.combatEnded || fresh.combat === null),
+        turn_state: fresh.combat?.turn_states?.[command.body.entity_id],
+        entity_positions: fresh.combat?.entity_positions || result.entity_positions }
     } catch (error) {
       if (!current()) return false
       const status = error.response?.status ?? error.status

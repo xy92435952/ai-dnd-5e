@@ -4,7 +4,7 @@ import { useCombatCheckActions } from '../useCombatCheckActions'
 import { gameApi } from '../../api/client'
 
 vi.mock('../../api/client', () => ({ gameApi: {
-  grappleShove: vi.fn(), grappleEscape: vi.fn(), inspectEnemy: vi.fn(),
+  grappleShove: vi.fn(), grappleEscape: vi.fn(), inspectEnemy: vi.fn(), rescueAlly: vi.fn(), move: vi.fn(),
 } }))
 
 const bard = { char_class: 'Bard', subclass: 'Lore', level: 5,
@@ -28,6 +28,32 @@ beforeEach(() => {
 afterEach(() => sessionStorage.clear())
 
 describe('persistent combat checks', () => {
+  it('uses the fresh battle rather than a completed old movement receipt',async()=>{
+    gameApi.move.mockResolvedValue({combat_over:true,outcome:'objective_success',turn_state:{movement_used:6}})
+    const latest={combat_id:'new',turn_states:{hero:{movement_used:0}},entity_positions:{hero:{x:1,y:1}}}
+    const view=mount({onLoadCombat:vi.fn().mockResolvedValue({combat:latest})})
+    let result
+    await act(async()=>{result=await view.result.current.handleCheckAction({kind:'move',x:7,y:5})})
+    expect(result.combat_over).toBe(false)
+    expect(result.turn_state).toEqual({movement_used:0})
+    expect(result.combat).toBe(latest)
+  })
+
+  it.each(['move','rescue_drag','release_rescue'])('restores %s original command after lost acknowledgement and actor change',async kind=>{
+    const api=kind==='move'?gameApi.move:gameApi.rescueAlly
+    api.mockRejectedValueOnce(new Error('network'))
+    const first=mount()
+    await act(()=>first.result.current.handleCheckAction({kind,x:7,y:5,targetId:'ally'}))
+    expect(first.result.current.checkNeedsRecovery).toBe(true)
+    const original=api.mock.calls[0]
+    first.unmount()
+    const second=mount({canActThisTurn:false,actorId:'other'})
+    await act(()=>second.result.current.handleRecoverCheck())
+    expect(api.mock.calls[1]).toEqual(original)
+    expect(second.result.current.checkNeedsRecovery).toBe(false)
+    expect(second.deps.onLoadCombat).toHaveBeenCalledWith({throwOnError:true,scheduleAi:false})
+  })
+
   it.each(['grapple', 'shove', 'grapple_escape', 'inspect'])('retries the exact %s choice after remount and actor change', async kind => {
     const api = kind === 'inspect' ? gameApi.inspectEnemy
       : kind === 'grapple_escape' ? gameApi.grappleEscape : gameApi.grappleShove

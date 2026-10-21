@@ -45,8 +45,17 @@ def objective_progress(combat, entities):
         cells = {(c.x, c.y) for c in objective.cells}
         positions = combat.entity_positions or {}
         target = len(ids)
-        current = sum((positions.get(i, {}).get('x'), positions.get(i, {}).get('y')) in cells
-                      and entities[i].get('hp_current', 0) > 0 for i in ids)
+        from services.combat_rescue_service import valid_rescue_link
+        def safely_out(i):
+            entity=entities[i]
+            if (positions.get(i,{}).get('x'),positions.get(i,{}).get('y')) not in cells:return False
+            if entity.get('hp_current',0)>0:return True
+            carrier_id=(entity.get('class_resources') or {}).get('assisted_by')
+            carrier=entities.get(carrier_id)
+            return bool((entity.get('death_saves') or {}).get('stable') and carrier
+                and (positions.get(carrier_id,{}).get('x'),positions.get(carrier_id,{}).get('y')) in cells
+                and valid_rescue_link({**carrier,'id':carrier_id},{**entity,'id':i},positions))
+        current = sum(safely_out(i) for i in ids)
         condition_met = current == target
     return {'id': objective.id, 'title': objective.title, 'kind': objective.kind,
             'current': current, 'target': target, 'condition_met': condition_met, 'scope': objective.resolution,
@@ -102,7 +111,7 @@ async def settle_objective(db, session, combat, *, aborted=False):
     characters = [await db.get(Character, i) for i in ids]
     if any(c is None for c in characters):
         return None
-    entities = {str(c.id): {'hp_current': c.hp_current} for c in characters}
+    entities = {str(c.id): {'id':str(c.id),'hp_current':c.hp_current,'death_saves':c.death_saves,'conditions':c.conditions,'class_resources':c.class_resources} for c in characters}
     progress = objective_progress(combat, entities)
     if progress is None:
         return None

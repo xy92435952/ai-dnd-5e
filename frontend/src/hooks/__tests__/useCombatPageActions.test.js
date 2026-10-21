@@ -1957,13 +1957,13 @@ describe('useCombatPageActions websocket sync', () => {
       turn_state: { movement_used: 3 },
     })
     const onCombatEnded = vi.fn()
-    const { result, deps } = renderActions({ moveMode: true, onCombatEnded })
+    const { result, deps } = renderActions({ moveMode: true, onCombatEnded, onLoadCombat: vi.fn().mockResolvedValue({combat:null,combatEnded:true}) })
     await act(async () => { await result.current.handleMoveTo(4, 5) })
     expect(onCombatEnded).toHaveBeenCalledExactlyOnceWith('objective_success')
     expect(deps.setCombat).toHaveBeenCalledWith(null)
     expect(deps.setTurnState).toHaveBeenLastCalledWith(null)
     expect(deps.setMoveMode).toHaveBeenCalledWith(false)
-    expect(deps.onLoadCombat).not.toHaveBeenCalled()
+    expect(deps.onLoadCombat).toHaveBeenCalledWith({throwOnError:true,scheduleAi:false})
   })
 
   it('uses returned combat snapshot and logs hazard damage after movement', async () => {
@@ -2011,10 +2011,10 @@ describe('useCombatPageActions websocket sync', () => {
       await result.current.handleMoveTo(4, 5)
     })
 
-    expect(gameApi.move).toHaveBeenCalledWith('sess-1', 'guest-char', 4, 5, '1:0:guest-char')
+    expect(gameApi.move).toHaveBeenCalledWith('sess-1', 'guest-char', 4, 5, '1:0:guest-char', expect.objectContaining({request_id:expect.any(String),combat_id:'battle-1'}))
     expect(deps.onLoadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
     expect(deps.setCombat).not.toHaveBeenCalledWith(combatSnapshot)
-    expect(deps.setTurnState).toHaveBeenCalledWith({ movement_used: 1, movement_max: 6 })
+    expect(deps.setTurnState).not.toHaveBeenCalled() // The fresh GET, not the old movement receipt, owns current resources.
     expect(addLog).toHaveBeenCalledWith(expect.objectContaining({
       role: 'system',
       log_type: 'combat',
@@ -2320,7 +2320,7 @@ describe('useCombatPageActions websocket sync', () => {
 
     expect(deps.onLoadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
     expect(deps.setCombat).not.toHaveBeenCalledWith(combatSnapshot)
-    expect(deps.setTurnState).toHaveBeenCalledWith({ movement_used: 3, movement_max: 6 })
+    expect(deps.setTurnState).not.toHaveBeenCalled() // The fresh GET, not the old movement receipt, owns current resources.
     expect(addLog).toHaveBeenCalledWith(expect.objectContaining({
       role: 'system',
       log_type: 'combat',
@@ -2602,9 +2602,9 @@ describe('useCombatPageActions websocket sync', () => {
       await result.current.handleMoveTo(4, 5)
     })
 
-    expect(gameApi.move).toHaveBeenCalledWith('sess-1', 'guest-char', 4, 5, '1:0:guest-char')
-    expect(deps.setTurnState).toHaveBeenCalledWith({ movement_used: 4, movement_max: 6, base_movement_max: 6 })
-    expect(deps.setError).not.toHaveBeenCalled()
+    expect(gameApi.move).toHaveBeenCalledWith('sess-1', 'guest-char', 4, 5, '1:0:guest-char', expect.objectContaining({request_id:expect.any(String),combat_id:'battle-1'}))
+    expect(deps.setTurnState).not.toHaveBeenCalled() // The fresh GET owns current resources.
+    expect(deps.setError).toHaveBeenCalledWith('')
     expect(deps.setMoveMode).toHaveBeenCalledWith(false)
   })
 

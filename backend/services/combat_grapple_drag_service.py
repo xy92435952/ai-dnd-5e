@@ -72,8 +72,12 @@ def build_grapple_drag_result(
             occupied=occupied | planned_destinations,
             grid_data=grid_data or {},
         )
+        from services.combat_movement_cost_service import movement_blocked_cells
+        if movement_blocked_cells(grid_data or {},current,destination):
+            blocked_reason='blocked_terrain'
         target_result = {
             "target_id": target_id,
+            **({"rescue":True} if target.get("rescue") else {}),
             "target_name": target.get("name") or "Target",
             "from": {"x": _coord(current, "x"), "y": _coord(current, "y")},
             "to": destination,

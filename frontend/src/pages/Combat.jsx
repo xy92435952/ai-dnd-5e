@@ -372,7 +372,7 @@ export default function Combat() {
       </div>}
 
       {runtime.checkNeedsRecovery && <div className="combat-recovery-banner" role="status">
-        <span>上次擒抱／推撞／挣脱／检视尚未确认，请取回原结果。</span>
+        <span>上次移动／救援／检定尚未确认，请取回原行动结果。</span>
         <button type="button" className="btn-primary" disabled={isProcessing || combatSyncBlocked}
           onClick={actions.handleRecoverCheck}>取回检定结果</button>
       </div>}

@@ -4208,6 +4208,17 @@
       },
       "MoveRequest": {
         "properties": {
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
           "entity_id": {
             "title": "Entity Id",
             "type": "string"
@@ -4222,6 +4233,19 @@
               }
             ],
             "title": "Expected Turn Token"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
           },
           "to_x": {
             "title": "To X",
@@ -9160,7 +9184,6 @@
     },
     "/game/combat/{session_id}/move": {
       "post": {
-        "description": "在战斗格子上移动实体（每回合最多 6 格 = 30ft）",
         "operationId": "combat_move_game_combat__session_id__move_post",
         "parameters": [
           {

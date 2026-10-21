@@ -892,10 +892,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Combat Move
-         * @description 在战斗格子上移动实体（每回合最多 6 格 = 30ft）
-         */
+        /** Combat Move */
         post: operations["combat_move_game_combat__session_id__move_post"];
         delete?: never;
         options?: never;
@@ -3731,10 +3728,14 @@ export interface components {
         };
         /** MoveRequest */
         MoveRequest: {
+            /** Combat Id */
+            combat_id?: string | null;
             /** Entity Id */
             entity_id: string;
             /** Expected Turn Token */
             expected_turn_token?: string | null;
+            /** Request Id */
+            request_id?: string | null;
             /** To X */
             to_x: number;
             /** To Y */

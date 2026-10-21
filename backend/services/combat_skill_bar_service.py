@@ -6,7 +6,7 @@ from services.dnd_rules import _normalize_class
 
 def build_skill_bar(player: Any) -> list[dict[str, Any]]:
     """
-    根据玩家职业 / 等级 / 法术位 / 资源动态生成 10 格技能栏。
+    根据玩家职业 / 等级 / 法术位 / 资源动态生成 10 个数字快捷键与额外救援操作。
     key 1-9+0 对应位置 0-9。
     """
     derived = player.derived or {}
@@ -262,7 +262,14 @@ def build_skill_bar(player: Any) -> list[dict[str, Any]]:
             for i,item in enumerate(bar):
                 if item['kind']=='spell' or item['kind']=='item':
                     bar[i]={**item,'available':False,'reason':'野性变身中请先恢复原形'}
-    return bar[:10]
+    rescue = resources.get('rescue_target')
+    bar=bar[:10]
+    bar.append({'k':'release_rescue' if rescue else 'rescue_drag','label':'放下同伴' if rescue else '救援拖拽',
+        'glyph':'援','key':'','kind':'free' if rescue else 'action','cost':'免费' if rescue else '动作',
+        'available':not bool(resources.get('wild_shape_active')),'requires_target':not bool(rescue),
+        'target_type':'ally' if not rescue else 'none','allows_downed_target':True,
+        'desc':'简化规则：一个动作和一只空手扶住同等或更小体型的倒地同伴，基础移动代价翻倍；不自动稳定或治疗。两人到撤离区且伤者稳定后才算安全撤离。'})
+    return bar
 
 
 def _lay_on_hands_remaining(resources: dict[str, Any], level: int) -> int:

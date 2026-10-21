@@ -35,7 +35,7 @@ async def require_completed_attack(session_id: str, request: Request, db: AsyncS
 class CombatMutationRoute(APIRoute):
     def __init__(self, path, *args, **kwargs):
         guarded = set(kwargs.get("methods") or ()).intersection({"POST", "PUT", "PATCH", "DELETE"})
-        if guarded and not path.endswith(("/action", "/predict", "/attack-roll", "/damage-roll", "/spell-roll", "/spell-confirm", "/spell", "/death-save", "/smite", "/reaction", "/legendary-action", "/legendary-action/skip", "/lair-action", "/lair-action/skip", "/end-turn", "/delay-turn", "/grapple-shove", "/grapple-escape", "/inspect")):
+        if guarded and not path.endswith(("/action", "/move", "/class-feature", "/predict", "/attack-roll", "/damage-roll", "/spell-roll", "/spell-confirm", "/spell", "/death-save", "/smite", "/reaction", "/legendary-action", "/legendary-action/skip", "/lair-action", "/lair-action/skip", "/end-turn", "/delay-turn", "/grapple-shove", "/grapple-escape", "/inspect")):
             dependencies = list(kwargs.get("dependencies") or [])
             if not any(item.dependency is require_completed_attack for item in dependencies):
                 dependencies.insert(0, Depends(require_completed_attack))

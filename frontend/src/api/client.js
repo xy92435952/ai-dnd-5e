@@ -222,8 +222,10 @@ export const gameApi = {
     api.post(`/game/combat/${sessionId}/recover-thrown-weapons`, {
       character_id: characterId,
     }),
-  move:         (sessionId, entityId, toX, toY, expectedTurnToken = null) =>
+  rescueAlly: (sessionId, body) => api.post(`/game/combat/${sessionId}/action`, body),
+  move:         (sessionId, entityId, toX, toY, expectedTurnToken = null, command = {}) =>
     api.post(`/game/combat/${sessionId}/move`, {
+      ...command,
       entity_id: entityId,
       to_x: toX,
       to_y: toY,

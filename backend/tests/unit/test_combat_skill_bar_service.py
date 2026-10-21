@@ -26,7 +26,9 @@ def _character(
 def test_build_skill_bar_returns_ten_slots_with_attack_first():
     bar = build_skill_bar(_character("Fighter", level=1))
 
-    assert len(bar) == 10
+    assert len(bar) == 11
+    assert bar[-1]['k']=='rescue_drag'
+    bar=bar[:10]
     assert bar[0]["k"] == "atk"
     assert bar[-1]["key"] == "0"
     assert bar[-1]["k"] == "pot_heal"

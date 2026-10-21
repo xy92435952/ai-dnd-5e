@@ -28,7 +28,7 @@ router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRo
 
 def basic_action_text(text):
     lowered = text.lower()
-    return any(word in lowered for word in ("闪避", "dodge", "冲刺", "dash", "脱离", "disengage", "协助", "help"))
+    return any(word in lowered for word in ("闪避", "dodge", "冲刺", "dash", "脱离", "disengage", "协助", "help", "rescue_drag", "release_rescue"))
 
 
 @router.post("/combat/{session_id}/action", response_model=CombatActionResult)
@@ -92,6 +92,8 @@ async def combat_action(session_id: str, req: CombatActionRequest,
 
     if not session.combat_active or not combat:
         raise HTTPException(400, "当前不在战斗中")
+    if req.combat_id and str(req.combat_id) != str(combat.id):
+        raise HTTPException(409,'战斗已改变，请刷新。')
     _assert_expected_turn_token(combat, req.expected_turn_token, detail_prefix="Combat action")
     await assert_can_act(session, user_id, actor_id, db)
     assert_no_pending_boss_window(session)

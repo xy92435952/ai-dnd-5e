@@ -22,6 +22,8 @@ async def check_and_cleanup_combat_outcome(
     if automatic_objective(combat):
         result = await settle_objective(db, session, combat)
         if result:
+            from services.combat_rescue_service import clear_rescue_links
+            await clear_rescue_links(db,session)
             await db.delete(combat)
             return True, result['outcome']
         # An authored exit/hold goal replaces the default kill-all victory.
@@ -31,6 +33,8 @@ async def check_and_cleanup_combat_outcome(
     combat_over, outcome = check_combat_over(enemies, player_hp)
 
     if combat_over:
+        from services.combat_rescue_service import clear_rescue_links
+        await clear_rescue_links(db,session)
         session.combat_active = False
         try:
             result = await db.execute(select(CombatState).where(CombatState.session_id == session_id))

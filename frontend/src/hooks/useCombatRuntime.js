@@ -331,7 +331,7 @@ export function useCombatRuntime({
       return
     }
     if (checkNeedsRecovery) {
-      setError('请先取回上次擒抱／推撞／挣脱／检视的结果。')
+      setError('请先取回上次移动／救援／检定的结果。')
       return
     }
     if (flow.bossNeedsRecovery && ![flow.handleLegendaryAction, flow.handleSkipLegendaryAction,
