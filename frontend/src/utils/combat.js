@@ -342,6 +342,7 @@ function normalizeEntityStateUpdate(targetId, update = {}) {
   if ('temporary_hp' in update) normalized.temporary_hp = update.temporary_hp || 0
   if ('wild_shape_hp' in update) normalized.wild_shape_hp = update.wild_shape_hp || 0
   if ('class_resources' in update) normalized.class_resources = update.class_resources || {}
+  if (Number.isInteger(update.position?.x) && Number.isInteger(update.position?.y)) normalized.position = update.position
   return normalized
 }
 
@@ -373,7 +374,9 @@ export function applyEntityStateUpdate(combat, targetIdOrUpdate, maybeUpdate) {
   if ('wild_shape_hp' in update) nextEntity.wild_shape_hp = update.wild_shape_hp
   if ('class_resources' in update) nextEntity.class_resources = update.class_resources
   entities[update.target_id] = nextEntity
-  return { ...combat, entities }
+  return { ...combat, entities, ...(update.position ? {
+    entity_positions: { ...(combat.entity_positions || {}), [update.target_id]: { ...update.position } },
+  } : {}) }
 }
 
 export function applyHpUpdate(combat, targetId, newHp) {

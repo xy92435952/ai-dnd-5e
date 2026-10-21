@@ -24,7 +24,7 @@ from services.indomitable_service import (
 from services.state_revision_service import commit_revisioned, combat_revision_after_commit
 
 PENDING_MANEUVER_SAVE = 'pending_maneuver_save'
-SAVE_MANEUVERS = {'trip': ('绊摔攻击', 'str'), 'goading': ('挑衅攻击', 'wis'), 'menacing': ('威吓攻击', 'wis')}
+SAVE_MANEUVERS = {'trip': ('绊摔攻击', 'str'), 'goading': ('挑衅攻击', 'wis'), 'menacing': ('威吓攻击', 'wis'), 'pushing': ('推离攻击', 'str')}
 
 
 async def maneuver_target(db, session, target_id):
@@ -56,6 +56,8 @@ async def start_maneuver_save(db, *, session, combat, character, pending):
     maneuver = pending['maneuver']
     # Large is index 3. Huge/Gargantuan still take the extra weapon damage.
     reason = ('size' if entity_size(target) > 3 else 'condition_immunity' if is_condition_immune(target, 'prone') else None) if maneuver['name'] == 'trip' else None
+    if maneuver['name'] == 'pushing' and entity_size(target) > 3:
+        reason = 'size'
     if maneuver['name'] == 'menacing' and is_condition_immune(target, 'frightened'):
         reason = 'condition_immunity'
     if reason:
@@ -211,6 +213,9 @@ async def apply_maneuver_condition(db, *, session, combat, pending, enemies, tar
     enemy = target is not None
     if not enemy:
         target = await db.get(Character, pending['target_id'])
+    if maneuver['name'] == 'pushing':
+        from services.combat_pushing_service import apply_pushing
+        return await apply_pushing(db, session=session, combat=combat, pending=pending, enemies=enemies, target_state=target_state)
     if maneuver['name'] in {'goading', 'menacing'}:
         applied = not save['success']
         condition = 'goaded' if maneuver['name'] == 'goading' else 'frightened'

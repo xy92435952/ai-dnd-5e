@@ -4169,6 +4169,8 @@ export interface components {
             cutting_words_roll?: number | null;
             /** Indomitable Die */
             indomitable_die?: ("used" | "other") | null;
+            /** Maneuver Distance Ft */
+            maneuver_distance_ft?: (0 | 5 | 10 | 15) | null;
             /** Pending Reaction Id */
             pending_reaction_id?: string | null;
             /** Pending Spell Id */

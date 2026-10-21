@@ -1,0 +1,218 @@
+"""Hit-bound forced movement, using the battlefield's five-foot grid."""
+from copy import deepcopy
+from math import floor
+
+from fastapi import HTTPException
+from sqlalchemy.orm.attributes import flag_modified
+
+from models import Character
+from services.combat_grid_service import chebyshev_distance
+from services.combat_tactical_service import terrain_kind, WALL_TERRAIN, TOTAL_COVER_TERRAIN
+
+
+def plan_push(combat, *, source_id, target_id, distance_ft):
+    if type(distance_ft) is not int or distance_ft not in (0, 5, 10, 15):
+        raise HTTPException(400, '请选择推离距离：0、5、10或15尺。')
+    positions = combat.entity_positions or {}
+    source, origin = positions.get(str(source_id)), positions.get(str(target_id))
+    if not source or not origin:
+        raise HTTPException(409, '缺少推离双方的位置，请刷新战场。')
+    dx, dy = origin['x'] - source['x'], origin['y'] - source['y']
+    length = max(abs(dx), abs(dy))
+    occupied = {(p['x'], p['y']) for identity, p in positions.items() if str(identity) != str(target_id)}
+    path, reason = [], None
+    previous = origin
+    if not length and distance_ft:
+        reason = 'no_direction'
+    for step in range(1, distance_ft // 5 + 1 if length else 1):
+        point = {'x': origin['x'] + floor(dx * step / length + .5),
+                 'y': origin['y'] + floor(dy * step / length + .5)}
+        if not (0 <= point['x'] < 20 and 0 <= point['y'] < 12):
+            reason = 'boundary'
+        elif terrain_kind((combat.grid_data or {}).get(f"{point['x']}_{point['y']}")) in WALL_TERRAIN | TOTAL_COVER_TERRAIN:
+            reason = 'obstacle'
+        elif (point['x'], point['y']) in occupied:
+            reason = 'occupied'
+        elif point['x'] != previous['x'] and point['y'] != previous['y'] and all(
+            terrain_kind((combat.grid_data or {}).get(key)) in WALL_TERRAIN | TOTAL_COVER_TERRAIN
+            for key in (f"{point['x']}_{previous['y']}", f"{previous['x']}_{point['y']}")):
+            reason = 'corner'
+        if reason:
+            break
+        path.append(point)
+        previous = point
+    return {'from': dict(origin), 'to': dict(path[-1] if path else origin), 'path': path,
+        'requested_distance_ft': distance_ft, 'distance_ft': len(path) * 5, 'blocked_by': reason}
+
+
+def push_options(combat, *, source_id, target_id):
+    if not (combat.entity_positions or {}).get(str(source_id)) or not (combat.entity_positions or {}).get(str(target_id)):
+        return []
+    options = []
+    for distance in (0, 5, 10, 15):
+        plan = plan_push(combat, source_id=source_id, target_id=target_id, distance_ft=distance)
+        label = f'推离攻击：{distance}尺' if distance else '推离攻击：只加伤害，不推开'
+        cost = '消耗1枚优势骰加入伤害；大型及更小目标力量豁免失败后移动，不消耗反应'
+        if plan['blocked_by']:
+            cost += f"；受阻后至多{plan['distance_ft']}尺"
+        if any(terrain_kind((combat.grid_data or {}).get(f"{p['x']}_{p['y']}")) == 'hazard' for p in plan['path']):
+            cost += '；路线经过危险格'
+        options.append({'type': 'pushing_attack', 'label': label, 'cost': cost,
+            'target_id': str(target_id), 'character_id': str(source_id), 'maneuver_distance_ft': distance})
+    return options
+
+
+def _field(entity, key, default=None):
+    return entity.get(key, default) if isinstance(entity, dict) else getattr(entity, key, default)
+
+
+def _write(entity, key, value):
+    if isinstance(entity, dict):
+        entity[key] = value
+    else:
+        setattr(entity, key, value)
+        if hasattr(entity, '_sa_instance_state'):
+            flag_modified(entity, key)
+
+
+async def _entity(db, session, enemies, identity):
+    enemy = next((e for e in enemies if str(e.get('id')) == str(identity)), None)
+    if enemy is not None:
+        return enemy
+    character = await db.get(Character, identity)
+    if character is not None:
+        from services.session_access_service import assert_character_in_session
+        try:
+            await assert_character_in_session(character, session, db)
+        except HTTPException as error:
+            if error.status_code != 403:
+                raise
+            return None
+    return character
+
+
+async def _release_separated_grapples(db, session, combat, enemies, moved_id):
+    from services.combat_grapple_rules_service import grapple_sources, with_grapple_sources
+    from services.dnd_rules import normalize_condition
+    positions, updates = combat.entity_positions or {}, []
+    for identity, position in positions.items():
+        target = await _entity(db, session, enemies, identity)
+        if target is None:
+            continue
+        durations = _field(target, 'condition_durations', {}) or {}
+        sources = grapple_sources(durations)
+        remaining = []
+        for source_id in sources:
+            if str(identity) != str(moved_id) and str(source_id) != str(moved_id):
+                remaining.append(source_id)
+                continue
+            source = await _entity(db, session, enemies, source_id)
+            reach = max(5, int((_field(source, 'derived', {}) or {}).get('grapple_reach_ft', 5)))
+            if chebyshev_distance(positions.get(str(source_id)), position) * 5 <= reach:
+                remaining.append(source_id)
+        if remaining == sources:
+            continue
+        _write(target, 'condition_durations', with_grapple_sources(durations, remaining))
+        if not remaining:
+            _write(target, 'conditions', [c for c in (_field(target, 'conditions', []) or []) if normalize_condition(c) != 'grappled'])
+        updates.append({'target_id': str(identity), 'conditions': list(_field(target, 'conditions', []) or []),
+            'condition_durations': deepcopy(_field(target, 'condition_durations', {}) or {})})
+    return updates
+
+
+async def _hazard_damage(db, session, combat, enemies, target_id, point):
+    from services.combat_hazard_service import resolve_movement_hazard, _resolve_hazard_saving_throw, _damage_after_hazard_save, _character_rule_snapshot
+    from services.combat_resistance_service import apply_character_damage_resistance, apply_enemy_damage_resistance
+    from services.combat_attack_damage_service import apply_attack_damage_to_target
+    hazard = resolve_movement_hazard(combat.grid_data, point)
+    if not hazard:
+        return None
+    target = await _entity(db, session, enemies, target_id)
+    is_enemy = isinstance(target, dict)
+    save = _resolve_hazard_saving_throw(target if is_enemy else _character_rule_snapshot(target), hazard)
+    after_save = _damage_after_hazard_save(hazard['rolled_damage'], hazard, save)
+    resist = apply_enemy_damage_resistance if is_enemy else apply_character_damage_resistance
+    damage, resisted = resist(target, after_save, hazard['damage_type'])
+    hp, concentration, state = await apply_attack_damage_to_target(db, session_id=session.id,
+        session=session, enemies=enemies, target_id=target_id, target_is_enemy=is_enemy,
+        damage=damage, is_melee=False)
+    if concentration:
+        db.add(concentration)
+    return {**hazard, 'trigger': 'forced_movement', 'saving_throw': save,
+        'damage_after_save': after_save, 'final_damage': damage, 'damage': damage,
+        'resistance_applied': resisted, 'hp_after': hp, 'target_state': state,
+        'concentration_check': concentration.dice_result if concentration else None}
+
+
+async def apply_pushing(db, *, session, combat, pending, enemies, target_state):
+    maneuver, identity = pending['maneuver'], str(pending['target_id'])
+    save = maneuver['save_result']
+    result = {'name': 'pushing', 'save': deepcopy(save), 'condition': None,
+        'distance_ft': 0, 'requested_distance_ft': maneuver['distance_ft'],
+        'hazards': [], 'ready_action_results': [], 'target_results': []}
+    if save['success']:
+        result['narration'] = '目标未被推离；优势骰伤害仍然生效。'
+        return result
+    plan = plan_push(combat, source_id=maneuver['source_id'], target_id=identity, distance_ft=maneuver['distance_ft'])
+    result.update({k: v for k, v in plan.items() if k != 'distance_ft'})
+    result['path'] = []
+    for point in plan['path']:
+        old = dict(combat.entity_positions[identity])
+        if terrain_kind((combat.grid_data or {}).get(f"{point['x']}_{point['y']}")) in WALL_TERRAIN | TOTAL_COVER_TERRAIN:
+            result['blocked_by'] = 'obstacle'
+            break
+        if any(str(other) != identity and pos == point for other, pos in combat.entity_positions.items()):
+            result['blocked_by'] = 'occupied'
+            break
+        combat.entity_positions = {**combat.entity_positions, identity: dict(point)}
+        flag_modified(combat, 'entity_positions')
+        result['path'].append(dict(point))
+        result['distance_ft'] += 5
+        result['target_results'].extend(await _release_separated_grapples(db, session, combat, enemies, identity))
+        hazard = await _hazard_damage(db, session, combat, enemies, identity, point)
+        if hazard:
+            result['hazards'].append(hazard)
+        # Forced displacement itself never invokes opportunity attacks. Ready
+        # actions still observe movement; a readied *voluntary* move can provoke.
+        session.game_state = {**session.game_state, 'enemies': enemies}
+        flag_modified(session, 'game_state')
+        from services.combat_ready_action_service import resolve_ready_actions_for_movement
+        from api.combat._shared import svc, _has_ally_adjacent_to, _resolve_opportunity_attacks
+        ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
+            moving_id=identity, old_pos=old, new_pos=point, combat_service=svc,
+            has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=_resolve_opportunity_attacks)
+        result['ready_action_results'].extend(ready)
+        for reaction in ready:
+            result['target_results'].extend(s for s in (reaction.get('target_state'), reaction.get('actor_state')) if s)
+            result['target_results'].extend(reaction.get('target_results') or [])
+            if reaction.get('action_type') == 'move' and reaction.get('applied') and reaction.get('to'):
+                result['target_results'].append({'target_id': reaction['actor_id'], 'position': deepcopy(reaction['to'])})
+        enemies[:] = (session.game_state or {}).get('enemies', enemies)
+        # A readied effect can relocate the target; do not overwrite that move.
+        if combat.entity_positions.get(identity) != point:
+            result['blocked_by'] = 'interrupted'
+            break
+    entity = await _entity(db, session, enemies, identity)
+    if target_state is not None:
+        target_state.update(position=deepcopy(combat.entity_positions[identity]),
+            hp_current=_field(entity, 'hp_current'), new_hp=_field(entity, 'hp_current'),
+            conditions=list(_field(entity, 'conditions', []) or []),
+            condition_durations=deepcopy(_field(entity, 'condition_durations', {}) or {}))
+        if not isinstance(entity, dict):
+            from services.combat_temporary_hp_service import build_character_target_state
+            from services.dnd_rules import get_temporary_hp, get_wild_shape_hp
+            target_state.update(build_character_target_state(entity))
+            target_state.update(temporary_hp=get_temporary_hp(entity), wild_shape_hp=get_wild_shape_hp(entity),
+                class_resources=deepcopy(entity.class_resources or {}))
+        elif _field(entity, 'hp_current', 0) <= 0:
+            target_state['life_state'] = 'dead'
+    result['to'] = deepcopy(combat.entity_positions[identity])
+    # Final state wins over intermediate grapple/ready snapshots for this target.
+    if target_state:
+        result['target_results'].append(deepcopy(target_state))
+    result['narration'] = f"目标被推离{result['distance_ft']}尺，不消耗其移动力，不触发借机攻击。"
+    if result.get('blocked_by'):
+        result['narration'] += '路线受阻，停在最后可用位置。'
+    if result['hazards']:
+        result['narration'] += f"危险地形另造成{sum(h['final_damage'] for h in result['hazards'])}点伤害。"
+    return result

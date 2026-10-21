@@ -44,6 +44,6 @@ export const MANEUVERS = [
   { id: 'disarm',    name: '缴械',     desc: '目标力量豁免失败则掉落武器 + 优越骰伤害', icon: '🤚', needsTarget: true  },
   { id: 'riposte',   name: '反击',     desc: '敌人攻击未中时用反应攻击 + 优越骰伤害', icon: '⚔️', needsTarget: false },
   { id: 'menacing', name: '威吓攻击', desc: '武器命中后选择：加入优势骰伤害；感知豁免失败后恐惧你，至你下一回合结束', icon: '😱', triggerOnly: true },
-  { id: 'pushing',   name: '推力攻击', desc: '将目标推开15尺 + 优越骰伤害', icon: '💨', needsTarget: true  },
+  { id: 'pushing', name: '推离攻击', desc: '武器命中后选择距离：优势骰加入伤害；大型及更小目标力量豁免失败时推开至多15尺', icon: '💨', triggerOnly: true },
   { id: 'goading', name: '挑衅攻击', desc: '武器命中后选择：加入优势骰伤害；感知豁免失败后攻击其他人具有劣势，至你下一回合结束', icon: '🤬', triggerOnly: true },
 ]

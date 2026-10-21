@@ -7,6 +7,16 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it('separates push distance, save and terrain damage from weapon damage', () => {
+    const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
+      maneuver_damage: { name: 'pushing', count: 1, faces: 10, rolls: [4], total: 4 },
+      maneuver_effect: { name: 'pushing', save: { total: 5, dc: 15, success: false },
+        distance_ft: 10, blocked_by: 'wall', hazards: [{ label: '火堆', final_damage: 3 }] },
+    } })
+    expect(view.sections.find(section => section.kind === 'dice').items).toEqual([
+      '推离 1d10 (4) = 4', '推离力量豁免 5 vs DC15：失败', '实际推离 10尺（路线受阻）', '火堆：3点伤害',
+    ])
+  })
   it('reports menacing immunity without saying that the creature resisted prone', () => {
     const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
       maneuver_damage: { name: 'menacing', count: 1, faces: 10, rolls: [4], total: 4 },

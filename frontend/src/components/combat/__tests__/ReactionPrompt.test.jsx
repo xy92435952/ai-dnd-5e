@@ -3,6 +3,18 @@ import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 
 describe('ReactionPrompt', () => {
+  it.each([0, 15])('forwards the chosen push distance %i from the server prompt', distance => {
+    const onReact = vi.fn()
+    render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={{
+      trigger: 'weapon_attack_roll', reactor_character_id: 'hero', pending_reaction_id: 'push', combat_id: 'battle',
+      options: [0, 5, 10, 15].map(ft => ({ type: 'pushing_attack', target_id: 'enemy',
+        maneuver_distance_ft: ft, label: `推离 ${ft}尺` })),
+    }} />)
+    fireEvent.click(screen.getByRole('button', { name: `推离 ${distance}尺` }))
+    expect(onReact).toHaveBeenCalledWith('pushing_attack', 'enemy', 'hero', expect.objectContaining({
+      maneuver_distance_ft: distance, pending_reaction_id: 'push', combat_id: 'battle',
+    }))
+  })
   it('shows a maneuver inspiration choice as a saving throw without spending a reaction', () => {
     const onReact = vi.fn(), onCancel = vi.fn()
     const prompt = { trigger: 'maneuver_saving_throw', reactor_character_id: 'hero', target_id: 'hero',

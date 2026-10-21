@@ -9954,6 +9954,10 @@ button.companion-signal-item:focus-visible {
 }
 .reaction-prompt-card {
   width: min(420px, calc(100vw - 28px));
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 16px;
   background: linear-gradient(180deg, rgba(25,10,8,.96), rgba(8,5,10,.96));
   border: 1px solid var(--flame);

@@ -5219,6 +5219,23 @@
             ],
             "title": "Indomitable Die"
           },
+          "maneuver_distance_ft": {
+            "anyOf": [
+              {
+                "enum": [
+                  0,
+                  5,
+                  10,
+                  15
+                ],
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maneuver Distance Ft"
+          },
           "pending_reaction_id": {
             "anyOf": [
               {

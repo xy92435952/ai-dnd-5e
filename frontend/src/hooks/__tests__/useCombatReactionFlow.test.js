@@ -94,6 +94,17 @@ describe('reaction command lifecycle', () => {
     await act(async () => { await restored.result.current.handleReaction('indomitable', null, 'hero', { indomitable_die: 'used' }) })
     expect(useReaction.mock.calls[1]).toEqual(original)
   })
+  it.each([0, 15])('retains the chosen push distance %i through a lost response and remount', async distance => {
+    useReaction.mockRejectedValueOnce(new Error('network'))
+    const first = renderHook(() => useCombatReactionFlow(props()))
+    await act(async () => first.result.current.handleReaction('pushing_attack', 'enemy', 'hero', { maneuver_distance_ft: distance }))
+    const original = useReaction.mock.calls[0]
+    expect(original[4]).toMatchObject({ maneuverDistanceFt: distance, pendingReactionId: 'event', combatId: 'battle' })
+    first.unmount()
+    const restored = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: null })))
+    await act(async () => restored.result.current.handleReaction('pushing_attack', 'enemy', 'hero', { maneuver_distance_ft: 5 }))
+    expect(useReaction.mock.calls[1]).toEqual(original)
+  })
 
   it('deduplicates clicks and displays the actual server dice', async () => {
     let resolve

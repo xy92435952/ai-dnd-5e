@@ -100,9 +100,12 @@ class ReactionRequest(BaseModel):
     cutting_words_roll: Optional[int] = None
     bardic_inspiration_roll: Optional[int] = None
     indomitable_die: Optional[Literal['used', 'other']] = None
+    maneuver_distance_ft: Optional[Literal[0, 5, 10, 15]] = None
 
     @model_validator(mode="after")
     def server_bardic_dice(self):
+        if (self.reaction_type == 'pushing_attack') != (self.maneuver_distance_ft is not None):
+            raise ValueError('推离攻击必须选择0、5、10或15尺；其他反应不可指定推离距离')
         if self.indomitable_die is not None and self.reaction_type != 'indomitable':
             raise ValueError('只有不屈选择可以指定重掷的d20')
         if self.bardic_inspiration_roll is not None or self.cutting_words_roll is not None:

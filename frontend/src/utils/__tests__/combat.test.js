@@ -834,3 +834,14 @@ describe('combat grid helpers', () => {
     expect(updated.entities.p2).toBe(combat.entities.p2)
   })
 })
+
+
+it('applies authoritative push positions together with HP without mutating the old board', () => {
+  const before = { entities: { target: { hp_current: 20 }, ally: { hp_current: 10 } },
+    entity_positions: { target: { x: 5, y: 5 }, ally: { x: 3, y: 5 } } }
+  const after = applyActionResultEntityStates(before, { target_state: {
+    target_id: 'target', hp_current: 8, position: { x: 8, y: 5 } } })
+  expect(after.entity_positions).toEqual({ target: { x: 8, y: 5 }, ally: { x: 3, y: 5 } })
+  expect(after.entities.target.hp_current).toBe(8)
+  expect(before.entity_positions.target.x).toBe(5)
+})

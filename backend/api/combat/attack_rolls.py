@@ -402,7 +402,11 @@ async def damage_roll(
     maneuver_effect = await apply_maneuver_condition(db, session=session, combat=combat, pending=pending, enemies=enemies, target_state=target_state)
     if maneuver_effect:
         narration += f" {maneuver_effect['narration']}"
+        if maneuver_effect['name'] == 'pushing' and target_state:
+            target_new_hp = target_state.get('hp_current', target_new_hp)
     target_results = [sweeping['target_state']] if sweeping and sweeping.get('target_state') else []
+    if maneuver_effect and maneuver_effect['name'] == 'pushing':
+        target_results.extend(maneuver_effect.get('target_results', []))
     if sweeping:
         narration += f" {sweeping['narration']}"
     if damage_resolution.target_is_enemy or sweeping:

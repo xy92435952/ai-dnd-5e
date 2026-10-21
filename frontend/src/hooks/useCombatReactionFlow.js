@@ -37,6 +37,7 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
         options: pendingSpellId ? { pendingSpellId } : {
           pendingReactionId, combatId: option.combat_id || prompt.combat_id || combat?.combat_id,
           ...(option.indomitable_die ? { indomitableDie: option.indomitable_die } : {}),
+          ...(option.maneuver_distance_ft != null ? { maneuverDistanceFt: option.maneuver_distance_ft } : {}),
         } }
     }
     const remember = value => {

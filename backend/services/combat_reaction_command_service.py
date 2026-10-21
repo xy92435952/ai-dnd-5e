@@ -15,6 +15,8 @@ REACTION_KEYS = ("pending_attack_reaction", "pending_spell_reaction")
 
 def reaction_command_payload(req, *, spell_save=False):
     excluded = {'cutting_words_roll', 'bardic_inspiration_roll'}
+    if getattr(req, 'maneuver_distance_ft', None) is None:
+        excluded.add('maneuver_distance_ft')
     if getattr(req, 'indomitable_die', None) is None:
         excluded.add('indomitable_die')  # Keep pre-selection receipts replayable.
     if spell_save:
