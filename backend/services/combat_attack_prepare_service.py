@@ -96,6 +96,7 @@ async def prepare_attack_roll(
     enemies: list[dict[str, Any]],
     weapon_name: str | None = None,
     use_war_magic: bool = False,
+    maneuver: str | None = None,
     combat_service: CombatService = svc,
     roll_attack_func: Callable[..., dict[str, Any]] = roll_attack,
     get_turn_state_func: Callable[[Any, str], dict[str, Any]] = get_turn_state,
@@ -152,10 +153,25 @@ async def prepare_attack_roll(
     attacker_position = positions.get(str(player_id))
     target_position = positions.get(str(resolved_target_id))
     is_ranged = action_type == "ranged"
+    if maneuver and action_type not in {'melee', 'ranged'}:
+        raise CombatAttackRollError(400, '攻击战技需要武器攻击。')
+    from services.combat_attack_maneuver_service import validate_declared_maneuver, spend_declared_maneuver, add_precision_bonus
+    from services.combat_ammunition_service import melee_weapon_reach
+    validate_declared_maneuver(player, maneuver, is_ranged=is_ranged)
+    if form:
+        range_weapon = natural_weapon(player, int(turn_state.get('attacks_made', 0)))
+    elif is_offhand:
+        range_weapon = offhand_weapon
+    elif is_martial_arts:
+        range_weapon = None
+    else:
+        range_weapon = choose_attack_weapon(player.equipment, is_ranged=is_ranged, weapon_name=weapon_name)
+    reach = melee_weapon_reach(range_weapon) + (5 if maneuver == 'lunging' else 0)
     in_range, distance, range_error = check_attack_range_func(
         attacker_position,
         target_position,
         is_ranged,
+        **({'melee_reach': reach} if not is_ranged and reach != 5 else {}),
     )
     if not in_range:
         raise CombatAttackRollError(400, range_error or "目标不在攻击范围内")
@@ -293,6 +309,7 @@ async def prepare_attack_roll(
     )
     final_advantage = roll_state == "advantage"
     final_disadvantage = roll_state == "disadvantage"
+    attack_maneuver = spend_declared_maneuver(player, maneuver)
     attack_roll_result = roll_attack_func(
         attacker={"derived": attack_attacker_derived, "conditions": player_conditions},
         target={"derived": attack_target_derived},
@@ -353,6 +370,7 @@ async def prepare_attack_roll(
             attack_roll_result,
             bardic_inspiration=bardic_inspiration,
         )
+    attack_roll_result = add_precision_bonus(attack_roll_result, attack_maneuver)
     attack_roll_result = {
         **attack_roll_result,
         "advantage": final_advantage,
@@ -430,6 +448,8 @@ async def prepare_attack_roll(
     )
     if defender_interception:
         pending_attack["defender_interception"] = defender_interception
+    if attack_maneuver:
+        pending_attack['maneuver'] = attack_maneuver
     if use_war_magic:
         pending_attack['war_magic'] = True
         turn_state['war_magic_ready'] = False

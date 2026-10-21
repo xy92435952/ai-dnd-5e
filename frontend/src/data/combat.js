@@ -36,7 +36,8 @@ export const DEFAULT_SKILL_BAR = [
 
 // 战斗宗师战技列表（Battle Master Maneuvers）
 export const MANEUVERS = [
-  { id: 'precision', name: '精准攻击', desc: '攻击未命中时，通过战技提示将优势骰加到本次攻击检定上', icon: '🎯', needsTarget: false, triggerOnly: true },
+  { id: 'precision', name: '精准攻击', desc: '以当前武器攻击所选目标，将优势骰加入本次攻击检定；也可普通攻击未命中后再决定', icon: '🎯', needsTarget: true, attackManeuver: true },
+  { id: 'lunging', name: '突刺攻击', desc: '以当前近战武器攻击所选目标，本次触及增加5尺；命中后额外造成优势骰伤害', icon: '🗡️', needsTarget: true, attackManeuver: true },
   { id: 'rally', name: '振奋', desc: '附赠动作：同伴获得优势骰＋魅力调整值的临时生命值，不叠加、保留较高值', icon: '📯', needsTarget: true },
   { id: 'trip',      name: '绊摔',     desc: '目标力量豁免失败则倒地 + 优越骰伤害', icon: '🦶', needsTarget: true  },
   { id: 'disarm',    name: '缴械',     desc: '目标力量豁免失败则掉落武器 + 优越骰伤害', icon: '🤚', needsTarget: true  },

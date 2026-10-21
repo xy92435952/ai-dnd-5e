@@ -2177,6 +2177,8 @@ export interface components {
             is_offhand: boolean;
             /** Lucky D20 Value */
             lucky_d20_value?: number | null;
+            /** Maneuver */
+            maneuver?: ("precision" | "lunging") | null;
             /** Request Id */
             request_id: string;
             /** Second D20 Value */
@@ -2846,6 +2848,14 @@ export interface components {
             is_crit?: boolean | null;
             /** Log Msg */
             log_msg?: string | null;
+            /** Maneuver */
+            maneuver?: {
+                [key: string]: unknown;
+            } | null;
+            /** Maneuver Damage */
+            maneuver_damage?: {
+                [key: string]: unknown;
+            } | null;
             /** Outcome */
             outcome?: string | null;
             /**

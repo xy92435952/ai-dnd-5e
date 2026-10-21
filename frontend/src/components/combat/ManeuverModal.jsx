@@ -18,6 +18,7 @@ export default function ManeuverModal({ diceType, remaining, known, combat, play
   const hasDice = remaining > 0
   const available = MANEUVERS.filter(m => !known || known.includes(m.id))
   const unavailableReason = hasDice ? '' : '没有可用优越骰'
+  const requiresAttackTarget = maneuver => maneuver.attackManeuver && !selectedTarget
   const handleUse = (maneuverId) => {
     if (!hasDice) return
     if (maneuverId === 'rally') {
@@ -68,9 +69,9 @@ export default function ManeuverModal({ diceType, remaining, known, combat, play
               <button
                 type="button"
                 className="maneuver-modal-action"
-                disabled={!hasDice || m.triggerOnly || (m.id === 'rally' && (!rallyTarget || combat?.turn_states?.[playerId]?.bonus_action_used))}
-                title={unavailableReason || (m.triggerOnly ? m.desc : m.id === 'rally' && !rallyTarget ? '先选择振奋的同伴' : m.name)}
-                aria-disabled={!hasDice || m.triggerOnly || (m.id === 'rally' && (!rallyTarget || combat?.turn_states?.[playerId]?.bonus_action_used))}
+                disabled={!hasDice || m.triggerOnly || requiresAttackTarget(m) || (m.id === 'rally' && (!rallyTarget || combat?.turn_states?.[playerId]?.bonus_action_used))}
+                title={unavailableReason || (requiresAttackTarget(m) ? '先选择攻击目标' : m.triggerOnly ? m.desc : m.id === 'rally' && !rallyTarget ? '先选择振奋的同伴' : m.name)}
+                aria-disabled={!hasDice || m.triggerOnly || requiresAttackTarget(m) || (m.id === 'rally' && (!rallyTarget || combat?.turn_states?.[playerId]?.bonus_action_used))}
                 aria-label={`发动战技 ${m.name}。${m.desc}`}
                 onClick={() => handleUse(m.id)}
               >

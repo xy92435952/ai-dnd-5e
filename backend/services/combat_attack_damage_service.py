@@ -61,6 +61,7 @@ class AttackDamageResolution:
     damage_after_resistance: int
     resistance_applied: bool
     resistance_sources: tuple[str, ...]
+    maneuver_damage: dict | None = None
 
 
 def find_pending_attack(turn_states: dict[str, Any], pending_attack_id: str):
@@ -129,6 +130,11 @@ async def resolve_pending_attack_damage(
         positions = {}
 
     damage_type = pending.get("damage_type") or player_derived.get("damage_type", "钝击")
+    from services.combat_attack_maneuver_service import roll_attack_maneuver_damage
+    maneuver_damage = roll_attack_maneuver_damage(pending)
+    if maneuver_damage:
+        damage += maneuver_damage['total']
+        extra_damage_notes.append(f"突刺攻击 +{maneuver_damage['total']}")
     damage_extras = resolve_damage_extras(
         damage=damage,
         extra_damage_notes=extra_damage_notes,
@@ -189,6 +195,7 @@ async def resolve_pending_attack_damage(
         ),
         resistance_applied=damage_extras.resistance_applied,
         resistance_sources=damage_extras.resistance_sources,
+        maneuver_damage=maneuver_damage,
     )
 
 async def apply_attack_damage_to_target(

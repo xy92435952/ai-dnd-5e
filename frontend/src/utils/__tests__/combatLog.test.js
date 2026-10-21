@@ -7,6 +7,13 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it('explains Precision and critical Lunging dice in persistent combat logs', () => {
+    const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
+      attack: { d20: 5, attack_bonus: 5, attack_total: 16, hit: true, maneuver: { name: 'precision', roll: 6 } },
+      maneuver_damage: { name: 'lunging', count: 2, faces: 8, rolls: [3, 4], total: 7 },
+    } })
+    expect(view.sections.find(section => section.kind === 'dice').items).toEqual(['d20 5 +5 +精准 6 = 16', '突刺 2d8 (3+4) = 7'])
+  })
   it('separates attack rules, dice, narration, and hp state changes', () => {
     const view = buildCombatLogView({
       role: 'player',

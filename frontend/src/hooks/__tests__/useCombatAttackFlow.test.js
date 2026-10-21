@@ -114,6 +114,32 @@ describe('authoritative combat attacks', () => {
     expect(result.current.attackNeedsRecovery).toBe(false)
     expect(sessionStorage.length).toBe(0)
   })
+  it.each(['precision', 'lunging'])('preserves declared %s through a lost response and remount', async (maneuver) => {
+    attackRoll.mockRejectedValueOnce(new Error('Failed to fetch'))
+    const first = setup()
+    await act(async () => first.result.current.handleAttack({ maneuver }))
+    const intent = attackRoll.mock.calls[0][1]
+    expect(intent.maneuver).toBe(maneuver)
+    first.unmount()
+    const restored = setup({ selectedTarget: 'other', selectedWeaponName: 'Dagger' })
+    await run(restored.result)
+    expect(attackRoll.mock.calls[1][1]).toEqual(intent)
+    expect(damageRoll).toHaveBeenCalledExactlyOnceWith('session', 'hit-1')
+    expect(sessionStorage.length).toBe(0)
+  })
+  it('shows the server maneuver roll without inventing or replacing weapon dice', async () => {
+    attackRoll.mockResolvedValue({ ...hit, maneuver: { name: 'precision', roll: 6 } })
+    const first = setup()
+    await act(async () => first.result.current.handleAttack({ maneuver: 'precision' }))
+    expect(first.deps.showDice).toHaveBeenNthCalledWith(1, expect.objectContaining({ result: 15, label: '攻击检定（精准 +6）' }))
+    first.unmount()
+    const maneuverDamage = { name: 'lunging', faces: 8, count: 2, rolls: [3, 4], total: 7 }
+    damageRoll.mockResolvedValue({ ...damage, is_crit: true, maneuver_damage: maneuverDamage })
+    const second = setup()
+    await act(async () => second.result.current.handleAttack({ maneuver: 'lunging' }))
+    expect(second.deps.showDice).toHaveBeenLastCalledWith(expect.objectContaining({ faces: 6, rolls: [2, 5], label: '伤害骰（暴击） · 突刺 d8：3+4' }))
+    expect(second.deps.addLog).toHaveBeenCalledWith(expect.objectContaining({ dice_result: expect.objectContaining({ maneuver_damage: maneuverDamage }) }))
+  })
   it('lets accepted multiplayer events own audio instead of duplicating HTTP feedback', async () => {
     const { result } = setup({ isMultiplayer: true })
     await run(result)

@@ -161,6 +161,17 @@ def is_ammunition_weapon(weapon: dict[str, Any]) -> bool:
     return _has_ammunition_property(weapon)
 
 
+def melee_weapon_reach(weapon: dict | None) -> int:
+    if not weapon:
+        return 5
+    name = weapon.get('name')
+    catalog = WEAPONS.get(name) or next((item for item in WEAPONS.values() if item.get('zh') == name), {})
+    properties = weapon.get('properties', catalog.get('properties', [])) or []
+    if isinstance(properties, str):
+        properties = [properties]
+    return 10 if any(str(prop).lower() in {'reach', '触及'} for prop in properties) else 5
+
+
 def is_thrown_weapon(weapon: dict[str, Any]) -> bool:
     return _has_thrown_property(weapon)
 

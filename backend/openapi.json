@@ -436,6 +436,21 @@
             ],
             "title": "Lucky D20 Value"
           },
+          "maneuver": {
+            "anyOf": [
+              {
+                "enum": [
+                  "precision",
+                  "lunging"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maneuver"
+          },
           "request_id": {
             "maxLength": 128,
             "minLength": 1,
@@ -1922,6 +1937,30 @@
               }
             ],
             "title": "Log Msg"
+          },
+          "maneuver": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maneuver"
+          },
+          "maneuver_damage": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maneuver Damage"
           },
           "outcome": {
             "anyOf": [

@@ -336,12 +336,13 @@ function formatAttackDice(attack = {}) {
   const d20 = asNumber(attack.d20 ?? attack.roll)
   const total = asNumber(attack.attack_total ?? attack.total)
   const explicitBonus = asNumber(attack.attack_bonus ?? attack.bonus)
-  const inferredBonus = d20 !== null && total !== null ? total - d20 : null
+  const precision = attack.maneuver?.name === 'precision' ? asNumber(attack.maneuver.roll) : null
+  const inferredBonus = d20 !== null && total !== null ? total - d20 - (precision || 0) : null
   const bonus = explicitBonus !== null ? explicitBonus : inferredBonus
 
   if (d20 === null && total === null) return null
   if (d20 !== null && total !== null && bonus !== null) {
-    return `d20 ${d20} ${formatSigned(bonus)} = ${total}`
+    return `d20 ${d20} ${formatSigned(bonus)}${precision !== null ? ` +精准 ${precision}` : ''} = ${total}`
   }
   if (d20 !== null) return `d20 ${d20}`
   return `攻击总值 ${total}`
@@ -402,6 +403,10 @@ function buildDiceSections(dice = null) {
 
   const damage = formatDamageValue(displayDice.damage)
   if (damage !== null) entries.push(`伤害 ${damage}`)
+  if (displayDice.maneuver_damage?.name === 'lunging') {
+    const maneuver = displayDice.maneuver_damage
+    entries.push(`突刺 ${maneuver.count}d${maneuver.faces} (${maneuver.rolls.join('+')}) = ${maneuver.total}`)
+  }
 
   const totalDamage = formatDamageValue(displayDice.total_damage)
   if (totalDamage !== null && totalDamage !== damage) {

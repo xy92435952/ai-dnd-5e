@@ -3,6 +3,7 @@ import pytest
 from services.combat_ammunition_service import (
     choose_attack_weapon,
     consume_attack_weapon_resource,
+    melee_weapon_reach,
 )
 from services.combat_attack_roll_service import CombatAttackRollError
 
@@ -10,6 +11,17 @@ from services.combat_attack_roll_service import CombatAttackRollError
 class FakeCharacter:
     def __init__(self, equipment):
         self.equipment = equipment
+
+
+@pytest.mark.parametrize('weapon,reach', [
+    (None, 5), ({'name': 'Greatsword'}, 5), ({'name': 'Glaive'}, 10),
+    ({'name': 'Halberd'}, 10), ({'name': 'Whip'}, 10),
+    ({'name': 'Custom', 'properties': ['触及']}, 10),
+    ({'name': 'Custom', 'properties': 'reach'}, 10),
+    ({'name': 'Glaive', 'properties': []}, 5),
+])
+def test_melee_reach_uses_actual_properties_or_catalog(weapon, reach):
+    assert melee_weapon_reach(weapon) == reach
 
 
 def make_weapons():

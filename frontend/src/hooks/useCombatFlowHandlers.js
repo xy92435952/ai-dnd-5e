@@ -358,7 +358,7 @@ export function useCombatFlowHandlers({
     reactionRetryPending,
     reactionRecoveryPrompt,
     reactionNeedsRecovery,
-    handleManeuver,
+    handleManeuver: handleStandaloneManeuver,
     maneuverNeedsRecovery,
   } = useCombatSpecialActions({
     onAttackManeuverResolved,
@@ -388,6 +388,13 @@ export function useCombatFlowHandlers({
     showDice,
     addLog,
   })
+
+  const handleManeuver = useCallback((maneuver, target) => {
+    if (!maneuverNeedsRecovery && ['precision', 'lunging'].includes(maneuver)) {
+      return handleAttack({ maneuver })
+    }
+    return handleStandaloneManeuver(maneuver, target)
+  }, [handleAttack, handleStandaloneManeuver, maneuverNeedsRecovery])
 
   return {
     isPlayerTurn,

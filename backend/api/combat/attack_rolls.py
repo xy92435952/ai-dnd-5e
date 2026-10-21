@@ -64,6 +64,8 @@ async def attack_roll(
     await assert_session_access(session, user_id, db)
     receipt_key = f"attack:{req.request_id}"
     payload = req.model_dump(exclude={"d20_value", "second_d20_value", "lucky_d20_value", "bardic_inspiration_roll"})
+    if req.maneuver is None:
+        payload.pop('maneuver', None)  # Preserve pre-maneuver receipt fingerprints.
     record = combat_receipt(session, receipt_key)
     if record:
         await assert_can_act(session, user_id, record.actor_character_id, db,
@@ -109,6 +111,7 @@ async def attack_roll(
             action_type=req.action_type,
             is_offhand=req.is_offhand,
             use_war_magic=req.use_war_magic,
+            maneuver=req.maneuver,
             weapon_name=req.weapon_name,
             d20_value=None,
             second_d20_value=None,
@@ -172,6 +175,7 @@ async def attack_roll(
         "is_martial_arts": bool(prepared.pending_attack.get("is_martial_arts")),
         "attack": {
             **attack_roll_result,
+            "maneuver": prepared.pending_attack.get('maneuver'),
             "target_conditions": prepared.pending_attack.get("target_conditions", []),
         },
         "hit": attack_roll_result["hit"],
@@ -232,6 +236,7 @@ async def attack_roll(
         "damage_dice":      prepared.damage_dice,
         "pending_attack_id": prepared.pending_attack_id,
         "pending_maneuver": bool(maneuver_prompt),
+        "maneuver": prepared.pending_attack.get('maneuver'),
         "reaction_prompt": maneuver_prompt,
         "defender_interception": prepared.defender_interception,
         "weapon_resource":  prepared.weapon_resource,
@@ -432,6 +437,7 @@ async def damage_roll(
                 else None
             ),
             "crit_extra": damage_resolution.crit_extra,
+            "maneuver_damage": damage_resolution.maneuver_damage,
             "total_damage": damage_resolution.total_damage,
             "damage_type": damage_resolution.damage_type,
             "damage_before_resistance": damage_resolution.damage_before_resistance,
@@ -479,6 +485,7 @@ async def damage_roll(
         "damage_modifier":      damage_resolution.dmg_mod,
         "damage_total":         damage_resolution.damage_roll_result["total"],
         "damage_roll":          damage_resolution.damage_roll_result,
+        "maneuver_damage": damage_resolution.maneuver_damage,
         "crit_extra":           damage_resolution.crit_extra,
         "damage_type":          damage_resolution.damage_type,
         "sneak_attack_dice":    (
@@ -556,6 +563,7 @@ async def damage_roll(
                 else 0
             ),
             extra_damage_notes=damage_resolution.extra_damage_notes,
+            maneuver_damage=damage_resolution.maneuver_damage,
             defender_interception=damage_resolution.attack_roll_result.get("defender_interception"),
             weapon_resource=pending.get("weapon_resource"),
             concentration_check=conc_log.dice_result if conc_log else None,

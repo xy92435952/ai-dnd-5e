@@ -141,6 +141,121 @@ async def battle(db_session, sample_session, sample_character, sample_user, monk
     return sample_session, combat, headers, body, calls
 
 
+@pytest.mark.parametrize('name,weapon,distance,d20,resistant,level', [
+    ('lunging', 'Greatsword', 2, 15, False, 5), ('lunging', 'Greatsword', 2, 20, True, 5),
+    ('lunging', 'Greatsword', 2, 2, False, 5), ('lunging', 'Glaive', 3, 15, False, 5),
+    (None, 'Glaive', 2, 15, False, 5), ('precision', 'Greatsword', 1, 5, False, 5),
+    ('precision', 'Greatsword', 1, 1, False, 5), ('lunging', 'Greatsword', 2, 15, False, 10),
+    ('lunging', 'Greatsword', 2, 20, False, 18),
+])
+async def test_declared_attack_maneuvers_keep_reach_and_damage_on_one_attack(client, db_session, battle, sample_character,
+        monkeypatch, name, weapon, distance, d20, resistant, level):
+    from copy import deepcopy
+    from services.dnd_rules import calc_derived
+    from services import dnd_dice
+    session, combat, headers, body, calls = battle
+    hero = sample_character
+    hero.level, hero.subclass = level, 'Battle Master'
+    hero.derived = calc_derived('Fighter', level, hero.ability_scores, hero.subclass)
+    hero.class_resources = {'superiority_dice_remaining': 3, 'maneuvers_known': ['lunging', 'precision', 'trip']}
+    hero.equipment = {'weapons': [{'name': weapon, 'damage': '2d6' if weapon == 'Greatsword' else '1d10',
+        'damage_type': 'slashing', 'equipped': True}]}
+    combat.entity_positions = {**combat.entity_positions, 'target': {'x': 5 + distance, 'y': 5}}
+    state = deepcopy(session.game_state)
+    state['enemies'][0]['derived']['ac'] = 10 if d20 == 1 else 14
+    state['enemies'][0]['resistances'] = ['slashing'] if resistant else []
+    session.game_state = state
+    await db_session.commit()
+    die_faces = 8 if level < 10 else 10 if level < 18 else 12
+    def rng(low, high):
+        calls.append(high)
+        return d20 if high == 20 else 6 if name == 'precision' and high == die_faces else 3
+    monkeypatch.setattr(dnd_dice.random, 'randint', rng)
+    request = {**body, 'weapon_name': weapon, **({'maneuver': name} if name else {})}
+    url = f'/game/combat/{session.id}'
+    first = await client.post(url + '/attack-roll', headers=headers, json=request)
+    assert first.status_code == 200, first.text
+    hit = d20 not in {1, 2}
+    assert first.json()['hit'] == hit and not first.json()['pending_maneuver']
+    assert (await client.post(url + '/attack-roll', headers=headers, json=request)).json() == first.json()
+    assert calls.count(20) == 1
+    await db_session.refresh(hero)
+    assert hero.class_resources['superiority_dice_remaining'] == (2 if name else 3)
+    if name:
+        assert first.json()['maneuver']['name'] == name
+        changed = {**request, 'maneuver': 'precision' if name == 'lunging' else 'lunging'}
+        assert (await client.post(url + '/attack-roll', headers=headers, json=changed)).status_code == 409
+    if not hit:
+        assert calls == ([die_faces, 20] if name == 'precision' else [20])
+        return
+    damages = await asyncio.gather(*(client.post(url + '/damage-roll', headers=headers,
+        json={'pending_attack_id': first.json()['pending_attack_id']}) for _ in range(2)))
+    assert all(r.status_code == 200 for r in damages), [r.text for r in damages]
+    assert damages[0].json() == damages[1].json()
+    result = damages[0].json()
+    weapon_dice = 2 if weapon == 'Greatsword' else 1
+    crit_factor = 2 if d20 == 20 else 1
+    bonus = 3 * crit_factor if name == 'lunging' else 0
+    raw = 3 * weapon_dice * crit_factor + 3 + bonus
+    assert result['damage_before_resistance'] == raw
+    assert result['total_damage'] == (raw // 2 if resistant else raw)
+    if name == 'lunging':
+        assert result['maneuver_damage']['rolls'] == [3] * crit_factor
+        assert result['maneuver_damage']['faces'] == die_faces
+    else:
+        assert result['maneuver_damage'] is None
+    if weapon == 'Greatsword' and distance == 2:
+        before = list(calls)
+        followup = {**body, 'request_id': str(uuid4()), 'weapon_name': weapon}
+        assert (await client.post(url + '/attack-roll', headers=headers, json=followup)).status_code == 400
+        assert calls == before  # Lunging never extends the next attack.
+
+
+@pytest.mark.parametrize('invalid', ['unlearned', 'empty', 'range', 'ranged_lunging', 'spell'])
+async def test_declared_maneuver_rejections_do_not_roll_or_spend(client, db_session, battle, sample_character, invalid):
+    from services.dnd_rules import calc_derived
+    session, combat, headers, body, calls = battle
+    hero = sample_character
+    hero.level, hero.subclass = 5, 'Battle Master'
+    hero.derived = calc_derived('Fighter', 5, hero.ability_scores, hero.subclass)
+    hero.class_resources = {'superiority_dice_remaining': 0 if invalid == 'empty' else 3,
+        'maneuvers_known': ['trip'] if invalid == 'unlearned' else ['lunging']}
+    if invalid == 'range':
+        combat.entity_positions = {**combat.entity_positions, 'target': {'x': 8, 'y': 5}}
+    await db_session.commit()
+    result = await client.post(f'/game/combat/{session.id}/attack-roll', headers=headers,
+        json={**body, 'maneuver': 'lunging', 'action_type': 'spell' if invalid == 'spell' else 'ranged' if invalid == 'ranged_lunging' else 'melee'})
+    assert result.status_code == 400, result.text
+    assert calls == []
+    await db_session.refresh(hero)
+    await db_session.refresh(combat)
+    assert hero.class_resources['superiority_dice_remaining'] == (0 if invalid == 'empty' else 3)
+    assert not combat.turn_states
+
+
+@pytest.mark.parametrize('ammo', [0, 3])
+async def test_declared_precision_uses_one_arrow_and_one_die_or_rejects_empty_quiver(client, db_session, battle, sample_character, ammo):
+    session, _, headers, body, calls = battle
+    hero = sample_character
+    hero.level, hero.subclass = 10, 'Battle Master'
+    hero.class_resources = {'superiority_dice_remaining': 3, 'maneuvers_known': ['precision']}
+    hero.equipment = {'weapons': [{'name': 'Longbow', 'equipped': True, 'ammo': ammo}]}
+    await db_session.commit()
+    payload = {**body, 'weapon_name': 'Longbow', 'action_type': 'ranged', 'maneuver': 'precision'}
+    url = f'/game/combat/{session.id}/attack-roll'
+    first = await client.post(url, headers=headers, json=payload)
+    assert first.status_code == (200 if ammo else 400), first.text
+    if ammo:
+        assert first.json()['maneuver']['die'] == '1d10'
+        assert (await client.post(url, headers=headers, json=payload)).json() == first.json()
+        assert calls.count(10) == 1  # Superiority die, not weapon damage.
+    else:
+        assert calls == []
+    await db_session.refresh(hero)
+    assert hero.equipment['weapons'][0]['ammo'] == (ammo - 1 if ammo else 0)
+    assert hero.class_resources['superiority_dice_remaining'] == (2 if ammo else 3)
+
+
 async def test_attack_and_damage_retry_once_and_hide_receipts(client, db_session, battle):
     session, combat, headers, body, calls = battle
     url = f"/game/combat/{session.id}"

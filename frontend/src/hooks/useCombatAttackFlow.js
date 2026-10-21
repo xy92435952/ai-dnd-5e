@@ -47,6 +47,7 @@ function buildAttackLogDice(atkResult, hit) {
     roll_state: atkResult.roll_state,
     ...(atkResult.lucky ? { lucky: atkResult.lucky } : {}),
     ...(atkResult.bardic_inspiration ? { bardic_inspiration: atkResult.bardic_inspiration } : {}),
+    ...(atkResult.maneuver ? { maneuver: atkResult.maneuver } : {}),
     ...(atkResult.defender_interception
       ? {
           defender_interception: atkResult.defender_interception,
@@ -105,6 +106,7 @@ export function useCombatAttackFlow({
             target_id: selectedTarget, action_type: !options.isOffhand && isRanged ? 'ranged' : 'melee',
             is_offhand: Boolean(options.isOffhand), weapon_name: options.isOffhand ? null : selectedWeaponName || null,
             ...(options.useWarMagic ? { use_war_magic: true } : {}),
+            ...(options.maneuver ? { maneuver: options.maneuver } : {}),
             use_lucky: Boolean(useLuckyAttack && getLuckyPointsRemaining(classResources) > 0),
             use_bardic_inspiration: Boolean(useBardicAttack && getBardicInspiration(classResources)),
           } }
@@ -135,7 +137,8 @@ export function useCombatAttackFlow({
         if (weaponLog) addLog({ role: 'system', content: weaponLog, log_type: 'system' })
         showDice({ source: 'server', faces: 20, result: result.d20,
           rolls: result.d20_rolls || [result.d20], otherRoll: result.other_roll,
-          count: result.d20_rolls?.length || 1, label: '攻击检定',
+          count: result.d20_rolls?.length || 1,
+          label: result.maneuver?.name === 'precision' ? `攻击检定（精准 +${result.maneuver.roll}）` : '攻击检定',
         })
         if (!result.hit && !result.pending_maneuver) playResult(result, { recovery: Boolean(command), eventId: saved.intent.request_id })
         addLog({ role: 'player', content: result.narration || (
@@ -171,7 +174,9 @@ export function useCombatAttackFlow({
       const { faces } = parseDiceNotation(damage.damage_dice || attack.damage_dice || '1d8')
       const rolls = [...(damage.damage_rolls || []), ...(damage.critical_damage_rolls || [])]
       showDice({ source: 'server', faces, result: rolls.reduce((a, b) => a + b, 0),
-        rolls, count: rolls.length, label: damage.is_crit ? '伤害骰（暴击）' : '伤害骰',
+        rolls, count: rolls.length,
+        label: `${damage.is_crit ? '伤害骰（暴击）' : '伤害骰'}${damage.maneuver_damage
+          ? ` · 突刺 d${damage.maneuver_damage.faces}：${damage.maneuver_damage.rolls.join('+')}` : ''}`,
       })
       if (!command) {
         setCombat(previous => {
@@ -181,7 +186,8 @@ export function useCombatAttackFlow({
         if (damage.turn_state) setTurnState(damage.turn_state)
       }
       addLog({ role: 'player', content: damage.narration, log_type: 'combat',
-        dice_result: { damage: damage.damage_total, total_damage: damage.total_damage },
+        dice_result: { damage: damage.damage_total, total_damage: damage.total_damage,
+          ...(damage.maneuver_damage ? { maneuver_damage: damage.maneuver_damage } : {}) },
         rule_result: `实际伤害 ${damage.total_damage}`,
         state_changes: buildCombatStateChangeSummary(damage, { targetName: attack.target_name }),
       })

@@ -10,6 +10,8 @@ const {
   getCombatMock,
   triggerAiTurnMock,
   loadCombatMock,
+  attackMock,
+  maneuverMock,
   captures,
 } = vi.hoisted(() => ({
   endConcentrationMock: vi.fn(),
@@ -20,6 +22,8 @@ const {
   getCombatMock: vi.fn(),
   triggerAiTurnMock: vi.fn(),
   loadCombatMock: vi.fn(),
+  attackMock: vi.fn(),
+  maneuverMock: vi.fn(),
   captures: { aiArgs: null, loaderArgs: null },
 }))
 
@@ -53,7 +57,7 @@ vi.mock('../useCombatTurnControls', () => ({
 }))
 
 vi.mock('../useCombatAttackFlow', () => ({
-  useCombatAttackFlow: () => ({ handleAttack: vi.fn(), attackNeedsRecovery: false }),
+  useCombatAttackFlow: () => ({ handleAttack: attackMock, attackNeedsRecovery: false }),
 }))
 
 vi.mock('../useCombatSpellFlow', () => ({
@@ -79,7 +83,8 @@ vi.mock('../useCombatSpecialActions', () => ({
     handleSmite: vi.fn(),
     handleReaction: vi.fn(),
     handleCancelReaction: vi.fn(),
-    handleManeuver: vi.fn(),
+    handleManeuver: maneuverMock,
+    maneuverNeedsRecovery: captures.maneuverRecovery,
   }),
 }))
 
@@ -93,6 +98,7 @@ describe('useCombatFlowHandlers', () => {
     loadCombatMock.mockResolvedValue({ combat: null })
     captures.aiArgs = null
     captures.loaderArgs = null
+    captures.maneuverRecovery = false
   })
 
   function renderHandlers(overrides = {}) {
@@ -170,6 +176,20 @@ describe('useCombatFlowHandlers', () => {
       })),
     }
   }
+
+  it('routes attack maneuvers to the attack flow, preserving an unresolved standalone maneuver', async () => {
+    const { result, rerender } = renderHandlers()
+    await act(async () => result.current.handleManeuver('lunging'))
+    await act(async () => result.current.handleManeuver('precision'))
+    expect(attackMock.mock.calls).toEqual([[{ maneuver: 'lunging' }], [{ maneuver: 'precision' }]])
+    await act(async () => result.current.handleManeuver('rally', 'ally'))
+    expect(maneuverMock).toHaveBeenLastCalledWith('rally', 'ally')
+    captures.maneuverRecovery = true
+    rerender()
+    await act(async () => result.current.handleManeuver('precision'))
+    expect(attackMock).toHaveBeenCalledTimes(2)
+    expect(maneuverMock).toHaveBeenLastCalledWith('precision', undefined)
+  })
 
   it('shares the guarded loader and realtime block predicate with the AI loop', async () => {
     const isSyncBlocked = vi.fn(() => false)

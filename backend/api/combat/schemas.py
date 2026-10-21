@@ -164,6 +164,7 @@ class AttackRollRequest(BaseModel):
     action_type: str = "melee"       # "melee" | "ranged"
     is_offhand:  bool = False
     use_war_magic: bool = False
+    maneuver: Optional[Literal['precision', 'lunging']] = None
     weapon_name: Optional[str] = None
     d20_value: Optional[int] = None  # Legacy field: any supplied value is rejected.
     second_d20_value: Optional[int] = None

@@ -18,7 +18,7 @@ describe('ManeuverModal', () => {
     fireEvent.click(button)
     expect(onUse).toHaveBeenCalledWith('rally', 'ally')
   })
-  it('explains the Precision trigger without offering a detached die expenditure', () => {
+  it('requires an attack target before declaring Precision or Lunging', () => {
     const onUse = vi.fn()
     render(<ManeuverModal diceType="d8" remaining={3} onUse={onUse} onClose={vi.fn()} />)
     const precision = screen.getByRole('button', { name: /发动战技 精准攻击/ })
@@ -26,6 +26,13 @@ describe('ManeuverModal', () => {
     expect(precision.title).toContain('攻击')
     fireEvent.click(precision)
     expect(onUse).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: /发动战技 突刺攻击/ })).toBeDisabled()
+  })
+  it.each(['精准攻击', '突刺攻击'])('offers %s as one declared attack against the selected target', (name) => {
+    const onUse = vi.fn()
+    render(<ManeuverModal diceType="d8" remaining={3} selectedTarget="enemy" onUse={onUse} onClose={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`发动战技 ${name}`) }))
+    expect(onUse).toHaveBeenCalledExactlyOnceWith(name === '精准攻击' ? 'precision' : 'lunging')
   })
   it('uses a selected maneuver when superiority dice remain', () => {
     const onUse = vi.fn()

@@ -15,6 +15,8 @@ def check_attack_range(
     target_position: dict[str, Any],
     is_ranged: bool,
     weapon_range: int = 0,
+    *,
+    melee_reach: int = 5,
 ) -> tuple[bool, int, str | None]:
     distance = chebyshev_distance(attacker_position, target_position)
     if is_ranged:
@@ -25,8 +27,8 @@ def check_attack_range(
             return False, distance, f"目标超出射程（距离{distance*5}ft，最大{max_range*5}ft）"
         return True, distance, None
 
-    if distance > 1:
-        return False, distance, f"目标不在近战范围内（距离{distance*5}ft，需要5ft内）。请先移动到目标旁边"
+    if distance * 5 > melee_reach:
+        return False, distance, f"目标不在近战范围内（距离{distance*5}ft，需要{melee_reach}ft内）。请先移动到目标旁边"
     return True, distance, None
 
 
