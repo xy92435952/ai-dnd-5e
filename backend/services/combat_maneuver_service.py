@@ -70,6 +70,8 @@ async def resolve_maneuver(
         raise CombatManeuverError(400, '精准攻击请通过本次攻击检定后的战技选择使用。')
     if maneuver_name == 'parry':
         raise CombatManeuverError(400, '招架请在受到近战攻击时的反应提示中选择。')
+    if maneuver_name == 'riposte':
+        raise CombatManeuverError(400, '反击请在近战攻击未命中你的反应提示中选择。')
     if maneuver_name == 'evasive':
         raise CombatManeuverError(400, '闪避步法请在普通移动、准备移动或机动反应路线中勾选。')
     if maneuver_name in {'sweeping', 'lunging', 'trip', 'goading', 'menacing', 'pushing', 'disarm', 'distracting', 'maneuvering'}:
@@ -80,7 +82,7 @@ async def resolve_maneuver(
     if maneuver_name == 'rally':
         from services.combat_rally_service import resolve_rally
         return await resolve_rally(db, session=session, combat=combat, actor=actor_char, target_id=target_id)
-    if maneuver_name not in {'precision', 'trip', 'disarm', 'riposte', 'menacing', 'pushing', 'goading'}:
+    if maneuver_name not in {'precision', 'trip', 'disarm', 'menacing', 'pushing', 'goading'}:
         raise CombatManeuverError(400, '此战技的攻击或反应流程尚在接入，当前不会消耗优势骰。')
 
     class_resources["superiority_dice_remaining"] = sd_remaining - 1
@@ -241,11 +243,6 @@ def _resolve_maneuver_effect(
         if disarmed:
             return f"⚔️ {actor_name} 使用缴械打击！{target_name} 武器脱手！"
         return f"⚔️ {actor_name} 使用缴械打击，{target_name} 握紧了武器"
-
-    if maneuver_name == "riposte":
-        payload["extra_damage"] = sd_value
-        payload["effect"] = "反击攻击"
-        return f"⚔️ {actor_name} 使用反击！额外伤害+{sd_value}"
 
     return f"⚔️ {actor_name} 使用了未知战技"
 

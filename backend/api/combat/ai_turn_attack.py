@@ -590,6 +590,16 @@ async def handle_ai_attack_action(
                 attack_narration += f"（{defender_interception['defender_name']} 护卫干扰）"
             all_narrations.append(attack_narration)
 
+            if not result_obj.attack_roll['hit'] and is_enemy and target_char_for_shield:
+                from services.combat_riposte_service import offer_riposte
+                prompt = await offer_riposte(db, session, combat, target_char_for_shield,
+                    attacker_id=actor_id, attacker_name=actor_name, attack=result_obj.attack_roll, is_ranged=ai_is_ranged)
+                if prompt:
+                    return await _pause_ai_attack(db, session, combat, actor_id, actor_name,
+                        target_char_for_shield, result_obj, prompt, attacks_attempted, num_attacks,
+                        decision, decided_reason, total_damage, all_narrations, ready_action_results,
+                        opportunity_attacks, concentration_checks, preserved_ready_states)
+
             if target_new_hp is not None and target_new_hp <= 0 and not is_enemy and achar:
                 ai_sub_eff = actor_derived.get("subclass_effects", {})
                 if ai_sub_eff.get("dark_ones_blessing"):

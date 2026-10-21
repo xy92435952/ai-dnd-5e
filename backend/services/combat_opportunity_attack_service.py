@@ -135,12 +135,12 @@ async def resolve_opportunity_attacks(
                 enemy_turn_state["reaction_used"] = True
                 save_turn_state(combat, enemy["id"], enemy_turn_state)
 
-                if allow_incoming_reactions and result.attack_roll['hit']:
+                if allow_incoming_reactions:
                     from services.combat_move_continuation_service import resolve_movement_hit
                     entry = await resolve_movement_hit(db, session, combat, moving_char,
-                        attacker=enemy, result=result, damage_components=sustained.damage_components,
+                        attacker=enemy, result=result, damage_components=sustained.damage_components if result.attack_roll['hit'] else (),
                         movement_stop=_sentinel_movement_stop(attacker=enemy, target_name=moving_char.name,
-                            old_pos=old_pos, new_pos=new_pos, attack_hit=True))
+                            old_pos=old_pos, new_pos=new_pos, attack_hit=result.attack_roll['hit']))
                     results.append(entry)
                     from services.combat_action_rules_service import incapacitating_reasons
                     if entry.get('reaction_prompt') or entry['result'].get('movement_stop') or incapacitating_reasons(moving_char):

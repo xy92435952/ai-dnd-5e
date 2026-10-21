@@ -27,6 +27,16 @@ it('keeps two same-name objects as separate disarm choices', () => {
 })
 
 describe('ReactionPrompt', () => {
+  it('binds Riposte to the attacker who missed', () => {
+    const onReact = vi.fn()
+    render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={{
+      trigger: 'melee_attack_missed', reactor_character_id: 'hero', pending_reaction_id: 'riposte-1',
+      context: 'Enemy 的近战攻击未命中你。', options: [{ type: 'riposte', label: '反击', target_id: 'enemy',
+        cost: '反应 + 1枚d10优势骰（未命中也消耗）' }],
+    }} />)
+    fireEvent.click(screen.getByRole('button', { name: /反击.*反应/ }))
+    expect(onReact).toHaveBeenCalledWith('riposte', 'enemy', 'hero', expect.objectContaining({ pending_reaction_id: 'riposte-1' }))
+  })
   it('labels a retaliation spell defense as a save and forwards the saved choice', () => {
     const onReact = vi.fn(), onCancel = vi.fn()
     const prompt = { trigger: 'reaction_saving_throw', reactor_character_id: 'hero', target_id: 'hero',

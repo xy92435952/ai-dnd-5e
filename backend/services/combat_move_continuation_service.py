@@ -16,6 +16,17 @@ PENDING_MOVE = 'pending_movement_continuation'
 
 async def resolve_movement_hit(db, session, combat, character, *, attacker, result,
                                damage_components, movement_stop=None, is_ranged=False, source='opportunity', deferred_hit_effects=None):
+    if not result.attack_roll['hit']:
+        from services.combat_riposte_service import offer_riposte
+        prompt = await offer_riposte(db, session, combat, character, attacker_id=attacker['id'],
+            attacker_name=attacker['name'], attack=result.attack_roll, is_ranged=is_ranged,
+            movement_owner_id=character.id)
+        label = '借机攻击' if source == 'opportunity' else '准备攻击'
+        narration = f"{attacker['name']} 的{label}未命中 {character.name}。" + ('等待反击选择。' if prompt else '')
+        payload = {**result.to_dict(), 'damage': 0, 'raw_damage': 0, 'awaiting_damage': False, 'narration': narration}
+        return {'attacker': attacker['name'], 'target': character.name, 'result': payload, 'reaction_prompt': prompt,
+            'log': GameLog(session_id=session.id, role='system', content=narration, log_type='combat',
+                dice_result={'opportunity': source == 'opportunity', **payload})}
     pending = capture_incoming_hit(character, attacker_id=attacker['id'],
         attacker_name=attacker['name'], attack_roll=result.attack_roll, damage=result.damage,
         damage_type=result.damage_type or damage_components[0]['damage_type'],
@@ -106,7 +117,7 @@ def movement_waiting_prompt(states, owner_id):
     ordered = [owner_id, *(actor_id for actor_id in states if actor_id != owner_id)]
     for actor_id in ordered:
         state = states.get(actor_id) or {}
-        for key in ('pending_indomitable', 'pending_reaction_save', 'pending_attack_reaction'):
+        for key in ('pending_indomitable', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
             pending = state.get(key) or {}
             owner = movement_owner_for_prompt(pending)
             if owner != owner_id and not (actor_id == owner_id and owner is None):
@@ -167,7 +178,8 @@ async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, e
         'pending_movement': True, 'reaction_prompt': pending_prompt,
         'pending_save': bool(state.get('pending_indomitable')) or pending_prompt.get('trigger') == 'failed_saving_throw',
         'turn_state': public_move_state(state), 'movement_used': state['movement_used'], 'movement_max': state['movement_max'],
-        'narration': f"{entity_name} {'已移动至目标格，等待准备攻击结算' if moved else '的移动等待反应结算，尚未离开当前格'}。",
+        'narration': (f'{entity_name} 的移动暂停，等待反击选择。' if pending_prompt.get('trigger') == 'melee_attack_missed'
+            else f"{entity_name} {'已移动至目标格，等待准备攻击结算' if moved else '的移动等待反应结算，尚未离开当前格'}。"),
         'movement': {'type': 'movement', 'pending': True, 'from': frame_args.get('movement_start') or current,
             'to': current, 'attempted_to': {'x': req.to_x, 'y': req.to_y},
             **({'evasive_footwork': {**evasive, 'ended': False}} if evasive else {})},
@@ -197,7 +209,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
     state = get_turn_state(combat, req.character_id) if combat else {}
     owner_id = req.character_id
-    for pending in (state.get('pending_indomitable') or {}, state.get('pending_reaction_save') or {}, state.get('pending_attack_reaction') or {}):
+    for pending in (state.get('pending_indomitable') or {}, state.get('pending_reaction_save') or {}, state.get('pending_riposte') or {}, state.get('pending_attack_reaction') or {}):
         if pending.get('pending_reaction_id') == req.pending_reaction_id:
             owner_id = movement_owner_for_prompt(pending) or owner_id
     owner_state = get_turn_state(combat, owner_id) if combat else {}

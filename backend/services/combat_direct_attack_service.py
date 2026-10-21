@@ -60,6 +60,7 @@ class PreparedDirectAttack:
     raw_damage: int
     damage_components: tuple[dict[str, Any], ...]
     deferred_hit_effects: dict[str, Any]
+    maneuver_damage: dict[str, Any] | None = None
 
 
 async def prepare_direct_attack(
@@ -79,6 +80,7 @@ async def prepare_direct_attack(
     positions_override: dict[str, Any] | None = None,
     reaction_attack: bool = False,
     defer_hit_effects: bool = False,
+    attack_maneuver: dict[str, Any] | None = None,
 ) -> PreparedDirectAttack:
     """Prepare and roll the legacy immediate-damage /action attack path."""
     turn_state = get_turn_state_func(combat, player_id)
@@ -92,8 +94,9 @@ async def prepare_direct_attack(
         raise CombatAttackRollError(exc.status_code, exc.detail) from exc
 
     max_attacks = combat_service.get_attack_count(player_derived, player_level, player_class)
-    turn_state.setdefault("attacks_made", 0)
-    turn_state["attacks_max"] = max_attacks
+    if not reaction_attack:
+        turn_state.setdefault("attacks_made", 0)
+        turn_state["attacks_max"] = max_attacks
     if not reaction_attack and turn_state["attacks_made"] >= max_attacks:
         if turn_state.get("action_used"):
             raise CombatAttackRollError(400, "本回合行动已用尽，请使用「结束回合」")
@@ -312,6 +315,14 @@ async def prepare_direct_attack(
         sneak_attack_damage = sneak_result["sneak_attack_damage"]
 
     damage_type = attack_attacker_derived['damage_type']
+    maneuver_damage = None
+    if attack_result['hit'] and attack_maneuver:
+        from services.combat_attack_maneuver_service import roll_attack_maneuver_damage
+        maneuver_damage = roll_attack_maneuver_damage({'maneuver': attack_maneuver,
+            'is_crit': bool(attack_result.get('is_crit'))})
+        if maneuver_damage:
+            damage += maneuver_damage['total']
+            extra_damage_notes.append(f"{maneuver_damage['label']}+{maneuver_damage['total']}")
     damage_components = ()
     raw_damage = 0
     if attack_result["hit"]:
@@ -380,6 +391,7 @@ async def prepare_direct_attack(
         raw_damage=raw_damage,
         damage_components=damage_components,
         deferred_hit_effects=deferred_hit_effects,
+        maneuver_damage=maneuver_damage,
     )
 
 

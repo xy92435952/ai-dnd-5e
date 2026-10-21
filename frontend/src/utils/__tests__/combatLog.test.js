@@ -7,6 +7,14 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it.each([true, false])('explains the counterattack result and its paid resource (hit=%s)', hit => {
+    const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
+      type: 'reaction', reaction_type: 'riposte', attack: { hit }, damage: hit ? 12 : 0, damage_type: 'slashing',
+      riposte: hit ? { count: 2, faces: 10, rolls: [3, 4], total: 7 } : null,
+    } })
+    expect(JSON.stringify(view)).toContain(hit ? '反击命中：12点挥砍伤害' : '反击未命中，已消耗反应和优势骰')
+    if (hit) expect(view.sections.find(section => section.kind === 'dice').items).toContain('反击 2d10 (3+4) = 7')
+  })
   it('shows the actual parry die and Dexterity modifier without treating it as healing', () => {
     const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
       type: 'reaction', reaction_type: 'parry', parry: { faces: 10, rolls: [3], total: 3, dex_modifier: 2, reduction: 5 },

@@ -363,6 +363,7 @@ def _project_turn_states_for_viewer(
         "pending_indomitable",
         "pending_maneuver_save",
         "pending_reaction_save",
+        "pending_riposte",
         "pending_maneuver_move",
     }
     projected: dict = {}

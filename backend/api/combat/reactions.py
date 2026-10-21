@@ -444,6 +444,10 @@ async def _use_reaction(
 
     await assert_character_in_session(player, session, db)
     ts = _get_ts(combat, player_id)
+    if ts.get('pending_riposte') or req.reaction_type == 'riposte':
+        from services.combat_riposte_service import resolve_riposte
+        response = await resolve_riposte(db, session=session, combat=combat, character=player, req=req)
+        return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     if ts.get('pending_reaction_save') or req.reaction_type == 'bardic_reaction_save':
         from services.combat_reaction_spell_save_service import resolve_reaction_save_choice
         response = await resolve_reaction_save_choice(db, session=session, combat=combat, character=player, req=req)

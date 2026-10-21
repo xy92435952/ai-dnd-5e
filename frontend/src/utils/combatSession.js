@@ -173,6 +173,11 @@ export function getPendingReactionPrompt(turnState, playerId) {
     }
   }
 
+  if (turnState.pending_riposte) return {
+    ...turnState.pending_riposte,
+    reactor_character_id: turnState.pending_riposte.reactor_character_id || playerId,
+  }
+
   if (turnState.reaction_used) return null
 
   const attackReaction = turnState.pending_attack_reaction

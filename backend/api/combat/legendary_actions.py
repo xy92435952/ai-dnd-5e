@@ -436,6 +436,12 @@ async def _resolve_legendary_attack(
             )
             target_state = _enemy_target_state(target_enemy)
 
+    if not attack_roll.get('hit') and target_character:
+        from services.combat_riposte_service import offer_riposte
+        reaction_prompt = await offer_riposte(db, session, combat, target_character,
+            attacker_id=str(actor['id']), attacker_name=attacker['name'], attack=attack_roll,
+            is_ranged=_is_ranged_legendary_action(action))
+        awaiting_reaction = bool(reaction_prompt)
     player_targeted = bool(target_character and await character_operator(db, session, target_character))
     player_can_react = bool(reaction_prompt)
 

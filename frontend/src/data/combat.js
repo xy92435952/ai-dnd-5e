@@ -47,7 +47,7 @@ export const MANEUVERS = [
   { id: 'maneuvering', name: '机动攻击', desc: '武器命中后加入优势骰伤害；受益角色可消耗反应移动至多半速，不引发原攻击目标的借机攻击', icon: '👣', triggerOnly: true },
   { id: 'distracting', name: '扰乱攻击', desc: '武器命中后加入优势骰伤害；其他角色的下一次攻击具有优势，至你下一回合开始。无需豁免，不消耗反应', icon: '✨', triggerOnly: true },
   { id: 'disarm', name: '缴械', desc: '武器命中后选择一件手持物品；优势骰加入伤害，力量豁免失败则物品落在目标脚下', icon: '🤚', triggerOnly: true },
-  { id: 'riposte',   name: '反击',     desc: '敌人攻击未中时用反应攻击 + 优越骰伤害', icon: '⚔️', needsTarget: false },
+  { id: 'riposte', name: '反击', desc: '近战攻击未命中你时，消耗反应和1枚优势骰还击；命中后加入优势骰伤害，未命中也消耗资源', icon: '⚔️', triggerOnly: true },
   { id: 'menacing', name: '威吓攻击', desc: '武器命中后选择：加入优势骰伤害；感知豁免失败后恐惧你，至你下一回合结束', icon: '😱', triggerOnly: true },
   { id: 'pushing', name: '推离攻击', desc: '武器命中后选择距离：优势骰加入伤害；大型及更小目标力量豁免失败时推开至多15尺', icon: '💨', triggerOnly: true },
   { id: 'goading', name: '挑衅攻击', desc: '武器命中后选择：加入优势骰伤害；感知豁免失败后攻击其他人具有劣势，至你下一回合结束', icon: '🤬', triggerOnly: true },

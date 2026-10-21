@@ -923,6 +923,15 @@ async def _resolve_enemy_ready_attack(
             if concentration_log:
                 db.add(concentration_log)
 
+    if not attack_result.get('hit') and allow_incoming_reactions and not target.is_enemy:
+        from services.combat_move_continuation_service import resolve_movement_hit
+        character = await db.get(Character, target.id)
+        attack_result_obj.attack_roll = attack_result
+        entry = await resolve_movement_hit(db, session, combat, character,
+            attacker=enemy_actor, result=attack_result_obj, is_ranged=is_ranged, source='ready', damage_components=())
+        incoming_result, reaction_prompt = entry['result'], entry['reaction_prompt']
+        target_new_hp = character.hp_current
+
     damage = incoming_result['damage'] if incoming_result else int(attack_result_obj.damage or 0) if attack_result.get('hit') else 0
     updated_turn_state = dict(turn_state)
     updated_turn_state["reaction_used"] = True
