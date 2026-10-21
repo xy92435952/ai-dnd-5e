@@ -24,7 +24,7 @@ from api.combat._shared import (
     _project_combat_event_for_user,
     _reset_ts,
 )
-from api.combat.ai_turn_utils import advance_ai_turn, tick_ai_actor_conditions
+from api.combat.ai_turn_utils import advance_ai_turn, resolve_ai_end_of_turn
 from api.combat.ai_turn_context import build_ai_turn_context
 from api.combat.ai_turn_actions import handle_ai_simple_action
 from api.combat.ai_turn_special import handle_ai_special_action
@@ -311,7 +311,7 @@ async def _ai_combat_turn_locked(
                 log_type="combat",
                 dice_result={"confusion_attack": confusion_attack},
             ))
-        tick_logs = tick_ai_actor_conditions(
+        tick_logs = await resolve_ai_end_of_turn(db,
             session_id=session_id,
             session=session,
             combat=combat,

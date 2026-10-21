@@ -11,7 +11,7 @@ from api.combat._shared import (
     _resolve_opportunity_attacks,
     svc,
 )
-from api.combat.ai_turn_utils import advance_ai_turn, tick_ai_actor_conditions
+from api.combat.ai_turn_utils import advance_ai_turn, resolve_ai_end_of_turn
 from services.combat_ai_attack_service import (
     choose_ai_attack_target,
     infer_ai_is_ranged,
@@ -267,7 +267,7 @@ async def handle_ai_attack_action(
             if narrate_text and narrate_text[0]:
                 all_narrations.append(narrate_text[0])
 
-            tick_logs = tick_ai_actor_conditions(
+            tick_logs = await resolve_ai_end_of_turn(db, combat=combat,
                 session_id=session_id,
                 session=session,
                 actor_name=actor_name,
@@ -420,6 +420,8 @@ async def handle_ai_attack_action(
                         atk_damage += sa_roll["total"]
 
             if result_obj.attack_roll["hit"]:
+                from services.eldritch_knight_service import record_eldritch_strike
+                record_eldritch_strike(e if is_enemy else achar, combat, target_id)
                 weapon_damage_type = actor_derived.get("damage_type", "piercing")
                 if target_is_enemy:
                     target_enemy_data = next((enemy for enemy in enemies if enemy["id"] == target_id), None)
@@ -571,7 +573,7 @@ async def handle_ai_attack_action(
     vivid_results = await narrate_batch(batch_actions)
     narration = vivid_results[0] if vivid_results[0] else mechanical_narration
 
-    ai_tick_logs = tick_ai_actor_conditions(
+    ai_tick_logs = await resolve_ai_end_of_turn(db, combat=combat,
         session_id=session_id,
         session=session,
         actor_name=actor_name,

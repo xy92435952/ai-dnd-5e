@@ -50,10 +50,10 @@ def build_skill_bar(player: Any) -> list[dict[str, Any]]:
         action_surge_left = remaining_uses(surge_resources, 'action_surge_remaining', 'action_surge_used', get_action_surge_uses(level))
         bar.append({
             "k": "action_surge", "label": "行动激发", "glyph": "⚡",
-            "cost": "免费", "key": "2", "kind": "bonus",
+            "cost": "免费", "key": "2", "kind": "free",
             "available": level >= 2 and action_surge_left > 0,
             "reason": "战士 2 级解锁" if level < 2 else None if action_surge_left > 0 else "次数已用完，短休或长休后恢复",
-            "dmg_hint": f'剩余 {action_surge_left} 次；每回合一次，完成当前动作后使用',
+            "dmg_hint": f'剩余 {action_surge_left} 次；每回合一次，可在动作前、中、后启用',
         })
     elif cls == "Barbarian":
         rage_left = resources.get("rage_remaining", 2)
@@ -274,6 +274,11 @@ def build_skill_bar(player: Any) -> list[dict[str, Any]]:
         'target_type':'ally' if not rescue else 'none','allows_downed_target':True,
         'desc':('免费放下同伴，停止拖拽。同伴留在当前格，生命值和稳定状态不变。' if rescue else
             '自订简化规则：一个动作和一只空手扶住同等或更小体型的倒地同伴，基础移动代价翻倍；不自动稳定或治疗。两人到撤离区且伤者稳定后才算安全撤离。')})
+    from services.dnd_rules import get_effective_derived
+    if get_effective_derived(player).get('subclass_effects', {}).get('war_magic'):
+        bar.append({'k': 'war_magic', 'label': '战争魔法攻击', 'glyph': '⚔', 'cost': '附赠',
+            'key': '', 'kind': 'bonus', 'available': True, 'requires_target': True, 'target_type': 'enemy',
+            'desc': '用动作施放戏法后，附赠动作进行一次武器攻击；18级后动作法术也可触发。'})
     return bar
 
 

@@ -1105,6 +1105,7 @@ export function getSkillUnavailableReason({
 
   const key = skill.k
   const kind = skill.kind
+  if (key === 'war_magic' && !turnState?.war_magic_ready) return '先用动作施放戏法；18级后动作法术也可触发'
 
   if (kind === 'bonus' || key === 'off_attack') {
     if (turnState?.bonus_action_used) return '本回合附赠动作已使用'

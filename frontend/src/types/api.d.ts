@@ -2160,6 +2160,11 @@ export interface components {
              * @default false
              */
             use_lucky: boolean;
+            /**
+             * Use War Magic
+             * @default false
+             */
+            use_war_magic: boolean;
             /** Weapon Name */
             weapon_name?: string | null;
         };

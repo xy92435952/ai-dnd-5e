@@ -8,6 +8,8 @@ def tick_character_conditions(char, *, elapsed_rounds: int = 1) -> list[str]:
     from services.wild_shape_service import tick_form
     tick_form(char, elapsed_rounds)
     durations = dict(char.condition_durations or {})
+    from services.eldritch_knight_service import tick_eldritch_strikes
+    tick_eldritch_strikes(durations, elapsed_rounds)
     conditions = list(char.conditions or [])
     removed = []
 
@@ -69,6 +71,8 @@ def expire_turn_start_conditions(char, *, turn_token: str) -> list[str]:
 def tick_enemy_conditions(enemy: dict[str, Any]) -> list[str]:
     """Decrease active enemy condition durations and remove expired conditions."""
     durations = dict(enemy.get("condition_durations", {}))
+    from services.eldritch_knight_service import tick_eldritch_strikes
+    tick_eldritch_strikes(durations)
     conditions = list(enemy.get("conditions", []))
     removed = []
 

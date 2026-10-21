@@ -47,6 +47,12 @@ function makeHandler(overrides = {}) {
 }
 
 describe('createCombatSkillClickHandler', () => {
+  it('routes War Magic to one recoverable weapon attack', async () => {
+    const { handler, fns } = makeHandler()
+    await handler({ k: 'war_magic', available: true })
+    expect(fns.handleAttack).toHaveBeenCalledWith({ useWarMagic: true })
+    expect(fns.handleClassFeature).not.toHaveBeenCalled()
+  })
   it('runs attacks only when a target is selected', async () => {
     const { handler, fns } = makeHandler({ getSelectedTarget: vi.fn(() => null) })
 

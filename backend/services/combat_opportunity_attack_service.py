@@ -22,6 +22,7 @@ from services.combat_turn_state_service import (
     save_turn_state,
 )
 from services.dnd_rules import apply_character_damage
+from services.eldritch_knight_service import record_eldritch_strike
 from services.feat_effect_service import get_feat_list_effect_value, has_feat_effect
 
 svc = CombatService()
@@ -97,6 +98,7 @@ async def resolve_opportunity_attacks(
                 )
                 extra_damage_notes: list[str] = []
                 if result.attack_roll["hit"]:
+                    record_eldritch_strike(enemy, combat, moving_id)
                     sustained = apply_sustained_damage_effects(
                         damage=result.damage,
                         extra_damage_notes=extra_damage_notes,
@@ -228,6 +230,7 @@ async def resolve_opportunity_attacks(
                     )
                     extra_damage_notes: list[str] = []
                     if result.attack_roll["hit"]:
+                        record_eldritch_strike(player, combat, moving_id)
                         sustained = apply_sustained_damage_effects(
                             damage=result.damage,
                             extra_damage_notes=extra_damage_notes,
@@ -335,6 +338,7 @@ async def resolve_opportunity_attacks(
                 )
                 extra_damage_notes: list[str] = []
                 if result.attack_roll["hit"]:
+                    record_eldritch_strike(companion, combat, moving_id)
                     sustained = apply_sustained_damage_effects(
                         damage=result.damage,
                         extra_damage_notes=extra_damage_notes,

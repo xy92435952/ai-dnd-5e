@@ -246,6 +246,11 @@ async def confirm_pending_spell(
         is_cantrip=is_cantrip,
         action_cost=action_cost,
     )
+    from services.eldritch_knight_service import record_war_magic
+    from services.combat_turn_state_service import save_turn_state
+    record_war_magic(caster, turn_state, is_cantrip=is_cantrip, action_cost=action_cost)
+    if combat_obj is not None and turn_state.get('war_magic_ready'):
+        save_turn_state(combat_obj, caster_entity_id, turn_state)
 
     wild_magic = resolve_wild_magic_for_spell(
         caster_name=caster.name,

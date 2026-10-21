@@ -158,6 +158,7 @@ class AttackRollRequest(BaseModel):
     target_id:   str
     action_type: str = "melee"       # "melee" | "ranged"
     is_offhand:  bool = False
+    use_war_magic: bool = False
     weapon_name: Optional[str] = None
     d20_value: Optional[int] = None  # Legacy field: any supplied value is rejected.
     second_d20_value: Optional[int] = None

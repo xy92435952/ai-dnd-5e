@@ -2,7 +2,7 @@
 api.combat.ai_turn_actions — AI simple action branch handlers.
 """
 from api.combat._shared import _get_ts, _save_ts, _ai_move_toward
-from api.combat.ai_turn_utils import advance_ai_turn, tick_ai_actor_conditions
+from api.combat.ai_turn_utils import advance_ai_turn, resolve_ai_end_of_turn
 from services.combat_ai_role_decision_service import tactical_decision_metadata
 from services.combat_movement_rules_service import (
     MovementRuleError,
@@ -39,7 +39,7 @@ async def handle_ai_simple_action(
         ts_dodge["action_used"] = True
         ts_dodge["dodging"] = True
         _save_ts(combat, actor_id, ts_dodge)
-        tick_logs = tick_ai_actor_conditions(
+        tick_logs = await resolve_ai_end_of_turn(db,
             session_id=session_id,
             session=session,
             combat=combat,
@@ -139,7 +139,7 @@ async def handle_ai_simple_action(
                 combat.entity_positions = positions
                 dash_ts["movement_used"] += dash_result["steps"]
         _save_ts(combat, actor_id, dash_ts)
-        tick_logs = tick_ai_actor_conditions(
+        tick_logs = await resolve_ai_end_of_turn(db,
             session_id=session_id,
             session=session,
             combat=combat,
@@ -182,7 +182,7 @@ async def handle_ai_simple_action(
         from services.combat_ai_planned_movement import move_after_disengage
         movement = await move_after_disengage(db=db, session=session, combat=combat,
             actor_id=actor_id, enemy=enemy if is_enemy else None, character=character, decision=decision)
-        tick_logs = tick_ai_actor_conditions(
+        tick_logs = await resolve_ai_end_of_turn(db,
             session_id=session_id,
             session=session,
             combat=combat,

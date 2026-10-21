@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm.attributes import flag_modified
 
 from api.combat._shared import _get_ts, _save_ts
-from api.combat.ai_turn_utils import advance_ai_turn, build_counterspell_prompt, tick_ai_actor_conditions
+from api.combat.ai_turn_utils import advance_ai_turn, build_counterspell_prompt, resolve_ai_end_of_turn
 from models import Character, CombatState, GameLog
 from services.character_roster import CharacterRoster
 from services.combat_ai_spell_service import resolve_ai_spell_action, resolve_ai_spell_level
@@ -304,6 +304,19 @@ async def handle_ai_spell_action(
     )
     narration = vivid if vivid else spell_resolution.mechanical_narration
 
+    war_magic_attack = None
+    if not is_enemy and achar:
+        from services.eldritch_knight_ai_service import resolve_companion_war_magic
+        war_magic_attack = await resolve_companion_war_magic(db, session=session, combat=combat,
+            character=achar, spell=spell_resolution.spell_data, enemies=enemies,
+            preferred_target_id=spell_resolution.spell_target)
+        if war_magic_attack:
+            narration += ' ' + war_magic_attack['narration']
+            spell_dice_result['war_magic_attack'] = war_magic_attack
+            if war_magic_attack['target_id'] == str(spell_resolution.spell_target) and war_magic_attack.get('target_state'):
+                spell_resolution.target_new_hp = war_magic_attack['target_new_hp']
+                spell_resolution.target_state = war_magic_attack['target_state']
+
     db.add(GameLog(
         session_id=session_id,
         role="enemy" if is_enemy else f"companion_{actor_name}",
@@ -311,7 +324,7 @@ async def handle_ai_spell_action(
         log_type="combat",
         dice_result=spell_dice_result,
     ))
-    tick_logs = tick_ai_actor_conditions(
+    tick_logs = await resolve_ai_end_of_turn(db, combat=combat,
         session_id=session_id,
         session=session,
         actor_name=actor_name,
@@ -356,6 +369,8 @@ async def handle_ai_spell_action(
         "target_new_hp": spell_resolution.target_new_hp,
         "target_state": spell_resolution.target_state,
         "spell_result": spell_dice_result,
+        "war_magic_attack": war_magic_attack,
+        "target_results": [war_magic_attack['target_state']] if war_magic_attack and war_magic_attack.get('target_state') else [],
         "dice_result": spell_dice_result,
         "next_turn_index": next_index,
         "round_number": combat.round_number,

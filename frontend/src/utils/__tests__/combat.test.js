@@ -42,6 +42,13 @@ import {
 } from '../combat'
 import { DEFAULT_SKILL_BAR } from '../../data/combat'
 
+it('uses persisted War Magic qualification and the bonus action, without requiring an unused main action', () => {
+  const args = { skill: { k: 'war_magic', kind: 'bonus', available: true, requires_target: true }, selectedTarget: 'enemy' }
+  expect(getSkillUnavailableReason({ ...args, turnState: { action_used: true } })).toContain('先用动作')
+  expect(getSkillUnavailableReason({ ...args, turnState: { action_used: true, war_magic_ready: true } })).toBe('')
+  expect(getSkillUnavailableReason({ ...args, turnState: { war_magic_ready: true, bonus_action_used: true } })).toContain('附赠动作')
+})
+
 
 describe('combat grid helpers', () => {
   const positions = {

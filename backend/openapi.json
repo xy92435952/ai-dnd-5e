@@ -467,6 +467,11 @@
             "title": "Use Lucky",
             "type": "boolean"
           },
+          "use_war_magic": {
+            "default": false,
+            "title": "Use War Magic",
+            "type": "boolean"
+          },
           "weapon_name": {
             "anyOf": [
               {

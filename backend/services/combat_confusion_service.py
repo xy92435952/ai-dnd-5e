@@ -221,6 +221,8 @@ def resolve_confusion_end_of_turn_save(
     d20_value: int | None = None,
     spell_save_dc: int | None = None,
     save_ability: str | None = None,
+    combat=None,
+    spell_sources=None,
 ) -> dict[str, Any] | None:
     """Resolve Confusion's end-of-turn Wisdom save and clear the condition on success."""
     if not is_confused(actor):
@@ -235,12 +237,17 @@ def resolve_confusion_end_of_turn_save(
         else metadata.get("save_dc", metadata.get("dc", 13)),
         13,
     )
+    from services.eldritch_knight_service import consume_repeat_save_strike
+    strike = consume_repeat_save_strike(spell_sources, metadata, combat, entity_id or _actor_id(actor))
     save_detail = roll_saving_throw(
         _saving_throw_actor(actor),
         resolved_ability or "wis",
         resolved_dc,
         d20_roller=_fixed_d20_roller(d20_override),
+        **({'disadvantage': True} if strike else {}),
     )
+    if strike:
+        save_detail['eldritch_strike'] = True
     ended = bool(save_detail.get("success"))
     if ended:
         _remove_confused_condition(actor)

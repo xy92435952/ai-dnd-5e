@@ -37,6 +37,19 @@ describe('authoritative combat attacks', () => {
     attackRoll.mockResolvedValue(hit)
     damageRoll.mockResolvedValue(damage)
   })
+  it('preserves a War Magic weapon attack as the same recoverable intent after a lost response', async () => {
+    attackRoll.mockRejectedValueOnce(new Error('Failed to fetch'))
+    const first = setup({ isRanged: true, selectedWeaponName: 'Longbow' })
+    await act(async () => first.result.current.handleAttack({ useWarMagic: true }))
+    const intent = attackRoll.mock.calls[0][1]
+    expect(intent).toMatchObject({ use_war_magic: true, is_offhand: false, action_type: 'ranged', weapon_name: 'Longbow' })
+    first.unmount()
+    const retry = setup()
+    await run(retry.result)
+    expect(attackRoll.mock.calls[1][1]).toEqual(intent)
+    expect(damageRoll).toHaveBeenCalledWith('session', 'hit-1')
+    expect(sessionStorage.length).toBe(0)
+  })
   it('submits intent only and displays the actual attack and multi-die damage', async () => {
     const { result, deps } = setup()
     await run(result)

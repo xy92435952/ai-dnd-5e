@@ -204,6 +204,7 @@ export const gameApi = {
       target_id: intent.target_id,
       action_type: intent.action_type || 'melee',
       is_offhand: Boolean(intent.is_offhand),
+      ...(intent.use_war_magic ? { use_war_magic: true } : {}),
       weapon_name: intent.weapon_name || null,
       use_lucky: Boolean(intent.use_lucky),
       use_bardic_inspiration: Boolean(intent.use_bardic_inspiration),

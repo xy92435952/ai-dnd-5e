@@ -116,6 +116,10 @@ export function createCombatSkillClickHandler({
           if (!getSelectedTarget()) { setError('请先选择目标'); return }
           await handleAttack({ isOffhand: true })
           break
+        case 'war_magic':
+          if (!getSelectedTarget()) { setError('请先选择目标'); return }
+          await handleAttack({ useWarMagic: true })
+          break
         case 'help':
           setHelpMode(true)
           break

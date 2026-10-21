@@ -95,6 +95,7 @@ async def prepare_attack_roll(
     bardic_inspiration_roll: int | None = None,
     enemies: list[dict[str, Any]],
     weapon_name: str | None = None,
+    use_war_magic: bool = False,
     combat_service: CombatService = svc,
     roll_attack_func: Callable[..., dict[str, Any]] = roll_attack,
     get_turn_state_func: Callable[[Any, str], dict[str, Any]] = get_turn_state,
@@ -114,12 +115,18 @@ async def prepare_attack_roll(
 
     max_attacks = combat_service.get_attack_count(player_derived, player_level, player_class)
     is_martial_arts = is_martial_arts_attack(action_type)
-    is_bonus_action_attack = bool(is_offhand or is_martial_arts)
+    is_bonus_action_attack = bool(is_offhand or is_martial_arts or use_war_magic)
+    if use_war_magic:
+        from services.eldritch_knight_service import war_magic_error
+        error = war_magic_error(player, turn_state)
+        if error or is_offhand or is_martial_arts or action_type not in {'melee', 'ranged'}:
+            raise CombatAttackRollError(400, error or '战争魔法需要一次普通武器攻击。')
     turn_state = validate_attack_turn_state(
         turn_state,
         max_attacks=max_attacks,
         is_offhand=is_offhand,
-        is_bonus_action_attack=is_martial_arts,
+        is_bonus_action_attack=is_martial_arts or use_war_magic,
+        requires_attack_history=not use_war_magic,
     )
     from services.wild_shape_service import active_form, natural_weapon
     form = active_form(player)
@@ -373,6 +380,10 @@ async def prepare_attack_roll(
             session=session,
         )
 
+    if attack_roll_result.get('hit'):
+        from services.eldritch_knight_service import record_eldritch_strike
+        record_eldritch_strike(player, combat, resolved_target_id)
+
     if is_martial_arts:
         martial_damage_dice, martial_hit_die, martial_dmg_mod = build_martial_arts_damage_dice(player)
         weapon_damage = WeaponDamageDice(
@@ -419,6 +430,9 @@ async def prepare_attack_roll(
     )
     if defender_interception:
         pending_attack["defender_interception"] = defender_interception
+    if use_war_magic:
+        pending_attack['war_magic'] = True
+        turn_state['war_magic_ready'] = False
     turn_state = consume_attack_turn_state(
         turn_state,
         max_attacks=max_attacks,

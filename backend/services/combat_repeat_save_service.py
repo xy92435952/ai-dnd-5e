@@ -85,6 +85,7 @@ def resolve_repeat_save_end_of_turn_saves(
     d20_value: int | None = None,
     use_bardic_inspiration: bool = False,
     bardic_inspiration_roll: int | None = None,
+    spell_sources=None,
 ) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
     if not actor:
@@ -114,12 +115,17 @@ def resolve_repeat_save_end_of_turn_saves(
         ).strip().lower()
         resolved_dc = _read_int(metadata.get("save_dc", metadata.get("dc", 13)), 13)
         d20_override = d20_value if d20_value is not None else metadata.get("end_save_d20")
+        from services.eldritch_knight_service import consume_repeat_save_strike
+        strike = consume_repeat_save_strike(spell_sources, metadata, combat, entity_id or _actor_id(actor))
         save_detail = roll_saving_throw(
             _saving_throw_actor(actor),
             resolved_ability or "wis",
             resolved_dc,
             d20_roller=_fixed_d20_roller(d20_override),
+            **({'disadvantage': True} if strike else {}),
         )
+        if strike:
+            save_detail['eldritch_strike'] = True
         if use_bardic_inspiration and not bardic_spent:
             bardic_roll = bardic_inspiration_roll
             if bardic_roll is None:

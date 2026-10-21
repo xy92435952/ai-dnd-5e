@@ -239,6 +239,10 @@ def apply_subclass_effects(
             subclass_effects["ek_spell_slots"] = third_caster_slots(level)
         if level >= 7:
             subclass_effects["war_magic"] = True
+        if level >= 10:
+            subclass_effects['eldritch_strike'] = True
+        if level >= 18:
+            subclass_effects["improved_war_magic"] = True
     if cls_key == "Rogue" and ("arcane trickster" in sub or "奥法" in sub):
         subclass_effects["arcane_trickster"] = True
         subclass_effects["mage_hand_legerdemain"] = True

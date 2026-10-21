@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm.attributes import flag_modified
 
 from api.combat._shared import _get_ts, svc
-from api.combat.ai_turn_utils import advance_ai_turn, tick_ai_actor_conditions
+from api.combat.ai_turn_utils import advance_ai_turn, resolve_ai_end_of_turn
 from models import Character, CombatState, GameLog
 from services.combat_condition_immunity_service import is_condition_immune, normalize_condition
 from services.combat_concentration_effect_service import clear_concentration_effects_for_caster
@@ -139,7 +139,7 @@ async def handle_ai_special_action(
             },
         },
     ))
-    for log in tick_ai_actor_conditions(
+    for log in await resolve_ai_end_of_turn(db, combat=combat,
         session_id=session_id,
         session=session,
         actor_name=actor_name,

@@ -308,6 +308,13 @@ async def _confusion_actor_for_turn(db, session, turn: dict | None, entity_id: s
     return await db.get(Character, entity_id)
 
 
+async def resolve_ai_end_of_turn(db, **kwargs):
+    from services.eldritch_knight_service import load_spell_sources
+    actor = kwargs.get('enemy') if kwargs.get('is_enemy') else kwargs.get('character')
+    sources = await load_spell_sources(db, kwargs['session'], actor, kwargs.get('enemies', []))
+    return tick_ai_actor_conditions(**kwargs, spell_sources=sources)
+
+
 def tick_ai_actor_conditions(
     *,
     session_id: str,
@@ -318,6 +325,7 @@ def tick_ai_actor_conditions(
     enemy,
     character,
     enemies: list[dict] | None = None,
+    spell_sources=None,
 ) -> list[GameLog]:
     """Tick the AI actor's own conditions at the end of its turn."""
     tick_logs: list[GameLog] = []
@@ -326,6 +334,7 @@ def tick_ai_actor_conditions(
             enemy,
             entity_id=str(enemy.get("id") or ""),
             actor_name=actor_name,
+            combat=combat, spell_sources=spell_sources,
         )
         if confusion_end_save:
             tick_logs.append(GameLog(
@@ -340,6 +349,7 @@ def tick_ai_actor_conditions(
             entity_id=str(enemy.get("id") or ""),
             actor_name=actor_name,
             combat=combat,
+            spell_sources=spell_sources,
         )
         for condition_end_save in condition_end_saves:
             tick_logs.append(GameLog(
@@ -367,6 +377,7 @@ def tick_ai_actor_conditions(
             character,
             entity_id=str(getattr(character, "id", "")),
             actor_name=actor_name,
+            combat=combat, spell_sources=spell_sources,
         )
         if confusion_end_save:
             tick_logs.append(GameLog(
@@ -381,6 +392,7 @@ def tick_ai_actor_conditions(
             entity_id=str(getattr(character, "id", "")),
             actor_name=actor_name,
             combat=combat,
+            spell_sources=spell_sources,
         )
         for condition_end_save in condition_end_saves:
             tick_logs.append(GameLog(

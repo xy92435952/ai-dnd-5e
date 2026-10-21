@@ -100,6 +100,7 @@ export function useCombatAttackFlow({
             expected_turn_token: getCombatTurnToken(combat), entity_id: playerId,
             target_id: selectedTarget, action_type: !options.isOffhand && isRanged ? 'ranged' : 'melee',
             is_offhand: Boolean(options.isOffhand), weapon_name: options.isOffhand ? null : selectedWeaponName || null,
+            ...(options.useWarMagic ? { use_war_magic: true } : {}),
             use_lucky: Boolean(useLuckyAttack && getLuckyPointsRemaining(classResources) > 0),
             use_bardic_inspiration: Boolean(useBardicAttack && getBardicInspiration(classResources)),
           } }

@@ -341,6 +341,8 @@ async def roll_spell_save(
     bardic_target_id: str | None = None,
     bardic_spend_state: dict[str, Any] | None = None,
     d20_roller=None,
+    caster_id=None,
+    combat=None,
 ):
     """Roll a per-target spell save result, or return None for spells without saves."""
     if not save_ability:
@@ -348,8 +350,21 @@ async def roll_spell_save(
 
     target_enemy = next((enemy for enemy in enemies if enemy.get("id") == target_id), None)
     target_character = None if target_enemy else await db.get(Character, target_id)
+    from services.eldritch_knight_service import consume_eldritch_strike
+    caster = next((enemy for enemy in enemies if str(enemy.get('id')) == str(caster_id)), None) if caster_id else None
+    if caster is None and caster_id:
+        caster = await db.get(Character, caster_id)
+    strike = consume_eldritch_strike(caster, combat, target_id) if target_enemy or target_character else False
+    roll_options = {'d20_roller': d20_roller} if d20_roller else {}
+    if strike:
+        roll_options['disadvantage'] = True
+    def describe(detail):
+        if strike:
+            detail['eldritch_strike'] = True
+            detail['condition_disadvantage_reasons'] = [*detail.get('condition_disadvantage_reasons', []), 'eldritch_strike']
+        return detail
     if target_enemy:
-        save_detail = roll_saving_throw(target_enemy, save_ability, spell_save_dc, **({'d20_roller': d20_roller} if d20_roller else {}))
+        save_detail = describe(roll_saving_throw(target_enemy, save_ability, spell_save_dc, **roll_options))
         return maybe_use_legendary_resistance(
             target_enemy,
             save_detail,
@@ -364,8 +379,9 @@ async def roll_spell_save(
             },
             save_ability,
             spell_save_dc,
-            **({'d20_roller': d20_roller} if d20_roller else {}),
+            **roll_options,
         )
+        save_detail = describe(save_detail)
         return _apply_bardic_to_spell_save_if_requested(
             target_character,
             target_id,
@@ -649,6 +665,7 @@ async def apply_control_spell_to_target(
     bardic_spend_state: dict[str, Any] | None = None,
     d20_roller=None,
     session=None,
+    combat=None,
 ):
     """Resolve a control spell save and apply its condition if the target fails."""
     saved = False
@@ -670,6 +687,8 @@ async def apply_control_spell_to_target(
             bardic_target_id=bardic_target_id,
             bardic_spend_state=bardic_spend_state,
             d20_roller=d20_roller,
+            caster_id=caster_id,
+            combat=combat,
         )
         saved = save_detail["success"]
 

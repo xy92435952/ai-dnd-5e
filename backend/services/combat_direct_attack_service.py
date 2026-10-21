@@ -207,6 +207,9 @@ async def prepare_direct_attack(
             session=session,
         )
     attack_result = attack_result_obj.attack_roll
+    if attack_result.get('hit'):
+        from services.eldritch_knight_service import record_eldritch_strike
+        record_eldritch_strike(player, combat, resolved_target_id)
     damage = attack_result_obj.damage
     damage_roll = attack_result_obj.damage_roll
     extra_damage_notes: list[str] = []

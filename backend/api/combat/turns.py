@@ -204,10 +204,13 @@ async def _end_player_turn_locked(
     if current.get("is_player"):
         player = await db.get(Character, current_cid)
         if player:
+            from services.eldritch_knight_service import load_spell_sources
+            spell_sources = await load_spell_sources(db, session, player, (session.game_state or {}).get('enemies', []))
             confusion_end_save = resolve_confusion_end_of_turn_save(
                 player,
                 entity_id=str(current_cid),
                 actor_name=player.name,
+                combat=combat, spell_sources=spell_sources,
             )
             if confusion_end_save:
                 tick_logs.append(GameLog(
@@ -225,6 +228,7 @@ async def _end_player_turn_locked(
                     actor_name=player.name,
                     combat=combat,
                     use_bardic_inspiration=use_bardic_end_save,
+                    spell_sources=spell_sources,
                 )
             except BardicInspirationError as exc:
                 raise HTTPException(exc.status_code, exc.detail) from exc

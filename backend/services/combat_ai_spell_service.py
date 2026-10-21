@@ -342,6 +342,10 @@ async def resolve_ai_spell_action(
             return None
     spell_level = resolve_ai_spell_level(decision, spell_data)
 
+    from services.third_caster_learning_service import third_caster_spell_access_error
+    if third_caster_spell_access_error(caster, spell_name, spell_data, spell_level):
+        return None
+
     spell_mod = _spell_modifier(actor_derived)
     spell_save_dc = actor_derived.get("spell_save_dc", 13)
     bonus_healing = actor_derived.get("bonus_healing", False)
@@ -498,6 +502,7 @@ async def resolve_ai_spell_action(
                 spell_mod=spell_mod,
                 spell_save_dc=spell_save_dc,
                 state=state,
+                caster=caster, combat=combat,
                 spell_service_obj=spell_service_obj,
                 combat_service=combat_service,
                 flag_modified_func=flag_modified_func,
@@ -524,6 +529,7 @@ async def resolve_ai_spell_action(
             spell_save_dc=spell_save_dc,
             state=state,
             caster_id=caster_id,
+            combat=combat,
             flag_modified_func=flag_modified_func,
             roll_dice_func=roll_dice_func,
         )

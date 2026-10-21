@@ -61,23 +61,7 @@ async def test_created_knight_casts_with_intelligence_and_replays_once(client, d
         created_knight, sample_session, sample_user, combat_server_dice, multiplayer, spell_name, slot_level):
     hero, headers, _ = created_knight
     session = sample_session
-    hero.session_id = session.id
-    session.player_character_id = hero.id
-    session.combat_active = True
-    session.game_state = {'enemies': [{'id': 'target', 'name': 'Target', 'hp_current': 200,
-        'derived': {'hp_max': 200, 'ac': 10}}]}
-    # Recovered older cached casting values must not replace INT-based rules.
-    hero.derived = {**hero.derived, 'spell_ability': None, 'spell_attack_bonus': 0, 'spell_save_dc': 0}
-    if multiplayer:
-        session.is_multiplayer = True
-        session.host_user_id = sample_user.id
-        db_session.add(SessionMember(session_id=session.id, user_id=sample_user.id, character_id=hero.id, role='host'))
-    combat = CombatState(session_id=session.id, round_number=1, current_turn_index=0,
-        turn_order=[{'character_id': hero.id, 'name': hero.name, 'is_player': True},
-            {'character_id': 'target', 'is_enemy': True}], turn_states={}, grid_data={},
-        entity_positions={hero.id: {'x': 5, 'y': 5}, 'target': {'x': 8, 'y': 5}})
-    db_session.add(combat)
-    await db_session.commit()
+    combat = await _prepare_battle(db_session, hero, session, sample_user, multiplayer)
     combat_server_dice(d20=[12] * 8, damage=[4] * 8)
     url = f'/game/combat/{session.id}'
     body = {'request_id': str(uuid4()), 'combat_id': combat.id, 'caster_id': hero.id,
@@ -98,3 +82,161 @@ async def test_created_knight_casts_with_intelligence_and_replays_once(client, d
     await db_session.refresh(combat)
     assert hero.spell_slots == {'1st': 2 - slot_level}
     assert combat.turn_states[hero.id]['action_used']
+
+
+async def _prepare_battle(db_session, hero, session, sample_user, multiplayer):
+    hero.session_id = session.id
+    session.player_character_id = hero.id
+    session.combat_active = True
+    session.game_state = {'enemies': [{'id': 'target', 'name': 'Target', 'hp_current': 200,
+        'derived': {'hp_max': 200, 'ac': 10}}]}
+    # Recovered older cached casting values must not replace INT-based rules.
+    hero.derived = {**hero.derived, 'spell_ability': None, 'spell_attack_bonus': 0, 'spell_save_dc': 0}
+    if multiplayer:
+        session.is_multiplayer = True
+        session.host_user_id = sample_user.id
+        db_session.add(SessionMember(session_id=session.id, user_id=sample_user.id, character_id=hero.id, role='host'))
+    combat = CombatState(session_id=session.id, round_number=1, current_turn_index=0,
+        turn_order=[{'character_id': hero.id, 'name': hero.name, 'is_player': True},
+            {'character_id': 'target', 'is_enemy': True}], turn_states={}, grid_data={},
+        entity_positions={hero.id: {'x': 5, 'y': 5}, 'target': {'x': 8, 'y': 5}})
+    db_session.add(combat)
+    await db_session.commit()
+    return combat
+
+
+@pytest.mark.parametrize('multiplayer', [False, True])
+@pytest.mark.parametrize('level,spell,slot,eligible', [
+    (6, '火焰射线', 0, False), (7, '火焰射线', 0, True),
+    (17, '魔法飞弹', 1, False), (18, '魔法飞弹', 1, True)])
+async def test_war_magic_after_confirmed_spell_costs_only_bonus_and_survives_reload(client, db_session,
+        created_knight, sample_session, sample_user, combat_server_dice, level, spell, slot, eligible, multiplayer):
+    from services.dnd_rules import calc_derived
+    hero, headers, _ = created_knight
+    hero.level = level
+    hero.derived = calc_derived('Fighter', level, hero.ability_scores, 'Eldritch Knight')
+    hero.equipment = {'weapons': [{'name': 'Longbow', 'damage': '1d8', 'type': 'ranged', 'ammo': 20, 'properties': ['ammunition']}]}
+    session = sample_session
+    combat = await _prepare_battle(db_session, hero, session, sample_user, multiplayer)
+    combat_server_dice(d20=[12] * 12, damage=[4] * 12)
+    url = f'/game/combat/{session.id}'
+    base = {'combat_id': combat.id, 'expected_turn_token': f'1:0:{hero.id}'}
+    attack_body = {**base, 'entity_id': hero.id, 'target_id': 'target', 'action_type': 'ranged',
+        'weapon_name': 'Longbow', 'use_war_magic': True, 'request_id': str(uuid4())}
+    denied = await client.post(url + '/attack-roll', headers=headers, json=attack_body)
+    assert denied.status_code == 400
+    prepared = await client.post(url + '/spell-roll', headers=headers, json={**base, 'caster_id': hero.id,
+        'target_id': 'target', 'spell_name': spell, 'spell_level': slot, 'request_id': str(uuid4())})
+    assert prepared.status_code == 200, prepared.text
+    confirmed = await client.post(url + '/spell-confirm', headers=headers,
+        json={'pending_spell_id': prepared.json()['pending_spell_id']})
+    assert confirmed.status_code == 200, confirmed.text
+    snapshot = (await client.get(url, headers=headers)).json()
+    assert bool(snapshot['turn_states'][hero.id].get('war_magic_ready')) == eligible
+    attack_body['request_id'] = str(uuid4())
+    a = await client.post(url + '/attack-roll', headers=headers, json=attack_body)
+    if not eligible:
+        assert a.status_code == 400, a.text
+        return
+    b = await client.post(url + '/attack-roll', headers=headers, json=attack_body)
+    assert a.status_code == b.status_code == 200, (a.text, b.text)
+    assert a.json() == b.json()
+    damage = await client.post(url + '/damage-roll', headers=headers, json={'pending_attack_id': a.json()['pending_attack_id']})
+    assert damage.status_code == 200, damage.text
+    extra = await client.post(url + '/attack-roll', headers=headers, json={**attack_body, 'request_id': str(uuid4())})
+    assert extra.status_code == 400
+    await db_session.refresh(combat)
+    turn = combat.turn_states[hero.id]
+    assert turn['action_used'] and turn['bonus_action_used'] and turn['attacks_made'] == 0
+    await db_session.refresh(hero)
+    assert hero.equipment['weapons'][0]['ammo'] == 19
+    combat.turn_order = [combat.turn_order[0]]
+    await db_session.commit()
+    ended = await client.post(url + '/end-turn', headers=headers,
+        json={**base, 'request_id': str(uuid4())})
+    assert ended.status_code == 200, ended.text
+    await db_session.refresh(combat)
+    assert not combat.turn_states[hero.id].get('war_magic_ready')
+
+
+@pytest.mark.parametrize('multiplayer', [False, True])
+@pytest.mark.parametrize('elapsed_turns', [1, 2])
+async def test_weapon_hit_marks_only_next_spell_save_until_next_turn_end(client, db_session,
+        created_knight, sample_session, sample_user, combat_server_dice, elapsed_turns, multiplayer):
+    from services.dnd_rules import calc_derived
+    from services.eldritch_knight_service import STRIKE_KEY
+    hero, headers, _ = created_knight
+    hero.level = 10
+    hero.derived = calc_derived('Fighter', 10, hero.ability_scores, 'Eldritch Knight')
+    hero.cantrips = ['酸液飞溅', '法师之手', '光亮术']
+    hero.equipment = {'weapons': [{'name': 'Longbow', 'damage': '1d8', 'type': 'ranged'}]}
+    session = sample_session
+    combat = await _prepare_battle(db_session, hero, session, sample_user, multiplayer)
+    combat.turn_order = [combat.turn_order[0]]
+    await db_session.commit()
+    combat_server_dice(d20=[12] * 12, damage=[4] * 12)
+    url = f'/game/combat/{session.id}'
+    base = {'combat_id': combat.id, 'expected_turn_token': f'1:0:{hero.id}'}
+    attack = await client.post(url + '/attack-roll', headers=headers, json={**base, 'request_id': str(uuid4()),
+        'entity_id': hero.id, 'target_id': 'target', 'action_type': 'ranged', 'weapon_name': 'Longbow'})
+    assert attack.status_code == 200 and attack.json()['hit'], attack.text
+    damage = await client.post(url + '/damage-roll', headers=headers, json={'pending_attack_id': attack.json()['pending_attack_id']})
+    assert damage.status_code == 200, damage.text
+    for turn in range(1, elapsed_turns + 1):
+        ended = await client.post(url + '/end-turn', headers=headers, json={**base,
+            'expected_turn_token': f'{turn}:0:{hero.id}', 'request_id': str(uuid4())})
+        assert ended.status_code == 200, ended.text
+    assert (await client.get(url, headers=headers)).status_code == 200
+    await db_session.refresh(hero)
+    assert bool(hero.condition_durations.get(STRIKE_KEY)) == (elapsed_turns == 1)
+    prepared = await client.post(url + '/spell-roll', headers=headers, json={**base,
+        'expected_turn_token': f'{elapsed_turns + 1}:0:{hero.id}', 'request_id': str(uuid4()),
+        'caster_id': hero.id, 'spell_name': '酸液飞溅', 'spell_level': 0, 'target_id': 'target'})
+    assert prepared.status_code == 200, prepared.text
+    body = {'pending_spell_id': prepared.json()['pending_spell_id']}
+    result = await client.post(url + '/spell-confirm', headers=headers, json=body)
+    assert result.status_code == 200, result.text
+    save = result.json()['target_state']['save']
+    assert bool(save.get('eldritch_strike')) == (elapsed_turns == 1)
+    assert save['disadvantage'] == (elapsed_turns == 1)
+    assert (await client.post(url + '/spell-confirm', headers=headers, json=body)).json() == result.json()
+    await db_session.refresh(hero)
+    assert not hero.condition_durations.get(STRIKE_KEY)
+
+
+async def test_ai_knight_casts_then_takes_one_bonus_weapon_attack(client, db_session, created_knight,
+        sample_session, sample_character, sample_user, combat_server_dice, monkeypatch):
+    import services.ai_combat_agent as ai_agent
+    from services.dnd_rules import calc_derived
+    hero, headers, _ = created_knight
+    hero.level = 7
+    hero.derived = calc_derived('Fighter', 7, hero.ability_scores, 'Eldritch Knight')
+    hero.is_player = False
+    hero.user_id = None
+    hero.equipment = {'weapons': [{'name': 'Longbow', 'damage': '1d8', 'type': 'ranged', 'ammo': 20, 'properties': ['ammunition']}]}
+    session = sample_session
+    combat = await _prepare_battle(db_session, hero, session, sample_user, False)
+    session.player_character_id = sample_character.id
+    session.game_state = {**session.game_state, 'companion_ids': [hero.id]}
+    combat.turn_order = [{'character_id': hero.id, 'name': hero.name, 'is_player': False, 'is_enemy': False},
+        {'character_id': sample_character.id, 'name': sample_character.name, 'is_player': True, 'is_enemy': False},
+        {'character_id': 'target', 'name': 'Target', 'is_enemy': True}]
+    await db_session.commit()
+    async def decision(**_kwargs):
+        return {'action_type': 'spell', 'action_name': '火焰射线', 'spell_level': 0, 'target_id': 'target', 'reason': 'war magic'}
+    monkeypatch.setattr(ai_agent, 'get_ai_decision', decision)
+    monkeypatch.setattr(ai_agent, 'calc_difficulty', lambda _parsed: 'normal')
+    combat_server_dice(d20=[12] * 12, damage=[4] * 12)
+    body = {'expected_turn_token': f'1:0:{hero.id}'}
+    url = f'/game/combat/{session.id}/ai-turn'
+    response = await client.post(url, headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    bonus = response.json()['war_magic_attack']
+    assert bonus['damage'] > 0 and bonus['attack']['hit']
+    assert response.json()['target_new_hp'] == bonus['target_new_hp']
+    replay = await client.post(url, headers=headers, json=body)
+    assert replay.status_code == 409 and 'stale' in replay.text
+    assert (await client.get(f'/game/combat/{session.id}', headers=headers)).status_code == 200
+    await db_session.refresh(hero)
+    assert hero.equipment['weapons'][0]['ammo'] == 19
+    assert hero.spell_slots == {'1st': 2}

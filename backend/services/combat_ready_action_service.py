@@ -880,6 +880,8 @@ async def _resolve_enemy_ready_attack(
     target_state = None
     concentration_log = None
     if attack_result.get("hit"):
+        from services.eldritch_knight_service import record_eldritch_strike
+        record_eldritch_strike(enemy_actor, combat, target.id)
         target_new_hp, concentration_log, target_state = await apply_attack_damage_to_target(
             db,
             session_id=str(session.id),

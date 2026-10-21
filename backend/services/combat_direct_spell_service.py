@@ -366,6 +366,8 @@ async def cast_direct_spell(
             spell_turn_state["action_used"] = True
             if not is_cantrip:
                 spell_turn_state['leveled_action_spell_cast'] = True
+        from services.eldritch_knight_service import record_war_magic
+        record_war_magic(caster, spell_turn_state, is_cantrip=is_cantrip, action_cost=action_cost)
         save_turn_state_func(combat_obj, caster_id, spell_turn_state)
 
     combat_over, outcome = await _maybe_check_combat_outcome(

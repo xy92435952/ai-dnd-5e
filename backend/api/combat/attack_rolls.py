@@ -108,6 +108,7 @@ async def attack_roll(
             target_id=req.target_id,
             action_type=req.action_type,
             is_offhand=req.is_offhand,
+            use_war_magic=req.use_war_magic,
             weapon_name=req.weapon_name,
             d20_value=None,
             second_d20_value=None,
