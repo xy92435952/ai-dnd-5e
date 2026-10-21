@@ -30,11 +30,40 @@ from schemas.character_requests import (
     UseItemRequest,
     WeaponBondRequest,
     RecallWeaponRequest,
+    HeldItemRequest,
 )
 from schemas.game_responses import AmmoUpdateResult, GoldUpdateResult
 from services.shop_pricing_service import build_shop_inventory
 
 router = APIRouter(prefix="/characters", tags=["characters"])
+
+
+@router.post('/{character_id}/held-item')
+@campaign_character_write('item')
+async def change_held_item(character_id: str, req: HeldItemRequest,
+        db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    from models import Session, CombatState, GameLog
+    from sqlalchemy import select
+    from services.character_roster import CharacterRoster
+    from services.combat_held_item_service import change_item_hold
+    char = await _load_character_or_404(db, character_id, user_id=user_id, write=True)
+    session = await db.get(Session, char.session_id) if char.session_id else None
+    if not session or not session.combat_active:
+        raise HTTPException(409, '此操作用于当前战斗；战斗外请使用装备整理。')
+    combat = await db.scalar(select(CombatState).where(CombatState.session_id == session.id)
+        .order_by(CombatState.created_at.desc()))
+    if not combat or str(combat.id) != req.combat_id:
+        raise HTTPException(409, '物品操作所属战斗已改变，请刷新。')
+    items = (char.equipment or {}).get('weapons' if req.item_category == 'weapon' else 'gear') or []
+    if req.item_index >= len(items) or items[req.item_index] != req.item_snapshot:
+        raise HTTPException(409, '所选物品已经改变，请刷新背包后重新选择。')
+    others = [*await CharacterRoster(db, session).party(), *(session.game_state or {}).get('enemies', [])]
+    result = change_item_hold(session=session, combat=combat, entity=char, category=req.item_category,
+        item_index=req.item_index, expected_name=req.item_name, held=req.held,
+        others=others, allow_action=req.allow_action)
+    result['narration'] = f"{char.name}{'拿出' if req.held else '收起'}{req.item_name}，使用{'一个动作' if result['cost'] == 'action' else '本回合免费物品交互'}。"
+    db.add(GameLog(session_id=session.id, role='player', log_type='combat', content=result['narration']))
+    return result
 
 
 @router.post('/{character_id}/weapon-bond')

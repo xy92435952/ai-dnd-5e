@@ -54,6 +54,7 @@ def make_weapons():
 def test_choose_attack_weapon_prefers_named_melee_weapon():
     equipment = {"weapons": make_weapons()}
 
+    equipment["weapons"][1]["equipped"] = True
     selected = choose_attack_weapon(equipment, is_ranged=False, weapon_name="Javelin")
 
     assert selected["name"] == "Javelin"
@@ -62,6 +63,8 @@ def test_choose_attack_weapon_prefers_named_melee_weapon():
 def test_consume_attack_weapon_resource_uses_named_ranged_weapon_and_ammo():
     character = FakeCharacter({"weapons": make_weapons()})
 
+    character.equipment["weapons"][0]["equipped"] = False
+    character.equipment["weapons"][2]["equipped"] = True
     result = consume_attack_weapon_resource(
         character,
         is_ranged=True,

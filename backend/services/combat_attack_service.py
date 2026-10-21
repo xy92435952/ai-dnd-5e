@@ -14,11 +14,13 @@ class AttackResult:
         damage: int,
         damage_roll: Optional[dict],
         narration: str,
+        damage_type: str | None = None,
     ):
         self.attack_roll = attack_roll
         self.damage = damage
         self.damage_roll = damage_roll
         self.narration = narration
+        self.damage_type = damage_type
 
     def to_dict(self) -> dict:
         return {
@@ -43,6 +45,11 @@ def resolve_melee_attack(
     target_id: str | None = None,
     fear_visible: bool | None = None,
 ) -> AttackResult:
+    if (attacker_entity is not None and not isinstance(attacker_entity, dict)
+            and '_weapon_profile' not in attacker_derived and not attacker_derived.get('natural_weapon_damage')):
+        from services.combat_weapon_profile_service import character_attack_profile
+        attacker_derived = character_attack_profile(attacker_entity, attacker_derived,
+            is_ranged=is_ranged, is_offhand=is_offhand)
     from services.combat_source_maneuver_service import goading_disadvantage
     goaded = goading_disadvantage(attacker_entity, target_id)
     from services.dnd_rules import normalize_conditions
@@ -87,7 +94,18 @@ def resolve_melee_attack(
         style_effects = attacker_derived.get("style_effects", {})
         use_gwf = not is_ranged and not is_offhand and style_effects.get("reroll_low", False)
         natural_damage = attacker_derived.get('natural_weapon_damage')
-        if natural_damage:
+        profile = attacker_derived.get('_weapon_profile')
+        if profile:
+            use_gwf = use_gwf and profile.get('two_handed', False)
+            if use_gwf:
+                from services.dnd_rules import roll_dice_gwf
+                damage_roll = roll_dice_gwf(profile['dice'])
+            elif profile.get('unarmed'):
+                value = int(profile['dice'])
+                damage_roll = {'rolls': [], 'bonus': value, 'total': value, 'notation': str(value)}
+            else:
+                damage_roll = roll_dice(profile['dice'])
+        elif natural_damage:
             damage_roll = roll_dice(natural_damage)
         elif use_gwf:
             from services.dnd_rules import roll_dice_gwf
@@ -96,7 +114,16 @@ def resolve_melee_attack(
             damage_roll = roll_dice(f"1d{hit_die}+{dmg_mod}")
         damage = damage_roll["total"]
         if attack_roll["is_crit"]:
-            if natural_damage:
+            if profile:
+                extra = {'total': 0}
+                if profile['base_dice']:
+                    if use_gwf:
+                        from services.dnd_rules import roll_dice_gwf
+                        extra = roll_dice_gwf(profile['base_dice'])
+                    else:
+                        extra = roll_dice(profile['base_dice'])
+                    damage_roll['critical_rolls'] = extra.get('rolls', [])
+            elif natural_damage:
                 import re
                 extra = roll_dice(re.match(r'\d+d\d+', natural_damage).group())
             elif use_gwf:
@@ -105,6 +132,7 @@ def resolve_melee_attack(
             else:
                 extra = roll_dice(f"1d{hit_die}")
             damage += extra["total"]
+        damage = max(0, damage)
 
     narration = build_attack_narration(
         attacker_derived.get("name", "施动者"),
@@ -112,7 +140,7 @@ def resolve_melee_attack(
         attack_roll,
         damage,
     )
-    return AttackResult(attack_roll, damage, damage_roll, narration)
+    return AttackResult(attack_roll, damage, damage_roll, narration, attacker_derived.get('damage_type'))
 
 
 def build_attack_narration(

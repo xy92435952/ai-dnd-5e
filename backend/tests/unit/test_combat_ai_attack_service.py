@@ -151,7 +151,7 @@ def test_skirmisher_role_pressures_isolated_backline_target():
 
 
 def test_infer_ai_is_ranged_from_character_equipment_or_enemy_actions():
-    archer = FakeCharacter(equipment={"weapons": [{"properties": ["ranged"]}]})
+    archer = FakeCharacter(equipment={"weapons": [{"properties": ["ranged"], "equipped": True}]})
     assert infer_ai_is_ranged(archer=archer, enemies=[], actor_id="ally-1") is True
 
     enemy_ranged = infer_ai_is_ranged(

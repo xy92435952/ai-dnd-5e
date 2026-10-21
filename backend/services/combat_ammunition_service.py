@@ -110,13 +110,13 @@ def consume_attack_weapon_resource(
         quantity = _as_int(weapon.get("quantity"), 1)
         weapon_removed = quantity <= 1
         if quantity > 1:
-            updated_weapon = {**weapon, "quantity": quantity - 1}
+            updated_weapon = {**weapon, "quantity": quantity - 1, "equipped": False, "held": False}
+            # The physical identity leaves with the thrown copy, never both
+            # the recoverable weapon and the remaining inventory stack.
+            updated_weapon.pop('instance_id', None)
             weapons[weapon_index] = updated_weapon
         else:
             weapons.pop(weapon_index)
-            bonds = (getattr(character, 'class_resources', None) or {}).get('weapon_bonds', [])
-            if not weapon.get('instance_id') or not any(b.get('weapon_id') == weapon['instance_id'] for b in bonds):
-                _equip_replacement_thrown_weapon(weapons, weapon_name)
 
         equipment["weapons"] = weapons
         character.equipment = equipment
@@ -190,42 +190,19 @@ def _select_attack_weapon_index(
     is_ranged: bool,
     weapon_name: str | None = None,
 ) -> tuple[int, dict[str, Any]] | None:
-    indexed = [(idx, weapon) for idx, weapon in enumerate(weapons) if isinstance(weapon, dict)]
-    if not indexed:
-        return None
-
-    if not is_ranged:
-        melee_candidates = [
-            candidate for candidate in indexed
-            if not _is_pure_ranged_weapon(candidate[1])
-        ]
-        selected = _find_named_available_weapon(melee_candidates, weapon_name)
-        if selected:
-            return selected
-        equipped = [candidate for candidate in melee_candidates if candidate[1].get("equipped")]
-        return (equipped or melee_candidates or indexed)[0]
-
-    ranged_candidates = [
-        candidate for candidate in indexed
-        if _is_ranged_weapon(candidate[1]) or _has_thrown_property(candidate[1])
-    ]
-    if not ranged_candidates:
-        return None
-
-    selected = _find_named_available_weapon(ranged_candidates, weapon_name)
-    if selected:
-        return selected
-
-    equipped_available = [
-        candidate for candidate in ranged_candidates
-        if candidate[1].get("equipped") and _has_available_resource(candidate[1])
-    ]
-    available = [
-        candidate for candidate in ranged_candidates
-        if _has_available_resource(candidate[1])
-    ]
-    equipped = [candidate for candidate in ranged_candidates if candidate[1].get("equipped")]
-    return (equipped_available or available or equipped or ranged_candidates)[0]
+    # A named weapon in the pack is not a free draw. Only actual held items
+    # participate, including after a disarm or the last thrown copy leaves hand.
+    indexed = [(idx, weapon) for idx, weapon in enumerate(weapons)
+        if isinstance(weapon, dict) and weapon.get('equipped') and _as_int(weapon.get('quantity'), 1) > 0]
+    if is_ranged:
+        candidates = [candidate for candidate in indexed
+            if _is_ranged_weapon(candidate[1]) or _has_thrown_property(candidate[1])]
+    else:
+        candidates = [candidate for candidate in indexed if not _is_pure_ranged_weapon(candidate[1])]
+    if weapon_name:
+        return _find_named_available_weapon(candidates, weapon_name)
+    available = [candidate for candidate in candidates if _has_available_resource(candidate[1])]
+    return (available or candidates or [None])[0]
 
 
 def _find_named_available_weapon(
@@ -253,15 +230,6 @@ def _has_available_resource(weapon: dict[str, Any]) -> bool:
     if _has_thrown_property(weapon):
         return _as_int(weapon.get("quantity"), 1) > 0
     return True
-
-
-def _equip_replacement_thrown_weapon(weapons: list[Any], weapon_name: str | None) -> None:
-    if not weapon_name:
-        return
-    for weapon in weapons:
-        if isinstance(weapon, dict) and weapon.get("name") == weapon_name:
-            weapon["equipped"] = True
-            return
 
 
 def _is_ranged_weapon(weapon: dict[str, Any]) -> bool:

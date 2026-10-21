@@ -80,8 +80,11 @@ async def resolve_offhand_attack(
         ]
 
     from services.combat_fear_service import fear_in_sight
+    from services.combat_two_weapon_service import select_offhand_weapon
+    from services.combat_weapon_profile_service import with_weapon_profile
+    attack_derived = with_weapon_profile(player.derived or {}, select_offhand_weapon(player, turn_state), is_offhand=True)
     attack = combat_service.resolve_melee_attack(
-        attacker_derived=player.derived or {} if player else {},
+        attacker_derived=attack_derived,
         attacker_entity=player, target_id=target['id'],
         fear_visible=await fear_in_sight(db, player, combat=combat, session=session),
         target_derived=target["derived"],
@@ -102,7 +105,7 @@ async def resolve_offhand_attack(
     damage = attack.damage
     if attack.attack_roll["hit"]:
         player_derived = player.derived or {} if player else {}
-        damage_type = player_derived.get("damage_type", "piercing")
+        damage_type = attack_derived['damage_type']
         resistance_func = getattr(
             combat_service,
             "apply_damage_with_resistance",

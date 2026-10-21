@@ -213,13 +213,18 @@ def infer_ai_is_ranged(
     if archer and archer.equipment:
         weapons = (archer.equipment or {}).get("weapons", [])
         for weapon in weapons:
+            if not isinstance(weapon, dict) or not weapon.get('equipped'):
+                continue
+            from services.combat_weapon_profile_service import weapon_data
+            weapon = weapon_data(weapon)
             properties = weapon.get("properties") or ""
             if isinstance(properties, list):
                 properties = ",".join(properties)
-            weapon_type = weapon.get("type", "")
+            weapon_type = weapon.get("type", "").lower()
             if (
                 "远程" in properties
                 or "ranged" in properties.lower()
+                or 'ranged' in weapon_type
                 or weapon_type in ("简易远程武器", "军用远程武器")
             ):
                 return True

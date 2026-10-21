@@ -18,7 +18,7 @@ const TEST_CHARACTER = {
         zh: '标枪',
         type: 'simple_melee',
         properties: ['thrown(30/120)'],
-        equipped: false,
+        equipped: true,
       },
       {
         name: 'Longbow',
@@ -65,6 +65,17 @@ function renderControls(overrides = {}) {
 }
 
 describe('CombatHudControls', () => {
+  it('does not offer a fresh interaction by delaying after drawing a weapon', () => {
+    renderControls({ turnState: { object_interaction_used: true }, canDelayTurn: true })
+    expect(screen.getByRole('button', { name: '延迟' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '延迟' })).toHaveAttribute('title', '已使用本回合物品交互，不能延迟')
+  })
+  it('keeps a lost weapon visibly unavailable and offers unarmed instead of silently changing the selection', () => {
+    renderControls({ selectedWeaponName: 'Longsword', character: { equipment: { weapons: [{ name: 'Longsword', equipped: false }] } } })
+    expect(screen.getByLabelText('攻击武器')).toHaveValue('Longsword')
+    expect(screen.getByRole('option', { name: /Longsword（已不在手中/ })).toBeDisabled()
+    expect(screen.getByRole('option', { name: '徒手攻击（1＋力量）' })).toBeInTheDocument()
+  })
   it('lets players cancel ending with unused resources', () => {
     const props = renderControls()
     fireEvent.click(screen.getByRole('button', { name: /结束回合/ }))
@@ -151,7 +162,6 @@ describe('CombatHudControls', () => {
     ])
     expect(getAttackWeaponOptions(TEST_CHARACTER, true).map(weapon => weapon.name)).toEqual([
       'Javelin',
-      'Longbow',
     ])
   })
 
@@ -159,6 +169,7 @@ describe('CombatHudControls', () => {
     renderControls({
       isRanged: true,
       selectedWeaponName: 'Longbow',
+      character: { equipment: { weapons: TEST_CHARACTER.equipment.weapons.map(w => ({ ...w, equipped: w.name === 'Longbow' })) } },
     })
 
     const selector = screen.getByLabelText('攻击武器')

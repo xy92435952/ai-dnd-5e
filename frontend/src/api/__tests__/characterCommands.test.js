@@ -78,4 +78,21 @@ describe('campaign character command recovery', () => {
     await commands.run('hero', 'post', 'use-item', { ...intent, expected_turn_token: 'old-turn' })
     expect(api.post.mock.calls[0][1].expected_turn_token).toBe('old-turn')
   })
+
+  it('preserves the chosen physical item and interaction cost across preflight and lost-response recovery', async () => {
+    const chosen = { name: 'Dagger', instance_id: 'chosen', equipped: false }
+    const api = { get: vi.fn().mockResolvedValue({ ...snapshot,
+      equipment: { weapons: [{ ...chosen, instance_id: 'another' }] } }),
+      post: vi.fn().mockRejectedValue(new Error('lost response')) }
+    const commands = createCharacterCommands(api)
+    const selection = { item_name: chosen.name, item_index: 0, item_category: 'weapon',
+      item_snapshot: chosen, held: true, allow_action: false, expected_turn_token: 'clicked-turn' }
+    await expect(commands.run('hero', 'post', 'held-item', selection)).rejects.toThrow('lost response')
+    const original = api.post.mock.calls[0]
+    expect(original).toEqual(['/characters/hero/held-item', expect.objectContaining(selection)])
+    api.post.mockResolvedValue({ equipment: { weapons: [chosen] } })
+    const recovered = await createCharacterCommands(api).recover('hero')
+    expect(api.post.mock.calls[1]).toEqual(original)
+    expect(recovered.character_snapshot.equipment.weapons[0].instance_id).toBe('another')
+  })
 })

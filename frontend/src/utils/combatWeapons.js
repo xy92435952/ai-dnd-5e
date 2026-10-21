@@ -33,7 +33,7 @@ export function getAttackWeaponOptions(character, isRanged) {
   if (!Array.isArray(weapons)) return []
 
   const candidates = weapons.filter(weapon => {
-    if (!weapon?.name) return false
+    if (!weapon?.name || !weapon.equipped || Number(weapon.quantity ?? 1) <= 0) return false
     if (isRanged) {
       return (isPureRangedWeapon(weapon) || isThrownWeapon(weapon)) && isWeaponAvailable(weapon)
     }

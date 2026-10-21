@@ -6,6 +6,7 @@ import CombatQuickInventory from '../CombatQuickInventory'
 vi.mock('../../../api/client', () => ({
   charactersApi: {
     useItem: vi.fn(),
+    changeHeldItem: vi.fn(),
     pendingCommand: vi.fn(() => null),
     recoverCommand: vi.fn(),
   },
@@ -17,6 +18,34 @@ beforeEach(() => {
   })
 
 describe('CombatQuickInventory', () => {
+  it('draws after an attack using the free interaction and binds the displayed item snapshot', async () => {
+    const item = { name: 'Dagger', equipped: false, quantity: 2 }
+    const onRefresh = vi.fn().mockResolvedValue({})
+    charactersApi.changeHeldItem.mockResolvedValue({ narration: '拿出匕首' })
+    render(<CombatQuickInventory session={{ player: { id: 'hero', equipment: { weapons: [item] } } }}
+      combat={{ combat_id: 'battle', round_number: 1, current_turn_index: 0, turn_order: [{ character_id: 'hero' }] }}
+      turnState={{ action_used: true }} onRefresh={onRefresh} />)
+    const button = screen.getByRole('button', { name: '拿出 Dagger（免费交互）' })
+    expect(button).not.toBeDisabled()
+    fireEvent.click(button)
+    await waitFor(() => expect(charactersApi.changeHeldItem).toHaveBeenCalledExactlyOnceWith('hero', {
+      item_name: 'Dagger', item_index: 0, item_category: 'weapon', item_snapshot: item,
+      held: true, allow_action: false, combat_id: 'battle', expected_turn_token: '1:0:hero',
+    }))
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false }))
+  })
+
+  it('labels a second interaction as an action and blocks it after the action is spent', async () => {
+    const props = { session: { player: { id: 'hero', equipment: { weapons: [{ name: 'Dagger', equipped: true }] } } },
+      combat: { combat_id: 'battle' }, turnState: { object_interaction_used: true }, onRefresh: vi.fn() }
+    charactersApi.changeHeldItem.mockResolvedValue({})
+    const view = render(<CombatQuickInventory {...props} />)
+    fireEvent.click(screen.getByRole('button', { name: '收起 Dagger（动作）' }))
+    await waitFor(() => expect(charactersApi.changeHeldItem).toHaveBeenCalledWith('hero', expect.objectContaining({ held: false, allow_action: true })))
+    await waitFor(() => expect(props.onRefresh).toHaveBeenCalled())
+    view.rerender(<CombatQuickInventory {...props} turnState={{ object_interaction_used: true, action_used: true }} />)
+    expect(screen.getByRole('button', { name: '收起 Dagger（动作）' })).toBeDisabled()
+  })
   it('stays hidden when the player has no consumables', () => {
     const { container } = render(
       <CombatQuickInventory

@@ -66,7 +66,8 @@ export default function CombatQuickInventory({
     )
   }, [player?.equipment])
 
-  if (!player?.id || (!consumables.length && !message && !pendingCommand)) return null
+  const weapons = (player?.equipment?.weapons || []).map((item, index) => ({ item, index })).filter(({ item }) => item?.name)
+  if (!player?.id || (!consumables.length && !weapons.length && !message && !pendingCommand)) return null
 
   const actionUsed = Boolean(turnState?.action_used || turnState?.attacks_made)
   const waitingTurn = !isPlayerTurn
@@ -80,6 +81,33 @@ export default function CombatQuickInventory({
         : ''
   const statusReason = busy ? '正在使用物品' : disabledReason
   const controlsDisabled = disabled || actionUsed || waitingTurn || busy
+  const objectCostsAction = Boolean(turnState?.object_interaction_used)
+  const equipmentDisabled = disabled || waitingTurn || busy || Boolean(pendingCommand) || (objectCostsAction && actionUsed)
+  const handleHeldItem = async (item, index) => {
+    if (equipmentDisabled || busyRef.current) return
+    busyRef.current = true
+    const activeGeneration = generation.current
+    setBusyName(item.name)
+    setMessage('')
+    try {
+      const payload = await charactersApi.changeHeldItem(player.id, {
+        item_name: item.name, item_index: index, item_category: 'weapon', item_snapshot: item,
+        held: !item.equipped, allow_action: objectCostsAction,
+        combat_id: combat?.combat_id || combat?.id, expected_turn_token: getCombatTurnToken(combat),
+      })
+      if (activeGeneration !== generation.current) return
+      if (onRefresh) await onRefresh({ throwOnError: true, scheduleAi: false })
+      else onSessionChange?.(mergeConsumableUseResult(session, payload))
+      if (activeGeneration === generation.current) setMessage(payload.narration || '手持装备已更新')
+    } catch (error) {
+      if (activeGeneration === generation.current) onError?.(error.message || '装备操作结果待确认，请刷新后恢复原请求')
+    } finally {
+      if (activeGeneration === generation.current) {
+        busyRef.current = false
+        setBusyName('')
+      }
+    }
+  }
   const formatQuickLabel = (item) => {
     const label = getInventoryItemLabel(item)
     if (item.uses != null) return `${label} (${item.uses})`
@@ -130,6 +158,17 @@ export default function CombatQuickInventory({
       <div className="combat-quick-inventory-title">
         快捷物品
       </div>
+      {weapons.length > 0 && <details className="combat-held-equipment">
+        <summary>手持武器 · {weapons.filter(({ item }) => item.equipped).map(({ item }) => item.zh || item.name).join('、') || '未持武器'}</summary>
+        <p className="combat-quick-inventory-hint">{objectCostsAction ? '免费物品交互已使用，下一次拿出或收起需要一个动作。' : '本回合可免费拿出或收起一件物品。'}徒手攻击为 1＋力量调整值。</p>
+        <div className="combat-quick-inventory-list" role="list" aria-label="战斗武器整理">
+          {weapons.map(({ item, index }) => <button type="button" key={item.instance_id || `${index}:${item.name}`}
+            className="btn-ghost combat-quick-inventory-action" disabled={equipmentDisabled}
+            onClick={() => handleHeldItem(item, index)}>
+            {item.equipped ? '收起' : '拿出'} {item.zh || item.name}（{objectCostsAction ? '动作' : '免费交互'}）
+          </button>)}
+        </div>
+      </details>}
       {consumables.length > 0 && (
         <div className="combat-quick-inventory-list" role="list" aria-label="可用快捷物品">
           {consumables.slice(0, 4).map(item => {

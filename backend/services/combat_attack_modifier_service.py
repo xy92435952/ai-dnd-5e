@@ -163,60 +163,7 @@ def build_weapon_damage_dice(
     weapon: dict[str, Any] | None = None,
 ) -> WeaponDamageDice:
     """Build the damage dice expression used by the two-step attack flow."""
-    if weapon and weapon.get('natural'):
-        import re
-        match=re.fullmatch(r'(\d+d\d+)([+-]\d+)?',weapon['damage'])
-        modifier=int(match.group(2) or 0)
-        return WeaponDamageDice(damage_dice=weapon['damage'],hit_die=int(match.group(1).split('d')[1]),dmg_mod=modifier)
-    derived = character.derived or {}
-    equipment = character.equipment or {}
-    equipped_weapons = equipment.get("weapons", [])
-    weapon_hit_die = derived.get("hit_die", 8)
-    weapon_damage = None
-
-    if weapon:
-        weapon_damage = weapon.get("damage", f"1d{weapon_hit_die}")
-    elif equipped_weapons:
-        selected_weapon = choose_attack_weapon(equipment, is_ranged=is_ranged)
-        if selected_weapon:
-            weapon_damage = selected_weapon.get("damage", f"1d{weapon_hit_die}")
-        else:
-            equipped = None
-            if not is_ranged:
-                equipped = next(
-                    (weapon for weapon in equipped_weapons if weapon.get("equipped")),
-                    equipped_weapons[0] if equipped_weapons else None,
-                )
-            if equipped:
-                weapon_damage = equipped.get("damage", f"1d{weapon_hit_die}")
-
-    if not weapon_damage and equipped_weapons:
-        equipped = next(
-            (weapon for weapon in equipped_weapons if weapon.get("equipped")),
-            equipped_weapons[0] if equipped_weapons else None,
-        )
-        if equipped:
-            weapon_damage = equipped.get("damage", f"1d{weapon_hit_die}")
-
-    modifiers = derived.get("ability_modifiers", {})
-    raw_modifier = modifiers.get("dex", 0) if is_ranged else modifiers.get("str", 0)
-    damage_modifier = min(0, raw_modifier) if is_offhand and not derived.get("two_weapon_fighting", False) else raw_modifier
-
-    if weapon_damage:
-        damage_dice = (
-            f"{weapon_damage}+{damage_modifier}"
-            if damage_modifier >= 0
-            else f"{weapon_damage}{damage_modifier}"
-        )
-    else:
-        damage_dice = (
-            f"1d{weapon_hit_die}+{damage_modifier}"
-            if damage_modifier >= 0
-            else f"1d{weapon_hit_die}{damage_modifier}"
-        )
-
-    return WeaponDamageDice(
-        damage_dice=damage_dice,
-        hit_die=weapon_hit_die,
-        dmg_mod=damage_modifier,
-    )
+    from services.combat_weapon_profile_service import build_weapon_profile
+    selected = weapon if weapon is not None else choose_attack_weapon(character.equipment or {}, is_ranged=is_ranged)
+    profile = build_weapon_profile(character.derived or {}, selected, is_ranged=is_ranged, is_offhand=is_offhand)
+    return WeaponDamageDice(damage_dice=profile['dice'], hit_die=profile['hit_die'], dmg_mod=profile['modifier'])

@@ -330,6 +330,23 @@ export interface paths {
         patch: operations["update_gold_characters__character_id__gold_patch"];
         trace?: never;
     };
+    "/characters/{character_id}/held-item": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change Held Item */
+        post: operations["change_held_item_characters__character_id__held_item_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/characters/{character_id}/level-up": {
         parameters: {
             query?: never;
@@ -3570,6 +3587,38 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HeldItemRequest */
+        HeldItemRequest: {
+            /**
+             * Allow Action
+             * @default false
+             */
+            allow_action: boolean;
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Session Revision */
+            expected_session_revision?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
+            /** Held */
+            held: boolean;
+            /**
+             * Item Category
+             * @default weapon
+             * @enum {string}
+             */
+            item_category: "weapon" | "gear";
+            /** Item Index */
+            item_index: number;
+            /** Item Name */
+            item_name: string;
+            /** Item Snapshot */
+            item_snapshot: {
+                [key: string]: unknown;
+            };
+            /** Request Id */
+            request_id?: string | null;
+        };
         /** HouseRules */
         HouseRules: {
             /**
@@ -5617,6 +5666,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GoldUpdateResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_held_item_characters__character_id__held_item_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HeldItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

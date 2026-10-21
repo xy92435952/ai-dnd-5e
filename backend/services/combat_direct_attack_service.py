@@ -200,6 +200,8 @@ async def prepare_direct_attack(
     if assassinate_active:
         attack_advantage = True
 
+    from services.combat_weapon_profile_service import with_weapon_profile
+    attack_attacker_derived = with_weapon_profile(attack_attacker_derived, weapon_resource_use.weapon, is_ranged=is_ranged)
     attack_result_obj = combat_service.resolve_melee_attack(
         attacker_derived=attack_attacker_derived,
         fear_visible=fear_visible,
@@ -234,8 +236,8 @@ async def prepare_direct_attack(
 
     if assassinate_active and attack_result["hit"] and not attack_result["is_crit"]:
         attack_result["is_crit"] = True
-        hit_die = player_derived.get("hit_die", 8)
-        extra_crit = roll_dice(f"1d{hit_die}")
+        base_dice = attack_attacker_derived['_weapon_profile']['base_dice']
+        extra_crit = roll_dice(base_dice) if base_dice else {'total': 0}
         damage += extra_crit["total"]
         extra_damage_notes.append(f"暗杀暴击+{extra_crit['total']}")
 
@@ -244,13 +246,13 @@ async def prepare_direct_attack(
         feat_name = "巨武器大师" if not is_ranged else "神射手"
         extra_damage_notes.append(f"{feat_name}+{feat_power.bonus_damage}")
 
-    if attack_result["hit"] and not is_ranged:
+    if attack_result["hit"] and not is_ranged and not attack_attacker_derived['_weapon_profile']['unarmed']:
         melee_bonus = player_derived.get("melee_damage_bonus", 0)
         if melee_bonus > 0:
             damage += melee_bonus
             extra_damage_notes.append(f"决斗+{melee_bonus}")
 
-    if attack_result["hit"] and is_raging and not is_ranged:
+    if attack_result["hit"] and is_raging and not is_ranged and attack_attacker_derived['_weapon_profile']['ability'] == 'str':
         rage_bonus = combat_service.get_rage_bonus(player_level)
         damage += rage_bonus
         extra_damage_notes.append(f"狂暴+{rage_bonus}")
@@ -291,7 +293,7 @@ async def prepare_direct_attack(
         sneak_attack_applied = sneak_result["sneak_attack_applied"]
         sneak_attack_damage = sneak_result["sneak_attack_damage"]
 
-    damage_type = player_derived.get("damage_type", "钝击")
+    damage_type = attack_attacker_derived['damage_type']
     if attack_result["hit"] and target.is_enemy:
         enemy_data = next((enemy for enemy in enemies if enemy["id"] == resolved_target_id), {})
         damage = combat_service.apply_damage_with_resistance(

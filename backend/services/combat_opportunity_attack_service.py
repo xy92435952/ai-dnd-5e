@@ -246,7 +246,7 @@ async def resolve_opportunity_attacks(
                             target_id=moving_enemy["id"],
                             target_is_enemy=True,
                             enemies=enemies,
-                            weapon_damage_type=(player.derived or {}).get("damage_type", "piercing"),
+                            weapon_damage_type=getattr(result, 'damage_type', None) or (player.derived or {}).get("damage_type", "piercing"),
                             apply_damage_with_resistance=svc.apply_damage_with_resistance,
                         )
                         result.damage = sustained.damage
@@ -357,7 +357,7 @@ async def resolve_opportunity_attacks(
                         target_id=moving_enemy["id"],
                         target_is_enemy=True,
                         enemies=enemies,
-                        weapon_damage_type=(companion.derived or {}).get("damage_type", "piercing"),
+                        weapon_damage_type=getattr(result, 'damage_type', None) or (companion.derived or {}).get("damage_type", "piercing"),
                         apply_damage_with_resistance=svc.apply_damage_with_resistance,
                     )
                     result.damage = sustained.damage

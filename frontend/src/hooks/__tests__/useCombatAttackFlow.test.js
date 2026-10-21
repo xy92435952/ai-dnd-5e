@@ -31,6 +31,15 @@ function setup(overrides = {}) {
 async function run(result) { await act(async () => result.current.handleAttack()) }
 
 describe('authoritative combat attacks', () => {
+  it('does not fabricate a damage die for a flat unarmed critical hit', async () => {
+    attackRoll.mockResolvedValue({ ...hit, damage_dice: '4', is_crit: true })
+    damageRoll.mockResolvedValue({ ...damage, damage_dice: '4', damage_rolls: [], critical_damage_rolls: [],
+      is_crit: true, total_damage: 4, damage_total: 4 })
+    const hook = setup({ selectedWeaponName: '' })
+    await run(hook.result)
+    expect(hook.deps.showDice.mock.calls.every(([arg]) => arg.faces === 20)).toBe(true)
+    expect(hook.deps.addLog).toHaveBeenCalledWith(expect.objectContaining({ rule_result: '实际伤害 4' }))
+  })
   beforeEach(() => {
     vi.resetAllMocks()
     sessionStorage.clear()

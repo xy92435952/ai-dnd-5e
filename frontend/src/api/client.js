@@ -425,6 +425,7 @@ Object.assign(charactersApi, {
   pendingCommand: characterCommands.pending,
   bindWeapon: (charId, params) => characterCommands.run(charId, 'post', 'weapon-bond', params),
   recallWeapon: (charId, weaponId) => characterCommands.run(charId, 'post', 'recall-weapon', { weapon_id: weaponId }),
+  changeHeldItem: (charId, params) => characterCommands.run(charId, 'post', 'held-item', params),
   recoverCommand: characterCommands.recover,
   updateEquipment: (charId, equipment) =>
     api.patch(`/characters/${charId}/equipment-bulk`, { equipment }),

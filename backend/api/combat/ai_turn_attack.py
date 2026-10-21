@@ -429,14 +429,12 @@ async def handle_ai_attack_action(
             if result_obj.attack_roll["hit"]:
                 from services.eldritch_knight_service import record_eldritch_strike
                 record_eldritch_strike(e if is_enemy else achar, combat, target_id)
-                weapon_damage_type = actor_derived.get("damage_type", "piercing")
+                weapon_damage_type = getattr(result_obj, 'damage_type', None) or actor_derived.get("damage_type", "piercing")
                 if target_is_enemy:
                     target_enemy_data = next((enemy for enemy in enemies if enemy["id"] == target_id), None)
                     if target_enemy_data:
                         weapon_damage_type = (
-                            actor_derived.get("damage_type")
-                            or target_enemy_data.get("damage_type")
-                            or target_enemy_data.get("derived", {}).get("damage_type")
+                            getattr(result_obj, 'damage_type', None) or actor_derived.get("damage_type")
                             or "piercing"
                         )
                         atk_damage = svc.apply_damage_with_resistance(
@@ -447,7 +445,7 @@ async def handle_ai_attack_action(
                             target_enemy_data.get("vulnerabilities", []),
                         )
                 else:
-                    weapon_damage_type = actor_derived.get("damage_type", "bludgeoning")
+                    weapon_damage_type = getattr(result_obj, 'damage_type', None) or actor_derived.get("damage_type", "bludgeoning")
                 sustained = apply_sustained_damage_effects(
                     damage=atk_damage,
                     extra_damage_notes=extra_damage_notes,

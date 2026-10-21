@@ -1817,8 +1817,10 @@ async def test_ai_turn_surfaces_legendary_action_prompt_after_ai_turn(
 
 
 async def test_predict_ranged_attack_adjacent_enemy_surfaces_close_penalty(
-    client, sample_session, combat_state, sample_user, sample_character,
+    client, db_session, sample_session, combat_state, sample_user, sample_character,
 ):
+    sample_character.equipment = {"weapons": [{"name": "Longbow", "equipped": True}]}
+    await db_session.commit()
     headers = await _auth_headers(client, sample_user)
     response = await client.post(
         f"/game/combat/{sample_session.id}/predict",
@@ -1854,6 +1856,9 @@ async def test_prediction_uses_selected_weapon_without_spending_resources(
     headers = await _auth_headers(client, sample_user)
     base = {"attacker_id": sample_character.id, "target_id": "goblin-1", "action_key": "atk", "is_ranged": True}
     for name, dice, minimum, maximum in [("Shortbow", "1d6+2", 3, 8), ("Light Crossbow", "1d8+2", 3, 10)]:
+        sample_character.equipment = {"weapons": [{**w, "equipped": w["name"] == name} for w in sample_character.equipment["weapons"]]}
+        await db_session.commit()
+        equipment_before = deepcopy(sample_character.equipment)
         response = await client.post(f"/game/combat/{sample_session.id}/predict", headers=headers, json={**base, "weapon_name": name})
         assert response.status_code == 200, response.text
         result = response.json()
@@ -1861,6 +1866,8 @@ async def test_prediction_uses_selected_weapon_without_spending_resources(
         assert result["damage_dice"] == dice
         assert (result["damage_min"], result["damage_max"]) == (minimum, maximum)
         assert result["damage_type"] == "穿刺"
+        await db_session.refresh(sample_character)
+        assert sample_character.equipment == equipment_before
     rejected = await client.post(f"/game/combat/{sample_session.id}/predict", headers=headers, json={**base, "weapon_name": "Missing weapon"})
     assert rejected.status_code == 400
     await db_session.refresh(sample_character)
@@ -1881,6 +1888,8 @@ async def test_predict_ranged_attack_adjacent_enemy_respects_crossbow_expert(
     }
     await db_session.commit()
 
+    sample_character.equipment = {"weapons": [{"name": "Longbow", "equipped": True}]}
+    await db_session.commit()
     headers = await _auth_headers(client, sample_user)
     response = await client.post(
         f"/game/combat/{sample_session.id}/predict",
@@ -2617,8 +2626,9 @@ async def test_delay_turn_rejects_target_that_already_acted_this_round(
     ]
 
 
+@pytest.mark.parametrize("object_only", [False, True])
 async def test_delay_turn_rejects_after_actor_spent_turn_resources(
-    combat_turn_intent,
+    combat_turn_intent, object_only,
     client, db_session, sample_session, combat_state, sample_user, sample_character,
 ):
     from sqlalchemy.orm.attributes import flag_modified
@@ -2633,6 +2643,8 @@ async def test_delay_turn_rejects_after_actor_spent_turn_resources(
             "attacks_made": 1,
         },
     }
+    if object_only:
+        combat_state.turn_states = {sample_character.id: {"object_interaction_used": True}}
     flag_modified(combat_state, "turn_states")
     await db_session.commit()
 
@@ -9561,7 +9573,9 @@ async def test_assassinate_action_hit_does_not_500(
     sample_session.game_state = {**sample_session.game_state, "enemies": [
         {**enemy, "conditions": ["surprised"] if surprised else []}
         for enemy in sample_session.game_state["enemies"]]}
+    sample_character.equipment = {"weapons": [{"name": "Shortsword", "equipped": True}]}
     await db_session.commit()
+
 
     combat_server_dice(d20=[14], damage=[2])
 
@@ -9586,6 +9600,8 @@ async def test_attack_roll_then_damage_roll_applies_damage(
     combat_attack_intent, combat_server_dice, client, db_session, sample_session, combat_state, sample_user, sample_character,
 ):
     """/attack-roll 命中后使用 /damage-roll 应扣减目标 HP 并清理 pending attack。"""
+    sample_character.equipment = {"weapons": [{"name": "Longsword", "equipped": True}]}
+    await db_session.commit()
     headers = await _auth_headers(client, sample_user)
 
     combat_server_dice(d20=[15])
@@ -9991,6 +10007,8 @@ async def test_attack_roll_response_forces_close_incapacitated_target_crit(
 ):
     from sqlalchemy.orm.attributes import flag_modified
 
+    sample_character.equipment = {"weapons": [{"name": "Longsword", "equipped": True}]}
+    await db_session.commit()
     headers = await _auth_headers(client, sample_user)
     sample_character.derived = {
         **(sample_character.derived or {}),

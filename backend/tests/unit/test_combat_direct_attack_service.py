@@ -33,6 +33,7 @@ class FakeCombat:
 
 class FakePlayer:
     id = "char-1"
+    equipment = {"weapons": [{"name": "Shortsword", "equipped": True}]}
     name = "刺客"
     char_class = "Rogue"
     level = 3
@@ -596,7 +597,7 @@ async def test_prepare_direct_ranged_attack_consumes_thrown_weapon_copy():
     )
 
     assert [weapon["name"] for weapon in player.equipment["weapons"]] == ["Javelin"]
-    assert player.equipment["weapons"][0]["equipped"] is True
+    assert player.equipment["weapons"][0]["equipped"] is False
     assert prepared.weapon_resource == {
         "weapon": "Javelin",
         "resource_type": "thrown_weapon",

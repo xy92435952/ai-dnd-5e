@@ -15,6 +15,7 @@ function getDelaySpentReason(turnState = {}) {
   if (!turnState) return ''
   if (turnState.action_used || turnState.actions_completed || turnState.action_surge_used_this_turn) return '已花费本回合动作，不能延迟'
   if (turnState.bonus_action_used) return '已花费本回合附赠动作，不能延迟'
+  if (turnState.object_interaction_used) return '已使用本回合物品交互，不能延迟'
   if (Number(turnState.movement_used || 0) > 0) return '已移动，不能延迟'
   if (Number(turnState.attacks_made || 0) > 0) return '已攻击，不能延迟'
   return ''
@@ -161,13 +162,15 @@ export default function CombatHudControls({
         )}
         <select
           aria-label="攻击武器"
-          value={weaponOptions.some(weapon => weapon.name === selectedWeaponName) ? selectedWeaponName : ''}
+          value={selectedWeaponName}
           onChange={(event) => onSelectedWeaponChange?.(event.target.value)}
-          disabled={actionDisabled || weaponOptions.length === 0}
+          disabled={actionDisabled || (isRanged && weaponOptions.length === 0 && !selectedWeaponName)}
           title={disabledReason || '选择本次普通攻击使用的武器'}
           className="combat-turn-select combat-turn-weapon-select"
         >
-          <option value="">{weaponOptions.length ? '自动选择武器' : '无可用武器'}</option>
+          <option value="">{weaponOptions.length ? '自动选择手持武器' : isRanged ? '请先拿出远程武器' : '徒手攻击（1＋力量）'}</option>
+          {selectedWeaponName && !weaponOptions.some(weapon => weapon.name === selectedWeaponName) &&
+            <option value={selectedWeaponName} disabled>{selectedWeaponName}（已不在手中或无法使用）</option>}
           {weaponOptions.map(weapon => {
             const suffix = weapon.ammo != null
               ? ` · 弹药 ${weapon.ammo}`

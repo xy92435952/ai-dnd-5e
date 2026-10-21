@@ -263,6 +263,8 @@ async def test_weapon_reach_preview_matches_two_step_attack_without_mutation(cli
     await db_session.commit()
     url = f'/game/combat/{session.id}'
     for weapon, reach, in_range in [('Glaive', 10, True), ('Longsword', 5, False)]:
+        sample_character.equipment = {'weapons': [{'name': name, 'equipped': name == weapon} for name in ('Glaive', 'Longsword')]}
+        await db_session.commit()
         response = await client.post(url + '/predict', headers=headers, json={
             'attacker_id': sample_character.id, 'target_id': 'target', 'action_key': 'atk', 'weapon_name': weapon})
         assert response.status_code == 200, response.text
@@ -271,8 +273,51 @@ async def test_weapon_reach_preview_matches_two_step_attack_without_mutation(cli
     assert not calls
     await db_session.refresh(combat)
     assert not combat.turn_states
+    sample_character.equipment = {'weapons': [{'name': 'Glaive', 'equipped': True}, {'name': 'Longsword', 'equipped': False}]}
+    await db_session.commit()
     attack = await client.post(url + '/attack-roll', headers=headers, json={**body, 'weapon_name': 'Glaive'})
     assert attack.status_code == 200, attack.text
+
+
+@pytest.mark.parametrize('weapon,ranged,critical,expected,rolls,damage_type', [
+    (None, False, False, 3, 0, 'bludgeoning'), (None, False, True, 3, 0, 'bludgeoning'),
+    ('Greatsword', False, True, 14, 4, 'slashing'), ('Rapier', False, False, 7, 1, 'piercing'),
+    ('Javelin', True, False, 5, 1, 'piercing'),
+])
+async def test_selected_physical_weapon_or_unarmed_damage_survives_http_replay(client, db_session, battle,
+        sample_character, monkeypatch, weapon, ranged, critical, expected, rolls, damage_type):
+    from services.dnd_rules import calc_derived
+    from services import dnd_dice
+    session, combat, auth, base, calls = battle
+    hero = sample_character
+    hero.level, hero.char_class, hero.subclass = 5, 'Fighter', 'Champion'
+    hero.ability_scores = dict(str=14, dex=18, con=14, int=10, wis=10, cha=10)
+    hero.derived = calc_derived('Fighter', 5, hero.ability_scores, 'Champion')
+    hero.equipment = {'weapons': [{'name': weapon, 'equipped': True}] if weapon else [{'name': 'Greatsword', 'equipped': False}]}
+    await db_session.commit()
+    def rng(low, high):
+        calls.append(high)
+        return (20 if critical else 15) if high == 20 else 3
+    monkeypatch.setattr(dnd_dice.random, 'randint', rng)
+    url = f'/game/combat/{session.id}'
+    attack_body = {**base, 'weapon_name': weapon, 'action_type': 'ranged' if ranged else 'melee'}
+    rolled = await client.post(url + '/attack-roll', headers=auth, json=attack_body)
+    assert rolled.status_code == 200, rolled.text
+    assert rolled.json()['hit']
+    snapshot = (await client.get(url, headers=auth)).json()
+    pending = snapshot['turn_states'][hero.id]['pending_attack']
+    assert pending['damage_type'] == damage_type
+    assert pending['weapon_profile']['unarmed'] == (weapon is None)
+    damage_body = {'pending_attack_id': rolled.json()['pending_attack_id']}
+    damage = await client.post(url + '/damage-roll', headers=auth, json=damage_body)
+    assert damage.status_code == 200, damage.text
+    assert damage.json()['total_damage'] == expected
+    assert len(damage.json()['damage_rolls']) + len(damage.json().get('critical_damage_rolls', [])) == rolls
+    before = list(calls)
+    assert (await client.post(url + '/damage-roll', headers=auth, json=damage_body)).json() == damage.json()
+    assert calls == before
+    await db_session.refresh(session)
+    assert session.game_state['enemies'][0]['hp_current'] == 100 - expected
 
 
 async def test_attack_and_damage_retry_once_and_hide_receipts(client, db_session, battle):

@@ -34,7 +34,7 @@ class FakePlayer:
     conditions = []
     death_saves = {}
     class_resources = {}
-    equipment = {}
+    equipment = {"weapons": [{"name": "Longsword", "equipped": True}]}
     derived = {
         "attack_bonus": 5,
         "hit_die": 8,
@@ -325,8 +325,8 @@ async def test_prepare_ranged_attack_roll_consumes_thrown_weapon_copy():
     )
 
     assert [weapon["name"] for weapon in player.equipment["weapons"]] == ["Javelin"]
-    assert player.equipment["weapons"][0]["equipped"] is True
-    assert prepared.damage_dice == "1d6+1"
+    assert player.equipment["weapons"][0]["equipped"] is False
+    assert prepared.damage_dice == "1d6+3"
     assert prepared.weapon_resource == {
         "weapon": "Javelin",
         "resource_type": "thrown_weapon",

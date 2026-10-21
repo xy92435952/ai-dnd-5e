@@ -241,6 +241,12 @@ def roll_pending_damage(
     damage_values is a trusted internal test seam, never an HTTP input.
     """
     import re
+    if re.fullmatch(r'\d+', str(damage_dice or '').strip()):
+        # Ordinary unarmed strikes have flat damage, including on a critical.
+        value = int(damage_dice)
+        return PendingDamageRoll(damage_dice_expr=str(value),
+            damage_roll_result={'rolls': [], 'bonus': value, 'total': value, 'notation': str(value)},
+            damage_rolls=[], damage=value, crit_extra=0)
     dice_match = re.match(r"^(\d*)d(\d+)", (damage_dice or "").strip().lower())
     count = max(1, int(dice_match.group(1) or 1)) if dice_match else 1
     sides = int(dice_match.group(2)) if dice_match else hit_die
@@ -292,7 +298,7 @@ def apply_basic_damage_bonuses(
         extra_damage_notes.append(f"{feat_name}+{feat_power_bonus_dmg}")
 
     dueling_bonus = 0
-    if not is_ranged:
+    if not is_ranged and not (pending.get('weapon_profile') or {}).get('unarmed'):
         melee_bonus = attacker_derived.get("melee_damage_bonus", 0)
         if melee_bonus > 0:
             damage += melee_bonus
@@ -300,7 +306,7 @@ def apply_basic_damage_bonuses(
             extra_damage_notes.append(f"决斗+{melee_bonus}")
 
     rage_bonus = 0
-    if pending.get("is_raging") and not is_ranged:
+    if pending.get("is_raging") and not is_ranged and (pending.get('weapon_profile') or {}).get('ability', 'str') == 'str':
         rage_bonus = get_rage_bonus(level)
         damage += rage_bonus
         extra_damage_notes.append(f"狂暴+{rage_bonus}")

@@ -172,7 +172,7 @@ def execute_attack_action(
     total_damage = 0
     if hit:
         extra_damage_notes: list[str] = []
-        damage_type = player_derived.get("damage_type", "piercing")
+        damage_type = getattr(attack_result, 'damage_type', None) or player_derived.get("damage_type", "piercing")
         resistance_func = getattr(
             combat_service,
             "apply_damage_with_resistance",

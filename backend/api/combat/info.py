@@ -21,7 +21,6 @@ from api.deps import (
 )
 from services.combat_prediction_service import build_combat_prediction
 from services.combat_ammunition_service import choose_attack_weapon
-from services.combat_attack_modifier_service import build_weapon_damage_dice
 from services.combat_skill_bar_service import build_skill_bar
 from services.dnd_rules import get_effective_hp_max
 from services.combat_attack_modifier_service import apply_ranged_close_penalty, calculate_cover_info
@@ -222,13 +221,20 @@ async def predict_action_endpoint(
     weapon_profile = None
     reach_preview = {}
     if req.action_key == "atk":
+        from services.wild_shape_service import natural_weapon
+        from services.combat_weapon_profile_service import with_weapon_profile
+        from services.combat_attack_roll_service import CombatAttackRollError
         weapon = choose_attack_weapon(attacker.equipment, is_ranged=req.is_ranged, weapon_name=req.weapon_name)
+        weapon = natural_weapon(attacker) or weapon
         if req.weapon_name and (not weapon or weapon.get("name") != req.weapon_name):
             raise HTTPException(400, "所选武器不可用，请刷新角色装备")
-        damage = build_weapon_damage_dice(attacker, is_ranged=req.is_ranged, is_offhand=False, weapon=weapon)
-        weapon_profile = {"name": (weapon or {}).get("zh") or (weapon or {}).get("name") or "默认攻击",
-                          "dice": damage.damage_dice, "modifier": damage.dmg_mod,
-                          "type": (weapon or {}).get("damage_type") or "bludgeoning"}
+        try:
+            a_derived = with_weapon_profile(a_derived, weapon, is_ranged=req.is_ranged)
+        except CombatAttackRollError as exc:
+            raise HTTPException(exc.status_code, exc.detail) from exc
+        profile = a_derived['_weapon_profile']
+        weapon_profile = {'name': profile['name'], 'dice': profile['dice'],
+            'modifier': profile['modifier'], 'type': profile['damage_type']}
         if not req.is_ranged:
             from services.combat_ammunition_service import melee_weapon_reach
             from services.combat_grid_service import check_attack_range

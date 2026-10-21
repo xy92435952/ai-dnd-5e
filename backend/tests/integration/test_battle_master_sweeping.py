@@ -164,7 +164,8 @@ async def test_sweeping_not_offered_without_a_legal_unused_melee_hit(client, db_
 
 async def test_sweep_uses_selected_reach_weapon_and_never_borrows_a_forced_crit(client, db_session, sweeping_battle):
     session, combat, hero, headers, body, _ = sweeping_battle
-    hero.equipment = {'weapons': [*hero.equipment['weapons'], {'name': 'Glaive', 'damage': '1d10', 'damage_type': 'slashing'}]}
+    hero.equipment = {'weapons': [*[{**w, 'equipped': False} for w in hero.equipment['weapons']],
+        {'name': 'Glaive', 'equipped': True, 'damage': '1d10', 'damage_type': 'slashing'}]}
     # Forced critical from a paralyzed primary cannot guarantee damage to a second, healthy target.
     state = deepcopy(session.game_state)
     state['enemies'][0]['conditions'] = ['paralyzed']

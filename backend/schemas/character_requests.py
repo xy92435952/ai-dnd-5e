@@ -120,6 +120,15 @@ class EquipmentUpdateRequest(CharacterCommand):
     equip: bool = True
 
 
+class HeldItemRequest(CharacterCommand):
+    item_name: str = Field(min_length=1, max_length=160)
+    item_index: int = Field(ge=0)
+    item_category: Literal['weapon', 'gear'] = 'weapon'
+    held: bool
+    item_snapshot: dict
+    allow_action: bool = False
+
+
 class EquipmentBulkUpdateRequest(BaseModel):
     equipment: dict
 

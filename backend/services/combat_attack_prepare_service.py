@@ -288,10 +288,12 @@ async def prepare_attack_roll(
                 "defender interception",
             )
 
+    from services.combat_weapon_profile_service import with_weapon_profile
     attack_source_derived = (
         build_martial_arts_attack_derived(player, player_derived)
         if is_martial_arts
-        else player_derived
+        else with_weapon_profile(player_derived, weapon_resource_use.weapon if weapon_resource_use else None,
+            is_ranged=is_ranged, is_offhand=is_offhand)
     )
     attack_attacker_derived, attack_target_derived = build_attack_deriveds(
         attacker_derived=attack_source_derived,
@@ -447,8 +449,10 @@ async def prepare_attack_roll(
         dmg_mod=weapon_damage.dmg_mod,
         weapon_resource=weapon_resource,
         is_martial_arts=is_martial_arts,
-        damage_type="bludgeoning" if is_martial_arts else (weapon_resource_use.weapon or {}).get("damage_type"),
+        damage_type="bludgeoning" if is_martial_arts else attack_source_derived['damage_type'],
     )
+    if not is_martial_arts:
+        pending_attack['weapon_profile'] = attack_source_derived['_weapon_profile']
     if defender_interception:
         pending_attack["defender_interception"] = defender_interception
     if attack_maneuver:

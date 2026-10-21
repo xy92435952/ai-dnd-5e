@@ -3719,6 +3719,99 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HeldItemRequest": {
+        "properties": {
+          "allow_action": {
+            "default": false,
+            "title": "Allow Action",
+            "type": "boolean"
+          },
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_session_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Session Revision"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
+          "held": {
+            "title": "Held",
+            "type": "boolean"
+          },
+          "item_category": {
+            "default": "weapon",
+            "enum": [
+              "weapon",
+              "gear"
+            ],
+            "title": "Item Category",
+            "type": "string"
+          },
+          "item_index": {
+            "minimum": 0.0,
+            "title": "Item Index",
+            "type": "integer"
+          },
+          "item_name": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Item Name",
+            "type": "string"
+          },
+          "item_snapshot": {
+            "additionalProperties": true,
+            "title": "Item Snapshot",
+            "type": "object"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          }
+        },
+        "required": [
+          "item_name",
+          "item_index",
+          "held",
+          "item_snapshot"
+        ],
+        "title": "HeldItemRequest",
+        "type": "object"
+      },
       "HouseRules": {
         "additionalProperties": false,
         "properties": {
@@ -8386,6 +8479,56 @@
           }
         },
         "summary": "Update Gold",
+        "tags": [
+          "characters"
+        ]
+      }
+    },
+    "/characters/{character_id}/held-item": {
+      "post": {
+        "operationId": "change_held_item_characters__character_id__held_item_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HeldItemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Change Held Item",
         "tags": [
           "characters"
         ]

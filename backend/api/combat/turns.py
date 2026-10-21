@@ -511,6 +511,8 @@ def _assert_delay_turn_unspent(combat: CombatState, actor_id: str | None) -> Non
         spent.append("action")
     if turn_state.get("bonus_action_used"):
         spent.append("bonus action")
+    if turn_state.get('object_interaction_used'):
+        spent.append('object interaction')
     if _turn_state_int(turn_state.get("movement_used")) > 0:
         spent.append("movement")
     if not action_used and _turn_state_int(turn_state.get("attacks_made")) > 0:
