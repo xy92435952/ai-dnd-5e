@@ -3228,6 +3228,15 @@ export interface components {
             next_turn_index?: number | null;
             /** Outcome */
             outcome?: string | null;
+            /**
+             * Pending Save
+             * @default false
+             */
+            pending_save: boolean;
+            /** Reaction Prompt */
+            reaction_prompt?: {
+                [key: string]: unknown;
+            } | null;
             /** Round Number */
             round_number?: number | null;
             /**

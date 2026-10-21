@@ -13,6 +13,244 @@ from services.character_control_service import set_character_control
 pytestmark = pytest.mark.integration
 
 
+@pytest.mark.parametrize('choice', ['decline', 'indomitable'])
+@pytest.mark.parametrize('condition', ['confused', 'paralyzed', 'blinded', 'slowed', 'frightened'])
+async def test_end_save_choice_preserves_turn_and_replays_once(client, db_session, turn_battle,
+        combat_server_dice, choice, condition):
+    from models import GameLog
+    session, hero, combat, headers, intent = turn_battle
+    hero.level = 13
+    hero.class_resources = {'indomitable_remaining': 2}
+    hero.conditions = [condition, 'poisoned']
+    hero.condition_durations = {condition: {'duration': 10, 'save_dc': 15,
+        'save_ability': 'wis', 'repeat_save': 'end_of_turn', 'source_visible': False}, 'poisoned': 3}
+    combat.turn_states = {hero.id: {'reaction_used': True}}
+    await db_session.commit()
+    combat_server_dice(d20=[2, 20])
+    url = f'/game/combat/{session.id}'
+    first = await client.post(url + '/end-turn', headers=headers, json=intent)
+    assert first.status_code == 200 and first.json()['pending_save'], first.text
+    prompt = first.json()['reaction_prompt']
+    await db_session.refresh(hero)
+    await db_session.refresh(combat)
+    assert combat.current_turn_index == 0 and hero.condition_durations['poisoned'] == 3
+    assert condition in hero.conditions and hero.class_resources['indomitable_remaining'] == 2
+    snapshot = (await client.get(url, headers=headers)).json()
+    assert snapshot['reaction_pending']
+    assert snapshot['turn_states'][hero.id]['pending_indomitable'] == prompt
+    assert (await client.post(url + '/end-turn', headers=headers, json=intent)).json() == first.json()
+    blocked = await client.post(url + '/end-turn', headers=headers, json={**intent, 'request_id': 'other-end'})
+    assert blocked.status_code == 409
+    decision = {'reaction_type': choice, 'character_id': hero.id, 'combat_id': combat.id,
+        'pending_reaction_id': prompt['pending_reaction_id']}
+    answers = await asyncio.gather(*(client.post(url + '/reaction', headers=headers, json=decision) for _ in range(2)))
+    assert all(r.status_code == 200 for r in answers), [r.text for r in answers]
+    assert answers[0].json() == answers[1].json()
+    assert not answers[0].json()['pending_save'] and answers[0].json()['next_turn_index'] == 1
+    await db_session.refresh(hero)
+    await db_session.refresh(combat)
+    assert combat.current_turn_index == 1 and hero.condition_durations['poisoned'] == 2
+    assert (condition in hero.conditions) == (choice == 'decline')
+    assert hero.class_resources['indomitable_remaining'] == (2 if choice == 'decline' else 1)
+    assert combat.turn_states[hero.id]['reaction_used']
+    saved = (await client.post(url + '/end-turn', headers=headers, json=intent)).json()
+    assert not saved['pending_save'] and saved['next_turn_index'] == 1
+    rows = (await db_session.scalars(select(GameLog).where(GameLog.session_id == session.id))).all()
+    save_logs = [r for r in rows if (r.dice_result or {}).get('type') in {'confusion_end_save', 'condition_end_save'}]
+    assert len(save_logs) == 1
+    assert save_logs[0].dice_result['save']['d20'] == (20 if choice == 'indomitable' else 2)
+
+
+async def test_multiple_end_save_choices_keep_bardic_and_completed_results(client, db_session, turn_battle,
+        combat_server_dice):
+    session, hero, combat, headers, intent = turn_battle
+    hero.level = 13
+    hero.class_resources = {'indomitable_remaining': 2, 'bardic_inspiration': {
+        'die': 'd8', 'uses_remaining': 1, 'source_character_id': 'bard'}}
+    hero.conditions = ['confused', 'paralyzed', 'blinded']
+    hero.condition_durations = {key: {'duration': 10, 'save_dc': 18, 'save_ability': 'wis',
+        'repeat_save': 'end_of_turn'} for key in hero.conditions}
+    await db_session.commit()
+    # Confusion failure -> decline; Hold failure + Bardic -> reroll success;
+    # Blindness failure -> reroll failure. Nothing is rolled twice on replay.
+    combat_server_dice(d20=[2, 3, 19, 4, 1], damage=[2])
+    url = f'/game/combat/{session.id}'
+    intent = {**intent, 'use_bardic_inspiration': True}
+    response = await client.post(url + '/end-turn', headers=headers, json=intent)
+    assert response.status_code == 200, response.text
+    for index, choice in enumerate(['decline', 'indomitable', 'indomitable']):
+        prompt = response.json()['reaction_prompt']
+        assert prompt['continuation']['result']['condition'] == ['confused', 'paralyzed', 'blinded'][index]
+        if index == 1:
+            assert prompt['save_result']['bardic_inspiration']['roll'] == 2
+        response = await client.post(url + '/reaction', headers=headers, json={
+            'reaction_type': choice, 'character_id': hero.id, 'combat_id': combat.id,
+            'pending_reaction_id': prompt['pending_reaction_id']})
+        assert response.status_code == 200, response.text
+        await db_session.refresh(combat)
+        assert combat.current_turn_index == (1 if index == 2 else 0)
+        replay = await client.post(url + '/end-turn', headers=headers, json=intent)
+        assert replay.status_code == 200, replay.text
+        assert replay.json()['reaction_prompt'] == response.json()['reaction_prompt']
+    result = response.json()
+    assert not result['pending_save']
+    assert result['confusion_end_save']['save']['d20'] == 2
+    assert [s['save']['d20'] for s in result['condition_end_saves']] == [19, 1]
+    assert result['condition_end_saves'][0]['save']['bardic_inspiration']['roll'] == 2
+    await db_session.refresh(hero)
+    assert hero.conditions == ['confused', 'blinded']
+    assert hero.class_resources['indomitable_remaining'] == 0
+    assert hero.class_resources['bardic_inspiration']['uses_remaining'] == 0
+
+
+async def test_invalid_bardic_end_save_does_not_create_a_partial_choice(client, db_session, turn_battle,
+        combat_server_dice):
+    session, hero, combat, headers, intent = turn_battle
+    hero.level = 9
+    hero.conditions = ['confused']
+    hero.condition_durations = {'confused': {'duration': 10, 'save_dc': 15, 'end_save_d20': 1}}
+    hero.class_resources = {'indomitable_remaining': 1}
+    await db_session.commit()
+    response = await client.post(f'/game/combat/{session.id}/end-turn', headers=headers,
+                                json={**intent, 'use_bardic_inspiration': True})
+    assert response.status_code == 400
+    await db_session.refresh(combat)
+    await db_session.refresh(hero)
+    assert combat.current_turn_index == 0 and not combat.turn_states.get(hero.id, {}).get('pending_indomitable')
+    assert hero.class_resources['indomitable_remaining'] == 1
+
+
+@pytest.mark.parametrize('failure_stage', ['before_commit', 'after_commit'])
+async def test_end_save_resume_is_atomic_across_commit_and_response_loss(client, db_session, turn_battle,
+        combat_server_dice, monkeypatch, failure_stage):
+    from services import combat_indomitable_decision_service as decisions
+    from api.combat import _shared
+    session, hero, combat, headers, intent = turn_battle
+    hero.level = 9
+    hero.conditions = ['blinded']
+    hero.condition_durations = {'blinded': {'duration': 10, 'save_dc': 15, 'save_ability': 'wis'}}
+    hero.class_resources = {'indomitable_remaining': 1}
+    await db_session.commit()
+    combat_server_dice(d20=[2, 20])
+    url = f'/game/combat/{session.id}'
+    pending = await client.post(url + '/end-turn', headers=headers, json=intent)
+    assert pending.status_code == 200, pending.text
+    prompt = pending.json()['reaction_prompt']
+    body = {'reaction_type': 'indomitable', 'character_id': hero.id, 'combat_id': combat.id,
+        'pending_reaction_id': prompt['pending_reaction_id']}
+    async def fail(*args, **kwargs):
+        if failure_stage == 'before_commit':
+            await args[0].flush()
+        raise RuntimeError('choice interruption')
+    target, name = (decisions, 'commit_revisioned') if failure_stage == 'before_commit' else (_shared, '_broadcast_combat')
+    original = getattr(target, name)
+    monkeypatch.setattr(target, name, fail)
+    with pytest.raises(RuntimeError, match='choice interruption'):
+        await client.post(url + '/reaction', headers=headers, json=body)
+    await db_session.refresh(combat)
+    await db_session.refresh(hero)
+    assert combat.current_turn_index == (0 if failure_stage == 'before_commit' else 1)
+    assert hero.class_resources['indomitable_remaining'] == (1 if failure_stage == 'before_commit' else 0)
+    if failure_stage == 'before_commit':
+        assert combat.turn_states[hero.id]['pending_indomitable'] == prompt
+    monkeypatch.setattr(target, name, original)
+    replay = await client.post(url + '/reaction', headers=headers, json=body)
+    assert replay.status_code == 200 and replay.json()['next_turn_index'] == 1, replay.text
+    await db_session.refresh(hero)
+    assert hero.class_resources['indomitable_remaining'] == 0 and 'blinded' not in hero.conditions
+
+
+async def test_delayed_turn_with_a_failed_save_retains_its_original_destination(client, db_session,
+        turn_battle, combat_server_dice):
+    session, hero, combat, headers, intent = turn_battle
+    hero.level = 9
+    hero.conditions = ['blinded']
+    hero.condition_durations = {'blinded': {'duration': 10, 'save_dc': 15, 'save_ability': 'wis'}}
+    hero.class_resources = {'indomitable_remaining': 1}
+    await db_session.commit()
+    combat_server_dice(d20=[2, 20])
+    url = f'/game/combat/{session.id}'
+    intent = {**intent, 'after_entity_id': 'enemy'}
+    pending = await client.post(url + '/delay-turn', headers=headers, json=intent)
+    assert pending.status_code == 200 and pending.json()['pending_save'], pending.text
+    response = await client.post(url + '/reaction', headers=headers, json={
+        'reaction_type': 'indomitable', 'character_id': hero.id, 'combat_id': combat.id,
+        'pending_reaction_id': pending.json()['reaction_prompt']['pending_reaction_id']})
+    assert response.status_code == 200 and response.json()['turn_order_delayed'], response.text
+    await db_session.refresh(combat)
+    assert [entry['character_id'] for entry in combat.turn_order] == ['enemy', hero.id]
+    assert combat.current_turn_index == 0
+    retry = await client.post(url + '/delay-turn', headers=headers, json=intent)
+    assert retry.status_code == 200 and retry.json()['turn_order_delayed'], retry.text
+
+
+async def test_success_before_pending_and_strike_disadvantage_are_not_repeated(client, db_session,
+        turn_battle, combat_server_dice):
+    from services.eldritch_knight_service import STRIKE_KEY
+    session, hero, combat, headers, intent = turn_battle
+    hero.level = 9
+    hero.class_resources = {'indomitable_remaining': 1}
+    hero.conditions = ['blinded', 'paralyzed']
+    hero.condition_durations = {key: {'duration': 10, 'save_dc': 15, 'save_ability': 'wis',
+        'repeat_save': 'end_of_turn'} for key in hero.conditions}
+    hero.condition_durations['paralyzed']['caster_id'] = 'enemy'
+    state = deepcopy(session.game_state)
+    state['enemies'][0].update(char_class='Fighter', subclass='Eldritch Knight', level=10,
+        race='Human', ability_scores=hero.ability_scores,
+        condition_durations={STRIKE_KEY: {'combat_id': combat.id, 'targets': {hero.id: 2}}})
+    session.game_state = state
+    await db_session.commit()
+    combat_server_dice(d20=[20, 2, 5, 3, 20])
+    url = f'/game/combat/{session.id}'
+    pending = await client.post(url + '/end-turn', headers=headers, json=intent)
+    assert pending.status_code == 200 and pending.json()['pending_save'], pending.text
+    prompt = pending.json()['reaction_prompt']
+    assert prompt['save_result']['disadvantage'] and prompt['save_result']['d20'] == 2
+    await db_session.refresh(hero)
+    await db_session.refresh(session)
+    assert hero.conditions == ['paralyzed']
+    assert STRIKE_KEY not in session.game_state['enemies'][0]['condition_durations']
+    assert (await client.post(url + '/end-turn', headers=headers, json=intent)).json() == pending.json()
+    result = await client.post(url + '/reaction', headers=headers, json={
+        'reaction_type': 'indomitable', 'character_id': hero.id, 'combat_id': combat.id,
+        'pending_reaction_id': prompt['pending_reaction_id']})
+    assert result.status_code == 200, result.text
+    saves = result.json()['condition_end_saves']
+    assert [s['save']['d20'] for s in saves] == [20, 3]
+    assert saves[1]['save']['indomitable']['rolls'] == [3, 20]
+    await db_session.refresh(hero)
+    assert hero.conditions == ['paralyzed'] and hero.condition_durations['paralyzed']['duration'] == 9
+
+
+async def test_other_member_cannot_choose_pending_indomitable(client, db_session, turn_battle, sample_user):
+    session, hero, combat, headers, intent = turn_battle
+    guest = User(id='reroll-guest', username='reroll-guest', password_hash='unused')
+    guest_char = Character(id='reroll-guest-char', user_id=guest.id, session_id=session.id,
+        is_player=True, name='Guest', race='Human', char_class='Fighter', level=9,
+        ability_scores=hero.ability_scores, derived=hero.derived, hp_current=50)
+    session.is_multiplayer, session.host_user_id = True, sample_user.id
+    db_session.add_all([guest, guest_char,
+        SessionMember(session_id=session.id, user_id=sample_user.id, character_id=hero.id, role='host'),
+        SessionMember(session_id=session.id, user_id=guest.id, character_id=guest_char.id, role='player')])
+    hero.level = 9
+    hero.conditions = ['paralyzed']
+    hero.condition_durations = {'paralyzed': {'duration': 10, 'save_dc': 15, 'end_save_d20': 2}}
+    hero.class_resources = {'indomitable_remaining': 1}
+    await db_session.commit()
+    url = f'/game/combat/{session.id}'
+    pending = await client.post(url + '/end-turn', headers=headers, json=intent)
+    assert pending.status_code == 200, pending.text
+    other = {'Authorization': f'Bearer {create_token(guest.id, guest.username)}'}
+    for character_id, status in [(hero.id, 403), (guest_char.id, 409)]:
+        answer = await client.post(url + '/reaction', headers=other, json={
+            'reaction_type': 'indomitable', 'character_id': character_id, 'combat_id': combat.id,
+            'pending_reaction_id': pending.json()['reaction_prompt']['pending_reaction_id']})
+        assert answer.status_code == status, answer.text
+    await db_session.refresh(combat)
+    await db_session.refresh(hero)
+    assert combat.current_turn_index == 0 and hero.class_resources['indomitable_remaining'] == 1
+
+
 @pytest.fixture
 async def turn_battle(db_session, sample_session, sample_character, sample_user, combat_turn_intent):
     session, hero = sample_session, sample_character

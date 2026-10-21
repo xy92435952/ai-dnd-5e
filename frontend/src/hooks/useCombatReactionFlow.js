@@ -56,7 +56,7 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
       remember(null)
       succeeded = true
       if (activeKey.current !== contextKey) return
-      setReactionPrompt(null)
+      setReactionPrompt(result.reaction_prompt || null)
       if (result.dice_roll) showDice({ ...result.dice_roll, source: 'server' })
       const bardic = result.target_state?.save?.bardic_inspiration || result.reaction_effect?.bardic_inspiration
       if (bardic?.roll != null) showDice({ source: 'server', faces: Number(bardic.die.slice(1)),
@@ -82,7 +82,8 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
         setLairActionPrompt?.(result.lair_action_prompt)
         setLegendaryActionPrompt?.(null)
       } else if (result.legendary_action_prompt) setLegendaryActionPrompt?.(result.legendary_action_prompt)
-      allowAi = !bardicChoice && !result.combat_over && !result.lair_action_prompt && !result.legendary_action_prompt
+      allowAi = !bardicChoice && !result.pending_save && !result.reaction_prompt
+        && !result.combat_over && !result.lair_action_prompt && !result.legendary_action_prompt
     } catch (error) {
       const status = error.response?.status ?? error.status
       if (status >= 400 && status < 500 && status !== 408 && status !== 429) remember(null)

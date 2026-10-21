@@ -46,6 +46,9 @@ def reroll_failed_save(character, save, *, roller=None, death_save=False):
         character['class_resources'] = resources
     else:
         character.class_resources = resources
+        if hasattr(character, '_sa_instance_state'):
+            from sqlalchemy.orm.attributes import flag_modified
+            flag_modified(character, 'class_resources')
     result = {**deepcopy(save), 'd20': d20, 'total': total, 'success': succeeded,
         'other_roll': next((value for index, value in enumerate(rolls) if index != rolls.index(d20)), None),
         'indomitable': {'original_d20': save['d20'], 'original_total': save.get('total'),

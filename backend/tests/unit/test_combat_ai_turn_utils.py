@@ -1,6 +1,32 @@
 from types import SimpleNamespace
 
+import pytest
+
 from api.combat.ai_turn_utils import build_reaction_prompt
+
+
+@pytest.mark.parametrize('is_enemy', [False, True])
+@pytest.mark.parametrize('condition', ['confused', 'paralyzed'])
+def test_ai_uses_indomitable_before_removing_end_turn_condition(combat_server_dice, is_enemy, condition):
+    from models import Character, Session, CombatState
+    from api.combat.ai_turn_utils import tick_ai_actor_conditions
+    actor = dict(id='fighter', name='Fighter', char_class='Fighter', level=9, hp_current=50,
+        conditions=[condition], condition_durations={condition: {'duration': 10, 'save_dc': 15,
+        'save_ability': 'wis', 'repeat_save': 'end_of_turn'}}, class_resources={'indomitable_remaining': 1},
+        ability_scores={}, derived={'saving_throws': {'wis': 0}})
+    character = Character(**actor) if not is_enemy else None
+    session = Session(id='session', game_state={'enemies': [actor]} if is_enemy else {})
+    combat = CombatState(id='battle', turn_order=[{'character_id': 'fighter'}], current_turn_index=0, turn_states={})
+    combat_server_dice(d20=[2, 20])
+    logs = tick_ai_actor_conditions(session_id='session', session=session, combat=combat,
+        actor_name='Fighter', is_enemy=is_enemy, enemy=actor if is_enemy else None,
+        character=character, enemies=[actor] if is_enemy else [])
+    result = logs[0].dice_result
+    assert result['save']['indomitable']['original_d20'] == 2 and result['save']['d20'] == 20
+    assert result['ended']
+    final = actor if is_enemy else character.__dict__
+    assert final['conditions'] == [] and final['class_resources']['indomitable_remaining'] == 0
+    assert not any(s.get('pending_indomitable') for s in combat.turn_states.values())
 
 
 def test_build_reaction_prompt_surfaces_hp_snapshot_for_ui_preview():

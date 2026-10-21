@@ -104,4 +104,18 @@ describe('reaction command lifecycle', () => {
     expect(useReaction).not.toHaveBeenCalled()
     expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: false, scheduleAi: false })
   })
+
+  it('keeps the next failed-save choice visible and never schedules AI during it', async () => {
+    const next = { trigger: 'failed_saving_throw', pending_reaction_id: 'next-save', reactor_character_id: 'hero' }
+    useReaction.mockResolvedValue({ pending_save: true, reaction_prompt: next,
+      class_resources: { indomitable_remaining: 1 } })
+    const deps = props({ reactionPrompt: { trigger: 'failed_saving_throw', pending_reaction_id: 'first-save', reactor_character_id: 'hero' } })
+    deps.loadCombatSnapshot.mockRejectedValue(new Error('snapshot offline'))
+    const hook = renderHook(() => useCombatReactionFlow(deps))
+    await act(async () => { await hook.result.current.handleReaction('indomitable') })
+    expect(deps.setReactionPrompt).toHaveBeenCalledWith(next)
+    expect(deps.setClassResources).toHaveBeenCalledWith({ indomitable_remaining: 1 })
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(deps.setError).toHaveBeenCalledWith(expect.stringContaining('snapshot offline'))
+  })
 })

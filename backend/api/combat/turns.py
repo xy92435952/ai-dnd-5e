@@ -34,12 +34,10 @@ from services.combat_confusion_service import (
     build_confusion_end_save_log,
     build_confusion_attack_log,
     build_confusion_turn_log,
-    resolve_confusion_end_of_turn_save,
     resolve_confusion_random_melee_attack,
 )
 from services.combat_repeat_save_service import (
     build_condition_end_save_log,
-    resolve_repeat_save_end_of_turn_saves,
 )
 from services.bardic_inspiration_service import BardicInspirationError
 from services.combat_legendary_action_service import (
@@ -143,13 +141,17 @@ async def _end_player_turn_locked(
     session,
     *,
     delay_current_turn: bool = False,
+    resume_saves: dict | None = None,
+    combat=None,
 ):
-    await db.refresh(session)
+    if resume_saves is None:
+        await db.refresh(session)
     command_kind = "delay_turn" if delay_current_turn else "end_turn"
-    combat, replay = await prepare_turn_command(db, session, req, user_id=user_id,
-                                               kind=command_kind, allow_ai=delay_current_turn)
-    if replay is not None:
-        return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
+    if resume_saves is None:
+        combat, replay = await prepare_turn_command(db, session, req, user_id=user_id,
+                                                   kind=command_kind, allow_ai=delay_current_turn)
+        if replay is not None:
+            return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
 
     turn_order = combat.turn_order or []
     if not turn_order:
@@ -206,42 +208,30 @@ async def _end_player_turn_locked(
         if player:
             from services.eldritch_knight_service import load_spell_sources
             spell_sources = await load_spell_sources(db, session, player, (session.game_state or {}).get('enemies', []))
-            confusion_end_save = resolve_confusion_end_of_turn_save(
-                player,
-                entity_id=str(current_cid),
-                actor_name=player.name,
-                combat=combat, spell_sources=spell_sources,
-            )
-            if confusion_end_save:
-                tick_logs.append(GameLog(
-                    session_id=session_id,
-                    role="system",
-                    content=build_confusion_end_save_log(player.name, confusion_end_save),
-                    log_type="combat",
-                    dice_result=confusion_end_save,
-                ))
-            use_bardic_end_save = bool(getattr(req, "use_bardic_inspiration", False))
+            from services.combat_end_save_decision_service import resolve_player_end_saves
             try:
-                condition_end_saves = resolve_repeat_save_end_of_turn_saves(
-                    player,
-                    entity_id=str(current_cid),
-                    actor_name=player.name,
-                    combat=combat,
-                    use_bardic_inspiration=use_bardic_end_save,
-                    spell_sources=spell_sources,
-                )
+                phase, prompt = resolve_player_end_saves(player, combat, req, spell_sources=spell_sources,
+                    delay=delay_current_turn, resume=resume_saves)
             except BardicInspirationError as exc:
                 raise HTTPException(exc.status_code, exc.detail) from exc
-            if use_bardic_end_save and not _condition_end_save_spent_bardic(condition_end_saves):
-                raise HTTPException(400, "No end-of-turn saving throw available for Bardic Inspiration.")
-            for condition_end_save in condition_end_saves:
-                tick_logs.append(GameLog(
-                    session_id=session_id,
-                    role="system",
-                    content=build_condition_end_save_log(player.name, condition_end_save),
-                    log_type="combat",
-                    dice_result=condition_end_save,
-                ))
+            if prompt:
+                response = {'pending_save': True, 'reaction_prompt': prompt,
+                    'next_turn_index': turn_index, 'round_number': combat.round_number,
+                    'narration': prompt['context'], 'class_resources': dict(player.class_resources or {}),
+                    'turn_state': _get_ts(combat, player.id)}
+                remember_turn_command(session, req, kind=command_kind, actor_id=current_cid, response=response)
+                if resume_saves is None:
+                    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+                    from schemas.ws_events import CombatUpdate
+                    await _broadcast_combat(session, combat, CombatUpdate(action='saving_throw',
+                        actor_id=str(player.id), actor_name=player.name, reaction_prompt=prompt), db=db)
+                return response
+            confusion_end_save = next((r for r in phase['results'] if r['type'] == 'confusion_end_save'), None)
+            condition_end_saves = [r for r in phase['results'] if r['type'] == 'condition_end_save']
+            for result in phase['results']:
+                formatter = build_confusion_end_save_log if result['type'] == 'confusion_end_save' else build_condition_end_save_log
+                tick_logs.append(GameLog(session_id=session_id, role='system', log_type='combat',
+                    content=formatter(player.name, result), dice_result=result))
             removed = _tick_conditions_char(player)
             for c in removed:
                 tick_logs.append(GameLog(
@@ -442,6 +432,8 @@ async def _end_player_turn_locked(
         response_payload["turn_order_delayed"] = bool(delayed_turn.get("moved"))
         response_payload["delayed_turn"] = delayed_turn
     remember_turn_command(session, req, kind=command_kind, actor_id=current_cid, response=response_payload)
+    if resume_saves is not None:
+        return response_payload
     await commit_revisioned(
         db,
         session,
@@ -477,13 +469,6 @@ async def _end_player_turn_locked(
         await _broadcast_combat(session, combat, TurnChanged(**turn_changed_payload), db=db)
 
     return await _project_ai_control_prompts_for_user(db, session, user_id, response_payload)
-
-
-def _condition_end_save_spent_bardic(condition_end_saves: list[dict]) -> bool:
-    return any(
-        bool(((result.get("save") or {}).get("bardic_inspiration") or {}).get("spent"))
-        for result in condition_end_saves
-    )
 
 
 def _entry_entity_id(entry: dict | None) -> str | None:

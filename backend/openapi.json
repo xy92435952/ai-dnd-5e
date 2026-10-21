@@ -2934,6 +2934,23 @@
             ],
             "title": "Outcome"
           },
+          "pending_save": {
+            "default": false,
+            "title": "Pending Save",
+            "type": "boolean"
+          },
+          "reaction_prompt": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reaction Prompt"
+          },
           "round_number": {
             "anyOf": [
               {

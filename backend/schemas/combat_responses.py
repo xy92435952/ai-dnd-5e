@@ -51,6 +51,8 @@ class EndTurnResult(BaseModel):
     current_entity_id: Optional[str] = None
     combat_over: Optional[bool] = None
     outcome: Optional[str] = None
+    pending_save: bool = False
+    reaction_prompt: Optional[dict[str, Any]] = None
 
 
 class MoveResult(BaseModel):

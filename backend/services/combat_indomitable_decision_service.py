@@ -8,20 +8,22 @@ from services.combat_command_service import remember_combat_response
 from services.state_revision_service import commit_revisioned
 
 
-async def resolve_indomitable_decision(db, *, session, combat, character, req):
+async def resolve_indomitable_decision(db, *, session, combat, character, req, user_id=None):
     state = get_turn_state(combat, character.id)
     pending = state.get(PENDING_INDOMITABLE)
     if (not pending or pending['pending_reaction_id'] != req.pending_reaction_id
             or str(combat.id) != req.combat_id or req.reaction_type not in {'indomitable', 'decline'}):
         raise HTTPException(409, '豁免选择已经改变，请刷新战斗状态。')
     continuation = pending['continuation']
-    if continuation['kind'] != 'death_save' or continuation['turn_token'] != turn_token(combat):
+    if continuation['kind'] not in {'death_save', 'end_turn'} or continuation['turn_token'] != turn_token(combat):
         raise HTTPException(409, '豁免所属回合已经改变，请刷新。')
     save = pending['save_result']
     if req.reaction_type == 'indomitable':
-        save = reroll_failed_save(character, save, death_save=True)
+        save = reroll_failed_save(character, save, death_save=continuation['kind'] == 'death_save')
     state.pop(PENDING_INDOMITABLE, None)
     save_turn_state(combat, character.id, state)
+    if continuation['kind'] == 'end_turn':
+        return await _resume_end_turn(db, session, combat, character, req, continuation, save, user_id)
     result = finish_turn_death_save(db, session, combat, character, save,
         use_bardic_inspiration=continuation.get('use_bardic_inspiration', False))
     original_token = continuation['turn_token']
@@ -52,3 +54,49 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req):
         death_save=result['death_save'], combat_over=result.get('combat_over', False),
         outcome=result.get('outcome') if result.get('combat_over') else None), db=db)
     return result
+
+
+async def _resume_end_turn(db, session, combat, character, req, continuation, save, user_id):
+    from copy import deepcopy
+    from api.combat.turns import EndTurnRequest, DelayTurnRequest, _end_player_turn_locked
+    from api.combat._shared import _broadcast_combat, _project_ai_control_prompts_for_user
+    from schemas.ws_events import CombatUpdate, TurnChanged
+    from services.combat_repeat_save_service import apply_end_save_result, build_condition_end_save_log
+    from services.combat_confusion_service import build_confusion_end_save_log
+    from services.combat_turn_command_service import remember_turn_command
+
+    completed = apply_end_save_result(character, continuation['result'], save)
+    phase = deepcopy(continuation['phase'])
+    phase['results'].append(completed)
+    delay = continuation['delay']
+    turn_req = (DelayTurnRequest if delay else EndTurnRequest)(**continuation['request'])
+    result = await _end_player_turn_locked(session.id, turn_req, db, user_id, session,
+        delay_current_turn=delay, resume_saves=phase, combat=combat)
+    formatter = build_confusion_end_save_log if completed['type'] == 'confusion_end_save' else build_condition_end_save_log
+    result = {**result, 'reaction_type': req.reaction_type, 'pending_reaction_id': req.pending_reaction_id,
+        'reaction_resolved': True, 'pending_save': bool(result.get('pending_save')),
+        'reaction_prompt': result.get('reaction_prompt'),
+        'narration': result.get('narration') or formatter(character.name, completed),
+        'class_resources': dict(character.class_resources or {}),
+        'target_state': {**completed['target_state'], 'conditions': list(character.conditions or []),
+            'condition_durations': dict(character.condition_durations or {}),
+            'class_resources': dict(character.class_resources or {})}}
+    if save.get('indomitable'):
+        result['dice_roll'] = {'faces': 20, 'result': save['d20'], 'rolls': save['indomitable']['rolls'],
+            'count': len(save['indomitable']['rolls']), 'label': '不屈：回合末豁免'}
+    remember_turn_command(session, turn_req, kind='delay_turn' if delay else 'end_turn',
+                          actor_id=str(character.id), response=result)
+    remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
+        actor_id=str(character.id), payload=req.model_dump(exclude={'cutting_words_roll', 'bardic_inspiration_roll'}), response=result)
+    if result.get('pending_save'):
+        event = CombatUpdate(action='saving_throw', actor_id=str(character.id), actor_name=character.name,
+            reaction_prompt=result['reaction_prompt'], target_state=result['target_state'])
+    elif result.get('combat_over'):
+        event = CombatUpdate(combat=None, combat_over=True, outcome=result.get('outcome'))
+    else:
+        event = TurnChanged(**{key: result[key] for key in (
+            'round_number', 'next_turn_index', 'lair_action_prompt', 'legendary_action_prompt',
+            'turn_start_recovery', 'turn_order_delayed', 'delayed_turn', 'confusion_end_save', 'condition_end_saves') if key in result})
+    await commit_revisioned(db, session, session_changed=bool(result.get('combat_over')), combat_changed=True)
+    await _broadcast_combat(session, combat, event, db=db)
+    return await _project_ai_control_prompts_for_user(db, session, user_id, result)

@@ -334,7 +334,7 @@ def tick_ai_actor_conditions(
             enemy,
             entity_id=str(enemy.get("id") or ""),
             actor_name=actor_name,
-            combat=combat, spell_sources=spell_sources,
+            combat=combat, spell_sources=spell_sources, auto_use_indomitable=True,
         )
         if confusion_end_save:
             tick_logs.append(GameLog(
@@ -349,7 +349,7 @@ def tick_ai_actor_conditions(
             entity_id=str(enemy.get("id") or ""),
             actor_name=actor_name,
             combat=combat,
-            spell_sources=spell_sources,
+            spell_sources=spell_sources, auto_use_indomitable=True,
         )
         for condition_end_save in condition_end_saves:
             tick_logs.append(GameLog(
@@ -377,7 +377,7 @@ def tick_ai_actor_conditions(
             character,
             entity_id=str(getattr(character, "id", "")),
             actor_name=actor_name,
-            combat=combat, spell_sources=spell_sources,
+            combat=combat, spell_sources=spell_sources, auto_use_indomitable=True,
         )
         if confusion_end_save:
             tick_logs.append(GameLog(
@@ -392,7 +392,7 @@ def tick_ai_actor_conditions(
             entity_id=str(getattr(character, "id", "")),
             actor_name=actor_name,
             combat=combat,
-            spell_sources=spell_sources,
+            spell_sources=spell_sources, auto_use_indomitable=True,
         )
         for condition_end_save in condition_end_saves:
             tick_logs.append(GameLog(

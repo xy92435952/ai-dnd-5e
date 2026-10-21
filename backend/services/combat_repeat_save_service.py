@@ -86,6 +86,9 @@ def resolve_repeat_save_end_of_turn_saves(
     use_bardic_inspiration: bool = False,
     bardic_inspiration_roll: int | None = None,
     spell_sources=None,
+    only_condition: str | None = None,
+    defer_effects: bool = False,
+    auto_use_indomitable: bool = False,
 ) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
     if not actor:
@@ -94,6 +97,8 @@ def resolve_repeat_save_end_of_turn_saves(
     bardic_spent = False
     for condition in list(_actor_conditions(actor)):
         condition_key = normalize_condition(condition)
+        if only_condition is not None and condition_key != only_condition:
+            continue
         config = REPEAT_SAVE_CONDITIONS.get(condition_key)
         if not config or config.get("handled_by_confusion_service"):
             continue
@@ -144,8 +149,12 @@ def resolve_repeat_save_end_of_turn_saves(
                 dc=resolved_dc,
             )
             bardic_spent = True
+        if auto_use_indomitable:
+            from services.indomitable_service import can_reroll_save, reroll_failed_save
+            if can_reroll_save(actor, save_detail):
+                save_detail = reroll_failed_save(actor, save_detail)
         ended = bool(save_detail.get("success"))
-        if ended:
+        if ended and not defer_effects:
             _remove_condition(actor, condition_key)
 
         resolved_entity_id = str(entity_id) if entity_id is not None else _actor_id(actor)
@@ -176,6 +185,38 @@ def resolve_repeat_save_end_of_turn_saves(
         }
         results.append(result)
     return results
+
+
+def has_repeat_save(actor, *, combat, entity_id):
+    """Check Bardic Inspiration admission before any end-turn dice are consumed."""
+    for condition in _actor_conditions(actor):
+        key = normalize_condition(condition)
+        config = REPEAT_SAVE_CONDITIONS.get(key) or {}
+        metadata = _repeat_save_metadata(actor, key)
+        if (config and not config.get('handled_by_confusion_service')
+                and _has_repeat_save_metadata(metadata)
+                and _repeat_save_eligible(key, metadata, combat=combat, entity_id=entity_id)[0]):
+            return True
+    return False
+
+
+def apply_end_save_result(actor, result, save=None):
+    """Apply a previously rolled result after the owner's reroll decision."""
+    from copy import deepcopy
+    result = deepcopy(result)
+    save = deepcopy(save if save is not None else result['save'])
+    ended = bool(save.get('success'))
+    if ended:
+        if result['condition'] == 'confused':
+            from services.combat_confusion_service import _remove_confused_condition
+            _remove_confused_condition(actor)
+        else:
+            _remove_condition(actor, result['condition'])
+    result.update(save=save, ended=ended, removed_conditions=[result['condition']] if ended else [],
+                  conditions=_actor_conditions(actor), condition_durations=_condition_durations(actor))
+    result['target_state'] = {**result['target_state'], 'save': save,
+        'conditions': _actor_conditions(actor), 'condition_durations': _condition_durations(actor)}
+    return result
 
 
 def build_condition_end_save_log(actor_name: str, result: dict[str, Any] | None) -> str:

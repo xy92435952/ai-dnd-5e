@@ -223,6 +223,8 @@ def resolve_confusion_end_of_turn_save(
     save_ability: str | None = None,
     combat=None,
     spell_sources=None,
+    defer_effects: bool = False,
+    auto_use_indomitable: bool = False,
 ) -> dict[str, Any] | None:
     """Resolve Confusion's end-of-turn Wisdom save and clear the condition on success."""
     if not is_confused(actor):
@@ -248,8 +250,12 @@ def resolve_confusion_end_of_turn_save(
     )
     if strike:
         save_detail['eldritch_strike'] = True
+    if auto_use_indomitable:
+        from services.indomitable_service import can_reroll_save, reroll_failed_save
+        if can_reroll_save(actor, save_detail):
+            save_detail = reroll_failed_save(actor, save_detail)
     ended = bool(save_detail.get("success"))
-    if ended:
+    if ended and not defer_effects:
         _remove_confused_condition(actor)
 
     result = {
