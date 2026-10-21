@@ -17,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from schemas.character_appearance import Gender, CharacterPortrait
 
 
@@ -288,6 +288,9 @@ class CreateSessionResponse(BaseModel):
 
 # ─── /characters/options ───────────────────────────────────
 
+from schemas.rule_support import RuleSupportCatalog
+
+
 class CharacterOptionsResponse(BaseModel):
     """
     GET /characters/options 返回 —— 角色创建向导依赖的元数据。
@@ -303,6 +306,7 @@ class CharacterOptionsResponse(BaseModel):
     all_skills:  list[Any] = []
     spellcaster_classes: list[Any] = []
     magic_initiate_spell_options: dict[str, Any] = {}
+    rules_support: RuleSupportCatalog = Field(default_factory=RuleSupportCatalog)
 
 
 # ─── 完整角色详情（GET /characters/{id} + POST /characters/create） ─

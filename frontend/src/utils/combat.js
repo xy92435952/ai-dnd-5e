@@ -237,6 +237,10 @@ export function getSpellCastDisabledReason({
 } = {}) {
   if (!spell) return '请选择法术'
 
+  if (spell.support?.combat_mode === 'unavailable') {
+    return spell.support.summary || '此法术尚无可执行的战斗效果'
+  }
+
   const isCantrip = spell.level === 0 || (cantrips || []).some(name => spellNameMatches(spell, name))
   if (!isCantrip && typeof available === 'function' && available(level) <= 0) return `没有可用的 ${level} 环法术位`
 

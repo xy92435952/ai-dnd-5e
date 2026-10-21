@@ -124,6 +124,9 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
         if not resolved or silenced:
             continue
         name, spell = resolved
+        from services.rule_support_service import spell_admission_error
+        if spell_admission_error(name, spell):
+            continue
         level = _available_spell_level(actor, spell)
         kind = spell.get('type')
         if level is None or spell.get('casting_time', 'action') not in {'action', 'bonus_action'}:

@@ -177,7 +177,8 @@ async def _resolve_bardic_spell_save_reaction(
         raise HTTPException(400, f"Unknown spell: {spell_name}")
 
     try:
-        bardic_roll = await roll_server_bardic_spell_save(db, target_ids=pending.get("target_ids") or [],
+        from services.rule_support_service import spell_admission_error
+        bardic_roll = None if spell_admission_error(spell_name, spell) else await roll_server_bardic_spell_save(db, target_ids=pending.get("target_ids") or [],
             spell=spell, use_bardic_inspiration=use_bardic_inspiration, bardic_target_id=str(player_id))
         confirmed = await confirm_pending_spell(
             db,
@@ -202,7 +203,7 @@ async def _resolve_bardic_spell_save_reaction(
     except BardicInspirationError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
 
-    vivid = await narrate_action(
+    vivid = None if confirmed.cancelled else await narrate_action(
         actor_name=caster.name,
         actor_class=spell_actor_class(caster),
         target_name=confirmed.spell_target,

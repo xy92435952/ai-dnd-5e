@@ -66,6 +66,10 @@ async def prepare_spell_roll(
     skip_slot_validation: bool = False,
     store_pending_spell_result: bool = True,
 ) -> PreparedSpellRoll:
+    from services.rule_support_service import spell_admission_error
+    support_error = spell_admission_error(spell_name, spell)
+    if support_error:
+        raise CombatSpellRollError(400, support_error)
     try:
         validate_can_take_action(caster)
     except CombatActionRuleError as exc:

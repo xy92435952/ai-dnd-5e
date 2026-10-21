@@ -1,4 +1,5 @@
 import React from 'react'
+import RuleSupportNote from '../RuleSupportNote'
 import { SpellIcon, HeartIcon } from '../Icons'
 import { buildConditionImpactTags } from '../../utils/conditionRules'
 import { buildSpellAttackDefenseSummary, buildSpellSaveDefenseSummary } from '../../utils/spellCastPlan'
@@ -99,6 +100,7 @@ export default function SpellModalList({
               </div>
             )}
             {spell.desc && <p className="spell-modal-list-desc">{spell.desc}</p>}
+            <RuleSupportNote support={spell.support} expanded={isSel} />
           </div>
         )
       })}

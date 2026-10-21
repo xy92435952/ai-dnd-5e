@@ -6960,7 +6960,7 @@ button.companion-signal-item:focus-visible {
   background: rgba(240,208,96,.14);
 }
 .spell-modal-list {
-  flex: 1;
+  flex: 0 0 auto;
   max-height: 260px;
   display: grid;
   gap: 6px;
@@ -8129,10 +8129,11 @@ button.companion-signal-item:focus-visible {
   flex-direction: column;
   min-width: min(340px, 100%);
   max-width: 420px;
-  max-height: 80vh;
+  max-height: calc(100dvh - 32px);
   padding: 20px;
-  overflow: hidden;
+  overflow-y: auto;
 }
+.spell-modal-dialog > * { flex-shrink: 0; }
 .spell-modal-head {
   display: flex;
   align-items: center;

@@ -227,7 +227,8 @@ class SpellService:
     # ── 查询 ──────────────────────────────────────────────
 
     def get_all(self) -> list[dict]:
-        return [{"name": k, **v} for k, v in SPELL_REGISTRY.items()]
+        from services.rule_support_service import with_spell_support
+        return [with_spell_support(k, v) for k, v in SPELL_REGISTRY.items()]
 
     def get(self, name: str) -> Optional[dict]:
         return SPELL_REGISTRY.get(name)
@@ -237,12 +238,12 @@ class SpellService:
         result = []
         for name, spell in SPELL_REGISTRY.items():
             if class_name in spell.get("classes", []) and spell["level"] <= max_slot_level:
-                result.append({"name": name, **spell})
+                from services.rule_support_service import with_spell_support
+                result.append(with_spell_support(name, spell))
         return sorted(result, key=lambda s: (s["level"], s["name"]))
 
     def get_cantrips_for_class(self, class_name: str) -> list[dict]:
-        return [{"name": k, **v} for k, v in SPELL_REGISTRY.items()
-                if v["level"] == 0 and class_name in v.get("classes", [])]
+        return [s for s in self.get_for_class(class_name, 0)]
 
     # ── 升环计算 ──────────────────────────────────────────
 

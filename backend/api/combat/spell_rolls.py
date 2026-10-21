@@ -284,9 +284,11 @@ async def spell_confirm(
         raise HTTPException(400, f"未知法术：{spell_name}")
 
     # Preserve the caster's exact confirmation choice while another controller decides.
+    from services.rule_support_service import spell_admission_error
+    unsupported = bool(spell_admission_error(spell_name, spell))
     pending["confirmation_payload"] = payload
     _save_ts(combat_obj, caster_entity_id, {**_get_ts(combat_obj, caster_entity_id), "pending_spell": pending})
-    if session.is_multiplayer and not req.use_bardic_inspiration:
+    if session.is_multiplayer and not req.use_bardic_inspiration and not unsupported:
         prompt = await build_pending_bardic_spell_save_reaction(
             db,
             session=session,
@@ -337,7 +339,7 @@ async def spell_confirm(
             return response
 
     try:
-        bardic_roll = await roll_server_bardic_spell_save(db, target_ids=pending.get("target_ids") or [],
+        bardic_roll = None if unsupported else await roll_server_bardic_spell_save(db, target_ids=pending.get("target_ids") or [],
             spell=spell, use_bardic_inspiration=req.use_bardic_inspiration, bardic_target_id=req.bardic_target_id)
         confirmed = await confirm_pending_spell(
             db,
@@ -363,7 +365,7 @@ async def spell_confirm(
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     # LLM vivid narration for spells
-    vivid = await narrate_action(
+    vivid = None if confirmed.cancelled else await narrate_action(
         actor_name=caster.name,
         actor_class=spell_actor_class(caster),
         target_name=confirmed.spell_target,
@@ -394,6 +396,7 @@ async def spell_confirm(
     response_dice_result.setdefault("total", confirmed.damage or confirmed.heal or 0)
 
     response_payload = {
+        **({'cancelled': True} if confirmed.cancelled else {}),
         "combat_id": str(combat_obj.id),
         "combat_revision": int(session.combat_revision or 0) + 1,
         "narration": response_narration,

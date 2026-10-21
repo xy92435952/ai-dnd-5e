@@ -1,0 +1,96 @@
+"""Player-visible implementation scope, independent of spell names in prompts.
+
+This describes the executable implementation, not completeness of the 2014
+rules. Keep admission checks before any resource/state mutation. Catalog data
+cannot opt itself into an executor by supplying a support annotation.
+"""
+
+LABELS = {'complete': '完整支持', 'simplified': '简化支持',
+          'narrative': '叙事用途', 'unsupported': '未支持'}
+
+REACTIONS = {'Shield', 'Counterspell', 'Hellish Rebuke', 'Absorb Elements', 'Feather Fall'}
+CONDITIONS = {'Guidance', 'Resistance', 'Bless', 'Hold Person', 'Entangle', 'Web',
+              'Command', 'Faerie Fire', 'Blindness/Deafness', 'Fear', 'Silence',
+              'Hex', "Hunter's Mark", 'Divine Favor', 'Bane'}
+NARRATIVE = {'Mage Hand', 'Light', 'Prestidigitation', 'Druidcraft', 'Minor Illusion',
+             'Thaumaturgy', 'Message', 'Detect Magic', 'Disguise Self', 'Speak with Animals'}
+# These descriptions promise specific mechanics which a generic status cannot
+# reproduce. Enable each only when its own executor and persistence are present.
+MISSING = {
+    'Sleep': '睡眠的生命值池与目标顺序尚未结算，暂不能在战斗中施放。',
+    'Misty Step': '瞬移落点尚未接入战场，暂不能在战斗中施放。',
+    'Spare the Dying': '稳定濒死者的法术效果待补全；目前可使用已有的稳定救援动作。',
+}
+
+
+def support_entry(status, summary, *, combat_mode='unavailable', limitations=()):
+    return {'status': status, 'label': LABELS[status], 'summary': summary,
+            'combat_mode': combat_mode, 'limitations': list(limitations),
+            'rules_version': '5e_2014', 'scope': '当前游戏实现'}
+
+
+def spell_support(name, spell):
+    canonical = str(spell.get('name_en') or name)
+    # Resolve localized names from the authoritative registry only. A caller's
+    # support field is intentionally ignored.
+    from services.spell_service import SPELL_REGISTRY
+    from services.combat_spell_effect_service import SPELL_CONDITIONS, RESURRECTION_SPELLS
+    lookup = {**{k.casefold(): v.get('name_en', k) for k, v in SPELL_REGISTRY.items()},
+              **{str(v.get('name_en', k)).casefold(): v.get('name_en', k) for k, v in SPELL_REGISTRY.items()}}
+    aliases = {'睡眠术': 'Sleep', '迷踪步': 'Misty Step'}
+    canonical = aliases.get(canonical, lookup.get(canonical.casefold(), canonical))
+    canonical = next((key for key in REACTIONS | CONDITIONS | NARRATIVE | set(MISSING)
+                      if key.casefold() == canonical.casefold()), canonical)
+    if canonical in MISSING:
+        return support_entry('unsupported', MISSING[canonical])
+    if canonical in REACTIONS:
+        return support_entry('simplified', '通过对应反应提示使用；不能作为普通行动直接施放。',
+                             combat_mode='reaction', limitations=['仅覆盖已实现的触发条件与目标。'])
+    if spell.get('type') in {'damage', 'heal'}:
+        return support_entry('simplified', '支持当前伤害或治疗结算；特殊附加效果请查看限制。',
+                             combat_mode='action', limitations=[
+                                 '持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。',
+                                 '物质材料和仪式施法流程尚未完整实现。'])
+    if canonical in CONDITIONS or canonical in SPELL_CONDITIONS or spell.get('condition'):
+        return support_entry('simplified', '支持已映射的状态与专注；不代表描述中的全部特殊效果。',
+                             combat_mode='action', limitations=[
+                                 '目标数量、区域持续与特殊解除条件仍需逐法术验收。'])
+    if canonical in {'Armor of Agathys', '寒冰护甲'} or canonical in RESURRECTION_SPELLS:
+        return support_entry('simplified', '支持临时生命或复活的基础结算。', combat_mode='action',
+                             limitations=['昂贵材料、死亡时限与全部恢复后果未完整实现。'])
+    if canonical in NARRATIVE:
+        return support_entry('narrative', '可向主持描述用途；没有自动战斗效果，叙事不代表数值已经生效。')
+    return support_entry('unsupported', '此能力尚无已接入的战斗效果，暂不能在战斗中施放。')
+
+
+def with_spell_support(name, spell):
+    return {'name': name, **spell, 'support': spell_support(name, spell)}
+
+
+def spell_admission_error(name, spell):
+    support = spell_support(name, spell)
+    if support['combat_mode'] == 'unavailable':
+        return f"{name}：{support['summary']}未消耗本次行动或法术位。"
+    return None
+
+
+CLASS_SUPPORT = {
+    'Barbarian': ('狂暴、鲁莽攻击与基础成长', '子职业和特殊交互仍需逐项验收。'),
+    'Bard': ('吟游激励与施法资源', '法术效果、子职业与激励变体的覆盖程度不同。'),
+    'Cleric': ('治疗、备法与部分引导神力', '领域效果并非全部完整；请查看具体法术限制。'),
+    'Druid': ('施法与基础野性变身', '当前形态按条件选狼或熊，尚无完整形态选择流程。'),
+    'Fighter': ('额外攻击、回气与动作如潮', '战斗风格及子职业细节仍需逐项验收。'),
+    'Monk': ('气、连击与基础职业动作', '特殊移动与子职业交互仍需逐项验收。'),
+    'Paladin': ('至圣斩、圣疗与施法资源', '誓言、光环和全部目标限制仍需逐项验收。'),
+    'Ranger': ('武器战斗、施法与部分子职业效果', '动物伙伴及完整追踪、生存流程尚未完成。'),
+    'Rogue': ('偷袭与灵巧动作等基础能力', '子职业、环境和复杂隐匿交互仍需逐项验收。'),
+    'Sorcerer': ('法术位与部分血脉效果', '术法调整的选择与执行流程尚未完成。'),
+    'Warlock': ('契约法术位与短休恢复', '契约恩赐、魔能祈唤与全部组合未完整实现。'),
+    'Wizard': ('法术书、准备法术与基础施法', '仪式、抄录与全部学派能力未完整实现。'),
+}
+
+
+def class_support_catalog():
+    return {name: support_entry('simplified', summary, limitations=[limitation,
+            '可创建与升级不代表所有子职业、专长或兼职业组合已完整支持。'])
+            for name, (summary, limitation) in CLASS_SUPPORT.items()}

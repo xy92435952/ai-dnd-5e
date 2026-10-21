@@ -680,6 +680,15 @@ export function buildSpellCastPlan({
     }
   }
 
+  if (spell.support?.combat_mode === 'unavailable') {
+    return {
+      tone: 'blocked',
+      status: '暂不可施放',
+      preflight: [{ key: 'cost', label: '消耗', value: '本次不会消耗动作或法术位', tone: 'ready' }],
+      rows: [{ label: '原因', value: spell.support.summary, tone: 'blocked' }],
+    }
+  }
+
   const cantrip = isCantripSpell(spell, cantrips)
   const baseLevel = asLevel(spell.level, 0)
   const castLevel = cantrip ? 0 : Math.max(asLevel(level, baseLevel || 1), baseLevel || 1)

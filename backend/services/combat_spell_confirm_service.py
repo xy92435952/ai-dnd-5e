@@ -65,6 +65,7 @@ class ConfirmedSpellResult:
     concentration_check: dict[str, Any] | None = None
     concentration_checks: list[dict[str, Any]] = field(default_factory=list)
     spell_resource: dict[str, Any] | None = None
+    cancelled: bool = False
 
 
 async def confirm_pending_spell(
@@ -91,6 +92,27 @@ async def confirm_pending_spell(
     complete_pending_spell_func: Callable[..., dict[str, Any]] = complete_pending_spell,
 ) -> ConfirmedSpellResult:
     spell_name = pending["spell_name"]
+    from services.rule_support_service import spell_admission_error
+    support_error = spell_admission_error(spell_name, spell)
+    if support_error:
+        # A saved proposal from before a rules update must not lock its owner
+        # into an unresolvable turn. Confirmation records a no-cost cancellation
+        # through the normal receipt/transaction path; it never refunds a prior
+        # payment whose original amount is unknown.
+        slots = dict(caster.spell_slots or {})
+        turn_state = complete_pending_spell_func(combat_obj, caster_entity_id,
+            is_cantrip=pending.get('is_cantrip', False), action_cost='none')
+        from services.rule_support_service import spell_support
+        message = f"已取消待处理的{spell_name}：{spell_support(spell_name, spell)['summary']} 本次未新增消耗，可以选择其他行动。"
+        return ConfirmedSpellResult(narration=message, mechanical_narration=message,
+            wild_magic_narration_append=None, spell_target='', damage=0, heal=0,
+            target_id=None, target_new_hp=None, target_state=None, aoe_results=[],
+            resurrection_results=[], remaining_slots=slots, dice_detail={'cancelled': True},
+            turn_state=turn_state, is_concentration=False, is_aoe=False,
+            combat_over=False, outcome=None, wild_magic_surge=None, wild_magic_check=None,
+            log_dice_result={'cancelled': True, 'damage': 0, 'heal': 0},
+            caster_state=_build_caster_state(caster, caster_entity_id=caster_entity_id, spell_slots=slots),
+            cancelled=True)
     spell_level = pending["spell_level"]
     target_ids = pending["target_ids"]
     is_cantrip = pending["is_cantrip"]

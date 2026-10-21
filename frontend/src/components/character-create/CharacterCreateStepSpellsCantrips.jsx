@@ -1,6 +1,7 @@
 import React from 'react'
+import RuleSupportNote from '../RuleSupportNote'
 
-export default function CharacterCreateStepSpellsCantrips({ cantripCount, chosenCantrips, availableCantrips, toggleCantrip }) {
+export default function CharacterCreateStepSpellsCantrips({ cantripCount, chosenCantrips, availableCantrips, toggleCantrip, supportCatalog = {} }) {
   if (cantripCount <= 0) return null
 
   return (
@@ -31,6 +32,7 @@ export default function CharacterCreateStepSpellsCantrips({ cantripCount, chosen
             >
               <span className="sp-icon">{sel ? '\u2713' : '○'}</span>
               <span className="sp-name">{name}</span>
+              <RuleSupportNote support={supportCatalog[name]} expanded={sel} />
             </button>
           )
         })}

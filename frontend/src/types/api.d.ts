@@ -2585,6 +2585,7 @@ export interface components {
              * @default []
              */
             races: unknown[];
+            rules_support?: components["schemas"]["RuleSupportCatalog"];
             /**
              * Spellcaster Classes
              * @default []
@@ -4248,6 +4249,46 @@ export interface components {
              */
             start_ready_user_ids: string[];
         };
+        /** RuleSupport */
+        RuleSupport: {
+            /**
+             * Combat Mode
+             * @enum {string}
+             */
+            combat_mode: "action" | "reaction" | "unavailable";
+            /** Label */
+            label: string;
+            /** Limitations */
+            limitations?: string[];
+            /**
+             * Rules Version
+             * @default 5e_2014
+             */
+            rules_version: string;
+            /**
+             * Scope
+             * @default 当前游戏实现
+             */
+            scope: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "complete" | "simplified" | "narrative" | "unsupported";
+            /** Summary */
+            summary: string;
+        };
+        /** RuleSupportCatalog */
+        RuleSupportCatalog: {
+            /** Classes */
+            classes?: {
+                [key: string]: components["schemas"]["RuleSupport"];
+            };
+            /** Spells */
+            spells?: {
+                [key: string]: components["schemas"]["RuleSupport"];
+            };
+        };
         /** RulesProfile */
         RulesProfile: {
             house_rules?: components["schemas"]["HouseRules"];
@@ -4569,6 +4610,18 @@ export interface components {
              * @default false
              */
             target_is_undead: boolean;
+        };
+        /** SpellCatalogEntry */
+        SpellCatalogEntry: {
+            /** Level */
+            level: number;
+            /** Name */
+            name: string;
+            support: components["schemas"]["RuleSupport"];
+            /** Type */
+            type: string;
+        } & {
+            [key: string]: unknown;
         };
         /** SpellConfirmRequest */
         SpellConfirmRequest: {
@@ -7792,7 +7845,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["SpellCatalogEntry"][];
                 };
             };
         };
@@ -7816,7 +7869,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["SpellCatalogEntry"][];
                 };
             };
             /** @description Validation Error */

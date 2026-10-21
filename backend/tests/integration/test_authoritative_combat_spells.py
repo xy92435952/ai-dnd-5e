@@ -10,6 +10,74 @@ from models import CombatState
 pytestmark = pytest.mark.integration
 
 
+@pytest.mark.parametrize('multiplayer', [False, True])
+@pytest.mark.parametrize('route', ['spell-roll', 'spell'])
+async def test_narrative_only_spell_rejected_without_resource_or_turn_cost(client, db_session,
+        spell_battle, sample_user, multiplayer, route):
+    from models import SessionMember
+    session, caster, combat, headers, body = spell_battle
+    if multiplayer:
+        session.is_multiplayer = True
+        session.host_user_id = sample_user.id
+        db_session.add(SessionMember(session_id=session.id, user_id=sample_user.id,
+            character_id=caster.id, role='host'))
+    caster.cantrips = ['法师之手']
+    await db_session.commit()
+    response = await client.post(f'/game/combat/{session.id}/{route}', headers=headers,
+        json={**body, 'spell_name': '法师之手', 'spell_level': 0})
+    assert response.status_code == 400, response.text
+    assert '未消耗' in response.text
+    await db_session.refresh(caster)
+    await db_session.refresh(combat)
+    assert caster.spell_slots == {'1st': 3}
+    turn = (combat.turn_states or {}).get(caster.id, {})
+    assert not turn.get('action_used') and not turn.get('pending_spell')
+
+
+@pytest.mark.parametrize('multiplayer', [False, True])
+async def test_legacy_unsupported_pending_spell_cancels_once_and_unlocks_turn(client, db_session,
+        spell_battle, sample_user, multiplayer, monkeypatch):
+    from models import SessionMember
+    from unittest.mock import AsyncMock
+    from api.combat import spell_rolls
+    session, caster, combat, headers, body = spell_battle
+    if multiplayer:
+        session.is_multiplayer = True
+        session.host_user_id = sample_user.id
+        db_session.add(SessionMember(session_id=session.id, user_id=sample_user.id,
+            character_id=caster.id, role='host'))
+    narration = AsyncMock(side_effect=AssertionError('cancelled spell must not ask for success narration'))
+    monkeypatch.setattr(spell_rolls, 'narrate_action', narration)
+    combat.turn_states = {caster.id: {'action_used': False, 'pending_spell': {
+        'pending_spell_id': 'legacy-no-effect', 'spell_name': '法师之手', 'spell_level': 0,
+        'caster_id': caster.id, 'target_ids': ['target'], 'is_cantrip': True, 'is_aoe': False,
+        'spell_type': 'utility', 'combat_id': combat.id, 'turn_token': body['expected_turn_token']}}}
+    await db_session.commit()
+    url = f'/game/combat/{session.id}'
+    first = await client.post(url+'/spell-confirm', headers=headers, json={'pending_spell_id': 'legacy-no-effect'})
+    assert first.status_code == 200, first.text
+    assert first.json()['cancelled'] and '已取消' in first.json()['narration']
+    second = await client.post(url+'/spell-confirm', headers=headers, json={'pending_spell_id': 'legacy-no-effect'})
+    assert second.json() == first.json()
+    await db_session.refresh(combat)
+    await db_session.refresh(caster)
+    assert not combat.turn_states[caster.id].get('pending_spell')
+    assert not combat.turn_states[caster.id].get('action_used')
+    assert caster.spell_slots == {'1st': 3}
+    restored = await client.get(url, headers=headers)
+    assert not restored.json()['turn_states'][caster.id].get('pending_spell')
+    narration.assert_not_awaited()
+
+
+async def test_spell_catalog_and_creation_options_expose_support(client):
+    spells = (await client.get('/game/spells')).json()
+    options = (await client.get('/characters/options')).json()
+    spell = next(s for s in spells if s['name_en'] == 'Mage Hand')
+    assert spell['support']['status'] == 'narrative'
+    assert options['rules_support']['spells'][spell['name']] == spell['support']
+    assert 'Druid' in options['rules_support']['classes']
+
+
 @pytest.fixture
 async def spell_battle(db_session, sample_session, sample_character, sample_user, combat_server_dice):
     sample_session.combat_active = True

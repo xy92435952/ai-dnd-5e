@@ -8,6 +8,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
 import CharacterCommandRecovery from '../inventory/CharacterCommandRecovery'
+import RuleSupportNote from '../RuleSupportNote'
 import { charactersApi } from '../../api/client'
 import { getClassEnKey } from '../../utils/characterCreate'
 import Overlay from './Overlay'
@@ -210,6 +211,7 @@ export default function PrepareSpellsModal({ player, onSave, onClose, onRecovere
               className={`btn-fantasy prepare-spell-option ${selectedSpell ? 'selected' : ''} ${!canSelect ? 'capped' : ''}`}
             >
               {selectedSpell ? '\u2713 ' : ''}{spell}
+              <RuleSupportNote support={options?.rules_support?.spells?.[spell]} expanded={selectedSpell} />
             </button>
           )
         })}

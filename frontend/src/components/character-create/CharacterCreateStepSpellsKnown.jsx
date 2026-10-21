@@ -1,6 +1,7 @@
 import React from 'react'
+import RuleSupportNote from '../RuleSupportNote'
 
-export default function CharacterCreateStepSpellsKnown({ spellCount, chosenSpells, availableSpells, toggleSpell }) {
+export default function CharacterCreateStepSpellsKnown({ spellCount, chosenSpells, availableSpells, toggleSpell, supportCatalog = {} }) {
   if (spellCount <= 0) return null
 
   return (
@@ -31,6 +32,7 @@ export default function CharacterCreateStepSpellsKnown({ spellCount, chosenSpell
             >
               <span className="sp-icon">{sel ? '\u2713' : '○'}</span>
               <span className="sp-name">{name}</span>
+              <RuleSupportNote support={supportCatalog[name]} expanded={sel} />
             </button>
           )
         })}

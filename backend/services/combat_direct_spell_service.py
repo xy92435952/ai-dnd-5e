@@ -157,6 +157,11 @@ async def cast_direct_spell(
     if not spell:
         raise CombatDirectSpellError(400, f"未知法术：{spell_name}")
 
+    from services.rule_support_service import spell_admission_error
+    support_error = spell_admission_error(spell_name, spell)
+    if support_error:
+        raise CombatDirectSpellError(400, support_error)
+
     try:
         validate_can_take_action(caster)
     except CombatActionRuleError as exc:

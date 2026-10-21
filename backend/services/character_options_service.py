@@ -38,6 +38,9 @@ from services.subclass_spell_service import all_subclass_bonus_spell_details
 
 
 def build_character_options(spell_service) -> dict:
+    from services.rule_support_service import class_support_catalog, spell_support
+    spell_support_catalog = {s['name']: spell_support(s['name'], s)
+                             for cls in SPELLCASTER_CLASSES for s in spell_service.get_for_class(cls)}
     class_cantrips = {
         cls: [spell["name"] for spell in spell_service.get_cantrips_for_class(cls)]
         for cls in SPELLCASTER_CLASSES
@@ -60,6 +63,7 @@ def build_character_options(spell_service) -> dict:
     }
 
     return {
+        "rules_support": {"classes": class_support_catalog(), "spells": spell_support_catalog},
         "races": RACES,
         "classes": CLASSES,
         "backgrounds": BACKGROUNDS,

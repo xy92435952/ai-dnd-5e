@@ -2,6 +2,7 @@ import React from 'react'
 import { RACE_INFO, CLASS_INFO, ABILITY_ZH, CLASS_ZH_TO_EN } from '../../data/dnd5e.js'
 import { formatHitDieLabel } from '../../utils/characterCreate'
 import Portrait from '../Portrait'
+import RuleSupportNote from '../RuleSupportNote'
 import { classKey } from '../Crests'
 
 export default function CharacterCreateStepBasicsIdentity({ ctx }) {
@@ -99,6 +100,7 @@ export default function CharacterCreateStepBasicsIdentity({ ctx }) {
         </div>
         {classInfo && (
           <div className="class-details">
+            <RuleSupportNote support={options.rules_support?.classes?.[classEnKey]} expanded />
             <div className="row">
               <span className="tag tag-gold">生命骰 {formatHitDieLabel(classInfo.hit_die)}</span>
               <span className="tag">主属性 {classInfo.primary_ability}</span>

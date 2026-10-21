@@ -30,12 +30,14 @@ export default function CharacterCreateStepSpells({ ctx }) {
         options={options}
       />
       <CharacterCreateStepSpellsCantrips
+        supportCatalog={options.rules_support?.spells}
         cantripCount={cantripCount}
         chosenCantrips={chosenCantrips}
         availableCantrips={availableCantrips}
         toggleCantrip={toggleCantrip}
       />
       <CharacterCreateStepSpellsKnown
+        supportCatalog={options.rules_support?.spells}
         spellCount={spellCount}
         chosenSpells={chosenSpells}
         availableSpells={availableSpells}

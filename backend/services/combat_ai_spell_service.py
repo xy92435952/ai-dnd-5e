@@ -329,6 +329,9 @@ async def resolve_ai_spell_action(
     spell_data = spell_service_obj.get(spell_name)
     if not spell_data:
         return None
+    from services.rule_support_service import spell_admission_error
+    if spell_admission_error(spell_name, spell_data):
+        return None
     spell_level = resolve_ai_spell_level(decision, spell_data)
 
     spell_mod = _spell_modifier(actor_derived)

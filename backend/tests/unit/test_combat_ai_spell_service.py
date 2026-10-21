@@ -395,9 +395,9 @@ async def test_resolve_enemy_ai_spell_action_consumes_dict_slot_and_sets_concent
         is_enemy=True,
         caster=enemy_caster,
         actor_derived={},
-        decided_target_id=None,
+        decided_target_id="enemy-mage",
         decided_reason="test concentration",
-        decision={"action_type": "spell", "action_name": "Magic Bolt", "spell_level": 1},
+        decision={"action_type": "spell", "action_name": "Bless", "spell_level": 1},
         state=state,
         enemies=state["enemies"],
         enemies_alive=state["enemies"],
@@ -406,15 +406,15 @@ async def test_resolve_enemy_ai_spell_action_consumes_dict_slot_and_sets_concent
             "level": 1,
             "type": "utility",
             "concentration": True,
-        }),
+        }, spell_name="Bless"),
         combat_service=FakeCombatService(),
         flag_modified_func=lambda _obj, attr: flagged.append(attr),
     )
 
     assert result is not None
     assert enemy_caster["spell_slots"] == {"1st": 0}
-    assert enemy_caster["concentration"] == "Magic Bolt"
-    assert session.game_state["enemies"][0]["concentration"] == "Magic Bolt"
+    assert enemy_caster["concentration"] == "Bless"
+    assert session.game_state["enemies"][0]["concentration"] == "Bless"
     assert "game_state" in flagged
 
 
@@ -799,9 +799,9 @@ async def test_enemy_ai_concentration_replacement_clears_previous_character_cond
         is_enemy=True,
         caster=enemy_caster,
         actor_derived={},
-        decided_target_id=None,
+        decided_target_id="enemy-mage",
         decided_reason="replace concentration",
-        decision={"action_type": "spell", "action_name": "Magic Bolt", "spell_level": 1},
+        decision={"action_type": "spell", "action_name": "Bless", "spell_level": 1},
         state=state,
         enemies=state["enemies"],
         enemies_alive=state["enemies"],
@@ -810,14 +810,14 @@ async def test_enemy_ai_concentration_replacement_clears_previous_character_cond
             "level": 1,
             "type": "utility",
             "concentration": True,
-        }),
+        }, spell_name="Bless"),
         combat_service=FakeCombatService(),
         flag_modified_func=lambda *_args: None,
         roll_dice_func=fixed_d20(15),
     )
 
     assert result is not None
-    assert enemy_caster["concentration"] == "Magic Bolt"
+    assert enemy_caster["concentration"] == "Bless"
     assert character.conditions == []
     assert character.condition_durations == {}
     assert "condition_sources" not in character.class_resources

@@ -1,0 +1,7 @@
+.rule-support-note { display: block; min-width: 0; margin-top: .35rem; text-align: left; white-space: normal; overflow-wrap: anywhere; font-size: .75rem; line-height: 1.5; color: #c8b99d; }
+.rule-support-note strong { display: inline-block; padding: .05rem .4rem; border: 1px solid #756044; border-radius: .3rem; font-weight: 600; }
+.rule-support-note > span { display: block; margin-top: .25rem; }
+.rule-support-note[data-support="unsupported"] { color: #efb5a0; }
+.rule-support-note[data-support="complete"] { color: #b8d8ab; }
+.spell-card:has(.rule-support-note) { flex-wrap: wrap; }
+.spell-card > .rule-support-note { flex-basis: 100%; }

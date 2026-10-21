@@ -1277,6 +1277,9 @@
             "title": "Races",
             "type": "array"
           },
+          "rules_support": {
+            "$ref": "#/components/schemas/RuleSupportCatalog"
+          },
           "spellcaster_classes": {
             "default": [],
             "items": {},
@@ -5432,6 +5435,82 @@
         "title": "RoomInfo",
         "type": "object"
       },
+      "RuleSupport": {
+        "properties": {
+          "combat_mode": {
+            "enum": [
+              "action",
+              "reaction",
+              "unavailable"
+            ],
+            "title": "Combat Mode",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "rules_version": {
+            "default": "5e_2014",
+            "title": "Rules Version",
+            "type": "string"
+          },
+          "scope": {
+            "default": "当前游戏实现",
+            "title": "Scope",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "complete",
+              "simplified",
+              "narrative",
+              "unsupported"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "label",
+          "summary",
+          "combat_mode"
+        ],
+        "title": "RuleSupport",
+        "type": "object"
+      },
+      "RuleSupportCatalog": {
+        "properties": {
+          "classes": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RuleSupport"
+            },
+            "title": "Classes",
+            "type": "object"
+          },
+          "spells": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/RuleSupport"
+            },
+            "title": "Spells",
+            "type": "object"
+          }
+        },
+        "title": "RuleSupportCatalog",
+        "type": "object"
+      },
       "RulesProfile": {
         "additionalProperties": false,
         "properties": {
@@ -6210,6 +6289,34 @@
           "pending_smite_id"
         ],
         "title": "SmiteRequest",
+        "type": "object"
+      },
+      "SpellCatalogEntry": {
+        "additionalProperties": true,
+        "properties": {
+          "level": {
+            "title": "Level",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "support": {
+            "$ref": "#/components/schemas/RuleSupport"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "level",
+          "type",
+          "support"
+        ],
+        "title": "SpellCatalogEntry",
         "type": "object"
       },
       "SpellConfirmRequest": {
@@ -11145,7 +11252,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SpellCatalogEntry"
+                  },
+                  "title": "Response Get Spell List Game Spells Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
@@ -11186,7 +11299,13 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SpellCatalogEntry"
+                  },
+                  "title": "Response Get Spells For Class Game Spells Class  Class Name  Get",
+                  "type": "array"
+                }
               }
             },
             "description": "Successful Response"
