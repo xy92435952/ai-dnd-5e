@@ -244,6 +244,8 @@ async def resolve_opportunity_attacks(
                     save_turn_state(combat, session.player_character_id, player_turn_state)
 
                     if result.attack_roll["hit"]:
+                        from services.combat_core_spell_service import wake_magical_sleep
+                        wake_magical_sleep(moving_enemy, result.damage)
                         moving_enemy["hp_current"] = svc.apply_damage(
                             moving_enemy.get("hp_current", 0),
                             result.damage,
@@ -349,6 +351,8 @@ async def resolve_opportunity_attacks(
                 save_turn_state(combat, companion_id, companion_turn_state)
 
                 if result.attack_roll["hit"]:
+                    from services.combat_core_spell_service import wake_magical_sleep
+                    wake_magical_sleep(moving_enemy, result.damage)
                     moving_enemy["hp_current"] = svc.apply_damage(
                         moving_enemy.get("hp_current", 0),
                         result.damage,

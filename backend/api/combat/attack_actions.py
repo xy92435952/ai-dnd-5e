@@ -33,6 +33,35 @@ async def maybe_handle_pre_attack_action(
     """处理不会进入普通攻击主流程的前置动作。"""
     ts = _get_ts(combat, player_id)
 
+    # Helping a magically sleeping ally uses the 2014 wake action, not an
+    # attack advantage on an incapacitated creature.
+    if target_id and ('协助' in action_text or 'help' in action_text.lower()):
+        from services.combat_core_spell_service import resolve_target, field, wake_magical_sleep
+        target = await resolve_target(db, enemies, target_id)
+        if target and (field(target, 'condition_durations', {}) or {}).get('magical_sleep'):
+            _assert_player_can_take_basic_action(player)
+            if ts['action_used'] or int(ts.get('attacks_made') or 0) > 0:
+                raise HTTPException(400, '本回合行动已用尽')
+            if isinstance(target, Character):
+                await assert_character_in_session(target, session, db)
+            from services.combat_grid_service import chebyshev_distance
+            positions = combat.entity_positions or {}
+            if chebyshev_distance(positions.get(str(player_id)), positions.get(str(target_id))) > 1:
+                raise HTTPException(400, '唤醒同伴需要在 5 尺内。')
+            wake_magical_sleep(target)
+            ts['action_used'] = True
+            _save_ts(combat, player_id, ts)
+            if isinstance(target, dict):
+                from sqlalchemy.orm.attributes import flag_modified
+                session.game_state = {**state, 'enemies': enemies}
+                flag_modified(session, 'game_state')
+            narration = f"{player_name}用一个动作唤醒了{field(target, 'name')}；目标仍处于倒地姿态。"
+            db.add(GameLog(session_id=session_id, role='player', content=narration, log_type='combat'))
+            await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+            return {'action': 'wake', 'narration': narration, 'turn_state': ts, 'target_id': target_id,
+                'target_state': {'target_id': target_id, 'conditions': field(target, 'conditions', []),
+                    'condition_durations': field(target, 'condition_durations', {})}, 'combat_over': False, 'outcome': None}
+
     # ── 冲刺 ────────────────────────────────────────────
     if "冲刺" in action_text or "dash" in action_text.lower():
         _assert_player_can_take_basic_action(player)

@@ -140,6 +140,8 @@ async def apply_ai_damage_spell(
             damage_type=damage_type,
             damage_components=target_components,
         )
+        from services.combat_core_spell_service import wake_magical_sleep
+        wake_magical_sleep(target_enemy, total_damage)
         target_enemy["hp_current"] = combat_service.apply_damage(
             target_enemy.get("hp_current", 0),
             total_damage,
@@ -438,6 +440,8 @@ def damage_enemy(
                 damage_type=damage_type,
                 damage_components=damage_components,
             )
+            from services.combat_core_spell_service import wake_magical_sleep
+            wake_magical_sleep(enemy, applied_damage)
             enemy["hp_current"] = combat_service.apply_damage(
                 enemy.get("hp_current", 0),
                 applied_damage,

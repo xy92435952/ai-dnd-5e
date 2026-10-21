@@ -17,6 +17,7 @@ from schemas.combat_responses import CombatActionResult
 from schemas.ws_events import CombatUpdate
 from services.combat_command_service import (
     assert_no_pending_attack, assert_no_pending_spell, assert_no_pending_smite, combat_receipt,
+    replay_for_current_operator, remember_combat_response,
 )
 from services.combat_reaction_command_service import assert_no_pending_reaction
 from services.combat_boss_command_service import assert_no_pending_boss_window
@@ -37,6 +38,11 @@ async def combat_action(session_id: str, req: CombatActionRequest,
     await assert_session_access(session, user_id, db)
     is_offhand = req.is_offhand or "副手" in req.action_text or "offhand" in req.action_text.lower()
     basic = not is_offhand and basic_action_text(req.action_text)
+    basic_key = f'basic:{req.request_id}' if basic and req.request_id else None
+    if basic_key:
+        replay = await replay_for_current_operator(db, session, user_id, basic_key, req.model_dump())
+        if replay is not None:
+            return replay
     command_id = f"legacy:{sha256(req.request_id.encode()).hexdigest()}" if req.request_id else None
     record = combat_receipt(session, f"attack:{command_id}") if command_id and not basic else None
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id)
@@ -94,12 +100,17 @@ async def combat_action(session_id: str, req: CombatActionRequest,
     assert_no_pending_smite(combat)
     await assert_no_pending_reaction(db, combat)
     player = await db.get(Character, actor_id)
-    response = await maybe_handle_pre_attack_action(
-        session_id=session_id, action_text=req.action_text, target_id=req.target_id, db=db,
-        session=session, combat=combat, player=player, player_id=actor_id,
-        player_name=player.name if player else "你", state=session.game_state or {},
-        enemies=list((session.game_state or {}).get("enemies", [])),
-    )
+    with atomic_combat_batch(db):
+        response = await maybe_handle_pre_attack_action(
+            session_id=session_id, action_text=req.action_text, target_id=req.target_id, db=db,
+            session=session, combat=combat, player=player, player_id=actor_id,
+            player_name=player.name if player else "你", state=session.game_state or {},
+            enemies=list((session.game_state or {}).get("enemies", [])),
+        )
+        if basic_key:
+            remember_combat_response(session, key=basic_key, combat_id=str(combat.id), actor_id=str(actor_id),
+                payload=req.model_dump(), response=response)
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
     await _broadcast_combat(session, combat, CombatUpdate(actor_id=str(actor_id),
         actor_name=player.name if player else "你", narration=response.get("narration"),
         action=response.get("action"), target_id=response.get("target_id")), db=db)

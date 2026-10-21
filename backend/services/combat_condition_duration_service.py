@@ -21,11 +21,13 @@ def tick_character_conditions(char, *, elapsed_rounds: int = 1) -> list[str]:
         if remaining is None:
             continue
         if _duration_expired(remaining):
+            keep_unconscious = condition == 'unconscious' and durations.get('magical_sleep') and int(getattr(char, 'hp_current', 1)) <= 0
             durations.pop(condition)
             _cleanup_duration_metadata(durations, condition)
-            conditions = [current for current in conditions if current != condition]
+            conditions = [current for current in conditions if current != condition or keep_unconscious]
             discard_condition_sources(char, condition)
-            removed.append(condition)
+            if not keep_unconscious:
+                removed.append(condition)
         else:
             durations[condition] = remaining
 
@@ -76,11 +78,13 @@ def tick_enemy_conditions(enemy: dict[str, Any]) -> list[str]:
         if remaining is None:
             continue
         if _duration_expired(remaining):
+            keep_unconscious = condition == 'unconscious' and durations.get('magical_sleep') and int(enemy.get('hp_current', 1)) <= 0
             durations.pop(condition)
             _cleanup_duration_metadata(durations, condition)
-            conditions = [current for current in conditions if current != condition]
+            conditions = [current for current in conditions if current != condition or keep_unconscious]
             discard_condition_sources(enemy, condition)
-            removed.append(condition)
+            if not keep_unconscious:
+                removed.append(condition)
         else:
             durations[condition] = remaining
 
@@ -124,6 +128,8 @@ def _duration_expired(value: Any) -> bool:
 
 
 def _cleanup_duration_metadata(durations: dict[str, Any], condition: str) -> None:
+    if condition == 'unconscious':
+        durations.pop('magical_sleep', None)
     if condition != "confused":
         return
     for key in (

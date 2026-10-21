@@ -337,6 +337,7 @@ async def roll_spell_save(
     bardic_inspiration_roll: int | None = None,
     bardic_target_id: str | None = None,
     bardic_spend_state: dict[str, Any] | None = None,
+    d20_roller=None,
 ):
     """Roll a per-target spell save result, or return None for spells without saves."""
     if not save_ability:
@@ -345,7 +346,7 @@ async def roll_spell_save(
     target_enemy = next((enemy for enemy in enemies if enemy.get("id") == target_id), None)
     target_character = None if target_enemy else await db.get(Character, target_id)
     if target_enemy:
-        save_detail = roll_saving_throw(target_enemy, save_ability, spell_save_dc)
+        save_detail = roll_saving_throw(target_enemy, save_ability, spell_save_dc, **({'d20_roller': d20_roller} if d20_roller else {}))
         return maybe_use_legendary_resistance(
             target_enemy,
             save_detail,
@@ -360,6 +361,7 @@ async def roll_spell_save(
             },
             save_ability,
             spell_save_dc,
+            **({'d20_roller': d20_roller} if d20_roller else {}),
         )
         return _apply_bardic_to_spell_save_if_requested(
             target_character,
@@ -455,6 +457,8 @@ async def apply_spell_damage_to_target(
                 target_enemy.get("vulnerabilities", []),
             )
             resistance_applied = applied_damage != damage_before_resistance
+        from services.combat_core_spell_service import wake_magical_sleep
+        wake_magical_sleep(target_enemy, applied_damage)
         target_enemy["hp_current"] = svc.apply_damage(
             target_enemy.get("hp_current", 0),
             applied_damage,
@@ -640,6 +644,8 @@ async def apply_control_spell_to_target(
     bardic_inspiration_roll: int | None = None,
     bardic_target_id: str | None = None,
     bardic_spend_state: dict[str, Any] | None = None,
+    d20_roller=None,
+    session=None,
 ):
     """Resolve a control spell save and apply its condition if the target fails."""
     saved = False
@@ -660,6 +666,7 @@ async def apply_control_spell_to_target(
             bardic_inspiration_roll=bardic_inspiration_roll,
             bardic_target_id=bardic_target_id,
             bardic_spend_state=bardic_spend_state,
+            d20_roller=d20_roller,
         )
         saved = save_detail["success"]
 
@@ -691,6 +698,27 @@ async def apply_control_spell_to_target(
                 concentration_log = break_concentration_if_incapacitated(target_character, session_id)
 
     target_enemy_hp = target_enemy.get("hp_current") if target_enemy else None
+    if not saved:
+        from services.combat_core_spell_service import field, put
+        from services.dnd_rules import is_incapacitated
+        target = target_enemy if target_enemy is not None else target_character
+        if target is not None and is_incapacitated(target):
+            previous = field(target, 'concentration')
+            put(target, 'concentration', None)
+            if session is not None and (previous or concentration_log):
+                await clear_concentration_effects_for_caster(db, session, str(target_id))
+    if not saved and (target_enemy is not None or target_character is not None):
+        from services.combat_repeat_save_service import build_repeat_save_condition_metadata
+        metadata = build_repeat_save_condition_metadata(condition_name, save_ability=save_ability,
+            spell_save_dc=spell_save_dc, caster_id=caster_id, spell_name=spell_name)
+        if metadata:
+            target = target_enemy if target_enemy is not None else target_character
+            from services.combat_core_spell_service import field, put
+            durations = dict(field(target, 'condition_durations', {}) or {})
+            if duration_rounds is not None:
+                metadata['duration_rounds'] = duration_rounds
+            durations[condition_name] = metadata
+            put(target, 'condition_durations', durations)
 
     return {
         "condition_name": condition_name,

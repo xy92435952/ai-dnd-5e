@@ -179,6 +179,8 @@ def apply_armor_of_agathys_retaliation_to_enemy(
         enemy.get("immunities", []),
         enemy.get("vulnerabilities", []),
     )
+    from services.combat_core_spell_service import wake_magical_sleep
+    wake_magical_sleep(enemy, final_damage)
     enemy["hp_current"] = svc.apply_damage(
         enemy.get("hp_current", 0),
         final_damage,

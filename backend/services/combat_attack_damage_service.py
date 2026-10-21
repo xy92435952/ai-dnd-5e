@@ -210,6 +210,8 @@ async def apply_attack_damage_to_target(
         target_state = None
         for enemy in enemies:
             if enemy.get("id") == target_id:
+                from services.combat_core_spell_service import wake_magical_sleep
+                wake_magical_sleep(enemy, damage)
                 enemy["hp_current"] = svc.apply_damage(
                     enemy.get("hp_current", 0),
                     damage,

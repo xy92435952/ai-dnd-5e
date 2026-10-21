@@ -142,6 +142,8 @@ async def cast_direct_spell(
     spell_level: int,
     target_id: str | None,
     target_ids: list[str] | None,
+    aoe_center=None,
+    destination=None,
     spell_service_obj=spell_service,
     flag_modified_func: Callable[[Any, str], None] = flag_modified,
     save_turn_state_func: Callable[[Any, str, dict[str, Any]], None] = save_turn_state,
@@ -200,6 +202,11 @@ async def cast_direct_spell(
         target_id=target_id,
         target_ids=target_ids,
     )
+    from services.combat_core_spell_service import validate_core_spell, core_spell_kind
+    resolved_target_ids = await validate_core_spell(db, name=spell_name, spell=spell, caster=caster,
+        caster_id=caster_id, positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
+        grid=dict(getattr(combat_obj, 'grid_data', None) or {}), enemies=enemies,
+        target_ids=resolved_target_ids, aoe_center=aoe_center, destination=destination)
     if spell_type == "damage" and not is_aoe and not resolved_target_ids:
         raise CombatDirectSpellError(400, "请选择一个法术目标")
     blocked_charmer_id = charmed_harmful_spell_target_id(
@@ -214,7 +221,7 @@ async def cast_direct_spell(
     await collect_spell_target_names(db, resolved_target_ids, enemies, session=session)
     positions = dict(combat_obj.entity_positions or {}) if combat_obj else {}
     validate_spell_range(
-        target_ids=resolved_target_ids,
+        target_ids=[] if core_spell_kind(spell_name, spell) == 'sleep' else resolved_target_ids,
         positions=positions,
         caster_id=caster_id,
         spell_range_ft=spell.get("range", 0),
@@ -284,6 +291,8 @@ async def cast_direct_spell(
     concentration_logs: list[Any] = []
 
     should_apply_spell = (
+        core_spell_kind(spell_name, spell)
+        or
         spell_type in ("damage", "heal")
         or (spell_type == "utility" and get_resurrection_spell_config(spell_name, spell))
         or (spell_type == "utility" and is_armor_of_agathys(spell_name, spell))
@@ -293,6 +302,7 @@ async def cast_direct_spell(
         try:
             spell_application = await apply_confirmed_spell_effects(
                 db,
+                session=session, combat=combat_obj, destination=destination,
                 session_id=session_id,
                 caster_id=caster_id,
                 enemies=enemies,
@@ -343,10 +353,15 @@ async def cast_direct_spell(
     )
 
     if combat_obj and not skip_turn_state_consumption:
+        if dice_detail.get('mechanical_summary'):
+            narration = f"{caster.name}施放{spell_name}。{dice_detail['mechanical_summary']}"
         if action_cost == "bonus":
             spell_turn_state["bonus_action_used"] = True
+            spell_turn_state['bonus_spell_cast'] = True
         elif action_cost == "action":
             spell_turn_state["action_used"] = True
+            if not is_cantrip:
+                spell_turn_state['leveled_action_spell_cast'] = True
         save_turn_state_func(combat_obj, caster_id, spell_turn_state)
 
     combat_over, outcome = await _maybe_check_combat_outcome(

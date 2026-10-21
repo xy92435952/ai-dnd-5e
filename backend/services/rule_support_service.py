@@ -16,11 +16,7 @@ NARRATIVE = {'Mage Hand', 'Light', 'Prestidigitation', 'Druidcraft', 'Minor Illu
              'Thaumaturgy', 'Message', 'Detect Magic', 'Disguise Self', 'Speak with Animals'}
 # These descriptions promise specific mechanics which a generic status cannot
 # reproduce. Enable each only when its own executor and persistence are present.
-MISSING = {
-    'Sleep': '睡眠的生命值池与目标顺序尚未结算，暂不能在战斗中施放。',
-    'Misty Step': '瞬移落点尚未接入战场，暂不能在战斗中施放。',
-    'Spare the Dying': '稳定濒死者的法术效果待补全；目前可使用已有的稳定救援动作。',
-}
+MISSING = {}
 
 
 def support_entry(status, summary, *, combat_mode='unavailable', limitations=()):
@@ -43,6 +39,14 @@ def spell_support(name, spell):
                       if key.casefold() == canonical.casefold()), canonical)
     if canonical in MISSING:
         return support_entry('unsupported', MISSING[canonical])
+    from services.combat_core_spell_service import core_spell_kind
+    core = core_spell_kind(canonical, spell)
+    if core:
+        summaries = {'sleep': '按当前生命值从低到高分配睡眠池，含友军；免疫者跳过，受伤或被唤醒解除，最多 10 回合。',
+            'teleport': '附赠动作瞬移至 30 尺内可见空格，不消耗移动力，不触发借机攻击。',
+            'stabilize': '触及一个仍活着的 0 HP 生物并稳定伤势；不治疗、不复活，对亡灵和构装体无效。'}
+        return support_entry('simplified', summaries[core], combat_mode='action',
+            limitations=['采用当前 5 尺方格战场；光照、材料和装备掉落细节未完整模拟。'])
     if canonical in REACTIONS:
         return support_entry('simplified', '通过对应反应提示使用；不能作为普通行动直接施放。',
                              combat_mode='reaction', limitations=['仅覆盖已实现的触发条件与目标。'])

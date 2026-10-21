@@ -21,7 +21,7 @@ def test_every_catalog_entry_has_explicit_scope_and_does_not_mutate_registry():
         RuleSupport.model_validate(support)
 
 
-@pytest.mark.parametrize('name', ['Sleep', 'sleep', '睡眠', '睡眠术', 'Misty Step', '冥界步伐', '迷踪步'])
+@pytest.mark.parametrize('name', ['Mage Hand', 'mage hand', '法师之手', 'Lesser Restoration'])
 def test_unimplemented_mechanics_cannot_be_enabled_by_a_forged_annotation(name):
     spell = {'type': 'utility', 'support': {'status': 'complete', 'combat_mode': 'action'}}
     assert spell_admission_error(name, spell)
@@ -42,7 +42,7 @@ async def test_spell_prepare_rejects_no_effect_before_dice_turn_or_resources():
     caster = SimpleNamespace(spell_slots={'2nd': 1})
     with pytest.raises(CombatSpellRollError, match='未消耗'):
         await prepare_spell_roll(None, combat_obj=None, session=None, caster=caster,
-            caster_id='caster', spell_name='Misty Step', spell_level=2,
+            caster_id='caster', spell_name='Lesser Restoration', spell_level=2,
             spell={'type': 'utility', 'level': 2}, target_id=None, target_ids=None,
             enemies=[], default_turn_state={}, get_turn_state=untouched,
             consume_slot=untouched, calc_upcast_dice=untouched)

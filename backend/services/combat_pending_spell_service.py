@@ -64,12 +64,14 @@ def complete_pending_spell(
     is_cantrip: bool,
     action_cost: str = "action",
 ) -> dict[str, Any]:
-    del is_cantrip  # Cantrips use the same action economy as leveled spells.
     turn_state = get_turn_state(combat, caster_entity_id)
     turn_state.pop("pending_spell", None)
     if action_cost == "bonus":
         turn_state["bonus_action_used"] = True
+        turn_state['bonus_spell_cast'] = True
     elif action_cost == "action":
         turn_state["action_used"] = True
+        if not is_cantrip:
+            turn_state['leveled_action_spell_cast'] = True
     save_turn_state(combat, caster_entity_id, turn_state)
     return turn_state

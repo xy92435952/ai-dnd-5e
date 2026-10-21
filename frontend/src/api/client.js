@@ -188,6 +188,7 @@ export const gameApi = {
   getCombat:    (sessionId) => api.get(`/game/combat/${sessionId}`, { timeout: 15000 }),
   combatAction: (sessionId, actionText, targetId = null, isRanged = false, isOffhand = false, expectedTurnToken = null) =>
     api.post(`/game/combat/${sessionId}/action`, {
+      request_id: crypto.randomUUID(),
       action_text: actionText,
       target_id:   targetId,
       is_ranged:   isRanged,
@@ -235,6 +236,7 @@ export const gameApi = {
       spell_name: intent.spell_name, spell_level: intent.spell_level,
       target_id: intent.target_id || null, target_ids: intent.target_ids || [],
       ...(intent.aoe_center != null ? { aoe_center: intent.aoe_center } : {}),
+      ...(intent.destination != null ? { destination: intent.destination } : {}),
       use_bardic_inspiration: Boolean(intent.use_bardic_inspiration),
       bardic_target_id: intent.bardic_target_id || null,
     }),
@@ -245,6 +247,7 @@ export const gameApi = {
       spell_name: intent.spell_name, spell_level: intent.spell_level,
       target_id: intent.target_id || null, target_ids: intent.target_ids || [],
       ...(intent.aoe_center != null ? { aoe_center: intent.aoe_center } : {}),
+      ...(intent.destination != null ? { destination: intent.destination } : {}),
     }),
   spellConfirm: (sessionId, pendingSpellId, options = {}) =>
     api.post(`/game/combat/${sessionId}/spell-confirm`, {

@@ -381,6 +381,7 @@ async def test_resolve_enemy_ai_spell_action_consumes_dict_slot_and_sets_concent
     enemy_caster = {
         "id": "enemy-mage",
         "name": "Enemy Mage",
+        "hp_current": 20,
         "spell_slots": {"1st": 1},
         "concentration": None,
     }
@@ -674,6 +675,7 @@ async def test_resolve_enemy_ai_control_spell_tracks_character_condition_source(
     enemy_caster = {
         "id": "enemy-mage",
         "name": "Enemy Mage",
+        "hp_current": 20,
         "spell_slots": {"1st": 1},
         "concentration": None,
     }
@@ -726,6 +728,7 @@ async def test_resolve_enemy_ai_control_spell_rejects_missing_target_before_slot
     enemy_caster = {
         "id": "enemy-mage",
         "name": "Enemy Mage",
+        "hp_current": 20,
         "spell_slots": {"1st": 1},
         "concentration": None,
     }
@@ -787,6 +790,7 @@ async def test_enemy_ai_concentration_replacement_clears_previous_character_cond
     enemy_caster = {
         "id": "enemy-mage",
         "name": "Enemy Mage",
+        "hp_current": 20,
         "spell_slots": {"1st": 1},
         "concentration": "Hex",
     }
@@ -1232,7 +1236,7 @@ async def test_ai_control_spell_uses_legendary_resistance():
 
     assert enemies[0]["conditions"] == []
     assert enemies[0]["legendary_resistances_remaining"] == 0
-    assert resolution.target_state is None
+    assert resolution.target_state['conditions'] == []
     assert resolution.target_name == "Dragon"
     assert len(resolution.narration_parts) == 1
 

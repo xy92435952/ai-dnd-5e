@@ -164,6 +164,8 @@ async def apply_confirmed_spell_effects(
     attack_hit: bool | None = None,
     attack_roll: dict[str, Any] | None = None,
     session=None,
+    combat=None,
+    destination=None,
     use_bardic_inspiration: bool = False,
     bardic_inspiration_roll: int | None = None,
     bardic_target_id: str | None = None,
@@ -171,6 +173,11 @@ async def apply_confirmed_spell_effects(
     resolve_heal: Callable[[str, int, int, bool], tuple[int, dict]],
 ) -> SpellApplicationResult:
     result = SpellApplicationResult()
+    from services.combat_core_spell_service import core_spell_kind, apply_core_spell
+    core_kind = core_spell_kind(spell_name, spell)
+    if core_kind:
+        return await apply_core_spell(db, kind=core_kind, caster_id=caster_id, spell_level=spell_level,
+            enemies=enemies, target_ids=target_ids, session=session, combat=combat, destination=destination)
     bardic_spend_state: dict[str, Any] | None = {"spent": False} if use_bardic_inspiration else None
 
     if is_aoe:
@@ -258,6 +265,7 @@ async def apply_confirmed_spell_effects(
                     enemies,
                     target_id,
                     session_id=session_id,
+                    session=session,
                     condition_name=result.condition_name,
                     save_ability=save_ability,
                     spell_save_dc=spell_save_dc,
@@ -431,6 +439,7 @@ async def apply_confirmed_spell_effects(
             enemies,
             target_id,
             session_id=session_id,
+            session=session,
             condition_name=result.condition_name,
             save_ability=save_ability,
             spell_save_dc=spell_save_dc,

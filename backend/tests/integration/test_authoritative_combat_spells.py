@@ -11,6 +11,111 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.mark.parametrize('multiplayer', [False, True])
+async def test_sleep_server_area_hp_pool_and_retry_persist(client, db_session, spell_battle, sample_user, monkeypatch, multiplayer):
+    from models import SessionMember
+    from services import dnd_rules
+    session, caster, combat, headers, body = spell_battle
+    if multiplayer:
+        session.is_multiplayer = True
+        session.host_user_id = sample_user.id
+        db_session.add(SessionMember(session_id=session.id,user_id=sample_user.id,character_id=caster.id,role='host'))
+    caster.hp_current = 7
+    caster.race = 'Human'
+    session.game_state = {**session.game_state, 'enemies':[{'id':'target','name':'Goblin','hp_current':3,'derived':{'hp_max':3}}]}
+    await db_session.commit()
+    monkeypatch.setattr(dnd_rules,'roll_dice',lambda notation: {'total':10,'notation':notation,'rolls':[2]*5})
+    url=f'/game/combat/{session.id}'
+    prepared=await client.post(url+'/spell-roll',headers=headers,json={**body,'spell_name':'睡眠','aoe_center':'6_5'})
+    assert prepared.status_code==200,prepared.text
+    assert {t['id'] for t in prepared.json()['targets']} == {caster.id,'target'}
+    confirmed=await client.post(url+'/spell-confirm',headers=headers,json={'pending_spell_id':prepared.json()['pending_spell_id']})
+    assert confirmed.status_code==200,confirmed.text
+    assert confirmed.json()['dice_detail']['sleep_pool']==10
+    retry=await client.post(url+'/spell-confirm',headers=headers,json={'pending_spell_id':prepared.json()['pending_spell_id']})
+    assert retry.json()==confirmed.json()
+    await db_session.refresh(caster)
+    await db_session.refresh(session)
+    assert caster.hp_current==7 and caster.spell_slots['1st']==2 and 'unconscious' in caster.conditions
+    assert 'unconscious' in session.game_state['enemies'][0]['conditions']
+    assert (await client.get(url,headers=headers)).status_code==200
+
+
+@pytest.mark.parametrize('multiplayer', [False, True])
+async def test_teleport_destination_cost_and_replay(client, db_session, spell_battle, sample_user, multiplayer):
+    from models import SessionMember
+    session,caster,combat,headers,body=spell_battle
+    if multiplayer:
+        session.is_multiplayer=True
+        session.host_user_id=sample_user.id
+        db_session.add(SessionMember(session_id=session.id,user_id=sample_user.id,character_id=caster.id,role='host'))
+    caster.spell_slots={'2nd':2}
+    caster.concentration='祝福'
+    await db_session.commit()
+    url=f'/game/combat/{session.id}'
+    intent={**body,'spell_name':'冥界步伐','spell_level':2,'destination':'10_5'}
+    result=await client.post(url+'/spell',headers=headers,json=intent)
+    assert result.status_code==200,result.text
+    retry=await client.post(url+'/spell',headers=headers,json=intent)
+    assert retry.json()==result.json()
+    await db_session.refresh(combat)
+    await db_session.refresh(caster)
+    assert combat.entity_positions[caster.id]=={'x':10,'y':5}
+    turn=combat.turn_states[caster.id]
+    assert turn['bonus_action_used'] and turn['bonus_spell_cast'] and not turn['action_used'] and turn['movement_used']==0
+    assert caster.spell_slots=={'2nd':1} and caster.concentration=='祝福'
+
+
+async def test_pending_teleport_with_new_occupied_destination_cancels_without_cost(client, db_session, spell_battle):
+    session,caster,combat,headers,body=spell_battle
+    caster.spell_slots={'2nd':2}
+    await db_session.commit()
+    url=f'/game/combat/{session.id}'
+    prepared=await client.post(url+'/spell-roll',headers=headers,json={**body,'spell_name':'冥界步伐','spell_level':2,'destination':'10_5'})
+    assert prepared.status_code==200,prepared.text
+    combat.entity_positions={**combat.entity_positions,'target':{'x':10,'y':5}}
+    await db_session.commit()
+    result=await client.post(url+'/spell-confirm',headers=headers,json={'pending_spell_id':prepared.json()['pending_spell_id']})
+    assert result.status_code==200 and result.json()['cancelled'],result.text
+    await db_session.refresh(caster)
+    await db_session.refresh(combat)
+    assert caster.spell_slots=={'2nd':2} and not combat.turn_states[caster.id].get('pending_spell')
+
+
+@pytest.mark.parametrize('multiplayer', [False, True])
+@pytest.mark.parametrize('kind', ['stabilize', 'wake'])
+async def test_spell_rescue_and_wake_action_persist_and_replay(client, db_session, spell_battle, sample_user, multiplayer, kind):
+    from models import Character, SessionMember
+    session,caster,combat,headers,body=spell_battle
+    ally=Character(id=str(uuid4()),session_id=session.id,is_player=False,name='Ally',race='Human',char_class='Fighter',
+        level=1,ability_scores=caster.ability_scores,derived=caster.derived,hp_current=0 if kind=='stabilize' else 7,
+        conditions=['unconscious','prone'],death_saves={'failures':2,'successes':1},
+        condition_durations={} if kind=='stabilize' else {'unconscious':10,'magical_sleep':{'source_id':'enemy'}})
+    db_session.add(ally)
+    session.game_state={**session.game_state,'companion_ids':[ally.id]}
+    combat.entity_positions={**combat.entity_positions,ally.id:{'x':5,'y':6}}
+    if multiplayer:
+        session.is_multiplayer=True
+        session.host_user_id=sample_user.id
+        db_session.add(SessionMember(session_id=session.id,user_id=sample_user.id,character_id=caster.id,role='host'))
+    await db_session.commit()
+    url=f'/game/combat/{session.id}/'+('spell' if kind=='stabilize' else 'action')
+    intent={**body,'spell_name':'救死扶伤','spell_level':0,'target_ids':[ally.id]} if kind=='stabilize' else {
+        'request_id':str(uuid4()),'entity_id':caster.id,'target_id':ally.id,'action_text':'协助',
+        'combat_id':combat.id,'expected_turn_token':body['expected_turn_token']}
+    result=await client.post(url,headers=headers,json=intent)
+    assert result.status_code==200,result.text
+    retry=await client.post(url,headers=headers,json=intent)
+    assert retry.status_code==200 and retry.json()==result.json(),retry.text
+    await db_session.refresh(ally)
+    await db_session.refresh(caster)
+    if kind=='stabilize':
+        assert ally.hp_current==0 and ally.death_saves['stable'] and 'unconscious' in ally.conditions
+    else:
+        assert ally.hp_current==7 and 'unconscious' not in ally.conditions and 'prone' in ally.conditions
+    assert caster.spell_slots=={'1st':3}
+
+
+@pytest.mark.parametrize('multiplayer', [False, True])
 @pytest.mark.parametrize('route', ['spell-roll', 'spell'])
 async def test_narrative_only_spell_rejected_without_resource_or_turn_cost(client, db_session,
         spell_battle, sample_user, multiplayer, route):

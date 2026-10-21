@@ -55,6 +55,7 @@ async def prepare_spell_roll(
     target_id: str | None,
     target_ids: list[str] | None,
     aoe_center: dict[str, Any] | None = None,
+    destination: str | None = None,
     enemies: list[dict[str, Any]],
     d20_value: int | None = None,
     second_d20_value: int | None = None,
@@ -112,6 +113,11 @@ async def prepare_spell_roll(
         effective_target_id = caster_id
 
     raw_ids = collect_spell_target_ids(effective_target_id, effective_target_ids, enemies, is_aoe=is_aoe)
+    from services.combat_core_spell_service import validate_core_spell, core_spell_kind
+    raw_ids = await validate_core_spell(db, name=spell_name, spell=spell, caster=caster,
+        caster_id=caster_id, positions=dict(combat_obj.entity_positions or {}) if combat_obj else {},
+        grid=dict(getattr(combat_obj, 'grid_data', None) or {}), enemies=enemies,
+        target_ids=raw_ids, aoe_center=aoe_center, destination=destination)
     if spell.get("type") == "damage" and not is_aoe and not raw_ids:
         raise CombatSpellRollError(400, "请选择一个法术目标")
     blocked_charmer_id = charmed_harmful_spell_target_id(
@@ -127,7 +133,7 @@ async def prepare_spell_roll(
 
     positions = dict(combat_obj.entity_positions or {}) if combat_obj else {}
     validate_spell_range(
-        target_ids=raw_ids,
+        target_ids=[] if core_spell_kind(spell_name, spell) == 'sleep' else raw_ids,
         positions=positions,
         caster_id=caster_id,
         spell_range_ft=spell.get("range", 0),
@@ -247,6 +253,8 @@ async def prepare_spell_roll(
         ),
     )
 
+    if destination is not None:
+        pending_spell['destination'] = destination
     if combat_obj and store_pending_spell_result:
         store_pending_spell(combat_obj, caster_id, spell_turn_state, pending_spell)
 

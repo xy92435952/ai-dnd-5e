@@ -6435,6 +6435,17 @@
             "title": "Combat Id",
             "type": "string"
           },
+          "destination": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination"
+          },
           "expected_turn_token": {
             "minLength": 1,
             "title": "Expected Turn Token",
@@ -6528,6 +6539,17 @@
               }
             ],
             "title": "D20 Value"
+          },
+          "destination": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Destination"
           },
           "expected_turn_token": {
             "minLength": 1,

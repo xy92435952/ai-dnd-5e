@@ -1,0 +1,215 @@
+"""2014 low-level spell mechanics shared by human and AI casters.
+
+Positions use the game's five-foot square grid. Spell area membership is
+computed on the server, including allies, rather than trusted from the client.
+"""
+from fastapi import HTTPException
+from math import hypot
+from sqlalchemy.orm.attributes import flag_modified
+
+from models import Character
+from services.combat_grid_service import chebyshev_distance
+from services.combat_spell_cover_service import parse_grid_position
+from services.combat_movement_cost_service import build_movement_path_cells
+from services.combat_tactical_service import terrain_kind, WALL_TERRAIN, TOTAL_COVER_TERRAIN
+
+CORE_NAMES = {
+    'sleep': 'sleep', '睡眠': 'sleep', '睡眠术': 'sleep',
+    'misty step': 'teleport', '冥界步伐': 'teleport', '迷踪步': 'teleport',
+    'spare the dying': 'stabilize', '救死扶伤': 'stabilize',
+}
+
+
+def core_spell_kind(name, spell=None):
+    return CORE_NAMES.get(str((spell or {}).get('name_en') or name).strip().casefold())
+
+
+def field(entity, key, default=None):
+    return entity.get(key, default) if isinstance(entity, dict) else getattr(entity, key, default)
+
+
+def put(entity, key, value):
+    if isinstance(entity, dict):
+        entity[key] = value
+    else:
+        setattr(entity, key, value)
+
+
+async def resolve_target(db, enemies, target_id):
+    return next((e for e in enemies if str(e.get('id')) == str(target_id)), None) or await db.get(Character, target_id)
+
+
+def valid_point(value):
+    point = parse_grid_position(value)
+    if not point or not (0 <= point['x'] < 20 and 0 <= point['y'] < 12):
+        raise HTTPException(400, '请选择战场内的有效落点。')
+    return point
+
+
+def sight_blocked(grid, origin, point):
+    # Half cover does not prevent sight; solid/opaque tiles do.
+    opaque = {'wall', 'blocking', 'blocker', 'opaque', 'total_cover'}
+    for cell in build_movement_path_cells(origin, point):
+        value = (grid or {}).get(cell['cell'])
+        if terrain_kind(value) in opaque or isinstance(value, dict) and value.get('blocks_sight'):
+            return True
+    return False
+
+
+def validate_teleport(*, caster, caster_id, positions, grid, destination):
+    point = valid_point(destination)
+    origin = positions.get(str(caster_id))
+    if not origin or chebyshev_distance(origin, point) > 6:
+        raise HTTPException(400, '瞬移落点必须在自身 30 尺内。')
+    if any(parse_grid_position(pos) == point for pos in positions.values()):
+        raise HTTPException(400, '瞬移落点已被占据，请选择空格。')
+    if 'blinded' in (field(caster, 'conditions', []) or []) or sight_blocked(grid, origin, point):
+        raise HTTPException(400, '施法者必须能够看见瞬移落点。')
+    if terrain_kind((grid or {}).get(f"{point['x']}_{point['y']}")) in WALL_TERRAIN | TOTAL_COVER_TERRAIN:
+        raise HTTPException(400, '不能瞬移进入实体障碍。')
+    return point
+
+
+async def validate_core_spell(db, *, name, spell, caster, caster_id, positions, grid,
+                              enemies, target_ids, aoe_center=None, destination=None):
+    kind = core_spell_kind(name, spell)
+    if kind and 'silenced' in (field(caster, 'conditions', []) or []):
+        raise HTTPException(400, '此法术需要言语成分，沉默中无法施放。')
+    if kind == 'teleport':
+        validate_teleport(caster=caster, caster_id=caster_id, positions=positions, grid=grid, destination=destination)
+        return [str(caster_id)]
+    if kind == 'sleep':
+        center = valid_point(aoe_center)
+        origin = positions.get(str(caster_id))
+        if not origin or chebyshev_distance(origin, center) > 18 or sight_blocked(grid, origin, center):
+            raise HTTPException(400, '睡眠术中心必须位于 90 尺内，且不能被实体障碍完全挡住。')
+        ids = []
+        for target_id, position in positions.items():
+            if hypot(center['x']-position['x'], center['y']-position['y']) <= 4.5 and not sight_blocked(grid, center, position):
+                if await resolve_target(db, enemies, target_id) is not None:
+                    ids.append(str(target_id))
+        return ids
+    if kind == 'stabilize':
+        from services.dnd_rules import can_receive_ordinary_healing
+        if len(target_ids) != 1:
+            raise HTTPException(400, '救死扶伤需要选择一名濒死目标。')
+        target = await resolve_target(db, enemies, target_ids[0])
+        if (target is None or int(field(target, 'hp_current', 1)) != 0
+                or not can_receive_ordinary_healing(target)
+                or 'dead' in (field(target, 'conditions', []) or [])):
+            raise HTTPException(400, '救死扶伤仅能稳定仍活着的 0 HP 生物；对亡灵和构装体无效。')
+        if chebyshev_distance(positions.get(str(caster_id)), positions.get(str(target_ids[0]))) > 1:
+            raise HTTPException(400, '救死扶伤需要触及目标（5 尺内）。')
+    return target_ids
+
+
+def sleep_immunity(entity):
+    from services.combat_condition_immunity_service import is_condition_immune
+    from services.dnd_character_rules import _character_creature_type
+    creature_type = _character_creature_type(entity).casefold()
+    race = str(field(entity, 'race', '')).casefold()
+    derived = field(entity, 'derived', {}) or {}
+    if any(t in creature_type for t in ('undead', '亡灵', '不死')):
+        return 'undead'
+    if is_condition_immune(entity, 'charmed') or is_condition_immune(entity, 'unconscious'):
+        return 'condition_immunity'
+    if ('elf' in race or '精灵' in race or derived.get('magic_sleep_immune')
+            or (field(entity, 'class_resources', {}) or {}).get('magic_sleep_immune')):
+        return 'magic_sleep_immunity'
+    return None
+
+
+def wake_magical_sleep(entity, damage=1):
+    """Remove only our sleep source, preserving unconsciousness caused by 0 HP."""
+    durations = dict(field(entity, 'condition_durations', {}) or {})
+    if damage <= 0 or not durations.get('magical_sleep'):
+        return False
+    durations.pop('magical_sleep', None)
+    durations.pop('unconscious', None)
+    put(entity, 'condition_durations', durations)
+    if int(field(entity, 'hp_current', 0) or 0) > 0:
+        put(entity, 'conditions', [c for c in field(entity, 'conditions', []) or [] if c != 'unconscious'])
+    return True
+
+
+async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_ids,
+                           session=None, combat=None, destination=None, roller=None):
+    from services.combat_spell_application_service import SpellApplicationResult
+    from services.dnd_rules import roll_dice, default_death_saves
+    result = SpellApplicationResult()
+    if kind == 'teleport':
+        point = valid_point(destination)
+        positions = dict(combat.entity_positions or {})
+        before = positions[str(caster_id)]
+        positions[str(caster_id)] = point
+        combat.entity_positions = positions
+        flag_modified(combat, 'entity_positions')
+        # Teleporting out of reach ends grapples, without movement/OA costs.
+        from services.combat_grapple_rules_service import grapple_sources, with_grapple_sources
+        for target_id in positions:
+            target = await resolve_target(db, enemies, target_id)
+            if target is None:
+                continue
+            durations = field(target, 'condition_durations', {}) or {}
+            sources = grapple_sources(durations)
+            remaining = [s for s in sources if chebyshev_distance(positions.get(str(s)), positions[target_id]) <= 1]
+            if remaining != sources:
+                put(target, 'condition_durations', with_grapple_sources(durations, remaining))
+                if not remaining:
+                    put(target, 'conditions', [c for c in field(target, 'conditions', []) or [] if c != 'grappled'])
+                result.enemies_changed |= isinstance(target, dict)
+        result.target_state = {'target_id': caster_id, 'position': point}
+        result.dice_detail = {'teleport': {'from': before, 'to': point}, 'mechanical_summary': '瞬移完成；不消耗移动力，不触发借机攻击。'}
+        return result
+    if kind == 'stabilize':
+        target = await resolve_target(db, enemies, target_ids[0])
+        put(target, 'death_saves', default_death_saves(stable=True))
+        conditions = list(field(target, 'conditions', []) or [])
+        if 'unconscious' not in conditions:
+            conditions.append('unconscious')
+        put(target, 'conditions', conditions)
+        result.target_new_hp = 0
+        result.target_state = {'target_id': target_ids[0], 'target_name': field(target, 'name'),
+            'hp_current': 0, 'new_hp': 0, 'conditions': conditions,
+            'death_saves': field(target, 'death_saves'), 'life_state': 'stable'}
+        result.enemies_changed = isinstance(target, dict)
+        result.dice_detail = {'stabilized': target_ids[0], 'mechanical_summary': f"{field(target, 'name')}的伤势已稳定，仍为 0 HP 且昏迷。"}
+        return result
+    if kind != 'sleep':
+        return None
+    dice = (roller or roll_dice)(f'{5 + 2 * max(0, spell_level - 1)}d8')
+    remaining = int(dice['total'])
+    targets = [await resolve_target(db, enemies, tid) for tid in dict.fromkeys(target_ids)]
+    targets = sorted([t for t in targets if t is not None], key=lambda t: (int(field(t, 'hp_current', 0) or 0), str(field(t, 'id'))))
+    affected = []
+    for target in targets:
+        hp = int(field(target, 'hp_current', 0) or 0)
+        conditions = list(field(target, 'conditions', []) or [])
+        reason = sleep_immunity(target)
+        if hp <= 0 or 'unconscious' in conditions:
+            reason = 'already_unconscious'
+        if not reason and hp > remaining:
+            reason = 'insufficient_pool'
+        applied = not reason
+        if applied:
+            remaining -= hp
+            conditions.append('unconscious')
+            if 'prone' not in conditions:
+                conditions.append('prone')
+            put(target, 'conditions', conditions)
+            durations = dict(field(target, 'condition_durations', {}) or {})
+            durations.update({'unconscious': 10, 'magical_sleep': {'source_id': str(caster_id)}})
+            put(target, 'condition_durations', durations)
+            from services.combat_concentration_effect_service import set_concentration_with_cleanup
+            if session is not None and field(target, 'concentration'):
+                await set_concentration_with_cleanup(db, session, target, None, caster_id=str(field(target, 'id')))
+            affected.append(str(field(target, 'name', '?')))
+        result.aoe_results.append({'target_id': str(field(target, 'id')), 'target_name': field(target, 'name'),
+            'hp_current': hp, 'new_hp': hp, 'applied': applied, 'sleep_applied': applied,
+            'reason': reason, 'conditions': field(target, 'conditions', []) or [],
+            'condition_durations': field(target, 'condition_durations', {}) or {}, 'pool_remaining': remaining})
+    result.enemies_changed = True
+    result.condition_name = 'unconscious'
+    result.dice_detail = {'base_roll': dice, 'sleep_pool': dice['total'], 'pool_remaining': remaining,
+        'mechanical_summary': f"睡眠生命池 {dice['total']}，剩余 {remaining}；昏睡：{'、'.join(affected) if affected else '无'}。"}
+    return result

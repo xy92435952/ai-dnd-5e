@@ -43,7 +43,7 @@ export function useCombatSpellFlow({
     setRetry({ key, command: value })
   }, [key])
 
-  const handleCastSpell = useCallback(async (spell, level) => {
+  const handleCastSpell = useCallback(async (spell, level, placement = {}) => {
     if (!playerId || isProcessing || processingRef.current) return
     let saved = command
     if (!pending && !saved) {
@@ -52,9 +52,11 @@ export function useCombatSpellFlow({
       const slotLabel = lvl => ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'][lvl - 1]
       const available = playerSpellSlots ? lvl => (playerSpellSlots[slotLabel(lvl)] || 0)
         + (getMagicInitiateSpellCastInfo({ spell, character: caster, castLevel: lvl }).canUse ? 1 : 0) : null
-      const blocked = getSpellCastDisabledReason({ spell, level, available, selectedTarget, playerId, combat, aoeHover })
+      const center = placement.aoe_center || aoeHover
+      const blocked = getSpellCastDisabledReason({ spell, level, available, selectedTarget, playerId, combat,
+        aoeHover: center, destination: placement.destination })
       if (blocked) { setError(blocked); return }
-      const targetIds = collectSpellCastTargetIds({ spell, selectedTarget, playerId, combat, aoeHover, level })
+      const targetIds = collectSpellCastTargetIds({ spell, selectedTarget, playerId, combat, aoeHover: center, level })
       const bardicTarget = targetIds.includes(selectedTarget) ? selectedTarget : (targetIds.length === 1 ? targetIds[0] : null)
       const bardicEntity = combat?.entities?.[bardicTarget] || (caster?.id === bardicTarget ? caster : null)
       const useBardic = Boolean(useBardicSpellSave && (spell.save || spell.save_ability || spell.saving_throw)
@@ -64,6 +66,8 @@ export function useCombatSpellFlow({
         request_id: crypto.randomUUID(), combat_id: combat.combat_id,
         expected_turn_token: getCombatTurnToken(combat), caster_id: playerId,
         spell_name: spell.name, spell_level: level, target_id: targetIds[0] || null, target_ids: targetIds,
+        ...(spell.aoe && center ? { aoe_center: center } : {}),
+        ...(spell.teleport_range ? { destination: placement.destination } : {}),
       }, options: useBardic ? { useBardicInspiration: true, bardicTargetId: bardicTarget } : {} }
       remember(saved)
     }

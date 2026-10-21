@@ -87,6 +87,8 @@ def apply_creative_damage(
     if target_id:
         target_enemy = next((enemy for enemy in enemies if str(enemy["id"]) == str(target_id)), None)
         if target_enemy:
+            from services.combat_core_spell_service import wake_magical_sleep
+            wake_magical_sleep(target_enemy, creative_damage)
             target_enemy["hp_current"] = combat_service.apply_damage(
                 target_enemy.get("hp_current", 0),
                 creative_damage,

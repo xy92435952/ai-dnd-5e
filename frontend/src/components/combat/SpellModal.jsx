@@ -18,6 +18,7 @@ import SpellModalTabs from './SpellModalTabs'
 import SpellModalList from './SpellModalList'
 import SpellModalActions from './SpellModalActions'
 import SpellCastPlan from './SpellCastPlan'
+import SpellPointPicker from './SpellPointPicker'
 import {
   getMagicInitiateSpellCastInfo,
   getSpellCastDisabledReason,
@@ -49,6 +50,11 @@ export default function SpellModal({
 }) {
   const [selectedSpell, setSelectedSpell] = useState(null)
   const [level, setLevel] = useState(0)  // 0 = 戏法标签页
+  const [pointChoice, setPointChoice] = useState(null)
+  const teleport = Boolean(selectedSpell?.teleport_range)
+  const needsPoint = teleport || Boolean(selectedSpell?.hp_pool_dice)
+  const selectedPoint = pointChoice && pointChoice.spell === selectedSpell?.name ? pointChoice.key : null
+  const effectiveAoe = selectedSpell?.hp_pool_dice ? (selectedPoint || aoeHover) : aoeHover
 
   const slotLabel = (lvl) => ['1st','2nd','3rd','4th','5th','6th','7th','8th','9th'][lvl-1] || `${lvl}th`
   const caster = (playerId ? combat?.entities?.[playerId] : combat?.player) || null
@@ -81,7 +87,8 @@ export default function SpellModal({
     selectedTarget,
     playerId,
     combat,
-    aoeHover,
+    aoeHover: effectiveAoe,
+    destination: teleport ? selectedPoint : null,
   })
   const canCast = !castDisabledReason
   const selectedTargetEntity = selectedTarget ? combat?.entities?.[selectedTarget] : null
@@ -95,10 +102,11 @@ export default function SpellModal({
     selectedTarget,
     playerId,
     combat,
-    aoeHover,
-    aoeLockedCenter,
+    aoeHover: effectiveAoe,
+    destination: teleport ? selectedPoint : null,
+    aoeLockedCenter: selectedPoint || aoeLockedCenter,
     disabledReason: castDisabledReason,
-  }), [aoeHover, aoeLockedCenter, cantrips, castDisabledReason, combat, level, playerId, selectedSpell, selectedTarget, slots])
+  }), [effectiveAoe, aoeLockedCenter, cantrips, castDisabledReason, combat, level, playerId, selectedSpell, selectedTarget, slots, teleport, selectedPoint])
   const castPlanId = 'spell-modal-cast-plan'
 
   return (
@@ -148,6 +156,9 @@ export default function SpellModal({
           onSpellHover={onSpellHover}
         />
 
+        {needsPoint && <SpellPointPicker key={selectedSpell.name} combat={combat} playerId={playerId}
+          teleport={teleport} value={teleport ? selectedPoint : effectiveAoe}
+          onChange={key => setPointChoice({ spell: selectedSpell.name, key })} />}
         <SpellCastPlan id={castPlanId} plan={castPlan} onResetAoeCenter={onResetAoeCenter} />
 
         {showBardicSpellSave && (
@@ -169,7 +180,9 @@ export default function SpellModal({
           disabledReason={castDisabledReason}
           selectedSpell={selectedSpell}
           level={level}
-          onCast={onCast}
+          onCast={(spell, castLevel) => needsPoint
+            ? onCast(spell, castLevel, teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe })
+            : onCast(spell, castLevel)}
           onClose={onClose}
         />
       </section>

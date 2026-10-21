@@ -60,6 +60,8 @@ function requiresAttackRoll(spell = {}) {
 }
 
 function effectPreview(spell = {}) {
+  if (spell.hp_pool_dice) return `睡眠生命池 ${spell.hp_pool_dice}，升环每环增加 2d8`
+  if (spell.teleport_range) return '瞬移至可见空位，不消耗移动力'
   if (spell.damage) return `伤害 ${spell.damage}`
   if (spell.heal) return `治疗 ${spell.heal}`
   const conditions = Array.isArray(spell.conditions) ? spell.conditions.join('/') : spell.condition || spell.conditions

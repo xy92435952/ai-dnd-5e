@@ -319,6 +319,7 @@ async def resolve_ai_spell_action(
     positions: dict[str, Any] | None = None,
     grid_data: dict[str, Any] | None = None,
     turn_states: dict[str, Any] | None = None,
+    combat=None,
 ) -> AiSpellResolution | None:
     """Resolve the AI spell branch and mutate combat state like the legacy endpoint did."""
     if not (decision.get("action_type") == "spell" and decision.get("action_name")):
@@ -339,6 +340,28 @@ async def resolve_ai_spell_action(
     bonus_healing = actor_derived.get("bonus_healing", False)
     is_cantrip = spell_data.get("level", 0) == 0
     spell_type = spell_data.get("type", "damage")
+    if combat is not None:
+        from services.combat_spell_roll_service import validate_spell_turn_state, spell_action_cost, CombatSpellRollError
+        try:
+            validate_spell_turn_state((turn_states or {}).get(_caster_id(caster), {}),
+                is_cantrip=is_cantrip, action_cost=spell_action_cost(spell_data))
+        except CombatSpellRollError:
+            return None
+    from services.combat_core_spell_service import validate_core_spell, core_spell_kind
+    from fastapi import HTTPException
+    core_kind = core_spell_kind(spell_name, spell_data)
+    core_targets = []
+    if core_kind:
+        if core_kind == 'teleport' and combat is None:
+            return None
+        center = decision.get('aoe_center') or (positions or {}).get(str(spell_target))
+        try:
+            core_targets = await validate_core_spell(db, name=spell_name, spell=spell_data,
+                caster=caster, caster_id=_caster_id(caster), positions=positions or {}, grid=grid_data or {},
+                enemies=enemies, target_ids=[str(spell_target)] if spell_target else [],
+                aoe_center=center, destination=decision.get('_spell_destination'))
+        except HTTPException:
+            return None
     planned_area = None
     if decision.get('_planned') and spell_data.get('aoe') and spell_type == 'damage':
         from services.combat_ai_area_targets import planned_area_targets
@@ -420,7 +443,20 @@ async def resolve_ai_spell_action(
         is_cantrip=is_cantrip,
     )
 
-    if spell_type == "damage":
+    if core_kind:
+        from services.combat_core_spell_service import apply_core_spell
+        applied = await apply_core_spell(db, kind=core_kind, caster_id=caster_id, spell_level=spell_level,
+            enemies=enemies, target_ids=core_targets, session=session, combat=combat,
+            destination=decision.get('_spell_destination'), roller=roll_dice_func)
+        resolution.dice_detail = applied.dice_detail
+        resolution.aoe_results = applied.aoe_results
+        resolution.target_state = applied.target_state
+        resolution.target_new_hp = applied.target_new_hp
+        resolution.narration_parts.append(applied.dice_detail['mechanical_summary'])
+        state['enemies'] = enemies
+        session.game_state = dict(state)
+        flag_modified_func(session, 'game_state')
+    elif spell_type == "damage":
         attack_roll, attack_target_name = await _roll_ai_spell_attack(
             db,
             caster=caster,

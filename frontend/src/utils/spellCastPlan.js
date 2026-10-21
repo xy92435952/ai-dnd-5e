@@ -550,6 +550,8 @@ function effectLabel(spell = {}) {
     const value = Array.isArray(spell.conditions) ? spell.conditions.join('/') : spell.condition || spell.conditions
     parts.push(`状态 ${value}`)
   }
+  if (spell.hp_pool_dice) return `睡眠生命池 ${spell.hp_pool_dice}，按低生命值优先结算`
+  if (spell.teleport_range) return '瞬移至可见空位，不触发借机攻击'
   return parts.join(' · ') || spell.effect || spell.school || '效果见法术描述'
 }
 
@@ -642,6 +644,11 @@ function buildAoeWarnings({ spell, aoeBreakdown, hasPlacement, excludedNames = [
     })
   }
 
+  if (spell.hp_pool_dice && (aoeBreakdown?.groups?.ally?.length || aoeBreakdown?.groups?.self?.length)) {
+    warnings.push({ key: 'sleep-allies', label: '友方睡眠', tone: 'warning',
+      detail: '范围内的友方也可能入睡；按当前生命值从低到高消耗生命池，不区分敌我。' })
+  }
+
   if (excludedNames.length) {
     warnings.push({
       key: 'target-limit',
@@ -663,6 +670,7 @@ export function buildSpellCastPlan({
   playerId = null,
   combat = null,
   aoeHover = null,
+  destination = null,
   aoeLockedCenter = null,
   disabledReason = '',
 } = {}) {
@@ -716,7 +724,10 @@ export function buildSpellCastPlan({
   let targetImpactChips = []
   let warnings = []
 
-  if (spell.aoe) {
+  if (spell.teleport_range) {
+    rows.push({ label: '落点', value: destination ? `(${destination.replace('_', ', ')}) · 附赠动作` : '请选择可见空格' })
+    rows.push({ label: '移动', value: '不消耗移动力，不触发借机攻击' })
+  } else if (spell.aoe) {
     const template = getAoeTemplateType(spell)
     const targetIds = collectSpellCastTargetIds({
       spell,

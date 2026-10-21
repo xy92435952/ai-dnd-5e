@@ -380,6 +380,7 @@ async def test_apply_confirmed_spell_effects_control_marks_enemy_changed():
         "id": "goblin-1",
         "name": "哥布林",
         "conditions": [],
+        "hp_current": 3,
     }]
 
     result = await apply_confirmed_spell_effects(
@@ -402,9 +403,9 @@ async def test_apply_confirmed_spell_effects_control_marks_enemy_changed():
 
     assert result.condition_name == "unconscious"
     assert result.enemies_changed is True
-    assert enemies[0]["conditions"] == ["unconscious"]
-    assert enemies[0]["condition_durations"] == {"unconscious": 10}
-    assert result.target_state["condition_durations"] == {"unconscious": 10}
+    assert enemies[0]["conditions"] == ["unconscious", "prone"]
+    assert enemies[0]["condition_durations"]["unconscious"] == 10
+    assert result.aoe_results[0]["sleep_applied"]
 
 
 @pytest.mark.asyncio

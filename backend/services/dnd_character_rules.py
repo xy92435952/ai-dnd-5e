@@ -574,6 +574,8 @@ def apply_character_damage(character: object, damage: int, *, is_critical: bool 
     """Apply damage, including 5e death-save failures for damage at 0 HP."""
     before_hp = int(getattr(character, "hp_current", 0) or 0)
     dealt = max(0, int(damage or 0))
+    from services.combat_core_spell_service import wake_magical_sleep
+    wake_magical_sleep(character, dealt)
     wild_shape_hp_before = get_wild_shape_hp(character)
     damage_to_wild_shape_hp = min(wild_shape_hp_before, dealt)
     remaining_after_wild_shape = max(0, dealt - damage_to_wild_shape_hp)

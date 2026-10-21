@@ -94,6 +94,18 @@ async def confirm_pending_spell(
     spell_name = pending["spell_name"]
     from services.rule_support_service import spell_admission_error
     support_error = spell_admission_error(spell_name, spell)
+    from services.combat_core_spell_service import validate_core_spell
+    resolved_core_targets = pending.get('target_ids', [])
+    core_error = None
+    if not support_error:
+        try:
+            resolved_core_targets = await validate_core_spell(db, name=spell_name, spell=spell, caster=caster,
+                caster_id=caster_entity_id, positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
+                grid=dict(getattr(combat_obj, 'grid_data', None) or {}), enemies=enemies,
+                target_ids=resolved_core_targets, aoe_center=pending.get('aoe_center'), destination=pending.get('destination'))
+        except HTTPException as exc:
+            core_error = str(exc.detail)
+            support_error = core_error
     if support_error:
         # A saved proposal from before a rules update must not lock its owner
         # into an unresolvable turn. Confirmation records a no-cost cancellation
@@ -103,7 +115,7 @@ async def confirm_pending_spell(
         turn_state = complete_pending_spell_func(combat_obj, caster_entity_id,
             is_cantrip=pending.get('is_cantrip', False), action_cost='none')
         from services.rule_support_service import spell_support
-        message = f"已取消待处理的{spell_name}：{spell_support(spell_name, spell)['summary']} 本次未新增消耗，可以选择其他行动。"
+        message = f"已取消待处理的{spell_name}：{core_error or spell_support(spell_name, spell)['summary']} 本次未新增消耗，可以选择其他行动。"
         return ConfirmedSpellResult(narration=message, mechanical_narration=message,
             wild_magic_narration_append=None, spell_target='', damage=0, heal=0,
             target_id=None, target_new_hp=None, target_state=None, aoe_results=[],
@@ -114,7 +126,7 @@ async def confirm_pending_spell(
             caster_state=_build_caster_state(caster, caster_entity_id=caster_entity_id, spell_slots=slots),
             cancelled=True)
     spell_level = pending["spell_level"]
-    target_ids = pending["target_ids"]
+    target_ids = resolved_core_targets
     is_cantrip = pending["is_cantrip"]
     is_aoe = pending["is_aoe"]
     spell_type = pending["spell_type"]
@@ -169,6 +181,9 @@ async def confirm_pending_spell(
     spell_context = build_spell_resolution_context(caster.derived)
     spell_application = await apply_confirmed_spell_effects(
         db,
+        session=session,
+        combat=combat_obj,
+        destination=pending.get('destination'),
         session_id=session_id,
         caster_id=caster_entity_id,
         enemies=enemies,
@@ -216,6 +231,8 @@ async def confirm_pending_spell(
         aoe_results=spell_application.aoe_results,
         target_ids=target_ids,
     )
+    if spell_application.dice_detail.get('mechanical_summary'):
+        mechanical_narration = f"{caster.name}施放{spell_name}。{spell_application.dice_detail['mechanical_summary']}"
 
     turn_state = complete_pending_spell_func(
         combat_obj,

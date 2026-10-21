@@ -32,7 +32,10 @@ def validate_spell_turn_state(
     is_cantrip: bool = False,
     action_cost: str = "action",
 ) -> dict:
-    del is_cantrip  # Cantrips still consume their normal casting action.
+    if action_cost == 'bonus' and turn_state.get('leveled_action_spell_cast'):
+        raise CombatSpellRollError(400, '本回合已施放有环数的动作法术，不能再施放附赠动作法术。')
+    if action_cost == 'action' and not is_cantrip and turn_state.get('bonus_spell_cast'):
+        raise CombatSpellRollError(400, '施放附赠动作法术的同一回合，其他动作法术只能是戏法。')
     if action_cost == "reaction":
         raise CombatSpellRollError(400, "反应法术必须由反应触发")
     if action_cost == "bonus":

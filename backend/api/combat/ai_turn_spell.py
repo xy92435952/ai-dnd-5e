@@ -263,12 +263,17 @@ async def handle_ai_spell_action(
         positions=dict(combat.entity_positions or {}),
         grid_data=dict(combat.grid_data or {}),
         turn_states=dict(combat.turn_states or {}),
+        combat=combat,
     )
     if spell_resolution is None:
         return None
     spell_turn = _get_ts(combat, actor_id)
     budget_key = 'bonus_action_used' if spell_resolution.spell_data.get('casting_time') == 'bonus_action' else 'action_used'
     spell_turn[budget_key] = True
+    if budget_key == 'bonus_action_used':
+        spell_turn['bonus_spell_cast'] = True
+    elif not spell_resolution.is_cantrip:
+        spell_turn['leveled_action_spell_cast'] = True
     _save_ts(combat, actor_id, spell_turn)
     spell_dice_result = _build_ai_spell_dice_result(spell_resolution, decision)
 

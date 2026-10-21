@@ -187,6 +187,7 @@ class SpellRequest(BaseModel):
     target_id: Optional[str] = None
     target_ids: Optional[list[str]] = None
     aoe_center: Optional[str] = None
+    destination: Optional[str] = None
     use_bardic_inspiration: bool = False
     bardic_inspiration_roll: Optional[int] = None
     bardic_target_id: Optional[str] = None
@@ -208,6 +209,7 @@ class SpellRollRequest(BaseModel):
     target_id:   Optional[str]       = None
     target_ids:  Optional[list[str]] = None
     aoe_center:  Optional[str]       = None
+    destination: Optional[str] = None
     d20_value: Optional[int] = None  # Legacy values are rejected.
     second_d20_value: Optional[int] = None
     expected_turn_token: str = Field(min_length=1)

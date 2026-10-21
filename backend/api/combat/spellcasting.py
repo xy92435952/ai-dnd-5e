@@ -23,6 +23,7 @@ async def cast_spell(session_id: str, req: SpellRequest, db: AsyncSession = Depe
         expected_turn_token=req.expected_turn_token, caster_id=req.caster_id,
         spell_name=req.spell_name, spell_level=req.spell_level,
         target_id=req.target_id, target_ids=req.target_ids, aoe_center=req.aoe_center,
+        destination=req.destination,
     ), db, user_id)
     result = await spell_confirm(session_id, SpellConfirmRequest(
         pending_spell_id=prepared["pending_spell_id"],

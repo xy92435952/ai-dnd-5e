@@ -4658,6 +4658,8 @@ export interface components {
             caster_id: string;
             /** Combat Id */
             combat_id: string;
+            /** Destination */
+            destination?: string | null;
             /** Expected Turn Token */
             expected_turn_token: string;
             /** Request Id */
@@ -4689,6 +4691,8 @@ export interface components {
             combat_id: string;
             /** D20 Value */
             d20_value?: number | null;
+            /** Destination */
+            destination?: string | null;
             /** Expected Turn Token */
             expected_turn_token: string;
             /** Request Id */

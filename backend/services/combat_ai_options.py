@@ -131,6 +131,37 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
         kind = spell.get('type')
         if level is None or spell.get('casting_time', 'action') not in {'action', 'bonus_action'}:
             continue
+        from services.combat_core_spell_service import core_spell_kind, validate_teleport, sleep_immunity
+        core = core_spell_kind(name, spell)
+        if core == 'teleport':
+            if not origin or not targets:
+                continue
+            from fastapi import HTTPException
+            destinations = []
+            for x in range(max(0, origin['x']-6), min(20, origin['x']+7)):
+                for y in range(max(0, origin['y']-6), min(12, origin['y']+7)):
+                    point = {'x': x, 'y': y}
+                    try:
+                        validate_teleport(caster=actor, caster_id=actor['id'], positions=positions,
+                            grid=grid_data or {}, destination=point)
+                    except HTTPException:
+                        continue
+                    from services.combat_tactical_service import terrain_kind
+                    if terrain_kind((grid_data or {}).get(f'{x}_{y}')) != 'hazard':
+                        destinations.append(point)
+            if destinations:
+                destination = max(destinations, key=lambda p: min(chebyshev_distance(p, positions[str(t['id'])]) for t in targets))
+                add('spell', actor, name, 115 if retreating else 12, '瞬移离开威胁范围', _spell_destination=destination)
+                options[-1]['spell_level'] = level
+            continue
+        if core == 'stabilize':
+            for target in friends:
+                if (target.get('hp_current') == 0 and can_receive_ordinary_healing(target)
+                        and not (target.get('death_saves') or {}).get('stable')
+                        and chebyshev_distance(origin, positions.get(str(target['id']))) <= 1):
+                    add('spell', target, name, 110, '先稳定倒地同伴，阻止继续濒死')
+                    options[-1]['spell_level'] = 0
+            continue
         if kind == 'utility' and _offensive_control_condition(name, spell):
             kind = 'control'
         if kind not in {'damage', 'heal', 'control'}:
@@ -146,6 +177,10 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
             if not origin or not pos or chebyshev_distance(origin, pos) > parse_spell_range_tiles(spell.get('range')):
                 continue
             if get_cover_analysis(grid_data or {}, origin, pos)['blocks_target']:
+                continue
+            if core == 'sleep' and (sleep_immunity(target) or any(
+                    friend.get('hp_current', 0) > 0 and not sleep_immunity(friend)
+                    and chebyshev_distance(pos, positions.get(str(friend['id']))) <= 4 for friend in friends)):
                 continue
             if spell.get('aoe') and kind == 'damage' and not planned_area_targets(
                     spell, actor['id'], target['id'], targets, friends, positions, grid_data):

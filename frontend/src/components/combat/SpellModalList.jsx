@@ -111,6 +111,8 @@ export default function SpellModalList({
 function buildSpellTargetFit(spell = {}, { combat = null, playerId = null, selectedTarget = null } = {}) {
   if (!spell) return []
 
+  if (spell.teleport_range) return [{ key: 'teleport', label: '选空位', tone: 'warning', title: '在下方棋盘选择 30 尺内可见空位。' }]
+
   if (spell.aoe) {
     return [{
       key: 'aoe-placement',

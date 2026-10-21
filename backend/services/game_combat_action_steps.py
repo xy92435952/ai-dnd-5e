@@ -209,6 +209,8 @@ def execute_attack_action(
         )
         damage = absorb.damage
         extra_damage_notes = absorb.extra_damage_notes
+        from services.combat_core_spell_service import wake_magical_sleep
+        wake_magical_sleep(target_enemy, damage)
         target_enemy["hp_current"] = combat_service.apply_damage(
             target_enemy.get("hp_current", 0),
             damage,

@@ -72,7 +72,7 @@ export default function CombatHudSkillBar({
   const blockerSummary = buildSkillBlockerSummary(skillViews)
   const chosen = skillViews.find(view => view.skill.k === selectedSkill)
   const targetStep = !chosen ? '' : chosen.skill.k === 'help'
-    ? '下一步：在战场点击要协助的友方。'
+    ? '下一步：在战场点击要协助的友方；相邻的魔法睡眠同伴会被唤醒，消耗一个动作。'
     : chosen.skill.kind === 'spell'
       ? '下一步：在施法面板确认法术、目标或范围。'
       : skillRequiresTarget(chosen.skill)
