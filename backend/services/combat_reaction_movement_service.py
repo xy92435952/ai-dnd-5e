@@ -22,6 +22,7 @@ from services.combat_temporary_hp_service import build_character_target_state
 from services.dnd_rules import normalize_conditions, has_speed_zero_condition, get_exhaustion_level
 from services.weapon_bond_service import plane_of
 from services.combat_death_save_service import turn_token
+from services.combat_evasive_service import movement_scope, validate_evasive, start_evasive, stop_evasive
 
 
 def _distance(a, b):
@@ -142,13 +143,17 @@ def _step(session, combat, actor, context, positions, destination, *, final, cra
     return cost, {**after, str(actor.id): dict(destination)}, drag
 
 
-async def plan_reaction_movement(db, *, session, combat, actor, path, stand_up=False):
+async def plan_reaction_movement(db, *, session, combat, actor, path, stand_up=False, evasive_footwork=False):
     """Read-only admission and total route cost; never roll or spend resources."""
     if not session.combat_active:
         raise HTTPException(409, '战斗已经结束。')
     if not isinstance(path, list) or len(path) > 240 or type(stand_up) is not bool:
         raise HTTPException(400, '移动路径无效。')
     path = [_point(point) for point in path]
+    if evasive_footwork:
+        validate_evasive(actor)
+        if not path:
+            raise HTTPException(400, '闪避步法需要实际移动路线，不能仅原地起身。')
     if not can_take_reaction(actor) or int(actor.hp_current or 0) <= 0:
         raise HTTPException(400, '当前状态无法使用移动反应。')
     if get_turn_state(combat, actor.id).get('reaction_used'):
@@ -174,8 +179,10 @@ async def plan_reaction_movement(db, *, session, combat, actor, path, stand_up=F
         'stand_up': bool(stand_up and prone)}
 
 
-async def execute_reaction_movement(db, *, session, combat, actor, path, protected_target_id, stand_up=False):
-    plan = await plan_reaction_movement(db, session=session, combat=combat, actor=actor, path=path, stand_up=stand_up)
+@movement_scope
+async def execute_reaction_movement(db, *, session, combat, actor, path, protected_target_id, stand_up=False, evasive_footwork=False):
+    plan = await plan_reaction_movement(db, session=session, combat=combat, actor=actor, path=path,
+        stand_up=stand_up, evasive_footwork=evasive_footwork)
     from services.combat_opportunity_attack_service import resolve_opportunity_attacks, _has_sentinel
     from services.combat_ready_action_service import resolve_ready_actions_for_movement
     from services.combat_fear_service import can_see_fear_source
@@ -191,6 +198,7 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
     result = {**plan, 'type': 'reaction_movement', 'actor_id': str(actor.id), 'path': [],
         'requested_path': plan['path'], 'to': plan['from'], 'cost_ft': plan['stand_cost_ft'],
         'distance_ft': 0, 'stop_reason': None, 'opportunity_results': [], 'hazards': [], 'ready_action_results': [], 'target_results': []}
+    evasive = start_evasive(actor) if evasive_footwork else None
     for index, point in enumerate(plan['path']):
         positions = deepcopy(combat.entity_positions or {})
         if positions.get(str(actor.id)) != result['to']:
@@ -269,6 +277,9 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
         if not can_take_reaction(actor) or int(actor.hp_current or 0) <= 0:
             result['stop_reason'] = 'incapacitated'
             break
+    stop_evasive(actor.id)
+    if evasive:
+        result['evasive_footwork'] = {**evasive, 'ended': True}
     result['to'] = deepcopy((combat.entity_positions or {}).get(str(actor.id), result['to']))
     result['actor_state'] = {**build_character_target_state(actor), 'position': result['to']}
     result['turn_state'] = deepcopy(get_turn_state(combat, actor.id))

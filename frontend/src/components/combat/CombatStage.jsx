@@ -30,6 +30,7 @@ export default function CombatStage({
   threatCells,
   aoeCells,
   moveMode,
+  evasiveAvailable = false,
   helpMode,
   aoePreview,
   aoeHover,
@@ -55,6 +56,12 @@ export default function CombatStage({
   onRecoverThrownWeapons,
 }) {
   const [focus, setFocus] = useState(null)
+  const [evasiveChoice, setEvasiveChoice] = useState(null)
+  const useEvasive = evasiveAvailable && evasiveChoice === playerId
+  const moveTo = (x, y) => {
+    setEvasiveChoice(null)
+    return useEvasive ? onMoveTo?.(x, y, { evasiveFootwork: true }) : onMoveTo?.(x, y)
+  }
   const [manualCamera, setManualCamera] = useState(null)
   const [zoom, setZoom] = useState(1)
   const [locateRequest, setLocateRequest] = useState(0)
@@ -97,6 +104,11 @@ export default function CombatStage({
       </div>
 
       <CombatTacticalContextPanel context={tacticalContext} />
+      {moveMode && evasiveAvailable && <label className="battlefield-toolbar">
+        <input type="checkbox" checked={useEvasive} disabled={inspectBusy}
+          onChange={event => setEvasiveChoice(event.target.checked ? playerId : null)} />
+        下次移动使用闪避步法（1枚优势骰；仅移动期间提升AC，停步即结束）
+      </label>}
       <IsoBattlefield
         feedback={feedback}
         key={`${moveMode}:${currentTurnCharacterId}`}
@@ -126,7 +138,7 @@ export default function CombatStage({
         turnState={turnState}
         onSelectTarget={onSelectTarget}
         onHelpTarget={onHelpTarget}
-        onMoveTo={onMoveTo}
+        onMoveTo={moveTo}
         onAoeHover={onAoeHover}
         onAoeLockCenter={onAoeLockCenter}
       />

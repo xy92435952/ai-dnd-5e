@@ -4673,6 +4673,17 @@
             "title": "Entity Id",
             "type": "string"
           },
+          "evasive_footwork": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evasive Footwork"
+          },
           "expected_turn_token": {
             "anyOf": [
               {
@@ -5394,6 +5405,17 @@
               }
             ],
             "title": "Cutting Words Roll"
+          },
+          "evasive_footwork": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evasive Footwork"
           },
           "indomitable_die": {
             "anyOf": [

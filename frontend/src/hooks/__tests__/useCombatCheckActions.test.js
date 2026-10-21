@@ -28,6 +28,20 @@ beforeEach(() => {
 afterEach(() => sessionStorage.clear())
 
 describe('persistent combat checks', () => {
+  it('keeps the evasive movement choice after a lost response and remount', async () => {
+    gameApi.move.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({
+      movement: { evasive_footwork: { faces: 10, rolls: [4], total: 4, ac_bonus: 4, ended: true } },
+    })
+    const first = mount()
+    await act(async () => first.result.current.handleCheckAction({ kind: 'move', x: 2, y: 3, evasiveFootwork: true }))
+    const original = gameApi.move.mock.calls[0]
+    expect(original[5]).toMatchObject({ evasive_footwork: true, request_id: expect.any(String) })
+    first.unmount()
+    const restored = mount()
+    await act(async () => restored.result.current.handleCheckAction())
+    expect(gameApi.move.mock.calls[1]).toEqual(original)
+    expect(restored.deps.showDice).toHaveBeenCalledWith(expect.objectContaining({ source: 'server', faces: 10, result: 4 }))
+  })
   it('uses the fresh battle rather than a completed old movement receipt',async()=>{
     gameApi.move.mockResolvedValue({combat_over:true,outcome:'objective_success',turn_state:{movement_used:6}})
     const latest={combat_id:'new',turn_states:{hero:{movement_used:0}},entity_positions:{hero:{x:1,y:1}}}

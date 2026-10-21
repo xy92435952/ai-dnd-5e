@@ -599,7 +599,7 @@ export function useCombatPageActions({
     },
   })
 
-  const handleMoveTo = useCallback(async (x, y) => {
+  const handleMoveTo = useCallback(async (x, y, options = {}) => {
     if (!moveMode || !canActThisTurn || isProcessing) return
     try {
       const entityId = actorId
@@ -676,7 +676,7 @@ export function useCombatPageActions({
             : {}),
           expectedTurnToken: getCombatTurnToken(combat),
         })
-        : await handleCheckAction({ kind: 'move', x, y })
+        : await handleCheckAction({ kind: 'move', x, y, ...(options.evasiveFootwork ? { evasiveFootwork: true } : {}) })
       if (result) {
         playCombatResult(sessionId, result)
         if (result.combat_over) {
@@ -866,6 +866,7 @@ export function useCombatPageActions({
   return {
     onWsEvent,
     onSkillClick,
+    isReadyMove: Boolean(readyMoveDraft),
     handleMoveTo,
     handleHelpTarget,
     handleInspectTarget,

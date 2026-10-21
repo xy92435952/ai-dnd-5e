@@ -392,6 +392,8 @@ function buildDiceSections(dice = null) {
   if (!dice || typeof dice !== 'object') return []
   const displayDice = normalizeHazardDice(dice) || dice
   const entries = []
+  const evasive = displayDice.evasive_footwork || displayDice.movement?.evasive_footwork
+  if (evasive) entries.push(`闪避步法 1d${evasive.faces} (${evasive.rolls.join('+')}) = ${evasive.total}；移动期间AC+${evasive.ac_bonus}${evasive.ended ? '，停步后已结束' : ''}`)
   const hazardSave = formatHazardSaveDice(displayDice)
   if (hazardSave) entries.push(hazardSave)
 

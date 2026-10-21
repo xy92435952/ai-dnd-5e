@@ -44,6 +44,7 @@ from services.combat_ready_action_service import (
 )
 from services.combat_outcome_service import check_and_cleanup_combat_outcome
 from services.state_revision_service import commit_revisioned
+from services.combat_evasive_service import movement_scope, start_evasive, stop_evasive, move_command_payload
 
 from api.combat._shared import (
     _assert_expected_turn_token,
@@ -79,7 +80,7 @@ async def combat_move(session_id: str, req: MoveRequest,
     await assert_session_access(session,user_id,db)
     key=f'move:{req.request_id}' if req.request_id else None
     if key:
-        replay=await replay_for_current_operator(db,session,user_id,key,req.model_dump())
+        replay=await replay_for_current_operator(db,session,user_id,key,move_command_payload(req))
         if replay is not None:return replay
     # Same guards as the old route dependency, after replay admission.
     from services.combat_command_service import assert_no_pending_attack,assert_no_pending_spell,assert_no_pending_smite
@@ -100,7 +101,7 @@ async def combat_move(session_id: str, req: MoveRequest,
         response['combat_revision']=combat_revision_after_commit(db,session)
         if response.get('combat'):
             response['combat']['combat_revision']=response['combat_revision']
-        remember_combat_response(session,key=key,combat_id=combat_id,actor_id=req.entity_id,payload=req.model_dump(),response=response)
+        remember_combat_response(session,key=key,combat_id=combat_id,actor_id=req.entity_id,payload=move_command_payload(req),response=response)
     await commit_revisioned(db,session,session_changed=bool(response.get('combat_over')),combat_changed=True)
     from schemas.ws_events import CombatUpdate
     await _broadcast_combat(session,None if response.get('combat_over') else combat,CombatUpdate(
@@ -110,6 +111,7 @@ async def combat_move(session_id: str, req: MoveRequest,
     return response
 
 
+@movement_scope
 async def _execute_combat_move(
     session_id: str, req: MoveRequest,
     db: AsyncSession = Depends(get_db),
@@ -152,6 +154,9 @@ async def _execute_combat_move(
     stand_result = await _apply_stand_up_for_moving_entity(db, session, req.entity_id, ts)
     ts = stand_result.turn_state
     cur = positions.get(str(req.entity_id))
+    evasive = None
+    if req.evasive_footwork and (not cur or cur == {'x': req.to_x, 'y': req.to_y}):
+        raise HTTPException(400, '闪避步法需要实际离开当前格，不能仅原地起身。')
     opp_results = []
     movement_stop = None
     moved_distance = 0
@@ -201,6 +206,8 @@ async def _execute_combat_move(
         remaining = ts["movement_max"] - ts["movement_used"]
         if movement_cost > remaining:
             raise HTTPException(400, f"移动消耗 {movement_cost} 格超出剩余移动力（剩余 {remaining} 格）")
+        if req.evasive_footwork:
+            evasive = start_evasive(await db.get(Character, req.entity_id))
 
         # ── 借机攻击检查（移动前，使用旧位置计算相邻性）────
         # 脱离接战的实体不触发借机攻击
@@ -316,6 +323,7 @@ async def _execute_combat_move(
     from services.combat_rescue_service import rescue_candidate
     await rescue_candidate(db,await db.get(Character,req.entity_id),positions)
 
+    stop_evasive(req.entity_id)
     # 借机攻击后检查战斗是否结束
     opp_combat_over, opp_outcome = False, None
     from services.encounter_objectives import automatic_objective
@@ -343,7 +351,11 @@ async def _execute_combat_move(
         turn_state=ts,
         grapple_drag=grapple_drag,
     )
+    if evasive:
+        movement_payload['evasive_footwork'] = {**evasive, 'ended': True}
     movement_narration = _format_movement_narration(movement_payload)
+    if evasive:
+        movement_narration += f" 闪避步法：本次移动期间AC+{evasive['ac_bonus']}，现已随停步结束。"
     if moved_distance > 0 or stand_result.stood_up or movement_stop or grapple_drag:
         db.add(GameLog(
             session_id=session_id,

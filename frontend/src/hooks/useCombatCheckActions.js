@@ -52,6 +52,7 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
         command = { kind: intent.kind, body }
         if (intent.kind === 'move') {
           Object.assign(body,{entity_id:actorId,to_x:intent.x,to_y:intent.y})
+          if (intent.evasiveFootwork) body.evasive_footwork = true
         } else if (['rescue_drag','release_rescue'].includes(intent.kind)) {
           Object.assign(body,{entity_id:actorId,action_text:intent.kind,target_id:intent.targetId || null})
         } else if (intent.kind === 'inspect') {
@@ -75,7 +76,8 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
       }
       const result = command.kind === 'move'
         ? await gameApi.move(sessionId,command.body.entity_id,command.body.to_x,command.body.to_y,command.body.expected_turn_token,
-          {request_id:command.body.request_id,combat_id:command.body.combat_id})
+          {request_id:command.body.request_id,combat_id:command.body.combat_id,
+            ...(command.body.evasive_footwork != null ? { evasive_footwork: command.body.evasive_footwork } : {})})
         : ['rescue_drag','release_rescue'].includes(command.kind)
         ? await gameApi.rescueAlly(sessionId,command.body)
         : command.kind === 'inspect'
@@ -84,6 +86,13 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
           ? await gameApi.grappleEscape(sessionId, command.body)
           : await gameApi.grappleShove(sessionId, command.body)
       if (!current()) return false
+      if (!command.logged && command.kind === 'move' && result.movement?.evasive_footwork) {
+        const die = result.movement.evasive_footwork
+        showDice?.({ source: 'server', faces: die.faces, result: die.total, rolls: die.rolls,
+          count: 1, label: '闪避步法：本次移动护甲加值' })
+        command = { ...command, logged: true }
+        remember(command)
+      }
       if (!command.logged && command.kind !== 'move') {
         const cutting = result.cutting_words
         if (cutting?.spent && Number.isFinite(cutting.roll)) {

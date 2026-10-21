@@ -11,6 +11,23 @@ const combat = { combat_revision: 1, entity_positions: { ally: { x: 5, y: 5 }, e
 function props(extra = {}) { return { prompt, combat, currentCharacterId: 'ally', onReact: vi.fn(), onCancel: vi.fn(), ...extra } }
 beforeEach(() => { vi.resetAllMocks(); previewReactionMove.mockResolvedValue({ budget_ft: 15, cost_ft: 10, stand_up: false }) })
 
+it('checks and submits the selected evasive option without spending during preview', async () => {
+  const p = props({ prompt: { ...prompt, evasive_footwork_available: true } })
+  render(<ReactionPrompt {...p} />)
+  fireEvent.click(screen.getByRole('button', { name: '向左走一格' }))
+  fireEvent.click(screen.getByRole('button', { name: '检查路线' }))
+  const confirm = screen.getByRole('button', { name: '消耗反应并移动' })
+  await waitFor(() => expect(confirm).toBeEnabled())
+  fireEvent.click(screen.getByRole('checkbox', { name: /本次移动使用闪避步法/ }))
+  expect(confirm).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: '检查路线' }))
+  await waitFor(() => expect(confirm).toBeEnabled())
+  expect(previewReactionMove).toHaveBeenLastCalledWith('session', expect.objectContaining({ evasive_footwork: true }))
+  expect(p.onReact).not.toHaveBeenCalled()
+  fireEvent.click(confirm)
+  expect(p.onReact).toHaveBeenCalledWith('maneuver_move', 'enemy', 'ally', expect.objectContaining({ evasive_footwork: true }))
+})
+
 it('requires a server route check and sends the exact checked path', async () => {
   const p = props()
   render(<ReactionPrompt {...p} />)

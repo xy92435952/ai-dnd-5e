@@ -57,7 +57,8 @@ def _entity_conditions(entity) -> list[str]:
 
 
 def _entity_derived(entity) -> dict[str, Any]:
-    return dict(_entity_field(entity, "derived", {}) or {})
+    from services.dnd_rules import get_effective_derived
+    return get_effective_derived(entity)
 
 
 def _entity_name(entity) -> str:

@@ -54,11 +54,14 @@ async def offer_maneuver_movement(db, *, session, combat, character, pending):
     if not ally or not can_take_reaction(ally) or ally.hp_current <= 0 or get_turn_state(combat, ally.id).get('reaction_used'):
         return None
     plan = await plan_reaction_movement(db, session=session, combat=combat, actor=ally, path=[])
+    from services.battle_master_service import known_maneuvers
+    evasive_available = 'evasive' in known_maneuvers(ally) and (ally.class_resources or {}).get('superiority_dice_remaining', 0) > 0
     prompt = {'trigger': 'maneuver_movement', 'resolution_stage': 'after_attack_damage', 'can_react': True,
         'pending_reaction_id': f"maneuver_move_{pending['pending_attack_id']}", 'combat_id': str(combat.id),
         'reactor_character_id': str(ally.id), 'reactor_name': ally.name, 'source_id': str(character.id),
         'target_id': pending['target_id'], 'pending_attack_id': pending['pending_attack_id'],
         'session_id': str(session.id), 'turn_token': turn_token(combat), 'budget_ft': plan['budget_ft'], 'from': plan['from'],
+        'evasive_footwork_available': evasive_available,
         'context': f"{character.name}的机动攻击已结算伤害。{ally.name}可消耗反应移动至多半速；不引发{pending['target_name']}的借机攻击，其他敌人的借机攻击及危险地形照常生效。",
         'options': [{'type': 'maneuver_move', 'label': '选择移动路线', 'character_id': str(ally.id),
             'target_id': pending['target_id'], 'cost': '消耗反应；不占普通移动额度'}]}
@@ -83,7 +86,8 @@ async def preview_maneuver_movement(db, *, session, combat, character, req):
     if req.reaction_type != 'maneuver_move':
         raise HTTPException(400, '请选择需要检查的路线。')
     return await plan_reaction_movement(db, session=session, combat=combat, actor=character,
-        path=[point.model_dump() for point in req.maneuver_move_path], stand_up=bool(req.maneuver_stand_up))
+        path=[point.model_dump() for point in req.maneuver_move_path], stand_up=bool(req.maneuver_stand_up),
+        evasive_footwork=bool(req.evasive_footwork))
 
 
 async def resolve_maneuver_movement(db, *, session, combat, character, req):
@@ -92,7 +96,8 @@ async def resolve_maneuver_movement(db, *, session, combat, character, req):
     if req.reaction_type == 'maneuver_move':
         movement = await execute_reaction_movement(db, session=session, combat=combat, actor=character,
             path=[point.model_dump() for point in req.maneuver_move_path],
-            protected_target_id=prompt['target_id'], stand_up=bool(req.maneuver_stand_up))
+            protected_target_id=prompt['target_id'], stand_up=bool(req.maneuver_stand_up),
+            evasive_footwork=bool(req.evasive_footwork))
     state = get_turn_state(combat, character.id)
     state.pop(KEY, None)
     save_turn_state(combat, character.id, state)

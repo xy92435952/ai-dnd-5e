@@ -327,6 +327,7 @@ export const gameApi = {
       ...(options.maneuverItemKey ? { maneuver_item_key: options.maneuverItemKey } : {}),
       ...(options.maneuverMovePath != null ? { maneuver_move_path: options.maneuverMovePath } : {}),
       ...(options.maneuverStandUp != null ? { maneuver_stand_up: options.maneuverStandUp } : {}),
+      ...(options.evasiveFootwork != null ? { evasive_footwork: options.evasiveFootwork } : {}),
     }),
 
   previewReactionMove: (sessionId, body) => api.post(`/game/combat/${sessionId}/reaction-move-preview`, body),

@@ -70,7 +70,13 @@ def get_effective_derived(character: dict | object | None) -> dict:
     derived["base_hp_max"] = get_effective_hp_base(character, derived)
     derived["hp_max"] = get_effective_hp_max(character, derived["base_hp_max"])
     from services.wild_shape_service import derived_in_form
-    return derived_in_form(character, derived)
+    derived = derived_in_form(character, derived)
+    from services.combat_evasive_service import evasive_ac_bonus
+    bonus = evasive_ac_bonus(character)
+    if bonus:
+        derived['ac'] = int(derived.get('ac', 10)) + bonus
+        derived['evasive_footwork_ac_bonus'] = bonus
+    return derived
 
 
 def get_effective_hp_base(character: dict | object | None, derived: dict | None = None) -> int:

@@ -3975,6 +3975,8 @@ export interface components {
             combat_id?: string | null;
             /** Entity Id */
             entity_id: string;
+            /** Evasive Footwork */
+            evasive_footwork?: boolean | null;
             /** Expected Turn Token */
             expected_turn_token?: string | null;
             /** Request Id */
@@ -4282,6 +4284,8 @@ export interface components {
             combat_id?: string | null;
             /** Cutting Words Roll */
             cutting_words_roll?: number | null;
+            /** Evasive Footwork */
+            evasive_footwork?: boolean | null;
             /** Indomitable Die */
             indomitable_die?: ("used" | "other") | null;
             /** Maneuver Distance Ft */

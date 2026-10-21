@@ -206,6 +206,7 @@ export function useCombatRuntime({
   const {
     onWsEvent,
     onSkillClick,
+    isReadyMove,
     handleMoveTo,
     handleHelpTarget,
     handleInspectTarget,
@@ -424,6 +425,7 @@ export function useCombatRuntime({
       handleRecoverCheck: guardCombatAction(handleRecoverCheck),
       handleAttack: guardCombatAction(flow.handleAttack),
       onSkillClick: guardCombatAction(onSkillClick),
+      isReadyMove,
       handleMoveTo: guardCombatAction(handleMoveTo),
       handleHelpTarget: guardCombatAction(handleHelpTarget),
       handleInspectTarget: guardCombatAction(handleInspectTarget),

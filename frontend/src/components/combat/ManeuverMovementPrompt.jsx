@@ -11,17 +11,19 @@ export default function ManeuverMovementPrompt({ prompt, combat, onReact, onCanc
   const id = useId()
   const [path, setPath] = useState([])
   const [standUp, setStandUp] = useState(false)
+  const [evasive, setEvasive] = useState(false)
   const [preview, setPreview] = useState(null)
   const [checking, setChecking] = useState(false)
   const [routeError, setRouteError] = useState('')
   const origin = combat?.entity_positions?.[prompt.reactor_character_id] || prompt.from
   const position = path.at(-1) || origin
-  const stamp = JSON.stringify([path, standUp, combat?.combat_revision, origin])
+  const stamp = JSON.stringify([path, standUp, evasive, combat?.combat_revision, origin])
   const currentStamp = useRef(stamp)
   currentStamp.current = stamp
   const validated = preview?.stamp === stamp ? preview.result : null
   const disabled = busy || checking || retryPending
   const options = { maneuver_move_path: path, maneuver_stand_up: standUp,
+    ...(evasive ? { evasive_footwork: true } : {}),
     pending_reaction_id: prompt.pending_reaction_id, combat_id: prompt.combat_id }
 
   async function checkRoute() {
@@ -66,6 +68,10 @@ export default function ManeuverMovementPrompt({ prompt, combat, onReact, onCanc
         <label><input type="checkbox" disabled={disabled} checked={standUp} onChange={event => setStandUp(event.target.checked)} />
           若倒地，先起身（消耗半速，本次将没有剩余移动额度）</label>
         <p role="status">{validated ? `路线有效：消耗 ${validated.cost_ft} / ${validated.budget_ft} 尺。` : '先选择路线，再检查通行与移动消耗。'}</p>
+        {prompt.evasive_footwork_available && <label>
+          <input type="checkbox" disabled={disabled} checked={evasive} onChange={event => setEvasive(event.target.checked)} />
+          本次移动使用闪避步法（额外消耗1枚优势骰，AC加值在停步时结束）
+        </label>}
         <p>路线检查不会掷骰或消耗反应。确认后逐格结算；途中受阻或失去行动能力会停步。</p>
         <div className="maneuver-movement-actions">
           <button className="btn-ghost" disabled={disabled || (!path.length && !standUp)} onClick={checkRoute}>{checking ? '检查中…' : '检查路线'}</button>

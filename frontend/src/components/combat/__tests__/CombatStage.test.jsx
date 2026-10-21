@@ -7,6 +7,21 @@ vi.mock('../../Sprite', () => ({
 }))
 
 describe('CombatStage', () => {
+  it('passes evasive footwork only for the selected next movement', () => {
+    const onMoveTo = vi.fn()
+    const { container } = render(<CombatStage viewWidth={2} viewHeight={1} cam={{ x0: 5, y0: 5 }}
+      walls={new Set()} hazards={new Set()} objectives={new Set()} threatCells={new Set()}
+      aoeCells={{ center: null, ring: new Set() }} tacticalContext={{ hasContext: false }}
+      entities={{ hero: { id: 'hero', name: 'Hero', hp_current: 20, is_enemy: false } }}
+      entityPositions={{ hero: { x: 5, y: 5 } }} playerId="hero" currentTurnCharacterId="hero"
+      turnState={{ movement_used: 0, movement_max: 6 }} floats={[]} moveMode evasiveAvailable onMoveTo={onMoveTo} />)
+    const toggle = screen.getByRole('checkbox', { name: /下次移动使用闪避步法/ })
+    fireEvent.click(toggle)
+    fireEvent.click(container.querySelector('[data-grid-key="6_5"]'))
+    fireEvent.click(screen.getByRole('button', { name: '确认移动' }))
+    expect(onMoveTo).toHaveBeenCalledWith(6, 5, { evasiveFootwork: true })
+    expect(toggle).not.toBeChecked()
+  })
   it('derives and displays the selected target cover path from prediction metadata', () => {
     const { container } = render(
       <CombatStage

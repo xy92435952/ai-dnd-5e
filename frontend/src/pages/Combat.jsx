@@ -433,6 +433,8 @@ export default function Combat() {
         selectedTargetEntity={selectedTargetEntity}
         prediction={prediction}
         moveMode={moveMode}
+        evasiveAvailable={!actions.isReadyMove && (classResources?.superiority_dice_remaining || 0) > 0
+          && (classResources?.maneuvers_known || classResources?.maneuvers || []).includes('evasive')}
         helpMode={helpMode}
         isRanged={isRanged}
         selectedWeaponName={selectedWeaponName}

@@ -6,6 +6,13 @@ vi.mock('axios', () => ({ default: { create: () => ({ post,
 import { gameApi } from '../client'
 
 describe('reaction API payload', () => {
+  it('keeps evasive footwork optional and bound to reaction movement', async () => {
+    const intent = { pendingReactionId: 'move', combatId: 'battle', maneuverMovePath: [{ x: 4, y: 5 }] }
+    await gameApi.useReaction('s', 'maneuver_move', null, 'hero', { ...intent, evasiveFootwork: true })
+    expect(post.mock.calls.at(-1)[1]).toMatchObject({ evasive_footwork: true, pending_reaction_id: 'move', combat_id: 'battle' })
+    await gameApi.useReaction('s', 'maneuver_move', null, 'hero', intent)
+    expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('evasive_footwork')
+  })
   it('binds disarm to the original offered object', async () => {
     await gameApi.useReaction('s', 'disarm_attack', 'target', 'hero', {
       pendingReactionId: 'hit', combatId: 'battle', maneuverItemKey: 'weapon:1:digest',

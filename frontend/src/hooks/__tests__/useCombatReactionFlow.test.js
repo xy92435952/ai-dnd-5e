@@ -32,6 +32,20 @@ describe('reaction command lifecycle', () => {
     expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: true })
   })
 
+  it('sends and animates the chosen evasive reaction movement', async () => {
+    useReaction.mockResolvedValue({ reaction_effect: {
+      evasive_footwork: { faces: 10, rolls: [5], total: 5, ac_bonus: 5, ended: true },
+    } })
+    const deps = props()
+    const hook = renderHook(() => useCombatReactionFlow(deps))
+    await act(async () => hook.result.current.handleReaction('maneuver_move', 'enemy', 'hero', {
+      maneuver_move_path: [{ x: 4, y: 5 }], evasive_footwork: true,
+    }))
+    expect(useReaction).toHaveBeenCalledWith('session', 'maneuver_move', 'enemy', 'hero',
+      expect.objectContaining({ evasiveFootwork: true, maneuverMovePath: [{ x: 4, y: 5 }] }))
+    expect(deps.showDice).toHaveBeenCalledWith(expect.objectContaining({ source: 'server', faces: 10, result: 5 }))
+  })
+
   it.each(['shield', 'indomitable', 'precision_attack', 'sweeping_attack', 'trip_attack', 'bardic_maneuver_save'])('restores the original %s choice after a lost response and remount', async type => {
     useReaction.mockRejectedValueOnce(new Error('network'))
     const first = renderHook(() => useCombatReactionFlow(props()))

@@ -41,6 +41,7 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
           ...(option.maneuver_item_key ? { maneuverItemKey: option.maneuver_item_key } : {}),
           ...(option.maneuver_move_path != null ? { maneuverMovePath: option.maneuver_move_path } : {}),
           ...(option.maneuver_stand_up != null ? { maneuverStandUp: option.maneuver_stand_up } : {}),
+          ...(option.evasive_footwork != null ? { evasiveFootwork: option.evasive_footwork } : {}),
         } }
     }
     const remember = value => {
@@ -64,6 +65,11 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
       if (result.attack_maneuver_resolved) onAttackManeuverResolved?.(result)
       setReactionPrompt(result.reaction_prompt || null)
       if (result.dice_roll) showDice({ ...result.dice_roll, source: 'server' })
+      if (result.reaction_effect?.evasive_footwork) {
+        const die = result.reaction_effect.evasive_footwork
+        showDice({ source: 'server', faces: die.faces, result: die.total, rolls: die.rolls,
+          count: 1, label: '闪避步法：本次移动护甲加值' })
+      }
       const bardic = result.target_state?.save?.bardic_inspiration || result.reaction_effect?.bardic_inspiration
       if (bardic?.roll != null) showDice({ source: 'server', faces: Number(bardic.die.slice(1)),
         result: bardic.roll, rolls: [bardic.roll], count: 1, label: 'Bardic Inspiration' })

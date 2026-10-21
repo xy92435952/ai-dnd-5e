@@ -15,6 +15,13 @@ class MoveRequest(BaseModel):
     to_x: int
     to_y: int
     expected_turn_token: Optional[str] = None
+    evasive_footwork: Optional[StrictBool] = None
+
+    @model_validator(mode='after')
+    def require_evasive_intent(self):
+        if self.evasive_footwork and not (self.request_id and self.combat_id and self.expected_turn_token):
+            raise ValueError('闪避步法需要绑定本次移动、战斗与回合')
+        return self
 
 
 class ConditionRequest(BaseModel):
@@ -110,9 +117,12 @@ class ReactionRequest(BaseModel):
     maneuver_item_key: Optional[str] = Field(default=None, min_length=1, max_length=100)
     maneuver_move_path: Optional[list[ReactionMovePoint]] = Field(default=None, max_length=240)
     maneuver_stand_up: Optional[StrictBool] = None
+    evasive_footwork: Optional[StrictBool] = None
 
     @model_validator(mode="after")
     def server_bardic_dice(self):
+        if self.evasive_footwork is not None and self.reaction_type != 'maneuver_move':
+            raise ValueError('只有移动反应可以选择闪避步法')
         if (self.reaction_type == 'maneuver_move') != (self.maneuver_move_path is not None):
             raise ValueError('机动移动必须提交路线；其他反应不可指定移动路线')
         if self.maneuver_stand_up is not None and self.reaction_type != 'maneuver_move':

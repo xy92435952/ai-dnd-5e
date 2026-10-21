@@ -7,6 +7,12 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it('shows that evasive AC has already ended at the end of the move', () => {
+    const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
+      evasive_footwork: { faces: 10, rolls: [4], total: 4, ac_bonus: 4, ended: true },
+    } })
+    expect(view.sections.find(section => section.kind === 'dice').items).toContain('闪避步法 1d10 (4) = 4；移动期间AC+4，停步后已结束')
+  })
   it.each(['dice', 'damage_roll'])('shows a feint carried inside %s', key => {
     const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
       [key]: { maneuver_damage: { name: 'feinting', count: 1, faces: 8, rolls: [6], total: 6 } },
