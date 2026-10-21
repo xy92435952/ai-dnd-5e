@@ -10,6 +10,47 @@ from models import CombatState
 pytestmark = pytest.mark.integration
 
 
+@pytest.mark.parametrize('endpoint', ['spell', 'spell-confirm'])
+@pytest.mark.parametrize('kind', ['damage', 'control'])
+async def test_enemy_indomitable_spell_save_persists_and_does_not_repeat(client, db_session, spell_battle,
+        combat_server_dice, endpoint, kind):
+    from copy import deepcopy
+    session, caster, combat, headers, body = spell_battle
+    state = deepcopy(session.game_state)
+    state['enemies'][0].update(char_class='Fighter', level=9, conditions=[],
+        class_resources={'indomitable_remaining': 1})
+    session.game_state = state
+    caster.level = 5
+    caster.spell_slots = {'2nd': 2, '3rd': 2}
+    combat.entity_positions = {caster.id: {'x': 1, 'y': 1}, 'target': {'x': 6, 'y': 5}}
+    await db_session.commit()
+    combat_server_dice(d20=[2, 20], damage=[3])
+    body = {**body, 'spell_name': '火球术' if kind == 'damage' else '失明/耳聋',
+        'spell_level': 3 if kind == 'damage' else 2}
+    if kind == 'damage':
+        body['aoe_center'] = '6_5'
+    url = f'/game/combat/{session.id}'
+    if endpoint == 'spell-confirm':
+        prepared = await client.post(url + '/spell-roll', headers=headers, json=body)
+        assert prepared.status_code == 200, prepared.text
+        body = {'pending_spell_id': prepared.json()['pending_spell_id']}
+    responses = await asyncio.gather(*(client.post(url + '/' + endpoint, headers=headers, json=body) for _ in range(2)))
+    assert all(r.status_code == 200 for r in responses), [r.text for r in responses]
+    assert responses[0].json() == responses[1].json()
+    result = responses[0].json()
+    target_state = result['aoe_results'][0] if kind == 'damage' else result['target_state']
+    assert target_state['save']['indomitable']['original_d20'] == 2
+    assert target_state['save']['d20'] == 20 and target_state['save']['success']
+    await db_session.refresh(session)
+    await db_session.refresh(caster)
+    enemy = session.game_state['enemies'][0]
+    assert enemy['class_resources']['indomitable_remaining'] == 0
+    assert 'blinded' not in enemy['conditions']
+    assert caster.spell_slots['3rd' if kind == 'damage' else '2nd'] == 1
+    snapshot = (await client.get(url, headers=headers)).json()
+    assert snapshot['combat_id'] == combat.id
+
+
 @pytest.mark.parametrize('multiplayer', [False, True])
 async def test_sleep_server_area_hp_pool_and_retry_persist(client, db_session, spell_battle, sample_user, monkeypatch, multiplayer):
     from models import SessionMember

@@ -25,6 +25,19 @@ def can_reroll_save(character, save, *, death_save=False):
     return bool(failed and not save.get('auto_fail') and not save.get('indomitable') and indomitable_remaining(character))
 
 
+def maybe_auto_reroll_save(character, save, *, session=None, is_enemy=False, roller=None):
+    """Only AI-controlled defenders choose automatically; human saves need a prompt."""
+    if not can_reroll_save(character, save):
+        return save
+    if not is_enemy:
+        if session is None or isinstance(character, dict):
+            return save
+        from services.character_control_service import is_ai_controlled
+        if not is_ai_controlled(session, character):
+            return save
+    return reroll_failed_save(character, save, roller=roller)
+
+
 def reroll_failed_save(character, save, *, roller=None, death_save=False):
     from services.dnd_rules import roll_dice
     if not can_reroll_save(character, save, death_save=death_save):

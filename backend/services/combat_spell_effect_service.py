@@ -343,6 +343,8 @@ async def roll_spell_save(
     d20_roller=None,
     caster_id=None,
     combat=None,
+    session=None,
+    allow_auto_indomitable=True,
 ):
     """Roll a per-target spell save result, or return None for spells without saves."""
     if not save_ability:
@@ -365,6 +367,9 @@ async def roll_spell_save(
         return detail
     if target_enemy:
         save_detail = describe(roll_saving_throw(target_enemy, save_ability, spell_save_dc, **roll_options))
+        if allow_auto_indomitable:
+            from services.indomitable_service import maybe_auto_reroll_save
+            save_detail = maybe_auto_reroll_save(target_enemy, save_detail, is_enemy=True, roller=d20_roller)
         return maybe_use_legendary_resistance(
             target_enemy,
             save_detail,
@@ -382,7 +387,7 @@ async def roll_spell_save(
             **roll_options,
         )
         save_detail = describe(save_detail)
-        return _apply_bardic_to_spell_save_if_requested(
+        save_detail = _apply_bardic_to_spell_save_if_requested(
             target_character,
             target_id,
             save_detail,
@@ -392,6 +397,10 @@ async def roll_spell_save(
             bardic_target_id=bardic_target_id,
             bardic_spend_state=bardic_spend_state,
         )
+        if allow_auto_indomitable:
+            from services.indomitable_service import maybe_auto_reroll_save
+            save_detail = maybe_auto_reroll_save(target_character, save_detail, session=session, roller=d20_roller)
+        return save_detail
     return roll_saving_throw({}, save_ability, spell_save_dc)
 
 
@@ -689,6 +698,8 @@ async def apply_control_spell_to_target(
             d20_roller=d20_roller,
             caster_id=caster_id,
             combat=combat,
+            session=session,
+            allow_auto_indomitable=not is_condition_immune(target_enemy or target_character, condition_name),
         )
         saved = save_detail["success"]
 
@@ -758,6 +769,8 @@ async def apply_control_spell_to_target(
                 "conditions": target_enemy.get("conditions", []),
                 "condition_durations": target_enemy.get("condition_durations", {}),
                 "life_state": "dead" if target_enemy_hp is not None and target_enemy_hp <= 0 else "alive",
+                **({'save': save_detail, 'class_resources': dict(target_enemy.get('class_resources') or {})}
+                   if (save_detail or {}).get('indomitable') else {}),
             }
             if target_enemy else (
                 {
@@ -768,6 +781,7 @@ async def apply_control_spell_to_target(
                     "life_state": get_life_state(target_character),
                     "concentration": target_character.concentration,
                     "class_resources": target_character.class_resources or {},
+                    **({'save': save_detail} if (save_detail or {}).get('indomitable') else {}),
                 }
                 if target_character else None
             )

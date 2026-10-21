@@ -371,7 +371,7 @@ async def test_apply_confirmed_spell_effects_control_blocked_by_legendary_resist
     assert result.target_state["conditions"] == []
     assert enemies[0]["conditions"] == []
     assert enemies[0]["legendary_resistances_remaining"] == 0
-    assert result.enemies_changed is False
+    assert result.enemies_changed is True  # The resistance resource changed even though the condition was saved.
 
 
 @pytest.mark.asyncio

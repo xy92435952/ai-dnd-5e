@@ -61,6 +61,7 @@ async def apply_ai_damage_spell(
         total_damage=total_damage,
     )
     if resolution.spell_data.get("aoe", False):
+        resolution.aoe_results = []
         targets = all_characters if is_enemy else enemies_alive
         for target in [item for item in targets if item.get("hp_current", 0) > 0][:4]:
             target_id = str(target.get("id", ""))
@@ -77,7 +78,8 @@ async def apply_ai_damage_spell(
                 roll_dice_func=roll_dice_func,
                 target_for_evasion=target_for_evasion,
                 half_on_save_default=True,
-                caster=caster, combat=combat,
+                caster=caster, combat=combat, session=session,
+                target_is_enemy=not is_enemy,
             )
             target_components = apply_save_to_damage_components(
                 damage_components,
@@ -95,6 +97,8 @@ async def apply_ai_damage_spell(
                     damage_type=damage_type,
                     damage_components=target_components,
                 )
+                resolution.aoe_results.append(_enemy_damage_target_state(target,
+                    damage=damage_this, save_result=save_damage['save_result']))
             else:
                 target_character = await db.get(Character, target_id)
                 damage_this = save_damage["damage"]
@@ -106,6 +110,8 @@ async def apply_ai_damage_spell(
                         damage_components=target_components,
                     )
                     apply_character_damage(target_character, damage_this)
+                    resolution.aoe_results.append(_character_damage_target_state(target_character,
+                        damage=damage_this, save_result=save_damage['save_result']))
             resolution.damage += damage_this
 
         state["enemies"] = enemies
@@ -129,7 +135,7 @@ async def apply_ai_damage_spell(
             roll_dice_func=roll_dice_func,
             target_for_evasion=target_enemy,
             half_on_save_default=False,
-            caster=caster, combat=combat,
+            caster=caster, combat=combat, session=session, target_is_enemy=True,
         )
         target_components = apply_save_to_damage_components(
             damage_components,
@@ -172,7 +178,7 @@ async def apply_ai_damage_spell(
                 spell_data=resolution.spell_data,
                 spell_save_dc=spell_save_dc,
                 roll_dice_func=roll_dice_func,
-                caster=caster, combat=combat,
+                caster=caster, combat=combat, session=session,
             )
             target_components = apply_save_to_damage_components(
                 damage_components,
@@ -216,6 +222,7 @@ def _enemy_damage_target_state(
         "conditions": list(enemy.get("conditions", []) or []),
         "condition_durations": dict(enemy.get("condition_durations", {}) or {}),
         "save": save_result,
+        **({'class_resources': dict(enemy.get('class_resources') or {})} if (save_result or {}).get('indomitable') else {}),
     }
 
 
@@ -236,6 +243,7 @@ def _character_damage_target_state(
         "condition_durations": dict(character.condition_durations or {}),
         "concentration": character.concentration,
         "save": save_result,
+        **({'class_resources': dict(character.class_resources or {})} if (save_result or {}).get('indomitable') else {}),
     }
 
 
@@ -275,6 +283,7 @@ def damage_after_ai_enemy_save(
         roll_dice_func=roll_dice_func,
         target_for_evasion=enemy,
         half_on_save_default=False,
+        target_is_enemy=True,
     )["damage"]
 
 
@@ -306,6 +315,8 @@ def resolve_ai_save_damage(
     half_on_save_default: bool,
     caster=None,
     combat=None,
+    session=None,
+    target_is_enemy=False,
 ) -> dict[str, Any]:
     save_ability = spell_data.get("save")
     if not save_ability:
@@ -330,6 +341,9 @@ def resolve_ai_save_damage(
     if strike:
         save_detail['eldritch_strike'] = True
         save_detail['condition_disadvantage_reasons'] = [*save_detail.get('condition_disadvantage_reasons', []), 'eldritch_strike']
+    from services.indomitable_service import maybe_auto_reroll_save
+    save_detail = maybe_auto_reroll_save(target_for_evasion or target, save_detail,
+        session=session, is_enemy=target_is_enemy, roller=roll_dice_func)
     save_detail = maybe_use_legendary_resistance(
         target,
         save_detail,
@@ -360,6 +374,7 @@ def resolve_ai_character_save_damage(
     roll_dice_func: Callable[[str], dict[str, Any]],
     caster=None,
     combat=None,
+    session=None,
 ) -> dict[str, Any]:
     return resolve_ai_save_damage(
         {
@@ -374,7 +389,7 @@ def resolve_ai_character_save_damage(
         roll_dice_func=roll_dice_func,
         target_for_evasion=character,
         half_on_save_default=False,
-        caster=caster, combat=combat,
+        caster=caster, combat=combat, session=session,
     )
 
 

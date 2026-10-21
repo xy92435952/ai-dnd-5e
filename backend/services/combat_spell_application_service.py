@@ -208,7 +208,7 @@ async def apply_confirmed_spell_effects(
                     target_id,
                     save_ability=save_ability,
                     spell_save_dc=spell_save_dc,
-                    caster_id=caster_id, combat=combat,
+                    caster_id=caster_id, combat=combat, session=session,
                     use_bardic_inspiration=use_bardic_inspiration,
                     bardic_inspiration_roll=bardic_inspiration_roll,
                     bardic_target_id=bardic_target_id,
@@ -346,7 +346,7 @@ async def apply_confirmed_spell_effects(
             target_id,
             save_ability=save_ability,
             spell_save_dc=spell_save_dc,
-            caster_id=caster_id, combat=combat,
+            caster_id=caster_id, combat=combat, session=session,
             use_bardic_inspiration=use_bardic_inspiration,
             bardic_inspiration_roll=bardic_inspiration_roll,
             bardic_target_id=bardic_target_id,
@@ -460,7 +460,9 @@ async def apply_confirmed_spell_effects(
         result.target_state = control_result.get("target_state")
         if control_result.get("concentration_log"):
             result.concentration_logs.append(control_result["concentration_log"])
-        result.enemies_changed = control_result["applied"] and any(
+        result.enemies_changed = bool(control_result['applied']
+            or (result.save_detail or {}).get('indomitable')
+            or (result.save_detail or {}).get('legendary_resistance_used')) and any(
             enemy["id"] == target_id for enemy in enemies
         )
 
