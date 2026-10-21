@@ -2,6 +2,20 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 
+it('offers parry against the saved attacker with reaction and superiority-die cost', () => {
+  const onReact = vi.fn()
+  render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={{
+    trigger: 'incoming_attack', resolution_stage: 'before_damage', reactor_character_id: 'hero',
+    pending_reaction_id: 'incoming', combat_id: 'battle', attacker_id: 'ogre',
+    available_reactions: [{ type: 'parry', name: '招架', cost: '反应 + 1枚优势骰', effect: '1d10+2降低伤害' }],
+  }} />)
+  expect(screen.getByText('反应 + 1枚优势骰')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /招架/ }))
+  expect(onReact).toHaveBeenCalledWith('parry', 'ogre', 'hero', expect.objectContaining({
+    pending_reaction_id: 'incoming', combat_id: 'battle',
+  }))
+})
+
 it('keeps two same-name objects as separate disarm choices', () => {
   const onReact = vi.fn()
   render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={{ trigger: 'weapon_attack_roll',

@@ -7,6 +7,14 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it('shows the actual parry die and Dexterity modifier without treating it as healing', () => {
+    const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
+      type: 'reaction', reaction_type: 'parry', parry: { faces: 10, rolls: [3], total: 3, dex_modifier: 2, reduction: 5 },
+      damage_before_reaction: 3, damage_after_reaction: 0, actual_damage_prevented: 3,
+    } })
+    expect(view.sections.find(section => section.kind === 'dice').items).toContain('招架 1d10 (3) +2 = 减伤5')
+    expect(JSON.stringify(view)).toContain('实际减少3')
+  })
   it('shows that evasive AC has already ended at the end of the move', () => {
     const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
       evasive_footwork: { faces: 10, rolls: [4], total: 4, ac_bonus: 4, ended: true },

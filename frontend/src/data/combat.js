@@ -41,6 +41,7 @@ export const MANEUVERS = [
   { id: 'sweeping', name: '横扫攻击', desc: '近战命中后选择：以原检定横扫相邻且在武器触及内的另一目标，仅造成一枚优势骰伤害', icon: '⚔️', needsTarget: true, triggerOnly: true },
   { id: 'feinting', name: '佯攻攻击', desc: '附赠动作：选择5尺内目标，本回合对此目标的下一次攻击具有优势；命中追加优势骰，未命中也消耗机会', icon: '🎭', needsTarget: true },
   { id: 'evasive', name: '闪避步法', desc: '在移动模式或机动反应路线中勾选：移动时消耗1枚优势骰加入AC，停步即结束，不消耗额外动作', icon: '👣', triggerOnly: true },
+  { id: 'parry', name: '招架', desc: '受到近战攻击伤害时，在反应提示中选择：消耗反应和1枚优势骰，以骰值＋敏捷调整值降低本次伤害', icon: '🛡️', triggerOnly: true },
   { id: 'rally', name: '振奋', desc: '附赠动作：同伴获得优势骰＋魅力调整值的临时生命值，不叠加、保留较高值', icon: '📯', needsTarget: true },
   { id: 'trip', name: '绊摔', desc: '武器命中后选择：优势骰加入伤害；大型及更小目标力量豁免失败倒地', icon: '🦶', triggerOnly: true },
   { id: 'maneuvering', name: '机动攻击', desc: '武器命中后加入优势骰伤害；受益角色可消耗反应移动至多半速，不引发原攻击目标的借机攻击', icon: '👣', triggerOnly: true },

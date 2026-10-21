@@ -68,7 +68,11 @@ async def resolve_maneuver(
         raise CombatManeuverError(400, f"无效战技: {maneuver_name}，可用: {valid_maneuvers}")
     if maneuver_name == 'precision':
         raise CombatManeuverError(400, '精准攻击请通过本次攻击检定后的战技选择使用。')
-    if maneuver_name in {'sweeping', 'lunging', 'trip', 'goading', 'menacing', 'pushing', 'disarm', 'distracting'}:
+    if maneuver_name == 'parry':
+        raise CombatManeuverError(400, '招架请在受到近战攻击时的反应提示中选择。')
+    if maneuver_name == 'evasive':
+        raise CombatManeuverError(400, '闪避步法请在普通移动、准备移动或机动反应路线中勾选。')
+    if maneuver_name in {'sweeping', 'lunging', 'trip', 'goading', 'menacing', 'pushing', 'disarm', 'distracting', 'maneuvering'}:
         raise CombatManeuverError(400, '这项战技须随一次武器攻击使用，请通过攻击或命中后的战技选择。')
     if maneuver_name == 'feinting':
         from services.combat_feinting_service import resolve_feint

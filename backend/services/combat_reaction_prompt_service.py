@@ -53,6 +53,10 @@ def build_reaction_prompt(
     known_spells = set(player_check.known_spells or []) | set(player_check.prepared_spells or [])
     p_slots = dict(player_check.spell_slots or {})
     available_reactions = []
+    from services.combat_parry_service import parry_option
+    parry = parry_option(player_check, pending_reaction)
+    if parry:
+        available_reactions.append(parry)
 
     if ("Shield" in known_spells or "shield" in known_spells) and p_slots.get("1st", 0) > 0:
         shield_preview = calculate_shield_prevention(pending_reaction)

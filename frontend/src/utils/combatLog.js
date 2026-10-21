@@ -188,6 +188,7 @@ function formatCounterspellRule(effect = null) {
 
 function formatReactionPreventionRule(effect = null) {
   if (!effect || typeof effect !== 'object') return null
+  if (effect.parry) return `招架：伤害 ${effect.damage_before_reaction} → ${effect.damage_after_reaction}（实际减少${effect.actual_damage_prevented}）`
   const cutting = formatCuttingWordsRule(effect)
   if (cutting) return cutting
   const counterspell = formatCounterspellRule(effect)
@@ -394,6 +395,8 @@ function buildDiceSections(dice = null) {
   const entries = []
   const evasive = displayDice.evasive_footwork || displayDice.movement?.evasive_footwork
   if (evasive) entries.push(`闪避步法 1d${evasive.faces} (${evasive.rolls.join('+')}) = ${evasive.total}；移动期间AC+${evasive.ac_bonus}${evasive.ended ? '，停步后已结束' : ''}`)
+  const parry = displayDice.parry || displayDice.reaction_effect?.parry
+  if (parry) entries.push(`招架 1d${parry.faces} (${parry.rolls.join('+')}) ${formatSigned(parry.dex_modifier)} = 减伤${parry.reduction}`)
   const hazardSave = formatHazardSaveDice(displayDice)
   if (hazardSave) entries.push(hazardSave)
 

@@ -484,6 +484,7 @@ async def use_reaction(
     p_level = player.level
     derived = player.derived or {}
     attack_reaction_types = {
+        "parry",
         "shield",
         "uncanny_dodge",
         "hellish_rebuke",
@@ -646,6 +647,17 @@ async def use_reaction(
             **shield_result,
             **hp_result,
         }
+
+    elif req.reaction_type == 'parry':
+        from services.combat_parry_service import resolve_parry
+        reaction_effect = resolve_parry(player, pending_reaction)
+        ts['reaction_used'] = True
+        ts.pop('pending_attack_reaction', None)
+        _save_ts(combat, player_id, ts)
+        details = reaction_effect['parry']
+        reaction_target_name = pending_reaction.get('attacker_name') or '攻击者'
+        narration = (f"{player.name}使用招架：优势骰{details['total']}{details['dex_modifier']:+d}，"
+            f"本次伤害由{reaction_effect['damage_before_reaction']}降为{reaction_effect['damage_after_reaction']}。")
 
     elif req.reaction_type == "uncanny_dodge":
         # Rogue 5+: halve incoming damage
@@ -1032,6 +1044,10 @@ async def use_reaction(
         target_state = damaged_enemy_state
     # 反应骰子动画
     reaction_dice = None
+    if req.reaction_type == 'parry':
+        die = reaction_effect['parry']
+        reaction_dice = {'faces': die['faces'], 'result': die['total'], 'rolls': die['rolls'],
+            'label': '招架优势骰', 'count': 1}
     if req.reaction_type == "hellish_rebuke":
         reaction_dice = {"faces": 10, "result": rebuke_roll["total"], "rolls": rebuke_roll["rolls"], "label": "地狱斥责 2d10", "count": 2}
 
