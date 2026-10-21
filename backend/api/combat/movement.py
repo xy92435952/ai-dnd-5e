@@ -116,6 +116,7 @@ async def _execute_combat_move(
     session_id: str, req: MoveRequest,
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
+    continuation: dict | None = None,
 ):
     """在战斗格子上移动实体（每回合最多 6 格 = 30ft）"""
     session = await get_session_or_404(session_id, db)
@@ -123,7 +124,7 @@ async def _execute_combat_move(
     enemy_inventory_before = enemy_inventory_snapshot(session)
     if not session.combat_active:
         raise HTTPException(400, "当前不在战斗中")
-    await assert_can_act(session, user_id, req.entity_id, db)
+    await assert_can_act(session, user_id, req.entity_id, db, allow_incapacitated=bool(continuation))
 
     combat_result = await db.execute(select(CombatState).where(CombatState.session_id == session_id))
     combat = combat_result.scalars().first()
@@ -147,11 +148,18 @@ async def _execute_combat_move(
     # ── 使用回合状态追踪移动力 ────────────────────────────
     ts  = _get_ts(combat, req.entity_id)
     from services.combat_death_save_service import turn_token
-    if ts.get('sentinel_stop_turn_token') == turn_token(combat):
+    if not continuation and ts.get('sentinel_stop_turn_token') == turn_token(combat):
         raise HTTPException(400, '哨兵攻击令你的速度降为0，持续至当前回合结束。')
     from services.combat_turn_limits_service import refresh_form_turn_limits
     ts = await refresh_form_turn_limits(db, session, combat, req.entity_id, ts)
-    stand_result = await _apply_stand_up_for_moving_entity(db, session, req.entity_id, ts)
+    if continuation:
+        from services.combat_movement_rules_service import StandUpResult
+        saved_stand = continuation['stand']
+        mover = await db.get(Character, req.entity_id)
+        stand_result = StandUpResult(turn_state=ts, conditions=list(mover.conditions or []),
+            stood_up=saved_stand['stood_up'], movement_cost=saved_stand['movement_cost'])
+    else:
+        stand_result = await _apply_stand_up_for_moving_entity(db, session, req.entity_id, ts)
     ts = stand_result.turn_state
     cur = positions.get(str(req.entity_id))
     evasive = None
@@ -170,44 +178,37 @@ async def _execute_combat_move(
     if cur:
         # Chebyshev 距离（对角移动和直线移动同等消耗，符合 5e 标准规则）
         dist      = max(abs(cur["x"] - req.to_x), abs(cur["y"] - req.to_y))
-        try:
-            validate_displacement_allowed(stand_result.conditions, dist, condition_durations)
-        except MovementRuleError as exc:
-            raise HTTPException(400, "Cannot move while speed is 0") from exc
-        try:
-            validate_frightened_movement(
-                stand_result.conditions,
-                condition_durations,
-                cur,
-                destination,
-                positions,
-            )
-        except MovementRuleError as exc:
-            raise HTTPException(400, _movement_rule_error_detail(exc)) from exc
-        grapple_drag = build_grapple_drag_result(
-            actor_id=str(req.entity_id),
-            actor_from=cur,
-            actor_to=destination,
-            positions=positions,
-            targets=await _get_grapple_drag_candidates(db, session, req.entity_id, positions),
-            grid_data=dict(combat.grid_data or {}),
-        )
-        if grapple_drag and not grapple_drag.get("applied"):
-            raise HTTPException(400, _grapple_drag_error_detail(grapple_drag))
-        base_movement_cost = int(grapple_drag.get("movement_cost", dist) if grapple_drag else dist)
-        movement_cost_breakdown = build_movement_cost_breakdown(
-            dict(combat.grid_data or {}),
-            cur,
-            destination,
-            base_cost=base_movement_cost,
-            ignore_difficult_terrain=bool(ts.get("mobile_ignores_difficult_terrain")),
-        )
-        movement_cost = int(movement_cost_breakdown.get("movement_cost", base_movement_cost) or base_movement_cost)
-        remaining = ts["movement_max"] - ts["movement_used"]
-        if movement_cost > remaining:
-            raise HTTPException(400, f"移动消耗 {movement_cost} 格超出剩余移动力（剩余 {remaining} 格）")
-        if req.evasive_footwork:
-            evasive = start_evasive(await db.get(Character, req.entity_id))
+        if continuation:
+            from services.combat_evasive_service import restore_evasive
+            evasive = continuation['evasive']
+            restore_evasive(req.entity_id, evasive)
+            opp_results = continuation['opportunities']
+            movement_cost = continuation['movement_cost']
+            movement_cost_breakdown = continuation['movement_cost_breakdown']
+            grapple_drag = continuation['grapple_drag']
+        else:
+            try:
+                validate_displacement_allowed(stand_result.conditions, dist, condition_durations)
+                validate_frightened_movement(stand_result.conditions, condition_durations, cur, destination, positions)
+            except MovementRuleError as exc:
+                raise HTTPException(400, _movement_rule_error_detail(exc)) from exc
+            grapple_drag = build_grapple_drag_result(
+                actor_id=str(req.entity_id), actor_from=cur, actor_to=destination, positions=positions,
+                targets=await _get_grapple_drag_candidates(db, session, req.entity_id, positions),
+                grid_data=dict(combat.grid_data or {}))
+            if grapple_drag and not grapple_drag.get('applied'):
+                raise HTTPException(400, _grapple_drag_error_detail(grapple_drag))
+            base_movement_cost = int(grapple_drag.get('movement_cost', dist) if grapple_drag else dist)
+            movement_cost_breakdown = build_movement_cost_breakdown(
+                dict(combat.grid_data or {}), cur, destination, base_cost=base_movement_cost,
+                ignore_difficult_terrain=bool(ts.get('mobile_ignores_difficult_terrain')))
+            movement_cost = int(movement_cost_breakdown.get('movement_cost', base_movement_cost) or base_movement_cost)
+            remaining = ts['movement_max'] - ts['movement_used']
+            if movement_cost > remaining:
+                raise HTTPException(400, f'移动消耗 {movement_cost} 格超出剩余移动力（剩余 {remaining} 格）')
+            if req.evasive_footwork:
+                evasive = start_evasive(await db.get(Character, req.entity_id))
+        _save_ts(combat, req.entity_id, ts)
 
         # ── 借机攻击检查（移动前，使用旧位置计算相邻性）────
         # 脱离接战的实体不触发借机攻击
@@ -217,8 +218,11 @@ async def _execute_combat_move(
             old_pos=cur,
             new_pos=destination,
         )
-        if dist > 0 and not ts.get("disengaged"):
-            opp_results = await _resolve_opportunity_attacks(
+        mover = await db.get(Character, req.entity_id)
+        from services.combat_action_rules_service import incapacitating_reasons
+        previously_stopped = any((entry.get('result') or {}).get('movement_stop') for entry in opp_results)
+        if dist > 0 and not ts.get("disengaged") and not previously_stopped and not incapacitating_reasons(mover):
+            new_opportunities = await _resolve_opportunity_attacks(
                 db       = db,
                 session  = session,
                 combat   = combat,
@@ -230,10 +234,38 @@ async def _execute_combat_move(
                     grapple_drag,
                 ) if grapple_drag else positions,
                 excluded_actor_ids=ready_reaction_actor_ids,
+                allow_incoming_reactions=True,
             )
-        for opp in opp_results:
+        else:
+            new_opportunities = []
+        for opp in new_opportunities:
             if opp.get("log"):
                 db.add(opp["log"])
+        opp_results = [*opp_results, *new_opportunities]
+        ts = _get_ts(combat, req.entity_id)
+        pending_prompt = next((entry.get('reaction_prompt') for entry in new_opportunities if entry.get('reaction_prompt')), None)
+        if pending_prompt:
+            from services.combat_move_continuation_service import save_paused_move, public_move_state
+            ts = save_paused_move(combat, req, turn_state=ts, stand_result=stand_result, evasive=evasive,
+                opp_results=opp_results, movement_cost=movement_cost,
+                movement_cost_breakdown=movement_cost_breakdown, grapple_drag=grapple_drag)
+            stop_evasive(req.entity_id)
+            await commit_revisioned(db, session, session_changed=enemy_inventory_snapshot(session) != enemy_inventory_before, combat_changed=True)
+            snapshot = await _build_combat_snapshot(db, session, combat, viewer_character_id=str(req.entity_id))
+            from schemas.ws_events import CombatUpdate
+            await _broadcast_combat(session, combat, CombatUpdate(actor_id=req.entity_id, action='move',
+                reaction_prompt=pending_prompt), db=db)
+            return {'entity_id': req.entity_id, 'x': cur['x'], 'y': cur['y'],
+                'positions': positions, 'entity_positions': positions, 'combat': snapshot,
+                'combat_revision': int(session.combat_revision or 0), 'session_revision': int(session.session_revision or 0),
+                'pending_movement': True, 'reaction_prompt': pending_prompt,
+                'pending_save': bool(ts.get('pending_indomitable')), 'turn_state': public_move_state(ts),
+                'movement_used': ts['movement_used'], 'movement_max': ts['movement_max'],
+                'narration': f'{entity_name} 的移动等待反应结算，尚未离开当前格。',
+                'movement': {'type': 'movement', 'pending': True, 'from': cur, 'to': cur,
+                    'attempted_to': destination, **({'evasive_footwork': {**evasive, 'ended': False}} if evasive else {})},
+                'opportunity_attacks': [{'attacker': entry['attacker'], 'target': entry['target'], **entry['result']} for entry in opp_results],
+                'combat_over': False, 'outcome': None}
 
         movement_stop = next(
             (

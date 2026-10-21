@@ -46,6 +46,22 @@ describe('reaction command lifecycle', () => {
     expect(deps.showDice).toHaveBeenCalledWith(expect.objectContaining({ source: 'server', faces: 10, result: 5 }))
   })
 
+  it('keeps interrupted movement waiting and does not animate its paid evasive die twice', async () => {
+    useReaction.mockResolvedValue({ pending_movement: true, pending_save: true,
+      reaction_prompt: { pending_reaction_id: 'concentration-save' },
+      movement_result: { movement: { evasive_footwork: { faces: 10, rolls: [4], total: 4 } } },
+      dice_roll: { faces: 10, rolls: [3], result: 3, label: '招架优势骰' },
+      actor_state: { target_id: 'hero', class_resources: { superiority_dice_remaining: 2 } } })
+    const deps = props()
+    const hook = renderHook(() => useCombatReactionFlow(deps))
+    await act(async () => hook.result.current.handleReaction('parry'))
+    expect(deps.showDice).toHaveBeenCalledTimes(1)
+    expect(deps.showDice).toHaveBeenCalledWith(expect.objectContaining({ rolls: [3], source: 'server' }))
+    expect(deps.setReactionPrompt).toHaveBeenCalledWith({ pending_reaction_id: 'concentration-save' })
+    expect(deps.setClassResources).toHaveBeenCalledWith({ superiority_dice_remaining: 2 })
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+  })
+
   it.each(['parry', 'shield', 'indomitable', 'precision_attack', 'sweeping_attack', 'trip_attack', 'bardic_maneuver_save'])('restores the original %s choice after a lost response and remount', async type => {
     useReaction.mockRejectedValueOnce(new Error('network'))
     const first = renderHook(() => useCombatReactionFlow(props()))

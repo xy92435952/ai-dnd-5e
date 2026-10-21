@@ -57,6 +57,12 @@ def stop_evasive(actor_id):
     _windows.set(remaining)
 
 
+def restore_evasive(actor_id, paid_die):
+    """Resume the same paid movement window without spending or rolling again."""
+    if paid_die:
+        _windows.set({**(_windows.get() or {}), str(actor_id): int(paid_die['ac_bonus'])})
+
+
 def move_command_payload(req):
     # Omitted optional options must not change fingerprints of existing receipts.
     return req.model_dump(exclude={'evasive_footwork'} if req.evasive_footwork is None else set())

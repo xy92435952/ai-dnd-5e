@@ -1000,9 +1000,7 @@ export interface paths {
         put?: never;
         /**
          * Use Reaction
-         * @description Player uses reaction during enemy turn.
-         *     reaction_type: "shield" | "counterspell" | "decline" | "uncanny_dodge" | "hellish_rebuke" | "absorb_elements"
-         *     Called by frontend when an enemy attack or spell cast offers a reaction prompt.
+         * @description Resolve a saved combat reaction or saving throw and continue its interrupted action.
          */
         post: operations["use_reaction_game_combat__session_id__reaction_post"];
         delete?: never;
@@ -2924,6 +2922,11 @@ export interface components {
              */
             pending_maneuver: boolean;
             /**
+             * Pending Movement
+             * @default false
+             */
+            pending_movement: boolean;
+            /**
              * Pending Save
              * @default false
              */
@@ -4006,6 +4009,20 @@ export interface components {
             opportunity_attacks: {
                 [key: string]: unknown;
             }[];
+            /**
+             * Pending Movement
+             * @default false
+             */
+            pending_movement: boolean;
+            /**
+             * Pending Save
+             * @default false
+             */
+            pending_save: boolean;
+            /** Reaction Prompt */
+            reaction_prompt?: {
+                [key: string]: unknown;
+            } | null;
             /** Session Revision */
             session_revision?: number | null;
             /** X */

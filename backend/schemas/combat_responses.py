@@ -40,6 +40,7 @@ class CombatActionResult(BaseModel):
     combat_over: Optional[bool] = None
     outcome: Optional[str] = None             # "victory" | "defeat" | None
     pending_save: bool = False
+    pending_movement: bool = False
     pending_maneuver: bool = False
     attack_maneuver_resolved: bool = False
     attack_save_resolved: bool = False
@@ -75,6 +76,9 @@ class MoveResult(BaseModel):
     y: int
     movement_used: Optional[int] = None
     movement_remaining: Optional[int] = None
+    pending_movement: bool = False
+    pending_save: bool = False
+    reaction_prompt: Optional[dict[str, Any]] = None
     opportunity_attacks: list[dict[str, Any]] = []   # [{attacker, target, log, result}]
 
 

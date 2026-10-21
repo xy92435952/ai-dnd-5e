@@ -40,6 +40,7 @@ async def resolve_opportunity_attacks(
     positions: dict[str, Any],
     excluded_actor_ids: list[Any] | set[Any] | tuple[Any, ...] | None = None,
     moving_turn_state_override: dict[str, Any] | None = None,
+    allow_incoming_reactions: bool = False,
 ) -> list[dict[str, Any]]:
     """
     检查并解析因移动触发的借机攻击（Opportunity Attack，5e PHB p.195）。
@@ -133,6 +134,18 @@ async def resolve_opportunity_attacks(
                     extra_damage_notes = sustained.extra_damage_notes
                 enemy_turn_state["reaction_used"] = True
                 save_turn_state(combat, enemy["id"], enemy_turn_state)
+
+                if allow_incoming_reactions and result.attack_roll['hit']:
+                    from services.combat_move_continuation_service import resolve_movement_hit
+                    entry = await resolve_movement_hit(db, session, combat, moving_char,
+                        attacker=enemy, result=result, damage_components=sustained.damage_components,
+                        movement_stop=_sentinel_movement_stop(attacker=enemy, target_name=moving_char.name,
+                            old_pos=old_pos, new_pos=new_pos, attack_hit=True))
+                    results.append(entry)
+                    from services.combat_action_rules_service import incapacitating_reasons
+                    if entry.get('reaction_prompt') or entry['result'].get('movement_stop') or incapacitating_reasons(moving_char):
+                        break
+                    continue
 
                 if result.attack_roll["hit"]:
                     armor_retaliation_damage = get_armor_of_agathys_retaliation_damage(moving_char)

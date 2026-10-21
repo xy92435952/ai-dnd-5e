@@ -1998,6 +1998,11 @@
             "title": "Pending Maneuver",
             "type": "boolean"
           },
+          "pending_movement": {
+            "default": false,
+            "title": "Pending Movement",
+            "type": "boolean"
+          },
           "pending_save": {
             "default": false,
             "title": "Pending Save",
@@ -4774,6 +4779,28 @@
             },
             "title": "Opportunity Attacks",
             "type": "array"
+          },
+          "pending_movement": {
+            "default": false,
+            "title": "Pending Movement",
+            "type": "boolean"
+          },
+          "pending_save": {
+            "default": false,
+            "title": "Pending Save",
+            "type": "boolean"
+          },
+          "reaction_prompt": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reaction Prompt"
           },
           "session_revision": {
             "anyOf": [
@@ -10403,7 +10430,7 @@
     },
     "/game/combat/{session_id}/reaction": {
       "post": {
-        "description": "Player uses reaction during enemy turn.\nreaction_type: \"shield\" | \"counterspell\" | \"decline\" | \"uncanny_dodge\" | \"hellish_rebuke\" | \"absorb_elements\"\nCalled by frontend when an enemy attack or spell cast offers a reaction prompt.",
+        "description": "Resolve a saved combat reaction or saving throw and continue its interrupted action.",
         "operationId": "use_reaction_game_combat__session_id__reaction_post",
         "parameters": [
           {

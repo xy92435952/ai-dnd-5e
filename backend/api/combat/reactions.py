@@ -385,6 +385,16 @@ def spell_reaction_payload(req):
 
 @router.post("/combat/{session_id}/reaction", response_model=CombatActionResult)
 async def use_reaction(
+    session_id: str, req: ReactionRequest,
+    db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id),
+):
+    """Resolve a saved combat reaction or saving throw and continue its interrupted action."""
+    from services.combat_move_continuation_service import finish_movement_reaction
+    return await finish_movement_reaction(db, session_id=session_id, req=req,
+        user_id=user_id, resolve_reaction=_use_reaction)
+
+
+async def _use_reaction(
     session_id: str,
     req: ReactionRequest,
     db: AsyncSession = Depends(get_db),
