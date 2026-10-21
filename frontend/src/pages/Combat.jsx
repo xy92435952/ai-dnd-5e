@@ -328,6 +328,8 @@ export default function Combat() {
   // ── 渲染 ───────────────────────────────────────────────
   if (['objective_success', 'objective_failed'].includes(combatOver)) return (
       <div className="combat-page-shell encounter-result-page">
+        {runtime.maneuverNeedsRecovery && <button type="button" className="btn-primary"
+          disabled={isProcessing || combatSyncBlocked} onClick={() => actions.handleManeuver()}>确认战技结果</button>}
         <CombatOutcomeOverlay combatOver={combatOver} encounterResult={session?.game_state?.last_encounter_result}
           resultLoading={resultLoading} resultError={resultError} onRetryResult={reloadEncounterResult}
           onReturn={() => navigate(`/adventure/${sessionId}`)} />
@@ -347,6 +349,8 @@ export default function Combat() {
           disabled={isProcessing || combatSyncBlocked} onClick={actions.handleRecoverCheck}>
           取回检定结果
         </button>}
+        {runtime.maneuverNeedsRecovery && <button type="button" className="btn-primary"
+          disabled={isProcessing || combatSyncBlocked} onClick={() => actions.handleManeuver()}>确认战技结果</button>}
       </div>
     )
   }
@@ -375,6 +379,12 @@ export default function Combat() {
         <span>上次移动／救援／检定尚未确认，请取回原行动结果。</span>
         <button type="button" className="btn-primary" disabled={isProcessing || combatSyncBlocked}
           onClick={actions.handleRecoverCheck}>取回检定结果</button>
+      </div>}
+
+      {runtime.maneuverNeedsRecovery && <div className="combat-recovery-banner" role="status">
+        <span>上次战技尚未确认，请取回原结果。</span>
+        <button type="button" className="btn-primary" disabled={isProcessing || combatSyncBlocked}
+          onClick={() => actions.handleManeuver()}>确认战技结果</button>
       </div>}
 
       {runtime.attackNeedsRecovery && !combatOver && <div className="combat-recovery-banner" role="status">
@@ -408,7 +418,7 @@ export default function Combat() {
         currentTurnEntity={currentTurnEntity}
         controlledCharacter={controlledCharacter}
         combatOver={combatOver}
-        isPlayerTurn={canActThisTurn && !combatSyncBlocked && !runtime.attackNeedsRecovery && !runtime.spellNeedsRecovery}
+        isPlayerTurn={canActThisTurn && !combatSyncBlocked && !runtime.attackNeedsRecovery && !runtime.spellNeedsRecovery && !runtime.maneuverNeedsRecovery}
         isProcessing={isProcessing}
         syncBlocked={combatSyncBlocked}
         room={room}
@@ -512,8 +522,8 @@ export default function Combat() {
         playerSpellSlots={playerSpellSlots}
         controlledCharacter={controlledCharacter}
         isProcessing={isProcessing}
-        isPlayerTurn={canActThisTurn && !combatSyncBlocked && !runtime.attackNeedsRecovery && !runtime.spellNeedsRecovery}
-        canDelayTurn={canDelayTurn && !combatSyncBlocked && !runtime.attackNeedsRecovery && !runtime.spellNeedsRecovery}
+        isPlayerTurn={canActThisTurn && !combatSyncBlocked && !runtime.attackNeedsRecovery && !runtime.spellNeedsRecovery && !runtime.maneuverNeedsRecovery}
+        canDelayTurn={canDelayTurn && !combatSyncBlocked && !runtime.attackNeedsRecovery && !runtime.spellNeedsRecovery && !runtime.maneuverNeedsRecovery}
         delayTurnOptions={delayTurnOptions}
         delayAfterEntityId={delayAfterEntityId}
         syncBlocked={combatSyncBlocked}

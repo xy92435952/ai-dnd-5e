@@ -907,8 +907,7 @@ export interface paths {
         put?: never;
         /**
          * Use Maneuver
-         * @description Battle Master maneuver: consume 1 superiority die and apply effect.
-         *     Maneuvers: precision, trip, disarm, riposte, menacing, pushing, goading
+         * @description Resolve a turn-bound maneuver and replay its original result on retry.
          */
         post: operations["use_maneuver_game_combat__session_id__maneuver_post"];
         delete?: never;
@@ -3690,8 +3689,16 @@ export interface components {
         };
         /** ManeuverRequest */
         ManeuverRequest: {
+            /** Character Id */
+            character_id?: string | null;
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
             /** Maneuver Name */
             maneuver_name: string;
+            /** Request Id */
+            request_id?: string | null;
             /** Target Id */
             target_id: string;
         };

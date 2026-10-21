@@ -161,6 +161,7 @@ def _boundary_character(
         race="Human",
         char_class="Fighter",
         level=3 if battle_master else 1,
+        subclass="Battle Master" if battle_master else None,
         ability_scores={"str": 16, "dex": 14, "con": 14, "int": 14, "wis": 12, "cha": 10},
         derived={
             "hp_max": 18,
@@ -920,7 +921,7 @@ async def test_same_owner_cannot_mix_combat_actor_or_target_ids_between_sessions
         headers=headers,
         json={"maneuver_name": "trip", "target_id": char_b.id},
     )
-    assert maneuver.status_code == 403
+    assert maneuver.status_code == 403, maneuver.text
 
     await db_session.refresh(char_a)
     await db_session.refresh(char_b)

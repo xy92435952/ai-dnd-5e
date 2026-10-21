@@ -103,6 +103,9 @@ export default function CombatOverlays({
 
       {maneuverModalOpen && (
         <ManeuverModal
+          combat={combat}
+          playerId={playerId}
+          selectedTarget={selectedTarget}
           diceType={playerSubclassEffects?.superiority_die || 'd8'}
           remaining={classResources?.superiority_dice_remaining ?? 0}
           known={classResources?.maneuvers_known ?? classResources?.maneuvers ?? playerSubclassEffects?.maneuvers ?? []}

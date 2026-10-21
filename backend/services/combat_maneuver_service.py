@@ -68,6 +68,9 @@ async def resolve_maneuver(
         raise CombatManeuverError(400, f"无效战技: {maneuver_name}，可用: {valid_maneuvers}")
     if maneuver_name == 'precision':
         raise CombatManeuverError(400, '精准攻击请通过本次攻击检定后的战技选择使用。')
+    if maneuver_name == 'rally':
+        from services.combat_rally_service import resolve_rally
+        return await resolve_rally(db, session=session, combat=combat, actor=actor_char, target_id=target_id)
     if maneuver_name not in {'precision', 'trip', 'disarm', 'riposte', 'menacing', 'pushing', 'goading'}:
         raise CombatManeuverError(400, '此战技的攻击或反应流程尚在接入，当前不会消耗优势骰。')
 

@@ -522,7 +522,9 @@ describe('useCombatSpecialActions', () => {
 
     expect(rollDice3DMock).not.toHaveBeenCalled()
     expect(deps.showDice).toHaveBeenCalledWith({ source: 'server', faces: 8, result: 6, label: '战技·trip_attack' })
-    expect(maneuverMock).toHaveBeenCalledWith('sess-1', 'trip_attack', 'enemy-1')
+    expect(maneuverMock).toHaveBeenCalledWith('sess-1', 'trip_attack', 'enemy-1', expect.objectContaining({
+      request_id: expect.any(String), combat_id: 'battle', character_id: 'controlled-paladin', expected_turn_token: '1:0:controlled-paladin',
+    }))
     expect(deps.setClassResources).toHaveBeenCalledWith({ superiority_dice_remaining: 2 })
   })
 })

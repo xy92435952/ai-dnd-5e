@@ -3724,6 +3724,7 @@ async def test_multiplayer_maneuver_broadcasts_maneuver_result_details(
     host_char = room_data["host_char"]
 
     host_char.char_class = "Fighter"
+    host_char.subclass = "Battle Master"
     host_char.level = 3
     host_char.derived = {
         **(host_char.derived or {}),

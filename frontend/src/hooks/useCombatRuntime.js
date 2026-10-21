@@ -225,7 +225,7 @@ export function useCombatRuntime({
     isProcessing,
     setIsProcessing,
     processingRef,
-    canActThisTurn: derived.canActThisTurn && !flow.attackNeedsRecovery && !flow.spellNeedsRecovery && !flow.smiteNeedsRecovery && !flow.reactionNeedsRecovery && !flow.bossNeedsRecovery,
+    canActThisTurn: derived.canActThisTurn && !flow.attackNeedsRecovery && !flow.spellNeedsRecovery && !flow.smiteNeedsRecovery && !flow.reactionNeedsRecovery && !flow.bossNeedsRecovery && !flow.maneuverNeedsRecovery,
     selectedTarget,
     entities: derived.entities,
     entityPositions: derived.entityPositions,
@@ -339,6 +339,11 @@ export function useCombatRuntime({
       setError('请先重试确认刚才的传奇／巢穴动作。')
       return
     }
+    if (flow.maneuverNeedsRecovery) {
+      if (fn === flow.handleManeuver) return fn?.(...args)
+      setError('请先取回上次战技的结果。')
+      return
+    }
     if (flow.attackNeedsRecovery && ![flow.handleAttack, flow.handleReaction, flow.handleCancelReaction].includes(fn)) {
       setError('请先继续结算攻击')
       return undefined
@@ -410,6 +415,7 @@ export function useCombatRuntime({
     turnNeedsRecovery: flow.turnNeedsRecovery,
     checkNeedsRecovery,
     attackNeedsRecovery: flow.attackNeedsRecovery,
+    maneuverNeedsRecovery: flow.maneuverNeedsRecovery,
     spellNeedsRecovery: flow.spellNeedsRecovery,
     spellWaiting: flow.spellWaiting,
     actions: {

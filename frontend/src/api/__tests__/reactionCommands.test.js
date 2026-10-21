@@ -6,6 +6,11 @@ vi.mock('axios', () => ({ default: { create: () => ({ post,
 import { gameApi } from '../client'
 
 describe('reaction API payload', () => {
+  it('keeps a maneuver bound to its request, actor and original turn', async () => {
+    const intent = { request_id: 'intent', combat_id: 'battle', character_id: 'fighter', expected_turn_token: '1:0:fighter' }
+    await gameApi.maneuver('s', 'rally', 'ally', intent)
+    expect(post).toHaveBeenLastCalledWith('/game/combat/s/maneuver', { ...intent, maneuver_name: 'rally', target_id: 'ally' })
+  })
   it('sends only the chosen original die identity and keeps old choices unchanged', async () => {
     await gameApi.useReaction('s', 'indomitable', null, 'hero', {
       pendingReactionId: 'save', combatId: 'battle', indomitableDie: 'other',

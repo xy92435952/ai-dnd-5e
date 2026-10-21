@@ -8061,6 +8061,28 @@ button.companion-signal-item:focus-visible {
   display: grid;
   gap: 6px;
 }
+.maneuver-modal-ally {
+  display: grid;
+  gap: 8px;
+  color: var(--text-bright);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.maneuver-modal-ally select {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px;
+  border: 1px solid var(--wood-light);
+  background: var(--bg);
+  color: var(--text-bright);
+}
+.maneuver-modal-ally select:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.maneuver-modal-ally span {
+  color: var(--text-dim);
+}
 .maneuver-modal-item {
   min-width: 0;
 }

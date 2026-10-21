@@ -251,8 +251,20 @@ class SpellConfirmRequest(BaseModel):
 
 
 class ManeuverRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     maneuver_name: str
     target_id: str
+    request_id: Optional[str] = Field(default=None, min_length=1, max_length=128)
+    combat_id: Optional[str] = None
+    expected_turn_token: Optional[str] = None
+    character_id: Optional[str] = None
+
+    @model_validator(mode='after')
+    def require_bound_intent(self):
+        values = [self.request_id, self.combat_id, self.expected_turn_token, self.character_id]
+        if (self.maneuver_name == 'rally' or any(values)) and not all(values):
+            raise ValueError('战技必须绑定原请求、战斗、角色与回合。')
+        return self
 
 
 class CombatInspectRequest(CombatTurnCommand):

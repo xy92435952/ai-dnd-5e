@@ -307,8 +307,9 @@ export const gameApi = {
     }),
 
   // 战技 (Battle Master Maneuvers)
-  maneuver: (sessionId, maneuverName, targetId) =>
+  maneuver: (sessionId, maneuverName, targetId, intent = {}) =>
     api.post(`/game/combat/${sessionId}/maneuver`, {
+      ...intent,
       maneuver_name: maneuverName,
       target_id: targetId,
     }),

@@ -3,6 +3,21 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import ManeuverModal from '../ManeuverModal'
 
 describe('ManeuverModal', () => {
+  it('requires a living companion for Rally and sends its explicit target', () => {
+    const onUse = vi.fn()
+    const combat = { turn_order: [{ character_id: 'hero' }, { character_id: 'ally' },
+      { character_id: 'down' }, { character_id: 'enemy', is_enemy: true }], entities: {
+      hero: { name: 'Fighter', hp_current: 10 }, ally: { name: 'Wizard', hp_current: 10 },
+      down: { name: 'Down', hp_current: 0 }, enemy: { name: 'Goblin', hp_current: 10 } } }
+    render(<ManeuverModal known={['rally']} diceType="d8" remaining={2} onUse={onUse} onClose={vi.fn()}
+      combat={combat} playerId="hero" selectedTarget="enemy" />)
+    const button = screen.getByRole('button', { name: /发动战技 振奋/ })
+    expect(button).toBeDisabled()
+    expect(screen.getAllByRole('option')).toHaveLength(2)
+    fireEvent.change(screen.getByLabelText('振奋的同伴'), { target: { value: 'ally' } })
+    fireEvent.click(button)
+    expect(onUse).toHaveBeenCalledWith('rally', 'ally')
+  })
   it('explains the Precision trigger without offering a detached die expenditure', () => {
     const onUse = vi.fn()
     render(<ManeuverModal diceType="d8" remaining={3} onUse={onUse} onClose={vi.fn()} />)

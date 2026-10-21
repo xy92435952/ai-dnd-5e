@@ -8,14 +8,22 @@
  *   onClose   - () => void
  */
 import { MANEUVERS } from '../../data/combat'
+import { useState } from 'react'
 
-export default function ManeuverModal({ diceType, remaining, known, onUse, onClose }) {
+export default function ManeuverModal({ diceType, remaining, known, combat, playerId, selectedTarget, onUse, onClose }) {
+  const [rallySelection, setRallySelection] = useState('')
+  const allies = (combat?.turn_order || []).filter(entry => !entry.is_enemy && entry.character_id !== playerId
+    && combat.entities?.[entry.character_id]?.hp_current > 0)
+  const rallyTarget = [rallySelection, selectedTarget].find(id => allies.some(entry => entry.character_id === id)) || ''
   const hasDice = remaining > 0
   const available = MANEUVERS.filter(m => !known || known.includes(m.id))
   const unavailableReason = hasDice ? '' : '没有可用优越骰'
   const handleUse = (maneuverId) => {
     if (!hasDice) return
-    onUse(maneuverId)
+    if (maneuverId === 'rally') {
+      if (!rallyTarget || combat?.turn_states?.[playerId]?.bonus_action_used) return
+      onUse(maneuverId, rallyTarget)
+    } else onUse(maneuverId)
     onClose()
   }
 
@@ -38,6 +46,16 @@ export default function ManeuverModal({ diceType, remaining, known, onUse, onClo
             优越骰: {diceType} × {remaining}
           </div>
         </div>
+        {available.some(m => m.id === 'rally') && <label className="maneuver-modal-ally">
+          振奋的同伴
+          <select aria-label="振奋的同伴" value={rallyTarget} onChange={event => setRallySelection(event.target.value)}>
+            <option value="">选择一名同伴</option>
+            {allies.map(entry => <option key={entry.character_id} value={entry.character_id}>
+              {combat.entities[entry.character_id].name || entry.name || entry.character_id}
+            </option>)}
+          </select>
+          <span>附赠动作；同伴须能看见或听见你。本游戏简化：临时生命值不叠加，保留较高值，相同则保留原来源。</span>
+        </label>}
         <div className="maneuver-modal-list" role="list" aria-label="可用战技">
           {!available.length && <p role="status">没有可在此处使用的已学战技。</p>}
           {available.map(m => (
@@ -50,9 +68,9 @@ export default function ManeuverModal({ diceType, remaining, known, onUse, onClo
               <button
                 type="button"
                 className="maneuver-modal-action"
-                disabled={!hasDice || m.triggerOnly}
-                title={unavailableReason || (m.triggerOnly ? m.desc : m.name)}
-                aria-disabled={!hasDice || m.triggerOnly}
+                disabled={!hasDice || m.triggerOnly || (m.id === 'rally' && (!rallyTarget || combat?.turn_states?.[playerId]?.bonus_action_used))}
+                title={unavailableReason || (m.triggerOnly ? m.desc : m.id === 'rally' && !rallyTarget ? '先选择振奋的同伴' : m.name)}
+                aria-disabled={!hasDice || m.triggerOnly || (m.id === 'rally' && (!rallyTarget || combat?.turn_states?.[playerId]?.bonus_action_used))}
                 aria-label={`发动战技 ${m.name}。${m.desc}`}
                 onClick={() => handleUse(m.id)}
               >

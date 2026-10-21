@@ -68,7 +68,7 @@ async def test_resolve_maneuver_uses_known_maneuver_list_when_present():
     assert "trip" in exc.value.detail
 
 
-@pytest.mark.parametrize('name', ['rally', 'parry', 'sweeping', 'commanders', 'evasive', 'feinting', 'lunging', 'maneuvering', 'distracting'])
+@pytest.mark.parametrize('name', ['parry', 'sweeping', 'commanders', 'evasive', 'feinting', 'lunging', 'maneuvering', 'distracting'])
 async def test_unimplemented_trigger_never_spends_or_rolls_a_die(monkeypatch, name):
     from services import combat_maneuver_service as service
     actor = FakeActor()

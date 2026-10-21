@@ -18,6 +18,7 @@ const {
   getSkillBarMock,
   roomsGetMock,
   attackRollMock,
+  maneuverMock,
   damageRollMock,
   moveMock,
   combatActionMock,
@@ -107,6 +108,7 @@ const {
   getSkillBarMock: vi.fn(),
   roomsGetMock: vi.fn(),
   attackRollMock: vi.fn(),
+  maneuverMock: vi.fn(),
   damageRollMock: vi.fn(),
   moveMock: vi.fn(),
   combatActionMock: vi.fn(),
@@ -135,6 +137,7 @@ vi.mock('../../api/client', () => ({
     endTurn: endTurnMock,
     inspectEnemy: inspectEnemyMock,
     attackRoll: attackRollMock,
+    maneuver: maneuverMock,
     damageRoll: damageRollMock,
     move: moveMock,
     combatAction: combatActionMock,
@@ -181,6 +184,7 @@ describe('Combat render smoke', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     useReactionMock.mockReset()
+    maneuverMock.mockReset()
     rollDice3DMock.mockReset()
     wsEvents.current = null
     wsConnectedMock.mockReturnValue(false)
@@ -254,6 +258,22 @@ describe('Combat render smoke', () => {
     localStorage.removeItem('user')
     sessionStorage.clear()
     cleanup()
+  })
+
+  it('restores and reconfirms the original maneuver through its visible recovery button', async () => {
+    const intent = { request_id: 'saved-rally', combat_id: 'battle-1', character_id: 'char-1',
+      expected_turn_token: '1:0:char-1', maneuver_name: 'rally', target_id: 'ally' }
+    sessionStorage.setItem('combat-maneuver:sess-1', JSON.stringify(intent))
+    maneuverMock.mockResolvedValue({ action: 'maneuver', narration: '振奋已结算' })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    await screen.findByRole('button', { name: '确认战技结果' })
+    await screen.findByRole('button', { name: /结束回合/ })
+    expect(screen.getByRole('button', { name: /结束回合/ })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '确认战技结果' }))
+    await waitFor(() => expect(maneuverMock).toHaveBeenCalledWith('sess-1', 'rally', 'ally', intent))
+    await waitFor(() => expect(screen.queryByRole('button', { name: '确认战技结果' })).not.toBeInTheDocument())
   })
 
   it('restores an unfinished hit and settles damage without another attack', async () => {

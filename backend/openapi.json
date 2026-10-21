@@ -4052,10 +4052,57 @@
         "type": "object"
       },
       "ManeuverRequest": {
+        "additionalProperties": false,
         "properties": {
+          "character_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Character Id"
+          },
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
           "maneuver_name": {
             "title": "Maneuver Name",
             "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
           },
           "target_id": {
             "title": "Target Id",
@@ -9741,7 +9788,7 @@
     },
     "/game/combat/{session_id}/maneuver": {
       "post": {
-        "description": "Battle Master maneuver: consume 1 superiority die and apply effect.\nManeuvers: precision, trip, disarm, riposte, menacing, pushing, goading",
+        "description": "Resolve a turn-bound maneuver and replay its original result on retry.",
         "operationId": "use_maneuver_game_combat__session_id__maneuver_post",
         "parameters": [
           {

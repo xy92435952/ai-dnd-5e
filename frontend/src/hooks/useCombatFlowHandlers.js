@@ -359,6 +359,7 @@ export function useCombatFlowHandlers({
     reactionRecoveryPrompt,
     reactionNeedsRecovery,
     handleManeuver,
+    maneuverNeedsRecovery,
   } = useCombatSpecialActions({
     onAttackManeuverResolved,
     sessionId,
@@ -420,5 +421,6 @@ export function useCombatFlowHandlers({
     reactionNeedsRecovery,
     ...bossFlow,
     handleManeuver,
+    maneuverNeedsRecovery,
   }
 }

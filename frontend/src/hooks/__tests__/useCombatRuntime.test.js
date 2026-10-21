@@ -130,6 +130,16 @@ describe('useCombatRuntime', () => {
     expect(page.setError).toHaveBeenCalledWith('请先继续结算攻击')
   })
 
+  it('recovers the original maneuver even when a newer attack is waiting', () => {
+    captures.flowOverrides = { maneuverNeedsRecovery: true, attackNeedsRecovery: true }
+    const { result, page } = renderRuntime()
+    result.current.actions.handleManeuver()
+    expect(captures.flowResult.handleManeuver).toHaveBeenCalledOnce()
+    result.current.actions.handleEndTurn()
+    expect(captures.flowResult.handleEndTurn).not.toHaveBeenCalled()
+    expect(page.setError).toHaveBeenCalledWith('请先取回上次战技的结果。')
+  })
+
   function renderRuntime(overrides = {}) {
     const page = {
       combat: {
