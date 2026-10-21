@@ -66,7 +66,7 @@ class FakeCombatService:
     def get_attack_count(self, *_args):
         return 1
 
-    def get_attack_modifiers(self, *_args):
+    def get_attack_modifiers(self, *_args, target_id=None):
         return False, False
 
     def get_defense_modifiers(self, *_args):

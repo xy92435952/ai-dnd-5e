@@ -371,6 +371,8 @@ async def handle_ai_spell_action(
         all_characters,
     )
     if combat_over:
+        from services.combat_source_maneuver_service import expire_source_maneuvers
+        await expire_source_maneuvers(db, session, combat, clear=True)
         session.combat_active = False
         old_combat = (
             await db.execute(select(CombatState).where(CombatState.session_id == session_id))
@@ -379,6 +381,8 @@ async def handle_ai_spell_action(
             await db.delete(old_combat)
 
     flag_modified(session, "game_state")
+    from services.combat_source_maneuver_service import refresh_goading_snapshots
+    await refresh_goading_snapshots(db, session, spell_resolution.target_state, spell_resolution.aoe_results)
     await commit_revisioned(
         db,
         session,

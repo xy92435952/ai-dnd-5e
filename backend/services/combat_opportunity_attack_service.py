@@ -91,6 +91,7 @@ async def resolve_opportunity_attacks(
                     ]
                 result = svc.resolve_melee_attack(
                     attacker_derived=enemy.get("derived", {}),
+                    attacker_entity=enemy, target_id=moving_id,
                     target_derived=get_effective_derived(moving_char),
                     advantage=advantage,
                     attacker_conditions=list(enemy.get("conditions", [])),
@@ -224,6 +225,7 @@ async def resolve_opportunity_attacks(
                         ]
                     result = svc.resolve_melee_attack(
                         attacker_derived=player.derived or {},
+                        attacker_entity=player, target_id=moving_id,
                         target_derived=moving_enemy.get("derived", {}),
                         advantage=advantage,
                         attacker_conditions=list(player.conditions or []),
@@ -333,6 +335,7 @@ async def resolve_opportunity_attacks(
                     ]
                 result = svc.resolve_melee_attack(
                     attacker_derived=get_effective_derived(companion),
+                    attacker_entity=companion, target_id=moving_id,
                     target_derived=moving_enemy.get("derived", {}),
                     advantage=advantage,
                     attacker_conditions=list(companion.conditions or []),

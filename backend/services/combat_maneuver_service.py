@@ -68,7 +68,7 @@ async def resolve_maneuver(
         raise CombatManeuverError(400, f"无效战技: {maneuver_name}，可用: {valid_maneuvers}")
     if maneuver_name == 'precision':
         raise CombatManeuverError(400, '精准攻击请通过本次攻击检定后的战技选择使用。')
-    if maneuver_name in {'sweeping', 'lunging', 'trip'}:
+    if maneuver_name in {'sweeping', 'lunging', 'trip', 'goading'}:
         raise CombatManeuverError(400, '这项战技须随一次武器攻击使用，请通过攻击或命中后的战技选择。')
     if maneuver_name == 'rally':
         from services.combat_rally_service import resolve_rally
@@ -255,16 +255,6 @@ def _resolve_maneuver_effect(
         payload["push_distance"] = 15
         payload["extra_damage"] = sd_value
         return f"⚔️ {actor_name} 使用推击！{target_name} 被推开15尺，额外伤害{sd_value}"
-
-    if maneuver_name == "goading":
-        save = _roll_target_save(target, ability="wis")
-        goaded = save["total"] < maneuver_dc
-        payload.update(save_roll=save["d20"], save_total=save["total"], dc=maneuver_dc)
-        payload["goaded"] = goaded
-        payload["extra_damage"] = sd_value
-        if goaded:
-            return f"⚔️ {actor_name} 使用激怒攻击！{target_name} 攻击其他目标时有劣势，额外伤害{sd_value}"
-        return f"⚔️ {actor_name} 使用激怒攻击，{target_name} 不受影响！额外伤害{sd_value}"
 
     return f"⚔️ {actor_name} 使用了未知战技"
 

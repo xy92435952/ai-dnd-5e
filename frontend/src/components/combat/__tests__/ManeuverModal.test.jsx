@@ -3,6 +3,14 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import ManeuverModal from '../ManeuverModal'
 
 describe('ManeuverModal', () => {
+  it('offers goading at a weapon hit rather than spending a standalone action', () => {
+    const onUse = vi.fn()
+    render(<ManeuverModal known={['goading']} diceType="d8" remaining={2} onUse={onUse} onClose={vi.fn()} />)
+    const button = screen.getByRole('button', { name: /发动战技 挑衅攻击/ })
+    expect(button).toBeDisabled()
+    fireEvent.click(button)
+    expect(onUse).not.toHaveBeenCalled()
+  })
   it('requires a living companion for Rally and sends its explicit target', () => {
     const onUse = vi.fn()
     const combat = { turn_order: [{ character_id: 'hero' }, { character_id: 'ally' },

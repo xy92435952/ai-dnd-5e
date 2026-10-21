@@ -7,6 +7,13 @@ import {
 } from '../conditionRules'
 
 describe('buildConditionSummaries', () => {
+  it('explains goading without claiming forced movement or unconditional attack disadvantage', () => {
+    const [summary] = buildConditionSummaries(['goaded'])
+    expect(summary.label).toBe('受到挑衅')
+    expect(summary.summary).toContain('法术攻击')
+    expect(summary.summary).toContain('自由选择')
+    expect(buildConditionImpactTags(['goaded']).map(tag => tag.label)).not.toContain('攻击劣势')
+  })
   it('extracts end-of-turn repeat save metadata for Bardic prompts', () => {
     expect(getEndOfTurnRepeatSaveConditions(['blinded', 'poisoned'], {
       blinded: {

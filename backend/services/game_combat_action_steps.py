@@ -148,6 +148,7 @@ def execute_attack_action(
 
     attack_result = combat_service.resolve_melee_attack(
         attacker_derived=player_derived,
+        attacker_entity=player, target_id=target_id,
         target_derived=target_derived,
         advantage=advantage,
         is_ranged=is_ranged,

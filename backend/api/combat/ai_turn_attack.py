@@ -358,6 +358,8 @@ async def handle_ai_attack_action(
                 if natural: actor_derived = {**actor_derived, 'natural_weapon_damage':natural['damage'],'damage_type':natural['damage_type']}
             result_obj = svc.resolve_melee_attack(
                 attacker_derived=actor_derived,
+                attacker_entity=e if is_enemy else achar,
+                target_id=target_id,
                 target_derived=ai_target_derived,
                 advantage=extra_adv if atk_idx == 0 else False,
                 disadvantage=target_dodging or (bool(defender_interception) and atk_idx == 0),
@@ -625,6 +627,8 @@ async def handle_ai_attack_action(
     combat_over, outcome = ((False, None) if automatic_objective(combat)
                             else svc.check_combat_over(enemies, player_hp_for_outcome))
     if combat_over:
+        from services.combat_source_maneuver_service import expire_source_maneuvers
+        await expire_source_maneuvers(db, session, combat, clear=True)
         session.combat_active = False
         try:
             _old_cs = (await db.execute(select(CombatState).where(CombatState.session_id == session_id))).scalars().first()
@@ -634,6 +638,8 @@ async def handle_ai_attack_action(
             pass
 
     player_targeted = bool(is_enemy and target_id and await db.get(Character, target_id))
+    from services.combat_source_maneuver_service import refresh_goading_snapshots
+    await refresh_goading_snapshots(db, session, target_state)
     player_can_react = False
     reaction_prompt = None
     response_advance_result = dict(advance_result or {})

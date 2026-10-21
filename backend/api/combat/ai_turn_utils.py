@@ -147,6 +147,9 @@ async def advance_ai_turn(
 ):
     """Advance combat state to the next turn and reset the next actor's turn state."""
     current_index = combat.current_turn_index or 0
+    if turn_order:
+        from services.combat_source_maneuver_service import expire_source_maneuvers
+        await expire_source_maneuvers(db, session, combat, source_id=turn_order[current_index]['character_id'])
     round_started = next_index == 0
     combat.current_turn_index = next_index
     if round_started:

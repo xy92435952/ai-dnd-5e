@@ -360,10 +360,14 @@ async def _resolve_legendary_attack(
             "ranged_attack_bonus": attack_bonus,
         },
     }
+    from services.combat_condition_service import get_attack_modifiers
+    advantage, disadvantage = get_attack_modifiers(
+        attacker['conditions'], actor, target_id=target_id)
     attack_roll = roll_attack(
         attacker,
         target_snapshot,
         is_ranged=_is_ranged_legendary_action(action),
+        advantage=advantage, disadvantage=disadvantage,
     )
     attack_roll.update({
         "attacker_id": str(actor.get("id") or ""),

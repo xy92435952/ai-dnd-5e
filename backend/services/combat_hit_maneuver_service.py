@@ -56,6 +56,9 @@ async def offer_hit_maneuver(db, *, session, combat, character, pending, origin)
     if 'trip' in learned:
         options.append({'type': 'trip_attack', 'label': '绊摔攻击', 'target_id': pending['target_id'],
             'character_id': str(character.id), 'cost': '消耗1枚优势骰加入伤害；大型及更小目标力量豁免失败倒地，不消耗反应'})
+    if 'goading' in learned:
+        options.append({'type': 'goading_attack', 'label': '挑衅攻击', 'target_id': pending['target_id'],
+            'character_id': str(character.id), 'cost': '消耗1枚优势骰加入伤害；感知豁免失败后攻击其他人具有劣势，不消耗反应'})
     if not options:
         return None
     prompt = {'trigger': 'weapon_attack_roll', 'resolution_stage': 'before_attack_effect', 'can_react': True,
@@ -68,14 +71,14 @@ async def offer_hit_maneuver(db, *, session, combat, character, pending, origin)
     return prompt
 
 
-async def choose_trip_attack(db, *, session, combat, character, pending):
-    if not pending.get('hit') or pending.get('maneuver') or 'trip' not in known_maneuvers(character):
-        raise HTTPException(400, '本次攻击不能使用绊摔攻击。')
+async def choose_saving_maneuver(db, *, session, combat, character, pending, name):
+    from services.combat_maneuver_save_service import SAVE_MANEUVERS, start_maneuver_save
+    if name not in SAVE_MANEUVERS or not pending.get('hit') or pending.get('maneuver') or name not in known_maneuvers(character):
+        raise HTTPException(400, '本次攻击不能使用这项战技。')
     if (character.class_resources or {}).get('superiority_dice_remaining', 0) <= 0:
         raise HTTPException(400, '没有剩余优势骰。')
     from services.combat_attack_maneuver_service import spend_declared_maneuver
-    from services.combat_maneuver_save_service import start_maneuver_save
-    pending['maneuver'] = spend_declared_maneuver(character, 'trip')
+    pending['maneuver'] = {**spend_declared_maneuver(character, name), 'source_id': str(character.id)}
     return await start_maneuver_save(db, session=session, combat=combat, character=character, pending=pending)
 
 

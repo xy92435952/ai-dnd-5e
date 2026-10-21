@@ -156,6 +156,8 @@ async def handle_ai_special_action(
     combat_over, outcome = ((False, None) if automatic_objective(combat)
                             else await _check_party_combat_outcome(db, session, enemies, all_characters))
     if combat_over:
+        from services.combat_source_maneuver_service import expire_source_maneuvers
+        await expire_source_maneuvers(db, session, combat, clear=True)
         session.combat_active = False
         old_combat = (
             await db.execute(select(CombatState).where(CombatState.session_id == session_id))
@@ -163,6 +165,8 @@ async def handle_ai_special_action(
         if old_combat:
             await db.delete(old_combat)
 
+    from services.combat_source_maneuver_service import refresh_goading_snapshots
+    await refresh_goading_snapshots(db, session, target_state, target_results)
     await commit_revisioned(
         db,
         session,

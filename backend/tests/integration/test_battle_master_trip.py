@@ -96,10 +96,12 @@ async def test_trip_attached_to_hit_damage_and_saved_once(client, db_session, tr
     ('decline', 'indomitable', None), ('bardic_maneuver_save', 'indomitable', None),
     (None, 'indomitable', 'before'), (None, 'indomitable', 'after'),
 ])
+@pytest.mark.parametrize('maneuver', ['trip', 'goading'])
 async def test_target_player_controls_save_then_attacker_resumes(client, db_session, trip_battle,
-        sample_user, monkeypatch, bardic, choice, fault):
+        sample_user, monkeypatch, bardic, choice, fault, maneuver):
     session, combat, hero, headers, body, calls = trip_battle
     session.is_multiplayer, session.host_user_id = True, sample_user.id
+    hero.class_resources = {**hero.class_resources, 'maneuvers_known': [maneuver, 'precision', 'rally']}
     guest = User(id=str(uuid4()), username='trip-guest', password_hash='unused')
     scores = dict(str=10, dex=10, con=10, int=10, wis=10, cha=10)
     defender = Character(id=str(uuid4()), session_id=session.id, user_id=guest.id, is_player=True,
@@ -125,7 +127,7 @@ async def test_target_player_controls_save_then_attacker_resumes(client, db_sess
     attack = await client.post(url + '/attack-roll', headers=headers, json=body)
     assert attack.status_code == 200, attack.text
     selected = await client.post(url + '/reaction', headers=headers, json={
-        'character_id': hero.id, 'combat_id': combat.id, 'reaction_type': 'trip_attack', 'target_id': defender.id,
+        'character_id': hero.id, 'combat_id': combat.id, 'reaction_type': f'{maneuver}_attack', 'target_id': defender.id,
         'pending_reaction_id': attack.json()['reaction_prompt']['pending_reaction_id']})
     assert selected.status_code == 200 and selected.json()['pending_save'], selected.text
     assert selected.json()['reaction_prompt'] is None
@@ -183,7 +185,7 @@ async def test_target_player_controls_save_then_attacker_resumes(client, db_sess
     await db_session.refresh(hero)
     await db_session.refresh(combat)
     assert defender.hp_current == 38
-    assert ('prone' in defender.conditions) == (choice == 'decline')
+    assert (('prone' if maneuver == 'trip' else 'goaded') in defender.conditions) == (choice == 'decline')
     assert defender.class_resources['indomitable_remaining'] == int(choice == 'decline')
     if bardic: assert defender.class_resources['bardic_inspiration']['uses_remaining'] == int(bardic == 'decline')
     assert hero.class_resources['superiority_dice_remaining'] == 2

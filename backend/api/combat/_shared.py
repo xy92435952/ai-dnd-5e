@@ -359,6 +359,8 @@ def _project_turn_states_for_viewer(
     projected: dict = {}
     public_ready_action_actor_ids = public_ready_action_actor_ids or set()
     for entity_id, state in dict(turn_states or {}).items():
+        if entity_id == '_source_maneuvers':
+            continue
         if not isinstance(state, dict):
             projected[entity_id] = state
             continue

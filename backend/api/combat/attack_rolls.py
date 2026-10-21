@@ -399,7 +399,7 @@ async def damage_roll(
     from services.combat_hit_maneuver_service import apply_sweeping_damage
     sweeping = await apply_sweeping_damage(db, session=session, combat=combat, character=player, pending=pending, enemies=enemies)
     from services.combat_maneuver_save_service import apply_maneuver_condition
-    maneuver_effect = await apply_maneuver_condition(db, session=session, pending=pending, enemies=enemies, target_state=target_state)
+    maneuver_effect = await apply_maneuver_condition(db, session=session, combat=combat, pending=pending, enemies=enemies, target_state=target_state)
     if maneuver_effect:
         narration += f" {maneuver_effect['narration']}"
     target_results = [sweeping['target_state']] if sweeping and sweeping.get('target_state') else []
@@ -477,6 +477,9 @@ async def damage_roll(
         check_combat_over=svc.check_combat_over,
     )
     smite_target = next((enemy for enemy in enemies if str(enemy.get("id")) == str(damage_resolution.target_id)), None)
+    if combat_over:
+        from services.combat_source_maneuver_service import refresh_goading_snapshots
+        await refresh_goading_snapshots(db, session, target_state, target_results)
     can_smite = can_offer_smite(player, is_ranged=pending.get("is_ranged", False),
         target=smite_target, combat_over=combat_over)
     ts = _get_ts(combat, attacker_entity_id)

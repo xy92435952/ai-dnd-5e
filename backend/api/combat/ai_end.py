@@ -37,6 +37,8 @@ async def end_combat(
     encounter_result = await settle_objective(db, session, combat, aborted=True) if combat else None
     from services.combat_rescue_service import clear_rescue_links
     await clear_rescue_links(db,session)
+    from services.combat_source_maneuver_service import expire_source_maneuvers
+    await expire_source_maneuvers(db, session, combat, clear=True)
     session.combat_active = False
     if combat:
         await db.delete(combat)

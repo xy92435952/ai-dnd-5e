@@ -236,7 +236,7 @@ async def _roll_ai_spell_attack(
         target_conditions.append("dodging")
 
     caster_conditions = _entity_conditions(caster)
-    attacker_advantage, attacker_disadvantage = get_attack_modifiers(caster_conditions, caster)
+    attacker_advantage, attacker_disadvantage = get_attack_modifiers(caster_conditions, caster, target_id=spell_target)
     defense_advantage, defense_disadvantage = get_defense_modifiers(target_conditions)
     is_ranged_spell_attack = spell_attack_is_ranged(spell_data)
 

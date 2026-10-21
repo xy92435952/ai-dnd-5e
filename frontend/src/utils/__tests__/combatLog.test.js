@@ -7,6 +7,13 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it('separates goading weapon damage from its Wisdom save', () => {
+    const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
+      maneuver_damage: { name: 'goading', count: 1, faces: 10, rolls: [4], total: 4 },
+      maneuver_effect: { name: 'goading', save: { total: 8, dc: 15, success: false } },
+    } })
+    expect(view.sections.find(section => section.kind === 'dice').items).toEqual(['挑衅 1d10 (4) = 4', '挑衅感知豁免 8 vs DC15：失败'])
+  })
   it('keeps trip damage and its saving throw distinct', () => {
     const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
       maneuver_damage: { name: 'trip', count: 2, faces: 10, rolls: [3, 4], total: 7 },

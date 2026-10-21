@@ -202,6 +202,7 @@ async def predict_action_endpoint(
     attack_advantage_sources, attack_disadvantage_sources = get_attack_modifier_sources(
         attacker_conditions,
         attacker,
+        target_id=req.target_id,
     )
     attack_disadvantage, ranged_penalty = apply_ranged_close_penalty(
         atk_dis=bool(attack_disadvantage_sources),

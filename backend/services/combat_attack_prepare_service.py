@@ -207,6 +207,7 @@ async def prepare_attack_roll(
     attacker_advantage_sources, attacker_disadvantage_sources = get_attack_modifier_sources(
         player_conditions,
         player,
+        target_id=resolved_target_id,
     )
     defense_advantage_sources, defense_disadvantage_sources = get_defense_modifier_sources(
         target_conditions,

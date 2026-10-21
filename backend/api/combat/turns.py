@@ -241,6 +241,8 @@ async def _end_player_turn_locked(
                 ))
 
     # ── 推进回合 ──────────────────────────────────────────
+    from services.combat_source_maneuver_service import expire_source_maneuvers
+    await expire_source_maneuvers(db, session, combat, source_id=current_cid)
     delayed_turn = None
     lair_turn_order = list(turn_order)
     lair_current_index = turn_index

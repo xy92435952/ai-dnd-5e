@@ -834,7 +834,7 @@ async def _resolve_enemy_ready_attack(
     if target_turn_state.get("dodging") and "dodging" not in target_conditions:
         target_conditions.append("dodging")
 
-    attack_advantage, attack_disadvantage = combat_service.get_attack_modifiers(actor_conditions, enemy_actor)
+    attack_advantage, attack_disadvantage = combat_service.get_attack_modifiers(actor_conditions, enemy_actor, target_id=target.id)
     defense_advantage, defense_disadvantage = combat_service.get_defense_modifiers(target_conditions)
     positions = _ready_leaves_reach_positions_override(
         combat,

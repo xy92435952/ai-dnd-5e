@@ -45,5 +45,5 @@ export const MANEUVERS = [
   { id: 'riposte',   name: '反击',     desc: '敌人攻击未中时用反应攻击 + 优越骰伤害', icon: '⚔️', needsTarget: false },
   { id: 'menacing',  name: '威慑攻击', desc: '目标感知豁免失败则恐惧 + 优越骰伤害', icon: '😱', needsTarget: true  },
   { id: 'pushing',   name: '推力攻击', desc: '将目标推开15尺 + 优越骰伤害', icon: '💨', needsTarget: true  },
-  { id: 'goading',   name: '引诱攻击', desc: '目标攻击你以外的生物有劣势 + 优越骰伤害', icon: '🤬', needsTarget: true  },
+  { id: 'goading', name: '挑衅攻击', desc: '武器命中后选择：加入优势骰伤害；感知豁免失败后攻击其他人具有劣势，至你下一回合结束', icon: '🤬', triggerOnly: true },
 ]

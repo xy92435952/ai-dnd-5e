@@ -81,6 +81,7 @@ async def resolve_offhand_attack(
 
     attack = combat_service.resolve_melee_attack(
         attacker_derived=player.derived or {} if player else {},
+        attacker_entity=player, target_id=target['id'],
         target_derived=target["derived"],
         advantage=advantage,
         is_offhand=True,

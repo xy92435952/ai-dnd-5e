@@ -160,6 +160,7 @@ async def resolve_confusion_random_melee_attack(
     } if d20_roller else {}
     attack_result = combat_service.resolve_melee_attack(
         attacker_derived=actor_derived,
+        attacker_entity=actor, target_id=target['id'],
         target_derived=target_derived,
         attacker_conditions=_actor_conditions(actor),
         target_conditions=target["conditions"],

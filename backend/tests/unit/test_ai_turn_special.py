@@ -1,4 +1,5 @@
 import pytest
+from unittest.mock import AsyncMock
 
 
 @pytest.fixture(autouse=True)
@@ -222,7 +223,7 @@ async def test_handle_ai_special_action_uses_recharge_damage_and_spends_ability(
         "api.combat.ai_turn_special.roll_saving_throw",
         lambda *_args, **_kwargs: {"ability": "dex", "dc": 13, "total": 10, "success": False},
     )
-    monkeypatch.setattr("api.combat.ai_turn_special.tick_ai_actor_conditions", lambda **_kwargs: [])
+    monkeypatch.setattr("api.combat.ai_turn_special.resolve_ai_end_of_turn", AsyncMock(return_value=[]))
 
     async def fake_advance(combat, _session, _db, _turn_order, next_index):
         combat.current_turn_index = next_index
@@ -299,7 +300,7 @@ async def test_handle_ai_special_action_area_recharge_hits_multiple_targets(monk
         {"ability": "dex", "dc": 13, "total": 16, "success": True},
     ])
     monkeypatch.setattr("api.combat.ai_turn_special.roll_saving_throw", lambda *_args, **_kwargs: next(saves))
-    monkeypatch.setattr("api.combat.ai_turn_special.tick_ai_actor_conditions", lambda **_kwargs: [])
+    monkeypatch.setattr("api.combat.ai_turn_special.resolve_ai_end_of_turn", AsyncMock(return_value=[]))
 
     async def fake_advance(combat, _session, _db, _turn_order, next_index):
         combat.current_turn_index = next_index
@@ -380,7 +381,7 @@ async def test_handle_ai_special_action_applies_failed_save_condition(monkeypatc
         "api.combat.ai_turn_special.roll_saving_throw",
         lambda *_args, **_kwargs: {"ability": "con", "dc": 13, "total": 9, "success": False},
     )
-    monkeypatch.setattr("api.combat.ai_turn_special.tick_ai_actor_conditions", lambda **_kwargs: [])
+    monkeypatch.setattr("api.combat.ai_turn_special.resolve_ai_end_of_turn", AsyncMock(return_value=[]))
 
     async def fake_advance(combat, _session, _db, _turn_order, next_index):
         combat.current_turn_index = next_index
@@ -455,7 +456,7 @@ async def test_handle_ai_special_action_does_not_apply_condition_on_successful_s
         "api.combat.ai_turn_special.roll_saving_throw",
         lambda *_args, **_kwargs: {"ability": "con", "dc": 13, "total": 18, "success": True},
     )
-    monkeypatch.setattr("api.combat.ai_turn_special.tick_ai_actor_conditions", lambda **_kwargs: [])
+    monkeypatch.setattr("api.combat.ai_turn_special.resolve_ai_end_of_turn", AsyncMock(return_value=[]))
 
     async def fake_advance(combat, _session, _db, _turn_order, next_index):
         combat.current_turn_index = next_index
@@ -528,7 +529,7 @@ async def test_handle_ai_special_action_respects_condition_immunity(monkeypatch)
         "api.combat.ai_turn_special.roll_saving_throw",
         lambda *_args, **_kwargs: {"ability": "con", "dc": 13, "total": 9, "success": False},
     )
-    monkeypatch.setattr("api.combat.ai_turn_special.tick_ai_actor_conditions", lambda **_kwargs: [])
+    monkeypatch.setattr("api.combat.ai_turn_special.resolve_ai_end_of_turn", AsyncMock(return_value=[]))
 
     async def fake_advance(combat, _session, _db, _turn_order, next_index):
         combat.current_turn_index = next_index

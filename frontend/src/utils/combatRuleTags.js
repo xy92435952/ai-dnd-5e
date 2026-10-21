@@ -186,6 +186,7 @@ function sourceLabel(value) {
 }
 
 function localizeSourceText(value) {
+  if (value === 'goading attack: another target') return '挑衅：攻击其他目标'
   const text = normalizeText(value)
   const match = text.match(/^(attacker|target)\s+([a-zA-Z][a-zA-Z0-9_\-\s]*)$/i)
   if (!match) return text

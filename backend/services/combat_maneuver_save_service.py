@@ -24,6 +24,7 @@ from services.indomitable_service import (
 from services.state_revision_service import commit_revisioned, combat_revision_after_commit
 
 PENDING_MANEUVER_SAVE = 'pending_maneuver_save'
+SAVE_MANEUVERS = {'trip': ('绊摔攻击', 'str'), 'goading': ('挑衅攻击', 'wis')}
 
 
 async def maneuver_target(db, session, target_id):
@@ -54,7 +55,7 @@ async def start_maneuver_save(db, *, session, combat, character, pending):
     target, enemy = await maneuver_target(db, session, pending['target_id'])
     maneuver = pending['maneuver']
     # Large is index 3. Huge/Gargantuan still take the extra weapon damage.
-    reason = 'size' if entity_size(target) > 3 else 'condition_immunity' if is_condition_immune(target, 'prone') else None
+    reason = ('size' if entity_size(target) > 3 else 'condition_immunity' if is_condition_immune(target, 'prone') else None) if maneuver['name'] == 'trip' else None
     if reason:
         maneuver['save_result'] = {'skipped': True, 'reason': reason, 'success': True}
         return None
@@ -67,6 +68,8 @@ async def start_maneuver_save(db, *, session, combat, character, pending):
 
 def _roll_save(session, combat, target, enemy, pending, continuation, *, use_bardic=False, offer_bardic=False):
     maneuver = pending['maneuver']
+    label, ability = SAVE_MANEUVERS[maneuver['name']]
+    ability_label = '力量' if ability == 'str' else '感知'
     data = target if enemy else {'derived': get_effective_derived(target),
         'conditions': list(target.conditions or []), 'condition_durations': dict(target.condition_durations or {})}
     # This is not a spell: do not consume Eldritch Strike or spell resistance.
@@ -74,14 +77,14 @@ def _roll_save(session, combat, target, enemy, pending, continuation, *, use_bar
     resources = (target.get('class_resources') if enemy else target.class_resources) or {}
     save = deepcopy(maneuver.get('save_result'))
     if save is None:
-        save = roll_saving_throw(data, 'str', maneuver['save_dc'],
-            advantage=bool(resources.get('raging') or conditions & {'raging', 'rage'}))
+        save = roll_saving_throw(data, ability, maneuver['save_dc'],
+            advantage=ability == 'str' and bool(resources.get('raging') or conditions & {'raging', 'rage'}))
     if (offer_bardic and not save.get('auto_fail') and not enemy
             and not is_ai_controlled(session, target) and get_bardic_inspiration_die(target)):
         prompt = {'pending_reaction_id': f'maneuver_save_{uuid4().hex}', 'combat_id': str(combat.id),
             'trigger': 'maneuver_saving_throw', 'resolution_stage': 'before_save_result', 'can_react': True,
             'reactor_character_id': str(target.id), 'reactor_name': target.name, 'target_id': str(target.id),
-            'context': f'绊摔攻击力量豁免：d20={save["d20"]}，当前总值{save["total"]}。公布成败前，可使用已有的吟游激励，不消耗反应。',
+            'context': f'{label}{ability_label}豁免：d20={save["d20"]}，当前总值{save["total"]}。公布成败前，可使用已有的吟游激励，不消耗反应。',
             'options': [{'type': 'bardic_maneuver_save', 'label': '使用吟游激励', 'character_id': str(target.id),
                 'cost': f'消耗已有的1枚{get_bardic_inspiration_die(target)}激励骰；不消耗动作或反应'}],
             'continuation': continuation}
@@ -104,7 +107,7 @@ def _roll_save(session, combat, target, enemy, pending, continuation, *, use_bar
         flag_modified(session, 'game_state')
     maneuver['save_result'], maneuver['save_pending'] = save, False
     if not enemy and not is_ai_controlled(session, target) and can_reroll_save(target, save):
-        prompt = build_indomitable_prompt(target, combat, save, context='绊摔攻击力量豁免', continuation=continuation)
+        prompt = build_indomitable_prompt(target, combat, save, context=f'{label}{ability_label}豁免', continuation=continuation)
         maneuver['save_pending'] = True
         _store_prompt(combat, target, PENDING_INDOMITABLE, prompt)
         return prompt
@@ -117,7 +120,7 @@ def _find_continuation(combat, character, continuation):
     if (continuation['turn_token'] != turn_token(combat) or str(character.id) != continuation['target_id']
             or pending.get('pending_attack_id') != continuation['pending_attack_id']
             or str(pending.get('target_id')) != str(character.id)
-            or (pending.get('maneuver') or {}).get('name') != 'trip'
+            or (pending.get('maneuver') or {}).get('name') not in SAVE_MANEUVERS
             or not pending['maneuver'].get('save_pending')):
         raise HTTPException(409, '战技豁免所属攻击已经改变，请刷新。')
     return pending
@@ -153,7 +156,8 @@ async def _finish_choice(db, session, combat, character, req, continuation, pend
     state['pending_attack'] = pending
     save_turn_state(combat, attacker_id, state)
     save = pending['maneuver']['save_result']
-    narration = f'{character.name}的绊摔豁免' + ('等待不屈选择。' if next_prompt else ('成功' if save['success'] else '失败') + '，等待原攻击伤害结算。')
+    label, ability = SAVE_MANEUVERS[pending['maneuver']['name']]
+    narration = f'{character.name}的{label}豁免' + ('等待不屈选择。' if next_prompt else ('成功' if save['success'] else '失败') + '，等待原攻击伤害结算。')
     from services.combat_temporary_hp_service import build_character_target_state
     result = {'action': 'saving_throw', 'attack_save_resolved': True, 'pending_save': bool(next_prompt),
         'combat_id': str(combat.id), 'combat_revision': combat_revision_after_commit(db, session),
@@ -165,11 +169,11 @@ async def _finish_choice(db, session, combat, character, req, continuation, pend
         'dice_result': {'type': 'maneuver_save', 'save': deepcopy(save)}}
     if save.get('indomitable'):
         dice = save['indomitable']
-        result['dice_roll'] = {'faces': 20, 'count': 1, 'rolls': dice['rolls'], 'result': dice['rolled_result'], 'label': '不屈：绊摔豁免'}
+        result['dice_roll'] = {'faces': 20, 'count': 1, 'rolls': dice['rolls'], 'result': dice['rolled_result'], 'label': f'不屈：{label}豁免'}
     else:
         result['dice_roll'] = {'faces': 20, 'count': 2 if save.get('other_roll') is not None else 1,
             'rolls': [save['d20']] + ([save['other_roll']] if save.get('other_roll') is not None else []),
-            'result': save['d20'], 'label': '绊摔攻击：力量豁免'}
+            'result': save['d20'], 'label': f'{label}：{"力量" if ability == "str" else "感知"}豁免'}
     origin = continuation['origin']
     record = combat_receipt(session, origin['key'])
     if not record or record.response is None:
@@ -192,9 +196,9 @@ async def _finish_choice(db, session, combat, character, req, continuation, pend
     return result
 
 
-async def apply_maneuver_condition(db, *, session, pending, enemies, target_state):
+async def apply_maneuver_condition(db, *, session, combat, pending, enemies, target_state):
     maneuver = pending.get('maneuver') or {}
-    if maneuver.get('name') != 'trip':
+    if maneuver.get('name') not in SAVE_MANEUVERS:
         return None
     save = maneuver.get('save_result')
     if not save or maneuver.get('save_pending'):
@@ -205,6 +209,16 @@ async def apply_maneuver_condition(db, *, session, pending, enemies, target_stat
     enemy = target is not None
     if not enemy:
         target = await db.get(Character, pending['target_id'])
+    if maneuver['name'] == 'goading':
+        applied = not save['success']
+        if applied:
+            from services.combat_source_maneuver_service import apply_goading
+            apply_goading(target, source_id=maneuver['source_id'], combat=combat)
+            if target_state is not None:
+                target_state.update(conditions=target.get('conditions', []) if enemy else target.conditions,
+                    condition_durations=target.get('condition_durations', {}) if enemy else target.condition_durations)
+        return {'name': 'goading', 'save': deepcopy(save), 'condition': 'goaded' if applied else None,
+            'narration': '挑衅生效：攻击施加者以外目标时具有劣势，持续至施加者下一回合结束。' if applied else '目标抵抗了挑衅；优势骰伤害仍然生效。'}
     applied = not save['success'] and not is_condition_immune(target, 'prone')
     if applied:
         conditions = list(target.get('conditions', []) if enemy else target.conditions or [])
