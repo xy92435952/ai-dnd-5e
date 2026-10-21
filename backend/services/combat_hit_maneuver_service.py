@@ -65,6 +65,9 @@ async def offer_hit_maneuver(db, *, session, combat, character, pending, origin)
     if 'pushing' in learned:
         from services.combat_pushing_service import push_options
         options.extend(push_options(combat, source_id=str(character.id), target_id=pending['target_id']))
+    if 'disarm' in learned:
+        from services.combat_disarm_service import disarm_options
+        options.extend(await disarm_options(db, session=session, combat=combat, character=character, target_id=pending['target_id']))
     if not options:
         return None
     prompt = {'trigger': 'weapon_attack_roll', 'resolution_stage': 'before_attack_effect', 'can_react': True,
@@ -77,7 +80,7 @@ async def offer_hit_maneuver(db, *, session, combat, character, pending, origin)
     return prompt
 
 
-async def choose_saving_maneuver(db, *, session, combat, character, pending, name, distance_ft=None):
+async def choose_saving_maneuver(db, *, session, combat, character, pending, name, distance_ft=None, item_key=None):
     from services.combat_maneuver_save_service import SAVE_MANEUVERS, start_maneuver_save
     if name not in SAVE_MANEUVERS or not pending.get('hit') or pending.get('maneuver') or name not in known_maneuvers(character):
         raise HTTPException(400, '本次攻击不能使用这项战技。')
@@ -86,8 +89,12 @@ async def choose_saving_maneuver(db, *, session, combat, character, pending, nam
     if name == 'pushing':
         from services.combat_pushing_service import plan_push
         plan_push(combat, source_id=str(character.id), target_id=pending['target_id'], distance_ft=distance_ft)
+    item = {}
+    if name == 'disarm':
+        from services.combat_disarm_service import select_disarm_item
+        item = await select_disarm_item(db, session=session, combat=combat, character=character, pending=pending, item_key=item_key)
     from services.combat_attack_maneuver_service import spend_declared_maneuver
-    pending['maneuver'] = {**spend_declared_maneuver(character, name), 'source_id': str(character.id)}
+    pending['maneuver'] = {**spend_declared_maneuver(character, name), 'source_id': str(character.id), **item}
     if name == 'pushing':
         pending['maneuver']['distance_ft'] = distance_ft
     return await start_maneuver_save(db, session=session, combat=combat, character=character, pending=pending)

@@ -79,6 +79,17 @@ describe('campaign character command recovery', () => {
     expect(api.post.mock.calls[0][1].expected_turn_token).toBe('old-turn')
   })
 
+  it('preserves the ground item and clicked cost after a lost pickup response', async () => {
+    const api = { get: vi.fn().mockResolvedValue(snapshot), post: vi.fn().mockRejectedValue(new Error('lost response')) }
+    const commands = createCharacterCommands(api)
+    const selection = { ground_item_id: 'original', allow_action: true, combat_id: 'battle', expected_turn_token: 'clicked-turn' }
+    await expect(commands.run('hero', 'post', 'ground-item', selection)).rejects.toThrow('lost response')
+    const original = api.post.mock.calls[0]
+    expect(original).toEqual(['/characters/hero/ground-item', expect.objectContaining(selection)])
+    api.post.mockResolvedValue({})
+    await createCharacterCommands(api).recover('hero')
+    expect(api.post.mock.calls[1]).toEqual(original)
+  })
   it('preserves the chosen physical item and interaction cost across preflight and lost-response recovery', async () => {
     const chosen = { name: 'Dagger', instance_id: 'chosen', equipped: false }
     const api = { get: vi.fn().mockResolvedValue({ ...snapshot,

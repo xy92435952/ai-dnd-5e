@@ -129,6 +129,11 @@ class HeldItemRequest(CharacterCommand):
     allow_action: bool = False
 
 
+class GroundItemRequest(CharacterCommand):
+    ground_item_id: str = Field(min_length=1, max_length=100)
+    allow_action: bool = False
+
+
 class EquipmentBulkUpdateRequest(BaseModel):
     equipment: dict
 

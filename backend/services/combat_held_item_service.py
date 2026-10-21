@@ -171,11 +171,22 @@ def public_ground_items(session, combat, *, viewer=None):
     from services.weapon_bond_service import plane_of
     if str(combat.session_id) != str(session.id):
         return []
+    from services.combat_fear_service import can_see_fear_source
+    from services.combat_core_spell_service import sight_blocked
+    def visible(entry):
+        # Internal ledger tests can omit a viewer. HTTP/WS callers always pass
+        # an authorized character and never publish that unscoped projection.
+        if viewer is None:
+            return True
+        origin = (combat.entity_positions or {}).get(str(_read(viewer, 'id')))
+        target = entry.get('position')
+        return bool(origin and target and can_see_fear_source(viewer, {}, origin, target, combat.grid_data or {})
+            and not sight_blocked(combat.grid_data or {}, origin, target))
     return [{'id': entry['id'], 'item_id': entry['item']['instance_id'],
         'name': entry['item']['name'], 'category': entry['category'], 'position': deepcopy(entry['position'])}
         for entry in (session.game_state or {}).get(GROUND_ITEMS, [])
         if entry.get('status') == 'available' and entry.get('combat_id') == str(combat.id)
-        and entry.get('holder') == 'ground' and entry.get('plane') == plane_of(viewer, session)]
+        and entry.get('holder') == 'ground' and entry.get('plane') == plane_of(viewer, session) and visible(entry)]
 
 
 def _reachable(grid, start, end):

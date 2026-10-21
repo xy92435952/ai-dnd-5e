@@ -559,7 +559,7 @@ async def damage_roll(
     await commit_revisioned(
         db,
         session,
-        session_changed=bool(combat_over),
+        session_changed=bool(combat_over) or bool(maneuver_effect and maneuver_effect.get('dropped')),
         combat_changed=True,
     )
 

@@ -101,9 +101,12 @@ class ReactionRequest(BaseModel):
     bardic_inspiration_roll: Optional[int] = None
     indomitable_die: Optional[Literal['used', 'other']] = None
     maneuver_distance_ft: Optional[Literal[0, 5, 10, 15]] = None
+    maneuver_item_key: Optional[str] = Field(default=None, min_length=1, max_length=100)
 
     @model_validator(mode="after")
     def server_bardic_dice(self):
+        if (self.reaction_type == 'disarm_attack') != (self.maneuver_item_key is not None):
+            raise ValueError('缴械攻击必须选择一件手持物品；其他反应不可指定缴械物品')
         if (self.reaction_type == 'pushing_attack') != (self.maneuver_distance_ft is not None):
             raise ValueError('推离攻击必须选择0、5、10或15尺；其他反应不可指定推离距离')
         if self.indomitable_die is not None and self.reaction_type != 'indomitable':

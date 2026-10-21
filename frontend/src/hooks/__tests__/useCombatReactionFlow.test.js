@@ -94,6 +94,17 @@ describe('reaction command lifecycle', () => {
     await act(async () => { await restored.result.current.handleReaction('indomitable', null, 'hero', { indomitable_die: 'used' }) })
     expect(useReaction.mock.calls[1]).toEqual(original)
   })
+  it('retains the chosen held object after a lost response and remount', async () => {
+    useReaction.mockRejectedValueOnce(new Error('network'))
+    const first = renderHook(() => useCombatReactionFlow(props()))
+    await act(async () => first.result.current.handleReaction('disarm_attack', 'enemy', 'hero', { maneuver_item_key: 'weapon:1:original' }))
+    const original = useReaction.mock.calls[0]
+    expect(original[4]).toMatchObject({ maneuverItemKey: 'weapon:1:original', pendingReactionId: 'event', combatId: 'battle' })
+    first.unmount()
+    const restored = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: null })))
+    await act(async () => restored.result.current.handleReaction('disarm_attack', 'enemy', 'hero', { maneuver_item_key: 'weapon:0:changed' }))
+    expect(useReaction.mock.calls[1]).toEqual(original)
+  })
   it.each([0, 15])('retains the chosen push distance %i through a lost response and remount', async distance => {
     useReaction.mockRejectedValueOnce(new Error('network'))
     const first = renderHook(() => useCombatReactionFlow(props()))

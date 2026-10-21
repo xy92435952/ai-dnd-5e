@@ -2167,6 +2167,15 @@
             "title": "Grid Data",
             "type": "object"
           },
+          "ground_items": {
+            "default": [],
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Ground Items",
+            "type": "array"
+          },
           "lair_action_prompt": {
             "anyOf": [
               {
@@ -3704,6 +3713,73 @@
           "target_id"
         ],
         "title": "GrappleShoveRequest",
+        "type": "object"
+      },
+      "GroundItemRequest": {
+        "properties": {
+          "allow_action": {
+            "default": false,
+            "title": "Allow Action",
+            "type": "boolean"
+          },
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_session_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Session Revision"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
+          "ground_item_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Ground Item Id",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          }
+        },
+        "required": [
+          "ground_item_id"
+        ],
+        "title": "GroundItemRequest",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -5328,6 +5404,19 @@
               }
             ],
             "title": "Maneuver Distance Ft"
+          },
+          "maneuver_item_key": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maneuver Item Key"
           },
           "pending_reaction_id": {
             "anyOf": [
@@ -8479,6 +8568,56 @@
           }
         },
         "summary": "Update Gold",
+        "tags": [
+          "characters"
+        ]
+      }
+    },
+    "/characters/{character_id}/ground-item": {
+      "post": {
+        "operationId": "pick_up_ground_item_characters__character_id__ground_item_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GroundItemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pick Up Ground Item",
         "tags": [
           "characters"
         ]

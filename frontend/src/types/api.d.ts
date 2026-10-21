@@ -330,6 +330,23 @@ export interface paths {
         patch: operations["update_gold_characters__character_id__gold_patch"];
         trace?: never;
     };
+    "/characters/{character_id}/ground-item": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pick Up Ground Item */
+        post: operations["pick_up_ground_item_characters__character_id__ground_item_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/characters/{character_id}/held-item": {
         parameters: {
             query?: never;
@@ -2974,6 +2991,13 @@ export interface components {
             grid_data: {
                 [key: string]: unknown;
             };
+            /**
+             * Ground Items
+             * @default []
+             */
+            ground_items: {
+                [key: string]: unknown;
+            }[];
             /** Lair Action Prompt */
             lair_action_prompt?: {
                 [key: string]: unknown;
@@ -3581,6 +3605,24 @@ export interface components {
              * @default false
              */
             use_cutting_words: boolean | null;
+        };
+        /** GroundItemRequest */
+        GroundItemRequest: {
+            /**
+             * Allow Action
+             * @default false
+             */
+            allow_action: boolean;
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Session Revision */
+            expected_session_revision?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
+            /** Ground Item Id */
+            ground_item_id: string;
+            /** Request Id */
+            request_id?: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -4220,6 +4262,8 @@ export interface components {
             indomitable_die?: ("used" | "other") | null;
             /** Maneuver Distance Ft */
             maneuver_distance_ft?: (0 | 5 | 10 | 15) | null;
+            /** Maneuver Item Key */
+            maneuver_item_key?: string | null;
             /** Pending Reaction Id */
             pending_reaction_id?: string | null;
             /** Pending Spell Id */
@@ -5666,6 +5710,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GoldUpdateResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pick_up_ground_item_characters__character_id__ground_item_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroundItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

@@ -31,11 +31,38 @@ from schemas.character_requests import (
     WeaponBondRequest,
     RecallWeaponRequest,
     HeldItemRequest,
+    GroundItemRequest,
 )
 from schemas.game_responses import AmmoUpdateResult, GoldUpdateResult
 from services.shop_pricing_service import build_shop_inventory
 
 router = APIRouter(prefix="/characters", tags=["characters"])
+
+
+@router.post('/{character_id}/ground-item')
+@campaign_character_write('item')
+async def pick_up_ground_item(character_id: str, req: GroundItemRequest,
+        db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    from models import Session, CombatState, GameLog
+    from sqlalchemy import select
+    from services.character_roster import CharacterRoster
+    from services.combat_held_item_service import pickup_ground_item, public_ground_items
+    char = await _load_character_or_404(db, character_id, user_id=user_id, write=True)
+    session = await db.get(Session, char.session_id) if char.session_id else None
+    if not session or not session.combat_active:
+        raise HTTPException(409, '此拾取操作用于当前战场，请刷新。')
+    combat = await db.scalar(select(CombatState).where(CombatState.session_id == session.id)
+        .order_by(CombatState.created_at.desc()))
+    if not combat or str(combat.id) != req.combat_id:
+        raise HTTPException(409, '物品所属战场已改变，请刷新。')
+    if req.ground_item_id not in {entry['id'] for entry in public_ground_items(session, combat, viewer=char)}:
+        raise HTTPException(409, '该物品已不在可见战场，请刷新。')
+    others = [*await CharacterRoster(db, session).party(), *(session.game_state or {}).get('enemies', [])]
+    result = pickup_ground_item(session=session, combat=combat, entity=char,
+        ground_item_id=req.ground_item_id, others=others, allow_action=req.allow_action)
+    result['narration'] = f"{char.name}拾起{result['name']}，使用{'一个动作' if result['cost'] == 'action' else '本回合免费物品交互'}。"
+    db.add(GameLog(session_id=session.id, role='player', log_type='combat', content=result['narration']))
+    return result
 
 
 @router.post('/{character_id}/held-item')

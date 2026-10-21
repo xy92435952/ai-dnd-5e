@@ -7,6 +7,16 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it.each([false, true])('distinguishes dropped objects from Weapon Bond protection (%s)', protectedByBond => {
+    const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
+      maneuver_damage: { name: 'disarm', count: 1, faces: 10, rolls: [4], total: 4 },
+      maneuver_effect: { name: 'disarm', save: { total: 5, dc: 15, success: false },
+        item_name: '匕首', dropped: !protectedByBond, weapon_bond_protected: protectedByBond },
+    } })
+    expect(view.sections.find(section => section.kind === 'dice').items).toEqual([
+      '缴械 1d10 (4) = 4', '缴械力量豁免 5 vs DC15：失败', protectedByBond ? '武器绑定阻止掉落' : '匕首落在目标脚下',
+    ])
+  })
   it('separates push distance, save and terrain damage from weapon damage', () => {
     const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
       maneuver_damage: { name: 'pushing', count: 1, faces: 10, rolls: [4], total: 4 },

@@ -67,7 +67,8 @@ export default function CombatQuickInventory({
   }, [player?.equipment])
 
   const weapons = (player?.equipment?.weapons || []).map((item, index) => ({ item, index })).filter(({ item }) => item?.name)
-  if (!player?.id || (!consumables.length && !weapons.length && !message && !pendingCommand)) return null
+  const groundItems = combat?.ground_items || []
+  if (!player?.id || (!consumables.length && !weapons.length && !groundItems.length && !message && !pendingCommand)) return null
 
   const actionUsed = Boolean(turnState?.action_used || turnState?.attacks_made)
   const waitingTurn = !isPlayerTurn
@@ -83,6 +84,27 @@ export default function CombatQuickInventory({
   const controlsDisabled = disabled || actionUsed || waitingTurn || busy
   const objectCostsAction = Boolean(turnState?.object_interaction_used)
   const equipmentDisabled = disabled || waitingTurn || busy || Boolean(pendingCommand) || (objectCostsAction && actionUsed)
+  const handlePickup = async item => {
+    if (equipmentDisabled || busyRef.current) return
+    busyRef.current = true
+    const activeGeneration = generation.current
+    setBusyName(item.name)
+    setMessage('')
+    try {
+      const payload = await charactersApi.pickupGroundItem(player.id, {
+        ground_item_id: item.id, allow_action: objectCostsAction,
+        combat_id: combat?.combat_id || combat?.id, expected_turn_token: getCombatTurnToken(combat),
+      })
+      if (activeGeneration !== generation.current) return
+      if (onRefresh) await onRefresh({ throwOnError: true, scheduleAi: false })
+      else onSessionChange?.(mergeConsumableUseResult(session, payload))
+      if (activeGeneration === generation.current) setMessage(payload.narration || '已拾起物品')
+    } catch (error) {
+      if (activeGeneration === generation.current) onError?.(error.message || '拾取结果待确认，请恢复原请求')
+    } finally {
+      if (activeGeneration === generation.current) { busyRef.current = false; setBusyName('') }
+    }
+  }
   const handleHeldItem = async (item, index) => {
     if (equipmentDisabled || busyRef.current) return
     busyRef.current = true
@@ -167,6 +189,21 @@ export default function CombatQuickInventory({
             onClick={() => handleHeldItem(item, index)}>
             {item.equipped ? '收起' : '拿出'} {item.zh || item.name}（{objectCostsAction ? '动作' : '免费交互'}）
           </button>)}
+        </div>
+      </details>}
+      {groundItems.length > 0 && <details className="combat-held-equipment" open>
+        <summary>地面物品 · {groundItems.length}</summary>
+        <p className="combat-quick-inventory-hint">需要一只空手，并在物品5尺内。{objectCostsAction ? '本次拾取需要一个动作。' : '本回合可免费拾取一件物品。'}</p>
+        <div className="combat-quick-inventory-list" role="list" aria-label="可见地面物品">
+          {groundItems.map(item => {
+            const origin = combat?.entity_positions?.[player.id]
+            const distance = origin && item.position ? Math.max(Math.abs(origin.x - item.position.x), Math.abs(origin.y - item.position.y)) * 5 : null
+            return <button type="button" key={item.id} className="btn-ghost combat-quick-inventory-action"
+              disabled={equipmentDisabled || distance == null || distance > 5}
+              onClick={() => handlePickup(item)}>
+              拾取 {item.name}（{distance == null ? '距离未知' : `${distance}尺`} · {objectCostsAction ? '动作' : '免费交互'}）
+            </button>
+          })}
         </div>
       </details>}
       {consumables.length > 0 && (

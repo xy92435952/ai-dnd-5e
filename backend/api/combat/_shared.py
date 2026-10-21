@@ -209,6 +209,12 @@ async def _build_combat_snapshot(
         entities[str(enemy_id)] = enemy_snapshot
 
     projected_states = await project_pending_reactions(db, combat, project_pending_smites(combat))
+    from services.combat_held_item_service import public_ground_items
+    viewer_ids = {viewer_character_id} if isinstance(viewer_character_id, str) else set(viewer_character_id or [])
+    ground = {}
+    for character in await roster.party():
+        if str(character.id) in viewer_ids:
+            ground.update({entry['id']: entry for entry in public_ground_items(session, combat, viewer=character)})
     from services.encounter_objectives import objective_progress
     return {
         **serialize_combat(combat),
@@ -221,6 +227,7 @@ async def _build_combat_snapshot(
         ],
         "combat_revision": int(session.combat_revision or 0),
         "entities": entities,
+        "ground_items": list(ground.values()),
         "turn_states": _project_turn_states_for_viewer(
             projected_states,
             viewer_character_id=viewer_character_id,

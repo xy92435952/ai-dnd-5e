@@ -38,6 +38,7 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
     offered = any(option.get('type') == req.reaction_type and
         (str(option['target_id']) == str(req.target_id) if option.get('target_id') else req.target_id in {None, pending.get('target_id')})
         and (option.get('maneuver_distance_ft') == req.maneuver_distance_ft)
+        and (option.get('maneuver_item_key') == req.maneuver_item_key)
         for option in prompt.get('options', []))
     declining = req.reaction_type == 'decline' and req.target_id in {None, pending.get('target_id')}
     if (prompt.get('pending_reaction_id') != req.pending_reaction_id or req.combat_id != str(combat.id)
@@ -71,10 +72,11 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
     elif req.reaction_type == 'sweeping_attack':
         from services.combat_hit_maneuver_service import choose_sweeping_attack
         await choose_sweeping_attack(db, session=session, combat=combat, character=character, pending=pending, target_id=req.target_id)
-    elif req.reaction_type in {'trip_attack', 'goading_attack', 'menacing_attack', 'pushing_attack'}:
+    elif req.reaction_type in {'trip_attack', 'goading_attack', 'menacing_attack', 'pushing_attack', 'disarm_attack'}:
         from services.combat_hit_maneuver_service import choose_saving_maneuver
         save_prompt = await choose_saving_maneuver(db, session=session, combat=combat, character=character,
-            pending=pending, name=req.reaction_type.removesuffix('_attack'), distance_ft=req.maneuver_distance_ft)
+            pending=pending, name=req.reaction_type.removesuffix('_attack'), distance_ft=req.maneuver_distance_ft,
+            item_key=req.maneuver_item_key)
     origin = pending.pop('attack_origin')
     pending.pop('maneuver_prompt', None)
     state = get_turn_state(combat, character.id)  # A self-targeted save may have installed a prompt.
@@ -87,7 +89,7 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
     narration = f"{character.name}的攻击{'命中' if pending['hit'] else '未命中'}（{roll['attack_total']} vs AC{roll['target_ac']}）。"
     if req.reaction_type == 'sweeping_attack':
         narration += f"已选择横扫{pending['maneuver']['target_name']}，等待伤害结算。"
-    elif req.reaction_type in {'trip_attack', 'goading_attack', 'menacing_attack', 'pushing_attack'}:
+    elif req.reaction_type in {'trip_attack', 'goading_attack', 'menacing_attack', 'pushing_attack', 'disarm_attack'}:
         from services.combat_maneuver_save_service import SAVE_MANEUVERS
         label = SAVE_MANEUVERS[req.reaction_type.removesuffix('_attack')][0]
         narration += f'已选择{label}，' + ('等待目标选择豁免。' if save_prompt else '等待伤害结算。')
@@ -112,7 +114,7 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
         actor_id=str(character.id), payload=reaction_command_payload(req), response=result)
     db.add(GameLog(session_id=session.id, role='player', log_type='combat', content=narration, dice_result=result['dice_result']))
-    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+    await commit_revisioned(db, session, session_changed=req.reaction_type == 'disarm_attack', combat_changed=True)
     from api.combat._shared import _broadcast_combat
     from schemas.ws_events import CombatUpdate
     await _broadcast_combat(session, combat, CombatUpdate(action='attack_roll', actor_id=str(character.id),

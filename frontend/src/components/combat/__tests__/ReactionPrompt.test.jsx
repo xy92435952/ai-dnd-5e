@@ -2,6 +2,16 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 
+it('keeps two same-name objects as separate disarm choices', () => {
+  const onReact = vi.fn()
+  render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={{ trigger: 'weapon_attack_roll',
+    pending_reaction_id: 'disarm', combat_id: 'battle', reactor_character_id: 'hero',
+    options: ['first', 'second'].map(key => ({ type: 'disarm_attack', label: '缴械：匕首', target_id: 'enemy', maneuver_item_key: key })),
+  }} />)
+  fireEvent.click(screen.getAllByRole('button', { name: '缴械：匕首' })[1])
+  expect(onReact).toHaveBeenCalledWith('disarm_attack', 'enemy', 'hero', expect.objectContaining({ maneuver_item_key: 'second' }))
+})
+
 describe('ReactionPrompt', () => {
   it.each([0, 15])('forwards the chosen push distance %i from the server prompt', distance => {
     const onReact = vi.fn()

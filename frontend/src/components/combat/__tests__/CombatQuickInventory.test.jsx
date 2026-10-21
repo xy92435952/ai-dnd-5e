@@ -7,6 +7,7 @@ vi.mock('../../../api/client', () => ({
   charactersApi: {
     useItem: vi.fn(),
     changeHeldItem: vi.fn(),
+    pickupGroundItem: vi.fn(),
     pendingCommand: vi.fn(() => null),
     recoverCommand: vi.fn(),
   },
@@ -18,6 +19,22 @@ beforeEach(() => {
   })
 
 describe('CombatQuickInventory', () => {
+  it('offers visible ground items and binds pickup to the current actor and turn', async () => {
+    const onRefresh = vi.fn().mockResolvedValue({})
+    charactersApi.pickupGroundItem.mockResolvedValue({ narration: '拾起匕首' })
+    const props = { session: { player: { id: 'hero', equipment: {} } }, onRefresh,
+      combat: { combat_id: 'battle', round_number: 1, current_turn_index: 0, turn_order: [{ character_id: 'hero' }],
+        entity_positions: { hero: { x: 1, y: 1 } }, ground_items: [
+          { id: 'near', name: 'Dagger', position: { x: 2, y: 1 } },
+          { id: 'far', name: 'Torch', position: { x: 4, y: 1 } }] }, turnState: { action_used: true } }
+    render(<CombatQuickInventory {...props} />)
+    expect(screen.getByRole('button', { name: '拾取 Torch（15尺 · 免费交互）' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '拾取 Dagger（5尺 · 免费交互）' }))
+    await waitFor(() => expect(charactersApi.pickupGroundItem).toHaveBeenCalledExactlyOnceWith('hero', {
+      ground_item_id: 'near', allow_action: false, combat_id: 'battle', expected_turn_token: '1:0:hero',
+    }))
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false }))
+  })
   it('draws after an attack using the free interaction and binds the displayed item snapshot', async () => {
     const item = { name: 'Dagger', equipped: false, quantity: 2 }
     const onRefresh = vi.fn().mockResolvedValue({})

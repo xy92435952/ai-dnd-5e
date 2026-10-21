@@ -229,6 +229,9 @@ def _is_attack_action(action: dict[str, Any]) -> bool:
         return False
     if "attack" in action_type or "melee" in action_type or "ranged" in action_type:
         return True
+    if not action_type and (action.get('damage_dice') or action.get('damage')) and any(
+            action.get(key) is not None for key in ('attack_bonus', 'to_hit')):
+        return True  # Older authored attacks can omit the type field.
     return bool(_resource_type(action))
 
 
@@ -323,6 +326,8 @@ def _action_is_ranged(action: dict[str, Any]) -> bool:
     if _resource_type(action) == "ammunition":
         return True
     if _has_thrown_property(action):
+        return True
+    if not action_type and any(action.get(key) is not None for key in ('range', 'range_ft', 'range_feet')):
         return True
     return False
 

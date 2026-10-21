@@ -250,6 +250,7 @@ class CombatStateResponse(BaseModel):
     entity_positions: dict[str, Any] = {}
     grid_data: dict[str, Any] = {}
     entities: dict[str, EntitySnapshot] = {}
+    ground_items: list[dict[str, Any]] = []
     turn_states: dict[str, Any] = {}
     lair_action_prompt: Optional[dict[str, Any]] = None
     legendary_action_prompt: Optional[dict[str, Any]] = None

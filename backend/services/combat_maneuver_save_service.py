@@ -24,7 +24,7 @@ from services.indomitable_service import (
 from services.state_revision_service import commit_revisioned, combat_revision_after_commit
 
 PENDING_MANEUVER_SAVE = 'pending_maneuver_save'
-SAVE_MANEUVERS = {'trip': ('绊摔攻击', 'str'), 'goading': ('挑衅攻击', 'wis'), 'menacing': ('威吓攻击', 'wis'), 'pushing': ('推离攻击', 'str')}
+SAVE_MANEUVERS = {'trip': ('绊摔攻击', 'str'), 'goading': ('挑衅攻击', 'wis'), 'menacing': ('威吓攻击', 'wis'), 'pushing': ('推离攻击', 'str'), 'disarm': ('缴械攻击', 'str')}
 
 
 async def maneuver_target(db, session, target_id):
@@ -213,6 +213,9 @@ async def apply_maneuver_condition(db, *, session, combat, pending, enemies, tar
     enemy = target is not None
     if not enemy:
         target = await db.get(Character, pending['target_id'])
+    if maneuver['name'] == 'disarm':
+        from services.combat_disarm_service import apply_disarm
+        return await apply_disarm(db, session=session, combat=combat, pending=pending, enemies=enemies)
     if maneuver['name'] == 'pushing':
         from services.combat_pushing_service import apply_pushing
         return await apply_pushing(db, session=session, combat=combat, pending=pending, enemies=enemies, target_state=target_state)

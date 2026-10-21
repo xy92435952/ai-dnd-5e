@@ -6,6 +6,14 @@ vi.mock('axios', () => ({ default: { create: () => ({ post,
 import { gameApi } from '../client'
 
 describe('reaction API payload', () => {
+  it('binds disarm to the original offered object', async () => {
+    await gameApi.useReaction('s', 'disarm_attack', 'target', 'hero', {
+      pendingReactionId: 'hit', combatId: 'battle', maneuverItemKey: 'weapon:1:digest',
+    })
+    expect(post).toHaveBeenLastCalledWith('/game/combat/s/reaction', expect.objectContaining({
+      reaction_type: 'disarm_attack', maneuver_item_key: 'weapon:1:digest',
+    }))
+  })
   it.each([0, 5, 10, 15])('sends an explicit pushing distance of %i feet', async distance => {
     await gameApi.useReaction('s', 'pushing_attack', 'target', 'hero', {
       pendingReactionId: 'push', combatId: 'battle', maneuverDistanceFt: distance,

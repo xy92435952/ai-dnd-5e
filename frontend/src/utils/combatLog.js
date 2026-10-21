@@ -403,9 +403,9 @@ function buildDiceSections(dice = null) {
 
   const damage = formatDamageValue(displayDice.damage)
   if (damage !== null) entries.push(`伤害 ${damage}`)
-  if (['lunging', 'trip', 'goading', 'menacing', 'pushing'].includes(displayDice.maneuver_damage?.name)) {
+  if (['lunging', 'trip', 'goading', 'menacing', 'pushing', 'disarm'].includes(displayDice.maneuver_damage?.name)) {
     const maneuver = displayDice.maneuver_damage
-    const label = { lunging: '突刺', trip: '绊摔', goading: '挑衅', menacing: '威吓', pushing: '推离' }[maneuver.name]
+    const label = { lunging: '突刺', trip: '绊摔', goading: '挑衅', menacing: '威吓', pushing: '推离', disarm: '缴械' }[maneuver.name]
     entries.push(`${label} ${maneuver.count}d${maneuver.faces} (${maneuver.rolls.join('+')}) = ${maneuver.total}`)
   }
   if (displayDice.sweeping_attack) {
@@ -423,6 +423,11 @@ function buildDiceSections(dice = null) {
     else if (effect.save) entries.push(`推离力量豁免 ${effect.save.total} vs DC${effect.save.dc}：${effect.save.success ? '成功' : '失败'}`)
     entries.push(`实际推离 ${effect.distance_ft}尺${effect.blocked_by ? '（路线受阻）' : ''}`)
     for (const hazard of effect.hazards || []) entries.push(`${hazard.label || '危险地形'}：${hazard.final_damage}点伤害`)
+  }
+  if (displayDice.maneuver_effect?.name === 'disarm') {
+    const effect = displayDice.maneuver_effect
+    if (effect.save) entries.push(`缴械力量豁免 ${effect.save.total} vs DC${effect.save.dc}：${effect.save.success ? '成功' : '失败'}`)
+    entries.push(effect.dropped ? `${effect.item_name}落在目标脚下` : effect.weapon_bond_protected ? '武器绑定阻止掉落' : '物品未掉落')
   }
 
   const totalDamage = formatDamageValue(displayDice.total_damage)

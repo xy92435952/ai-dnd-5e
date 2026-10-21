@@ -324,6 +324,7 @@ export const gameApi = {
       ...(options.pendingSpellId ? { pending_spell_id: options.pendingSpellId } : {}),
       ...(options.indomitableDie ? { indomitable_die: options.indomitableDie } : {}),
       ...(options.maneuverDistanceFt != null ? { maneuver_distance_ft: options.maneuverDistanceFt } : {}),
+      ...(options.maneuverItemKey ? { maneuver_item_key: options.maneuverItemKey } : {}),
     }),
 
   // 擒抱/推撞 (Grapple/Shove)
@@ -426,6 +427,7 @@ Object.assign(charactersApi, {
   bindWeapon: (charId, params) => characterCommands.run(charId, 'post', 'weapon-bond', params),
   recallWeapon: (charId, weaponId) => characterCommands.run(charId, 'post', 'recall-weapon', { weapon_id: weaponId }),
   changeHeldItem: (charId, params) => characterCommands.run(charId, 'post', 'held-item', params),
+  pickupGroundItem: (charId, params) => characterCommands.run(charId, 'post', 'ground-item', params),
   recoverCommand: characterCommands.recover,
   updateEquipment: (charId, equipment) =>
     api.patch(`/characters/${charId}/equipment-bulk`, { equipment }),
