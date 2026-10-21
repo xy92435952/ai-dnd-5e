@@ -181,7 +181,7 @@ export function useCombatAttackFlow({
       if (rolls.length) showDice({ source: 'server', faces, result: rolls.reduce((a, b) => a + b, 0),
         rolls, count: rolls.length,
         label: `${damage.is_crit ? '伤害骰（暴击）' : '伤害骰'}${damage.maneuver_damage
-          ? ` · ${{ trip: '绊摔', goading: '挑衅', menacing: '威吓', pushing: '推离', lunging: '突刺', disarm: '缴械' }[damage.maneuver_damage.name] || '战技'} d${damage.maneuver_damage.faces}：${damage.maneuver_damage.rolls.join('+')}` : ''}${damage.sweeping_attack
+          ? ` · ${{ trip: '绊摔', goading: '挑衅', menacing: '威吓', pushing: '推离', lunging: '突刺', disarm: '缴械', distracting: '扰乱' }[damage.maneuver_damage.name] || '战技'} d${damage.maneuver_damage.faces}：${damage.maneuver_damage.rolls.join('+')}` : ''}${damage.sweeping_attack
           ? ` · 横扫：${damage.sweeping_attack.damage_roll.total}` : ''}`,
       })
       if (!command) {

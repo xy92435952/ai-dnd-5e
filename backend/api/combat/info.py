@@ -215,6 +215,9 @@ async def predict_action_endpoint(
     )
     if ranged_penalty and "attacker ranged close" not in attack_disadvantage_sources:
         attack_disadvantage_sources = [*attack_disadvantage_sources, "attacker ranged close"]
+    from services.combat_distracting_service import distracting_advantage, REASON
+    if await distracting_advantage(db, target_id=req.target_id, attacker_id=req.attacker_id, enemies=enemies or [], combat=combat):
+        attack_advantage_sources.append(REASON)
     attack_modifiers = (bool(attack_advantage_sources), bool(attack_disadvantage))
     defense_modifiers = svc.get_defense_modifiers(target_conditions)
 

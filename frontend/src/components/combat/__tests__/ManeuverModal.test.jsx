@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import ManeuverModal from '../ManeuverModal'
 
 describe('ManeuverModal', () => {
-  it.each([['goading', '挑衅攻击'], ['menacing', '威吓攻击'], ['pushing', '推离攻击']])('offers %s at a weapon hit', (maneuver, label) => {
+  it.each([['goading', '挑衅攻击'], ['menacing', '威吓攻击'], ['pushing', '推离攻击'], ['distracting', '扰乱攻击']])('offers %s at a weapon hit', (maneuver, label) => {
     const onUse = vi.fn()
     render(<ManeuverModal known={[maneuver]} diceType="d8" remaining={2} onUse={onUse} onClose={vi.fn()} />)
     const button = screen.getByRole('button', { name: new RegExp(`发动战技 ${label}`) })

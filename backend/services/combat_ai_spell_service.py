@@ -209,6 +209,8 @@ async def _resolve_ai_spell_attack_target(
 async def _roll_ai_spell_attack(
     db,
     *,
+    session=None,
+    combat=None,
     caster,
     actor_derived: dict[str, Any],
     spell_name: str,
@@ -259,6 +261,9 @@ async def _roll_ai_spell_attack(
 
     ability_context = build_spell_ability_context(actor_derived or {})
     spell_attack_bonus = ability_context.get("spell_attack_bonus", 0)
+    from services.combat_distracting_service import consume_distracting
+    if await consume_distracting(db, session=session, combat=combat, target_id=spell_target, attacker_id=caster_id, enemies=enemies, snapshot=target if isinstance(target, dict) else None):
+        attacker_advantage = True
     crit_threshold = int((actor_derived or {}).get("crit_threshold", 20) or 20)
     attack_roll = roll_attack(
         attacker={
@@ -516,7 +521,7 @@ async def resolve_ai_spell_action(
         flag_modified_func(session, 'game_state')
     elif spell_type == "damage":
         attack_roll, attack_target_name = await _roll_ai_spell_attack(
-            db,
+            db, session=session, combat=combat,
             caster=caster,
             actor_derived=actor_derived,
             spell_name=spell_name,

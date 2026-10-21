@@ -7,6 +7,15 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it('shows distracting damage and the opening without inventing a saving throw', () => {
+    const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
+      maneuver_damage: { name: 'distracting', count: 2, faces: 10, rolls: [3, 4], total: 7 },
+      maneuver_effect: { name: 'distracting', condition: 'distracted' },
+    } })
+    expect(view.sections.find(section => section.kind === 'dice').items).toEqual([
+      '扰乱 2d10 (3+4) = 7', '扰乱：其他角色的下一次攻击具有优势，至施加者下一回合开始',
+    ])
+  })
   it.each([false, true])('distinguishes dropped objects from Weapon Bond protection (%s)', protectedByBond => {
     const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
       maneuver_damage: { name: 'disarm', count: 1, faces: 10, rolls: [4], total: 4 },

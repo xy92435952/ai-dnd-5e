@@ -8,6 +8,13 @@ import {
 } from '../conditionRules'
 
 describe('buildConditionSummaries', () => {
+  it('explains the next other-attacker opening and its source-start expiry', () => {
+    const [summary] = buildConditionSummaries(['distracted'])
+    expect(summary.label).toBe('破绽暴露')
+    expect(summary.summary).toContain('施加者以外')
+    expect(summary.summary).toContain('命中或未命中')
+    expect(summary.summary).toContain('下一回合开始')
+  })
   it('uses the latest active menacing source for approach restrictions', () => {
     const data = { conditions: ['frightened'], durations: { menacing_attack: {
       source_order: ['old', 'new'], sources: { old: { turn_ends: 1 }, new: { turn_ends: 1 } },

@@ -159,6 +159,9 @@ async def resolve_confusion_random_melee_attack(
         "d20_roller": d20_roller,
     } if d20_roller else {}
     from services.combat_fear_service import fear_in_sight
+    from services.combat_distracting_service import consume_distracting
+    if await consume_distracting(db, session=session, combat=combat, target_id=target['id'], attacker_id=entity_id, enemies=enemies):
+        attack_kwargs['advantage'] = True
     attack_result = combat_service.resolve_melee_attack(
         attacker_derived=actor_derived,
         attacker_entity=actor, target_id=target['id'],

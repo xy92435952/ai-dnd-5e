@@ -275,7 +275,7 @@ BATTLE_MASTER_MANEUVERS = {
     "sweeping": {"name": "Sweeping Attack", "desc": "Carry part of the attack into a nearby target."},
     "parry": {"name": "Parry", "desc": "Reduce incoming melee damage as a reaction."},
     "commanders": {"name": "Commander's Strike", "desc": "Direct an ally to strike with their reaction."},
-    "distracting": {"name": "Distracting Strike", "desc": "A weapon hit creates an opening for another attacker."},
+    "distracting": {"name": "Distracting Strike", "desc": "On a weapon hit, add one superiority die to damage; the next attack against the target by someone other than you has advantage before your next turn starts. No saving throw."},
     "evasive": {"name": "Evasive Footwork", "desc": "Add a superiority die to AC while this movement continues."},
     "feinting": {"name": "Feinting Attack", "desc": "Use a bonus action to gain advantage against a nearby foe on your next attack this turn."},
     "lunging": {"name": "Lunging Attack", "desc": "Extend one melee weapon attack's reach by 5 feet and add the die on a hit."},

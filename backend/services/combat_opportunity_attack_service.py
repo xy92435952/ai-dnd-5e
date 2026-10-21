@@ -100,6 +100,9 @@ async def resolve_opportunity_attacks(
                         condition for condition in moving_conditions
                         if condition != "guiding_bolt"
                     ]
+                from services.combat_distracting_service import consume_distracting
+                if await consume_distracting(db, session=session, combat=combat, target_id=moving_char.id, attacker_id=enemy["id"], enemies=enemies):
+                    advantage = True
                 result = svc.resolve_melee_attack(
                     attacker_derived=enemy_action_derived(enemy, enemy_action),
                     attacker_entity=enemy, target_id=moving_id,
@@ -235,6 +238,9 @@ async def resolve_opportunity_attacks(
                             condition for condition in moving_conditions
                             if condition != "guiding_bolt"
                         ]
+                    from services.combat_distracting_service import consume_distracting
+                    if await consume_distracting(db, session=session, combat=combat, target_id=moving_enemy["id"], attacker_id=player.id, enemies=enemies):
+                        advantage = True
                     result = svc.resolve_melee_attack(
                         attacker_derived=player.derived or {},
                         attacker_entity=player, target_id=moving_id,
@@ -346,6 +352,9 @@ async def resolve_opportunity_attacks(
                         condition for condition in moving_conditions
                         if condition != "guiding_bolt"
                     ]
+                from services.combat_distracting_service import consume_distracting
+                if await consume_distracting(db, session=session, combat=combat, target_id=moving_enemy["id"], attacker_id=companion.id, enemies=enemies):
+                    advantage = True
                 result = svc.resolve_melee_attack(
                     attacker_derived=get_effective_derived(companion),
                     attacker_entity=companion, target_id=moving_id,

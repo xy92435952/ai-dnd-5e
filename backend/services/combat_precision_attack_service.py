@@ -69,6 +69,9 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
         pending['hit'], pending['maneuver'] = roll['hit'], info
         pending['is_crit'] = bool(roll.get('is_crit'))
         dice = {'faces': int(die[2:]), 'count': 1, 'rolls': [value], 'result': value, 'label': '精准攻击优势骰'}
+    elif req.reaction_type == 'distracting_attack':
+        from services.combat_hit_maneuver_service import choose_distracting_attack
+        choose_distracting_attack(character, pending)
     elif req.reaction_type == 'sweeping_attack':
         from services.combat_hit_maneuver_service import choose_sweeping_attack
         await choose_sweeping_attack(db, session=session, combat=combat, character=character, pending=pending, target_id=req.target_id)
@@ -87,7 +90,9 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
     save_turn_state(combat, character.id, state)
     roll = pending['attack_roll']
     narration = f"{character.name}的攻击{'命中' if pending['hit'] else '未命中'}（{roll['attack_total']} vs AC{roll['target_ac']}）。"
-    if req.reaction_type == 'sweeping_attack':
+    if req.reaction_type == 'distracting_attack':
+        narration += '已选择扰乱攻击，等待伤害结算。'
+    elif req.reaction_type == 'sweeping_attack':
         narration += f"已选择横扫{pending['maneuver']['target_name']}，等待伤害结算。"
     elif req.reaction_type in {'trip_attack', 'goading_attack', 'menacing_attack', 'pushing_attack', 'disarm_attack'}:
         from services.combat_maneuver_save_service import SAVE_MANEUVERS

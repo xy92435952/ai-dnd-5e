@@ -202,6 +202,9 @@ async def _finish_choice(db, session, combat, character, req, continuation, pend
 
 async def apply_maneuver_condition(db, *, session, combat, pending, enemies, target_state):
     maneuver = pending.get('maneuver') or {}
+    if maneuver.get('name') == 'distracting':
+        from services.combat_distracting_service import apply_distracting_hit
+        return await apply_distracting_hit(db, session=session, combat=combat, pending=pending, enemies=enemies, target_state=target_state)
     if maneuver.get('name') not in SAVE_MANEUVERS:
         return None
     save = maneuver.get('save_result')

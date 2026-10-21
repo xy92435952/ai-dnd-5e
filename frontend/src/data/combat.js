@@ -41,6 +41,7 @@ export const MANEUVERS = [
   { id: 'sweeping', name: '横扫攻击', desc: '近战命中后选择：以原检定横扫相邻且在武器触及内的另一目标，仅造成一枚优势骰伤害', icon: '⚔️', needsTarget: true, triggerOnly: true },
   { id: 'rally', name: '振奋', desc: '附赠动作：同伴获得优势骰＋魅力调整值的临时生命值，不叠加、保留较高值', icon: '📯', needsTarget: true },
   { id: 'trip', name: '绊摔', desc: '武器命中后选择：优势骰加入伤害；大型及更小目标力量豁免失败倒地', icon: '🦶', triggerOnly: true },
+  { id: 'distracting', name: '扰乱攻击', desc: '武器命中后加入优势骰伤害；其他角色的下一次攻击具有优势，至你下一回合开始。无需豁免，不消耗反应', icon: '✨', triggerOnly: true },
   { id: 'disarm', name: '缴械', desc: '武器命中后选择一件手持物品；优势骰加入伤害，力量豁免失败则物品落在目标脚下', icon: '🤚', triggerOnly: true },
   { id: 'riposte',   name: '反击',     desc: '敌人攻击未中时用反应攻击 + 优越骰伤害', icon: '⚔️', needsTarget: false },
   { id: 'menacing', name: '威吓攻击', desc: '武器命中后选择：加入优势骰伤害；感知豁免失败后恐惧你，至你下一回合结束', icon: '😱', triggerOnly: true },

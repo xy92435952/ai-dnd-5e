@@ -236,6 +236,11 @@ async def prepare_attack_roll(
         )
         defense_advantage = bool(defense_advantage_sources)
 
+    from services.combat_distracting_service import consume_distracting, REASON
+    if await consume_distracting(db, session=session, combat=combat, target_id=resolved_target_id, attacker_id=player_id, enemies=enemies):
+        attacker_advantage = True
+        attacker_advantage_sources = _append_unique(attacker_advantage_sources, REASON)
+
     if turn_state.get("being_helped"):
         attacker_advantage = True
         attacker_advantage_sources = _append_unique(attacker_advantage_sources, "help action")

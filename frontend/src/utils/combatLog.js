@@ -403,9 +403,9 @@ function buildDiceSections(dice = null) {
 
   const damage = formatDamageValue(displayDice.damage)
   if (damage !== null) entries.push(`伤害 ${damage}`)
-  if (['lunging', 'trip', 'goading', 'menacing', 'pushing', 'disarm'].includes(displayDice.maneuver_damage?.name)) {
+  if (['lunging', 'trip', 'goading', 'menacing', 'pushing', 'disarm', 'distracting'].includes(displayDice.maneuver_damage?.name)) {
     const maneuver = displayDice.maneuver_damage
-    const label = { lunging: '突刺', trip: '绊摔', goading: '挑衅', menacing: '威吓', pushing: '推离', disarm: '缴械' }[maneuver.name]
+    const label = { lunging: '突刺', trip: '绊摔', goading: '挑衅', menacing: '威吓', pushing: '推离', disarm: '缴械', distracting: '扰乱' }[maneuver.name]
     entries.push(`${label} ${maneuver.count}d${maneuver.faces} (${maneuver.rolls.join('+')}) = ${maneuver.total}`)
   }
   if (displayDice.sweeping_attack) {
@@ -423,6 +423,9 @@ function buildDiceSections(dice = null) {
     else if (effect.save) entries.push(`推离力量豁免 ${effect.save.total} vs DC${effect.save.dc}：${effect.save.success ? '成功' : '失败'}`)
     entries.push(`实际推离 ${effect.distance_ft}尺${effect.blocked_by ? '（路线受阻）' : ''}`)
     for (const hazard of effect.hazards || []) entries.push(`${hazard.label || '危险地形'}：${hazard.final_damage}点伤害`)
+  }
+  if (displayDice.maneuver_effect?.name === 'distracting') {
+    entries.push('扰乱：其他角色的下一次攻击具有优势，至施加者下一回合开始')
   }
   if (displayDice.maneuver_effect?.name === 'disarm') {
     const effect = displayDice.maneuver_effect

@@ -365,6 +365,9 @@ async def _resolve_legendary_attack(
     advantage, disadvantage = get_attack_modifiers(
         attacker['conditions'], actor, target_id=target_id,
         fear_visible=await fear_in_sight(db, actor, combat=combat, session=session))
+    from services.combat_distracting_service import consume_distracting
+    if await consume_distracting(db, session=session, combat=combat, target_id=target_id, attacker_id=actor.get('id'), enemies=enemies):
+        advantage = True
     attack_roll = roll_attack(
         attacker,
         target_snapshot,

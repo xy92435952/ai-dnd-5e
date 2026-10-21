@@ -422,13 +422,15 @@ async def handle_ai_attack_action(
                 natural = natural_weapon(achar, atk_idx)
                 if natural: attack_derived = {**actor_derived, 'natural_weapon_damage':natural['damage'],'damage_type':natural['damage_type']}
             from services.combat_fear_service import fear_in_sight
+            from services.combat_distracting_service import consume_distracting
+            distracted = await consume_distracting(db, session=session, combat=combat, target_id=target_id, attacker_id=actor_id, enemies=enemies)
             result_obj = svc.resolve_melee_attack(
                 attacker_derived=attack_derived,
                 attacker_entity=e if is_enemy else achar,
                 fear_visible=await fear_in_sight(db, e if is_enemy else achar, combat=combat, session=session),
                 target_id=target_id,
                 target_derived=ai_target_derived,
-                advantage=extra_adv if atk_idx == 0 else False,
+                advantage=distracted or (extra_adv if atk_idx == 0 else False),
                 disadvantage=target_dodging or (bool(defender_interception) and atk_idx == 0),
                 is_ranged=ai_is_ranged,
                 attacker_conditions=(

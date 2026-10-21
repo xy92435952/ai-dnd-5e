@@ -838,6 +838,9 @@ async def _resolve_enemy_ready_attack(
     if not enemy_action_in_range(enemy_action, distance):
         return None
     weapon_resource = consume_enemy_weapon(session, enemy_actor, enemy_action)
+    from services.combat_distracting_service import consume_distracting
+    if await consume_distracting(db, session=session, combat=combat, target_id=target.id, attacker_id=actor_id, enemies=enemies):
+        attack_advantage = True
     attack_result_obj = combat_service.resolve_melee_attack(
         attacker_derived=attacker_derived,
         fear_visible=fear_visible,

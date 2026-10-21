@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { buildCombatRuleTags } from '../combatRuleTags'
 
 describe('combatRuleTags', () => {
+  it('explains the one-use opening when another attacker benefits', () => {
+    const tags = buildCombatRuleTags({ advantage: true, advantage_sources: ['distracting strike: another attacker'] })
+    expect(tags.find(tag => tag.key === 'advantage').title).toContain('扰乱：利用目标暴露的破绽')
+  })
   it('explains why a particular target is disadvantaged by goading', () => {
     const tags = buildCombatRuleTags({ disadvantage: true, disadvantage_sources: ['goading attack: another target'] })
     expect(tags.find(tag => tag.key === 'disadvantage').title).toContain('挑衅：攻击其他目标')

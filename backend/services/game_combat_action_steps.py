@@ -146,6 +146,9 @@ def execute_attack_action(
     if not target_derived.get("ac"):
         target_derived["ac"] = target_enemy.get("ac", 13)
 
+    from services.combat_distracting_service import consume_target_distracting
+    if consume_target_distracting(target_enemy, player_id, combat=combat_state):
+        advantage = True
     attack_result = combat_service.resolve_melee_attack(
         attacker_derived=player_derived,
         attacker_entity=player, target_id=target_id,

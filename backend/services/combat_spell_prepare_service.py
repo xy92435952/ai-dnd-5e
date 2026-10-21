@@ -171,6 +171,9 @@ async def prepare_spell_roll(
         defense_advantage_sources, defense_disadvantage_sources = _spell_defense_modifier_sources(
             target_conditions,
         )
+        from services.combat_distracting_service import consume_distracting, REASON
+        if await consume_distracting(db, session=session, combat=combat_obj, target_id=raw_ids[0], attacker_id=caster_id, enemies=enemies, snapshot=target):
+            attacker_advantage_sources.append(REASON)
         attacker_advantage = bool(attacker_advantage_sources)
         attacker_disadvantage = bool(attacker_disadvantage_sources)
         defense_advantage = bool(defense_advantage_sources)

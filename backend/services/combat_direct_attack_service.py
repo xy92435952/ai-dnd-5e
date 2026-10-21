@@ -202,6 +202,9 @@ async def prepare_direct_attack(
 
     from services.combat_weapon_profile_service import with_weapon_profile
     attack_attacker_derived = with_weapon_profile(attack_attacker_derived, weapon_resource_use.weapon, is_ranged=is_ranged)
+    from services.combat_distracting_service import consume_distracting
+    if await consume_distracting(db, session=session, combat=combat, target_id=resolved_target_id, attacker_id=player_id, enemies=enemies):
+        attack_advantage = True
     attack_result_obj = combat_service.resolve_melee_attack(
         attacker_derived=attack_attacker_derived,
         fear_visible=fear_visible,

@@ -53,6 +53,9 @@ async def offer_hit_maneuver(db, *, session, combat, character, pending, origin)
     options = [{'type': 'sweeping_attack', 'label': f"横扫攻击：{target.name}{'（友方）' if not target.is_enemy else ''}",
         'target_id': target.id, 'character_id': str(character.id),
         'cost': '消耗1枚优势骰；第二目标须被原攻击检定命中，不消耗反应'} for target in targets]
+    if 'distracting' in learned:
+        options.append({'type': 'distracting_attack', 'label': '扰乱攻击', 'target_id': pending['target_id'],
+            'character_id': str(character.id), 'cost': '消耗1枚优势骰加入伤害；其他角色的下一次攻击具有优势，至你下一回合开始；无需豁免，不消耗反应'})
     if 'trip' in learned:
         options.append({'type': 'trip_attack', 'label': '绊摔攻击', 'target_id': pending['target_id'],
             'character_id': str(character.id), 'cost': '消耗1枚优势骰加入伤害；大型及更小目标力量豁免失败倒地，不消耗反应'})
@@ -98,6 +101,15 @@ async def choose_saving_maneuver(db, *, session, combat, character, pending, nam
     if name == 'pushing':
         pending['maneuver']['distance_ft'] = distance_ft
     return await start_maneuver_save(db, session=session, combat=combat, character=character, pending=pending)
+
+
+def choose_distracting_attack(character, pending):
+    if 'distracting' not in known_maneuvers(character) or pending.get('maneuver') or not pending.get('hit'):
+        raise HTTPException(400, '本次攻击不能使用扰乱攻击。')
+    if (character.class_resources or {}).get('superiority_dice_remaining', 0) <= 0:
+        raise HTTPException(400, '没有剩余优势骰。')
+    from services.combat_attack_maneuver_service import spend_declared_maneuver
+    pending['maneuver'] = {**spend_declared_maneuver(character, 'distracting'), 'source_id': str(character.id)}
 
 
 async def choose_sweeping_attack(db, *, session, combat, character, pending, target_id):
