@@ -199,10 +199,12 @@ async def predict_action_endpoint(
     )
 
     attacker_conditions = attacker.conditions or []
+    from services.combat_fear_service import fear_in_sight
     attack_advantage_sources, attack_disadvantage_sources = get_attack_modifier_sources(
         attacker_conditions,
         attacker,
         target_id=req.target_id,
+        fear_visible=await fear_in_sight(db, attacker, combat=combat, session=session),
     )
     attack_disadvantage, ranged_penalty = apply_ranged_close_penalty(
         atk_dis=bool(attack_disadvantage_sources),

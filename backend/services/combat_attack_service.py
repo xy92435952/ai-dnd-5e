@@ -41,10 +41,13 @@ def resolve_melee_attack(
     distance: int = 1,
     attacker_entity=None,
     target_id: str | None = None,
+    fear_visible: bool | None = None,
 ) -> AttackResult:
     from services.combat_source_maneuver_service import goading_disadvantage
     goaded = goading_disadvantage(attacker_entity, target_id)
-    disadvantage = disadvantage or goaded
+    from services.dnd_rules import normalize_conditions
+    feared = 'frightened' in normalize_conditions(attacker_conditions or []) and fear_visible is not False
+    disadvantage = disadvantage or goaded or feared
     crit_threshold = attacker_derived.get("crit_threshold", 20)
     attack_roll = roll_attack(
         {"derived": attacker_derived, "conditions": attacker_conditions or []},
@@ -62,6 +65,9 @@ def resolve_melee_attack(
     if goaded:
         attack_roll['goading_attack'] = True
         attack_roll['disadvantage_sources'] = ['goading attack: another target']
+        attack_roll['disadvantage'] = not advantage
+    if feared:
+        attack_roll['disadvantage_sources'] = [*attack_roll.get('disadvantage_sources', []), 'attacker frightened']
         attack_roll['disadvantage'] = not advantage
     if forced_crit and attack_roll["hit"] and not attack_roll["is_crit"]:
         attack_roll = {

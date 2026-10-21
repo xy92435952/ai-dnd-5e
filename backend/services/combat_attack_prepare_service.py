@@ -204,10 +204,12 @@ async def prepare_attack_roll(
     if target_turn_state.get("dodging") and "dodging" not in target_conditions:
         target_conditions.append("dodging")
 
+    from services.combat_fear_service import fear_in_sight
     attacker_advantage_sources, attacker_disadvantage_sources = get_attack_modifier_sources(
         player_conditions,
         player,
         target_id=resolved_target_id,
+        fear_visible=await fear_in_sight(db, player, combat=combat, session=session),
     )
     defense_advantage_sources, defense_disadvantage_sources = get_defense_modifier_sources(
         target_conditions,

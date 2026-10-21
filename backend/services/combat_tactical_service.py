@@ -87,6 +87,7 @@ def resolve_grapple(
     target_condition_durations: dict | None = None,
     attacker_conditions: list[str] | None = None,
     target_conditions: list[str] | None = None,
+    *, attacker_fear_visible=None, target_fear_visible=None,
 ) -> dict:
     from services.dnd_rules import roll_skill_check
     atk_check = roll_skill_check(
@@ -95,6 +96,7 @@ def resolve_grapple(
             "proficient_skills": attacker_proficient_skills or [],
             "conditions": attacker_conditions or [],
             "condition_durations": attacker_condition_durations or {},
+            "_fear_visible": attacker_fear_visible,
         },
         "运动", dc=0,
     )
@@ -110,6 +112,7 @@ def resolve_grapple(
                 "proficient_skills": t_skills,
                 "conditions": target_conditions or [],
                 "condition_durations": target_condition_durations or {},
+                "_fear_visible": target_fear_visible,
             },
             "杂技", dc=0,
         )
@@ -120,6 +123,7 @@ def resolve_grapple(
                 "proficient_skills": t_skills,
                 "conditions": target_conditions or [],
                 "condition_durations": target_condition_durations or {},
+                "_fear_visible": target_fear_visible,
             },
             "运动", dc=0,
         )
@@ -140,6 +144,7 @@ def resolve_shove(
     target_condition_durations: dict | None = None,
     attacker_conditions: list[str] | None = None,
     target_conditions: list[str] | None = None,
+    *, attacker_fear_visible=None, target_fear_visible=None,
 ) -> dict:
     result = resolve_grapple(
         attacker_derived,
@@ -150,6 +155,7 @@ def resolve_shove(
         target_condition_durations,
         attacker_conditions,
         target_conditions,
+        attacker_fear_visible=attacker_fear_visible, target_fear_visible=target_fear_visible,
     )
     result["shove_type"] = shove_type
     return result

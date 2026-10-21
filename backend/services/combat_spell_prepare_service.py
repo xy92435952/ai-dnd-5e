@@ -161,10 +161,12 @@ async def prepare_spell_roll(
         if target_turn_state.get("dodging") and "dodging" not in target_conditions:
             target_conditions.append("dodging")
 
+        from services.combat_fear_service import fear_in_sight
         attacker_advantage_sources, attacker_disadvantage_sources = _spell_attack_modifier_sources(
             caster.conditions or [],
             caster,
             target_id=raw_ids[0],
+            fear_visible=await fear_in_sight(db, caster, combat=combat_obj, session=session),
         )
         defense_advantage_sources, defense_disadvantage_sources = _spell_defense_modifier_sources(
             target_conditions,
@@ -353,10 +355,10 @@ async def _resolve_spell_attack_target(db, target_id: str, enemies: list[dict[st
     return None
 
 
-def _spell_attack_modifier_sources(conditions: list[str], caster, *, target_id=None) -> tuple[list[str], list[str]]:
+def _spell_attack_modifier_sources(conditions: list[str], caster, *, target_id=None, fear_visible=None) -> tuple[list[str], list[str]]:
     from services.combat_condition_service import get_attack_modifier_sources
 
-    return get_attack_modifier_sources(conditions, caster, target_id=target_id)
+    return get_attack_modifier_sources(conditions, caster, target_id=target_id, fear_visible=fear_visible)
 
 
 def _spell_defense_modifier_sources(conditions: list[str]) -> tuple[list[str], list[str]]:

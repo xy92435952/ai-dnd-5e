@@ -4,7 +4,7 @@ from typing import Any
 
 from sqlalchemy.orm.attributes import flag_modified
 
-from services.combat_concentration_effect_service import discard_condition_sources
+from services.combat_concentration_effect_service import expire_timed_condition_sources
 from services.combat_tactical_service import get_cover_analysis
 from services.bardic_inspiration_service import (
     BardicInspirationError,
@@ -167,7 +167,7 @@ def resolve_repeat_save_end_of_turn_saves(
             "spell_name": metadata.get("spell_name") or config.get("spell_label"),
             "save": save_detail,
             "ended": ended,
-            "removed_conditions": [condition_key] if ended else [],
+            "removed_conditions": [condition_key] if ended and condition_key not in [normalize_condition(c) for c in _actor_conditions(actor)] else [],
             "conditions": _actor_conditions(actor),
             "condition_durations": _condition_durations(actor),
             "repeat_save": {
@@ -212,7 +212,7 @@ def apply_end_save_result(actor, result, save=None):
             _remove_confused_condition(actor)
         else:
             _remove_condition(actor, result['condition'])
-    result.update(save=save, ended=ended, removed_conditions=[result['condition']] if ended else [],
+    result.update(save=save, ended=ended, removed_conditions=[result['condition']] if ended and result['condition'] not in [normalize_condition(c) for c in _actor_conditions(actor)] else [],
                   conditions=_actor_conditions(actor), condition_durations=_condition_durations(actor))
     result['target_state'] = {**result['target_state'], 'save': save,
         'conditions': _actor_conditions(actor), 'condition_durations': _condition_durations(actor)}
@@ -230,6 +230,8 @@ def build_condition_end_save_log(actor_name: str, result: dict[str, Any] | None)
     condition = result.get("condition") or "condition"
     outcome = "succeeds" if result.get("ended") else "fails"
     suffix = f"and is no longer {condition}" if result.get("ended") else f"and remains {condition}"
+    if result.get('ended') and condition in [normalize_condition(c) for c in result.get('conditions', [])]:
+        suffix = f"but remains {condition} from another source"
     return f"{actor_name} {outcome} the {spell_name} end-of-turn {ability} save ({total} vs DC {dc}) {suffix}."
 
 
@@ -411,9 +413,10 @@ def _saving_throw_actor(actor: dict | object | None) -> dict[str, Any]:
 
 
 def _remove_condition(actor: dict | object | None, condition_key: str) -> None:
+    independent_source = expire_timed_condition_sources(actor, condition_key)
     conditions = [
         condition for condition in _actor_conditions(actor)
-        if normalize_condition(condition) != condition_key
+        if normalize_condition(condition) != condition_key or independent_source
     ]
     durations = _condition_durations(actor)
     for key in list(durations.keys()):
@@ -422,7 +425,6 @@ def _remove_condition(actor: dict | object | None, condition_key: str) -> None:
             durations.pop(key, None)
     _set_actor_conditions(actor, conditions)
     _set_condition_durations(actor, durations)
-    discard_condition_sources(actor, condition_key)
 
 
 def _is_condition_metadata_key(key: str, condition_key: str) -> bool:

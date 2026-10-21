@@ -70,7 +70,7 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
     elif req.reaction_type == 'sweeping_attack':
         from services.combat_hit_maneuver_service import choose_sweeping_attack
         await choose_sweeping_attack(db, session=session, combat=combat, character=character, pending=pending, target_id=req.target_id)
-    elif req.reaction_type in {'trip_attack', 'goading_attack'}:
+    elif req.reaction_type in {'trip_attack', 'goading_attack', 'menacing_attack'}:
         from services.combat_hit_maneuver_service import choose_saving_maneuver
         save_prompt = await choose_saving_maneuver(db, session=session, combat=combat, character=character,
             pending=pending, name=req.reaction_type.removesuffix('_attack'))
@@ -86,8 +86,9 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
     narration = f"{character.name}的攻击{'命中' if pending['hit'] else '未命中'}（{roll['attack_total']} vs AC{roll['target_ac']}）。"
     if req.reaction_type == 'sweeping_attack':
         narration += f"已选择横扫{pending['maneuver']['target_name']}，等待伤害结算。"
-    elif req.reaction_type in {'trip_attack', 'goading_attack'}:
-        label = '绊摔攻击' if req.reaction_type == 'trip_attack' else '挑衅攻击'
+    elif req.reaction_type in {'trip_attack', 'goading_attack', 'menacing_attack'}:
+        from services.combat_maneuver_save_service import SAVE_MANEUVERS
+        label = SAVE_MANEUVERS[req.reaction_type.removesuffix('_attack')][0]
         narration += f'已选择{label}，' + ('等待目标选择豁免。' if save_prompt else '等待伤害结算。')
     result = {**deepcopy(roll), 'action': 'attack_roll', 'attack_maneuver_resolved': True,
         'combat_id': str(combat.id), 'combat_revision': combat_revision_after_commit(db, session),

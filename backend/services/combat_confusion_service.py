@@ -158,9 +158,11 @@ async def resolve_confusion_random_melee_attack(
     attack_kwargs = {
         "d20_roller": d20_roller,
     } if d20_roller else {}
+    from services.combat_fear_service import fear_in_sight
     attack_result = combat_service.resolve_melee_attack(
         attacker_derived=actor_derived,
         attacker_entity=actor, target_id=target['id'],
+        fear_visible=await fear_in_sight(db, actor, combat=combat, session=session),
         target_derived=target_derived,
         attacker_conditions=_actor_conditions(actor),
         target_conditions=target["conditions"],

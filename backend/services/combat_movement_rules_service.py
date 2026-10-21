@@ -116,10 +116,8 @@ def _frightened_source_positions(
     positions: dict[str, Any],
 ) -> list[dict[str, Any]]:
     sources: list[dict[str, Any]] = []
-    entries = [_duration_entry(condition_durations, "frightened")]
-    for key in ("frightened_source", "frightened_source_position", "frightened_source_id"):
-        if key in condition_durations:
-            entries.append(condition_durations.get(key))
+    from services.combat_fear_service import fear_source_entries
+    entries = fear_source_entries(condition_durations)
 
     for entry in entries:
         if isinstance(entry, dict):

@@ -59,7 +59,9 @@ async def inspect_enemy(
 
     skill = normalize_inspect_skill(req.skill)
     dc = default_enemy_inspect_dc(target)
-    check = _roll_inspect_check(character, skill, dc)
+    from services.combat_fear_service import fear_in_sight
+    check = _roll_inspect_check(character, skill, dc,
+        fear_visible=await fear_in_sight(db, character, combat=combat, session=session))
 
     enemies, inspected_enemy, revealed_stats = apply_enemy_inspect_result(
         enemies,
@@ -156,6 +158,7 @@ def _roll_inspect_check(
     character: Character,
     skill: str,
     dc: int,
+    *, fear_visible=None,
 ) -> dict:
     return roll_skill_check(
         character={
@@ -163,6 +166,7 @@ def _roll_inspect_check(
             "proficient_skills": character.proficient_skills or [],
             "conditions": character.conditions or [],
             "condition_durations": character.condition_durations or {},
+            "_fear_visible": fear_visible,
         },
         skill=skill,
         dc=dc,

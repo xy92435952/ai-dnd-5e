@@ -96,7 +96,7 @@ async def test_trip_attached_to_hit_damage_and_saved_once(client, db_session, tr
     ('decline', 'indomitable', None), ('bardic_maneuver_save', 'indomitable', None),
     (None, 'indomitable', 'before'), (None, 'indomitable', 'after'),
 ])
-@pytest.mark.parametrize('maneuver', ['trip', 'goading'])
+@pytest.mark.parametrize('maneuver', ['trip', 'goading', 'menacing'])
 async def test_target_player_controls_save_then_attacker_resumes(client, db_session, trip_battle,
         sample_user, monkeypatch, bardic, choice, fault, maneuver):
     session, combat, hero, headers, body, calls = trip_battle
@@ -185,7 +185,7 @@ async def test_target_player_controls_save_then_attacker_resumes(client, db_sess
     await db_session.refresh(hero)
     await db_session.refresh(combat)
     assert defender.hp_current == 38
-    assert (('prone' if maneuver == 'trip' else 'goaded') in defender.conditions) == (choice == 'decline')
+    assert ({'trip': 'prone', 'goading': 'goaded', 'menacing': 'frightened'}[maneuver] in defender.conditions) == (choice == 'decline')
     assert defender.class_resources['indomitable_remaining'] == int(choice == 'decline')
     if bardic: assert defender.class_resources['bardic_inspiration']['uses_remaining'] == int(bardic == 'decline')
     assert hero.class_resources['superiority_dice_remaining'] == 2

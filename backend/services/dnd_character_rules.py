@@ -535,6 +535,9 @@ def get_ability_check_disadvantage_reasons(character: dict | object | None) -> l
         for condition in _condition_list(character)
         if condition in ABILITY_CHECK_DISADVANTAGE_CONDITIONS
     ]
+    fear_visible = character.get('_fear_visible') if isinstance(character, dict) else getattr(character, '_fear_visible', None)
+    if fear_visible is False:
+        reasons = [condition for condition in reasons if condition != 'frightened']
     if has_exhaustion_effect(character, "ability_check_disadvantage"):
         reasons.append("exhaustion")
     return reasons

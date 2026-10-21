@@ -69,14 +69,14 @@ class FakeCombatService:
     def get_attack_count(self, *_args):
         return 2
 
-    def resolve_grapple(self, *_args):
+    def resolve_grapple(self, *_args, **_kwargs):
         return {
             "success": True,
             "attacker_roll": {"total": 18},
             "target_roll": {"total": 10},
         }
 
-    def resolve_shove(self, *_args):
+    def resolve_shove(self, *_args, **_kwargs):
         return {
             "success": True,
             "attacker_roll": {"total": 18},
@@ -85,7 +85,7 @@ class FakeCombatService:
 
 
 class FakeFailedContestService(FakeCombatService):
-    def resolve_grapple(self, *_args):
+    def resolve_grapple(self, *_args, **_kwargs):
         return {
             "success": False,
             "attacker_roll": {"total": 18},

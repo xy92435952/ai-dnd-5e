@@ -361,8 +361,10 @@ async def _resolve_legendary_attack(
         },
     }
     from services.combat_condition_service import get_attack_modifiers
+    from services.combat_fear_service import fear_in_sight
     advantage, disadvantage = get_attack_modifiers(
-        attacker['conditions'], actor, target_id=target_id)
+        attacker['conditions'], actor, target_id=target_id,
+        fear_visible=await fear_in_sight(db, actor, combat=combat, session=session))
     attack_roll = roll_attack(
         attacker,
         target_snapshot,

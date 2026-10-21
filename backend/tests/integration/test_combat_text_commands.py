@@ -30,6 +30,46 @@ def parse_as(monkeypatch, actions):
     return parser
 
 
+@pytest.mark.parametrize('maneuver,roll', [('trip', 15), ('goading', 15), ('menacing', 15), ('precision', 3)])
+async def test_text_attack_pauses_for_maneuver_without_rolling_back_or_executing_next_action(
+        client, db_session, battle, sample_character, monkeypatch, maneuver, roll):
+    session, combat, headers, attack_body, calls = battle
+    sample_character.subclass = 'Battle Master'
+    sample_character.level = 5
+    from services.dnd_rules import calc_derived
+    sample_character.derived = calc_derived('Fighter', 5, sample_character.ability_scores, 'Battle Master')
+    sample_character.class_resources = {'maneuvers_known': [maneuver], 'superiority_dice_remaining': 3}
+    await db_session.commit()
+    dice = iter([roll, 1])
+    def rng(low, high):
+        calls.append(high)
+        return next(dice) if high == 20 else 3
+    monkeypatch.setattr('services.dnd_dice.random.randint', rng)
+    parser = parse_as(monkeypatch, [{'type': 'attack', 'target_id': 'target'}, {'type': 'dodge'}])
+    request = declaration(battle, 'attack then dodge')
+    first = await client.post('/game/action', headers=headers, json=request)
+    assert first.status_code == 200 and first.json()['awaiting_resolution'], first.text
+    assert calls == [20]
+    again = await client.post('/game/action', headers=headers, json=request)
+    assert again.json() == first.json() and parser.await_count == 1
+    await db_session.refresh(combat)
+    await db_session.refresh(session)
+    state = combat.turn_states[sample_character.id]
+    assert state['attacks_made'] == 1 and not state.get('dodging')
+    assert session.game_state['enemies'][0]['hp_current'] == 100
+    pending = state['pending_attack']
+    url = f'/game/combat/{session.id}'
+    selected = await client.post(url + '/reaction', headers=headers, json={
+        'character_id': sample_character.id, 'combat_id': combat.id, 'target_id': 'target',
+        'reaction_type': f'{maneuver}_attack', 'pending_reaction_id': pending['maneuver_prompt']['pending_reaction_id']})
+    assert selected.status_code == 200, selected.text
+    damaged = await client.post(url + '/damage-roll', headers=headers,
+        json={'pending_attack_id': pending['pending_attack_id']})
+    assert damaged.status_code == 200, damaged.text
+    await db_session.refresh(session)
+    assert session.game_state['enemies'][0]['hp_current'] < 100
+
+
 async def test_text_attack_is_atomic_and_retry_survives_later_pending_hit(client, db_session, battle, monkeypatch):
     session, combat, headers, attack_body, calls = battle
     parser = parse_as(monkeypatch, [{"type": "attack", "target_id": "target", "damage_dice": "100d100"}])

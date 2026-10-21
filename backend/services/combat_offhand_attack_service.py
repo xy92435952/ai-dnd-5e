@@ -79,9 +79,11 @@ async def resolve_offhand_attack(
             if condition != "guiding_bolt"
         ]
 
+    from services.combat_fear_service import fear_in_sight
     attack = combat_service.resolve_melee_attack(
         attacker_derived=player.derived or {} if player else {},
         attacker_entity=player, target_id=target['id'],
+        fear_visible=await fear_in_sight(db, player, combat=combat, session=session),
         target_derived=target["derived"],
         advantage=advantage,
         is_offhand=True,

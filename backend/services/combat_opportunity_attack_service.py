@@ -13,6 +13,7 @@ from services.combat_guiding_bolt_service import consume_guiding_bolt_condition
 from services.combat_grid_service import chebyshev_distance
 from services.combat_ammunition_service import character_melee_reach
 from services.combat_service import CombatService
+from services.combat_fear_service import fear_in_sight
 from services.combat_temporary_hp_service import (
     apply_armor_of_agathys_retaliation_to_enemy,
     get_armor_of_agathys_retaliation_damage,
@@ -92,6 +93,7 @@ async def resolve_opportunity_attacks(
                 result = svc.resolve_melee_attack(
                     attacker_derived=enemy.get("derived", {}),
                     attacker_entity=enemy, target_id=moving_id,
+                    fear_visible=await fear_in_sight(db, enemy, combat=combat, session=session, positions=positions),
                     target_derived=get_effective_derived(moving_char),
                     advantage=advantage,
                     attacker_conditions=list(enemy.get("conditions", [])),
@@ -226,6 +228,7 @@ async def resolve_opportunity_attacks(
                     result = svc.resolve_melee_attack(
                         attacker_derived=player.derived or {},
                         attacker_entity=player, target_id=moving_id,
+                        fear_visible=await fear_in_sight(db, player, combat=combat, session=session, positions=positions),
                         target_derived=moving_enemy.get("derived", {}),
                         advantage=advantage,
                         attacker_conditions=list(player.conditions or []),
@@ -336,6 +339,7 @@ async def resolve_opportunity_attacks(
                 result = svc.resolve_melee_attack(
                     attacker_derived=get_effective_derived(companion),
                     attacker_entity=companion, target_id=moving_id,
+                    fear_visible=await fear_in_sight(db, companion, combat=combat, session=session, positions=positions),
                     target_derived=moving_enemy.get("derived", {}),
                     advantage=advantage,
                     attacker_conditions=list(companion.conditions or []),

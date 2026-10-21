@@ -142,7 +142,7 @@ const CONDITION_IMPACTS = {
     impact('hit_disadv', '受击劣势', '攻击此生物具有劣势。', 'good'),
   ],
   frightened: [
-    impact('attack_disadv', '攻击劣势', '来源可见时，攻击骰和检定处于劣势。'),
+    impact('fear_sight', '视线内劣势', '能看见恐惧来源时，攻击骰和属性检定处于劣势。'),
     impact('move_block', '移动受限', '不能主动靠近恐惧来源。'),
   ],
   grappled: [
@@ -503,8 +503,11 @@ function collectConditionSources(conditions = [], durations = {}, targetKey) {
 
 function collectFrightenedSourcePositions(durations = {}, entityPositions = {}) {
   const entries = [durationEntry(durations, 'frightened')]
+  const menacing = durations.menacing_attack || {}
+  const active = (menacing.source_order || []).filter(id => menacing.sources?.[id]?.turn_ends > 0)
+  if (active.length) entries.push({ source_id: active.at(-1) })
   ;['frightened_source', 'frightened_source_position', 'frightened_source_id'].forEach(key => {
-    if (Object.prototype.hasOwnProperty.call(durations || {}, key)) entries.push(durations[key])
+    if (Object.prototype.hasOwnProperty.call(durations || {}, key)) entries.push(key.endsWith('_position') ? { source_position: durations[key] } : durations[key])
   })
 
   const sources = []

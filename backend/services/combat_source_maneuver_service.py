@@ -4,7 +4,9 @@ from copy import deepcopy
 from sqlalchemy.orm.attributes import flag_modified
 
 GOADING = 'goading_attack'
+MENACING = 'menacing_attack'
 INDEX = '_source_maneuvers'
+SOURCE_EFFECTS = {GOADING: 'goaded', MENACING: 'frightened'}
 
 
 def _get(entity, key, default=None):
@@ -21,8 +23,22 @@ def _write(entity, key, value):
 
 
 def apply_goading(target, *, source_id, combat):
+    _apply_source_effect(target, source_id=source_id, combat=combat, effect=GOADING)
+
+
+def apply_menacing(target, *, source_id, combat):
+    from services.combat_concentration_effect_service import track_concentration_condition
+    durations = _get(target, 'condition_durations', {}) or {}
+    track_concentration_condition(target, 'frightened', caster_id=str(source_id),
+        spell_name='Menacing Attack', source_type='maneuver',
+        condition_preexisting='frightened' in (_get(target, 'conditions', []) or []),
+        had_previous_duration='frightened' in durations, previous_duration=durations.get('frightened'))
+    _apply_source_effect(target, source_id=source_id, combat=combat, effect=MENACING)
+
+
+def _apply_source_effect(target, *, source_id, combat, effect):
     durations = deepcopy(_get(target, 'condition_durations', {}) or {})
-    old = durations.get(GOADING) or {}
+    old = durations.get(effect) or {}
     sources = dict(old.get('sources', {})) if old.get('combat_id') == str(combat.id) else {}
     order = [identity for identity in old.get('source_order', []) if identity in sources and identity != str(source_id)]
     # Identical game effects do not compound. Keep each lifetime so the most
@@ -30,11 +46,12 @@ def apply_goading(target, *, source_id, combat):
     sources.pop(str(source_id), None)
     active = str(combat.turn_order[combat.current_turn_index or 0]['character_id'])
     sources[str(source_id)] = {'turn_ends': 2 if str(source_id) == active else 1}
-    durations[GOADING] = {'combat_id': str(combat.id), 'sources': sources, 'source_order': [*order, str(source_id)]}
+    durations[effect] = {'combat_id': str(combat.id), 'sources': sources, 'source_order': [*order, str(source_id)]}
     _write(target, 'condition_durations', durations)
     conditions = list(_get(target, 'conditions', []) or [])
-    if 'goaded' not in conditions:
-        _write(target, 'conditions', [*conditions, 'goaded'])
+    condition = SOURCE_EFFECTS[effect]
+    if condition not in conditions:
+        _write(target, 'conditions', [*conditions, condition])
     from services.combat_turn_state_service import save_turn_state
     target_ids = list(((combat.turn_states or {}).get(INDEX) or {}).get('target_ids', []))
     identity = str(_get(target, 'id'))
@@ -51,11 +68,19 @@ def goading_disadvantage(actor, target_id):
 
 
 def tick_source_maneuvers(target, *, combat_id, source_id=None, clear=False):
+    changed = False
+    for effect in SOURCE_EFFECTS:
+        changed |= _tick_one_effect(target, effect=effect, combat_id=combat_id, source_id=source_id, clear=clear)
+    return changed
+
+
+def _tick_one_effect(target, *, effect, combat_id, source_id=None, clear=False):
     durations = deepcopy(_get(target, 'condition_durations', {}) or {})
-    mark = durations.get(GOADING)
+    mark = durations.get(effect)
     if not mark or (combat_id is not None and mark.get('combat_id') != str(combat_id)):
         return False
-    sources = {} if clear else dict(mark.get('sources', {}))
+    original_sources = dict(mark.get('sources', {}))
+    sources = {} if clear else dict(original_sources)
     if not clear:
         current = sources.get(str(source_id))
         if not current:
@@ -66,11 +91,17 @@ def tick_source_maneuvers(target, *, combat_id, source_id=None, clear=False):
         else:
             sources.pop(str(source_id))
     if sources:
-        durations[GOADING] = {**mark, 'sources': sources, 'source_order': [identity for identity in mark.get('source_order', []) if identity in sources]}
+        durations[effect] = {**mark, 'sources': sources, 'source_order': [identity for identity in mark.get('source_order', []) if identity in sources]}
     else:
-        durations.pop(GOADING, None)
-        _write(target, 'conditions', [c for c in (_get(target, 'conditions', []) or []) if c != 'goaded'])
+        durations.pop(effect, None)
+        if effect == GOADING:
+            _write(target, 'conditions', [c for c in (_get(target, 'conditions', []) or []) if c != 'goaded'])
     _write(target, 'condition_durations', durations)
+    if effect == MENACING:
+        from services.combat_concentration_effect_service import clear_concentration_sources_from_target
+        for expired in original_sources.keys() - sources.keys():
+            clear_concentration_sources_from_target(target, caster_id=expired,
+                spell_name='Menacing Attack', source_type='maneuver')
     return True
 
 
@@ -91,7 +122,7 @@ async def expire_source_maneuvers(db, session, combat, *, source_id=None, clear=
         changed = tick_source_maneuvers(target, combat_id=str(combat.id),
             source_id=source_id, clear=clear)
         enemy_changed |= changed and enemy is not None
-        if (_get(target, 'condition_durations', {}) or {}).get(GOADING):
+        if any((_get(target, 'condition_durations', {}) or {}).get(effect) for effect in SOURCE_EFFECTS):
             remaining.append(identity)
     if remaining:
         save_turn_state(combat, INDEX, {'target_ids': remaining})
@@ -104,7 +135,7 @@ async def expire_source_maneuvers(db, session, combat, *, source_id=None, clear=
 
 
 async def refresh_goading_snapshots(db, session, *snapshots):
-    """Reconcile post-damage snapshots after turn/combat-end expiry."""
+    """Reconcile source-maneuver snapshots after turn/combat-end expiry."""
     from models import Character
     for snapshot in snapshots:
         if isinstance(snapshot, list):
@@ -113,7 +144,7 @@ async def refresh_goading_snapshots(db, session, *snapshots):
         if not isinstance(snapshot, dict):
             continue
         await refresh_goading_snapshots(db, session, snapshot.get('target_state'))
-        if 'goaded' not in (snapshot.get('conditions') or []):
+        if not set(SOURCE_EFFECTS.values()) & set(snapshot.get('conditions') or []):
             continue
         identity = snapshot.get('target_id') or snapshot.get('id')
         if not identity:
@@ -124,10 +155,12 @@ async def refresh_goading_snapshots(db, session, *snapshots):
         if entity is None:
             continue
         durations = dict(snapshot.get('condition_durations') or {})
-        mark = (_get(entity, 'condition_durations', {}) or {}).get(GOADING)
-        if mark:
-            durations[GOADING] = deepcopy(mark)
-        else:
-            durations.pop(GOADING, None)
-            snapshot['conditions'] = [c for c in snapshot['conditions'] if c != 'goaded']
+        current = _get(entity, 'condition_durations', {}) or {}
+        for key in (*SOURCE_EFFECTS, 'frightened'):
+            if key in current:
+                durations[key] = deepcopy(current[key])
+            else:
+                durations.pop(key, None)
+        snapshot['conditions'] = [c for c in snapshot['conditions']
+            if c not in SOURCE_EFFECTS.values() or c in (_get(entity, 'conditions', []) or [])]
         snapshot['condition_durations'] = durations

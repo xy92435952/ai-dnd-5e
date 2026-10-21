@@ -356,9 +356,11 @@ async def handle_ai_attack_action(
                 from services.wild_shape_service import natural_weapon
                 natural = natural_weapon(achar, atk_idx)
                 if natural: actor_derived = {**actor_derived, 'natural_weapon_damage':natural['damage'],'damage_type':natural['damage_type']}
+            from services.combat_fear_service import fear_in_sight
             result_obj = svc.resolve_melee_attack(
                 attacker_derived=actor_derived,
                 attacker_entity=e if is_enemy else achar,
+                fear_visible=await fear_in_sight(db, e if is_enemy else achar, combat=combat, session=session),
                 target_id=target_id,
                 target_derived=ai_target_derived,
                 advantage=extra_adv if atk_idx == 0 else False,

@@ -118,7 +118,10 @@ async def prepare_direct_attack(
     target_turn_state = get_turn_state_func(combat, resolved_target_id)
     if target_turn_state.get("dodging") and "dodging" not in target_conditions:
         target_conditions.append("dodging")
-    attack_advantage, attack_disadvantage = combat_service.get_attack_modifiers(player_conditions, player, target_id=resolved_target_id)
+    from services.combat_fear_service import fear_in_sight
+    fear_visible = await fear_in_sight(db, player, combat=combat, session=session, positions=positions_override)
+    attack_advantage, attack_disadvantage = combat_service.get_attack_modifiers(player_conditions, player,
+        target_id=resolved_target_id, fear_visible=fear_visible)
     defense_advantage, defense_disadvantage = combat_service.get_defense_modifiers(target_conditions)
 
     if turn_state.get("being_helped"):
@@ -199,6 +202,7 @@ async def prepare_direct_attack(
 
     attack_result_obj = combat_service.resolve_melee_attack(
         attacker_derived=attack_attacker_derived,
+        fear_visible=fear_visible,
         target_derived=attack_target_derived,
         advantage=attack_advantage or defense_advantage,
         disadvantage=attack_disadvantage or defense_disadvantage,

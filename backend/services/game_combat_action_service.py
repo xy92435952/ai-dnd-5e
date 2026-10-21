@@ -112,7 +112,7 @@ async def execute_natural_language_combat_action(
                     "total": attack["attack_total"], "against": f"AC {attack['target_ac']}",
                     "outcome": "命中" if attack["hit"] else "未命中", "rolls": attack.get("d20_rolls")})
                 result = attack
-                if attack["hit"]:
+                if attack["hit"] and not attack.get('pending_maneuver') and not attack.get('pending_save'):
                     result = await damage_roll(session_id, DamageRollRequest(pending_attack_id=attack["pending_attack_id"]), db, user_id)
                     dice_display.append({"label": "伤害", "raw": result["total_damage"],
                         "total": result["total_damage"], "rolls": result.get("damage_rolls", []),
@@ -126,6 +126,9 @@ async def execute_natural_language_combat_action(
             combat_over = bool(result.get("combat_over"))
             outcome = result.get("outcome")
             if combat_over:
+                break
+            if result.get('pending_maneuver') or result.get('pending_save'):
+                awaiting_resolution = True
                 break
             try:
                 assert_no_pending_smite(combat_state)

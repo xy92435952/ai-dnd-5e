@@ -834,8 +834,6 @@ async def _resolve_enemy_ready_attack(
     if target_turn_state.get("dodging") and "dodging" not in target_conditions:
         target_conditions.append("dodging")
 
-    attack_advantage, attack_disadvantage = combat_service.get_attack_modifiers(actor_conditions, enemy_actor, target_id=target.id)
-    defense_advantage, defense_disadvantage = combat_service.get_defense_modifiers(target_conditions)
     positions = _ready_leaves_reach_positions_override(
         combat,
         moving_id,
@@ -843,6 +841,11 @@ async def _resolve_enemy_ready_attack(
         ready_action=ready_action,
         is_ranged=is_ranged,
     ) or dict(combat.entity_positions or {})
+    from services.combat_fear_service import fear_in_sight
+    fear_visible = await fear_in_sight(db, enemy_actor, combat=combat, session=session, positions=positions)
+    attack_advantage, attack_disadvantage = combat_service.get_attack_modifiers(actor_conditions, enemy_actor,
+        target_id=target.id, fear_visible=fear_visible)
+    defense_advantage, defense_disadvantage = combat_service.get_defense_modifiers(target_conditions)
     attacker_pos = positions.get(str(actor_id), {})
     target_pos = positions.get(str(target.id), {})
     distance = max(
@@ -851,6 +854,7 @@ async def _resolve_enemy_ready_attack(
     )
     attack_result_obj = combat_service.resolve_melee_attack(
         attacker_derived=attacker_derived,
+        fear_visible=fear_visible,
         target_derived=dict(target.derived or {}),
         advantage=attack_advantage or defense_advantage,
         disadvantage=attack_disadvantage or defense_disadvantage,

@@ -34,8 +34,8 @@ DEFENSE_DISADVANTAGE_SOURCES = {
 }
 
 
-def get_attack_modifiers(conditions: list[str], character: dict | object | None = None, *, target_id=None) -> tuple[bool, bool]:
-    advantage_sources, disadvantage_sources = get_attack_modifier_sources(conditions, character, target_id=target_id)
+def get_attack_modifiers(conditions: list[str], character: dict | object | None = None, *, target_id=None, fear_visible=None) -> tuple[bool, bool]:
+    advantage_sources, disadvantage_sources = get_attack_modifier_sources(conditions, character, target_id=target_id, fear_visible=fear_visible)
     return bool(advantage_sources), bool(disadvantage_sources)
 
 
@@ -47,11 +47,13 @@ def get_defense_modifiers(conditions: list[str]) -> tuple[bool, bool]:
 def get_attack_modifier_sources(
     conditions: list[str],
     character: dict | object | None = None,
-    *, target_id=None,
+    *, target_id=None, fear_visible=None,
 ) -> tuple[list[str], list[str]]:
     conditions = normalize_conditions(conditions)
     advantage_sources = _condition_sources(conditions, ATTACK_ADVANTAGE_SOURCES)
     disadvantage_sources = _condition_sources(conditions, ATTACK_DISADVANTAGE_SOURCES)
+    if fear_visible is False:
+        disadvantage_sources = [reason for reason in disadvantage_sources if reason != 'attacker frightened']
     if has_exhaustion_effect(character, "attack_save_disadvantage"):
         disadvantage_sources.append("attacker exhaustion")
     from services.combat_source_maneuver_service import goading_disadvantage

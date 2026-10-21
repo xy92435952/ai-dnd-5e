@@ -271,7 +271,7 @@ BATTLE_MASTER_MANEUVERS = {
     "riposte": {"name": "Riposte", "desc": "Strike back when a melee attacker misses."},
     "menacing": {"name": "Menacing Attack", "desc": "Add damage and try to frighten the target."},
     "pushing": {"name": "Pushing Attack", "desc": "Add damage and push the target away."},
-    "goading": {"name": "Goading Attack", "desc": "Add damage and draw the target's attacks."},
+    "goading": {"name": "Goading Attack", "desc": "On a weapon hit, add damage; a failed Wisdom save penalizes attacks against others until your next turn ends."},
     "sweeping": {"name": "Sweeping Attack", "desc": "Carry part of the attack into a nearby target."},
     "parry": {"name": "Parry", "desc": "Reduce incoming melee damage as a reaction."},
     "commanders": {"name": "Commander's Strike", "desc": "Direct an ally to strike with their reaction."},

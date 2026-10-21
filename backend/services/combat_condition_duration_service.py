@@ -1,6 +1,6 @@
 from typing import Any
 
-from services.combat_concentration_effect_service import discard_condition_sources
+from services.combat_concentration_effect_service import discard_condition_sources, expire_timed_condition_sources
 
 
 def tick_character_conditions(char, *, elapsed_rounds: int = 1) -> list[str]:
@@ -29,11 +29,11 @@ def tick_character_conditions(char, *, elapsed_rounds: int = 1) -> list[str]:
             continue
         if _duration_expired(remaining):
             keep_unconscious = condition == 'unconscious' and durations.get('magical_sleep') and int(getattr(char, 'hp_current', 1)) <= 0
+            independent_source = expire_timed_condition_sources(char, condition)
             durations.pop(condition)
             _cleanup_duration_metadata(durations, condition)
-            conditions = [current for current in conditions if current != condition or keep_unconscious]
-            discard_condition_sources(char, condition)
-            if not keep_unconscious:
+            conditions = [current for current in conditions if current != condition or keep_unconscious or independent_source]
+            if not keep_unconscious and not independent_source:
                 removed.append(condition)
         else:
             durations[condition] = remaining
@@ -88,11 +88,11 @@ def tick_enemy_conditions(enemy: dict[str, Any]) -> list[str]:
             continue
         if _duration_expired(remaining):
             keep_unconscious = condition == 'unconscious' and durations.get('magical_sleep') and int(enemy.get('hp_current', 1)) <= 0
+            independent_source = expire_timed_condition_sources(enemy, condition)
             durations.pop(condition)
             _cleanup_duration_metadata(durations, condition)
-            conditions = [current for current in conditions if current != condition or keep_unconscious]
-            discard_condition_sources(enemy, condition)
-            if not keep_unconscious:
+            conditions = [current for current in conditions if current != condition or keep_unconscious or independent_source]
+            if not keep_unconscious and not independent_source:
                 removed.append(condition)
         else:
             durations[condition] = remaining

@@ -24,7 +24,7 @@ from services.indomitable_service import (
 from services.state_revision_service import commit_revisioned, combat_revision_after_commit
 
 PENDING_MANEUVER_SAVE = 'pending_maneuver_save'
-SAVE_MANEUVERS = {'trip': ('绊摔攻击', 'str'), 'goading': ('挑衅攻击', 'wis')}
+SAVE_MANEUVERS = {'trip': ('绊摔攻击', 'str'), 'goading': ('挑衅攻击', 'wis'), 'menacing': ('威吓攻击', 'wis')}
 
 
 async def maneuver_target(db, session, target_id):
@@ -56,6 +56,8 @@ async def start_maneuver_save(db, *, session, combat, character, pending):
     maneuver = pending['maneuver']
     # Large is index 3. Huge/Gargantuan still take the extra weapon damage.
     reason = ('size' if entity_size(target) > 3 else 'condition_immunity' if is_condition_immune(target, 'prone') else None) if maneuver['name'] == 'trip' else None
+    if maneuver['name'] == 'menacing' and is_condition_immune(target, 'frightened'):
+        reason = 'condition_immunity'
     if reason:
         maneuver['save_result'] = {'skipped': True, 'reason': reason, 'success': True}
         return None
@@ -209,16 +211,20 @@ async def apply_maneuver_condition(db, *, session, combat, pending, enemies, tar
     enemy = target is not None
     if not enemy:
         target = await db.get(Character, pending['target_id'])
-    if maneuver['name'] == 'goading':
+    if maneuver['name'] in {'goading', 'menacing'}:
         applied = not save['success']
+        condition = 'goaded' if maneuver['name'] == 'goading' else 'frightened'
+        label = '挑衅' if maneuver['name'] == 'goading' else '威吓'
         if applied:
-            from services.combat_source_maneuver_service import apply_goading
-            apply_goading(target, source_id=maneuver['source_id'], combat=combat)
+            from services.combat_source_maneuver_service import apply_goading, apply_menacing
+            apply = apply_goading if maneuver['name'] == 'goading' else apply_menacing
+            apply(target, source_id=maneuver['source_id'], combat=combat)
             if target_state is not None:
                 target_state.update(conditions=target.get('conditions', []) if enemy else target.conditions,
                     condition_durations=target.get('condition_durations', {}) if enemy else target.condition_durations)
-        return {'name': 'goading', 'save': deepcopy(save), 'condition': 'goaded' if applied else None,
-            'narration': '挑衅生效：攻击施加者以外目标时具有劣势，持续至施加者下一回合结束。' if applied else '目标抵抗了挑衅；优势骰伤害仍然生效。'}
+        explanation = '攻击施加者以外目标时具有劣势' if condition == 'goaded' else '恐惧施加者，无法主动靠近；看得见来源时攻击与属性检定具有劣势'
+        return {'name': maneuver['name'], 'save': deepcopy(save), 'condition': condition if applied else None,
+            'narration': f'{label}生效：{explanation}，持续至施加者下一回合结束。' if applied else f'目标抵抗了{label}；优势骰伤害仍然生效。'}
     applied = not save['success'] and not is_condition_immune(target, 'prone')
     if applied:
         conditions = list(target.get('conditions', []) if enemy else target.conditions or [])

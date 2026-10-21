@@ -68,7 +68,7 @@ async def resolve_maneuver(
         raise CombatManeuverError(400, f"无效战技: {maneuver_name}，可用: {valid_maneuvers}")
     if maneuver_name == 'precision':
         raise CombatManeuverError(400, '精准攻击请通过本次攻击检定后的战技选择使用。')
-    if maneuver_name in {'sweeping', 'lunging', 'trip', 'goading'}:
+    if maneuver_name in {'sweeping', 'lunging', 'trip', 'goading', 'menacing'}:
         raise CombatManeuverError(400, '这项战技须随一次武器攻击使用，请通过攻击或命中后的战技选择。')
     if maneuver_name == 'rally':
         from services.combat_rally_service import resolve_rally
@@ -239,17 +239,6 @@ def _resolve_maneuver_effect(
         payload["extra_damage"] = sd_value
         payload["effect"] = "反击攻击"
         return f"⚔️ {actor_name} 使用反击！额外伤害+{sd_value}"
-
-    if maneuver_name == "menacing":
-        save = _roll_target_save(target, ability="wis")
-        frightened = save["total"] < maneuver_dc
-        payload.update(save_roll=save["d20"], save_total=save["total"], dc=maneuver_dc)
-        payload["frightened"] = frightened
-        payload["extra_damage"] = sd_value
-        if frightened:
-            _add_target_condition(target, "frightened")
-            return f"⚔️ {actor_name} 使用威吓攻击！{target_name} 陷入恐惧，额外伤害{sd_value}"
-        return f"⚔️ {actor_name} 使用威吓攻击，{target_name} 不为所动！额外伤害{sd_value}"
 
     if maneuver_name == "pushing":
         payload["push_distance"] = 15

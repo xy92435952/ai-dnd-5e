@@ -7,6 +7,13 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it('reports menacing immunity without saying that the creature resisted prone', () => {
+    const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
+      maneuver_damage: { name: 'menacing', count: 1, faces: 10, rolls: [4], total: 4 },
+      maneuver_effect: { name: 'menacing', save: { skipped: true, success: true, reason: 'condition_immunity' } },
+    } })
+    expect(view.sections.find(section => section.kind === 'dice').items).toEqual(['威吓 1d10 (4) = 4', '威吓：免疫恐惧'])
+  })
   it('separates goading weapon damage from its Wisdom save', () => {
     const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
       maneuver_damage: { name: 'goading', count: 1, faces: 10, rolls: [4], total: 4 },

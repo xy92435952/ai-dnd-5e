@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildConditionImpactTags,
+  buildConditionFrightenedMoveBlockedReason,
   buildConditionSummaries,
   formatConditionLabel,
   getEndOfTurnRepeatSaveConditions,
 } from '../conditionRules'
 
 describe('buildConditionSummaries', () => {
+  it('uses the latest active menacing source for approach restrictions', () => {
+    const data = { conditions: ['frightened'], durations: { menacing_attack: {
+      source_order: ['old', 'new'], sources: { old: { turn_ends: 1 }, new: { turn_ends: 1 } },
+    } }, from: { x: 3, y: 0 }, entityPositions: { old: { x: 6, y: 0 }, new: { x: 0, y: 0 } } }
+    expect(buildConditionFrightenedMoveBlockedReason({ ...data, to: { x: 2, y: 0 } })).toContain('不能主动靠近')
+    expect(buildConditionFrightenedMoveBlockedReason({ ...data, to: { x: 4, y: 0 } })).toBe('')
+    expect(buildConditionImpactTags(['frightened']).map(tag => tag.label)).toContain('视线内劣势')
+  })
   it('explains goading without claiming forced movement or unconditional attack disadvantage', () => {
     const [summary] = buildConditionSummaries(['goaded'])
     expect(summary.label).toBe('受到挑衅')

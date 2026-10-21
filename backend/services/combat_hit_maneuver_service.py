@@ -59,6 +59,9 @@ async def offer_hit_maneuver(db, *, session, combat, character, pending, origin)
     if 'goading' in learned:
         options.append({'type': 'goading_attack', 'label': '挑衅攻击', 'target_id': pending['target_id'],
             'character_id': str(character.id), 'cost': '消耗1枚优势骰加入伤害；感知豁免失败后攻击其他人具有劣势，不消耗反应'})
+    if 'menacing' in learned:
+        options.append({'type': 'menacing_attack', 'label': '威吓攻击', 'target_id': pending['target_id'],
+            'character_id': str(character.id), 'cost': '消耗1枚优势骰加入伤害；感知豁免失败后恐惧你，至你下一回合结束，不消耗反应'})
     if not options:
         return None
     prompt = {'trigger': 'weapon_attack_roll', 'resolution_stage': 'before_attack_effect', 'can_react': True,

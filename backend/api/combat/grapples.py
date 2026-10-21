@@ -128,12 +128,16 @@ async def grapple_escape(
         raise HTTPException(409, "Grapple source does not match the saved condition")
     source = await _resolve_escape_source(db, session=session, source_id=source_id)
     skill = _escape_skill(actor, req.skill)
+    from services.combat_fear_service import fear_in_sight
+    actor_fear_visible = await fear_in_sight(db, actor, combat=combat, session=session)
+    source_fear_visible = await fear_in_sight(db, source, combat=combat, session=session)
     actor_roll = roll_skill_check(
         {
             "derived": actor.derived or {},
             "proficient_skills": actor.proficient_skills or [],
             "conditions": actor.conditions or [],
             "condition_durations": actor.condition_durations or {},
+            "_fear_visible": actor_fear_visible,
         },
         "Acrobatics" if skill == "acrobatics" else "Athletics",
         dc=0,
@@ -144,6 +148,7 @@ async def grapple_escape(
             "proficient_skills": source.get("skills") or [],
             "conditions": source.get("conditions") or [],
             "condition_durations": source.get("condition_durations") or {},
+            "_fear_visible": source_fear_visible,
         },
         "Athletics",
         dc=0,

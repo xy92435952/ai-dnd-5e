@@ -86,10 +86,11 @@ def _set_source_map(target: Any, sources: dict[str, list[dict[str, Any]]]) -> No
     target.class_resources = resources
 
 
-def _same_source(record: dict[str, Any], *, caster_id: str, spell_name: str | None) -> bool:
+def _same_source(record: dict[str, Any], *, caster_id: str, spell_name: str | None,
+                 source_type: str = CONCENTRATION_SOURCE_TYPE) -> bool:
     if str(record.get("caster_id")) != str(caster_id):
         return False
-    if record.get("source_type") != CONCENTRATION_SOURCE_TYPE:
+    if record.get("source_type") != source_type:
         return False
     return spell_name is None or _spell_matches(record.get("spell_name"), spell_name)
 
@@ -113,25 +114,28 @@ def track_concentration_condition(
     condition_preexisting: bool,
     previous_duration: Any = None,
     had_previous_duration: bool = False,
+    source_type: str = CONCENTRATION_SOURCE_TYPE,
 ) -> None:
-    """Remember that a concentration spell is responsible for a condition."""
+    """Track a condition source; the default keeps existing spell callers stable."""
     if not caster_id or not spell_name or not condition:
         return
 
     sources = _source_map(target)
+    previous = next((record for record in sources.get(condition, [])
+        if _same_source(record, caster_id=str(caster_id), spell_name=spell_name, source_type=source_type)), None)
     records = [
         record
         for record in sources.get(condition, [])
-        if not _same_source(record, caster_id=str(caster_id), spell_name=spell_name)
+        if not _same_source(record, caster_id=str(caster_id), spell_name=spell_name, source_type=source_type)
     ]
     records.append({
-        "source_type": CONCENTRATION_SOURCE_TYPE,
+        "source_type": source_type,
         "caster_id": str(caster_id),
         "spell_name": spell_name,
         "target_id": _target_id(target),
-        "added_condition": not condition_preexisting,
-        "had_previous_duration": had_previous_duration,
-        "previous_duration": previous_duration,
+        "added_condition": previous.get('added_condition', not condition_preexisting) if previous else not condition_preexisting,
+        "had_previous_duration": previous.get('had_previous_duration', False) if previous else had_previous_duration,
+        "previous_duration": previous.get('previous_duration') if previous else previous_duration,
     })
     sources[condition] = records
     _set_source_map(target, sources)
@@ -142,6 +146,7 @@ def clear_concentration_sources_from_target(
     *,
     caster_id: str,
     spell_name: str | None = None,
+    source_type: str = CONCENTRATION_SOURCE_TYPE,
 ) -> list[str]:
     """Clear conditions that were introduced by one caster's concentration."""
     sources = _source_map(target)
@@ -157,7 +162,7 @@ def clear_concentration_sources_from_target(
         matching = [
             record
             for record in records
-            if _same_source(record, caster_id=str(caster_id), spell_name=spell_name)
+            if _same_source(record, caster_id=str(caster_id), spell_name=spell_name, source_type=source_type)
         ]
         if not matching:
             continue
@@ -165,11 +170,19 @@ def clear_concentration_sources_from_target(
         remaining = [
             record
             for record in records
-            if not _same_source(record, caster_id=str(caster_id), spell_name=spell_name)
+            if not _same_source(record, caster_id=str(caster_id), spell_name=spell_name, source_type=source_type)
         ]
         changed = True
 
         if remaining:
+            # Maneuvers have their own source-turn clocks. A concentration
+            # duration must not remain attached to them after the spell ends.
+            if source_type == CONCENTRATION_SOURCE_TYPE and all(r.get('source_type') == 'maneuver' for r in remaining):
+                previous = next((r for r in matching if r.get('had_previous_duration')), None)
+                if previous:
+                    durations[condition] = previous['previous_duration']
+                else:
+                    durations.pop(condition, None)
             if any(record.get("added_condition") for record in matching):
                 remaining[0]["added_condition"] = True
                 remaining[0]["had_previous_duration"] = matching[0].get("had_previous_duration", False)
@@ -178,6 +191,10 @@ def clear_concentration_sources_from_target(
             continue
 
         sources.pop(condition, None)
+        if source_type == 'maneuver' and condition in durations:
+            # A separately timed, untracked effect can have been applied after
+            # the maneuver. The maneuver never owns the ordinary duration key.
+            continue
         if any(record.get("added_condition") for record in matching):
             conditions = [current for current in conditions if current != condition]
             durations.pop(condition, None)
@@ -190,7 +207,7 @@ def clear_concentration_sources_from_target(
         )
         if restore_record:
             durations[condition] = restore_record.get("previous_duration")
-        else:
+        elif source_type != 'maneuver':
             durations.pop(condition, None)
 
     if changed:
@@ -208,6 +225,22 @@ def discard_condition_sources(target: Any, condition: str) -> bool:
     sources.pop(condition, None)
     _set_source_map(target, sources)
     return True
+
+
+def expire_timed_condition_sources(target: Any, condition: str) -> bool:
+    """Expire the ordinary timer, keeping independently timed maneuver sources.
+
+    Return whether the condition remains. Explicit cures still use discard.
+    """
+    sources = _source_map(target)
+    independent = [dict(record, added_condition=True, had_previous_duration=False, previous_duration=None)
+                   for record in sources.get(condition, []) if record.get('source_type') == 'maneuver']
+    if independent:
+        sources[condition] = independent
+    else:
+        sources.pop(condition, None)
+    _set_source_map(target, sources)
+    return bool(independent)
 
 
 def _concentration_effect_update(target: Any, removed_conditions: list[str], *, is_enemy: bool) -> dict[str, Any]:

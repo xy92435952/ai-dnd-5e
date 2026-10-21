@@ -178,11 +178,11 @@ describe('TargetCard', () => {
     })).toBeInTheDocument()
 
     const impacts = within(card).getByRole('list', { name: '状态影响 Wounded Hobgoblin' })
-    expect(impacts).toHaveTextContent('攻击劣势')
+    expect(impacts).toHaveTextContent('视线内劣势')
     expect(impacts).toHaveTextContent('移动受限')
     expect(impacts).toHaveTextContent('集火标记')
     expect(impacts).toHaveTextContent('动作受限')
-    expect(within(impacts).getByRole('listitem', { name: /攻击劣势/ })).toBeInTheDocument()
+    expect(within(impacts).getByRole('listitem', { name: /视线内劣势/ })).toBeInTheDocument()
   })
 
   it('renders readable attack rule tags for cover and roll state', () => {

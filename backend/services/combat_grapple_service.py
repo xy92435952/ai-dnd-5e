@@ -149,6 +149,11 @@ async def resolve_grapple_shove(
         except CuttingWordsError as exc:
             raise CombatGrappleError(400, str(exc)) from exc
 
+    from services.combat_fear_service import fear_in_sight
+    fear_context = {
+        'attacker_fear_visible': await fear_in_sight(db, player, combat=combat, session=session),
+        'target_fear_visible': await fear_in_sight(db, target.get('enemy') or target.get('character'), combat=combat, session=session),
+    }
     if action_type == "grapple":
         check_result = combat_service.resolve_grapple(
             player.derived or {},
@@ -159,6 +164,7 @@ async def resolve_grapple_shove(
             target.get("condition_durations", {}),
             list(getattr(player, "conditions", None) or []),
             target.get("conditions", []),
+            **fear_context,
         )
         narration = _apply_grapple_result(
             session=session,
@@ -182,6 +188,7 @@ async def resolve_grapple_shove(
             target.get("condition_durations", {}),
             list(getattr(player, "conditions", None) or []),
             target.get("conditions", []),
+            **fear_context,
         )
         narration = _apply_shove_result(
             combat=combat,

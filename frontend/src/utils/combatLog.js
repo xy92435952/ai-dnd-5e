@@ -403,19 +403,19 @@ function buildDiceSections(dice = null) {
 
   const damage = formatDamageValue(displayDice.damage)
   if (damage !== null) entries.push(`伤害 ${damage}`)
-  if (['lunging', 'trip', 'goading'].includes(displayDice.maneuver_damage?.name)) {
+  if (['lunging', 'trip', 'goading', 'menacing'].includes(displayDice.maneuver_damage?.name)) {
     const maneuver = displayDice.maneuver_damage
-    const label = { lunging: '突刺', trip: '绊摔', goading: '挑衅' }[maneuver.name]
+    const label = { lunging: '突刺', trip: '绊摔', goading: '挑衅', menacing: '威吓' }[maneuver.name]
     entries.push(`${label} ${maneuver.count}d${maneuver.faces} (${maneuver.rolls.join('+')}) = ${maneuver.total}`)
   }
   if (displayDice.sweeping_attack) {
     const sweeping = displayDice.sweeping_attack
     entries.push(`横扫 ${sweeping.target_name}：优势骰 ${sweeping.damage_roll.total}，实际伤害 ${sweeping.total_damage}`)
   }
-  if (['trip', 'goading'].includes(displayDice.maneuver_effect?.name)) {
+  if (['trip', 'goading', 'menacing'].includes(displayDice.maneuver_effect?.name)) {
     const save = displayDice.maneuver_effect.save
-    if (save?.skipped) entries.push(save.reason === 'size' ? '绊摔：体型过大，不能倒地' : '绊摔：免疫倒地')
-    else if (save) entries.push(`${displayDice.maneuver_effect.name === 'trip' ? '绊摔力量' : '挑衅感知'}豁免 ${save.total} vs DC${save.dc}：${save.success ? '成功' : '失败'}`)
+    if (save?.skipped) entries.push(displayDice.maneuver_effect.name === 'menacing' ? '威吓：免疫恐惧' : save.reason === 'size' ? '绊摔：体型过大，不能倒地' : '绊摔：免疫倒地')
+    else if (save) entries.push(`${{ trip: '绊摔力量', goading: '挑衅感知', menacing: '威吓感知' }[displayDice.maneuver_effect.name]}豁免 ${save.total} vs DC${save.dc}：${save.success ? '成功' : '失败'}`)
   }
 
   const totalDamage = formatDamageValue(displayDice.total_damage)
