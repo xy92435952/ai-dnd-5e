@@ -118,4 +118,20 @@ describe('reaction command lifecycle', () => {
     expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
     expect(deps.setError).toHaveBeenCalledWith(expect.stringContaining('snapshot offline'))
   })
+
+  it('keeps another caster’s slots and resources separate when a spell-save choice finishes', async () => {
+    useReaction.mockResolvedValue({ action: 'spell', pending_save: false,
+      actor_state: { entity_id: 'caster', class_resources: { sorcery_points: 2 }, spell_slots: { '3rd': 1 } },
+      caster_turn_state: { action_used: true },
+      reaction_effect: { class_resources: { indomitable_remaining: 0 } },
+      dice_roll: { faces: 20, result: 19, rolls: [19], count: 1, label: '不屈：法术豁免' } })
+    const deps = props({ reactionPrompt: { trigger: 'failed_saving_throw', pending_reaction_id: 'save', reactor_character_id: 'hero' } })
+    const hook = renderHook(() => useCombatReactionFlow(deps))
+    await act(async () => { await hook.result.current.handleReaction('indomitable') })
+    expect(deps.setPlayerSpellSlots).not.toHaveBeenCalled()
+    expect(deps.setTurnState).not.toHaveBeenCalled()
+    expect(deps.setClassResources).toHaveBeenCalledWith({ indomitable_remaining: 0 })
+    expect(deps.showDice).toHaveBeenCalledWith(expect.objectContaining({ source: 'server', result: 19 }))
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: true })
+  })
 })

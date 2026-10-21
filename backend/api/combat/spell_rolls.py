@@ -41,6 +41,7 @@ from services.combat_command_service import (
     replay_for_current_operator,
 )
 from services.combat_spell_application_service import roll_server_bardic_spell_save
+from services.combat_spell_save_phase_service import SpellSavePending
 from schemas.combat_responses import CombatActionResult
 from schemas.ws_events import CombatUpdate
 
@@ -359,7 +360,18 @@ async def spell_confirm(
             bardic_target_id=req.bardic_target_id,
             spell_service_obj=spell_service,
             check_combat_outcome_func=check_and_cleanup_combat_outcome,
+            save_origin={'source': 'spell_confirm', 'pending_spell_id': req.pending_spell_id,
+                'receipt_key': receipt_key, 'payload': payload},
         )
+    except SpellSavePending as waiting:
+        from services.combat_confirmed_spell_response_service import build_waiting_spell_response
+        response, event = build_waiting_spell_response(session=session, combat=combat_obj, caster=caster,
+            pending=pending, prompt=waiting.prompt)
+        remember_combat_response(session, key=receipt_key, combat_id=str(combat_obj.id),
+            actor_id=caster_entity_id, payload=payload, response=response)
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+        await _broadcast_combat(session, combat_obj, event, db=db)
+        return response
     except CombatSpellResolutionError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
     except BardicInspirationError as exc:
@@ -376,61 +388,9 @@ async def spell_confirm(
         heal_amount=confirmed.heal,
         damage_type=spell.get("damage_type", ""),
     )
-    narration = vivid if vivid else confirmed.narration
-    response_narration = narration
-    if confirmed.wild_magic_narration_append:
-        response_narration += f"\n\n{confirmed.wild_magic_narration_append}"
-
-    db.add(GameLog(
-        session_id=session_id,
-        role="player" if caster.is_player else f"companion_{caster.name}",
-        content=narration,
-        log_type="combat",
-        dice_result=confirmed.log_dice_result,
-    ))
-    for cl in confirmed.concentration_logs:
-        db.add(cl)
-    for wild_magic_log in confirmed.wild_magic_logs:
-        db.add(wild_magic_log)
-
-    response_dice_result = dict(confirmed.log_dice_result or {})
-    response_dice_result.setdefault("total", confirmed.damage or confirmed.heal or 0)
-
-    response_payload = {
-        **({'cancelled': True} if confirmed.cancelled else {}),
-        "combat_id": str(combat_obj.id),
-        "combat_revision": int(session.combat_revision or 0) + 1,
-        "narration": response_narration,
-        "damage": confirmed.damage,
-        "heal": confirmed.heal,
-        "target_id": confirmed.target_id,
-        "target_new_hp": confirmed.target_new_hp,
-        "target_state": confirmed.target_state,
-        "actor_state": confirmed.caster_state,
-        "caster_state": confirmed.caster_state,
-        "class_resources": (
-            confirmed.caster_state.get("class_resources")
-            if isinstance(confirmed.caster_state, dict)
-            else None
-        ),
-        "spell_resource": confirmed.spell_resource,
-        "aoe_results": confirmed.aoe_results,
-        "resurrection_results": confirmed.resurrection_results,
-        "concentration_effect_updates": confirmed.concentration_effect_updates,
-        "remaining_slots": confirmed.remaining_slots,
-        "dice_detail": confirmed.dice_detail,
-        "dice_result": response_dice_result,
-        "log_dice_result": response_dice_result,
-        "turn_state": confirmed.turn_state,
-        "is_concentration": confirmed.is_concentration,
-        "is_aoe": confirmed.is_aoe,
-        "concentration_check": confirmed.concentration_check,
-        "concentration_checks": confirmed.concentration_checks,
-        "combat_over": confirmed.combat_over,
-        "outcome": confirmed.outcome,
-        "wild_magic_surge": confirmed.wild_magic_surge,
-        "wild_magic_check": confirmed.wild_magic_check,
-    }
+    from services.combat_confirmed_spell_response_service import build_confirmed_spell_response
+    response_payload, event = build_confirmed_spell_response(db, session=session, combat=combat_obj,
+        caster=caster, confirmed=confirmed, narration_override=vivid)
 
     remember_combat_response(session, key=receipt_key, combat_id=str(combat_obj.id),
                              actor_id=caster_entity_id, payload=payload, response=response_payload)
@@ -440,36 +400,7 @@ async def spell_confirm(
         session_changed=bool(confirmed.combat_over),
         combat_changed=True,
     )
-    await _broadcast_combat(
-        session,
-        combat_obj,
-        CombatUpdate(
-            actor_id=str(caster_entity_id),
-            actor_name=caster.name,
-            narration=response_narration,
-            action="spell",
-            target_id=confirmed.target_id,
-            target_new_hp=confirmed.target_new_hp,
-            target_state=confirmed.target_state,
-            actor_state=confirmed.caster_state,
-            caster_state=confirmed.caster_state,
-            concentration_effect_updates=confirmed.concentration_effect_updates,
-            resurrection_results=confirmed.resurrection_results,
-            damage=confirmed.damage,
-            heal=confirmed.heal,
-            dice_result=response_dice_result,
-            spell_result=response_dice_result,
-            aoe_results=confirmed.aoe_results,
-            remaining_slots=confirmed.remaining_slots,
-            spell_resource=confirmed.spell_resource,
-            concentration_check=confirmed.concentration_check,
-            concentration_checks=confirmed.concentration_checks,
-            wild_magic_surge=confirmed.wild_magic_surge,
-            wild_magic_check=confirmed.wild_magic_check,
-            combat_over=confirmed.combat_over,
-            outcome=confirmed.outcome,
-        ),
-        db=db,
-    )
+    await _broadcast_combat(session, combat_obj, event, db=db)
+
 
     return response_payload

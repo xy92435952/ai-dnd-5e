@@ -2845,6 +2845,15 @@ export interface components {
             /** Outcome */
             outcome?: string | null;
             /**
+             * Pending Save
+             * @default false
+             */
+            pending_save: boolean;
+            /** Reaction Prompt */
+            reaction_prompt?: {
+                [key: string]: unknown;
+            } | null;
+            /**
              * Success
              * @default true
              */

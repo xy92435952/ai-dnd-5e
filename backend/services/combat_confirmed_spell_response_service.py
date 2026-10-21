@@ -1,0 +1,110 @@
+"""Build final spell logs and public result once, for confirmation and saved choices."""
+from models import GameLog
+from schemas.ws_events import CombatUpdate
+
+
+def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
+    from services.combat_turn_state_service import get_turn_state
+    caster_id, reactor_id = str(caster.id), str(prompt['reactor_character_id'])
+    actor_state = {'entity_id': caster_id, 'target_id': caster_id, 'target_name': caster.name,
+        'class_resources': dict(caster.class_resources or {}), 'spell_slots': dict(caster.spell_slots or {}),
+        'concentration': caster.concentration}
+    narration = f'{caster.name}施放{pending["spell_name"]}，等待{prompt["reactor_name"]}决定是否使用不屈。'
+    response = {'combat_id': str(combat.id), 'combat_revision': int(session.combat_revision or 0) + 1,
+        'action': 'reaction_prompt', 'pending_save': True, 'narration': narration,
+        'pending_spell_id': pending['pending_spell_id'], 'target_id': reactor_id,
+        'target_name': prompt['reactor_name'], 'player_can_react': caster_id == reactor_id,
+        'reaction_prompt': prompt if caster_id == reactor_id else None,
+        'actor_state': actor_state, 'caster_state': actor_state,
+        'remaining_slots': dict(caster.spell_slots or {}), 'class_resources': dict(caster.class_resources or {}),
+        'turn_state': get_turn_state(combat, caster_id)}
+    event = CombatUpdate(actor_id=caster_id, actor_name=caster.name, narration=narration,
+        action='reaction_prompt', target_id=reactor_id, target_name=prompt['reactor_name'],
+        actor_state=actor_state, caster_state=actor_state, player_can_react=True, reaction_prompt=prompt)
+    return response, event
+
+
+def build_confirmed_spell_response(db, *, session, combat, caster, confirmed, narration_override=None):
+    narration = narration_override or confirmed.narration
+    response_narration = narration
+    if confirmed.wild_magic_narration_append:
+        response_narration += f"\n\n{confirmed.wild_magic_narration_append}"
+
+    db.add(GameLog(
+        session_id=session.id,
+        role="player" if caster.is_player else f"companion_{caster.name}",
+        content=narration,
+        log_type="combat",
+        dice_result=confirmed.log_dice_result,
+    ))
+    for cl in confirmed.concentration_logs:
+        db.add(cl)
+    for wild_magic_log in confirmed.wild_magic_logs:
+        db.add(wild_magic_log)
+
+    response_dice_result = dict(confirmed.log_dice_result or {})
+    response_dice_result.setdefault("total", confirmed.damage or confirmed.heal or 0)
+
+    response_payload = {
+        **({'cancelled': True} if confirmed.cancelled else {}),
+        "combat_id": str(combat.id),
+        "combat_revision": int(session.combat_revision or 0) + 1,
+        "narration": response_narration,
+        "damage": confirmed.damage,
+        "heal": confirmed.heal,
+        "target_id": confirmed.target_id,
+        "target_new_hp": confirmed.target_new_hp,
+        "target_state": confirmed.target_state,
+        "actor_state": confirmed.caster_state,
+        "caster_state": confirmed.caster_state,
+        "class_resources": (
+            confirmed.caster_state.get("class_resources")
+            if isinstance(confirmed.caster_state, dict)
+            else None
+        ),
+        "spell_resource": confirmed.spell_resource,
+        "aoe_results": confirmed.aoe_results,
+        "resurrection_results": confirmed.resurrection_results,
+        "concentration_effect_updates": confirmed.concentration_effect_updates,
+        "remaining_slots": confirmed.remaining_slots,
+        "dice_detail": confirmed.dice_detail,
+        "dice_result": response_dice_result,
+        "log_dice_result": response_dice_result,
+        "turn_state": confirmed.turn_state,
+        "is_concentration": confirmed.is_concentration,
+        "is_aoe": confirmed.is_aoe,
+        "concentration_check": confirmed.concentration_check,
+        "concentration_checks": confirmed.concentration_checks,
+        "combat_over": confirmed.combat_over,
+        "outcome": confirmed.outcome,
+        "wild_magic_surge": confirmed.wild_magic_surge,
+        "wild_magic_check": confirmed.wild_magic_check,
+    }
+
+    event = CombatUpdate(
+        actor_id=str(caster.id),
+        actor_name=caster.name,
+        narration=response_narration,
+        action="spell",
+        target_id=confirmed.target_id,
+        target_new_hp=confirmed.target_new_hp,
+        target_state=confirmed.target_state,
+        actor_state=confirmed.caster_state,
+        caster_state=confirmed.caster_state,
+        concentration_effect_updates=confirmed.concentration_effect_updates,
+        resurrection_results=confirmed.resurrection_results,
+        damage=confirmed.damage,
+        heal=confirmed.heal,
+        dice_result=response_dice_result,
+        spell_result=response_dice_result,
+        aoe_results=confirmed.aoe_results,
+        remaining_slots=confirmed.remaining_slots,
+        spell_resource=confirmed.spell_resource,
+        concentration_check=confirmed.concentration_check,
+        concentration_checks=confirmed.concentration_checks,
+        wild_magic_surge=confirmed.wild_magic_surge,
+        wild_magic_check=confirmed.wild_magic_check,
+        combat_over=confirmed.combat_over,
+        outcome=confirmed.outcome,
+    )
+    return response_payload, event

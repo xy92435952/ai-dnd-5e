@@ -10,6 +10,238 @@ from models import CombatState
 pytestmark = pytest.mark.integration
 
 
+@pytest.mark.parametrize('fault_stage', ['before_commit', 'after_commit'])
+async def test_two_human_spell_saves_resume_across_transaction_failure(client, db_session, spell_battle,
+        sample_user, combat_server_dice, monkeypatch, fault_stage):
+    from models import Character, User, SessionMember
+    from services import combat_spell_save_decision_service as decisions
+    session, caster, combat, headers, body = spell_battle
+    session.is_multiplayer, session.host_user_id = True, sample_user.id
+    db_session.add(SessionMember(session_id=session.id, user_id=sample_user.id, character_id=caster.id, role='host'))
+    defenders, guest_headers = [], []
+    for index in range(2):
+        guest = User(id=f'save-owner-{index}', username=f'save-owner-{index}', password_hash='unused')
+        defender = Character(id=f'save-fighter-{index}', session_id=session.id, user_id=guest.id, is_player=True,
+            name=f'Fighter {index}', race='Human', char_class='Fighter', level=9, hp_current=50,
+            ability_scores=caster.ability_scores, derived={**caster.derived, 'hp_max': 50},
+            proficient_saves=['str', 'con'], class_resources={'indomitable_remaining': 1},
+            conditions=[], condition_durations={})
+        db_session.add_all([guest, defender, SessionMember(session_id=session.id, user_id=guest.id,
+            character_id=defender.id, role='player')])
+        defenders.append(defender)
+        guest_headers.append({'Authorization': f'Bearer {create_token(guest.id, guest.username)}'})
+    caster.level, caster.spell_slots = 5, {'3rd': 2}
+    combat.entity_positions = {caster.id: {'x': 1, 'y': 1}, 'target': {'x': 12, 'y': 12},
+        defenders[0].id: {'x': 6, 'y': 5}, defenders[1].id: {'x': 6, 'y': 6}}
+    await db_session.commit()
+    combat_server_dice(d20=[2, 2, 20], damage=[3])
+    url = f'/game/combat/{session.id}'
+    prepared = await client.post(url + '/spell-roll', headers=headers, json={**body,
+        'spell_name': '火球术', 'spell_level': 3, 'aoe_center': '6_5', 'target_ids': [d.id for d in defenders]})
+    assert prepared.status_code == 200, prepared.text
+    confirmation = {'pending_spell_id': prepared.json()['pending_spell_id']}
+    waiting = await client.post(url + '/spell-confirm', headers=headers, json=confirmation)
+    assert waiting.status_code == 200 and waiting.json()['pending_save'], waiting.text
+    snapshot = (await client.get(url, headers=guest_headers[0])).json()
+    prompt = snapshot['turn_states'][defenders[0].id]['pending_indomitable']
+    first = await client.post(url + '/reaction', headers=guest_headers[0], json={
+        'character_id': defenders[0].id, 'reaction_type': 'decline', 'combat_id': combat.id,
+        'pending_reaction_id': prompt['pending_reaction_id']})
+    assert first.status_code == 200 and first.json()['pending_save'], first.text
+    for defender in defenders:
+        await db_session.refresh(defender)
+        assert defender.hp_current == 50
+    snapshot = (await client.get(url, headers=guest_headers[1])).json()
+    prompt = snapshot['turn_states'][defenders[1].id]['pending_indomitable']
+    answer = {'character_id': defenders[1].id, 'reaction_type': 'indomitable', 'combat_id': combat.id,
+        'pending_reaction_id': prompt['pending_reaction_id']}
+    real_commit = decisions.commit_revisioned
+
+    async def fail_commit(db, session, **kwargs):
+        if fault_stage == 'after_commit':
+            await real_commit(db, session, **kwargs)
+        else:
+            await db.rollback()
+        raise RuntimeError('injected spell save failure')
+
+    monkeypatch.setattr(decisions, 'commit_revisioned', fail_commit)
+    with pytest.raises(RuntimeError, match='injected spell save failure'):
+        await client.post(url + '/reaction', headers=guest_headers[1], json=answer)
+    monkeypatch.setattr(decisions, 'commit_revisioned', real_commit)
+    await db_session.refresh(caster)
+    await db_session.refresh(combat)
+    for defender in defenders:
+        await db_session.refresh(defender)
+    assert caster.spell_slots['3rd'] == 1
+    if fault_stage == 'before_commit':
+        assert [d.hp_current for d in defenders] == [50, 50]
+        assert defenders[1].class_resources['indomitable_remaining'] == 1
+        assert combat.turn_states[defenders[1].id]['pending_indomitable']['pending_reaction_id'] == answer['pending_reaction_id']
+        assert combat.turn_states[caster.id]['pending_spell']['save_resolution']['phase']['results'][defenders[0].id]['d20'] == 2
+    final = await client.post(url + '/reaction', headers=guest_headers[1], json=answer)
+    assert final.status_code == 200 and not final.json()['pending_save'], final.text
+    assert (await client.post(url + '/reaction', headers=guest_headers[1], json=answer)).json() == final.json()
+    original = await client.post(url + '/spell-confirm', headers=headers, json=confirmation)
+    assert original.status_code == 200 and not original.json()['pending_save'], original.text
+    await db_session.refresh(caster)
+    await db_session.refresh(combat)
+    for defender in defenders:
+        await db_session.refresh(defender)
+    assert caster.spell_slots['3rd'] == 1
+    assert [d.hp_current for d in defenders] == [26, 38]
+    assert [d.class_resources['indomitable_remaining'] for d in defenders] == [1, 0]
+    assert not combat.turn_states[caster.id].get('pending_spell')
+    assert all(not combat.turn_states[d.id].get('pending_indomitable') for d in defenders)
+
+
+@pytest.mark.parametrize('choice', ['decline', 'indomitable'])
+@pytest.mark.parametrize('kind', ['damage', 'control', 'damage_quickened', 'damage_direct'])
+@pytest.mark.parametrize('bardic', [False, True])
+async def test_human_spell_indomitable_waits_and_resumes_with_separate_owner_receipts(client, db_session,
+        spell_battle, sample_user, combat_server_dice, combat_turn_intent, choice, kind, bardic):
+    from models import Character, User, SessionMember
+    session, caster, combat, headers, body = spell_battle
+    damage_spell = kind != 'control'
+    guest = User(id='save-guest', username='save-guest', password_hash='unused')
+    defender = Character(id='save-defender', session_id=session.id, user_id=guest.id, is_player=True,
+        name='Defender', race='Human', char_class='Fighter', level=9, hp_current=50,
+        ability_scores=caster.ability_scores, derived={**caster.derived, 'hp_max': 50},
+        proficient_saves=['str', 'con'],
+        class_resources={'indomitable_remaining': 1}, conditions=[], condition_durations={})
+    if bardic:
+        defender.class_resources = {**defender.class_resources, 'bardic_inspiration': {
+            'die': 'd8', 'uses_remaining': 1, 'source_character_id': 'bard'}}
+    session.is_multiplayer, session.host_user_id = True, sample_user.id
+    db_session.add_all([guest, defender,
+        SessionMember(session_id=session.id, user_id=sample_user.id, character_id=caster.id, role='host'),
+        SessionMember(session_id=session.id, user_id=guest.id, character_id=defender.id, role='player')])
+    caster.level, caster.spell_slots = 5, {'2nd': 2, '3rd': 2}
+    from services.dnd_rules import calc_derived
+    if kind == 'damage_quickened':
+        caster.char_class = 'Sorcerer'
+        caster.class_resources = {'sorcery_points': 3}
+    caster.ability_scores = {**caster.ability_scores, 'int': 18, 'cha': 18}
+    caster.derived = calc_derived(caster.char_class, 5, caster.ability_scores)
+    combat.entity_positions = {caster.id: {'x': 1, 'y': 1}, defender.id: {'x': 6, 'y': 5},
+        'target': {'x': 12, 'y': 12}}
+    await db_session.commit()
+    combat_server_dice(d20=[2, 20], damage=[3])
+    url = f'/game/combat/{session.id}'
+    body = {**body, 'target_ids': [defender.id], 'spell_name': '火球术' if damage_spell else '失明/耳聋',
+        'spell_level': 3 if damage_spell else 2}
+    if damage_spell:
+        body['aoe_center'] = '6_5'
+    if kind == 'damage_quickened':
+        body['metamagic'] = 'quickened'
+    if kind == 'damage_direct':
+        confirm_url, confirm_payload = url + '/spell', body
+        waiting = await client.post(confirm_url, headers=headers, json=confirm_payload)
+        assert waiting.status_code == 200, waiting.text
+        confirmation = {'pending_spell_id': waiting.json()['pending_spell_id']}
+    else:
+        prepared = await client.post(url + '/spell-roll', headers=headers, json=body)
+        assert prepared.status_code == 200, prepared.text
+        confirmation = {'pending_spell_id': prepared.json()['pending_spell_id']}
+        confirm_url, confirm_payload = url + '/spell-confirm', confirmation
+        waiting = await client.post(confirm_url, headers=headers, json=confirm_payload)
+    assert waiting.status_code == 200, waiting.text
+    assert waiting.json()['action'] == 'reaction_prompt' and waiting.json()['reaction_prompt'] is None
+    guest_headers = {'Authorization': f'Bearer {create_token(guest.id, guest.username)}'}
+    bardic_answer = {'character_id': defender.id, 'target_id': defender.id, 'reaction_type': 'bardic_spell_save',
+        'pending_spell_id': confirmation['pending_spell_id']}
+    if bardic:
+        waiting = await client.post(url + '/reaction', headers=guest_headers, json=bardic_answer)
+        assert waiting.status_code == 200, waiting.text
+    assert waiting.json()['pending_save']
+    caster_waiting = await client.post(confirm_url, headers=headers, json=confirm_payload)
+    assert caster_waiting.status_code == 200 and caster_waiting.json()['pending_save'], caster_waiting.text
+    await db_session.refresh(defender)
+    await db_session.refresh(caster)
+    assert defender.hp_current == 50 and defender.conditions == []
+    slot = '3rd' if damage_spell else '2nd'
+    assert caster.spell_slots[slot] == 1
+    if kind == 'damage_quickened':
+        assert caster.class_resources['sorcery_points'] == 1
+    assert (await client.post(confirm_url, headers=headers, json=confirm_payload)).json() == caster_waiting.json()
+    blocked = await client.post(url + '/end-turn', headers=headers, json=await combat_turn_intent(session.id))
+    assert blocked.status_code == 409
+    snapshot = (await client.get(url, headers=guest_headers)).json()
+    prompt = snapshot['turn_states'][defender.id]['pending_indomitable']
+    answer = {'character_id': defender.id, 'reaction_type': choice, 'combat_id': combat.id,
+        'pending_reaction_id': prompt['pending_reaction_id']}
+    forbidden = await client.post(url + '/reaction', headers=headers, json=answer)
+    assert forbidden.status_code == 403, forbidden.text
+    resolved, replay = await asyncio.gather(*(client.post(url + '/reaction', headers=guest_headers, json=answer) for _ in range(2)))
+    assert resolved.status_code == replay.status_code == 200, (resolved.text, replay.text)
+    assert resolved.json() == replay.json() and not resolved.json()['pending_save']
+    assert 'remaining_slots' not in resolved.json() and 'turn_state' not in resolved.json()
+    assert resolved.json()['class_resources']['indomitable_remaining'] == (0 if choice == 'indomitable' else 1)
+    await db_session.refresh(defender)
+    await db_session.refresh(caster)
+    await db_session.refresh(combat)
+    assert caster.spell_slots[slot] == 1
+    assert not combat.turn_states[defender.id].get('pending_indomitable')
+    assert not combat.turn_states[caster.id].get('pending_spell')
+    if damage_spell:
+        assert defender.hp_current == (38 if choice == 'indomitable' else 26)
+    else:
+        assert ('blinded' in defender.conditions) == (choice == 'decline')
+    final = await client.post(confirm_url, headers=headers, json=confirm_payload)
+    assert final.status_code == 200 and not final.json().get('pending_save'), final.text
+    assert final.json()['remaining_slots'][slot] == 1
+    assert (await client.post(confirm_url, headers=guest_headers, json=confirm_payload)).status_code == 403
+    if kind == 'damage_quickened':
+        assert caster.class_resources['sorcery_points'] == 1
+        assert combat.turn_states[caster.id]['bonus_action_used']
+        assert not combat.turn_states[caster.id]['action_used']
+    if bardic:
+        bardic_replay = await client.post(url + '/reaction', headers=guest_headers, json=bardic_answer)
+        assert bardic_replay.status_code == 200 and not bardic_replay.json()['pending_save'], bardic_replay.text
+        assert defender.class_resources['bardic_inspiration']['uses_remaining'] == 0
+
+
+async def test_eldritch_knight_saves_against_own_area_spell_and_replays_after_combat_ends(client,
+        db_session, spell_battle, combat_server_dice):
+    from sqlalchemy import select
+    from services.dnd_rules import calc_derived
+    session, caster, combat, headers, body = spell_battle
+    caster.char_class, caster.subclass, caster.level = 'Fighter', 'Eldritch Knight', 13
+    caster.ability_scores = {**caster.ability_scores, 'int': 18}
+    caster.derived = calc_derived('Fighter', 13, caster.ability_scores, subclass='Eldritch Knight')
+    caster.hp_current = 50
+    caster.class_resources = {'indomitable_remaining': 2}
+    caster.known_spells = ['火球术']
+    caster.spell_slots = {'3rd': 1}
+    session.game_state = {**session.game_state, 'enemies': [{
+        'id': 'target', 'name': 'Enemy', 'hp_current': 1, 'derived': {'hp_max': 1, 'ac': 10}}]}
+    await db_session.commit()
+    combat_server_dice(d20=[2], damage=[3])
+    url = f'/game/combat/{session.id}'
+    prepared = await client.post(url + '/spell-roll', headers=headers, json={**body,
+        'spell_name': '火球术', 'spell_level': 3, 'aoe_center': '6_5', 'target_ids': [caster.id, 'target']})
+    assert prepared.status_code == 200, prepared.text
+    confirmation = {'pending_spell_id': prepared.json()['pending_spell_id']}
+    pending = await client.post(url + '/spell-confirm', headers=headers, json=confirmation)
+    assert pending.status_code == 200 and pending.json()['pending_save'], pending.text
+    prompt = pending.json()['reaction_prompt']
+    assert prompt['reactor_character_id'] == caster.id
+    await db_session.refresh(caster)
+    assert caster.spell_slots['3rd'] == 0 and caster.hp_current == 50
+    combat_server_dice(d20=[20], damage=[3])
+    answer = {'character_id': caster.id, 'reaction_type': 'indomitable', 'combat_id': combat.id,
+        'pending_reaction_id': prompt['pending_reaction_id']}
+    first = await client.post(url + '/reaction', headers=headers, json=answer)
+    assert first.status_code == 200 and first.json()['combat_over'], first.text
+    assert first.json()['outcome'] == 'victory'
+    assert (await client.post(url + '/reaction', headers=headers, json=answer)).json() == first.json()
+    assert await db_session.scalar(select(CombatState).where(CombatState.id == combat.id)) is None
+    final = await client.post(url + '/spell-confirm', headers=headers, json=confirmation)
+    assert final.status_code == 200 and final.json()['combat_over'], final.text
+    await db_session.refresh(caster)
+    assert caster.spell_slots['3rd'] == 0 and caster.class_resources['indomitable_remaining'] == 1
+    assert caster.hp_current == 38
+
+
 @pytest.mark.parametrize('endpoint', ['spell', 'spell-confirm'])
 @pytest.mark.parametrize('kind', ['damage', 'control'])
 async def test_enemy_indomitable_spell_save_persists_and_does_not_repeat(client, db_session, spell_battle,

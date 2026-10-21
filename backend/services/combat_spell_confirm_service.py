@@ -90,18 +90,29 @@ async def confirm_pending_spell(
     roll_wild_magic_surge_func: Callable[[], dict[str, Any]] = roll_wild_magic_surge,
     check_combat_outcome_func: Callable[..., Any] | None = None,
     complete_pending_spell_func: Callable[..., dict[str, Any]] = complete_pending_spell,
+    save_origin: dict | None = None,
 ) -> ConfirmedSpellResult:
+    from copy import deepcopy
+    resolution = deepcopy(pending.get('save_resolution'))
+    if resolution:
+        spell = deepcopy(resolution['spell'])
+        use_bardic_inspiration = resolution['bardic']['use']
+        bardic_inspiration_roll = resolution['bardic']['roll']
+        bardic_target_id = resolution['bardic']['target']
+        save_origin = resolution['origin']
     spell_name = pending["spell_name"]
     from services.rule_support_service import spell_admission_error
     from services.third_caster_learning_service import third_caster_spell_access_error
-    support_error = spell_admission_error(spell_name, spell) or third_caster_spell_access_error(caster, spell_name, spell, pending['spell_level'])
+    support_error = spell_admission_error(spell_name, spell) or (
+        third_caster_spell_access_error(caster, spell_name, spell, pending['spell_level']) if not resolution else None)
     from services.combat_core_spell_service import validate_core_spell
     resolved_core_targets = pending.get('target_ids', [])
     core_error = None
     if not support_error:
         try:
             from services.metamagic_service import tune_spell
-            spell = tune_spell(caster, spell, pending.get('metamagic'))
+            if not resolution:
+                spell = tune_spell(caster, spell, pending.get('metamagic'))
             resolved_core_targets = await validate_core_spell(db, name=spell_name, spell=spell, caster=caster,
                 caster_id=caster_entity_id, positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
                 grid=dict(getattr(combat_obj, 'grid_data', None) or {}), enemies=enemies,
@@ -143,7 +154,7 @@ async def confirm_pending_spell(
     await collect_spell_target_names(db, target_ids, enemies, session=session)
     if spell_type == "heal":
         await validate_ordinary_healing_targets(db, target_ids, enemies, session=session)
-    resolved_bardic_target_id = await validate_bardic_spell_save_request(
+    resolved_bardic_target_id = bardic_target_id if resolution else await validate_bardic_spell_save_request(
         db,
         target_ids=target_ids,
         spell=spell,
@@ -152,7 +163,7 @@ async def confirm_pending_spell(
         bardic_target_id=bardic_target_id,
     )
 
-    spell_resource = None
+    spell_resource = resolution.get('spell_resource') if resolution else None
     if pending.get("slot_already_consumed"):
         new_slots = dict(caster.spell_slots or {})
     elif pending.get("resource_source") == MAGIC_INITIATE_RESOURCE_SOURCE:
@@ -171,8 +182,8 @@ async def confirm_pending_spell(
         )
         caster.spell_slots = new_slots
 
-    concentration_effect_updates: list[dict[str, Any]] = []
-    if spell.get("concentration"):
+    concentration_effect_updates: list[dict[str, Any]] = resolution.get('concentration_effect_updates', []) if resolution else []
+    if spell.get("concentration") and not resolution:
         concentration_effect_updates = await set_concentration_with_cleanup(
             db,
             session,
@@ -182,9 +193,36 @@ async def confirm_pending_spell(
         )
 
     from services.metamagic_service import spend_metamagic
-    spend_metamagic(caster, pending.get('metamagic'))
+    if not resolution:
+        spend_metamagic(caster, pending.get('metamagic'))
     from services.dnd_rules import get_effective_derived
     spell_context = build_spell_resolution_context(get_effective_derived(caster))
+    resolved_saves = None
+    if save_origin and combat_obj is not None and session is not None and spell.get('save'):
+        from services.combat_spell_save_phase_service import (
+            advance_spell_save_phase, needs_human_spell_save_phase, SpellSavePending,
+        )
+        if resolution or await needs_human_spell_save_phase(db, session, target_ids):
+            if not resolution:
+                resolution = {'origin': deepcopy(save_origin), 'phase': None, 'spell_resource': spell_resource,
+                    'spell': deepcopy(spell),
+                    'concentration_effect_updates': concentration_effect_updates,
+                    'bardic': {'use': use_bardic_inspiration, 'roll': bardic_inspiration_roll,
+                        'target': resolved_bardic_target_id}}
+            phase, prompt = await advance_spell_save_phase(db, session=session, combat=combat_obj,
+                caster_id=caster_entity_id, spell_name=spell_name, spell=spell, target_ids=target_ids,
+                spell_save_dc=spell_context['spell_save_dc'], origin=save_origin, phase=resolution['phase'],
+                use_bardic_inspiration=use_bardic_inspiration, bardic_inspiration_roll=bardic_inspiration_roll,
+                bardic_target_id=resolved_bardic_target_id, enemies=enemies)
+            resolution['phase'] = phase
+            pending['save_resolution'] = resolution
+            pending['slot_already_consumed'] = True
+            if prompt:
+                from services.combat_pending_spell_service import store_pending_spell
+                from services.combat_turn_state_service import get_turn_state
+                store_pending_spell(combat_obj, caster_entity_id, get_turn_state(combat_obj, caster_entity_id), pending)
+                raise SpellSavePending(prompt)
+            resolved_saves = phase['results']
     spell_application = await apply_confirmed_spell_effects(
         db,
         session=session,
@@ -211,6 +249,7 @@ async def confirm_pending_spell(
         bardic_target_id=resolved_bardic_target_id,
         resolve_damage=spell_service_obj.resolve_damage,
         resolve_heal=spell_service_obj.resolve_heal,
+        resolved_saves=resolved_saves,
     )
     if spell_application.enemies_changed:
         state["enemies"] = enemies

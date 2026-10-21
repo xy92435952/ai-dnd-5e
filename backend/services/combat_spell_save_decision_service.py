@@ -1,0 +1,89 @@
+"""Finish a committed spell after its defenders choose their failed-save results."""
+from copy import deepcopy
+
+from fastapi import HTTPException
+
+from models import Character
+from services.combat_pending_spell_service import find_pending_spell
+from services.combat_spell_confirm_service import confirm_pending_spell
+from services.combat_spell_save_phase_service import SpellSavePending, accept_spell_save_choice
+from services.combat_confirmed_spell_response_service import build_confirmed_spell_response, build_waiting_spell_response
+from services.combat_command_service import remember_combat_response
+from services.state_revision_service import commit_revisioned
+from services.spell_service import spell_service
+from services.combat_outcome_service import check_and_cleanup_combat_outcome
+
+
+async def remember_bardic_spell_response(db, *, session, combat, origin, caster_response, prompt=None):
+    """Keep the earlier Bardic decision receipt in sync while Indomitable continues."""
+    receipt = origin.get('bardic_receipt')
+    if not receipt:
+        return None
+    actor = await db.get(Character, receipt['actor_id'])
+    if actor is None:
+        raise HTTPException(409, '原吟游激励选择角色已不存在。')
+    from services.combat_turn_state_service import get_turn_state
+    response = {**caster_response, 'action': 'reaction_prompt' if prompt else 'spell',
+        'reaction_type': 'bardic_spell_save', 'reaction_resolved': True, 'pending_save': bool(prompt),
+        'reaction_prompt': prompt if prompt and prompt['reactor_character_id'] == str(actor.id) else None,
+        'class_resources': dict(actor.class_resources or {}),
+        'reaction_effect': {'class_resources': dict(actor.class_resources or {}),
+            'used_bardic_inspiration': receipt['used']},
+        'caster_turn_state': caster_response.get('turn_state'), 'turn_state': get_turn_state(combat, actor.id)}
+    response.pop('remaining_slots', None)
+    remember_combat_response(session, key=receipt['key'], combat_id=str(combat.id),
+        actor_id=str(actor.id), payload=receipt['payload'], response=response)
+    return response
+
+
+async def resume_confirmed_spell_save(db, *, session, combat, character, req, continuation, save):
+    origin = continuation['origin']
+    if origin.get('source') != 'spell_confirm' or continuation['target_id'] != str(character.id):
+        raise HTTPException(409, '法术豁免选择的来源已经改变，请刷新。')
+    caster_id, pending = find_pending_spell(combat.turn_states or {}, origin['pending_spell_id'])
+    resolution = (pending or {}).get('save_resolution') or {}
+    if (not pending or resolution.get('origin') != origin
+            or resolution.get('phase') != continuation['phase']):
+        raise HTTPException(409, '待处理法术与豁免选择不一致，请刷新。')
+    caster = await db.get(Character, caster_id)
+    if caster is None or str(caster.session_id) != str(session.id):
+        raise HTTPException(409, '原施法者已不属于当前战役。')
+    pending = deepcopy(pending)
+    pending['save_resolution']['phase'] = accept_spell_save_choice(continuation, save)
+    spell = spell_service.get(pending['spell_name'])
+    if spell is None:
+        raise HTTPException(409, '原法术定义暂不可用，请刷新。')
+    next_prompt = None
+    try:
+        confirmed = await confirm_pending_spell(db, session_id=session.id, session=session,
+            combat_obj=combat, caster=caster, caster_entity_id=str(caster_id), pending=pending, spell=spell,
+            state=session.game_state or {}, enemies=list((session.game_state or {}).get('enemies', [])),
+            damage_values=None, check_combat_outcome_func=check_and_cleanup_combat_outcome)
+        caster_response, event = build_confirmed_spell_response(db, session=session, combat=combat,
+            caster=caster, confirmed=confirmed)
+    except SpellSavePending as waiting:
+        next_prompt = waiting.prompt
+        caster_response, event = build_waiting_spell_response(session=session, combat=combat, caster=caster,
+            pending=pending, prompt=next_prompt)
+    remember_combat_response(session, key=origin['receipt_key'], combat_id=str(combat.id),
+        actor_id=str(caster_id), payload=origin['payload'], response=caster_response)
+    await remember_bardic_spell_response(db, session=session, combat=combat, origin=origin,
+        caster_response=caster_response, prompt=next_prompt)
+    response = {**caster_response, 'action': 'reaction_prompt' if next_prompt else 'spell',
+        'reaction_type': req.reaction_type, 'pending_reaction_id': req.pending_reaction_id,
+        'reaction_resolved': True, 'pending_save': bool(next_prompt),
+        'reaction_prompt': next_prompt if next_prompt and next_prompt['reactor_character_id'] == str(character.id) else None,
+        'class_resources': dict(character.class_resources or {}),
+        'reaction_effect': {'class_resources': dict(character.class_resources or {}), 'save': save}}
+    if str(character.id) != str(caster_id):
+        response.pop('remaining_slots', None)
+        response['caster_turn_state'] = response.pop('turn_state', None)
+    if save.get('indomitable'):
+        response['dice_roll'] = {'faces': 20, 'result': save['d20'], 'rolls': save['indomitable']['rolls'],
+            'count': len(save['indomitable']['rolls']), 'label': '不屈：法术豁免'}
+    remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
+        actor_id=str(character.id), payload=req.model_dump(exclude={'cutting_words_roll', 'bardic_inspiration_roll'}), response=response)
+    await commit_revisioned(db, session, session_changed=bool(response.get('combat_over')), combat_changed=True)
+    from api.combat._shared import _broadcast_combat
+    await _broadcast_combat(session, combat, event, db=db)
+    return response

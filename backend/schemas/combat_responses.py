@@ -39,6 +39,8 @@ class CombatActionResult(BaseModel):
     # 战斗结束信号
     combat_over: Optional[bool] = None
     outcome: Optional[str] = None             # "victory" | "defeat" | None
+    pending_save: bool = False
+    reaction_prompt: Optional[dict[str, Any]] = None
 
 
 class EndTurnResult(BaseModel):

@@ -15,7 +15,7 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
             or str(combat.id) != req.combat_id or req.reaction_type not in {'indomitable', 'decline'}):
         raise HTTPException(409, '豁免选择已经改变，请刷新战斗状态。')
     continuation = pending['continuation']
-    if continuation['kind'] not in {'death_save', 'end_turn'} or continuation['turn_token'] != turn_token(combat):
+    if continuation['kind'] not in {'death_save', 'end_turn', 'spell_save'} or continuation['turn_token'] != turn_token(combat):
         raise HTTPException(409, '豁免所属回合已经改变，请刷新。')
     save = pending['save_result']
     if req.reaction_type == 'indomitable':
@@ -24,6 +24,10 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
     save_turn_state(combat, character.id, state)
     if continuation['kind'] == 'end_turn':
         return await _resume_end_turn(db, session, combat, character, req, continuation, save, user_id)
+    if continuation['kind'] == 'spell_save':
+        from services.combat_spell_save_decision_service import resume_confirmed_spell_save
+        return await resume_confirmed_spell_save(db, session=session, combat=combat, character=character,
+            req=req, continuation=continuation, save=save)
     result = finish_turn_death_save(db, session, combat, character, save,
         use_bardic_inspiration=continuation.get('use_bardic_inspiration', False))
     original_token = continuation['turn_token']

@@ -62,6 +62,7 @@ from services.state_revision_service import commit_revisioned
 from services.combat_reaction_command_service import require_reaction_trigger
 from services.combat_command_service import remember_combat_response, replay_for_current_operator, assert_no_pending_spell, assert_no_pending_attack, assert_no_pending_smite
 from services.combat_spell_application_service import roll_server_bardic_spell_save
+from services.combat_spell_save_phase_service import SpellSavePending
 
 from api.combat._shared import (
     _DEFAULT_TS, svc, _assert_expected_turn_token,
@@ -176,6 +177,14 @@ async def _resolve_bardic_spell_save_reaction(
     if not spell:
         raise HTTPException(400, f"Unknown spell: {spell_name}")
 
+    confirmation_payload = pending.get('confirmation_payload')
+    save_origin = {'source': 'spell_confirm', 'pending_spell_id': req.pending_spell_id,
+        'receipt_key': f'spell-confirm:{req.pending_spell_id}', 'payload': confirmation_payload,
+        'bardic_receipt': {'key': f'spell-reaction:{req.pending_spell_id}:{player_id}',
+            'actor_id': str(player_id), 'payload': spell_reaction_payload(req), 'used': use_bardic_inspiration}
+        } if isinstance(confirmation_payload, dict) else None
+    ts.pop(PENDING_BARDIC_SPELL_SAVE_REACTION_KEY, None)
+    _save_ts(combat, player_id, ts)
     try:
         from services.rule_support_service import spell_admission_error
         bardic_roll = None if spell_admission_error(spell_name, spell) else await roll_server_bardic_spell_save(db, target_ids=pending.get("target_ids") or [],
@@ -197,7 +206,20 @@ async def _resolve_bardic_spell_save_reaction(
             bardic_target_id=str(player_id) if use_bardic_inspiration else None,
             spell_service_obj=spell_service,
             check_combat_outcome_func=check_and_cleanup_combat_outcome,
+            save_origin=save_origin,
         )
+    except SpellSavePending as waiting:
+        from services.combat_confirmed_spell_response_service import build_waiting_spell_response
+        from services.combat_spell_save_decision_service import remember_bardic_spell_response
+        caster_response, event = build_waiting_spell_response(session=session, combat=combat, caster=caster,
+            pending=pending, prompt=waiting.prompt)
+        remember_combat_response(session, key=save_origin['receipt_key'], combat_id=str(combat.id),
+            actor_id=str(caster_entity_id), payload=save_origin['payload'], response=caster_response)
+        response = await remember_bardic_spell_response(db, session=session, combat=combat, origin=save_origin,
+            caster_response=caster_response, prompt=waiting.prompt)
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+        await _broadcast_combat(session, combat, event, db=db)
+        return response
     except CombatSpellResolutionError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
     except BardicInspirationError as exc:
@@ -230,8 +252,7 @@ async def _resolve_bardic_spell_save_reaction(
     for wild_magic_log in confirmed.wild_magic_logs:
         db.add(wild_magic_log)
 
-    ts.pop(PENDING_BARDIC_SPELL_SAVE_REACTION_KEY, None)
-    _save_ts(combat, player_id, ts)
+    ts = _get_ts(combat, player_id)
 
     response_dice_result = dict(confirmed.log_dice_result or {})
     response_dice_result.setdefault("total", confirmed.damage or confirmed.heal or 0)

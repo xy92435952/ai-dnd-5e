@@ -345,10 +345,20 @@ async def roll_spell_save(
     combat=None,
     session=None,
     allow_auto_indomitable=True,
+    resolved_saves=None,
 ):
     """Roll a per-target spell save result, or return None for spells without saves."""
     if not save_ability:
         return None
+    if resolved_saves is not None:
+        from copy import deepcopy
+        if str(target_id) not in resolved_saves:
+            from fastapi import HTTPException
+            raise HTTPException(409, '待处理法术缺少已保存的目标豁免，请刷新。')
+        saved = deepcopy(resolved_saves[str(target_id)])
+        if bardic_spend_state is not None and (saved.get('bardic_inspiration') or {}).get('spent'):
+            bardic_spend_state['spent'] = True
+        return saved
 
     target_enemy = next((enemy for enemy in enemies if enemy.get("id") == target_id), None)
     target_character = None if target_enemy else await db.get(Character, target_id)
@@ -675,6 +685,7 @@ async def apply_control_spell_to_target(
     d20_roller=None,
     session=None,
     combat=None,
+    resolved_saves=None,
 ):
     """Resolve a control spell save and apply its condition if the target fails."""
     saved = False
@@ -700,6 +711,7 @@ async def apply_control_spell_to_target(
             combat=combat,
             session=session,
             allow_auto_indomitable=not is_condition_immune(target_enemy or target_character, condition_name),
+            resolved_saves=resolved_saves,
         )
         saved = save_detail["success"]
 

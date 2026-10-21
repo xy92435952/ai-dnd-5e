@@ -171,6 +171,7 @@ async def apply_confirmed_spell_effects(
     bardic_target_id: str | None = None,
     resolve_damage: Callable[[str, int, int], tuple[int, dict]],
     resolve_heal: Callable[[str, int, int, bool], tuple[int, dict]],
+    resolved_saves=None,
 ) -> SpellApplicationResult:
     result = SpellApplicationResult()
     from services.combat_core_spell_service import core_spell_kind, apply_core_spell
@@ -213,6 +214,7 @@ async def apply_confirmed_spell_effects(
                     bardic_inspiration_roll=bardic_inspiration_roll,
                     bardic_target_id=bardic_target_id,
                     bardic_spend_state=bardic_spend_state,
+                    resolved_saves=resolved_saves,
                 )
                 target = next((enemy for enemy in enemies if enemy.get("id") == target_id), None)
                 if target is None:
@@ -279,6 +281,7 @@ async def apply_confirmed_spell_effects(
                     bardic_inspiration_roll=bardic_inspiration_roll,
                     bardic_target_id=bardic_target_id,
                     bardic_spend_state=bardic_spend_state,
+                    resolved_saves=resolved_saves,
                 )
                 if result.save_detail is None and control_result.get("save_detail"):
                     result.save_detail = control_result["save_detail"]
@@ -351,6 +354,7 @@ async def apply_confirmed_spell_effects(
             bardic_inspiration_roll=bardic_inspiration_roll,
             bardic_target_id=bardic_target_id,
             bardic_spend_state=bardic_spend_state,
+            resolved_saves=resolved_saves,
         )
         target = next((enemy for enemy in enemies if enemy.get("id") == target_id), None)
         if target is None:
@@ -455,6 +459,7 @@ async def apply_confirmed_spell_effects(
             bardic_inspiration_roll=bardic_inspiration_roll,
             bardic_target_id=bardic_target_id,
             bardic_spend_state=bardic_spend_state,
+            resolved_saves=resolved_saves,
         )
         result.save_detail = control_result["save_detail"]
         result.target_state = control_result.get("target_state")
