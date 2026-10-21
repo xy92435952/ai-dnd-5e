@@ -544,7 +544,7 @@ export default function CharacterSheet() {
 
         <LevelUpPanel
           featureChoices={availableSubclassChoices(characterOptions?.subclass_feature_choices, getClassEnKey(char.char_class),
-            levelUpSelections.subclassName || char.subclass, char.level + 1, char.class_resources?.feature_choices)}
+            levelUpSelections.subclassName || char.subclass, char.level + 1, char.class_resources?.feature_choices, char.fighting_style)}
           advancement={char.advancement}
           onImportProgression={async () => {
             try {

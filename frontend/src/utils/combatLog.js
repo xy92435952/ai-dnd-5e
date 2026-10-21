@@ -524,6 +524,8 @@ function summarizeTurnState(turnState = null) {
   if (!turnState || typeof turnState !== 'object') return null
   const parts = []
   if (turnState.action_used) parts.push('动作已用')
+  if (turnState.additional_actions_remaining > 0) parts.push(`额外动作待用 ${turnState.additional_actions_remaining}`)
+  if (turnState.survivor_healed > 0) parts.push(`生存者恢复 ${turnState.survivor_healed} HP`)
   if (turnState.bonus_action_used) parts.push('附赠动作已用')
   if (turnState.reaction_used) parts.push('反应已用')
   if (turnState.attacks_made !== undefined && turnState.attacks_max !== undefined) {

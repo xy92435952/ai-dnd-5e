@@ -619,6 +619,15 @@ describe('useCombatPageActions websocket sync', () => {
     expect(deps.onLoadCombat).toHaveBeenCalledTimes(1)
   })
 
+  it('shows champion recovery on player and AI turn broadcasts', () => {
+    const { result, deps } = renderActions()
+    const recovery = { feature: 'survivor', healing: 7, character_id: 'host-char', log: '生存者恢复 7 HP。' }
+    for (const type of ['combat_update', 'turn_changed']) {
+      act(() => result.current.onWsEvent({ type, turn_start_recovery: recovery }))
+    }
+    expect(deps.addLog.mock.calls.filter(([log]) => log.content === recovery.log)).toHaveLength(2)
+  })
+
   it('logs condition end saves carried by websocket combat updates', () => {
     const { result, deps } = renderActions()
 

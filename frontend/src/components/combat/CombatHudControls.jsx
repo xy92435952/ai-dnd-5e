@@ -13,7 +13,7 @@ function getTurnControlReason({ isProcessing, isPlayerTurn, syncBlocked }) {
 
 function getDelaySpentReason(turnState = {}) {
   if (!turnState) return ''
-  if (turnState.action_used) return '已花费本回合动作，不能延迟'
+  if (turnState.action_used || turnState.actions_completed || turnState.action_surge_used_this_turn) return '已花费本回合动作，不能延迟'
   if (turnState.bonus_action_used) return '已花费本回合附赠动作，不能延迟'
   if (Number(turnState.movement_used || 0) > 0) return '已移动，不能延迟'
   if (Number(turnState.attacks_made || 0) > 0) return '已攻击，不能延迟'

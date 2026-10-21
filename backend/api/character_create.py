@@ -117,7 +117,7 @@ async def create_player_character(
     ]))
     from services.subclass_choice_service import resolve_choices, SubclassChoiceError
     try:
-        feature_choices = resolve_choices(cls_key, req.subclass, req.level, req.feature_choices)
+        feature_choices = resolve_choices(cls_key, req.subclass, req.level, req.feature_choices, fighting_style=fighting_style)
     except SubclassChoiceError as exc:
         raise HTTPException(400, str(exc)) from exc
     derived = calc_derived(

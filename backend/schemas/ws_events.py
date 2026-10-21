@@ -269,6 +269,7 @@ class CombatUpdate(_BaseEvent):
     confusion_end_save: Optional[dict[str, Any]] = None
     condition_end_saves: list[dict[str, Any]] = Field(default_factory=list)
     turn_start_hazard: Optional[dict[str, Any]] = None
+    turn_start_recovery: Optional[dict[str, Any]] = None
     turn_start_hazard_log: Optional[str] = None
 
 
@@ -285,6 +286,7 @@ class TurnChanged(_BaseEvent):
     legendary_action_prompt: Optional[dict[str, Any]] = None
     turn_order_delayed: bool = False
     delayed_turn: Optional[dict[str, Any]] = None
+    turn_start_recovery: Optional[dict[str, Any]] = None
 
 
 class EntityMoved(_BaseEvent):

@@ -19,7 +19,7 @@ def death_save_key(combat, character_id):
     return f"death-save:{combat.id}:{turn_token(combat)}:{character_id}"
 
 
-def record_turn_start(combat, character):
+def record_turn_start(combat, character, *, db=None, session_id=None):
     if character is None:
         return
     state = get_turn_state(combat, character.id)
@@ -27,9 +27,25 @@ def record_turn_start(combat, character):
     if state.get("turn_start_token") != token:
         expire_turn_start_conditions(character, turn_token=token)
         state.pop("death_save_resolved_token", None)
+        from services.dnd_rules import get_effective_derived
+        derived = get_effective_derived(character)
+        recovery = derived.get('subclass_effects', {}).get('survivor_healing', 0)
+        old_hp = int(character.hp_current or 0)
+        state.pop('survivor_healed', None)
+        if recovery and 0 < old_hp <= derived.get('hp_max', 0) // 2:
+            apply_character_healing(character, recovery)
+            state['survivor_healed'] = int(character.hp_current) - old_hp
         state.update(turn_start_token=token, turn_start_hp=int(character.hp_current or 0),
                      turn_start_life_state=get_life_state(character))
         save_turn_state(combat, character.id, state)
+        if state.get('survivor_healed', 0) > 0:
+            recovery = {'feature': 'survivor', 'character_id': str(character.id),
+                'healing': state['survivor_healed'], 'hp_current': character.hp_current,
+                'log': f"{getattr(character, 'name', '战士')} 的生存者恢复 {state['survivor_healed']} HP。"}
+            if db is not None and session_id is not None:
+                db.add(GameLog(session_id=session_id, role='system', content=recovery['log'],
+                    log_type='combat', dice_result={'turn_start_recovery': recovery}))
+            return recovery
 
 
 def death_save_due(session, combat, character):

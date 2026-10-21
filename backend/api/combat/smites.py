@@ -16,6 +16,7 @@ from services.combat_command_service import (
     remember_combat_response,
 )
 from services.combat_smite_service import pending_smite_id, SLOT_KEYS
+from services.combat_turn_state_service import save_turn_state
 from services.combat_narrator import narrate_action
 from services.combat_outcome_service import check_and_cleanup_combat_outcome
 from services.combat_smite_target_service import target_gets_divine_smite_extra_damage
@@ -74,9 +75,7 @@ async def divine_smite(
         raise HTTPException(409, "神圣斩击命中上下文已经变化")
     if req.decline:
         player_turn_state.pop("pending_smite", None)
-        all_turn_states[str(player.id)] = player_turn_state
-        combat.turn_states = all_turn_states
-        flag_modified(combat, "turn_states")
+        save_turn_state(combat, player.id, player_turn_state)
         response = {"action": "divine_smite_declined", "declined": True,
             "pending_smite_id": req.pending_smite_id, "combat_id": str(combat.id),
             "combat_revision": int(session.combat_revision or 0) + 1,
@@ -155,9 +154,7 @@ async def divine_smite(
     }
 
     player_turn_state.pop("pending_smite", None)
-    all_turn_states[str(player.id)] = player_turn_state
-    combat.turn_states = all_turn_states
-    flag_modified(combat, "turn_states")
+    save_turn_state(combat, player.id, player_turn_state)
 
     state["enemies"] = enemies
     session.game_state = dict(state)

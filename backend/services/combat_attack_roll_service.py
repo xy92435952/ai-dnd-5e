@@ -21,7 +21,8 @@ def validate_attack_turn_state(
     turn_state["attacks_max"] = max_attacks
 
     if is_offhand or is_bonus_action_attack:
-        if turn_state.get("attacks_made", 0) <= 0:
+        from services.combat_turn_state_service import attacks_this_turn
+        if attacks_this_turn(turn_state) <= 0:
             raise CombatAttackRollError(400, "副手攻击需要先完成本回合的主手攻击")
         if turn_state.get("bonus_action_used"):
             raise CombatAttackRollError(400, "本回合附赠行动已用尽")

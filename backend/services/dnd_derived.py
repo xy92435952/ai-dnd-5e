@@ -16,7 +16,6 @@ from services.dnd_data import (
     CLASS_SAVE_PROFICIENCIES,
     CLASS_WEAPON_PROFICIENCY,
     FEATS,
-    FIGHTING_STYLES,
     HIT_DICE,
     RACIAL_DARKVISION,
     SPELLCASTING_ABILITY,
@@ -89,7 +88,7 @@ def calc_derived(char_class: str, level: int, ability_scores: dict, subclass: st
     attack_bonus_override = subclass_result["attack_bonus_override"]
     subclass_effects = subclass_result["subclass_effects"]
     from services.subclass_choice_service import apply_choice_flags
-    subclass_effects = apply_choice_flags(subclass_effects, cls_key, subclass, level, feature_choices)
+    subclass_effects = apply_choice_flags(subclass_effects, cls_key, subclass, level, feature_choices, fighting_style=fighting_style)
 
     save_profs = set(CLASS_SAVE_PROFICIENCIES.get(cls_key, []))
     save_profs.update(proficient_saves or [])
@@ -97,20 +96,14 @@ def calc_derived(char_class: str, level: int, ability_scores: dict, subclass: st
     for key, mod in ability_modifiers.items():
         saving_throws[key] = mod + (prof if key in save_profs else 0)
 
-    melee_damage_bonus = 0
-    two_weapon_fighting = False
-    style_effects = {}
-    if fighting_style and fighting_style in FIGHTING_STYLES:
-        fs = FIGHTING_STYLES[fighting_style]
-        style_effects = dict(fs)
-        if fs.get("ac_bonus"):
-            base_ac += fs["ac_bonus"]
-        if fs.get("melee_damage_bonus"):
-            melee_damage_bonus = fs["melee_damage_bonus"]
-        if fs.get("two_weapon_fighting"):
-            two_weapon_fighting = True
+    from services.fighting_style_service import style_profile
+    styles = style_profile(fighting_style, subclass_effects.get('additional_fighting_style'))
+    melee_damage_bonus = styles['melee_damage_bonus']
+    two_weapon_fighting = styles['two_weapon_fighting']
+    style_effects = styles['style_effects']
+    fighting_styles = styles['fighting_styles']
 
-    ranged_atk_bonus = prof + dex_mod + (FIGHTING_STYLES.get(fighting_style or "", {}).get("ranged_attack_bonus", 0))
+    ranged_atk_bonus = prof + dex_mod + style_effects.get("ranged_attack_bonus", 0)
 
     equipped_weapon_damage = None
     equipped_weapon_type = None
@@ -130,7 +123,7 @@ def calc_derived(char_class: str, level: int, ability_scores: dict, subclass: st
                 elif armor["dex_bonus"] == "max2":
                     armor_ac += min(2, dex_mod)
                 base_ac = armor_ac
-                if fighting_style == "Defense":
+                if "Defense" in fighting_styles:
                     base_ac += 1
 
         shield_item = equipment.get("shield")
@@ -166,6 +159,8 @@ def calc_derived(char_class: str, level: int, ability_scores: dict, subclass: st
         initiative_val += cha_mod
     if subclass_effects.get("dread_ambusher"):
         initiative_val += wis_mod
+    athlete_bonus = subclass_effects.get('remarkable_athlete_bonus', 0)
+    initiative_val += athlete_bonus
 
     darkvision = RACIAL_DARKVISION.get(race or "", 0)
     passive_perception = calc_passive_perception(
@@ -179,6 +174,7 @@ def calc_derived(char_class: str, level: int, ability_scores: dict, subclass: st
         "hp_max": max(1, hp_max),
         "ac": base_ac,
         "initiative": initiative_val,
+        "remarkable_athlete_initiative_bonus": athlete_bonus,
         "proficiency_bonus": prof,
         "attack_bonus": attack_bonus_override if attack_bonus_override is not None else (prof + str_mod),
         "attack_bonus_override": attack_bonus_override,
@@ -197,6 +193,7 @@ def calc_derived(char_class: str, level: int, ability_scores: dict, subclass: st
         "bonus_healing": bonus_healing,
         "subclass_effects": subclass_effects,
         "fighting_style": fighting_style,
+        "fighting_styles": fighting_styles,
         "two_weapon_fighting": two_weapon_fighting,
         "style_effects": style_effects,
         "equipped_weapon_damage": equipped_weapon_damage,

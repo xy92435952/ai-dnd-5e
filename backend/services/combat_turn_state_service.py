@@ -17,6 +17,8 @@ DEFAULT_TURN_STATE: dict[str, Any] = {
     "dodging": False,
     "attacks_made": 0,
     "attacks_max": 1,
+    "additional_actions_remaining": 0,
+    "attacks_previous_actions": 0,
 }
 
 
@@ -26,10 +28,36 @@ def get_turn_state(combat, entity_id: str) -> dict[str, Any]:
 
 
 def save_turn_state(combat, entity_id: str, turn_state: dict[str, Any]) -> None:
+    promote_additional_action(turn_state)
     states = dict(combat.turn_states or {})
-    states[str(entity_id)] = turn_state
+    states[str(entity_id)] = dict(turn_state)
     combat.turn_states = states
     flag_modified(combat, "turn_states")
+
+
+def attacks_this_turn(turn_state: dict[str, Any]) -> int:
+    """Attack history survives Action Surge; attacks_made is per action."""
+    return int(turn_state.get("attacks_previous_actions", 0)) + int(turn_state.get("attacks_made", 0))
+
+
+def promote_additional_action(turn_state: dict[str, Any]) -> None:
+    """Expose the queued action only after the current action fully settles.
+
+    Attack rolls spend the action before damage/smite choices are complete.
+    Retain their counters until those choices finish, including across reloads.
+    """
+    if not turn_state.get("action_used") or not turn_state.get("additional_actions_remaining", 0):
+        return
+    if (turn_state.get("pending_attack") or {}).get("hit") or turn_state.get("pending_spell"):
+        return
+    smite = turn_state.get("pending_smite") or {}
+    if smite and not smite.get("used"):
+        return
+    turn_state["additional_actions_remaining"] -= 1
+    turn_state["actions_completed"] = int(turn_state.get("actions_completed", 0)) + 1
+    turn_state["attacks_previous_actions"] = attacks_this_turn(turn_state)
+    turn_state["attacks_made"] = 0
+    turn_state["action_used"] = False
 
 
 def record_mobile_opportunity_safe_target(

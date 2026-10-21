@@ -192,7 +192,7 @@ def build_level_up_update(
     from services.subclass_choice_service import resolve_choices, SubclassChoiceError
     try:
         next_choices = resolve_choices(cls_key, next_subclass, new_level, feature_choices,
-            existing=(class_resources or {}).get('feature_choices'), old_level=old_level)
+            existing=(class_resources or {}).get('feature_choices'), old_level=old_level, fighting_style=next_fighting_style)
     except SubclassChoiceError as exc:
         raise CharacterLevelingError(400, str(exc)) from exc
     next_derived = calc_derived(

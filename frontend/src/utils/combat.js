@@ -1108,10 +1108,11 @@ export function getSkillUnavailableReason({
 
   if (kind === 'bonus' || key === 'off_attack') {
     if (turnState?.bonus_action_used) return '本回合附赠动作已使用'
-    if (key === 'off_attack' && (turnState?.attacks_made ?? 0) <= 0) return '需要先完成主手攻击'
+    if (key === 'off_attack' && Number(turnState?.attacks_made ?? 0) + Number(turnState?.attacks_previous_actions ?? 0) <= 0) return '需要先完成主手攻击'
   }
 
   const consumesAction = ['attack', 'spell', 'action', 'item'].includes(kind) || ['dash', 'disg', 'dodge', 'help'].includes(key)
+  if (key === 'action_surge' && turnState?.action_surge_used_this_turn) return '每回合只能使用一次动作如潮'
   if (consumesAction && turnState?.action_used) return '本回合动作已使用'
   if (kind === 'move' && key !== 'dash' && (turnState?.movement_max ?? 0) - (turnState?.movement_used ?? 0) <= 0) {
     return '本回合移动力已用尽'

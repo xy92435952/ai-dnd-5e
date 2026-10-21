@@ -22,8 +22,18 @@ def refresh_subclass_derived(character, derived):
         equipment=read('equipment', {}))
     from services.subclass_choice_service import apply_choice_flags
     result['subclass_effects'] = apply_choice_flags(result['subclass_effects'], cls, read('subclass'), level,
-        (read('class_resources', {}) or {}).get('feature_choices', {}))
-    return {**derived, **{key: result[key] for key in ('subclass_effects', 'crit_threshold', 'bonus_healing')}}
+        (read('class_resources', {}) or {}).get('feature_choices', {}), fighting_style=read('fighting_style'))
+    athlete_bonus = result['subclass_effects'].get('remarkable_athlete_bonus', 0)
+    initiative = derived.get('initiative', derived.get('ability_modifiers', {}).get('dex', 0))
+    initiative += athlete_bonus - derived.get('remarkable_athlete_initiative_bonus', 0)
+    refreshed = {**derived, **{key: result[key] for key in ('subclass_effects', 'crit_threshold', 'bonus_healing')},
+                 'initiative': initiative, 'remarkable_athlete_initiative_bonus': athlete_bonus}
+    # Partial non-character fixtures may intentionally supply only a stat block.
+    has_style = 'fighting_style' in character if isinstance(character, dict) else hasattr(character, 'fighting_style')
+    if has_style:
+        from services.fighting_style_service import refresh_style_profile
+        refreshed = refresh_style_profile(character, refreshed, result['subclass_effects'].get('additional_fighting_style'))
+    return refreshed
 
 
 def apply_subclass_effects(
@@ -75,6 +85,11 @@ def apply_subclass_effects(
         elif level >= 3:
             crit_threshold = 19
         subclass_effects["improved_critical"] = True
+        if level >= 7:
+            subclass_effects['remarkable_athlete_bonus'] = (proficiency_bonus + 1) // 2
+            subclass_effects['running_long_jump_bonus_feet'] = str_mod
+        if level >= 18:
+            subclass_effects['survivor_healing'] = max(0, 5 + con_mod)
     if cls_key == "Cleric" and ("life" in sub or "生命" in sub):
         bonus_healing = True
         subclass_effects["bonus_healing"] = True

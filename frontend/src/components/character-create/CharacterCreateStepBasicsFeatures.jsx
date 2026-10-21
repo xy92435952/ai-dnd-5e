@@ -64,7 +64,16 @@ export default function CharacterCreateStepBasicsFeatures({ ctx }) {
                 <div
                   key={style}
                   className={`fstyle-card ${sel ? 'sel' : ''}`}
-                  onClick={() => setFightingStyle(sel ? '' : style)}
+                  onClick={() => {
+                    const nextStyle = sel ? '' : style
+                    setFightingStyle(nextStyle)
+                    setForm(current => {
+                      if (current.feature_choices?.additional_fighting_style !== nextStyle) return current
+                      const feature_choices = { ...current.feature_choices }
+                      delete feature_choices.additional_fighting_style
+                      return { ...current, feature_choices }
+                    })
+                  }}
                 >
                   <div className="n">{info.zh || style}</div>
                   <div className="d">{info.desc}</div>
@@ -75,7 +84,7 @@ export default function CharacterCreateStepBasicsFeatures({ ctx }) {
         </div>
       )}
 
-      <SubclassChoiceFields choices={availableSubclassChoices(options.subclass_feature_choices, classEnKey, form.subclass, form.level)}
+      <SubclassChoiceFields choices={availableSubclassChoices(options.subclass_feature_choices, classEnKey, form.subclass, form.level, {}, fightingStyle)}
         value={form.feature_choices} onChange={feature_choices => setForm(f => ({ ...f, feature_choices }))} />
 
       <div className="create-multiclass">

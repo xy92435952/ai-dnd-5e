@@ -153,6 +153,7 @@ async def advance_ai_turn(
         combat.round_number += 1
     turn_start_hazard = None
     turn_start_hazard_log = ""
+    turn_start_recovery = None
     expired_ready_action = None
     ready_action_expired_log = ""
     confusion_turn_result = None
@@ -162,7 +163,7 @@ async def advance_ai_turn(
         expired_ready_action = build_ready_action_expiry(combat, str(next_entity_id))
         next_atk_max, next_move_max = await _calc_entity_turn_limits(db, session, next_entity_id)
         _reset_ts(combat, next_entity_id, attacks_max=next_atk_max, movement_max=next_move_max)
-        record_turn_start(combat, await db.get(Character, next_entity_id))
+        turn_start_recovery = record_turn_start(combat, await db.get(Character, next_entity_id), db=db, session_id=session.id)
         preserved_turn_state = (
             dict(preserve_turn_states.get(str(next_entity_id)) or {})
             if preserve_turn_states
@@ -287,6 +288,7 @@ async def advance_ai_turn(
 
     return {
         "turn_start_hazard": turn_start_hazard,
+        "turn_start_recovery": turn_start_recovery,
         "turn_start_hazard_log": turn_start_hazard_log,
         "expired_ready_action": expired_ready_action,
         "ready_action_expired_log": ready_action_expired_log,

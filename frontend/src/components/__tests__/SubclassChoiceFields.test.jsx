@@ -9,6 +9,17 @@ const definition = { level: 3, label: '猎物克星', default: 'colossus_slayer'
 const catalog = { Ranger: { Hunter: { hunter_prey: definition } } }
 
 describe('subclass growth choices', () => {
+  it('excludes the first fighting style and offers a valid default', () => {
+    const fighterCatalog = { Fighter: { Champion: { additional_fighting_style: {
+      level: 10, label: '第二战斗风格', default: 'Archery', options: [
+        { id: 'Archery', label: '射箭' }, { id: 'Defense', label: '防御' },
+      ],
+    } } } }
+    const choices = availableSubclassChoices(fighterCatalog, 'Fighter', 'Champion', 10, {}, 'Archery')
+    render(<SubclassChoiceFields choices={choices} onChange={vi.fn()} />)
+    expect(screen.getByLabelText('第二战斗风格')).toHaveValue('Defense')
+    expect(screen.queryByRole('option', { name: '射箭' })).not.toBeInTheDocument()
+  })
   it('hides locked, unrelated and already chosen stages', () => {
     expect(availableSubclassChoices(catalog, 'Ranger', 'Hunter', 2)).toEqual([])
     expect(availableSubclassChoices(catalog, 'Fighter', 'Hunter', 20)).toEqual([])

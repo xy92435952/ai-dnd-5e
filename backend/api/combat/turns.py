@@ -280,13 +280,14 @@ async def _end_player_turn_locked(
     next_entity_id = None
     expired_ready_action = None
     confusion_turn_result = None
+    turn_start_recovery = None
     if turn_order:
         next_turn = turn_order[next_index]
         next_entity_id = next_turn["character_id"]
         expired_ready_action = build_ready_action_expiry(combat, str(next_entity_id))
         next_atk_max, next_move_max = await _calc_entity_turn_limits(db, session, next_entity_id)
         _reset_ts(combat, next_entity_id, attacks_max=next_atk_max, movement_max=next_move_max)
-        record_turn_start(combat, await db.get(Character, next_entity_id))
+        turn_start_recovery = record_turn_start(combat, await db.get(Character, next_entity_id), db=db, session_id=session_id)
         confusion_actor = await _confusion_actor_for_turn(db, session, next_turn, str(next_entity_id))
         confusion_turn_result = apply_confusion_turn_start(
             combat,
@@ -421,6 +422,7 @@ async def _end_player_turn_locked(
         "round_number":       combat.round_number,
         "expired_conditions": [tl.content for tl in tick_logs if getattr(tl, "log_type", "") == "system"],
         "turn_start_hazard":  turn_start_hazard,
+        "turn_start_recovery": turn_start_recovery,
         "turn_start_hazard_log": turn_start_hazard_log,
         "expired_ready_action": expired_ready_action,
         "ready_action_expired_log": ready_action_expired_log,
@@ -445,6 +447,7 @@ async def _end_player_turn_locked(
     # 多人联机：广播回合切换 + 最新战斗状态
     from schemas.ws_events import CombatUpdate, TurnChanged
     turn_changed_payload = {
+        "turn_start_recovery": turn_start_recovery,
         "round_number": combat.round_number,
         "next_turn_index": next_index,
         "lair_action_prompt": lair_action_prompt,
@@ -512,7 +515,7 @@ def _assert_delay_turn_unspent(combat: CombatState, actor_id: str | None) -> Non
         return
     turn_state = _get_ts(combat, str(actor_id))
     spent = []
-    action_used = bool(turn_state.get("action_used"))
+    action_used = bool(turn_state.get("action_used") or turn_state.get("actions_completed") or turn_state.get("action_surge_used_this_turn"))
     if action_used:
         spent.append("action")
     if turn_state.get("bonus_action_used"):

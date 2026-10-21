@@ -673,6 +673,7 @@ describe('combat grid helpers', () => {
 
   it('requires a completed main-hand attack before offhand skill use', () => {
     const skill = { k: 'off_attack', kind: 'bonus', available: true }
+    expect(getSkillUnavailableReason({ skill, turnState: { attacks_made: 0, attacks_previous_actions: 2 }, selectedTarget: 'enemy-1' })).toBe('')
 
     expect(getSkillUnavailableReason({
       skill,
@@ -690,6 +691,8 @@ describe('combat grid helpers', () => {
   })
 
   it('prioritizes spent action economy over missing target hints', () => {
+    expect(getSkillUnavailableReason({ skill: { k: 'action_surge', kind: 'free', available: true },
+      turnState: { action_surge_used_this_turn: true } })).toBe('每回合只能使用一次动作如潮')
     expect(getSkillUnavailableReason({
       skill: { k: 'atk', kind: 'attack', available: true },
       turnState: { action_used: true },

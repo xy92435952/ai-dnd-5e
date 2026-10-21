@@ -4,6 +4,7 @@ New definitions can be added as each class Goal lands. A definition records a
 selection, not a completeness claim for the corresponding effect.
 """
 from copy import deepcopy
+from services.dnd_data import FIGHTING_STYLES
 
 
 def choice(level, label, options):
@@ -12,6 +13,10 @@ def choice(level, label, options):
 
 
 CHOICES = {
+    'Fighter': {'Champion': {
+        'additional_fighting_style': choice(10, '第二战斗风格', [
+            (key, value['zh']) for key, value in FIGHTING_STYLES.items()]),
+    }},
     'Ranger': {'Hunter': {
         'hunter_prey': choice(3, '猎物克星', [('colossus_slayer', '巨像屠夫'), ('giant_killer', '巨人杀手'), ('horde_breaker', '灭族者')]),
         'hunter_defense': choice(7, '防守战术', [('escape_the_horde', '逃离兽群'), ('multiattack_defense', '多重攻击防御'), ('steel_will', '钢铁意志')]),
@@ -34,7 +39,7 @@ def choice_catalog():
     return deepcopy(CHOICES)
 
 
-def resolve_choices(cls, subclass, level, requested=None, *, existing=None, old_level=0):
+def resolve_choices(cls, subclass, level, requested=None, *, existing=None, old_level=0, fighting_style=None):
     definitions = CHOICES.get(cls, {}).get(subclass, {})
     previous = dict(existing or {})
     previous = {key: value for key, value in previous.items()
@@ -48,13 +53,21 @@ def resolve_choices(cls, subclass, level, requested=None, *, existing=None, old_
             raise SubclassChoiceError(f"{definition['label']}包含无效选项。")
         if definition['level'] <= old_level and key in previous and value != previous[key]:
             raise SubclassChoiceError('已经确定的子职业分支不能通过升级任意替换。')
-    return {key: selected.get(key, previous.get(key, definition['default']))
-            for key, definition in definitions.items() if level >= definition['level']}
+    resolved = {key: selected.get(key, previous.get(key, definition['default']))
+                for key, definition in definitions.items() if level >= definition['level']}
+    key = 'additional_fighting_style'
+    if key in resolved and resolved[key] == fighting_style:
+        if key in selected:
+            raise SubclassChoiceError('第二战斗风格不能与已学会的风格相同。')
+        resolved[key] = next(style for style in FIGHTING_STYLES if style != fighting_style)
+    return resolved
 
 
-def apply_choice_flags(effects, cls, subclass, level, choices):
+def apply_choice_flags(effects, cls, subclass, level, choices, *, fighting_style=None):
     result = dict(effects)
-    selected = resolve_choices(cls, subclass, level, existing=choices)
+    selected = resolve_choices(cls, subclass, level, existing=choices, fighting_style=fighting_style)
+    if cls == 'Fighter' and subclass == 'Champion' and level >= 10:
+        result['additional_fighting_style'] = selected['additional_fighting_style']
     if cls == 'Ranger' and subclass == 'Hunter' and level >= 3:
         result.pop('colossus_slayer', None)
         for key, value in selected.items():

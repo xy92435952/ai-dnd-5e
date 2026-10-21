@@ -53,7 +53,8 @@ async def resolve_offhand_attack(
     save_turn_state_func: Callable[[Any, str, dict[str, Any]], None] = save_turn_state,
 ) -> OffhandAttackResult:
     turn_state = get_turn_state(combat, player_id)
-    if turn_state.get("attacks_made", 0) <= 0:
+    from services.combat_turn_state_service import attacks_this_turn
+    if attacks_this_turn(turn_state) <= 0:
         raise CombatAttackRollError(400, "副手攻击需要先完成本回合的主手攻击")
     if turn_state.get("bonus_action_used"):
         raise CombatAttackRollError(400, "本回合附赠行动已用尽")

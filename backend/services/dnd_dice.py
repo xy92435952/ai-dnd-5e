@@ -342,7 +342,10 @@ def roll_skill_check(
     # 检查实际熟练（必须在角色数据里有 proficient_skills）
     proficient_skills = character.get("proficient_skills", [])
     is_proficient     = canonical_skill in {normalize_skill_name(name) for name in proficient_skills}
-    total_mod         = mod + (prof if is_proficient else 0)
+    from services.dnd_subclass_effects import refresh_subclass_derived
+    effects = refresh_subclass_derived(character, derived).get('subclass_effects', {})
+    athlete_bonus = effects.get('remarkable_athlete_bonus', 0) if ability in {'str', 'dex', 'con'} and not is_proficient else 0
+    total_mod         = mod + (prof if is_proficient else athlete_bonus)
 
     if advantage and not disadvantage:
         d20_result = roll_advantage("1d20")
@@ -372,6 +375,7 @@ def roll_skill_check(
         "dc":         dc,
         "success":    total >= dc,
         "proficient": is_proficient,
+        "remarkable_athlete_bonus": athlete_bonus,
         "advantage": bool(advantage and not disadvantage),
         "disadvantage": bool(disadvantage and not advantage),
         "exhaustion_disadvantage": exhaustion_disadvantage,

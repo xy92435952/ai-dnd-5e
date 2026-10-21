@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from models import CombatState, Module, Session
-from services.dnd_rules import roll_initiative
+from services.dnd_rules import roll_initiative, get_effective_derived
 from services.combat_legendary_action_service import initialize_legendary_actions
 from services.combat_legendary_resistance_service import initialize_legendary_resistances
 from services.combat_recharge_service import normalize_recharge_abilities
@@ -170,8 +170,8 @@ async def init_combat(
         {
             "id": str(character.id),
             "name": character.name,
-            "initiative": (character.derived or {}).get("initiative", 0),
-            "derived": character.derived or {},
+            "initiative": get_effective_derived(character).get("initiative", 0),
+            "derived": get_effective_derived(character),
             "is_player": not is_ai_controlled(session, character),
             "is_enemy": False,
         }
@@ -210,7 +210,7 @@ async def init_combat(
     from services.combat_death_save_service import record_turn_start
     if initiative_order:
         first_id = initiative_order[0]["character_id"]
-        record_turn_start(combat, next((c for c in characters if str(c.id) == str(first_id)), None))
+        record_turn_start(combat, next((c for c in characters if str(c.id) == str(first_id)), None), db=db, session_id=session.id)
     db.add(combat)
     session.combat_active = True
     state = dict(session.game_state or {})

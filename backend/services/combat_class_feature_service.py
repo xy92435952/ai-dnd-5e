@@ -108,15 +108,12 @@ def resolve_combat_class_feature(
             _fail("Action Surge has already been used since the last rest.")
         if turn_state.get('action_surge_used_this_turn'):
             _fail('每回合只能使用一次动作如潮。')
-        if not turn_state.get('action_used'):
-            _fail('请先完成当前动作，再使用动作如潮获得额外动作；次数未消耗。')
 
         class_resources['action_surge_remaining'] = remaining - 1
         class_resources["action_surge_used"] = remaining == 1
         player.class_resources = class_resources
         turn_state['action_surge_used_this_turn'] = True
-        turn_state["action_used"] = False
-        turn_state["attacks_made"] = 0
+        turn_state["additional_actions_remaining"] = int(turn_state.get("additional_actions_remaining", 0)) + 1
         save_turn_state(combat, player_id, turn_state)
         narration = f"{player.name} uses Action Surge and gains one additional action this turn."
 

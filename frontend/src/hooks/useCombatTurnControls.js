@@ -11,6 +11,8 @@ function hasSpentDelayResources(combat, currentEntry) {
   const turnState = combat?.turn_states?.[actorId] || {}
   return Boolean(
     turnState.action_used
+    || turnState.actions_completed
+    || turnState.action_surge_used_this_turn
     || turnState.bonus_action_used
     || Number(turnState.movement_used || 0) > 0
     || Number(turnState.attacks_made || 0) > 0
@@ -104,6 +106,10 @@ export function useCombatTurnControls({
             log_type: 'combat', dice_result: { type: 'delay_turn', ...result.delayed_turn } })
         }
         result.expired_conditions?.forEach(content => addLog({ role: 'system', content, log_type: 'system' }))
+        if (result.turn_start_recovery?.log) {
+          addLog({ role: 'system', content: result.turn_start_recovery.log, log_type: 'combat',
+            dice_result: { turn_start_recovery: result.turn_start_recovery } })
+        }
         if (result.turn_start_hazard_log) {
           addLog({ role: 'system', content: result.turn_start_hazard_log, log_type: 'combat',
             dice_result: result.turn_start_hazard ? {

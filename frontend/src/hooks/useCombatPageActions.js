@@ -191,6 +191,10 @@ function appendReadyActionResultLogs(addLog, readyActionResults = []) {
 }
 
 function appendCombatUpdateTurnAdvanceLogs(addLog, event = {}) {
+  if (event.turn_start_recovery?.log) {
+    addLog?.({ role: 'system', content: event.turn_start_recovery.log, log_type: 'combat',
+      dice_result: { turn_start_recovery: event.turn_start_recovery } })
+  }
   ;(event.opportunity_attacks || []).forEach(opportunity => {
     const opportunityAttack = opportunity.attack_result || opportunity.attack_roll || opportunity.attack || {}
     addLog?.({
@@ -402,6 +406,7 @@ export function useCombatPageActions({
         }
       case 'turn_changed':
         {
+          appendCombatUpdateTurnAdvanceLogs(addLog, event)
           if (event.current_entity_id === actorId) playCombatResult(sessionId, event, { eventId: event.event_id, fallback: 'turn', recovery })
           const lairPrompt = event.lair_action_prompt || null
           const legendaryPrompt = event.legendary_action_prompt || null
