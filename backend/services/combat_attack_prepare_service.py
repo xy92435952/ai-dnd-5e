@@ -363,14 +363,14 @@ async def prepare_attack_roll(
     }
     if defender_interception:
         attack_roll_result = {**attack_roll_result, "defender_interception": defender_interception}
-    if (
-        should_auto_crit_melee_target(target_conditions, distance=distance, is_ranged=is_ranged)
-        and attack_roll_result.get("hit")
-        and not attack_roll_result.get("is_crit")
-    ):
-        attack_roll_result = {**attack_roll_result, "is_crit": True, "forced_crit": "incapacitated_target"}
-    if assassinate and "surprised" in target_conditions and attack_roll_result.get("hit"):
-        attack_roll_result = {**attack_roll_result, "is_crit": True, "forced_crit": "assassinate"}
+    critical_on_hit = 'incapacitated_target' if should_auto_crit_melee_target(
+        target_conditions, distance=distance, is_ranged=is_ranged) else None
+    if assassinate and "surprised" in target_conditions:
+        critical_on_hit = 'assassinate'
+    if critical_on_hit:
+        attack_roll_result = {**attack_roll_result, 'critical_on_hit': critical_on_hit}
+        if attack_roll_result.get('hit') and (not attack_roll_result.get('is_crit') or critical_on_hit == 'assassinate'):
+            attack_roll_result.update(is_crit=True, forced_crit=critical_on_hit)
     if "guiding_bolt" in target_conditions:
         await consume_guiding_bolt_condition(
             db,

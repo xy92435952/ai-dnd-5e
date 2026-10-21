@@ -43,6 +43,8 @@ def remember_combat_response(session, *, key: str, combat_id: str, actor_id: str
 def assert_no_pending_attack(combat) -> None:
     for turn_state in (combat.turn_states or {}).values():
         pending = (turn_state or {}).get("pending_attack") or {}
+        if pending.get("maneuver_prompt"):
+            raise HTTPException(409, "请先完成本次攻击的战技选择")
         if pending.get("hit"):
             raise HTTPException(409, "请先完成已命中的攻击伤害结算")
 

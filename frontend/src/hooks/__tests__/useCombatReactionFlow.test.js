@@ -32,7 +32,7 @@ describe('reaction command lifecycle', () => {
     expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: true })
   })
 
-  it.each(['shield', 'indomitable'])('restores the original %s choice after a lost response and remount', async type => {
+  it.each(['shield', 'indomitable', 'precision_attack'])('restores the original %s choice after a lost response and remount', async type => {
     useReaction.mockRejectedValueOnce(new Error('network'))
     const first = renderHook(() => useCombatReactionFlow(props()))
     await act(async () => { await first.result.current.handleReaction(type) })
@@ -45,6 +45,20 @@ describe('reaction command lifecycle', () => {
     await act(async () => { await restored.result.current.handleReaction('hellish_rebuke', 'different') })
     expect(useReaction.mock.calls[1]).toEqual(original)
     expect(restored.result.current.reactionNeedsRecovery).toBe(false)
+  })
+
+  it('hands an attack maneuver back to the attack flow without advancing AI or consuming a reaction', async () => {
+    const resolution = { attack_maneuver_resolved: true, hit: true,
+      turn_state: { reaction_used: false }, class_resources: { superiority_dice_remaining: 2 } }
+    useReaction.mockResolvedValueOnce(resolution)
+    const deps = props({ onAttackManeuverResolved: vi.fn(), reactionPrompt: {
+      trigger: 'weapon_attack_roll', pending_reaction_id: 'precision-1', reactor_character_id: 'hero', target_id: 'enemy' } })
+    const hook = renderHook(() => useCombatReactionFlow(deps))
+    await act(async () => hook.result.current.handleReaction('precision_attack'))
+    expect(deps.onAttackManeuverResolved).toHaveBeenCalledWith(resolution)
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(deps.setTurnState).toHaveBeenCalledWith({ reaction_used: false })
+    expect(deps.setClassResources).toHaveBeenCalledWith({ superiority_dice_remaining: 2 })
   })
 
   it('preserves an uncertain decline and does not advance on network failure', async () => {

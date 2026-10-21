@@ -2826,6 +2826,11 @@ export interface components {
         CombatActionResult: {
             /** Action */
             action?: string | null;
+            /**
+             * Attack Maneuver Resolved
+             * @default false
+             */
+            attack_maneuver_resolved: boolean;
             /** Attacker Hp Current */
             attacker_hp_current?: number | null;
             /** Combat Over */
@@ -2844,6 +2849,11 @@ export interface components {
             log_msg?: string | null;
             /** Outcome */
             outcome?: string | null;
+            /**
+             * Pending Maneuver
+             * @default false
+             */
+            pending_maneuver: boolean;
             /**
              * Pending Save
              * @default false

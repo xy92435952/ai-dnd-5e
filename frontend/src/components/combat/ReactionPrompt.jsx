@@ -28,13 +28,14 @@ export default function ReactionPrompt({
   const contextId = `${promptDomId}-context`
   const statusId = `${promptDomId}-status`
   const choosingSave = prompt.trigger === 'failed_saving_throw'
-  const choiceLabel = choosingSave ? '豁免选择' : '反应'
+  const choosingManeuver = prompt.trigger === 'weapon_attack_roll'
+  const choiceLabel = choosingSave ? '豁免选择' : choosingManeuver ? '战技' : '反应'
   const optionCountLabel = options.length > 0 ? `${options.length} 个可用${choiceLabel}` : `没有可用${choiceLabel}`
 
   if (!canReact) {
     return (
       <aside className="reaction-watch" role="status" aria-live="polite">
-        <strong>{choosingSave ? '豁免选择' : '反应窗口'}</strong>
+        <strong>{choosingSave ? '豁免选择' : choosingManeuver ? '战技选择' : '反应窗口'}</strong>
         <span>{reactorLabel} 正在选择{choiceLabel}</span>
       </aside>
     )
@@ -53,7 +54,7 @@ export default function ReactionPrompt({
         <header className="reaction-prompt-head">
           <span className="reaction-prompt-icon" aria-hidden="true">⚡</span>
           <div>
-            <p id={titleId} className="reaction-prompt-title">{choosingSave ? '豁免失败：不屈' : '反应触发'}</p>
+            <p id={titleId} className="reaction-prompt-title">{choosingSave ? '豁免失败：不屈' : choosingManeuver ? '攻击战技选择' : '反应触发'}</p>
             <p id={contextId} className="reaction-prompt-context">{context}</p>
           </div>
         </header>
@@ -71,10 +72,10 @@ export default function ReactionPrompt({
 
         {error && <p role="alert">{error}</p>}
         {retryPending && <div role="status">
-          上次反应选择尚未确认，重试会取回原结果。
-          <button className="btn-gold" disabled={busy} onClick={() => onReact()}>重试上次反应</button>
+          上次{choiceLabel}选择尚未确认，重试会取回原结果。
+          <button className="btn-gold" disabled={busy} onClick={() => onReact()}>重试上次{choiceLabel}</button>
         </div>}
-        <div className="reaction-prompt-actions" role="group" aria-label="可用反应">
+        <div className="reaction-prompt-actions" role="group" aria-label={choosingManeuver ? '可用战技' : '可用反应'}>
           {!retryPending && (options.length > 0 ? options.map((opt, i) => (
             <button
               key={`${opt.type}-${i}`}
@@ -97,7 +98,7 @@ export default function ReactionPrompt({
             </div>
           ))}
           <button disabled={busy || retryPending} className="btn-ghost reaction-prompt-decline" onClick={() => onCancel?.(prompt)}>
-            {choosingSave ? '采用原结果' : '放弃反应'}
+            {choosingSave ? '采用原结果' : choosingManeuver ? '不使用战技' : '放弃反应'}
           </button>
         </div>
       </section>

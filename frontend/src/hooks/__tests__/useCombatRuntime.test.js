@@ -13,6 +13,8 @@ const {
   captures: {
     pageActionsArgs: null,
     flowArgs: null,
+    flowOverrides: {},
+    flowResult: null,
   },
 }))
 
@@ -40,7 +42,7 @@ vi.mock('../useCombatDerivedState', () => ({
 vi.mock('../useCombatFlowHandlers', () => ({
   useCombatFlowHandlers: (args) => {
     captures.flowArgs = args
-    return ({
+    const flow = {
     loadCombat: loadCombatMock,
     loadSessionSnapshot: vi.fn(),
     handleEndTurn: vi.fn(),
@@ -62,7 +64,10 @@ vi.mock('../useCombatFlowHandlers', () => ({
     handleDodge: vi.fn(),
     handleDash: vi.fn(),
     handleDisengage: vi.fn(),
-    })
+    ...captures.flowOverrides,
+    }
+    captures.flowResult = flow
+    return flow
   },
 }))
 
@@ -109,6 +114,20 @@ describe('useCombatRuntime', () => {
     vi.clearAllMocks()
     captures.pageActionsArgs = null
     captures.flowArgs = null
+    captures.flowOverrides = {}
+    captures.flowResult = null
+  })
+
+  it('allows the pending attack maneuver choice while blocking unrelated actions', () => {
+    captures.flowOverrides = { attackNeedsRecovery: true, reactionNeedsRecovery: true }
+    const { result, page } = renderRuntime()
+    result.current.actions.handleReaction('precision_attack')
+    result.current.actions.handleCancelReaction({ pending_reaction_id: 'precision-1' })
+    expect(captures.flowResult.handleReaction).toHaveBeenCalledWith('precision_attack')
+    expect(captures.flowResult.handleCancelReaction).toHaveBeenCalledWith({ pending_reaction_id: 'precision-1' })
+    result.current.actions.handleEndTurn()
+    expect(captures.flowResult.handleEndTurn).not.toHaveBeenCalled()
+    expect(page.setError).toHaveBeenCalledWith('请先继续结算攻击')
   })
 
   function renderRuntime(overrides = {}) {

@@ -121,7 +121,10 @@ async def attack_roll(
     except CombatAttackRollError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
     prepared.pending_attack.update(combat_id=str(combat.id), turn_token=req.expected_turn_token)
-    if not prepared.attack_roll_result["hit"]:
+    from services.combat_precision_attack_service import offer_precision_attack
+    maneuver_prompt = offer_precision_attack(player, combat, prepared.pending_attack,
+        origin={'key': receipt_key, 'payload': payload})
+    if not prepared.attack_roll_result["hit"] and not maneuver_prompt:
         prepared.turn_state.pop("pending_attack", None)
     _save_ts(combat, player_id, prepared.turn_state)
     if prepared.weapon_resource and prepared.weapon_resource.get("recoverable"):
@@ -141,7 +144,7 @@ async def attack_roll(
     # Generate vivid narration for miss / fumble (hit narration done in damage-roll)
     miss_narration = ""
     attack_roll_result = prepared.attack_roll_result
-    if not attack_roll_result["hit"]:
+    if not attack_roll_result["hit"] and not maneuver_prompt:
         vivid = await narrate_action(
             actor_name=prepared.attacker_name,
             actor_class=prepared.attacker_class,
@@ -189,7 +192,7 @@ async def attack_roll(
             f"({attack_roll_result['attack_total']} vs AC{attack_roll_result['target_ac']})."
         )
     else:
-        narration = miss_narration
+        narration = maneuver_prompt['context'] if maneuver_prompt else miss_narration
 
     db.add(GameLog(
         session_id=session_id, role="player",
@@ -228,6 +231,8 @@ async def attack_roll(
         "attacks_max":      prepared.attacks_max,
         "damage_dice":      prepared.damage_dice,
         "pending_attack_id": prepared.pending_attack_id,
+        "pending_maneuver": bool(maneuver_prompt),
+        "reaction_prompt": maneuver_prompt,
         "defender_interception": prepared.defender_interception,
         "weapon_resource":  prepared.weapon_resource,
         "lucky":            attack_roll_result.get("lucky"),
@@ -259,6 +264,7 @@ async def attack_roll(
             dice_result=attack_prepare_result,
             special_action=attack_prepare_result,
             weapon_resource=prepared.weapon_resource,
+            reaction_prompt=maneuver_prompt,
         ),
         db=db,
     )

@@ -8,6 +8,10 @@ import {
 import { buildCombatLogView } from '../combatLog'
 
 describe('applyCombatSessionSnapshot', () => {
+  it('restores a pending attack maneuver even with the reaction already used', () => {
+    const prompt = { trigger: 'weapon_attack_roll', pending_reaction_id: 'precision-1', reactor_character_id: 'hero' }
+    expect(getPendingReactionPrompt({ reaction_used: true, pending_attack: { hit: false, maneuver_prompt: prompt } }, 'hero')).toEqual(prompt)
+  })
   it('restores a failed-save choice even after the reaction was already used', () => {
     const pending = { trigger: 'failed_saving_throw', pending_reaction_id: 'save-1', reactor_character_id: 'hero' }
     expect(getPendingReactionPrompt({ reaction_used: true, pending_indomitable: pending }, 'hero')).toEqual(pending)

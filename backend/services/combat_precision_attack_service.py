@@ -1,0 +1,98 @@
+"""Precision Attack modifies one saved attack before any damage is applied."""
+from copy import deepcopy
+from fastapi import HTTPException
+from sqlalchemy.orm.attributes import flag_modified
+
+from models import GameLog
+from services.battle_master_service import battle_master_level, known_maneuvers
+from services.combat_death_save_service import turn_token
+from services.combat_reaction_command_service import reaction_command_payload
+from services.combat_command_service import remember_combat_response
+from services.combat_turn_state_service import get_turn_state, save_turn_state
+from services.dnd_rules import roll_dice
+from services.state_revision_service import commit_revisioned, combat_revision_after_commit
+
+
+def offer_precision_attack(character, combat, pending, *, origin):
+    roll = pending['attack_roll']
+    if (roll.get('hit') or roll.get('is_fumble') or pending.get('maneuver')
+            or 'precision' not in known_maneuvers(character)
+            or (character.class_resources or {}).get('superiority_dice_remaining', 0) <= 0):
+        return None
+    prompt = {'trigger': 'weapon_attack_roll', 'resolution_stage': 'before_attack_effect',
+        'can_react': True, 'pending_reaction_id': f"precision_{pending['pending_attack_id']}",
+        'combat_id': str(combat.id), 'reactor_character_id': str(character.id), 'reactor_name': character.name,
+        'target_id': pending['target_id'], 'pending_attack_id': pending['pending_attack_id'],
+        'context': f"攻击总值{roll['attack_total']}，未达到AC{roll['target_ac']}。是否使用精准攻击？",
+        'options': [{'type': 'precision_attack', 'label': '精准攻击', 'character_id': str(character.id),
+            'cost': '消耗1枚优势骰；不消耗额外动作或反应'}]}
+    pending['maneuver_prompt'] = prompt
+    pending['attack_origin'] = deepcopy(origin)
+    return prompt
+
+
+async def resolve_precision_attack(db, *, session, combat, character, req):
+    state = get_turn_state(combat, character.id)
+    pending = deepcopy(state.get('pending_attack') or {})
+    prompt = pending.get('maneuver_prompt') or {}
+    if (prompt.get('pending_reaction_id') != req.pending_reaction_id or req.combat_id != str(combat.id)
+            or pending.get('turn_token') != turn_token(combat)
+            or req.pending_spell_id or req.reaction_type not in {'precision_attack', 'decline'}
+            or (req.target_id is not None and req.target_id != pending.get('target_id'))):
+        raise HTTPException(409, '本次攻击的战技选择已经改变，请刷新。')
+    dice = None
+    if req.reaction_type == 'precision_attack':
+        if 'precision' not in known_maneuvers(character) or pending.get('maneuver'):
+            raise HTTPException(400, '本次攻击不能使用精准攻击。')
+        resources = dict(character.class_resources or {})
+        if resources.get('superiority_dice_remaining', 0) <= 0:
+            raise HTTPException(400, '没有剩余优势骰。')
+        level = battle_master_level(character)
+        die = '1d8' if level < 10 else '1d10' if level < 18 else '1d12'
+        value = roll_dice(die)['total']
+        resources['superiority_dice_remaining'] -= 1
+        character.class_resources = resources
+        flag_modified(character, 'class_resources')
+        roll = pending['attack_roll']
+        info = {'name': 'precision', 'die': die, 'roll': value, 'original_total': roll['attack_total']}
+        roll['attack_total'] += value
+        roll['hit'] = not roll.get('is_fumble') and (bool(roll.get('is_crit')) or roll['attack_total'] >= roll['target_ac'])
+        roll['precision_attack'] = info
+        if roll['hit'] and roll.get('critical_on_hit'):
+            roll['is_crit'], roll['forced_crit'] = True, roll['critical_on_hit']
+        pending['hit'], pending['maneuver'] = roll['hit'], info
+        pending['is_crit'] = bool(roll.get('is_crit'))
+        dice = {'faces': int(die[2:]), 'count': 1, 'rolls': [value], 'result': value, 'label': '精准攻击优势骰'}
+    origin = pending.pop('attack_origin')
+    pending.pop('maneuver_prompt', None)
+    if pending['hit']:
+        state['pending_attack'] = pending
+    else:
+        state.pop('pending_attack', None)
+    save_turn_state(combat, character.id, state)
+    roll = pending['attack_roll']
+    narration = f"{character.name}的攻击{'命中' if pending['hit'] else '未命中'}（{roll['attack_total']} vs AC{roll['target_ac']}）。"
+    result = {**deepcopy(roll), 'action': 'attack_roll', 'attack_maneuver_resolved': True,
+        'combat_id': str(combat.id), 'combat_revision': combat_revision_after_commit(db, session),
+        'pending_attack_id': pending['pending_attack_id'], 'pending_attack': pending if pending['hit'] else None,
+        'attacker_name': character.name, 'actor_id': str(character.id), 'target_id': pending['target_id'],
+        'target_name': pending['target_name'], 'damage_dice': pending['damage_dice'],
+        'class_resources': dict(character.class_resources or {}), 'turn_state': state,
+        'attacks_made': state.get('attacks_made', 0), 'attacks_max': state.get('attacks_max', 1),
+        'reaction_type': req.reaction_type, 'pending_reaction_id': req.pending_reaction_id,
+        'reaction_resolved': True, 'reaction_prompt': None, 'pending_maneuver': False,
+        'narration': narration, 'dice_roll': dice,
+        'dice_result': {'type': 'attack_maneuver', 'attack': deepcopy(roll), 'maneuver': pending.get('maneuver')}}
+    remember_combat_response(session, key=origin['key'], combat_id=str(combat.id), actor_id=str(character.id),
+        payload=origin['payload'], response=result)
+    remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
+        actor_id=str(character.id), payload=reaction_command_payload(req), response=result)
+    db.add(GameLog(session_id=session.id, role='player', log_type='combat', content=narration, dice_result=result['dice_result']))
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+    from api.combat._shared import _broadcast_combat
+    from schemas.ws_events import CombatUpdate
+    await _broadcast_combat(session, combat, CombatUpdate(action='attack_roll', actor_id=str(character.id),
+        actor_name=character.name, target_id=pending['target_id'], target_name=pending['target_name'],
+        attack_result=roll, narration=narration, dice_result=result['dice_result'],
+        class_resources=dict(character.class_resources or {})), db=db)
+    return result

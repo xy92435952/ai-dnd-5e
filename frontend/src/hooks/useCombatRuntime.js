@@ -339,7 +339,7 @@ export function useCombatRuntime({
       setError('请先重试确认刚才的传奇／巢穴动作。')
       return
     }
-    if (flow.attackNeedsRecovery && fn !== flow.handleAttack) {
+    if (flow.attackNeedsRecovery && ![flow.handleAttack, flow.handleReaction, flow.handleCancelReaction].includes(fn)) {
       setError('请先继续结算攻击')
       return undefined
     }

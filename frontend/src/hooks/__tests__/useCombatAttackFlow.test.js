@@ -37,6 +37,53 @@ describe('authoritative combat attacks', () => {
     attackRoll.mockResolvedValue(hit)
     damageRoll.mockResolvedValue(damage)
   })
+  it('pauses a missed attack for Precision, restores the same intent, and resumes only its saved hit', async () => {
+    const prompt = { trigger: 'weapon_attack_roll', pending_reaction_id: 'precision-1', reactor_character_id: 'hero' }
+    attackRoll.mockResolvedValueOnce({ ...hit, hit: false, pending_maneuver: true, reaction_prompt: prompt })
+    const first = setup({ setReactionPrompt: vi.fn() })
+    await run(first.result)
+    const intent = attackRoll.mock.calls[0][1]
+    expect(first.deps.setReactionPrompt).toHaveBeenCalledWith(prompt)
+    expect(damageRoll).not.toHaveBeenCalled()
+    expect(playAudio).not.toHaveBeenCalled()
+    expect(first.result.current.attackNeedsRecovery).toBe(true)
+    first.unmount()
+    const restored = setup()
+    await run(restored.result)
+    expect(attackRoll.mock.calls[1][1]).toEqual(intent)
+    expect(damageRoll).toHaveBeenCalledExactlyOnceWith('session', 'hit-1')
+    expect(restored.result.current.attackNeedsRecovery).toBe(false)
+  })
+  it('clears the old attack after Precision is declined on another device', async () => {
+    attackRoll.mockResolvedValueOnce({ ...hit, hit: false, pending_maneuver: true })
+    const first = setup()
+    await run(first.result)
+    const intent = attackRoll.mock.calls[0][1]
+    first.unmount()
+    attackRoll.mockResolvedValueOnce({ ...hit, hit: false, pending_maneuver: false, attack_maneuver_resolved: true })
+    const restored = setup()
+    await run(restored.result)
+    expect(attackRoll.mock.calls[1][1]).toEqual(intent)
+    expect(damageRoll).not.toHaveBeenCalled()
+    expect(restored.result.current.attackNeedsRecovery).toBe(false)
+    expect(sessionStorage.length).toBe(0)
+  })
+  it('restores a server maneuver prompt without rolling or damaging and clears a resolved local command', async () => {
+    const prompt = { trigger: 'weapon_attack_roll', pending_reaction_id: 'precision-1' }
+    const restored = setup({ setReactionPrompt: vi.fn(), combat: { combat_id: 'battle',
+      turn_states: { hero: { pending_attack: { ...hit, hit: false, maneuver_prompt: prompt } } } } })
+    await run(restored.result)
+    expect(restored.deps.setReactionPrompt).toHaveBeenCalledWith(prompt)
+    expect(attackRoll).not.toHaveBeenCalled()
+    expect(damageRoll).not.toHaveBeenCalled()
+    restored.unmount()
+    attackRoll.mockResolvedValueOnce({ ...hit, hit: false, pending_maneuver: true })
+    const local = setup()
+    await run(local.result)
+    await act(async () => local.result.current.onAttackManeuverResolved())
+    expect(local.result.current.attackNeedsRecovery).toBe(false)
+    expect(sessionStorage.length).toBe(0)
+  })
   it('preserves a War Magic weapon attack as the same recoverable intent after a lost response', async () => {
     attackRoll.mockRejectedValueOnce(new Error('Failed to fetch'))
     const first = setup({ isRanged: true, selectedWeaponName: 'Longbow' })

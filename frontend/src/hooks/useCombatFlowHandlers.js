@@ -205,7 +205,8 @@ export function useCombatFlowHandlers({
     canDriveAiTurnsNow,
   })
 
-  const { handleAttack, attackNeedsRecovery } = useCombatAttackFlow({
+  const { handleAttack, attackNeedsRecovery, onAttackManeuverResolved } = useCombatAttackFlow({
+    setReactionPrompt,
     isMultiplayer: session?.is_multiplayer === true,
     loadCombatSnapshot,
     sessionId,
@@ -359,6 +360,7 @@ export function useCombatFlowHandlers({
     reactionNeedsRecovery,
     handleManeuver,
   } = useCombatSpecialActions({
+    onAttackManeuverResolved,
     sessionId,
     combat,
     playerId: actorId,

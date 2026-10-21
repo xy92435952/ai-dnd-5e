@@ -50,9 +50,9 @@ export default function ManeuverModal({ diceType, remaining, known, onUse, onClo
               <button
                 type="button"
                 className="maneuver-modal-action"
-                disabled={!hasDice}
-                title={unavailableReason || m.name}
-                aria-disabled={!hasDice}
+                disabled={!hasDice || m.triggerOnly}
+                title={unavailableReason || (m.triggerOnly ? m.desc : m.name)}
+                aria-disabled={!hasDice || m.triggerOnly}
                 aria-label={`发动战技 ${m.name}。${m.desc}`}
                 onClick={() => handleUse(m.id)}
               >

@@ -3,6 +3,21 @@ import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 
 describe('ReactionPrompt', () => {
+  it('presents Precision as a maneuver and keeps a failed choice recoverable', () => {
+    const onReact = vi.fn(), onCancel = vi.fn()
+    const prompt = { trigger: 'weapon_attack_roll', reactor_character_id: 'hero', target_id: 'enemy',
+      pending_reaction_id: 'precision-1', options: [{ type: 'precision_attack', label: '精准攻击', cost: '消耗1枚优势骰；不消耗额外动作或反应' }] }
+    const view = render(<ReactionPrompt currentCharacterId="hero" prompt={prompt} onReact={onReact} onCancel={onCancel} />)
+    expect(screen.getByRole('dialog', { name: '攻击战技选择' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /精准攻击/ }))
+    expect(onReact).toHaveBeenCalledWith('precision_attack', 'enemy', 'hero', expect.objectContaining({ pending_reaction_id: 'precision-1' }))
+    fireEvent.click(screen.getByRole('button', { name: '不使用战技' }))
+    expect(onCancel).toHaveBeenCalledWith(prompt)
+    view.rerender(<ReactionPrompt currentCharacterId="hero" prompt={prompt} onReact={onReact} onCancel={onCancel} retryPending />)
+    expect(screen.getByRole('button', { name: '不使用战技' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '重试上次战技' }))
+    expect(onReact).toHaveBeenLastCalledWith()
+  })
   it('keeps both Indomitable dice selectable and submits the selected original die', () => {
     const onReact = vi.fn()
     render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} onCancel={vi.fn()}

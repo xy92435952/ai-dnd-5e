@@ -13,6 +13,100 @@ from services.gameplay_domain import read_gameplay_state
 pytestmark = pytest.mark.integration
 
 
+@pytest.mark.parametrize('choice,level,paralyzed,roll,fault_stage', [
+    ('precision_attack', 3, False, 8, None), ('precision_attack', 10, False, 8, None),
+    ('precision_attack', 18, False, 8, None), ('precision_attack', 10, True, 8, None),
+    ('precision_attack', 10, False, 1, None), ('decline', 10, False, 8, None),
+    ('precision_attack', 10, False, 8, 'before_commit'), ('precision_attack', 10, False, 8, 'after_commit'),
+])
+async def test_precision_choice_keeps_one_attack_and_resumes_damage_once(client, db_session, battle,
+        sample_character, monkeypatch, choice, level, paralyzed, roll, fault_stage):
+    from copy import deepcopy
+    from services import dnd_dice
+    from services.dnd_rules import calc_derived
+    session, combat, headers, body, calls = battle
+    hero = sample_character
+    hero.char_class, hero.subclass, hero.level = 'Fighter', 'Battle Master', level
+    hero.ability_scores = dict(str=14, dex=12, con=14, int=10, wis=10, cha=10)
+    hero.derived = calc_derived('Fighter', level, hero.ability_scores, 'Battle Master')
+    hero.class_resources = {'superiority_dice_remaining': 3, 'maneuvers_known': ['precision', 'trip', 'disarm']}
+    game_state = deepcopy(session.game_state)
+    game_state['enemies'][0]['derived']['ac'] = 14
+    if paralyzed:
+        game_state['enemies'][0]['conditions'] = ['paralyzed']
+    session.game_state = game_state
+    combat.turn_states = {hero.id: {'reaction_used': True}}
+    await db_session.commit()
+    faces = 8 if level < 10 else 10 if level < 18 else 12
+    def rng(low, high):
+        calls.append(high)
+        return 5 if high == 20 else roll if high == faces else 3
+    monkeypatch.setattr(dnd_dice.random, 'randint', rng)
+    url = f'/game/combat/{session.id}'
+    pending = await client.post(url + '/attack-roll', headers=headers, json=body)
+    assert pending.status_code == 200 and pending.json()['pending_maneuver'], pending.text
+    assert calls.count(20) == (2 if paralyzed else 1)
+    prompt = pending.json()['reaction_prompt']
+    snapshot = (await client.get(url, headers=headers)).json()
+    assert snapshot['turn_states'][hero.id]['pending_attack']['maneuver_prompt'] == prompt
+    replay = await client.post(url + '/attack-roll', headers=headers, json=body)
+    assert replay.json() == pending.json()
+    assert (await client.post(url + '/attack-roll', headers=headers, json={**body, 'request_id': str(uuid4())})).status_code == 409
+    answer = {'character_id': hero.id, 'combat_id': combat.id, 'reaction_type': choice,
+        'pending_reaction_id': prompt['pending_reaction_id'], 'target_id': 'target'}
+    assert (await client.post(url + '/reaction', headers=headers, json={**answer, 'target_id': 'different'})).status_code == 409
+    assert (await client.post(url + '/damage-roll', headers=headers,
+        json={'pending_attack_id': pending.json()['pending_attack_id']})).status_code == 400
+    if fault_stage:
+        from services import combat_precision_attack_service as decisions
+        real_commit = decisions.commit_revisioned
+        async def fail_commit(db, session, **kwargs):
+            if fault_stage == 'after_commit':
+                await real_commit(db, session, **kwargs)
+            raise RuntimeError('injected precision failure')
+        monkeypatch.setattr(decisions, 'commit_revisioned', fail_commit)
+        with pytest.raises(RuntimeError, match='injected precision failure'):
+            await client.post(url + '/reaction', headers=headers, json=answer)
+        monkeypatch.setattr(decisions, 'commit_revisioned', real_commit)
+        await db_session.refresh(hero)
+        await db_session.refresh(combat)
+        assert hero.class_resources['superiority_dice_remaining'] == (3 if fault_stage == 'before_commit' else 2)
+        assert bool(combat.turn_states[hero.id]['pending_attack'].get('maneuver_prompt')) == (fault_stage == 'before_commit')
+    results = await asyncio.gather(*(client.post(url + '/reaction', headers=headers, json=answer) for _ in range(2)))
+    assert all(result.status_code == 200 for result in results), [r.text for r in results]
+    assert results[0].json() == results[1].json()
+    result = results[0].json()
+    success = choice == 'precision_attack' and roll == 8
+    assert result['hit'] == success and not result['pending_maneuver']
+    assert calls.count(20) == (2 if paralyzed else 1)
+    assert calls.count(faces) == int(choice == 'precision_attack') + int(fault_stage == 'before_commit')
+    assert (await client.post(url + '/reaction', headers=headers, json={**answer,
+        'reaction_type': 'decline' if choice == 'precision_attack' else 'precision_attack'})).status_code == 409
+    await db_session.refresh(hero)
+    await db_session.refresh(combat)
+    await db_session.refresh(session)
+    assert hero.class_resources['superiority_dice_remaining'] == (2 if choice == 'precision_attack' else 3)
+    assert combat.turn_states[hero.id]['attacks_made'] == 1 and combat.turn_states[hero.id]['reaction_used']
+    assert session.game_state['enemies'][0]['hp_current'] == 100
+    assert (await client.post(url + '/attack-roll', headers=headers, json=body)).json() == result
+    if success:
+        assert result['is_crit'] == paralyzed
+        damages = await asyncio.gather(*(client.post(url + '/damage-roll', headers=headers,
+            json={'pending_attack_id': result['pending_attack_id']}) for _ in range(2)))
+        assert all(r.status_code == 200 for r in damages), [r.text for r in damages]
+        assert damages[0].json() == damages[1].json()
+        await db_session.refresh(session)
+        assert session.game_state['enemies'][0]['hp_current'] == 100 - damages[0].json()['total_damage']
+        assert bool(damages[0].json()['critical_damage_rolls']) == paralyzed
+    else:
+        assert not combat.turn_states[hero.id].get('pending_attack')
+    from services.character_control_service import set_character_control
+    set_character_control(session, hero, user_id='different-controller')
+    await db_session.commit()
+    assert (await client.post(url + '/reaction', headers=headers, json=answer)).status_code == 403
+    assert (await client.post(url + '/attack-roll', headers=headers, json=body)).status_code == 403
+
+
 @pytest.fixture
 async def battle(db_session, sample_session, sample_character, sample_user, monkeypatch):
     from services import dnd_dice

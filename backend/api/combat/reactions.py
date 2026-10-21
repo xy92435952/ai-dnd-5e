@@ -253,7 +253,6 @@ async def _resolve_bardic_spell_save_reaction(
         db.add(wild_magic_log)
 
     ts = _get_ts(combat, player_id)
-
     response_dice_result = dict(confirmed.log_dice_result or {})
     response_dice_result.setdefault("total", confirmed.damage or confirmed.heal or 0)
     bardic = _extract_spell_save_bardic(response_dice_result)
@@ -402,7 +401,6 @@ async def use_reaction(
     if not combat:
         raise HTTPException(404, "战斗状态不存在")
 
-    assert_no_pending_attack(combat)
     assert_no_pending_smite(combat)
     player_id = req.character_id
     await assert_can_act(
@@ -420,6 +418,10 @@ async def use_reaction(
 
     await assert_character_in_session(player, session, db)
     ts = _get_ts(combat, player_id)
+    if (ts.get('pending_attack') or {}).get('maneuver_prompt') or req.reaction_type == 'precision_attack':
+        from services.combat_precision_attack_service import resolve_precision_attack
+        return await resolve_precision_attack(db, session=session, combat=combat, character=player, req=req)
+    assert_no_pending_attack(combat)
     if ts.get('pending_indomitable') or req.reaction_type == 'indomitable':
         from services.combat_indomitable_decision_service import resolve_indomitable_decision
         return await resolve_indomitable_decision(db, session=session, combat=combat, character=player, req=req, user_id=user_id)

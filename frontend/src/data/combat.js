@@ -36,7 +36,7 @@ export const DEFAULT_SKILL_BAR = [
 
 // 战斗宗师战技列表（Battle Master Maneuvers）
 export const MANEUVERS = [
-  { id: 'precision', name: '精准攻击', desc: '将优越骰加到攻击检定上', icon: '🎯', needsTarget: false },
+  { id: 'precision', name: '精准攻击', desc: '攻击未命中时，通过战技提示将优势骰加到本次攻击检定上', icon: '🎯', needsTarget: false, triggerOnly: true },
   { id: 'trip',      name: '绊摔',     desc: '目标力量豁免失败则倒地 + 优越骰伤害', icon: '🦶', needsTarget: true  },
   { id: 'disarm',    name: '缴械',     desc: '目标力量豁免失败则掉落武器 + 优越骰伤害', icon: '🤚', needsTarget: true  },
   { id: 'riposte',   name: '反击',     desc: '敌人攻击未中时用反应攻击 + 优越骰伤害', icon: '⚔️', needsTarget: false },

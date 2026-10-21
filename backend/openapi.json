@@ -1840,6 +1840,11 @@
             ],
             "title": "Action"
           },
+          "attack_maneuver_resolved": {
+            "default": false,
+            "title": "Attack Maneuver Resolved",
+            "type": "boolean"
+          },
           "attacker_hp_current": {
             "anyOf": [
               {
@@ -1928,6 +1933,11 @@
               }
             ],
             "title": "Outcome"
+          },
+          "pending_maneuver": {
+            "default": false,
+            "title": "Pending Maneuver",
+            "type": "boolean"
           },
           "pending_save": {
             "default": false,

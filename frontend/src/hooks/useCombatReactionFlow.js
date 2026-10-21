@@ -12,7 +12,7 @@ function readChoice(key) {
 export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPrompt,
   isProcessing, processingRef, setIsProcessing, setError, setReactionPrompt,
   setPlayerSpellSlots, setTurnState, setClassResources, setCombat, setCombatOver,
-  setLairActionPrompt, setLegendaryActionPrompt, loadCombatSnapshot, showDice, addLog }) {
+  setLairActionPrompt, setLegendaryActionPrompt, loadCombatSnapshot, showDice, addLog, onAttackManeuverResolved }) {
   const reactorId = reactionPrompt?.reactor_character_id || playerId
   const key = `combat-reaction:${sessionId}:${combat?.combat_id}`
   const [retry, setRetry] = useState(null)
@@ -57,6 +57,7 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
       remember(null)
       succeeded = true
       if (activeKey.current !== contextKey) return
+      if (result.attack_maneuver_resolved) onAttackManeuverResolved?.(result)
       setReactionPrompt(result.reaction_prompt || null)
       if (result.dice_roll) showDice({ ...result.dice_roll, source: 'server' })
       const bardic = result.target_state?.save?.bardic_inspiration || result.reaction_effect?.bardic_inspiration
@@ -83,7 +84,7 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
         setLairActionPrompt?.(result.lair_action_prompt)
         setLegendaryActionPrompt?.(null)
       } else if (result.legendary_action_prompt) setLegendaryActionPrompt?.(result.legendary_action_prompt)
-      allowAi = !bardicChoice && !result.pending_save && !result.reaction_prompt
+      allowAi = !bardicChoice && !result.pending_save && !result.reaction_prompt && !result.attack_maneuver_resolved
         && !result.combat_over && !result.lair_action_prompt && !result.legendary_action_prompt
     } catch (error) {
       const status = error.response?.status ?? error.status
@@ -100,7 +101,7 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
   }, [key, contextKey, choice, reactionPrompt, sessionId, playerId, combat, isProcessing, processingRef,
     setIsProcessing, setError, setReactionPrompt, setPlayerSpellSlots, setTurnState,
     setClassResources, setCombat, setCombatOver, setLairActionPrompt, setLegendaryActionPrompt,
-    loadCombatSnapshot, showDice, addLog])
+    loadCombatSnapshot, showDice, addLog, onAttackManeuverResolved])
   const handleCancelReaction = useCallback(prompt => handleReaction('decline',
     resolveReactionPromptTargetId(prompt), prompt?.reactor_character_id, { ...prompt, prompt }), [handleReaction])
   return { handleReaction, handleCancelReaction, reactionRetryPending: Boolean(choice),

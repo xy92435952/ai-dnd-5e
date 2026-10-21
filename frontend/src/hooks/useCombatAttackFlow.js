@@ -62,13 +62,14 @@ export function useCombatAttackFlow({
   setSelectedTarget, setSmitePrompt, setCombatOver, loadCombatSnapshot,
   classResources = {}, useLuckyAttack = false, setUseLuckyAttack,
   useBardicAttack = false, setUseBardicAttack, setClassResources,
+  setReactionPrompt,
 }) {
   const playResult = useCombatAudio(sessionId, isMultiplayer)
   const key = `combat-attack:${sessionId}:${playerId}:${combat?.combat_id}`
   const [retry, setRetry] = useState(null)
   const command = retry?.key === key ? retry.command : readCommand(key)
   const pending = combat?.turn_states?.[playerId]?.pending_attack
-  const pendingAttack = pending?.hit ? pending : command?.pending
+  const pendingAttack = pending?.hit || pending?.maneuver_prompt ? pending : command?.pending
   const activeKey = useRef(key)
   const flight = useRef(null)
   activeKey.current = key
@@ -76,6 +77,7 @@ export function useCombatAttackFlow({
     saveCommand(key, value)
     setRetry({ key, command: value })
   }, [key])
+  const onAttackManeuverResolved = useCallback(() => remember(null), [remember])
 
   const handleAttack = useCallback(async (options = {}) => {
     if (!playerId || isProcessing || processingRef.current) return
@@ -93,6 +95,8 @@ export function useCombatAttackFlow({
     const stillActive = () => activeKey.current === key
     try {
       let attack = pendingAttack
+      // Re-read the original receipt if another device may have resolved this choice.
+      if (attack?.pending_maneuver && saved?.intent) attack = null
       if (!attack) {
         if (!saved) {
           saved = { intent: {
@@ -110,7 +114,7 @@ export function useCombatAttackFlow({
         }
         const result = await gameApi.attackRoll(sessionId, saved.intent)
         needsRefresh = true
-        if (result.hit) {
+        if (result.hit || result.pending_maneuver) {
           attack = result
           saved = { ...saved, pending: result }
           remember(saved)
@@ -133,14 +137,24 @@ export function useCombatAttackFlow({
           rolls: result.d20_rolls || [result.d20], otherRoll: result.other_roll,
           count: result.d20_rolls?.length || 1, label: '攻击检定',
         })
-        if (!result.hit) playResult(result, { recovery: Boolean(command), eventId: saved.intent.request_id })
+        if (!result.hit && !result.pending_maneuver) playResult(result, { recovery: Boolean(command), eventId: saved.intent.request_id })
         addLog({ role: 'player', content: result.narration || (
           `${result.attacker_name} 攻击 ${result.target_name}：${result.hit ? '命中' : '未命中'}（${result.attack_total} vs AC${result.target_ac}）`
         ), log_type: 'combat', dice_result: { attack: buildAttackLogDice(result, result.hit) },
-        rule_result: result.hit ? (result.is_crit ? '暴击命中' : '攻击命中') : '攻击未命中',
+        rule_result: result.pending_maneuver ? '等待战技选择' : result.hit ? (result.is_crit ? '暴击命中' : '攻击命中') : '攻击未命中',
         state_changes: buildCombatStateChangeSummary(result),
         })
+        if (result.pending_maneuver) {
+          setReactionPrompt?.(result.reaction_prompt)
+          return
+        }
         if (!result.hit) return
+      }
+
+      if (attack.maneuver_prompt || attack.pending_maneuver) {
+        setReactionPrompt?.(attack.maneuver_prompt || attack.reaction_prompt)
+        needsRefresh = true
+        return
       }
 
       // Persist a snapshot-recovered hit before submitting damage too. This also
@@ -206,7 +220,7 @@ export function useCombatAttackFlow({
     setError, showDice, addLog, setTurnState, setCombat, setSelectedTarget,
     setSmitePrompt, setCombatOver, loadCombatSnapshot, classResources,
     useLuckyAttack, setUseLuckyAttack, useBardicAttack, setUseBardicAttack,
-    setClassResources, command, pendingAttack, key, remember])
+    setClassResources, setReactionPrompt, command, pendingAttack, key, remember])
 
-  return { handleAttack, attackNeedsRecovery: Boolean(command || pendingAttack) }
+  return { handleAttack, onAttackManeuverResolved, attackNeedsRecovery: Boolean(command || pendingAttack) }
 }

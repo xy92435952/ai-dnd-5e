@@ -3,6 +3,15 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import ManeuverModal from '../ManeuverModal'
 
 describe('ManeuverModal', () => {
+  it('explains the Precision trigger without offering a detached die expenditure', () => {
+    const onUse = vi.fn()
+    render(<ManeuverModal diceType="d8" remaining={3} onUse={onUse} onClose={vi.fn()} />)
+    const precision = screen.getByRole('button', { name: /发动战技 精准攻击/ })
+    expect(precision).toBeDisabled()
+    expect(precision.title).toContain('攻击')
+    fireEvent.click(precision)
+    expect(onUse).not.toHaveBeenCalled()
+  })
   it('uses a selected maneuver when superiority dice remain', () => {
     const onUse = vi.fn()
     const onClose = vi.fn()

@@ -66,6 +66,8 @@ async def resolve_maneuver(
     valid_maneuvers = known_maneuvers(actor_char)
     if maneuver_name not in valid_maneuvers:
         raise CombatManeuverError(400, f"无效战技: {maneuver_name}，可用: {valid_maneuvers}")
+    if maneuver_name == 'precision':
+        raise CombatManeuverError(400, '精准攻击请通过本次攻击检定后的战技选择使用。')
     if maneuver_name not in {'precision', 'trip', 'disarm', 'riposte', 'menacing', 'pushing', 'goading'}:
         raise CombatManeuverError(400, '此战技的攻击或反应流程尚在接入，当前不会消耗优势骰。')
 
