@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { buildCombatRuleTags } from '../combatRuleTags'
 
 describe('combatRuleTags', () => {
+  it('explains feint advantage and hostile close range in Chinese', () => {
+    const tags = buildCombatRuleTags({ advantage: true, disadvantage: true,
+      advantage_sources: ['feinting attack: chosen target'], disadvantage_sources: ['close range'] })
+    const titles = tags.map(tag => tag.title).join(' ')
+    expect(titles).toContain('佯攻：对指定目标的下一次攻击')
+    expect(titles).toContain('敌人近身：远程攻击劣势')
+  })
   it('explains the one-use opening when another attacker benefits', () => {
     const tags = buildCombatRuleTags({ advantage: true, advantage_sources: ['distracting strike: another attacker'] })
     expect(tags.find(tag => tag.key === 'advantage').title).toContain('扰乱：利用目标暴露的破绽')

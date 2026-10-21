@@ -403,9 +403,9 @@ function buildDiceSections(dice = null) {
 
   const damage = formatDamageValue(displayDice.damage)
   if (damage !== null) entries.push(`伤害 ${damage}`)
-  if (['lunging', 'trip', 'goading', 'menacing', 'pushing', 'disarm', 'distracting'].includes(displayDice.maneuver_damage?.name)) {
-    const maneuver = displayDice.maneuver_damage
-    const label = { lunging: '突刺', trip: '绊摔', goading: '挑衅', menacing: '威吓', pushing: '推离', disarm: '缴械', distracting: '扰乱' }[maneuver.name]
+  const maneuver = displayDice.maneuver_damage || displayDice.dice?.maneuver_damage || displayDice.damage_roll?.maneuver_damage
+  if (['lunging', 'trip', 'goading', 'menacing', 'pushing', 'disarm', 'distracting', 'maneuvering', 'feinting'].includes(maneuver?.name)) {
+    const label = { lunging: '突刺', trip: '绊摔', goading: '挑衅', menacing: '威吓', pushing: '推离', disarm: '缴械', distracting: '扰乱', maneuvering: '机动', feinting: '佯攻' }[maneuver.name]
     entries.push(`${label} ${maneuver.count}d${maneuver.faces} (${maneuver.rolls.join('+')}) = ${maneuver.total}`)
   }
   if (displayDice.sweeping_attack) {

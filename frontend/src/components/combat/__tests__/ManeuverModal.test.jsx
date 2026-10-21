@@ -3,6 +3,34 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import ManeuverModal from '../ManeuverModal'
 
 describe('ManeuverModal', () => {
+  it('keeps an unconscious but living creature as a feint target', () => {
+    const combat = { turn_order: [{ character_id: 'hero' }, { character_id: 'dying' }, { character_id: 'corpse' }],
+      entities: { hero: { hp_current: 20 }, dying: { hp_current: 0, death_saves: { failures: 1 } },
+        corpse: { hp_current: 0, death_saves: { failures: 3 } } },
+      entity_positions: { hero: { x: 5, y: 5 }, dying: { x: 6, y: 5 }, corpse: { x: 5, y: 6 } } }
+    render(<ManeuverModal known={['feinting']} diceType="d8" remaining={1} combat={combat}
+      playerId="hero" onUse={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.getAllByRole('option').map(option => option.value)).toEqual(['', 'dying'])
+  })
+  it.each([false, true])('offers a nearby living feint target and respects bonus action use (%s)', (bonusUsed) => {
+    const onUse = vi.fn()
+    const combat = {
+      turn_order: ['hero', 'near', 'far', 'dead'].map(character_id => ({ character_id, is_enemy: character_id !== 'hero' })),
+      entities: Object.fromEntries(['hero', 'near', 'far', 'dead'].map(id => [id, { name: id, hp_current: id === 'dead' ? 0 : 20 }])),
+      entity_positions: { hero: { x: 5, y: 5 }, near: { x: 6, y: 6 }, far: { x: 7, y: 5 }, dead: { x: 5, y: 6 } },
+      turn_states: { hero: { bonus_action_used: bonusUsed } },
+    }
+    render(<ManeuverModal known={['feinting']} diceType="d10" remaining={2} combat={combat}
+      playerId="hero" selectedTarget="far" onUse={onUse} onClose={vi.fn()} />)
+    const button = screen.getByRole('button', { name: /发动战技 佯攻/ })
+    expect(button).toBeDisabled()
+    expect(screen.getAllByRole('option').map(option => option.value)).toEqual(['', 'near'])
+    fireEvent.change(screen.getByLabelText('佯攻的目标'), { target: { value: 'near' } })
+    expect(button.disabled).toBe(bonusUsed)
+    fireEvent.click(button)
+    if (bonusUsed) expect(onUse).not.toHaveBeenCalled()
+    else expect(onUse).toHaveBeenCalledExactlyOnceWith('feinting', 'near')
+  })
   it.each([['goading', '挑衅攻击'], ['menacing', '威吓攻击'], ['pushing', '推离攻击'], ['distracting', '扰乱攻击']])('offers %s at a weapon hit', (maneuver, label) => {
     const onUse = vi.fn()
     render(<ManeuverModal known={[maneuver]} diceType="d8" remaining={2} onUse={onUse} onClose={vi.fn()} />)

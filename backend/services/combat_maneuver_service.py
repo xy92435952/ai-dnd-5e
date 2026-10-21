@@ -70,6 +70,9 @@ async def resolve_maneuver(
         raise CombatManeuverError(400, '精准攻击请通过本次攻击检定后的战技选择使用。')
     if maneuver_name in {'sweeping', 'lunging', 'trip', 'goading', 'menacing', 'pushing', 'disarm', 'distracting'}:
         raise CombatManeuverError(400, '这项战技须随一次武器攻击使用，请通过攻击或命中后的战技选择。')
+    if maneuver_name == 'feinting':
+        from services.combat_feinting_service import resolve_feint
+        return await resolve_feint(db, session=session, combat=combat, actor=actor_char, target_id=target_id)
     if maneuver_name == 'rally':
         from services.combat_rally_service import resolve_rally
         return await resolve_rally(db, session=session, combat=combat, actor=actor_char, target_id=target_id)

@@ -204,7 +204,7 @@ def test_build_weapon_damage_dice_uses_equipped_weapon_and_offhand_rules(sample_
 
     main_hand = build_weapon_damage_dice(sample_character, is_ranged=False, is_offhand=False)
     assert main_hand.damage_dice == "1d8+3"
-    assert main_hand.hit_die == 6
+    assert main_hand.hit_die == 8  # Weapon damage die, independent of the class Hit Die.
     assert main_hand.dmg_mod == 3
 
     offhand = build_weapon_damage_dice(sample_character, is_ranged=False, is_offhand=True)

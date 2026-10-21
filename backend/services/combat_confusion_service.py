@@ -163,6 +163,7 @@ async def resolve_confusion_random_melee_attack(
     if await consume_distracting(db, session=session, combat=combat, target_id=target['id'], attacker_id=entity_id, enemies=enemies):
         attack_kwargs['advantage'] = True
     attack_result = combat_service.resolve_melee_attack(
+        combat=combat,
         attacker_derived=actor_derived,
         attacker_entity=actor, target_id=target['id'],
         fear_visible=await fear_in_sight(db, actor, combat=combat, session=session),

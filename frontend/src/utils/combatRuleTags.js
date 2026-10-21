@@ -186,6 +186,8 @@ function sourceLabel(value) {
 }
 
 function localizeSourceText(value) {
+  if (value === 'close range') return '敌人近身：远程攻击劣势'
+  if (value === 'feinting attack: chosen target') return '佯攻：对指定目标的下一次攻击'
   if (value === 'distracting strike: another attacker') return '扰乱：利用目标暴露的破绽'
   if (value === 'goading attack: another target') return '挑衅：攻击其他目标'
   const text = normalizeText(value)

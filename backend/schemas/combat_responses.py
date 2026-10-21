@@ -44,7 +44,7 @@ class CombatActionResult(BaseModel):
     attack_maneuver_resolved: bool = False
     attack_save_resolved: bool = False
     maneuver_effect: Optional[dict[str, Any]] = None
-    maneuver: Optional[dict[str, Any]] = None
+    maneuver: Optional[dict[str, Any] | str] = None
     maneuver_damage: Optional[dict[str, Any]] = None
     sweeping_attack: Optional[dict[str, Any]] = None
     reaction_prompt: Optional[dict[str, Any]] = None

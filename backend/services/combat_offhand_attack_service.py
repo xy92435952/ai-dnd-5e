@@ -87,6 +87,7 @@ async def resolve_offhand_attack(
     if await consume_distracting(db, session=session, combat=combat, target_id=target['id'], attacker_id=player_id, enemies=enemies):
         advantage = True
     attack = combat_service.resolve_melee_attack(
+        combat=combat,
         attacker_derived=attack_derived,
         attacker_entity=player, target_id=target['id'],
         fear_visible=await fear_in_sight(db, player, combat=combat, session=session),

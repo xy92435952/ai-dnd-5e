@@ -277,7 +277,7 @@ BATTLE_MASTER_MANEUVERS = {
     "commanders": {"name": "Commander's Strike", "desc": "Direct an ally to strike with their reaction."},
     "distracting": {"name": "Distracting Strike", "desc": "On a weapon hit, add one superiority die to damage; the next attack against the target by someone other than you has advantage before your next turn starts. No saving throw."},
     "evasive": {"name": "Evasive Footwork", "desc": "Add a superiority die to AC while this movement continues."},
-    "feinting": {"name": "Feinting Attack", "desc": "Use a bonus action to gain advantage against a nearby foe on your next attack this turn."},
+    "feinting": {"name": "Feinting Attack", "desc": "Spend one superiority die and a bonus action to feint at another creature within 5 feet. Your next attack against it this turn has advantage and adds the die to damage on a hit."},
     "lunging": {"name": "Lunging Attack", "desc": "Extend one melee weapon attack's reach by 5 feet and add the die on a hit."},
     "maneuvering": {"name": "Maneuvering Attack", "desc": "A weapon hit lets an ally use a reaction to move up to half their speed."},
     "rally": {"name": "Rally", "desc": "Use a bonus action to grant an ally temporary hit points from the die and Charisma."},

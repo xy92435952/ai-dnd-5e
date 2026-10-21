@@ -281,7 +281,7 @@ class ManeuverRequest(BaseModel):
     @model_validator(mode='after')
     def require_bound_intent(self):
         values = [self.request_id, self.combat_id, self.expected_turn_token, self.character_id]
-        if (self.maneuver_name == 'rally' or any(values)) and not all(values):
+        if (self.maneuver_name in {'rally', 'feinting'} or any(values)) and not all(values):
             raise ValueError('战技必须绑定原请求、战斗、角色与回合。')
         return self
 

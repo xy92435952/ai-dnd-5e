@@ -2907,7 +2907,7 @@ export interface components {
             /** Maneuver */
             maneuver?: {
                 [key: string]: unknown;
-            } | null;
+            } | string | null;
             /** Maneuver Damage */
             maneuver_damage?: {
                 [key: string]: unknown;

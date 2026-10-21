@@ -55,6 +55,13 @@ async def apply_ai_damage_spell(
         )
         dice_detail["attack_roll"] = resolution.attack_roll
         dice_detail["is_crit"] = is_crit
+    from services.combat_feinting_service import feint_damage
+    maneuver_damage = feint_damage(resolution.attack_roll)
+    if maneuver_damage:
+        total_damage += maneuver_damage['total']
+        dice_detail['maneuver_damage'] = maneuver_damage
+        dice_detail['total'] = total_damage
+    resolution.dice_detail = dice_detail
     damage_type = resolve_spell_damage_type(resolution.spell_name, resolution.spell_data)
     damage_components = resolve_spell_damage_components(
         resolution.spell_name,

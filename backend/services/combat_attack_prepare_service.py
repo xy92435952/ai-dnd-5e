@@ -158,6 +158,9 @@ async def prepare_attack_roll(
     from services.combat_attack_maneuver_service import validate_declared_maneuver, spend_declared_maneuver, add_precision_bonus
     from services.combat_ammunition_service import melee_weapon_reach
     validate_declared_maneuver(player, maneuver, is_ranged=is_ranged)
+    from services.combat_feinting_service import eligible_feint, consume_feint, attach_feint, REASON as FEINT_REASON
+    if maneuver and eligible_feint(player, resolved_target_id, combat):
+        raise CombatAttackRollError(400, '这次攻击已受佯攻战技影响，不能叠加另一项战技。')
     if form:
         range_weapon = natural_weapon(player, int(turn_state.get('attacks_made', 0)))
     elif is_offhand:
@@ -241,6 +244,11 @@ async def prepare_attack_roll(
         attacker_advantage = True
         attacker_advantage_sources = _append_unique(attacker_advantage_sources, REASON)
 
+    feint = consume_feint(player, resolved_target_id, combat)
+    if feint:
+        attacker_advantage = True
+        attacker_advantage_sources = _append_unique(attacker_advantage_sources, FEINT_REASON)
+
     if turn_state.get("being_helped"):
         attacker_advantage = True
         attacker_advantage_sources = _append_unique(attacker_advantage_sources, "help action")
@@ -319,7 +327,7 @@ async def prepare_attack_roll(
     )
     final_advantage = roll_state == "advantage"
     final_disadvantage = roll_state == "disadvantage"
-    attack_maneuver = spend_declared_maneuver(player, maneuver)
+    attack_maneuver = feint or spend_declared_maneuver(player, maneuver)
     attack_roll_result = roll_attack_func(
         attacker={"derived": attack_attacker_derived, "conditions": player_conditions},
         target={"derived": attack_target_derived},
@@ -389,6 +397,7 @@ async def prepare_attack_roll(
         "disadvantage_sources": disadvantage_sources,
         "roll_state": roll_state,
     }
+    attach_feint(attack_roll_result, feint)
     if defender_interception:
         attack_roll_result = {**attack_roll_result, "defender_interception": defender_interception}
     critical_on_hit = 'incapacitated_target' if should_auto_crit_melee_target(

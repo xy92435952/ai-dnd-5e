@@ -174,12 +174,21 @@ async def prepare_spell_roll(
         from services.combat_distracting_service import consume_distracting, REASON
         if await consume_distracting(db, session=session, combat=combat_obj, target_id=raw_ids[0], attacker_id=caster_id, enemies=enemies, snapshot=target):
             attacker_advantage_sources.append(REASON)
+        from services.combat_feinting_service import consume_feint, attach_feint, REASON as FEINT_REASON
+        feint = consume_feint(caster, raw_ids[0], combat_obj)
+        if feint:
+            attacker_advantage_sources.append(FEINT_REASON)
         attacker_advantage = bool(attacker_advantage_sources)
         attacker_disadvantage = bool(attacker_disadvantage_sources)
         defense_advantage = bool(defense_advantage_sources)
         defense_disadvantage = bool(defense_disadvantage_sources)
         is_ranged_spell_attack = spell_attack_is_ranged(spell)
         positions = dict(combat_obj.entity_positions or {}) if combat_obj else {}
+        from services.combat_attack_modifier_service import ranged_spell_close_penalty
+        if is_ranged_spell_attack and ranged_spell_close_penalty(caster, enemies, positions,
+                getattr(combat_obj, 'grid_data', None), get_effective_derived(caster), session):
+            attacker_disadvantage = True
+            attacker_disadvantage_sources.append('close range')
         cover_bonus = 0
         if is_ranged_spell_attack and combat_obj:
             cover_bonus = _calculate_spell_cover_bonus(
@@ -219,6 +228,7 @@ async def prepare_spell_roll(
                 disadvantage=attacker_disadvantage or defense_disadvantage,
                 crit_threshold=(caster.derived or {}).get("crit_threshold", 20),
             )
+        attach_feint(attack_roll_result, feint)
         attack_roll_result.update({
             "spell_attack": True,
             "roll_state": attack_roll_result.get("d20_selection", "normal"),

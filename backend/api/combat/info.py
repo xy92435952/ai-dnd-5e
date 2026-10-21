@@ -219,6 +219,10 @@ async def predict_action_endpoint(
     if await distracting_advantage(db, target_id=req.target_id, attacker_id=req.attacker_id, enemies=enemies or [], combat=combat):
         attack_advantage_sources.append(REASON)
     attack_modifiers = (bool(attack_advantage_sources), bool(attack_disadvantage))
+    from services.combat_feinting_service import eligible_feint, REASON as FEINT_REASON
+    if eligible_feint(attacker, req.target_id, combat):
+        attack_advantage_sources.append(FEINT_REASON)
+        attack_modifiers = (True, bool(attack_disadvantage))
     defense_modifiers = svc.get_defense_modifiers(target_conditions)
 
     weapon_profile = None

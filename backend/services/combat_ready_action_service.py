@@ -845,6 +845,7 @@ async def _resolve_enemy_ready_attack(
     if await consume_distracting(db, session=session, combat=combat, target_id=target.id, attacker_id=actor_id, enemies=enemies):
         attack_advantage = True
     attack_result_obj = combat_service.resolve_melee_attack(
+        combat=combat,
         attacker_derived=attacker_derived,
         fear_visible=fear_visible,
         target_derived=dict(target.derived or {}),

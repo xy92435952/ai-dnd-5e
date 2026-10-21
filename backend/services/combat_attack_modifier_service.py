@@ -134,6 +134,30 @@ def choose_feat_power_attack(
 
     return FeatPowerAttack()
 
+def ranged_spell_close_penalty(caster, opponents, positions, grid, derived, session=None):
+    """Only a nearby, aware, capable hostile creature interferes with a ranged roll."""
+    from services.combat_source_maneuver_service import _get
+    from services.combat_fear_service import can_see_fear_source
+    from services.dnd_rules import normalize_conditions
+    from services.weapon_bond_service import plane_of
+    if has_feat_effect(derived, 'Crossbow Expert', 'crossbow_expert'):
+        return False
+    origin = (positions or {}).get(str(_get(caster, 'id')))
+    if not origin:
+        return False
+    for opponent in opponents:
+        destination = positions.get(str(_get(opponent, 'id')))
+        conditions = set(normalize_conditions(_get(opponent, 'conditions', []) or []))
+        if (not destination or _get(opponent, 'hp_current', 0) <= 0
+                or conditions & {'incapacitated', 'unconscious', 'paralyzed', 'stunned', 'petrified'}
+                or plane_of(opponent, session) != plane_of(caster, session)):
+            continue
+        if (max(abs(origin['x'] - destination['x']), abs(origin['y'] - destination['y'])) <= 1
+                and can_see_fear_source(opponent, caster, destination, origin, grid or {})):
+            return True
+    return False
+
+
 def build_attack_deriveds(
     *,
     attacker_derived: dict[str, Any],

@@ -6,7 +6,7 @@ from sqlalchemy.orm.attributes import flag_modified
 GOADING = 'goading_attack'
 MENACING = 'menacing_attack'
 INDEX = '_source_maneuvers'
-SOURCE_EFFECTS = {GOADING: 'goaded', MENACING: 'frightened', 'distracting_attack': 'distracted'}
+SOURCE_EFFECTS = {GOADING: 'goaded', MENACING: 'frightened', 'distracting_attack': 'distracted', 'feinting_attack': 'feinting'}
 
 
 def _get(entity, key, default=None):
@@ -47,7 +47,7 @@ def _apply_source_effect(target, *, source_id, combat, effect):
     sources.pop(str(source_id), None)
     active = str(combat.turn_order[combat.current_turn_index or 0]['character_id'])
     sources[str(source_id)] = ({'turn_starts': 1} if effect == 'distracting_attack'
-        else {'turn_ends': 2 if str(source_id) == active else 1})
+        else {'turn_ends': 2 if str(source_id) == active and effect != 'feinting_attack' else 1})
     durations[effect] = {'combat_id': str(combat.id), 'sources': sources, 'source_order': [*order, str(source_id)]}
     _write(target, 'condition_durations', durations)
     conditions = list(_get(target, 'conditions', []) or [])

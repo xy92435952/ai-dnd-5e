@@ -105,6 +105,7 @@ async def resolve_opportunity_attacks(
                 if await consume_distracting(db, session=session, combat=combat, target_id=moving_char.id, attacker_id=enemy["id"], enemies=enemies):
                     advantage = True
                 result = svc.resolve_melee_attack(
+                    combat=combat,
                     attacker_derived=enemy_action_derived(enemy, enemy_action),
                     attacker_entity=enemy, target_id=moving_id,
                     fear_visible=await fear_in_sight(db, enemy, combat=combat, session=session, positions=positions),
@@ -243,6 +244,7 @@ async def resolve_opportunity_attacks(
                     if await consume_distracting(db, session=session, combat=combat, target_id=moving_enemy["id"], attacker_id=player.id, enemies=enemies):
                         advantage = True
                     result = svc.resolve_melee_attack(
+                        combat=combat,
                         attacker_derived=player.derived or {},
                         attacker_entity=player, target_id=moving_id,
                         fear_visible=await fear_in_sight(db, player, combat=combat, session=session, positions=positions),
@@ -357,6 +359,7 @@ async def resolve_opportunity_attacks(
                 if await consume_distracting(db, session=session, combat=combat, target_id=moving_enemy["id"], attacker_id=companion.id, enemies=enemies):
                     advantage = True
                 result = svc.resolve_melee_attack(
+                    combat=combat,
                     attacker_derived=get_effective_derived(companion),
                     attacker_entity=companion, target_id=moving_id,
                     fear_visible=await fear_in_sight(db, companion, combat=combat, session=session, positions=positions),

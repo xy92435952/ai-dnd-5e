@@ -150,6 +150,7 @@ def execute_attack_action(
     if consume_target_distracting(target_enemy, player_id, combat=combat_state):
         advantage = True
     attack_result = combat_service.resolve_melee_attack(
+        combat=combat_state,
         attacker_derived=player_derived,
         attacker_entity=player, target_id=target_id,
         target_derived=target_derived,

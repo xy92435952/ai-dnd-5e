@@ -44,6 +44,7 @@ def resolve_melee_attack(
     attacker_entity=None,
     target_id: str | None = None,
     fear_visible: bool | None = None,
+    combat=None,
 ) -> AttackResult:
     enemy_action = None
     if isinstance(attacker_entity, dict) and '_weapon_profile' not in attacker_derived:
@@ -60,6 +61,9 @@ def resolve_melee_attack(
     from services.dnd_rules import normalize_conditions
     feared = 'frightened' in normalize_conditions(attacker_conditions or []) and fear_visible is not False
     disadvantage = disadvantage or goaded or feared
+    from services.combat_feinting_service import consume_feint, attach_feint, feint_damage
+    feint = consume_feint(attacker_entity, target_id, combat)
+    advantage = advantage or bool(feint)
     crit_threshold = attacker_derived.get("crit_threshold", 20)
     attack_roll = roll_attack(
         {"derived": attacker_derived, "conditions": attacker_conditions or []},
@@ -91,6 +95,7 @@ def resolve_melee_attack(
             "forced_crit": "incapacitated_target",
         }
 
+    attach_feint(attack_roll, feint)
     damage = 0
     damage_roll = None
 
@@ -140,6 +145,10 @@ def resolve_melee_attack(
             else:
                 extra = roll_dice(f"1d{hit_die}")
             damage += extra["total"]
+        maneuver_damage = feint_damage(attack_roll)
+        if maneuver_damage:
+            damage += maneuver_damage['total']
+            damage_roll['maneuver_damage'] = maneuver_damage
         damage = max(0, damage)
 
     narration = build_attack_narration(

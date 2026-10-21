@@ -612,6 +612,8 @@ npm run dev
 
 ## 12. TODO / 已知问题
 
+Goal 3.1增量K12已接入佯攻：附赠动作支付优势骰，condition_durations.feinting_attack绑定本回合/指定目标，在下一次攻击检定消耗，命中才掷追加伤害，回合/战斗结束清除。共用武器与法术入口须传真实combat以防漏结算；普通攻击pending.maneuver保留已支付骰型，禁止同一攻击叠第二战技。Rally/独立战技的maneuver字符串响应与命中战技对象均为有效契约，不要收窄回对象类型。AI法术dice_detail须保留服务器原骰。远程法术近身劣势已按敌对阵营/视线/位面补齐；多束攻击、戏法等级伤害成长、混合伤害类型选择、AI主动战技和其余4战技仍待完成，战士Goal不得提前关闭。证据及明确自订边界见完整专项文档K12。
+
 Goal 3.1增量A–E已接入额外动作排队、冠军成长、第三施法者学习、战争魔法、奥能打击、奥能冲锋及武器绑定。`class_resources.third_caster_unrestricted_spells`保存不限学派名额身份，升级替换继承，休息保留；奥能打击在施法者condition_durations中按战斗和目标保存，普通/AI/持续豁免共同消耗。绑定武器以装备instance_id定位，不能从绑定记录复制物品；weapon_bonds/pending_weapon_bond/current_plane须跨长休保留。新字段和目录已生成API类型。低环目录不足、不屈、全部战技、部分战斗风格及职业AI决策仍未验收完成；详见专项文档，不得把当前战士Goal标成完成。
 
 Goal 3.1增量I纠正不屈优势/劣势规则：仅重掷选定的一颗d20，保留另一颗再取高/低。新ReactionRequest.indomitable_die可选used/other；统一reaction_command_payload在未指定时排除该字段，保持历史回执指纹。动画使用indomitable.rolled_result而非最终采用骰点。原骰缺失不能补造，旧客户端默认重掷较低原骰。相关后端212、前端28、严格lint/build/OpenAPI106/types通过；未完成全部豁免入口或战士Goal。详见专项增量I，后续不得恢复“两颗一起重掷”。

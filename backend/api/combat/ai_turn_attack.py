@@ -425,6 +425,7 @@ async def handle_ai_attack_action(
             from services.combat_distracting_service import consume_distracting
             distracted = await consume_distracting(db, session=session, combat=combat, target_id=target_id, attacker_id=actor_id, enemies=enemies)
             result_obj = svc.resolve_melee_attack(
+                combat=combat,
                 attacker_derived=attack_derived,
                 attacker_entity=e if is_enemy else achar,
                 fear_visible=await fear_in_sight(db, e if is_enemy else achar, combat=combat, session=session),

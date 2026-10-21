@@ -211,6 +211,7 @@ async def _roll_ai_spell_attack(
     *,
     session=None,
     combat=None,
+    is_enemy=False,
     caster,
     actor_derived: dict[str, Any],
     spell_name: str,
@@ -251,6 +252,10 @@ async def _roll_ai_spell_attack(
 
     cover_bonus = 0
     caster_id = _caster_id(caster)
+    from services.combat_attack_modifier_service import ranged_spell_close_penalty
+    close_penalty = is_ranged_spell_attack and ranged_spell_close_penalty(caster,
+        all_characters if is_enemy else enemies, positions, grid_data, actor_derived, session)
+    attacker_disadvantage = attacker_disadvantage or close_penalty
     if is_ranged_spell_attack and caster_id and positions and grid_data:
         caster_pos = positions.get(str(caster_id))
         target_pos = positions.get(str(spell_target))
@@ -264,6 +269,9 @@ async def _roll_ai_spell_attack(
     from services.combat_distracting_service import consume_distracting
     if await consume_distracting(db, session=session, combat=combat, target_id=spell_target, attacker_id=caster_id, enemies=enemies, snapshot=target if isinstance(target, dict) else None):
         attacker_advantage = True
+    from services.combat_feinting_service import consume_feint, attach_feint
+    feint = consume_feint(caster, spell_target, combat)
+    attacker_advantage = attacker_advantage or bool(feint)
     crit_threshold = int((actor_derived or {}).get("crit_threshold", 20) or 20)
     attack_roll = roll_attack(
         attacker={
@@ -281,6 +289,9 @@ async def _roll_ai_spell_attack(
         crit_threshold=crit_threshold,
         d20_roller=roll_dice_func,
     )
+    attach_feint(attack_roll, feint)
+    if close_penalty:
+        attack_roll['disadvantage_sources'] = [*(attack_roll.get('disadvantage_sources') or []), 'close range']
     attack_roll.update({
         "spell_attack": True,
         "cover_bonus": cover_bonus,
@@ -522,6 +533,7 @@ async def resolve_ai_spell_action(
     elif spell_type == "damage":
         attack_roll, attack_target_name = await _roll_ai_spell_attack(
             db, session=session, combat=combat,
+            is_enemy=is_enemy,
             caster=caster,
             actor_derived=actor_derived,
             spell_name=spell_name,

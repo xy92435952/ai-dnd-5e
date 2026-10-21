@@ -206,7 +206,9 @@ async def prepare_direct_attack(
     if await consume_distracting(db, session=session, combat=combat, target_id=resolved_target_id, attacker_id=player_id, enemies=enemies):
         attack_advantage = True
     attack_result_obj = combat_service.resolve_melee_attack(
+        combat=combat,
         attacker_derived=attack_attacker_derived,
+        attacker_entity=player, target_id=resolved_target_id,
         fear_visible=fear_visible,
         target_derived=attack_target_derived,
         advantage=attack_advantage or defense_advantage,

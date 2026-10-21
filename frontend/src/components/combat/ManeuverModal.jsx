@@ -8,20 +8,36 @@
  *   onClose   - () => void
  */
 import { MANEUVERS } from '../../data/combat'
+import { isCombatEntityDead } from '../../utils/combat'
 import { useState } from 'react'
 
 export default function ManeuverModal({ diceType, remaining, known, combat, playerId, selectedTarget, onUse, onClose }) {
   const [rallySelection, setRallySelection] = useState('')
+  const [feintSelection, setFeintSelection] = useState('')
+  const origin = combat?.entity_positions?.[playerId]
+  const feintTargets = (combat?.turn_order || []).filter(entry => {
+    const pos = combat?.entity_positions?.[entry.character_id]
+    const entity = combat.entities?.[entry.character_id]
+    const alive = entity && (entry.is_enemy ? entity.hp_current > 0 : !isCombatEntityDead({ ...entity, is_enemy: false }))
+    return entry.character_id !== playerId && alive
+      && origin && pos && Math.max(Math.abs(origin.x - pos.x), Math.abs(origin.y - pos.y)) <= 1
+  })
+  const feintTarget = [feintSelection, selectedTarget].find(id => feintTargets.some(entry => entry.character_id === id)) || ''
   const allies = (combat?.turn_order || []).filter(entry => !entry.is_enemy && entry.character_id !== playerId
     && combat.entities?.[entry.character_id]?.hp_current > 0)
   const rallyTarget = [rallySelection, selectedTarget].find(id => allies.some(entry => entry.character_id === id)) || ''
   const hasDice = remaining > 0
   const available = MANEUVERS.filter(m => !known || known.includes(m.id))
   const unavailableReason = hasDice ? '' : '没有可用优越骰'
-  const requiresAttackTarget = maneuver => maneuver.attackManeuver && !selectedTarget
+  const requiresAttackTarget = maneuver => maneuver.id === 'feinting' ? !feintTarget : maneuver.attackManeuver && !selectedTarget
+  const bonusUnavailable = maneuver => (maneuver.id === 'rally' && !rallyTarget)
+    || (['rally', 'feinting'].includes(maneuver.id) && combat?.turn_states?.[playerId]?.bonus_action_used)
   const handleUse = (maneuverId) => {
     if (!hasDice) return
-    if (maneuverId === 'rally') {
+    if (maneuverId === 'feinting') {
+      if (!feintTarget || combat?.turn_states?.[playerId]?.bonus_action_used) return
+      onUse(maneuverId, feintTarget)
+    } else if (maneuverId === 'rally') {
       if (!rallyTarget || combat?.turn_states?.[playerId]?.bonus_action_used) return
       onUse(maneuverId, rallyTarget)
     } else onUse(maneuverId)
@@ -57,6 +73,16 @@ export default function ManeuverModal({ diceType, remaining, known, combat, play
           </select>
           <span>附赠动作；同伴须能看见或听见你。本游戏简化：临时生命值不叠加，保留较高值，相同则保留原来源。</span>
         </label>}
+        {available.some(m => m.id === 'feinting') && <label className="maneuver-modal-ally">
+          佯攻的目标
+          <select aria-label="佯攻的目标" value={feintTarget} onChange={event => setFeintSelection(event.target.value)}>
+            <option value="">选择5尺内的生物</option>
+            {feintTargets.map(entry => <option key={entry.character_id} value={entry.character_id}>
+              {combat.entities[entry.character_id].name || entry.name || entry.character_id}
+            </option>)}
+          </select>
+          <span>消耗1枚优势骰和附赠动作，再选择武器或法术攻击；本回合结束失效，同一次攻击只能使用一项战技。</span>
+        </label>}
         <div className="maneuver-modal-list" role="list" aria-label="可用战技">
           {!available.length && <p role="status">没有可在此处使用的已学战技。</p>}
           {available.map(m => (
@@ -69,9 +95,9 @@ export default function ManeuverModal({ diceType, remaining, known, combat, play
               <button
                 type="button"
                 className="maneuver-modal-action"
-                disabled={!hasDice || m.triggerOnly || requiresAttackTarget(m) || (m.id === 'rally' && (!rallyTarget || combat?.turn_states?.[playerId]?.bonus_action_used))}
+                disabled={!hasDice || m.triggerOnly || requiresAttackTarget(m) || bonusUnavailable(m)}
                 title={unavailableReason || (requiresAttackTarget(m) ? '先选择攻击目标' : m.triggerOnly ? m.desc : m.id === 'rally' && !rallyTarget ? '先选择振奋的同伴' : m.name)}
-                aria-disabled={!hasDice || m.triggerOnly || requiresAttackTarget(m) || (m.id === 'rally' && (!rallyTarget || combat?.turn_states?.[playerId]?.bonus_action_used))}
+                aria-disabled={!hasDice || m.triggerOnly || requiresAttackTarget(m) || bonusUnavailable(m)}
                 aria-label={`发动战技 ${m.name}。${m.desc}`}
                 onClick={() => handleUse(m.id)}
               >

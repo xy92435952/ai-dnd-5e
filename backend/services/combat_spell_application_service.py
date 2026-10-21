@@ -339,6 +339,12 @@ async def apply_confirmed_spell_effects(
             resolve_damage=resolve_damage,
             resolve_heal=resolve_heal,
         )
+        from services.combat_feinting_service import feint_damage
+        maneuver_damage = feint_damage(attack_roll)
+        if maneuver_damage:
+            result.result_damage += maneuver_damage['total']
+            result.dice_detail['maneuver_damage'] = maneuver_damage
+            result.dice_detail['total'] = result.result_damage
         if attack_roll is not None:
             result.dice_detail["attack_roll"] = attack_roll
             result.dice_detail["is_crit"] = bool(is_crit)

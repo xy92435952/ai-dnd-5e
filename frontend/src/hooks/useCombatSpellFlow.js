@@ -119,6 +119,11 @@ export function useCombatSpellFlow({
           count: die.rolls?.length || 1, label: prepared.spell_name || saved?.intent?.spell_name || '法术结算' })
       }
       if (result.target_state?.save?.bardic_inspiration?.spent) setUseBardicSpellSave?.(false)
+      if (detail.maneuver_damage) {
+        const die = detail.maneuver_damage
+        showDice?.({ source: 'server', faces: die.faces, result: die.total, rolls: die.rolls,
+          count: die.count, label: die.label || '战技追加伤害' })
+      }
       const impact = buildCombatResultImpactSummary(result)
       addLog({ role: 'player', content: result.narration, log_type: 'combat',
         dice_result: result.dice_result || result.log_dice_result || null,

@@ -7,6 +7,18 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it.each(['dice', 'damage_roll'])('shows a feint carried inside %s', key => {
+    const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
+      [key]: { maneuver_damage: { name: 'feinting', count: 1, faces: 8, rolls: [6], total: 6 } },
+    } })
+    expect(view.sections.find(section => section.kind === 'dice').items).toContain('佯攻 1d8 (6) = 6')
+  })
+  it.each([['feinting', '佯攻'], ['maneuvering', '机动']])('shows %s bonus damage with its own label', (name, label) => {
+    const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
+      maneuver_damage: { name, count: 2, faces: 10, rolls: [3, 4], total: 7 },
+    } })
+    expect(view.sections.find(section => section.kind === 'dice').items).toContain(`${label} 2d10 (3+4) = 7`)
+  })
   it('shows distracting damage and the opening without inventing a saving throw', () => {
     const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
       maneuver_damage: { name: 'distracting', count: 2, faces: 10, rolls: [3, 4], total: 7 },

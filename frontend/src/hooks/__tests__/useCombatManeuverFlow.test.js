@@ -17,6 +17,24 @@ const resolved = { superiority_die: 'd8', superiority_die_roll: 6, narration: '�
 
 describe('turn-bound maneuvers', () => {
   beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear(); maneuver.mockResolvedValue(resolved) })
+  it('recovers the same feint after remount without rolling superiority dice early', async () => {
+    maneuver.mockRejectedValueOnce(new Error('network lost')).mockResolvedValueOnce({
+      maneuver: 'feinting', superiority_die: '1d10', narration: '佯攻准备完成',
+      turn_state: { bonus_action_used: true }, class_resources: { superiority_dice_remaining: 2 },
+    })
+    const first = setup()
+    await act(async () => first.result.current.handleManeuver('feinting', 'enemy'))
+    const intent = maneuver.mock.calls[0]
+    expect(first.result.current.maneuverNeedsRecovery).toBe(true)
+    first.unmount()
+    const restored = setup()
+    await act(async () => restored.result.current.handleManeuver('rally', 'someone-else'))
+    expect(maneuver.mock.calls[1]).toEqual(intent)
+    expect(intent[3]).toMatchObject({ maneuver_name: 'feinting', target_id: 'enemy', expected_turn_token: '1:0:fighter' })
+    expect(restored.deps.showDice).not.toHaveBeenCalled()
+    expect(restored.deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(restored.result.current.maneuverNeedsRecovery).toBe(false)
+  })
   it('binds Rally to its explicit ally and displays only the server die', async () => {
     const { result, deps } = setup()
     await act(async () => result.current.handleManeuver('rally', 'ally'))

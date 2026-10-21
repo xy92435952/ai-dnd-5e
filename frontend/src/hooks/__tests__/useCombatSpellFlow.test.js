@@ -25,6 +25,18 @@ beforeEach(() => {
     dice_detail: { base_roll: { notation: '2d6', rolls: [3, 4], total: 7 } } })
 })
 describe('authoritative spell flow', () => {
+  it('animates the server feint die separately from spell damage', async () => {
+    spellConfirm.mockResolvedValue({ narration: '命中', dice_detail: {
+      base_roll: { notation: '1d10', rolls: [5], total: 5 },
+      maneuver_damage: { name: 'feinting', faces: 8, count: 1, rolls: [6], total: 6, label: '佯攻攻击优势骰' },
+    } })
+    const p = props()
+    const { result } = renderHook(() => useCombatSpellFlow(p))
+    await act(() => result.current.handleCastSpell(spell, 1))
+    expect(p.showDice).toHaveBeenCalledWith(expect.objectContaining({ source: 'server', faces: 8,
+      count: 1, rolls: [6], result: 6, label: '佯攻攻击优势骰' }))
+    expect(rollDice3D).not.toHaveBeenCalled()
+  })
   it('sends intent and displays server damage without local random rolls', async () => {
     const p = props()
     const { result } = renderHook(() => useCombatSpellFlow(p))
