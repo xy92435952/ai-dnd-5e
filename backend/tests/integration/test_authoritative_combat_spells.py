@@ -11,6 +11,178 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.mark.parametrize('fault_stage', ['before_commit', 'after_commit'])
+async def test_ai_area_spell_two_players_resume_atomically_without_another_decision(client, db_session,
+        spell_battle, sample_user, combat_server_dice, monkeypatch, fault_stage):
+    from unittest.mock import AsyncMock
+    from models import User, Character, SessionMember
+    from services import ai_combat_agent, combat_ai_spell_save_decision_service as decisions
+    session, hero, combat, headers, _ = spell_battle
+    session.is_multiplayer, session.host_user_id = True, sample_user.id
+    hero.char_class, hero.level, hero.hp_current = 'Fighter', 9, 50
+    hero.class_resources, hero.known_spells = {'indomitable_remaining': 1}, []
+    guest = User(id='ai-save-guest', username='ai-save-guest', password_hash='unused')
+    defender = Character(id='ai-save-fighter', session_id=session.id, user_id=guest.id, is_player=True,
+        name='Guest Fighter', race='Human', char_class='Fighter', level=9, hp_current=50,
+        ability_scores=hero.ability_scores, derived={**hero.derived, 'hp_max': 50},
+        proficient_saves=['str', 'con'], class_resources={'indomitable_remaining': 1},
+        conditions=[], condition_durations={})
+    db_session.add_all([guest, defender,
+        SessionMember(session_id=session.id, user_id=sample_user.id, character_id=hero.id, role='host'),
+        SessionMember(session_id=session.id, user_id=guest.id, character_id=defender.id, role='player')])
+    enemy = {'id': 'target', 'name': 'Enemy Mage', 'hp_current': 100,
+        'derived': {'hp_max': 100, 'ac': 10, 'spell_save_dc': 15},
+        'known_spells': ['火球术'], 'spell_slots': {'3rd': 1}, 'conditions': ['poisoned'],
+        'condition_durations': {'poisoned': 2}}
+    session.game_state = {**session.game_state, 'enemies': [enemy]}
+    combat.turn_order = [{'character_id': 'target', 'name': enemy['name'], 'is_enemy': True},
+        {'character_id': hero.id, 'is_player': True}, {'character_id': defender.id, 'is_player': True}]
+    combat.entity_positions = {'target': {'x': 1, 'y': 1}, hero.id: {'x': 6, 'y': 5}, defender.id: {'x': 6, 'y': 6}}
+    await db_session.commit()
+    decision = AsyncMock(return_value={'action_type': 'spell', 'action_name': '火球术',
+        'target_id': hero.id, 'reason': 'saved area cast', '_planned': True})
+    monkeypatch.setattr(ai_combat_agent, 'get_ai_decision', decision)
+    monkeypatch.setattr(ai_combat_agent, 'calc_difficulty', lambda _: 'normal')
+    combat_server_dice(d20=[2, 2, 20], damage=[3])
+    guest_headers = {'Authorization': f'Bearer {create_token(guest.id, guest.username)}'}
+    url = f'/game/combat/{session.id}'
+    pending = await client.post(url + '/ai-turn', headers=headers, json={'expected_turn_token': '1:0:target'})
+    assert pending.status_code == 200 and pending.json()['pending_save'], pending.text
+    # Roster order may choose either player first; resolve the actual saved owner.
+    await db_session.refresh(combat)
+    first_id = next(key for key, ts in combat.turn_states.items() if ts.get('pending_indomitable'))
+    second_id = defender.id if first_id == hero.id else hero.id
+    owners = {hero.id: headers, defender.id: guest_headers}
+    prompt = combat.turn_states[first_id]['pending_indomitable']
+    first = await client.post(url + '/reaction', headers=owners[first_id], json={
+        'character_id': first_id, 'combat_id': combat.id, 'reaction_type': 'decline',
+        'pending_reaction_id': prompt['pending_reaction_id']})
+    assert first.status_code == 200 and first.json()['pending_save'] and first.json()['reaction_prompt'] is None, first.text
+    snapshot = (await client.get(url, headers=owners[second_id])).json()
+    assert 'ai_spell_continuation' not in snapshot['turn_states']['target']
+    other_snapshot = (await client.get(url, headers=owners[first_id])).json()
+    assert 'pending_indomitable' not in other_snapshot['turn_states'][second_id]
+    prompt = snapshot['turn_states'][second_id]['pending_indomitable']
+    answer = {'character_id': second_id, 'combat_id': combat.id, 'reaction_type': 'indomitable',
+        'pending_reaction_id': prompt['pending_reaction_id']}
+    assert (await client.post(url + '/reaction', headers=owners[first_id], json=answer)).status_code == 403
+    real_commit = decisions.commit_revisioned
+
+    async def fail_commit(db, session, **kwargs):
+        if fault_stage == 'after_commit':
+            await real_commit(db, session, **kwargs)
+        raise RuntimeError('injected AI save failure')
+
+    monkeypatch.setattr(decisions, 'commit_revisioned', fail_commit)
+    with pytest.raises(RuntimeError, match='injected AI save failure'):
+        await client.post(url + '/reaction', headers=owners[second_id], json=answer)
+    monkeypatch.setattr(decisions, 'commit_revisioned', real_commit)
+    await db_session.refresh(session)
+    await db_session.refresh(combat)
+    assert session.game_state['enemies'][0]['spell_slots']['3rd'] == 0
+    if fault_stage == 'before_commit':
+        assert combat.current_turn_index == 0
+        assert session.game_state['enemies'][0]['condition_durations']['poisoned'] == 2
+        for character in [hero, defender]:
+            await db_session.refresh(character)
+            assert character.hp_current == 50 and character.class_resources['indomitable_remaining'] == 1
+    final = await client.post(url + '/reaction', headers=owners[second_id], json=answer)
+    assert final.status_code == 200 and not final.json()['pending_save'], final.text
+    assert (await client.post(url + '/reaction', headers=owners[second_id], json=answer)).json() == final.json()
+    await db_session.refresh(session)
+    await db_session.refresh(combat)
+    for character in [hero, defender]:
+        await db_session.refresh(character)
+        assert character.hp_current == (26 if character.id == first_id else 38)
+        assert character.class_resources['indomitable_remaining'] == (1 if character.id == first_id else 0)
+    assert combat.current_turn_index == 1 and combat.round_number == 1
+    assert session.game_state['enemies'][0]['spell_slots']['3rd'] == 0
+    assert session.game_state['enemies'][0]['condition_durations']['poisoned'] == 1
+    assert decision.await_count == 1
+
+
+@pytest.mark.parametrize('choice', ['decline', 'indomitable'])
+@pytest.mark.parametrize('kind', ['damage', 'control', 'damage_unconscious'])
+@pytest.mark.parametrize('counterspell', [False, True])
+async def test_ai_spell_waits_for_human_save_then_finishes_original_turn(client, db_session,
+        spell_battle, combat_server_dice, combat_reaction_intent, monkeypatch, choice, kind, counterspell):
+    from unittest.mock import AsyncMock
+    from services import ai_combat_agent
+    from services.dnd_rules import calc_derived
+    session, hero, combat, headers, _ = spell_battle
+    hero.char_class, hero.subclass, hero.level = 'Fighter', 'Eldritch Knight', 13
+    hero.derived = calc_derived('Fighter', 13, hero.ability_scores, subclass=hero.subclass)
+    original_hp = 10 if kind == 'damage_unconscious' else 50
+    hero.hp_current = original_hp
+    hero.class_resources = {'indomitable_remaining': 1}
+    hero.known_spells = ['Counterspell'] if counterspell else []
+    hero.spell_slots = {'3rd': 1}
+    spell_name, slot = ('火球术', '3rd') if kind != 'control' else ('失明/耳聋', '2nd')
+    enemy = {'id': 'target', 'name': 'Enemy Mage', 'hp_current': 100,
+        'derived': {'hp_max': 100, 'ac': 10, 'spell_save_dc': 15, 'spell_ability': 'int', 'ability_modifiers': {'int': 4}},
+        'known_spells': [spell_name], 'spell_slots': {slot: 1}, 'conditions': ['poisoned'],
+        'condition_durations': {'poisoned': 2}}
+    session.game_state = {**session.game_state, 'enemies': [enemy]}
+    combat.turn_order = [{'character_id': 'target', 'name': enemy['name'], 'is_enemy': True},
+        {'character_id': hero.id, 'name': hero.name, 'is_player': True}]
+    combat.entity_positions = {'target': {'x': 1, 'y': 1}, hero.id: {'x': 6, 'y': 5}}
+    await db_session.commit()
+    decision = AsyncMock(return_value={'action_type': 'spell', 'action_name': spell_name,
+        'target_id': hero.id, 'reason': 'saved cast', '_planned': True})
+    monkeypatch.setattr(ai_combat_agent, 'get_ai_decision', decision)
+    monkeypatch.setattr(ai_combat_agent, 'calc_difficulty', lambda _: 'normal')
+    combat_server_dice(d20=[2, 20], damage=[3])
+    url = f'/game/combat/{session.id}'
+    request = {'expected_turn_token': '1:0:target'}
+    pending = await client.post(url + '/ai-turn', headers=headers, json=request)
+    assert pending.status_code == 200, pending.text
+    if counterspell:
+        assert pending.json()['reaction_prompt']['trigger'] == 'spell_cast'
+        declined = await client.post(url + '/reaction', headers=headers,
+            json=await combat_reaction_intent(session.id, {'character_id': hero.id, 'reaction_type': 'decline'}))
+        assert declined.status_code == 200, declined.text
+        pending = await client.post(url + '/ai-turn', headers=headers, json=request)
+    assert pending.status_code == 200 and pending.json()['pending_save'], pending.text
+    assert pending.json()['next_turn_index'] == 0
+    assert decision.await_count == 1
+    await db_session.refresh(session)
+    await db_session.refresh(hero)
+    assert hero.hp_current == original_hp and not hero.conditions
+    assert session.game_state['enemies'][0]['spell_slots'][slot] == 0
+    assert session.game_state['enemies'][0]['condition_durations']['poisoned'] == 2
+    assert (await client.post(url + '/ai-turn', headers=headers, json=request)).status_code == 409
+    snapshot = (await client.get(url, headers=headers)).json()
+    prompt = snapshot['turn_states'][hero.id]['pending_indomitable']
+    answer = {'character_id': hero.id, 'combat_id': combat.id, 'reaction_type': choice,
+        'pending_reaction_id': prompt['pending_reaction_id']}
+    first, replay = await asyncio.gather(*(client.post(url + '/reaction', headers=headers, json=answer) for _ in range(2)))
+    assert first.status_code == replay.status_code == 200, (first.text, replay.text)
+    assert first.json() == replay.json() and not first.json()['pending_save']
+    await db_session.refresh(session)
+    await db_session.refresh(hero)
+    await db_session.refresh(combat)
+    assert combat.current_turn_index == 1 and combat.round_number == 1
+    assert not combat.turn_states['target'].get('ai_spell_continuation')
+    assert not combat.turn_states[hero.id].get('pending_indomitable')
+    assert session.game_state['enemies'][0]['spell_slots'][slot] == 0
+    assert session.game_state['enemies'][0]['condition_durations']['poisoned'] == 1
+    assert hero.class_resources['indomitable_remaining'] == (0 if choice == 'indomitable' else 1)
+    assert hero.spell_slots['3rd'] == 1
+    if kind != 'control':
+        assert hero.hp_current == max(0, original_hp - (12 if choice == 'indomitable' else 24))
+        assert first.json()['spell_result']['target_results'][0]['save']['d20'] == (20 if choice == 'indomitable' else 2)
+        if kind == 'damage_unconscious':
+            assert not first.json()['combat_over'] and session.combat_active
+            assert 'unconscious' in hero.conditions
+            snapshot = (await client.get(url, headers=headers)).json()
+            assert snapshot['turn_states'][hero.id]['turn_start_hp'] == 0
+            assert snapshot['turn_states'][hero.id]['turn_start_life_state'] == 'dying'
+    else:
+        assert ('blinded' in hero.conditions) == (choice == 'decline')
+    assert (await client.post(url + '/ai-turn', headers=headers, json=request)).status_code == 409
+    assert decision.await_count == 1
+
+
+@pytest.mark.parametrize('fault_stage', ['before_commit', 'after_commit'])
 async def test_two_human_spell_saves_resume_across_transaction_failure(client, db_session, spell_battle,
         sample_user, combat_server_dice, monkeypatch, fault_stage):
     from models import Character, User, SessionMember

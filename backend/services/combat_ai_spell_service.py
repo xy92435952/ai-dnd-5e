@@ -1,3 +1,4 @@
+from copy import deepcopy
 from typing import Any, Callable
 
 from sqlalchemy.orm.attributes import flag_modified
@@ -320,131 +321,175 @@ async def resolve_ai_spell_action(
     grid_data: dict[str, Any] | None = None,
     turn_states: dict[str, Any] | None = None,
     combat=None,
+    resume_save=None,
 ) -> AiSpellResolution | None:
     """Resolve the AI spell branch and mutate combat state like the legacy endpoint did."""
-    if not (decision.get("action_type") == "spell" and decision.get("action_name")):
-        return None
+    if resume_save:
+        spell_name = resume_save['spell_name']
+        spell_target = resume_save['spell_target']
+        spell_data = deepcopy(resume_save['spell_data'])
+        spell_level = resume_save['spell_level']
+        spell_mod = resume_save['spell_mod']
+        spell_save_dc = resume_save['spell_save_dc']
+        bonus_healing = resume_save['bonus_healing']
+        is_cantrip = spell_data.get('level', 0) == 0
+        spell_type = spell_data.get('type', 'damage')
+        planned_area = resume_save['planned_area']
+        caster_id = _caster_id(caster)
+        core_kind, core_targets = None, []
+    else:
+        if not (decision.get("action_type") == "spell" and decision.get("action_name")):
+            return None
 
-    spell_name = decision["action_name"]
-    spell_target = decided_target_id
-    spell_data = spell_service_obj.get(spell_name)
-    if not spell_data:
-        return None
-    from services.rule_support_service import spell_admission_error
-    if spell_admission_error(spell_name, spell_data):
-        return None
-    if not isinstance(caster, dict):
-        from services.metamagic_service import tune_spell
+        spell_name = decision["action_name"]
+        spell_target = decided_target_id
+        spell_data = spell_service_obj.get(spell_name)
+        if not spell_data:
+            return None
+        from services.rule_support_service import spell_admission_error
+        if spell_admission_error(spell_name, spell_data):
+            return None
+        if not isinstance(caster, dict):
+            from services.metamagic_service import tune_spell
+            from fastapi import HTTPException
+            try:
+                spell_data = tune_spell(caster, spell_data)
+            except HTTPException:
+                return None
+        spell_level = resolve_ai_spell_level(decision, spell_data)
+
+        from services.third_caster_learning_service import third_caster_spell_access_error
+        if third_caster_spell_access_error(caster, spell_name, spell_data, spell_level):
+            return None
+
+        spell_mod = _spell_modifier(actor_derived)
+        spell_save_dc = actor_derived.get("spell_save_dc", 13)
+        bonus_healing = actor_derived.get("bonus_healing", False)
+        is_cantrip = spell_data.get("level", 0) == 0
+        spell_type = spell_data.get("type", "damage")
+        if combat is not None:
+            from services.combat_spell_roll_service import validate_spell_turn_state, spell_action_cost, CombatSpellRollError
+            try:
+                validate_spell_turn_state((turn_states or {}).get(_caster_id(caster), {}),
+                    is_cantrip=is_cantrip, action_cost=spell_action_cost(spell_data))
+            except CombatSpellRollError:
+                return None
+        from services.combat_core_spell_service import validate_core_spell, core_spell_kind
         from fastapi import HTTPException
-        try:
-            spell_data = tune_spell(caster, spell_data)
-        except HTTPException:
-            return None
-    spell_level = resolve_ai_spell_level(decision, spell_data)
+        core_kind = core_spell_kind(spell_name, spell_data)
+        core_targets = []
+        if core_kind:
+            if core_kind == 'teleport' and combat is None:
+                return None
+            center = decision.get('aoe_center') or (positions or {}).get(str(spell_target))
+            try:
+                core_targets = await validate_core_spell(db, name=spell_name, spell=spell_data,
+                    caster=caster, caster_id=_caster_id(caster), positions=positions or {}, grid=grid_data or {},
+                    enemies=enemies, target_ids=[str(spell_target)] if spell_target else [],
+                    aoe_center=center, destination=decision.get('_spell_destination'))
+            except HTTPException:
+                return None
+        planned_area = None
+        if decision.get('_planned') and spell_data.get('aoe') and spell_type == 'damage':
+            from services.combat_ai_area_targets import planned_area_targets
+            planned_area = planned_area_targets(spell_data, _caster_id(caster), spell_target,
+                all_characters if is_enemy else enemies_alive,
+                enemies if is_enemy else all_characters, positions or {}, grid_data or {})
+            if not planned_area:
+                return None
 
-    from services.third_caster_learning_service import third_caster_spell_access_error
-    if third_caster_spell_access_error(caster, spell_name, spell_data, spell_level):
-        return None
-
-    spell_mod = _spell_modifier(actor_derived)
-    spell_save_dc = actor_derived.get("spell_save_dc", 13)
-    bonus_healing = actor_derived.get("bonus_healing", False)
-    is_cantrip = spell_data.get("level", 0) == 0
-    spell_type = spell_data.get("type", "damage")
-    if combat is not None:
-        from services.combat_spell_roll_service import validate_spell_turn_state, spell_action_cost, CombatSpellRollError
-        try:
-            validate_spell_turn_state((turn_states or {}).get(_caster_id(caster), {}),
-                is_cantrip=is_cantrip, action_cost=spell_action_cost(spell_data))
-        except CombatSpellRollError:
-            return None
-    from services.combat_core_spell_service import validate_core_spell, core_spell_kind
-    from fastapi import HTTPException
-    core_kind = core_spell_kind(spell_name, spell_data)
-    core_targets = []
-    if core_kind:
-        if core_kind == 'teleport' and combat is None:
-            return None
-        center = decision.get('aoe_center') or (positions or {}).get(str(spell_target))
-        try:
-            core_targets = await validate_core_spell(db, name=spell_name, spell=spell_data,
-                caster=caster, caster_id=_caster_id(caster), positions=positions or {}, grid=grid_data or {},
-                enemies=enemies, target_ids=[str(spell_target)] if spell_target else [],
-                aoe_center=center, destination=decision.get('_spell_destination'))
-        except HTTPException:
-            return None
-    planned_area = None
-    if decision.get('_planned') and spell_data.get('aoe') and spell_type == 'damage':
-        from services.combat_ai_area_targets import planned_area_targets
-        planned_area = planned_area_targets(spell_data, _caster_id(caster), spell_target,
-            all_characters if is_enemy else enemies_alive,
-            enemies if is_enemy else all_characters, positions or {}, grid_data or {})
-        if not planned_area:
+        if (
+            spell_target
+            and not spell_data.get("aoe", False)
+            and not _ai_spell_target_in_range(caster, spell_target, spell_data, positions)
+        ):
             return None
 
-    if (
-        spell_target
-        and not spell_data.get("aoe", False)
-        and not _ai_spell_target_in_range(caster, spell_target, spell_data, positions)
-    ):
-        return None
+        if (
+            spell_type == "damage"
+            and not spell_data.get("aoe", False)
+            and not _has_valid_ai_damage_target(
+                spell_target,
+                is_enemy=is_enemy,
+                enemies_alive=enemies_alive,
+                all_characters=all_characters,
+            )
+        ):
+            return None
 
-    if (
-        spell_type == "damage"
-        and not spell_data.get("aoe", False)
-        and not _has_valid_ai_damage_target(
+        if spell_type == "heal" and not await _has_valid_ai_heal_target(
+            db,
+            spell_target,
+            is_enemy=is_enemy,
+            enemies=enemies,
+            all_characters=all_characters,
+        ):
+            return None
+
+        if spell_type == "control" and not _has_valid_ai_control_target(
             spell_target,
             is_enemy=is_enemy,
             enemies_alive=enemies_alive,
             all_characters=all_characters,
-        )
-    ):
-        return None
-
-    if spell_type == "heal" and not await _has_valid_ai_heal_target(
-        db,
-        spell_target,
-        is_enemy=is_enemy,
-        enemies=enemies,
-        all_characters=all_characters,
-    ):
-        return None
-
-    if spell_type == "control" and not _has_valid_ai_control_target(
-        spell_target,
-        is_enemy=is_enemy,
-        enemies_alive=enemies_alive,
-        all_characters=all_characters,
-    ):
-        return None
-
-    if not is_cantrip and caster:
-        if not consume_ai_spell_slot(caster, spell_level):
+        ):
             return None
-        _persist_enemy_caster_state(
-            session=session,
-            state=state,
-            enemies=enemies,
-            caster=caster,
-            flag_modified_func=flag_modified_func,
-        )
 
-    caster_id = _caster_id(caster)
-    if spell_data.get("concentration") and caster:
-        await set_concentration_with_cleanup(
-            db,
-            session,
-            caster,
-            spell_name,
-            caster_id=caster_id,
+        if not is_cantrip and caster:
+            if not consume_ai_spell_slot(caster, spell_level):
+                return None
+            _persist_enemy_caster_state(
+                session=session,
+                state=state,
+                enemies=enemies,
+                caster=caster,
+                flag_modified_func=flag_modified_func,
+            )
+
+        caster_id = _caster_id(caster)
+        if spell_data.get("concentration") and caster:
+            await set_concentration_with_cleanup(
+                db,
+                session,
+                caster,
+                spell_name,
+                caster_id=caster_id,
+            )
+            _persist_enemy_caster_state(
+                session=session,
+                state=state,
+                enemies=enemies,
+                caster=caster,
+                flag_modified_func=flag_modified_func,
+            )
+
+    resolved_saves = None
+    if combat is not None and spell_data.get('save') and not core_kind and spell_type in {'damage', 'control', 'utility'}:
+        from services.combat_spell_save_phase_service import (
+            advance_spell_save_phase, needs_human_spell_save_phase, SpellSavePending,
         )
-        _persist_enemy_caster_state(
-            session=session,
-            state=state,
-            enemies=enemies,
-            caster=caster,
-            flag_modified_func=flag_modified_func,
-        )
+        from services.combat_death_save_service import turn_token
+        if spell_type == 'damage' and spell_data.get('aoe'):
+            candidates = all_characters if is_enemy else enemies_alive
+            target_ids = [str(item['id']) for item in candidates if item.get('hp_current', 0) > 0
+                and (planned_area is None or str(item['id']) in planned_area)][:4]
+        else:
+            target_ids = [str(spell_target)] if spell_target else []
+        if resume_save or await needs_human_spell_save_phase(db, session, target_ids):
+            saved = deepcopy(resume_save) if resume_save else {
+                'spell_name': spell_name, 'spell_target': spell_target, 'spell_data': deepcopy(spell_data),
+                'spell_level': spell_level, 'spell_mod': spell_mod, 'spell_save_dc': spell_save_dc,
+                'bonus_healing': bonus_healing, 'planned_area': list(planned_area) if planned_area is not None else None,
+                'target_ids': target_ids, 'phase': None,
+                'origin': {'source': 'ai_spell', 'caster_id': caster_id, 'turn_token': turn_token(combat)},
+            }
+            phase, prompt = await advance_spell_save_phase(db, session=session, combat=combat,
+                caster_id=caster_id, spell_name=spell_name, spell=spell_data, target_ids=saved['target_ids'],
+                spell_save_dc=spell_save_dc, origin=saved['origin'], phase=saved['phase'],
+                enemies=enemies, d20_roller=roll_dice_func)
+            saved['phase'] = phase
+            if prompt:
+                raise SpellSavePending(prompt, saved)
+            resolved_saves = phase['results']
 
     resolution = AiSpellResolution(
         spell_name=spell_name,
@@ -502,7 +547,7 @@ async def resolve_ai_spell_action(
                 spell_mod=spell_mod,
                 spell_save_dc=spell_save_dc,
                 state=state,
-                caster=caster, combat=combat,
+                caster=caster, combat=combat, resolved_saves=resolved_saves,
                 spell_service_obj=spell_service_obj,
                 combat_service=combat_service,
                 flag_modified_func=flag_modified_func,
@@ -529,7 +574,7 @@ async def resolve_ai_spell_action(
             spell_save_dc=spell_save_dc,
             state=state,
             caster_id=caster_id,
-            combat=combat,
+            combat=combat, resolved_saves=resolved_saves,
             flag_modified_func=flag_modified_func,
             roll_dice_func=roll_dice_func,
         )

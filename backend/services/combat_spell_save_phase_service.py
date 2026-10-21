@@ -20,6 +20,7 @@ from services.indomitable_service import PENDING_INDOMITABLE, build_indomitable_
 @dataclass
 class SpellSavePending(Exception):
     prompt: dict
+    context: dict | None = None
 
 
 async def needs_human_spell_save_phase(db, session, target_ids):

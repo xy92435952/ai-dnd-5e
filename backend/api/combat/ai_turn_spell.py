@@ -1,6 +1,8 @@
 """
 api.combat.ai_turn_spell — AI spell-casting branch for combat turns.
 """
+from copy import deepcopy
+
 from sqlalchemy import select
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -143,9 +145,15 @@ async def handle_ai_spell_action(
     enemies_alive: list,
     all_characters: list,
     enemy=None,
+    resume_cast=None,
 ):
     """Handle AI spell casting and return a response dict when resolved."""
-    pending_reactor_id, _pending_ts, pending_spell = _find_pending_counterspell(combat, actor_id)
+    if resume_cast:
+        decision = deepcopy(resume_cast['decision'])
+        decided_target_id = resume_cast['decided_target_id']
+        decided_reason = resume_cast['decided_reason']
+        actor_derived = deepcopy(resume_cast['actor_derived'])
+    pending_reactor_id, _pending_ts, pending_spell = (None, None, None) if resume_cast else _find_pending_counterspell(combat, actor_id)
     if pending_spell:
         return {
             "actor_name": actor_name,
@@ -190,7 +198,7 @@ async def handle_ai_spell_action(
             "entity_positions": dict(combat.entity_positions or {}),
         }
 
-    resume_reactor_id, resume_ts, resume_spell = find_resumable_spell_reaction(combat, actor_id)
+    resume_reactor_id, resume_ts, resume_spell = (None, None, None) if resume_cast else find_resumable_spell_reaction(combat, actor_id)
     if resume_spell:
         decision = resume_spell.get("decision") or decision
         decided_target_id = resume_spell.get("spell_target_id")
@@ -201,7 +209,7 @@ async def handle_ai_spell_action(
 
     spell_name = decision.get("action_name")
     spell_data = spell_service.get(spell_name) if decision.get("action_type") == "spell" and spell_name else None
-    if is_enemy and spell_data and not resume_spell:
+    if is_enemy and spell_data and not resume_spell and not resume_cast:
         spell_level = resolve_ai_spell_level(decision, spell_data)
         for reactor in await _counterspell_reactor_candidates(db, session, decided_target_id):
             reactor_ts = _get_ts(combat, reactor.id)
@@ -246,28 +254,46 @@ async def handle_ai_spell_action(
                     "entity_positions": dict(combat.entity_positions or {}),
                 }
 
-    spell_resolution = await resolve_ai_spell_action(
-        db,
-        session=session,
-        actor_name=actor_name,
-        is_enemy=is_enemy,
-        caster=enemy if is_enemy else achar,
-        actor_derived=actor_derived,
-        decided_target_id=decided_target_id,
-        decided_reason=decided_reason,
-        decision=decision,
-        state=state,
-        enemies=enemies,
-        enemies_alive=enemies_alive,
-        all_characters=all_characters,
-        positions=dict(combat.entity_positions or {}),
-        grid_data=dict(combat.grid_data or {}),
-        turn_states=dict(combat.turn_states or {}),
-        combat=combat,
-    )
+    from services.combat_spell_save_phase_service import SpellSavePending
+    try:
+        spell_resolution = await resolve_ai_spell_action(
+            db,
+            session=session,
+            actor_name=actor_name,
+            is_enemy=is_enemy,
+            caster=enemy if is_enemy else achar,
+            actor_derived=actor_derived,
+            decided_target_id=decided_target_id,
+            decided_reason=decided_reason,
+            decision=decision,
+            state=state,
+            enemies=enemies,
+            enemies_alive=enemies_alive,
+            all_characters=all_characters,
+            positions=dict(combat.entity_positions or {}),
+            grid_data=dict(combat.grid_data or {}),
+            turn_states=dict(combat.turn_states or {}),
+            combat=combat, resume_save=resume_cast['save_resolution'] if resume_cast else None,
+        )
+    except SpellSavePending as waiting:
+        from services.combat_death_save_service import turn_token
+        saved = {'decision': deepcopy(decision), 'decided_target_id': decided_target_id,
+            'decided_reason': decided_reason, 'actor_derived': deepcopy(actor_derived),
+            'turn_token': turn_token(combat), 'save_resolution': waiting.context}
+        caster_turn = _get_ts(combat, actor_id)
+        caster_turn['ai_spell_continuation'] = saved
+        _save_ts(combat, actor_id, caster_turn)
+        flag_modified(session, 'game_state')
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+        return {'action': 'reaction_prompt', 'pending_save': True, 'actor_id': actor_id, 'actor_name': actor_name,
+            'narration': f'{actor_name}施放{waiting.context["spell_name"]}，等待豁免选择。',
+            'damage': 0, 'player_targeted': True, 'player_can_react': True, 'reaction_prompt': waiting.prompt,
+            'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
+            'combat_over': False, 'entity_positions': dict(combat.entity_positions or {})}
     if spell_resolution is None:
         return None
     spell_turn = _get_ts(combat, actor_id)
+    spell_turn.pop('ai_spell_continuation', None)
     budget_key = 'bonus_action_used' if spell_resolution.spell_data.get('casting_time') == 'bonus_action' else 'action_used'
     spell_turn[budget_key] = True
     if budget_key == 'bonus_action_used':
@@ -289,7 +315,7 @@ async def handle_ai_spell_action(
             spell_attack_detail = "结果：法术攻击命中"
         else:
             spell_attack_detail = "结果：法术攻击未命中"
-    vivid = await narrate_action(
+    vivid = None if resume_cast else await narrate_action(
         actor_name=actor_name,
         actor_class=ai_class,
         target_name=spell_resolution.target_name or "目标",

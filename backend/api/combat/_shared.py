@@ -352,6 +352,8 @@ def _project_turn_states_for_viewer(
         "pending_bardic_spell_save_reaction",
         "resume_spell_reaction",
         "ai_attack_continuation",
+        "ai_spell_continuation",
+        "pending_indomitable",
     }
     projected: dict = {}
     public_ready_action_actor_ids = public_ready_action_actor_ids or set()

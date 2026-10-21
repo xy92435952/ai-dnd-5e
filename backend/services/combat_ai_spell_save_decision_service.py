@@ -1,0 +1,66 @@
+"""Resume a paid AI cast, including its end-of-turn, in the choice transaction."""
+from copy import deepcopy
+
+from fastapi import HTTPException
+
+from services.combat_command_service import remember_combat_response
+from services.combat_death_save_service import turn_token
+from services.combat_spell_save_phase_service import accept_spell_save_choice
+from services.combat_turn_state_service import get_turn_state
+from services.state_revision_service import atomic_combat_batch, commit_revisioned
+
+
+async def resume_ai_spell_save(db, *, session, combat, character, req, continuation, save, user_id):
+    from api.combat.ai_turn_context import build_ai_turn_context
+    from api.combat.ai_turn_spell import handle_ai_spell_action
+    from api.combat.ai_turn import _broadcast_ai_turn_result
+    from services.encounter_objectives import automatic_objective
+    from services.combat_outcome_service import check_and_cleanup_combat_outcome
+    from services.combat_service import CombatService
+
+    origin = continuation['origin']
+    caster_id = origin.get('caster_id')
+    current = combat.turn_order[combat.current_turn_index]
+    saved = deepcopy(get_turn_state(combat, caster_id).get('ai_spell_continuation'))
+    resolution = (saved or {}).get('save_resolution') or {}
+    if (origin.get('source') != 'ai_spell' or continuation['target_id'] != str(character.id)
+            or not saved or saved.get('turn_token') != turn_token(combat)
+            or str(current.get('character_id')) != caster_id
+            or resolution.get('origin') != origin or resolution.get('phase') != continuation['phase']):
+        raise HTTPException(409, 'AI法术的待处理豁免已经改变，请刷新。')
+    resolution['phase'] = accept_spell_save_choice(continuation, save)
+    state = session.game_state or {}
+    enemies = list(state.get('enemies', []))
+    context = await build_ai_turn_context(db, session, combat, caster_id, current.get('name', ''), enemies)
+    try:
+        with atomic_combat_batch(db):
+            result = await handle_ai_spell_action(str(session.id), db, session, combat, combat.turn_order,
+                (combat.current_turn_index + 1) % len(combat.turn_order), caster_id, current.get('name', ''),
+                context['enemy_ref'] is not None, context['ally_ref'], saved['actor_derived'],
+                saved['decided_target_id'], saved['decided_reason'], saved['decision'], state, enemies,
+                context['enemies_alive'], context['all_characters'], enemy=context['enemy_ref'], resume_cast=saved)
+            if result is None:
+                raise HTTPException(409, '已支付的AI法术无法继续结算，请刷新。')
+            if automatic_objective(combat) and not result.get('pending_save'):
+                over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
+                    enemies=list((session.game_state or {}).get('enemies', [])),
+                    check_combat_over=CombatService().check_combat_over)
+                result = {**result, 'combat_over': over, 'outcome': outcome}
+            prompt = result.get('reaction_prompt')
+            response = {**result, 'pending_save': bool(result.get('pending_save')),
+                'reaction_type': req.reaction_type, 'pending_reaction_id': req.pending_reaction_id,
+                'reaction_resolved': True, 'class_resources': dict(character.class_resources or {}),
+                'reaction_prompt': prompt if prompt and prompt['reactor_character_id'] == str(character.id) else None,
+                'reaction_effect': {'class_resources': dict(character.class_resources or {}), 'save': save}}
+            if save.get('indomitable'):
+                response['dice_roll'] = {'faces': 20, 'result': save['d20'], 'rolls': save['indomitable']['rolls'],
+                    'count': len(save['indomitable']['rolls']), 'label': '不屈：法术豁免'}
+            remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
+                actor_id=str(character.id), payload=req.model_dump(exclude={'cutting_words_roll', 'bardic_inspiration_roll'}),
+                response=response)
+        await commit_revisioned(db, session, session_changed=bool(result.get('combat_over')), combat_changed=True)
+    except BaseException:
+        await db.rollback()
+        raise
+    await _broadcast_ai_turn_result(session, combat, db, result, user_id)
+    return response
