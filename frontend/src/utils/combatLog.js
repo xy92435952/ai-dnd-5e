@@ -415,6 +415,10 @@ function buildDiceSections(dice = null) {
 
   const attackDice = formatAttackDice(displayDice.attack)
   if (attackDice) entries.push(attackDice)
+  const weaponRange = displayDice.attack?.weapon_range
+  if ([weaponRange?.distance, weaponRange?.normal, weaponRange?.long].every(Number.isFinite)) {
+    entries.push(`武器射程：距离 ${weaponRange.distance} 尺，正常 ${weaponRange.normal} / 最远 ${weaponRange.long} 尺${weaponRange.disadvantage ? '（远距劣势）' : ''}`)
+  }
 
   const damage = formatDamageValue(displayDice.damage)
   if (damage !== null) entries.push(`伤害 ${damage}`)

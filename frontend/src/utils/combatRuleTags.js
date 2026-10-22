@@ -187,6 +187,7 @@ function sourceLabel(value) {
 
 function localizeSourceText(value) {
   if (value === 'protection fighting style') return '护卫：持盾者消耗反应干扰本次攻击'
+  if (value === 'long range') return '超过正常射程：远程攻击劣势'
   if (value === 'close range') return '敌人近身：远程攻击劣势'
   if (value === 'feinting attack: chosen target') return '佯攻：对指定目标的下一次攻击'
   if (value === 'distracting strike: another attacker') return '扰乱：利用目标暴露的破绽'

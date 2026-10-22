@@ -7,6 +7,13 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it('explains actual weapon distance and long range disadvantage', () => {
+    const view = buildCombatLogView({ dice_result: { attack: { d20: 12, attack_total: 19, hit: true,
+      weapon_range: { distance: 25, normal: 20, long: 60, disadvantage: true } } } })
+    expect(view.sections.find(section => section.kind === 'dice').items)
+      .toContain('武器射程：距离 25 尺，正常 20 / 最远 60 尺（远距劣势）')
+  })
+
   it.each(['dice', 'damage_roll'])('shows the original absorbed spell damage dice from %s', key => {
     const view = buildCombatLogView({ dice_result: { damage: 12,
       [key]: { hit_rider_rolls: [

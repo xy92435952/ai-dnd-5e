@@ -213,6 +213,12 @@ async def handle_ai_attack_action(
             actor_id=actor_id,
         )
 
+        from services.combat_ai_weapon_range_service import character_attack_range
+        character_range = character_attack_range(achar, _check_attack_range(ai_atk_pos, ai_tgt_pos, False)[1],
+            prefer_melee=decision.get('attack_maneuver') == 'lunging') if achar else None
+        if character_range:
+            ai_is_ranged = character_range['is_ranged']
+
         enemy_action = None
         enemy_weapon_ready = True
         if is_enemy and e:
@@ -230,6 +236,8 @@ async def handle_ai_attack_action(
         ai_reach = character_melee_reach(achar) if achar else enemy_action_reach(enemy_action or {})
         reach_kwargs = {'melee_reach': ai_reach} if not ai_is_ranged and ai_reach != 5 else {}
         in_range, ai_dist, _ = _check_attack_range(ai_atk_pos, ai_tgt_pos, ai_is_ranged, **reach_kwargs)
+        if character_range:
+            in_range = character_range['in_range']
         if enemy_action:
             in_range = enemy_action_in_range(enemy_action, ai_dist)
         if lunge_available(achar, combat, decision, target_id, is_ranged=ai_is_ranged, distance=ai_dist, reach=ai_reach):
@@ -286,7 +294,13 @@ async def handle_ai_attack_action(
                     for item in moved.get('opportunity_attacks') or [])
                 positions = dict(combat.entity_positions or {})
                 new_pos = positions[str(actor_id)]
+                ai_tgt_pos = positions.get(str(target_id))
                 in_range, ai_dist, _ = _check_attack_range(new_pos, ai_tgt_pos, ai_is_ranged, **reach_kwargs)
+                if achar:
+                    character_range = character_attack_range(achar, ai_dist,
+                        prefer_melee=decision.get('attack_maneuver') == 'lunging')
+                    ai_is_ranged = character_range['is_ranged']
+                    in_range = character_range['in_range']
                 if enemy_action:
                     in_range = enemy_action_in_range(enemy_action, ai_dist)
                 ai_cover = svc.get_cover_bonus(ai_grid, new_pos, ai_tgt_pos)
@@ -394,6 +408,12 @@ async def handle_ai_attack_action(
             paid_maneuver = None
             maneuver_pending = None
             if achar:
+                character_range = character_attack_range(achar, ai_dist,
+                    prefer_melee=decision.get('attack_maneuver') == 'lunging')
+                ai_is_ranged, ai_reach = character_range['is_ranged'], character_range['reach']
+                if not character_range['in_range'] and not lunge_available(achar, combat, decision, target_id,
+                        is_ranged=ai_is_ranged, distance=ai_dist, reach=ai_reach):
+                    break
                 current_target = next((enemy for enemy in (session.game_state or {}).get('enemies', [])
                     if str(enemy.get('id')) == str(target_id)), None)
                 if current_target:
@@ -496,6 +516,8 @@ async def handle_ai_attack_action(
                 from services.combat_attack_maneuver_service import spend_declared_maneuver
                 paid_maneuver = spend_declared_maneuver(achar, 'lunging')
                 decision['_maneuver_spent'] = True
+            other_disadvantage = target_dodging or bool(protection.get('effect')) or (bool(defender_interception) and atk_idx == 0)
+            range_disadvantage = bool(character_range and character_range['long_range_disadvantage'])
             result_obj = svc.resolve_melee_attack(
                 combat=combat,
                 attacker_derived=attack_derived,
@@ -504,7 +526,7 @@ async def handle_ai_attack_action(
                 target_id=target_id,
                 target_derived=ai_target_derived,
                 advantage=distracted or (extra_adv if atk_idx == 0 else False),
-                disadvantage=target_dodging or bool(protection.get('effect')) or (bool(defender_interception) and atk_idx == 0),
+                disadvantage=other_disadvantage or range_disadvantage,
                 is_ranged=ai_is_ranged,
                 attacker_conditions=(
                     list(e.get("conditions", []))
@@ -514,6 +536,15 @@ async def handle_ai_attack_action(
                 target_conditions=ai_target_conditions,
                 distance=ai_dist,
             )
+            if range_disadvantage:
+                sources = result_obj.attack_roll.get('disadvantage_sources') or []
+                if not other_disadvantage:
+                    sources = [source for source in sources if source != 'external disadvantage']
+                result_obj.attack_roll['disadvantage_sources'] = [*sources, 'long range']
+            if character_range and character_range['is_ranged']:
+                result_obj.attack_roll['weapon_range'] = {
+                    'normal': character_range['normal_range'], 'long': character_range['long_range'],
+                    'distance': ai_dist * 5, 'disadvantage': character_range['long_range_disadvantage']}
             result_obj, precision = improve_ai_miss(achar, decision, result_obj,
                 attack_derived=attack_derived, target_derived=ai_target_derived, is_ranged=ai_is_ranged)
             if precision:

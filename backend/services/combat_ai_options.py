@@ -79,16 +79,6 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
     add('dodge', score=0, reason='保持警戒，等待可行的行动机会')
     ranged = infer_ai_is_ranged(archer=None if actor_is_enemy else SimpleNamespace(equipment=actor.get('equipment') or {}),
                                enemies=[actor], actor_id=str(actor.get('id')))
-    can_weapon_attack = True
-    if not actor_is_enemy:
-        from services.combat_ammunition_service import consume_attack_weapon_resource
-        from services.combat_attack_roll_service import CombatAttackRollError
-        preview = SimpleNamespace(equipment=deepcopy(actor.get('equipment') or {}),
-            class_resources=deepcopy(actor.get('class_resources') or {}))
-        try:
-            consume_attack_weapon_resource(preview, is_ranged=ranged)
-        except CombatAttackRollError:
-            can_weapon_attack = False
     from services.combat_ammunition_service import character_melee_reach
     reach = character_melee_reach(actor) if not actor_is_enemy else 5
     exits = (battlefield or {}).get('exit_cells') or []
@@ -108,10 +98,35 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
             anchor = actor.get('guard_position') or origin
             if chebyshev_distance(anchor, pos) > profile['guard_radius'] and not exits:
                 continue
-        in_range = check_attack_range(origin, pos, ranged, melee_reach=reach)[0]
+        weapon_plan = None
+        if not actor_is_enemy:
+            from services.combat_ai_weapon_range_service import character_attack_range
+            weapon_plan = character_attack_range(actor, distance)
+            ranged = weapon_plan['is_ranged']
+        in_range = weapon_plan['in_range'] if weapon_plan else check_attack_range(origin, pos, ranged, melee_reach=reach)[0]
         moved = None if in_range else ai_move_toward(origin, pos, budget, positions, str(actor['id']), grid_data)
         can_approach = moved and _movement_allowed(actor, origin, moved, positions)
-        if can_weapon_attack and (in_range or (can_approach and check_attack_range(moved, pos, ranged, melee_reach=reach)[0])):
+        approach_in_range = False
+        if can_approach:
+            if not actor_is_enemy:
+                weapon_plan = character_attack_range(actor, chebyshev_distance(moved, pos))
+                ranged = weapon_plan['is_ranged']
+                approach_in_range = weapon_plan['in_range']
+            else:
+                approach_in_range = check_attack_range(moved, pos, ranged, melee_reach=reach)[0]
+        can_weapon_attack = True
+        if not actor_is_enemy:
+            from services.combat_ammunition_service import consume_attack_weapon_resource
+            from services.combat_attack_roll_service import CombatAttackRollError
+            preview = SimpleNamespace(equipment=deepcopy(actor.get('equipment') or {}),
+                class_resources=deepcopy(actor.get('class_resources') or {}))
+            try:
+                consume_attack_weapon_resource(preview, is_ranged=ranged)
+            except CombatAttackRollError:
+                can_weapon_attack = False
+            if weapon_plan['long_range_disadvantage']:
+                score -= 8
+        if can_weapon_attack and (in_range or approach_in_range):
             add('attack', target, score=score, reason='拦截接近出口的对手' if exits and actor_is_enemy else
                 '攻击可见的落单目标' if profile['archetype'] == 'beast' and isolated else '攻击当前可接战目标',
                 _approach=bool(can_approach))
@@ -137,7 +152,7 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
             # phantom attack after an unreachable target or free extra action.
             add('disengage', score=score-12, reason='谨慎接近可见对手',
                 _destination={'x': moved['x'], 'y': moved['y']})
-        if not actor_is_enemy and not ranged and not cover['blocks_target'] and reach < distance * 5 <= reach + 5:
+        if not actor_is_enemy and not cover['blocks_target'] and reach < distance * 5 <= reach + 5:
             from services.combat_ai_maneuver_service import available_maneuvers
             if 'lunging' in available_maneuvers(actor):
                 add('attack', target, score=score + 5, attack_maneuver='lunging',

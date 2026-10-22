@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { buildCombatRuleTags } from '../combatRuleTags'
 
 describe('combatRuleTags', () => {
+  it('explains a long range weapon attack in Chinese', () => {
+    const tags = buildCombatRuleTags({ disadvantage: true, disadvantage_sources: ['long range'] })
+    expect(tags.find(tag => tag.key === 'disadvantage').title).toContain('超过正常射程：远程攻击劣势')
+  })
+
   it('explains feint advantage and hostile close range in Chinese', () => {
     const tags = buildCombatRuleTags({ advantage: true, disadvantage: true,
       advantage_sources: ['feinting attack: chosen target'], disadvantage_sources: ['close range'] })
