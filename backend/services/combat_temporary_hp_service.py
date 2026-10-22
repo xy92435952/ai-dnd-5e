@@ -208,6 +208,7 @@ async def apply_armor_of_agathys_retaliation_to_character(
     melee_hit: bool = True,
     retaliation_damage: int | None = None,
     session=None, combat=None, concentration_continuation=None,
+    defer_defense=True,
 ) -> dict[str, Any] | None:
     """Apply Armor of Agathys retaliation to a Character attacker."""
     if not melee_hit or not attacker_character_id:
@@ -226,6 +227,19 @@ async def apply_armor_of_agathys_retaliation_to_character(
     if session is not None:
         from api.deps import assert_character_in_session
         await assert_character_in_session(attacker, session, db)
+    if defer_defense and (concentration_continuation or {}).get('source') == 'active_attack':
+        from services.combat_incoming_attack_service import capture_incoming_hit, offer_incoming_reaction
+        incoming = capture_incoming_hit(attacker, attacker_id=defender.id, attacker_name=defender.name,
+            attack_roll={'hit': True}, damage=locked_damage, damage_type='cold', is_ranged=False)
+        incoming.update(is_attack=False, damage_source='armor_of_agathys',
+            active_aftermath_owner_id=str(attacker.id),
+            pending_attack_id=concentration_continuation['pending_attack_id'])
+        if await offer_incoming_reaction(db, session, combat, attacker, incoming):
+            return {'source': 'armor_of_agathys', 'defender_id': defender.id, 'defender_name': defender.name,
+                'target_id': attacker.id, 'target_name': attacker.name, 'damage_type': 'cold',
+                'base_damage': locked_damage, 'damage': None, 'awaiting_damage': True,
+                'target_new_hp': attacker.hp_current, 'target_state': build_character_target_state(attacker),
+                'concentration_check': None}
     from services.combat_resistance_service import apply_character_damage_resistance
     damage, _ = apply_character_damage_resistance(attacker, locked_damage, 'cold')
     damage_result = apply_character_damage(attacker, damage)
@@ -266,6 +280,7 @@ async def apply_armor_of_agathys_retaliation_to_character(
         "target_new_hp": attacker.hp_current,
         "target_state": target_state,
         "concentration_check": check.dice_result if check else None,
+        "awaiting_damage": False,
     }
 
 

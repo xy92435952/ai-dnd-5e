@@ -31,6 +31,31 @@ function setup(overrides = {}) {
 async function run(result) { await act(async () => result.current.handleAttack()) }
 
 describe('authoritative combat attacks', () => {
+  it('keeps the paid attack recoverable while its source chooses retaliation defense', async () => {
+    const prompt = { reactor_character_id: 'hero', resolution_stage: 'before_damage' }
+    damageRoll.mockResolvedValueOnce({ ...damage, pending_retaliation: true, pending_save: true, reaction_prompt: prompt })
+    const first = setup({ setReactionPrompt: vi.fn() })
+    await run(first.result)
+    expect(first.result.current.attackNeedsRecovery).toBe(true)
+    expect(first.deps.setSelectedTarget).not.toHaveBeenCalled()
+    expect(first.deps.setReactionPrompt).toHaveBeenCalledWith(prompt)
+    expect(first.deps.addLog).toHaveBeenCalledWith(expect.objectContaining({ rule_result: '实际伤害 10；原攻击已结算，等待反伤减免' }))
+    const intent = attackRoll.mock.calls[0][1]
+    first.unmount()
+    const next = setup()
+    await run(next.result)
+    expect(attackRoll.mock.calls[1][1]).toEqual(intent)
+    expect(damageRoll.mock.calls[1]).toEqual(['session', 'hit-1'])
+    expect(next.result.current.attackNeedsRecovery).toBe(false)
+  })
+  it('waits for a saved retaliation choice without resubmitting weapon damage', async () => {
+    const pending = { ...hit, pending_save: true, pending_retaliation: true }
+    const hook = setup({ combat: { combat_id: 'battle', turn_states: { hero: { pending_attack: pending } } } })
+    expect(hook.result.current.attackWaitingForSave).toBe(true)
+    await run(hook.result)
+    expect(damageRoll).not.toHaveBeenCalled()
+    expect(hook.deps.setError).toHaveBeenCalledWith(expect.stringContaining('等待反伤减免'))
+  })
   it('shows paid damage while waiting for concentration and preserves its recovery command', async () => {
     const prompt = { reactor_character_id: 'ward', trigger: 'failed_saving_throw' }
     damageRoll.mockResolvedValueOnce({ ...damage, pending_concentration: true, pending_save: true, reaction_prompt: prompt })
@@ -56,7 +81,7 @@ describe('authoritative combat attacks', () => {
     expect(damageRoll).not.toHaveBeenCalled()
     expect(hook.deps.setError).toHaveBeenCalledWith(expect.stringContaining('伤害已经结算'))
   })
-  it('does not show a late concentration prompt on another selected actor', async () => {
+  it.each(['pending_concentration', 'pending_retaliation'])('does not show a late %s prompt on another selected actor', async flag => {
     let finish
     damageRoll.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
     const hook = setup({ setReactionPrompt: vi.fn() })
@@ -64,7 +89,7 @@ describe('authoritative combat attacks', () => {
     await act(async () => { request = hook.result.current.handleAttack(); await Promise.resolve() })
     expect(damageRoll).toHaveBeenCalledTimes(1)
     hook.rerender({ ...hook.deps, playerId: 'other' })
-    await act(async () => { finish({ ...damage, pending_concentration: true, reaction_prompt: { id: 'old' } }); await request })
+    await act(async () => { finish({ ...damage, [flag]: true, reaction_prompt: { id: 'old' } }); await request })
     expect(hook.deps.setReactionPrompt).not.toHaveBeenCalled()
     expect(hook.deps.processingRef.current).toBe(false)
   })

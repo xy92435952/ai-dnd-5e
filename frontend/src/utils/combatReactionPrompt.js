@@ -102,6 +102,9 @@ export function getReactionOptionOutcome(prompt = {}, option = {}) {
 }
 
 export function getReactionPromptContext(prompt = {}) {
+  if (prompt.damage_source === 'armor_of_agathys' && prompt.resolution_stage === 'before_damage') {
+    return `${prompt.attacker_name || '对方'} 的寒冰护甲触发 ${prompt.incoming_damage} 点固定冷冻反伤；不使用反应时承受 ${prompt.damage_without_reaction ?? prompt.incoming_damage} 点，尚未扣除这次反伤。`
+  }
   if (prompt.context) return prompt.context
   if (prompt.resolution_stage === 'before_hit_confirmation') {
     return `${prompt.attacker_name || '攻击者'} 的攻击已达到你的 AC；选择是否施放护盾术，尚未掷伤害骰。`
@@ -129,7 +132,7 @@ export function getReactionPromptContext(prompt = {}) {
 export function getReactionPromptMeta(prompt = {}) {
   const items = []
   if (prompt.resolution_stage === 'before_attack') items.push('尚未掷攻击骰')
-  if (prompt.attack_roll !== undefined && prompt.player_ac !== undefined) {
+  if (prompt.is_attack !== false && prompt.attack_roll !== undefined && prompt.player_ac !== undefined) {
     items.push(`攻击 ${prompt.attack_roll} vs AC${prompt.player_ac}`)
   }
   if (prompt.resolution_stage === 'before_hit_confirmation') return [...items, '尚未掷伤害骰']

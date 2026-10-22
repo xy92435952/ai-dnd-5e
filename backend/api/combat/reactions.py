@@ -454,6 +454,10 @@ async def _use_reaction(
         from services.combat_active_damage_service import resolve_active_damage
         response = await resolve_active_damage(db, session=session, combat=combat, character=player, req=req)
         return await _project_ai_control_prompts_for_user(db, session, user_id, response)
+    if (ts.get('pending_attack_reaction') or {}).get('active_aftermath_owner_id'):
+        from services.combat_active_retaliation_service import resolve_active_retaliation
+        response = await resolve_active_retaliation(db, session=session, combat=combat, character=player, req=req)
+        return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     if (ts.get('pending_attack_reaction') or {}).get('resolution_stage') == 'before_hit_confirmation':
         from services.combat_active_hit_service import resolve_active_hit
         response = await resolve_active_hit(db, session=session, combat=combat, character=player, req=req)

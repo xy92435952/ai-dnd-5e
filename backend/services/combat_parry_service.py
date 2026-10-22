@@ -8,6 +8,8 @@ from services.dnd_rules import get_effective_derived, roll_dice
 
 
 def parry_option(actor, pending):
+    if pending.get('is_attack') is False:
+        return None
     level = battle_master_level(actor)
     if not level or 'parry' not in known_maneuvers(actor) or not can_take_reaction(actor):
         return None

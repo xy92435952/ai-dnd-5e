@@ -45,6 +45,19 @@ it('keeps two same-name objects as separate disarm choices', () => {
 })
 
 describe('ReactionPrompt', () => {
+  it('shows fixed armor retaliation without inventing an attack roll', () => {
+    const onReact = vi.fn()
+    render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={{
+      trigger: 'incoming_attack', is_attack: false, damage_source: 'armor_of_agathys',
+      resolution_stage: 'before_damage', reactor_character_id: 'hero', attacker_id: 'ward', attacker_name: '法师',
+      pending_reaction_id: 'cold', attack_roll: 0, player_ac: 15, incoming_damage: 10, damage_without_reaction: 10,
+      target_hp_before_damage: 30, options: [{ type: 'absorb_elements', label: '吸收元素', damage_after_reaction: 5 }],
+    }} />)
+    expect(screen.getByText(/寒冰护甲触发 10 点固定冷冻反伤/)).toBeInTheDocument()
+    expect(screen.queryByText(/攻击 0 vs AC/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /吸收元素/ }))
+    expect(onReact).toHaveBeenCalledWith('absorb_elements', 'ward', 'hero', expect.objectContaining({ pending_reaction_id: 'cold' }))
+  })
   it('binds Riposte to the attacker who missed', () => {
     const onReact = vi.fn()
     render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={{

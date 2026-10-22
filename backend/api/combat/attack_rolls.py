@@ -492,7 +492,8 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
 
     # ── Clear pending_attack ──
     from services.combat_active_aftermath_service import stage_active_concentration
-    concentration_prompt = stage_active_concentration(combat, player, pending)
+    concentration_prompt = await stage_active_concentration(db, combat, player, pending)
+    aftermath_state = _get_ts(combat, player.id).get("pending_attack") or {}
     ts = _get_ts(combat, attacker_entity_id)
     if not concentration_prompt:
         ts.pop("pending_attack", None)
@@ -602,7 +603,9 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
         "outcome":              outcome,
         "can_smite":            followups["can_smite"],
         "pending_movement": followups["pending_movement"],
-        "pending_save": bool(concentration_prompt), "pending_concentration": bool(concentration_prompt),
+        "pending_save": bool(concentration_prompt),
+        "pending_concentration": bool(aftermath_state.get("pending_concentration")),
+        "pending_retaliation": bool(aftermath_state.get("pending_retaliation")),
         "reaction_prompt": concentration_prompt,
         "is_crit":              damage_resolution.is_crit,
         "concentration_check":  conc_log.dice_result if conc_log else None,
@@ -661,7 +664,8 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
             weapon_resource=pending.get("weapon_resource"),
             concentration_check=conc_log.dice_result if conc_log else None,
             reaction_prompt=concentration_prompt, pending_save=bool(concentration_prompt),
-            pending_concentration=bool(concentration_prompt),
+            pending_concentration=bool(aftermath_state.get("pending_concentration")),
+            pending_retaliation=bool(aftermath_state.get("pending_retaliation")),
             combat_over=combat_over,
             outcome=outcome,
         ),

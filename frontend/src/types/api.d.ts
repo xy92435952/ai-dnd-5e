@@ -2993,6 +2993,11 @@ export interface components {
              */
             pending_movement: boolean;
             /**
+             * Pending Retaliation
+             * @default false
+             */
+            pending_retaliation: boolean;
+            /**
              * Pending Save
              * @default false
              */

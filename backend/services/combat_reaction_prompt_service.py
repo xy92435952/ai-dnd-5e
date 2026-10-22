@@ -173,6 +173,10 @@ def build_reaction_prompt(
     elif stage == "after_damage":
         available_reactions = [item for item in available_reactions if item["type"] == "hellish_rebuke"]
 
+    if pending_reaction.get('is_attack') is False and stage == 'before_damage':
+        # Fixed retaliation is damage, not a new attack or a damage roll.
+        available_reactions = [item for item in available_reactions if item['type'] == 'absorb_elements']
+
     if (getattr(player_check,'class_resources',None) or {}).get('wild_shape_active') and (getattr(player_check,'level',1) or 1) < 18:
         available_reactions = [item for item in available_reactions if item['type'] not in {'shield', 'absorb_elements', 'hellish_rebuke', 'counterspell', 'feather_fall'}]
 
@@ -201,6 +205,8 @@ def build_reaction_prompt(
                     f"下次近战命中附加 {reaction['slot_level_number']}d6 同类伤害")
 
     return True, True, {
+        "is_attack": pending_reaction.get('is_attack', True),
+        "damage_source": pending_reaction.get('damage_source'),
         "pending_reaction_id": pending_reaction.get("pending_reaction_id"),
         "resolution_stage": stage,
         "can_react": True,
