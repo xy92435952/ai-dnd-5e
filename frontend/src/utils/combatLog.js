@@ -418,6 +418,12 @@ function buildDiceSections(dice = null) {
 
   const damage = formatDamageValue(displayDice.damage)
   if (damage !== null) entries.push(`伤害 ${damage}`)
+  const hitRiderRolls = displayDice.dice?.hit_rider_rolls || displayDice.damage_roll?.hit_rider_rolls || []
+  for (const roll of hitRiderRolls) {
+    if (roll?.source === 'absorb_elements' && Array.isArray(roll.rolls) && Number.isFinite(roll.total)) {
+      entries.push(`吸收元素附伤（${localizedDamageType(roll.damage_type) || '元素'}） ${roll.notation} (${roll.rolls.join('+')}) = ${roll.total}`)
+    }
+  }
   if (Array.isArray(displayDice.damage_resolution_components)) {
     for (const component of displayDice.damage_resolution_components) {
       const before = component?.damage_before_resistance

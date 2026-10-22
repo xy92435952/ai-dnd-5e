@@ -25,6 +25,24 @@ beforeEach(() => {
     dice_detail: { base_roll: { notation: '2d6', rolls: [3, 4], total: 7 } } })
 })
 describe('authoritative spell flow', () => {
+  it('displays original absorb dice and critical extra dice without rerolling them locally', async () => {
+    spellConfirm.mockResolvedValue({ narration: '近战法术命中', caster_state: { class_resources: {} }, dice_detail: {
+      base_roll: { notation: '1d8', rolls: [5], total: 5 },
+      hit_rider_rolls: [
+        { notation: '2d6', rolls: [3, 4], total: 7, label: '吸收元素附加伤害' },
+        { notation: '2d6', rolls: [1, 6], total: 7, label: '吸收元素附加伤害' },
+      ],
+    } })
+    const p = props()
+    const { result } = renderHook(() => useCombatSpellFlow(p))
+    await act(() => result.current.handleCastSpell(spell, 1))
+    expect(p.showDice).toHaveBeenCalledTimes(3)
+    expect(p.showDice).toHaveBeenNthCalledWith(2, expect.objectContaining({ source: 'server', faces: 6,
+      count: 2, rolls: [3, 4], result: 7, label: '吸收元素附加伤害' }))
+    expect(p.showDice).toHaveBeenNthCalledWith(3, expect.objectContaining({ rolls: [1, 6] }))
+    expect(p.setClassResources).toHaveBeenCalledWith({})
+    expect(rollDice3D).not.toHaveBeenCalled()
+  })
   it('animates the server feint die separately from spell damage', async () => {
     spellConfirm.mockResolvedValue({ narration: '命中', dice_detail: {
       base_roll: { notation: '1d10', rolls: [5], total: 5 },

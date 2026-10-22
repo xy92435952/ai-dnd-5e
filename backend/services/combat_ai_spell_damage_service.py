@@ -8,11 +8,11 @@ from models import Character
 from services.combat_ai_spell_models import AiSpellResolution
 from services.combat_evasion_service import resolve_save_damage, spell_half_on_save
 from services.combat_legendary_resistance_service import maybe_use_legendary_resistance
-from services.combat_resistance_service import apply_character_damage_resistance
+from services.combat_resistance_service import apply_character_damage_resistance, enemy_damage_resistances
 from services.combat_service import CombatService
 from services.combat_spell_damage_component_service import (
     apply_save_to_damage_components,
-    normalize_damage_components,
+    group_spell_damage_components,
     resolve_spell_damage_components,
 )
 from services.combat_spell_damage_type_service import resolve_spell_damage_type
@@ -135,6 +135,14 @@ async def apply_ai_damage_spell(
         (enemy for enemy in enemies if str(enemy.get("id")) == str(resolution.spell_target)),
         None,
     )
+    target_character = None if target_enemy else await db.get(Character, resolution.spell_target)
+    if target_enemy is not None or target_character is not None:
+        from services.combat_spell_hit_rider_service import add_spell_hit_riders
+        total_damage, dice_detail, damage_components = add_spell_hit_riders(
+            caster=caster, combat=combat, spell_name=resolution.spell_name, spell=resolution.spell_data,
+            attack_roll=resolution.attack_roll, damage=total_damage, dice_detail=dice_detail,
+            components=damage_components, roll_dice_func=roll_dice_func)
+        resolution.dice_detail = dice_detail
     if target_enemy:
         save_damage = resolve_ai_save_damage(
             target_enemy,
@@ -179,7 +187,6 @@ async def apply_ai_damage_spell(
         session.game_state = dict(state)
         flag_modified_func(session, "game_state")
     else:
-        target_character = await db.get(Character, resolution.spell_target)
         if target_character:
             save_damage = resolve_ai_character_save_damage(
                 target_character,
@@ -202,7 +209,8 @@ async def apply_ai_damage_spell(
                 damage_type=damage_type,
                 damage_components=target_components,
             )
-            apply_character_damage(target_character, total_damage)
+            apply_character_damage(target_character, total_damage,
+                is_critical=bool((resolution.attack_roll or {}).get("is_crit")))
             resolution.target_new_hp = target_character.hp_current
             resolution.save_result = save_damage["save_result"]
             resolution.target_state = _character_damage_target_state(
@@ -420,7 +428,7 @@ def apply_enemy_spell_damage(
     damage_components: list[dict[str, Any]] | None = None,
 ) -> int:
     component_results = []
-    for component in normalize_damage_components(damage_components):
+    for component in group_spell_damage_components(damage_components):
         base_damage = component["damage"]
         component_type = component.get("damage_type")
         component_damage = base_damage
@@ -428,7 +436,7 @@ def apply_enemy_spell_damage(
             component_damage = combat_service.apply_damage_with_resistance(
                 base_damage,
                 component_type,
-                enemy.get("resistances", []),
+                enemy_damage_resistances(enemy),
                 enemy.get("immunities", []),
                 enemy.get("vulnerabilities", []),
             )
@@ -440,7 +448,7 @@ def apply_enemy_spell_damage(
         return combat_service.apply_damage_with_resistance(
             damage,
             damage_type,
-            enemy.get("resistances", []),
+            enemy_damage_resistances(enemy),
             enemy.get("immunities", []),
             enemy.get("vulnerabilities", []),
         )
@@ -455,7 +463,7 @@ def apply_character_spell_damage(
     damage_components: list[dict[str, Any]] | None = None,
 ) -> int:
     component_results = []
-    for component in normalize_damage_components(damage_components):
+    for component in group_spell_damage_components(damage_components):
         component_damage, _resistance_applied = apply_character_damage_resistance(
             character,
             component["damage"],

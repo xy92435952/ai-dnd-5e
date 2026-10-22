@@ -14,10 +14,11 @@ from services.combat_concentration_effect_service import (
 )
 from services.combat_condition_immunity_service import is_condition_immune
 from services.combat_legendary_resistance_service import maybe_use_legendary_resistance
-from services.combat_resistance_service import apply_character_damage_resistance
+from services.combat_resistance_service import apply_character_damage_resistance, enemy_damage_resistances
 from services.combat_service import CombatService
 from services.combat_spell_damage_component_service import (
     normalize_damage_components,
+    group_spell_damage_components,
     resolve_spell_damage_components,
 )
 from services.combat_spell_damage_type_service import resolve_spell_damage_type
@@ -261,7 +262,7 @@ def _apply_enemy_damage_components(
     components: list[dict[str, Any]] | None,
 ) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
-    for component in normalize_damage_components(components):
+    for component in group_spell_damage_components(components):
         base_damage = component["damage"]
         damage_type = component.get("damage_type")
         applied_damage = base_damage
@@ -269,7 +270,7 @@ def _apply_enemy_damage_components(
             applied_damage = svc.apply_damage_with_resistance(
                 base_damage,
                 damage_type,
-                enemy.get("resistances", []),
+                enemy_damage_resistances(enemy),
                 enemy.get("immunities", []),
                 enemy.get("vulnerabilities", []),
             )
@@ -287,7 +288,7 @@ def _apply_character_damage_components(
     components: list[dict[str, Any]] | None,
 ) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
-    for component in normalize_damage_components(components):
+    for component in group_spell_damage_components(components):
         base_damage = component["damage"]
         damage_type = component.get("damage_type")
         if damage_type:
@@ -490,7 +491,7 @@ async def apply_spell_damage_to_target(
             applied_damage = svc.apply_damage_with_resistance(
                 damage_before_resistance,
                 damage_type,
-                target_enemy.get("resistances", []),
+                enemy_damage_resistances(target_enemy),
                 target_enemy.get("immunities", []),
                 target_enemy.get("vulnerabilities", []),
             )

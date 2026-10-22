@@ -53,8 +53,8 @@ def spell_support(name, spell):
         return support_entry('simplified', summaries[core], combat_mode='action',
             limitations=['采用当前 5 尺方格战场；光照、材料和装备掉落细节未完整模拟。'])
     if canonical == 'Absorb Elements':
-        return support_entry('simplified', '通过元素伤害反应提示使用；抗性到下一回合开始，附伤限下一回合首次近战武器或徒手命中。',
-            combat_mode='reaction', limitations=['近战法术的附伤尚未接通；仅覆盖已实现的受伤触发入口。',
+        return support_entry('simplified', '通过元素伤害反应提示使用；抗性到下一回合开始，附伤限下一回合首次近战命中，含武器、徒手及近战法术。',
+            combat_mode='reaction', limitations=['仅覆盖已实现的受伤触发入口；法术攻击的完整防御反应窗口尚未接通。',
                 '目前自动使用最低可用普通法术位；施法成分、契约及种族资源尚未完整接入。'])
     if canonical in REACTIONS:
         return support_entry('simplified', '通过对应反应提示使用；不能作为普通行动直接施放。',

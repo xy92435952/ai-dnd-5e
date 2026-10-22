@@ -378,6 +378,15 @@ async def apply_confirmed_spell_effects(
             dice_detail=result.dice_detail,
             total_damage=result.result_damage,
         )
+        if target is not None and attack_hit is True:
+            from services.combat_spell_hit_rider_service import add_spell_hit_riders
+            caster = await db.get(Character, caster_id) if caster_id else None
+            result.result_damage, result.dice_detail, damage_components = add_spell_hit_riders(
+                caster=caster, combat=combat, spell_name=spell_name, spell=spell, attack_roll=attack_roll,
+                damage=result.result_damage, dice_detail=result.dice_detail, components=damage_components)
+            # An attack spell has no damage save; retain the complete hit total.
+            if result.dice_detail.get('absorb_elements'):
+                save_damage['damage'] = result.result_damage
         save_components = apply_save_to_damage_components(
             damage_components,
             save_result=save_result,
@@ -392,6 +401,7 @@ async def apply_confirmed_spell_effects(
             target_id,
             save_damage["damage"],
             save_result=save_result,
+            is_critical=bool(is_crit and attack_hit),
             spell_name=spell_name,
             spell=spell,
             damage_components=save_components,

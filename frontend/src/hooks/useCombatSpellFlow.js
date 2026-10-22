@@ -113,10 +113,10 @@ export function useCombatSpellFlow({
       playResult(result, { recovery: Boolean(command || pending),
         eventId: `${sessionId}:spell:${prepared.pending_spell_id}`, fallback: 'spell' })
       const detail = result.dice_detail || {}
-      for (const die of [detail.base_roll, ...(detail.extra_rolls || []), ...(detail.crit_rolls || [])].filter(Boolean)) {
+      for (const die of [detail.base_roll, ...(detail.extra_rolls || []), ...(detail.crit_rolls || []), ...(detail.hit_rider_rolls || [])].filter(Boolean)) {
         const { faces } = parseDiceNotation(die.notation || prepared.damage_dice || prepared.heal_dice || '1d6')
         showDice?.({ source: 'server', faces, result: die.total, rolls: die.rolls,
-          count: die.rolls?.length || 1, label: prepared.spell_name || saved?.intent?.spell_name || '法术结算' })
+          count: die.rolls?.length || 1, label: die.label || prepared.spell_name || saved?.intent?.spell_name || '法术结算' })
       }
       if (result.target_state?.save?.bardic_inspiration?.spent) setUseBardicSpellSave?.(false)
       if (detail.maneuver_damage) {

@@ -137,6 +137,21 @@ def normalize_damage_components(components: list[dict[str, Any]] | None) -> list
     return normalized
 
 
+def group_spell_damage_components(components: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    """One hit defends each damage type once, including upcast and hit riders.
+
+    Retain uncombined raw components in dice_detail; the target's breakdown is
+    grouped so it does not assign a misleading individually rounded result.
+    """
+    groups = {}
+    for component in normalize_damage_components(components):
+        groups.setdefault(component.get('damage_type'), []).append(component)
+    return [values[0] if len(values) == 1 else {
+        'damage_type': kind, 'damage': sum(value['damage'] for value in values),
+        'parts': values,
+    } for kind, values in groups.items()]
+
+
 def resolve_spell_damage_components(
     spell_name: str | None,
     spell: dict[str, Any] | None,
@@ -215,8 +230,8 @@ def apply_save_to_damage_components(
     half_on_save: bool,
     target: dict[str, Any] | object | None,
 ) -> list[dict[str, Any]]:
-    """Scale each component by save/evasion outcome before resistance is applied."""
-    normalized = normalize_damage_components(components)
+    """Group each type before save/evasion division and subsequent resistance."""
+    normalized = group_spell_damage_components(components)
     if not normalized or not save_result:
         return normalized
 

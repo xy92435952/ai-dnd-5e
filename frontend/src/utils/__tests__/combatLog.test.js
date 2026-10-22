@@ -7,6 +7,17 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it.each(['dice', 'damage_roll'])('shows the original absorbed spell damage dice from %s', key => {
+    const view = buildCombatLogView({ dice_result: { damage: 12,
+      [key]: { hit_rider_rolls: [
+        { source: 'absorb_elements', damage_type: 'cold', notation: '2d6', rolls: [2, 3], total: 5 },
+        { source: 'absorb_elements', damage_type: 'cold', notation: '2d6', rolls: [1, 3], total: 4 },
+      ] },
+    } })
+    expect(view.sections.find(section => section.kind === 'dice').items).toEqual([
+      '伤害 12', '吸收元素附伤（寒冷） 2d6 (2+3) = 5', '吸收元素附伤（寒冷） 2d6 (1+3) = 4',
+    ])
+  })
   it('separates reaction reduction from the following resistance in the damage log', () => {
     const view = buildCombatLogView({ dice_result: { total_damage: 2,
       damage_resolution_components: [{ damage_type: 'slashing', damage_before_reaction: 11,
