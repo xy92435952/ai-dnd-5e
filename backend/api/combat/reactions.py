@@ -389,8 +389,8 @@ async def use_reaction(
     db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id),
 ):
     """Resolve a saved combat reaction or saving throw and continue its interrupted action."""
-    from services.combat_legendary_continuation_service import finish_legendary_reaction
-    return await finish_legendary_reaction(db, session_id=session_id, req=req,
+    from services.combat_active_protection_service import finish_active_protection
+    return await finish_active_protection(db, session_id=session_id, req=req,
         user_id=user_id, resolve_reaction=_use_reaction)
 
 

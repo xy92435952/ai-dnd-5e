@@ -31,6 +31,41 @@ function setup(overrides = {}) {
 async function run(result) { await act(async () => result.current.handleAttack()) }
 
 describe('authoritative combat attacks', () => {
+  it('waits for Protection without fabricated dice or a miss and retries the original attack', async () => {
+    attackRoll.mockResolvedValueOnce({ awaiting_attack: true, pending_save: true, hit: false,
+      reaction_prompt: null, narration: '等待另一位玩家护卫，尚未掷骰。', dice_result: { attack: {} } })
+    const first = setup({ setReactionPrompt: vi.fn() })
+    await run(first.result)
+    const intent = attackRoll.mock.calls[0][1]
+    expect(first.deps.showDice).not.toHaveBeenCalled()
+    expect(damageRoll).not.toHaveBeenCalled()
+    expect(playAudio).not.toHaveBeenCalled()
+    expect(first.deps.addLog).toHaveBeenCalledWith(expect.objectContaining({ rule_result: '等待护卫选择' }))
+    expect(first.result.current.attackNeedsRecovery).toBe(true)
+    first.unmount()
+    const restored = setup()
+    await run(restored.result)
+    expect(attackRoll.mock.calls[1][1]).toEqual(intent)
+    expect(damageRoll).toHaveBeenCalledExactlyOnceWith('session', 'hit-1')
+  })
+  it('recovers the saved pre-roll declaration from another device without inventing a new request', async () => {
+    const intent = { request_id: 'server-request', entity_id: 'hero', target_id: 'enemy-1',
+      combat_id: 'battle', action_type: 'melee', expected_turn_token: '1:0:hero' }
+    const hook = setup({ selectedTarget: null, combat: { combat_id: 'battle',
+      turn_states: { hero: { pending_attack_intent: intent } } } })
+    await run(hook.result)
+    expect(attackRoll).toHaveBeenCalledExactlyOnceWith('session', intent)
+    expect(damageRoll).toHaveBeenCalledExactlyOnceWith('session', 'hit-1')
+  })
+  it('clears a cancelled declaration without showing a die or spending damage', async () => {
+    attackRoll.mockResolvedValueOnce({ resolution: 'interrupted', hit: false,
+      narration: '原攻击已无法发动；尚未掷骰。' })
+    const hook = setup()
+    await run(hook.result)
+    expect(hook.deps.showDice).not.toHaveBeenCalled()
+    expect(damageRoll).not.toHaveBeenCalled()
+    expect(hook.result.current.attackNeedsRecovery).toBe(false)
+  })
   it('does not fabricate a damage die for a flat unarmed critical hit', async () => {
     attackRoll.mockResolvedValue({ ...hit, damage_dice: '4', is_crit: true })
     damageRoll.mockResolvedValue({ ...damage, damage_dice: '4', damage_rolls: [], critical_damage_rolls: [],

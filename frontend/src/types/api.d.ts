@@ -641,8 +641,7 @@ export interface paths {
         put?: never;
         /**
          * Attack Roll
-         * @description 两步攻击流程 Step 1：仅掷 d20 攻击检定，判定命中/未中/暴击/大失手。
-         *     不掷伤害骰、不扣 HP。结果暂存到 turn_states.pending_attack 供 /damage-roll 使用。
+         * @description 两步攻击：先处理护卫，再掷命中骰；命中后由原攻击者确认伤害。
          */
         post: operations["attack_roll_game_combat__session_id__attack_roll_post"];
         delete?: never;
@@ -2917,12 +2916,22 @@ export interface components {
              */
             attack_maneuver_resolved: boolean;
             /**
+             * Attack Roll Resumed
+             * @default false
+             */
+            attack_roll_resumed: boolean;
+            /**
              * Attack Save Resolved
              * @default false
              */
             attack_save_resolved: boolean;
             /** Attacker Hp Current */
             attacker_hp_current?: number | null;
+            /**
+             * Awaiting Attack
+             * @default false
+             */
+            awaiting_attack: boolean;
             /** Combat Over */
             combat_over?: boolean | null;
             /** Damage */

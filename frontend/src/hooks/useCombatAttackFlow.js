@@ -1,5 +1,5 @@
 import { useCombatAudio } from '../audio/useCombatAudio'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { gameApi } from '../api/client'
 import { applyActionResultEntityStates, formatWeaponResourceLog, getCombatTurnToken, parseDiceNotation } from '../utils/combat'
 import { formatCombatError } from '../utils/combatErrors'
@@ -68,7 +68,9 @@ export function useCombatAttackFlow({
   const playResult = useCombatAudio(sessionId, isMultiplayer)
   const key = `combat-attack:${sessionId}:${playerId}:${combat?.combat_id}`
   const [retry, setRetry] = useState(null)
-  const command = retry?.key === key ? retry.command : readCommand(key)
+  const serverIntent = combat?.turn_states?.[playerId]?.pending_attack_intent
+  const command = useMemo(() => (retry?.key === key ? retry.command : readCommand(key))
+    || (serverIntent ? { intent: serverIntent } : null), [retry, key, serverIntent])
   const pending = combat?.turn_states?.[playerId]?.pending_attack
   const pendingAttack = pending?.hit || pending?.maneuver_prompt ? pending : command?.pending
   const activeKey = useRef(key)
@@ -116,6 +118,20 @@ export function useCombatAttackFlow({
         }
         const result = await gameApi.attackRoll(sessionId, saved.intent)
         needsRefresh = true
+        if (result.awaiting_attack) {
+          remember({ intent: saved.intent })
+          if (!stillActive()) return
+          setReactionPrompt?.(result.reaction_prompt || null)
+          addLog({ role: 'player', content: result.narration || '等待护卫选择，尚未掷骰。',
+            log_type: 'combat', rule_result: '等待护卫选择', dice_result: result.dice_result })
+          return
+        }
+        if (result.resolution === 'interrupted') {
+          remember(null)
+          completed = true
+          if (stillActive()) addLog({ role: 'system', content: result.narration, log_type: 'combat' })
+          return
+        }
         if (result.hit || result.pending_maneuver) {
           attack = result
           saved = { ...saved, pending: result }

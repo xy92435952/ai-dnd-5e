@@ -15,6 +15,15 @@ function props(overrides = {}) {
 }
 
 describe('reaction command lifecycle', () => {
+  it('returns a protected attack to its original actor without scheduling AI', async () => {
+    useReaction.mockResolvedValue({ attack_roll_resumed: true, pending_save: false, reaction_prompt: null,
+      dice_roll: { faces: 20, rolls: [18, 16], result: 16, count: 2 } })
+    const deps = props()
+    const hook = renderHook(() => useCombatReactionFlow(deps))
+    await act(async () => hook.result.current.handleReaction('protection'))
+    expect(deps.showDice).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ rolls: [18, 16], source: 'server' }))
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+  })
   beforeEach(() => {
     sessionStorage.clear()
     vi.resetAllMocks()

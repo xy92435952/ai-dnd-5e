@@ -352,6 +352,7 @@ def _project_turn_states_for_viewer(
 ) -> dict:
     private_keys = {
         "pending_attack",
+        "pending_attack_intent",
         "pending_spell",
         "pending_smite",
         "pending_attack_reaction",
@@ -376,9 +377,12 @@ def _project_turn_states_for_viewer(
         if not isinstance(state, dict):
             projected[entity_id] = state
             continue
+        declaration = state.get('pending_attack_declaration')
         state = {key: value for key, value in state.items() if key not in {
-            'pending_movement_continuation', 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution'}}
+            'pending_movement_continuation', 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution', 'pending_attack_declaration'}}
         if _viewer_matches_character(viewer_character_id, entity_id):
+            if declaration:
+                state['pending_attack_intent'] = declaration['payload']
             projected[entity_id] = state
             continue
         public_state = {

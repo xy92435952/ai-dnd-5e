@@ -56,17 +56,21 @@ def choice(character, combat, prompt, kind='protection'):
 @pytest.mark.parametrize('kind', ['protection', 'decline', 'advantage'])
 async def test_protection_preserves_trigger_position_and_does_not_spend_attack_early(client, db_session,
         protection_battle, combat_server_dice, monkeypatch, source, kind):
-    from services.combat_service import CombatService
+    from api.combat._shared import svc as ready_service
+    from services.combat_opportunity_attack_service import svc as opportunity_service
     session, guard, combat, headers, decision, ward = protection_battle
     body, source_id, _ = await prepare(db_session, protection_battle, source)
     if kind == 'advantage': ward.conditions = ['blinded']
     await db_session.commit()
-    original = CombatService.resolve_melee_attack
+    service = opportunity_service if source == 'opportunity' else ready_service
+    original = service.resolve_melee_attack
     calls = []
     def observe(*args, **kwargs):
         calls.append(kwargs)
         return original(*args, **kwargs)
-    monkeypatch.setattr(CombatService, 'resolve_melee_attack', staticmethod(observe))
+    # Patch the actual injected instance: earlier tests may restore an instance
+    # attribute which shadows the class method without changing its behavior.
+    monkeypatch.setattr(service, 'resolve_melee_attack', observe)
     url = f'/game/combat/{session.id}'
     first = await client.post(url + '/move', headers=headers, json=body)
     assert first.status_code == 200, first.text

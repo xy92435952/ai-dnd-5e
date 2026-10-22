@@ -42,6 +42,8 @@ class CombatActionResult(BaseModel):
     pending_save: bool = False
     pending_movement: bool = False
     pending_maneuver: bool = False
+    awaiting_attack: bool = False
+    attack_roll_resumed: bool = False
     attack_maneuver_resolved: bool = False
     attack_save_resolved: bool = False
     maneuver_effect: Optional[dict[str, Any]] = None

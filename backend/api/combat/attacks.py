@@ -61,7 +61,7 @@ async def combat_action(session_id: str, req: CombatActionRequest,
                 if int(enemy.get("hp_current", 0)) > 0), None)
         if not target_id:
             raise HTTPException(400, "没有可攻击的目标")
-        completed = record and ((not (record.response or {}).get("hit") and not (record.response or {}).get('pending_maneuver')) or combat_receipt(
+        completed = record and ((not (record.response or {}).get("hit") and not (record.response or {}).get('pending_maneuver') and not (record.response or {}).get('awaiting_attack')) or combat_receipt(
             session, f"damage:{(record.response or {}).get('pending_attack_id')}"))
         with atomic_combat_batch(db):
             attack = await attack_roll(session_id, AttackRollRequest(
@@ -69,7 +69,7 @@ async def combat_action(session_id: str, req: CombatActionRequest,
                 entity_id=actor_id, target_id=target_id, action_type="ranged" if req.is_ranged else "melee",
                 is_offhand=is_offhand, weapon_name=req.weapon_name,
             ), db, user_id)
-            waiting = bool(attack.get('pending_maneuver') or attack.get('pending_save'))
+            waiting = bool(attack.get('pending_maneuver') or attack.get('pending_save') or attack.get('awaiting_attack'))
             damage = await damage_roll(session_id, DamageRollRequest(pending_attack_id=attack["pending_attack_id"]), db, user_id) if attack["hit"] and not waiting else {}
         response = {**attack, **damage, "action": "offhand_attack" if is_offhand else "attack",
                 "target_id": attack.get('target_id') or attack["dice_result"].get("target_id"),

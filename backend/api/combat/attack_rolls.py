@@ -56,6 +56,14 @@ async def attack_roll(
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
 ):
+    """两步攻击：先处理护卫，再掷命中骰；命中后由原攻击者确认伤害。"""
+    from api.combat._shared import _project_combat_event_for_user
+    response = await _execute_attack_roll(session_id, req, db, user_id)
+    session = await get_session_or_404(session_id, db)
+    return await _project_combat_event_for_user(db, session, user_id, response)
+
+
+async def _execute_attack_roll(session_id, req, db, user_id, *, continuation=None):
     """
     两步攻击流程 Step 1：仅掷 d20 攻击检定，判定命中/未中/暴击/大失手。
     不掷伤害骰、不扣 HP。结果暂存到 turn_states.pending_attack 供 /damage-roll 使用。
@@ -67,7 +75,7 @@ async def attack_roll(
     if req.maneuver is None:
         payload.pop('maneuver', None)  # Preserve pre-maneuver receipt fingerprints.
     record = combat_receipt(session, receipt_key)
-    if record:
+    if record and continuation is None:
         await assert_can_act(session, user_id, record.actor_character_id, db,
                              require_current_turn=False, allow_incapacitated=True)
         return replay_combat_response(record, payload)
@@ -76,7 +84,8 @@ async def attack_roll(
     if not session.combat_active:
         raise HTTPException(400, "当前不在战斗中")
     # 多人联机：校验该用户有权操作攻击者
-    await assert_can_act(session, user_id, req.entity_id, db)
+    if continuation is None:
+        await assert_can_act(session, user_id, req.entity_id, db)
 
     combat_result = await db.execute(select(CombatState).where(CombatState.session_id == session_id))
     combat = combat_result.scalars().first()
@@ -89,9 +98,11 @@ async def attack_roll(
     assert_no_pending_attack(combat)
     assert_no_pending_spell(combat)
     assert_no_pending_smite(combat)
-    await assert_no_pending_reaction(db, combat)
+    if continuation is None:
+        await assert_no_pending_reaction(db, combat)
 
-    await db.refresh(session)
+    if continuation is None:
+        await db.refresh(session)
     player    = await db.get(Character, req.entity_id)
     if not player:
         raise HTTPException(404, "攻击者不存在")
@@ -100,6 +111,9 @@ async def attack_roll(
     state       = session.game_state or {}
     enemies     = list(state.get("enemies", []))
 
+    from services.combat_active_protection_service import (
+        prepare_active_protection, AttackProtectionPending, save_waiting_attack, save_declaration,
+    )
     try:
         prepared = await prepare_attack_roll(
             db,
@@ -120,8 +134,15 @@ async def attack_roll(
             use_bardic_inspiration=req.use_bardic_inspiration,
             bardic_inspiration_roll=None,
             enemies=enemies,
+            before_roll=lambda target: prepare_active_protection(db, session, combat, player, target,
+                req, payload, continuation=continuation),
         )
+    except AttackProtectionPending as waiting:
+        return await save_waiting_attack(db, session, combat, player, req, payload, prompt=waiting.prompt)
     except CombatAttackRollError as exc:
+        if continuation is not None:
+            save_declaration(combat, player_id, None)
+            return await save_waiting_attack(db, session, combat, player, req, payload, cancelled=exc.detail)
         raise HTTPException(exc.status_code, exc.detail) from exc
     prepared.pending_attack.update(combat_id=str(combat.id), turn_token=req.expected_turn_token)
     from services.combat_precision_attack_service import offer_precision_attack

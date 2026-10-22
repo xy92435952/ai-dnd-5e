@@ -98,6 +98,7 @@ async def prepare_attack_roll(
     weapon_name: str | None = None,
     use_war_magic: bool = False,
     maneuver: str | None = None,
+    before_roll: Callable | None = None,
     combat_service: CombatService = svc,
     roll_attack_func: Callable[..., dict[str, Any]] = roll_attack,
     get_turn_state_func: Callable[[Any, str], dict[str, Any]] = get_turn_state,
@@ -185,6 +186,27 @@ async def prepare_attack_roll(
     weapon_equipment = deepcopy(player.equipment or {})
     attack_grip(weapon_data(range_weapon), is_ranged=is_ranged, equipment=weapon_equipment,
         extra_hands=player_derived['_attack_extra_hands'])
+    protection = None
+    if before_roll is not None:
+        from types import SimpleNamespace
+        preview = SimpleNamespace(equipment=deepcopy(weapon_equipment), class_resources=deepcopy(player.class_resources or {}),
+            feats=deepcopy(getattr(player, 'feats', None) or []), derived=deepcopy(player_derived))
+        if not form and not is_martial_arts and not (is_offhand and not is_ranged):
+            consume_attack_weapon_resource(preview, is_ranged=is_ranged,
+                weapon_name=offhand_weapon.get('name') if offhand_weapon else weapon_name)
+        # Invalid optional resources must fail before anyone spends a reaction.
+        try:
+            if use_lucky:
+                spend_lucky_point(preview, d20_before=10, lucky_d20_value=10, context='attack_roll')
+            if use_bardic_inspiration:
+                spend_bardic_inspiration(preview, bardic_roll=1, context='attack_roll')
+        except (LuckyFeatError, BardicInspirationError) as exc:
+            raise CombatAttackRollError(exc.status_code, exc.detail) from exc
+        protection = await before_roll(target)
+        turn_state = get_turn_state_func(combat, player_id)
+        turn_state = validate_attack_turn_state(turn_state, max_attacks=max_attacks,
+            is_offhand=is_offhand, is_bonus_action_attack=is_martial_arts or use_war_magic,
+            requires_attack_history=not use_war_magic)
     if form:
         natural = natural_weapon(player, int(turn_state.get('attacks_made',0)))
         weapon_resource_use = WeaponResourceUse(weapon=natural, weapon_name=natural['name'])
@@ -225,6 +247,9 @@ async def prepare_attack_roll(
     )
     attacker_advantage = bool(attacker_advantage_sources)
     attacker_disadvantage = bool(attacker_disadvantage_sources)
+    if protection:
+        attacker_disadvantage = True
+        attacker_disadvantage_sources = _append_unique(attacker_disadvantage_sources, 'protection fighting style')
     defense_advantage = bool(defense_advantage_sources)
     defense_disadvantage = bool(defense_disadvantage_sources)
     assassinate = bool(player_derived.get("subclass_effects", {}).get("assassinate"))
@@ -404,6 +429,8 @@ async def prepare_attack_roll(
         "roll_state": roll_state,
     }
     attach_feint(attack_roll_result, feint)
+    if protection:
+        attack_roll_result['protection'] = deepcopy(protection)
     if defender_interception:
         attack_roll_result = {**attack_roll_result, "defender_interception": defender_interception}
     critical_on_hit = 'incapacitated_target' if should_auto_crit_melee_target(
