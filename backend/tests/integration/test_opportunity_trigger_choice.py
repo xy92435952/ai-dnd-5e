@@ -13,7 +13,7 @@ from tests.integration.test_opportunity_precision import prepare, choice, make_m
 pytestmark = pytest.mark.integration
 
 
-@pytest.mark.parametrize('kind', ['opportunity_attack', 'decline', 'precision'])
+@pytest.mark.parametrize('kind', ['opportunity_attack', 'decline', 'precision', 'legacy'])
 async def test_trigger_is_voluntary_and_replay_resumes_original_move(client, db_session, shield_battle,
         combat_turn_intent, combat_server_dice, monkeypatch, kind):
     session, actor, combat, headers, url, request, decision = await prepare(client, db_session, shield_battle, combat_turn_intent, monkeypatch)
@@ -30,6 +30,12 @@ async def test_trigger_is_voluntary_and_replay_resumes_original_move(client, db_
     snapshot = (await client.get(url, headers=headers)).json()
     assert snapshot['turn_states'][actor.id][PROMPT]['pending_reaction_id'] == prompt['pending_reaction_id']
     assert FRAME not in str(snapshot)
+    if kind == 'legacy':
+        # Pending ordinary moves written before nested OA depth was introduced.
+        states = deepcopy(combat.turn_states)
+        states[actor.id][FRAME]['context'].pop('movement_depth')
+        combat.turn_states = states
+        await db_session.commit()
     command = choice(actor, combat, prompt, 'decline' if kind == 'decline' else 'opportunity_attack')
     combat_server_dice(d20=[10 if kind == 'precision' else 17], damage=[3])
     if kind == 'decline':

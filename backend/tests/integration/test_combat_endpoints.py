@@ -3967,7 +3967,14 @@ async def test_ai_movement_out_of_player_reach_triggers_player_opportunity_attac
     monkeypatch.setattr(ai_turn_attack, "narrate_batch", fake_narrate_batch)
 
     headers = await _auth_headers(client, sample_user)
-    response = await client.post(f"/game/combat/{sample_session.id}/ai-turn", headers=headers)
+    from tests.opportunity_trigger_helpers import accept_opportunity
+    url = f"/game/combat/{sample_session.id}"
+    waiting = await client.post(url + '/ai-turn', headers=headers)
+    assert waiting.status_code == 200 and waiting.json()['pending_movement'], waiting.text
+    assert waiting.json()['reaction_prompt']['trigger'] == 'opportunity_attack_offer'
+    released = await accept_opportunity(client, url, headers, waiting)
+    assert released.status_code == 200 and not released.json()['pending_movement'], released.text
+    response = await client.post(url + '/ai-turn', headers=headers)
 
     assert response.status_code == 200, response.text
     body = response.json()

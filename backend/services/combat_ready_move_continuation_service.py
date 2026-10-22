@@ -7,7 +7,7 @@ from models import Character
 from services.combat_command_service import combat_receipt, remember_combat_response
 from services.combat_movement_frame_service import movement_frame, save_movement_frame, take_movement_frame
 from services.combat_move_continuation_service import public_move_state
-from services.combat_temporary_hp_service import build_character_target_state
+from services.combat_movement_actor_service import load_movement_actor, movement_actor_state
 from services.combat_turn_state_service import get_turn_state
 
 
@@ -68,7 +68,7 @@ async def advance_movement_chain(db, *, session, combat, owner_id, frame, waitin
     from services.combat_reaction_movement_service import execute_reaction_movement
     from services.combat_ready_movement_service import finish_character_ready_move
     while True:
-        actor = await db.get(Character, owner_id)
+        actor = await load_movement_actor(db, session, owner_id)
         if frame.get('kind') == 'pushing':
             from services.combat_pushing_move_continuation_service import advance_pushing_frame
             movement = await advance_pushing_frame(db, session, combat, owner_id, frame, waiting)
@@ -97,7 +97,7 @@ async def advance_movement_chain(db, *, session, combat, owner_id, frame, waitin
             movement = {**deepcopy(frame['result']), 'pending_movement': True, 'reaction_prompt': waiting,
                 'ready_action_results': deepcopy(frame['ready_actions']),
                 'opportunity_results': deepcopy(frame['opportunities']),
-                'actor_state': {**build_character_target_state(actor),
+                'actor_state': {**movement_actor_state(actor),
                     'position': deepcopy(combat.entity_positions[owner_id])}}
         else:
             take_movement_frame(combat, owner_id, frame.get('depth', 0))

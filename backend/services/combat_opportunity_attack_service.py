@@ -42,6 +42,7 @@ async def resolve_opportunity_attacks(
     excluded_actor_ids: list[Any] | set[Any] | tuple[Any, ...] | None = None,
     moving_turn_state_override: dict[str, Any] | None = None,
     allow_incoming_reactions: bool = False,
+    movement_depth: int = 0,
 ) -> list[dict[str, Any]]:
     """
     检查并解析因移动触发的借机攻击（Opportunity Attack，5e PHB p.195）。
@@ -268,7 +269,7 @@ async def resolve_opportunity_attacks(
                 if derived is None:
                     continue
                 if allow_incoming_reactions:
-                    accepted, waiting = offer_opportunity_trigger(session, combat, actor, moving_enemy, old_pos, new_pos)
+                    accepted, waiting = offer_opportunity_trigger(session, combat, actor, moving_enemy, old_pos, new_pos, movement_depth=movement_depth)
                     if waiting:
                         results.append(waiting)
                         break
@@ -280,7 +281,7 @@ async def resolve_opportunity_attacks(
                         clear_opportunity_trigger(combat, actor_id)
             entry = await _resolve_character_opportunity(db, session, combat, actor, moving_enemy, enemies,
                 old_pos=old_pos, new_pos=new_pos, positions=positions, derived=derived, frame=frame,
-                allow_incoming_reactions=allow_incoming_reactions, declared_maneuver=declared_maneuver)
+                allow_incoming_reactions=allow_incoming_reactions, declared_maneuver=declared_maneuver, movement_depth=movement_depth)
             results.append(entry)
             if entry.get('reaction_prompt') or entry['result'].get('movement_stop'):
                 break
@@ -310,7 +311,7 @@ async def eligible_character_opportunity(db, session, combat, actor, target, old
 
 
 async def _resolve_character_opportunity(db, session, combat, actor, target, enemies, *,
-        old_pos, new_pos, positions, derived, frame, allow_incoming_reactions, declared_maneuver=None):
+        old_pos, new_pos, positions, derived, frame, allow_incoming_reactions, declared_maneuver=None, movement_depth=0):
     from fastapi import HTTPException
     from services.combat_death_save_service import turn_token
     from services.combat_movement_precision_service import FRAME, save_precision_offer
@@ -362,14 +363,14 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
         state['reaction_used'] = True
         save_turn_state(combat, actor_id, state)
         context = deepcopy({'target_id': target_id, 'target_name': target['name'], 'target_is_enemy': True,
-            'attack_maneuver': paid,
+            'attack_maneuver': paid, 'movement_depth': movement_depth,
             'attack_attacker_derived': derived, 'attack_target_derived': target.get('derived', {}),
             'target_conditions': moving_conditions, 'is_ranged': False,
             'positions': {**positions, target_id: old_pos}, 'old_pos': old_pos, 'new_pos': new_pos,
             'sentinel_stop': _sentinel_movement_stop(attacker=actor, target_name=target['name'],
                 old_pos=old_pos, new_pos=new_pos, attack_hit=True)})
         prompt = (save_precision_offer(session, combat, actor, context, result,
-            source='opportunity', movement_owner_id=target_id) if allow_incoming_reactions else None)
+            source='opportunity', movement_owner_id=target_id, movement_depth=movement_depth) if allow_incoming_reactions else None)
         if not prompt and allow_incoming_reactions:
             from services.combat_movement_hit_maneuver_service import save_movement_hit_offer
             prompt = await save_movement_hit_offer(db, session, combat, actor, context, result)

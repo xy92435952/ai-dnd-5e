@@ -23,7 +23,7 @@ async def save_movement_hit_offer(db, session, combat, actor, context, attack, *
     source = 'ready' if ready is not None else 'opportunity'
     label = '准备攻击' if ready is not None else '借机攻击'
     owner_id = ready['_movement_owner_id'] if ready is not None else context['target_id']
-    depth = ready.get('_movement_depth', 0) if ready is not None else 0
+    depth = ready.get('_movement_depth', 0) if ready is not None else context.get('movement_depth', 0)
     pending = {'pending_attack_id': str(uuid4()), 'turn_token': turn_token(combat),
         'target_id': context['target_id'], 'target_name': context['target_name'], 'target_is_enemy': context['target_is_enemy'],
         'hit': roll['hit'], 'is_crit': bool(roll.get('is_crit')), 'is_ranged': context['is_ranged'],

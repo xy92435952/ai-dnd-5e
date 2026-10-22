@@ -8,6 +8,22 @@ def movement_value(actor, key, default=None):
     return actor.get(key, default) if isinstance(actor, dict) else getattr(actor, key, default)
 
 
+def movement_actor_state(actor):
+    if isinstance(actor, dict):
+        from api.combat.legendary_actions import _enemy_target_state
+        return _enemy_target_state(actor)
+    from services.combat_temporary_hp_service import build_character_target_state
+    return build_character_target_state(actor)
+
+
+def refresh_movement_actor(session, actor):
+    """Damage may replace enemies JSON while an interrupted move is resolving."""
+    if not isinstance(actor, dict):
+        return actor
+    return next((enemy for enemy in (session.game_state or {}).get('enemies', [])
+        if str(enemy.get('id')) == str(actor.get('id'))), {**actor, 'hp_current': 0})
+
+
 async def load_movement_actor(db, session, entity_id):
     character = await db.get(Character, entity_id)
     if character:

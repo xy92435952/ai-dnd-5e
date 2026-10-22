@@ -30,13 +30,14 @@ def clear_completed_opportunity_triggers(combat, owner_id):
             clear_opportunity_trigger(combat, actor_id)
 
 
-def offer_opportunity_trigger(session, combat, actor, target, old_pos, new_pos):
+def offer_opportunity_trigger(session, combat, actor, target, old_pos, new_pos, *, movement_depth=0):
     state = get_turn_state(combat, actor.id)
     frame = deepcopy(state.get(FRAME) or {})
-    context = {'turn_token': turn_token(combat), 'target_id': str(target['id']),
+    context = {'turn_token': turn_token(combat), 'target_id': str(target['id']), 'movement_depth': movement_depth,
         'actor_position': deepcopy((combat.entity_positions or {}).get(str(actor.id))),
         'old_position': deepcopy(old_pos), 'new_position': deepcopy(new_pos)}
-    if frame and frame['context'] != context:
+    saved_context = frame.get('context') or {}
+    if frame and {**saved_context, 'movement_depth': saved_context.get('movement_depth', 0)} != context:
         if state.get(PROMPT):
             raise HTTPException(409, '借机攻击的触发位置或回合已经改变，请刷新。')
         clear_opportunity_trigger(combat, actor.id)
@@ -87,12 +88,16 @@ async def resolve_opportunity_trigger(db, *, session, combat, character, req):
             or context.get('turn_token') != turn_token(combat)
             or context.get('actor_position') != positions.get(str(character.id))
             or context.get('old_position') != positions.get(target_id)
-            or not movement_frame(combat, target_id, 0)):
+            or not movement_frame(combat, target_id, context.get('movement_depth', 0))):
         raise HTTPException(409, '这次借机攻击机会已经改变，请刷新。')
     accepted = req.reaction_type == 'opportunity_attack'
     if accepted:
         target = next((enemy for enemy in (session.game_state or {}).get('enemies', []) if str(enemy['id']) == target_id), None)
-        moving_state = get_turn_state(combat, target_id)
+        moving_state = dict(get_turn_state(combat, target_id))
+        order = combat.turn_order or []
+        if order and str(order[combat.current_turn_index or 0].get('character_id')) != str(target_id):
+            moving_state.pop('disengaged', None)
+            moving_state.pop('mobile_opportunity_safe_targets', None)
         from services.combat_ai_movement_service import actor_ignores_opportunity_attacks
         available = target is not None and not moving_state.get('disengaged') and not actor_ignores_opportunity_attacks(target)
         if available:

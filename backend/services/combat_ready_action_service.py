@@ -15,8 +15,6 @@ from services.combat_direct_attack_service import (
     prepare_direct_attack,
 )
 from services.combat_direct_spell_service import CombatDirectSpellError, cast_direct_spell
-from services.combat_hazard_service import apply_movement_hazard, hazard_result_to_log_text
-from services.combat_movement_rules_service import MovementRuleError, validate_displacement_allowed
 from services.combat_spell_confirm_service import confirm_pending_spell
 from services.combat_spell_prepare_service import prepare_spell_roll
 from services.combat_spell_resolution_service import CombatSpellResolutionError
@@ -239,56 +237,6 @@ def validate_ready_spell(spell_name: str | None, spell_level: int) -> dict[str, 
     return spell
 
 
-def validate_ready_move_destination(
-    *,
-    combat,
-    actor_id: str,
-    to_x: int | None,
-    to_y: int | None,
-    turn_state: dict[str, Any],
-    actor_conditions: list[str] | None = None,
-    speed_ft: int | None = None,
-) -> dict[str, Any]:
-    if to_x is None or to_y is None:
-        raise HTTPException(400, "Ready movement requires a destination cell")
-    try:
-        destination = {"x": int(to_x), "y": int(to_y)}
-    except (TypeError, ValueError) as exc:
-        raise HTTPException(400, "Ready movement destination must be a grid cell") from exc
-    if not (0 <= destination["x"] < 20 and 0 <= destination["y"] < 12):
-        raise HTTPException(400, "Ready movement destination is out of bounds")
-
-    positions = dict(getattr(combat, "entity_positions", None) or {})
-    origin = positions.get(str(actor_id))
-    if not origin:
-        raise HTTPException(400, "Ready movement actor has no grid position")
-    origin = {"x": int(origin.get("x", 0)), "y": int(origin.get("y", 0))}
-
-    for entity_id, position in positions.items():
-        if str(entity_id) == str(actor_id):
-            continue
-        if int(position.get("x", -1)) == destination["x"] and int(position.get("y", -1)) == destination["y"]:
-            raise HTTPException(400, "Ready movement destination is occupied")
-
-    distance = max(abs(origin["x"] - destination["x"]), abs(origin["y"] - destination["y"]))
-    if distance <= 0:
-        raise HTTPException(400, "Ready movement destination must be different from the current cell")
-
-    try:
-        validate_displacement_allowed(actor_conditions or [], distance)
-    except MovementRuleError as exc:
-        raise HTTPException(400, "Cannot ready movement while speed is 0") from exc
-
-    # Ready grants its own speed allowance, independent of ordinary movement/Dash.
-    remaining = max(0, int(speed_ft) // 5) if speed_ft is not None else max(0, int(turn_state.get('base_movement_max', turn_state.get('movement_max', 0)) or 0))
-    if distance > remaining:
-        raise HTTPException(
-            400,
-            f"Ready movement costs {distance} squares but only {remaining} remain",
-        )
-    return {"from": origin, "to": destination, "distance": distance}
-
-
 async def resolve_ready_actions_for_movement(
     *,
     db,
@@ -378,7 +326,11 @@ async def resolve_ready_actions_for_movement(
             )
         if result:
             results.append(result)
-            if result.get("target_is_enemy") or result.get("actor_is_enemy"):
+            if ready.get('action_type') == 'move':
+                # Nested movement owns its live enemies JSON (standing, hazards,
+                # attacks). Never restore the list captured before it started.
+                enemies = list((session.game_state or {}).get('enemies') or [])
+            elif result.get("target_is_enemy") or result.get("actor_is_enemy"):
                 session.game_state = {**(session.game_state or {}), 'enemies': enemies}
                 flag_modified(session, "game_state")
             if result.get('reaction_prompt') or (result.get("target_new_hp") is not None and result.get("target_new_hp") <= 0):
@@ -1136,28 +1088,6 @@ async def _resolve_enemy_ready_attack(
     }
 
 
-def _hazard_actor_state(hazard: dict[str, Any] | None) -> dict[str, Any] | None:
-    if not hazard or not hazard.get("target_id"):
-        return None
-    state = {
-        "target_id": str(hazard.get("target_id")),
-        "target_name": hazard.get("target_name"),
-    }
-    if hazard.get("hp_after") is not None:
-        state["hp_current"] = hazard.get("hp_after")
-        state["hp_after"] = hazard.get("hp_after")
-    for key in (
-        "hp_before",
-        "temporary_hp_after",
-        "wild_shape_hp_after",
-        "death_saves",
-        "conditions",
-    ):
-        if hazard.get(key) is not None:
-            state[key] = hazard.get(key)
-    return state
-
-
 def _flatten_opportunity_results(opportunity_results: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
     flattened: list[dict[str, Any]] = []
     for opportunity in opportunity_results or []:
@@ -1168,45 +1098,6 @@ def _flatten_opportunity_results(opportunity_results: list[dict[str, Any]] | Non
             **result,
         })
     return flattened
-
-
-def _first_movement_stop(opportunity_results: list[dict[str, Any]] | None) -> dict[str, Any] | None:
-    for opportunity in opportunity_results or []:
-        stop = (opportunity.get("result") or {}).get("movement_stop")
-        if stop:
-            return stop
-    return None
-
-
-async def _moving_actor_state(db, session, actor_id: str) -> dict[str, Any] | None:
-    actor = await db.get(Character, actor_id)
-    if actor:
-        state = {
-            "target_id": str(actor.id),
-            "target_name": actor.name,
-            "hp_current": actor.hp_current,
-            "hp_after": actor.hp_current,
-            "conditions": list(actor.conditions or []),
-        }
-        if actor.death_saves is not None:
-            state["death_saves"] = actor.death_saves
-        if actor.condition_durations is not None:
-            state["condition_durations"] = actor.condition_durations
-        return state
-
-    game_state = session.game_state or {}
-    for enemy in game_state.get("enemies") or []:
-        if str(enemy.get("id")) != str(actor_id):
-            continue
-        return {
-            "target_id": str(enemy.get("id")),
-            "target_name": enemy.get("name"),
-            "hp_current": enemy.get("hp_current"),
-            "hp_after": enemy.get("hp_current"),
-            "conditions": list(enemy.get("conditions") or []),
-            "condition_durations": dict(enemy.get("condition_durations") or {}),
-        }
-    return None
 
 
 async def _resolve_ready_move(
@@ -1237,20 +1128,14 @@ async def _resolve_ready_move(
 
     actor = await db.get(Character, actor_id)
     enemy_actor = None
-    actor_is_enemy = False
     if actor:
-        actor_name = actor.name
         actor_hp = int(actor.hp_current or 0)
-        actor_conditions = list(actor.conditions or [])
         reaction_actor = actor
     else:
         enemy_actor = _ready_enemy_by_id((session.game_state or {}).get("enemies") or [], actor_id)
         if not enemy_actor:
             return None
-        actor_is_enemy = True
-        actor_name = enemy_actor.get("name") or str(actor_id)
         actor_hp = int(enemy_actor.get("hp_current") or 0)
-        actor_conditions = list(enemy_actor.get("conditions") or [])
         reaction_actor = enemy_actor
     if actor_hp <= 0:
         return None
@@ -1263,246 +1148,10 @@ async def _resolve_ready_move(
         save_turn_state(combat, actor_id, turn_state)
         return None
 
-    if actor:
-        from services.combat_ready_movement_service import resolve_character_ready_move
-        return await resolve_character_ready_move(db, session=session, combat=combat, actor=actor,
-            moving_id=moving_id, ready=ready_action, old_pos=old_pos,
-            allow_incoming_reactions=allow_incoming_reactions)
-
-    from services.combat_turn_limits_service import _parse_speed
-    from services.dnd_rules import get_exhaustion_level
-    from services.combat_death_save_service import turn_token
-    ready_speed = _parse_speed(enemy_actor.get('speed', 30))
-    if get_exhaustion_level(enemy_actor) >= 2:
-        ready_speed //= 2
-    if get_exhaustion_level(enemy_actor) >= 5 or turn_state.get('sentinel_stop_turn_token') == turn_token(combat):
-        ready_speed = 0
-    move_to = ready_action.get("move_to") if isinstance(ready_action.get("move_to"), dict) else {}
-    try:
-        move_validation = validate_ready_move_destination(
-            combat=combat,
-            actor_id=actor_id,
-            to_x=move_to.get("x"),
-            to_y=move_to.get("y"),
-            turn_state=turn_state,
-            actor_conditions=actor_conditions,
-            speed_ft=ready_speed,
-        )
-    except HTTPException as exc:
-        detail = getattr(exc, "detail", str(exc))
-        turn_state.pop("ready_action", None)
-        turn_state["ready_action_failed"] = {
-            "reason": detail,
-            "triggered_by": moving_id,
-        }
-        save_turn_state(combat, actor_id, turn_state)
-        db.add(GameLog(
-            session_id=str(session.id),
-            role="system",
-            content=f"{actor_name} ready movement failed: {detail}",
-            log_type="combat",
-            dice_result={
-                "type": "ready_action",
-                "action_type": "move",
-                "applied": False,
-                "reason": detail,
-                "condition_text": ready_action.get("condition_text"),
-                "actor_id": actor_id,
-                "target_id": moving_id,
-            },
-        ))
-        return {
-            "type": "ready_action",
-            "action_type": "move",
-            "applied": False,
-            "actor_id": actor_id,
-            "actor_name": actor_name,
-            "target_id": moving_id,
-            "target_name": ready_action.get("target_name") or moving_id,
-            "condition_text": ready_action.get("condition_text"),
-            "reason": detail,
-            **({"actor_is_enemy": True} if actor_is_enemy else {}),
-        }
-
-    from_pos = move_validation["from"]
-    attempted_to_pos = move_validation["to"]
-    to_pos = dict(attempted_to_pos)
-    steps = int(move_validation["distance"])
-    positions = dict(combat.entity_positions or {})
-    opportunity_results = []
-    movement_stop = None
-    if steps > 0 and resolve_opportunity_attacks is not None:
-        opportunity_results = await resolve_opportunity_attacks(
-            db=db,
-            session=session,
-            combat=combat,
-            moving_id=str(actor_id),
-            old_pos=from_pos,
-            new_pos=attempted_to_pos,
-            positions=positions,
-        )
-        for opportunity in opportunity_results:
-            if opportunity.get("log"):
-                log = opportunity["log"]
-                if isinstance(getattr(log, "dice_result", None), dict):
-                    log.dice_result = {
-                        **log.dice_result,
-                        "ready_action": True,
-                        "ready_actor_id": str(actor_id),
-                        "ready_target_id": str(moving_id),
-                        "attacker": opportunity.get("attacker"),
-                        "target": opportunity.get("target"),
-                    }
-                db.add(log)
-        movement_stop = _first_movement_stop(opportunity_results)
-        if movement_stop:
-            to_pos = dict(movement_stop.get("to") or from_pos)
-            steps = max(abs(int(from_pos.get("x", 0)) - int(to_pos.get("x", 0))),
-                        abs(int(from_pos.get("y", 0)) - int(to_pos.get("y", 0))))
-
-    positions[str(actor_id)] = dict(to_pos)
-    combat.entity_positions = positions
-    flag_modified(combat, "entity_positions")
-
-    hazard_result = None
-    if steps > 0:
-        hazard_result = await apply_movement_hazard(
-            db=db,
-            session=session,
-            combat_state=combat,
-            entity_id=str(actor_id),
-            position=to_pos,
-            combat_service=combat_service,
-        )
-    if hazard_result:
-        hazard_result["trigger"] = "movement_hazard"
-        hazard_result["ready_action"] = True
-        hazard_result["ready_actor_id"] = str(actor_id)
-        hazard_result["ready_target_id"] = str(moving_id)
-    hazard_actor_state = _hazard_actor_state(hazard_result)
-    opportunity_actor_state = (
-        await _moving_actor_state(db, session, str(actor_id))
-        if opportunity_results and not hazard_actor_state
-        else None
-    )
-    actor_state = hazard_actor_state or opportunity_actor_state
-    flattened_opportunities = _flatten_opportunity_results(opportunity_results)
-    for opportunity in flattened_opportunities:
-        opportunity["ready_action"] = True
-        opportunity["ready_actor_id"] = str(actor_id)
-        opportunity["ready_target_id"] = str(moving_id)
-
-    updated_turn_state = get_turn_state(combat, actor_id)
-    if movement_stop and movement_stop.get('type') == 'sentinel':
-        updated_turn_state['sentinel_stop_turn_token'] = turn_token(combat)
-    updated_turn_state["reaction_used"] = True
-    updated_turn_state.pop("ready_action", None)
-    updated_turn_state["ready_action_resolved"] = {
-        "trigger": READY_TRIGGER_TARGET_MOVES,
-        "trigger_match": normalize_ready_trigger_match(ready_action.get("trigger_match")),
-        "action_type": "move",
-        "condition_text": ready_action.get("condition_text"),
-        "target_id": moving_id,
-        "target_name": ready_action.get("target_name") or moving_id,
-        "from": dict(from_pos),
-        "to": dict(to_pos),
-        "steps": steps,
-        "distance_ft": steps * 5,
-    }
-    if actor_is_enemy:
-        updated_turn_state["ready_action_resolved"]["actor_is_enemy"] = True
-    if movement_stop:
-        updated_turn_state["ready_action_resolved"]["attempted_to"] = dict(attempted_to_pos)
-        updated_turn_state["ready_action_resolved"]["movement_stop"] = movement_stop
-    if flattened_opportunities:
-        updated_turn_state["ready_action_resolved"]["opportunity_attacks"] = flattened_opportunities
-    if hazard_result:
-        updated_turn_state["ready_action_resolved"]["hazard_result"] = hazard_result
-    if actor_state:
-        updated_turn_state["ready_action_resolved"]["actor_state"] = actor_state
-    save_turn_state(combat, actor_id, updated_turn_state)
-
-    narration = (
-        f"\u51c6\u5907\u52a8\u4f5c\u89e6\u53d1\uff1a{actor_name} \u5728 "
-        f"{ready_action.get('target_name') or moving_id} \u79fb\u52a8\u65f6"
-        f"\u79fb\u52a8 {steps * 5}ft\u3002"
-    )
-    dice_result = {
-        "type": "ready_action",
-        "action_type": "move",
-        "applied": True,
-        "trigger": READY_TRIGGER_TARGET_MOVES,
-        "trigger_match": normalize_ready_trigger_match(ready_action.get("trigger_match")),
-        "condition_text": ready_action.get("condition_text"),
-        "actor_id": actor_id,
-        "actor_name": actor_name,
-        "target_id": moving_id,
-        "target_name": ready_action.get("target_name") or moving_id,
-        "from": dict(from_pos),
-        "to": dict(to_pos),
-        "steps": steps,
-        "distance_ft": steps * 5,
-        "reaction_used": True,
-    }
-    if actor_is_enemy:
-        dice_result["actor_is_enemy"] = True
-    if movement_stop:
-        dice_result["attempted_to"] = dict(attempted_to_pos)
-        dice_result["movement_stop"] = movement_stop
-    if flattened_opportunities:
-        dice_result["opportunity_attacks"] = flattened_opportunities
-    if hazard_result:
-        dice_result["hazard_result"] = hazard_result
-    if actor_state:
-        dice_result["actor_state"] = actor_state
-    db.add(GameLog(
-        session_id=str(session.id),
-        role="player",
-        content=narration,
-        log_type="combat",
-        dice_result=dice_result,
-    ))
-    hazard_log = hazard_result_to_log_text(hazard_result)
-    if hazard_log:
-        db.add(GameLog(
-            session_id=str(session.id),
-            role="system",
-            content=hazard_log,
-            log_type="combat",
-            dice_result={"hazard": hazard_result},
-        ))
-
-    result = {
-        "type": "ready_action",
-        "action_type": "move",
-        "applied": True,
-        "trigger": READY_TRIGGER_TARGET_MOVES,
-        "trigger_match": normalize_ready_trigger_match(ready_action.get("trigger_match")),
-        "condition_text": ready_action.get("condition_text"),
-        "actor_id": actor_id,
-        "actor_name": actor_name,
-        "target_id": moving_id,
-        "target_name": ready_action.get("target_name") or moving_id,
-        "from": dict(from_pos),
-        "to": dict(to_pos),
-        "steps": steps,
-        "distance_ft": steps * 5,
-        "entity_positions": positions,
-        "turn_state": updated_turn_state,
-        "narration": narration,
-    }
-    if actor_is_enemy:
-        result["actor_is_enemy"] = True
-    if movement_stop:
-        result["attempted_to"] = dict(attempted_to_pos)
-        result["movement_stop"] = movement_stop
-    if flattened_opportunities:
-        result["opportunity_attacks"] = flattened_opportunities
-    if hazard_result:
-        result["hazard_result"] = hazard_result
-    if actor_state:
-        result["actor_state"] = actor_state
-    return result
+    from services.combat_ready_movement_service import resolve_character_ready_move
+    return await resolve_character_ready_move(db, session=session, combat=combat, actor=reaction_actor,
+        moving_id=moving_id, ready=ready_action, old_pos=old_pos,
+        allow_incoming_reactions=allow_incoming_reactions)
 
 
 async def _resolve_enemy_ready_spell(
