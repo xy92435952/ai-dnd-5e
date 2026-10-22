@@ -86,6 +86,8 @@ export const charactersApi = {
   create:         (data) => api.post('/characters/create', data),
   generateParty:  (data) => api.post('/characters/generate-party', data),
   get:            (id) => api.get(`/characters/${id}`),
+  mageArmorOptions: id => api.get(`/characters/${id}/mage-armor`),
+  mageArmor: (id, params) => characterCommands.run(id, 'post', 'mage-armor', params),
   prepareSpells:  (id, preparedSpells) =>
     characterCommands.run(id, 'patch', 'prepared-spells', { prepared_spells: preparedSpells }),
 }

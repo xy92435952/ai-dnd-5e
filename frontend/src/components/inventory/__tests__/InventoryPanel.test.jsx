@@ -5,6 +5,8 @@ import InventoryPanel from '../InventoryPanel'
 
 vi.mock('../../../api/client', () => ({
   charactersApi: {
+    mageArmorOptions: vi.fn().mockResolvedValue({ can_cast: false, effects: [] }),
+    mageArmor: vi.fn(),
     getShopInventory: vi.fn(),
     equipItem: vi.fn(),
     useItem: vi.fn(),

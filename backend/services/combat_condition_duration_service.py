@@ -3,9 +3,9 @@ from typing import Any
 from services.combat_concentration_effect_service import expire_timed_condition_sources
 
 
-def tick_character_conditions(char, *, elapsed_rounds: int = 1) -> list[str]:
+def tick_character_conditions(char, *, elapsed_rounds: int = 1, turn_end: bool = True) -> list[str]:
     """Decrease active character condition durations and remove expired conditions."""
-    if elapsed_rounds >= 2:
+    if elapsed_rounds >= 2 or not turn_end:
         from services.combat_absorb_elements_service import advance_absorb_elements
         advance_absorb_elements(char, phase='clear')
         from services.combat_source_maneuver_service import tick_source_maneuvers
@@ -24,7 +24,7 @@ def tick_character_conditions(char, *, elapsed_rounds: int = 1) -> list[str]:
             continue
         # End-of-turn ticks must not expire effects whose boundary is turn start.
         # Larger elapsed-time ticks (travel/rest) still expire these normally.
-        if elapsed_rounds == 1 and _expires_at_turn_start(condition, durations[condition]):
+        if turn_end and elapsed_rounds == 1 and _expires_at_turn_start(condition, durations[condition]):
             continue
         remaining = _decrement_duration_value(durations[condition], elapsed_rounds=elapsed_rounds)
         if remaining is None:

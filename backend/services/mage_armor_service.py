@@ -1,5 +1,6 @@
 """Persistent 2014 Mage Armor. This is an alternative AC formula, not +3 AC."""
 from fastapi import HTTPException
+from uuid import uuid4
 
 from services.armor_rules_service import equipped_armor, equipped_shield
 
@@ -88,7 +89,11 @@ def apply_mage_armor(target, caster_id, *, duration_rounds=4800):
     put(target, 'conditions', list(dict.fromkeys([*(field(target, 'conditions', []) or []), 'mage_armor'])))
     put(target, 'condition_durations', {**(field(target, 'condition_durations', {}) or {}),
         'mage_armor': {'source_id': str(caster_id), 'duration_rounds': duration_rounds,
-                       'spell_name': 'Mage Armor'}})
+                       'spell_name': 'Mage Armor', 'effect_id': str(uuid4())}})
+    return mage_armor_target_state(target)
+
+
+def mage_armor_target_state(target):
     from services.dnd_character_rules import get_effective_derived
     derived = get_effective_derived(target)
     return {'target_id': str(field(target, 'id')), 'target_name': field(target, 'name'),

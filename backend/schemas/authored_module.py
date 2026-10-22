@@ -94,7 +94,7 @@ class AuthoredContent(DomainModel):
             if scene.objective and not set(scene.objective.reward_ids).issubset(reward_ids):
                 raise ValueError('objective rewards must reference authored loot ids')
         world = self.gameplay_world
-        if world.clock.elapsed_minutes or world.clock.last_long_rest_started:
+        if world.clock.elapsed_minutes or world.clock.subminute_rounds or world.clock.last_long_rest_started:
             raise ValueError("an adventure starts at minute zero, without rest history")
         for collection in (world.entities, world.facts, world.events):
             if len(collection) > 500:

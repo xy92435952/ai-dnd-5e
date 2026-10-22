@@ -20,6 +20,7 @@ def test_legacy_save_projection_does_not_rewrite_old_keys():
     original = deepcopy(session.game_state)
     assert read_gameplay_state(session).rules.ruleset_id == "dnd5e-2014"
     assert public_gameplay_state(session)["world"]["clock"]["elapsed_minutes"] == 0
+    assert public_gameplay_state(session)["world"]["clock"]["subminute_rounds"] == 0
     assert session.game_state == original
     initialize_gameplay(session)
     assert session.game_state["flags"] == original["flags"]
@@ -30,6 +31,8 @@ def test_legacy_save_projection_does_not_rewrite_old_keys():
     {"schema_version":2}, {"rules":{"ruleset_id":"dnd5e-2024"}},
     {"rules":{"house_rules":{"unlimited_rest":True}}},
     {"world":{"clock":{"elapsed_minutes":-1}}},
+    {"world":{"clock":{"subminute_rounds":-1}}},
+    {"world":{"clock":{"subminute_rounds":10}}},
 ])
 def test_unknown_or_invalid_saved_rules_are_rejected_without_rewriting(raw):
     session = Session(game_state={"gameplay":raw})

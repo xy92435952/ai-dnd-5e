@@ -58,6 +58,14 @@ class CharacterCommand(BaseModel):
     expected_turn_token: Optional[str] = None
 
 
+class MageArmorCommand(CharacterCommand):
+    model_config = ConfigDict(extra='forbid')
+    operation: Literal['cast', 'dismiss']
+    target_id: str = Field(min_length=1, max_length=100)
+    spell_level: int = Field(default=1, ge=1, le=9)
+    effect_id: Optional[str] = Field(default=None, min_length=1, max_length=240)
+
+
 class PreparedSpellsRequest(CharacterCommand):
     prepared_spells: list[str]
 

@@ -21,6 +21,7 @@ class RulesProfile(DomainModel):
 
 
 class WorldClock(DomainModel):
+    subminute_rounds: int = Field(default=0, ge=0, le=9)
     elapsed_minutes: int = Field(default=0, ge=0)
     last_long_rest_started: dict[str, int] = Field(default_factory=dict)
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import CharacterCommandRecovery from './CharacterCommandRecovery'
 import WeaponBondPanel from './WeaponBondPanel'
+import MageArmorPanel from './MageArmorPanel'
 import BattleMasterObservationPanel from './BattleMasterObservationPanel'
 import WeaponGripControls from './WeaponGripControls'
 import { charactersApi } from '../../api/client'
@@ -213,6 +214,8 @@ export default function InventoryPanel({ character, partyMembers = [], onCharact
   return (
     <div className="panel inventory-panel">
       <CharacterCommandRecovery characterId={character?.id} onRecovered={applyResult} onError={onError} />
+      <MageArmorPanel key={character.id} character={character} busy={Boolean(busyKey)}
+        onCommand={params => runAction('mage-armor', () => charactersApi.mageArmor(character.id, params), payload => payload.narration)} />
       {character?.derived?.subclass_effects?.know_your_enemy && <BattleMasterObservationPanel key={character.id}
         character={character} busy={Boolean(busyKey)} disabled={!canTrade}
         onObserve={params => runAction('know-your-enemy', () => charactersApi.knowYourEnemy(character.id, params), payload => payload.narration)} />}
