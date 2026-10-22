@@ -762,3 +762,6 @@ Goal3.1增量K23b：普通真人魔法飞弹接独立护盾／放弃触发，无
 
 
 > Goal3.1增量K25e：推离进度保存于pending_active_aftermath.pushing（原路线／cursor／enter-hazard-ready阶段），hazard_save.source=pushing按原攻击／目标／位置／cursor续算。已有武器专注提示先完成，避免被环境不屈覆盖；原武器伤害／优势骰／攻击次数／叙述只执行一次，所有damage和先前招架／专注／环境回执更新位置与状态。新增pending_pushing供前端持久恢复及明确等待；实际位置改变则停止旧路线，动态障碍按现位置重查。新增25HTTP＋4前端，扩大492及最终相关91（集合重叠）、前端134、strict lint/build3.41秒/OpenAPI111/types/8文件compile/diff通过，原始失败见专项K25e。推离Ready防御／嵌套移动仍走旧同步分支，环境伤后完整反应链、其他瞬移／旧移动、跨入口主动战技和完整奥法施法／战士终验继续。Goal3.1 active，后续PHB高环及Xanathar／Tasha Goal9–13不变；仅本地未推送／部署／改真人档或API配置。
+
+
+> Goal3.1增量K25f（2026-10-22，本地）：推离Ready接持久护卫／护盾／招架／不屈／反击与嵌套角色准备移动；kind=pushing的depth0帧以被推目标为owner，按深度恢复到原攻击。环境选择继续K25e帧，原伤害／资源不重复；内层合法位移停止旧路线。仅经父链和原攻击验证的子选择作用域可越过pending_attack；保留原req指纹。第三者／敌人状态及旧子回执同步，movement_hit关联刷新后续专注日志。新增25HTTP＋3前端，扩大334通过、末次相关75通过（重叠）；前端四文件170、strict lint/build3.70秒/OpenAPI111/types/9文件compile/diff通过。首次指纹失败、夹具修正及第三者汇总遗漏见专项K25f原始证据。怪物Ready移动仍旧分支，环境伤后完整防御、跨入口主动战技、完整奥法施法／战士终验继续；Goal3.1 active，后续PHB高环及Xanathar／Tasha Goal9–13不变。仅本地，未推送／部署／改真人档或API配置。

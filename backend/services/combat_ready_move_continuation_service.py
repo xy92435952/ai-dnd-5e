@@ -69,6 +69,10 @@ async def advance_movement_chain(db, *, session, combat, owner_id, frame, waitin
     from services.combat_ready_movement_service import finish_character_ready_move
     while True:
         actor = await db.get(Character, owner_id)
+        if frame.get('kind') == 'pushing':
+            from services.combat_pushing_move_continuation_service import advance_pushing_frame
+            movement = await advance_pushing_frame(db, session, combat, owner_id, frame, waiting)
+            return owner_id, frame, movement
         if frame.get('kind') != 'reaction':
             if waiting:
                 movement = paused_normal_move(session, combat, owner_id, frame, waiting)

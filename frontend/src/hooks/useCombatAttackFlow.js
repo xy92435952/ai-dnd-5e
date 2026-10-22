@@ -185,7 +185,7 @@ export function useCombatAttackFlow({
       }
       if (attack.pending_save || attack.maneuver?.save_pending) {
         setError(attack.pending_after_damage ? '原攻击伤害已经结算，正在等待伤后反应及豁免选择；可以刷新进度。'
-          : attack.pending_pushing ? '原攻击伤害已经结算，正在等待推离途中的豁免选择；可以刷新进度。'
+          : attack.pending_pushing ? '原攻击伤害已经结算，正在等待推离途中的豁免或反应；可以刷新进度。'
           : attack.pending_riposte ? '原攻击未命中，正在等待反击及后续选择；可以刷新进度。'
           : attack.pending_retaliation ? '原攻击伤害已经结算，正在等待反伤减免选择；可以刷新进度。'
           : attack.pending_concentration ? '伤害已经结算，正在等待专注豁免选择；可以刷新进度。'
@@ -256,7 +256,7 @@ export function useCombatAttackFlow({
           ...(damage.maneuver_damage ? { maneuver_damage: damage.maneuver_damage } : {}),
           ...(damage.maneuver_effect ? { maneuver_effect: damage.maneuver_effect } : {}),
           ...(damage.sweeping_attack ? { sweeping_attack: damage.sweeping_attack } : {}) },
-        rule_result: `实际伤害 ${damage.total_damage}${damage.pending_after_damage ? '；原攻击已结算，等待伤后反应' : damage.pending_pushing ? '；原攻击已结算，等待推离途中的豁免' : damage.pending_retaliation ? '；原攻击已结算，等待反伤减免' : damage.pending_concentration ? '；等待专注豁免，已扣除HP' : ''}`,
+        rule_result: `实际伤害 ${damage.total_damage}${damage.pending_after_damage ? '；原攻击已结算，等待伤后反应' : damage.pending_pushing ? '；原攻击已结算，等待推离途中的豁免或反应' : damage.pending_retaliation ? '；原攻击已结算，等待反伤减免' : damage.pending_concentration ? '；等待专注豁免，已扣除HP' : ''}`,
         state_changes: buildCombatStateChangeSummary(damage, { targetName: attack.target_name }),
       })
       if (damage.sneak_attack_damage > 0) addLog({ role: 'system', log_type: 'system',

@@ -15,6 +15,29 @@ function props(overrides = {}) {
 }
 
 describe('reaction command lifecycle', () => {
+  it('updates a pushed target after a third party defends without replacing the selected character resources', async () => {
+    const next = { trigger: 'failed_saving_throw', reactor_character_id: 'pushed', pending_reaction_id: 'next-hazard' }
+    useReaction.mockResolvedValue({ reaction_resolved: true, attack_roll_resumed: true,
+      pending_pushing: true, pending_movement: true, pending_save: true, reaction_prompt: next,
+      actor_state: { target_id: 'hero', hp_current: 17, class_resources: { indomitable_remaining: 1 } },
+      target_results: [{ target_id: 'pushed', hp_current: 24, position: { x: 5, y: 8 },
+        class_resources: { indomitable_remaining: 2 } }],
+      entity_positions: { hero: { x: 8, y: 8 }, pushed: { x: 5, y: 8 } },
+      turn_state: { reaction_used: true }, remaining_slots: { '1st': 2 } })
+    const deps = props()
+    const hook = renderHook(() => useCombatReactionFlow(deps))
+    await act(async () => hook.result.current.handleReaction('shield'))
+    const update = deps.setCombat.mock.calls[0][0]
+    const updated = update({ entities: { hero: { hp_current: 17 }, pushed: { hp_current: 28 } },
+      entity_positions: { hero: { x: 8, y: 8 }, pushed: { x: 5, y: 7 } } })
+    expect(updated.entities.pushed.hp_current).toBe(24)
+    expect(updated.entity_positions.pushed).toEqual({ x: 5, y: 8 })
+    expect(deps.setClassResources).toHaveBeenCalledWith({ indomitable_remaining: 1 })
+    expect(deps.setPlayerSpellSlots).toHaveBeenCalledWith({ '1st': 2 })
+    expect(deps.setReactionPrompt).toHaveBeenCalledWith(next)
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+  })
+
   it('applies the final pushed position and keeps the original attack recovery under player control', async () => {
     useReaction.mockResolvedValue({ reaction_resolved: true, attack_roll_resumed: true,
       pending_save: false, pending_pushing: false, pending_movement: false, reaction_prompt: null,

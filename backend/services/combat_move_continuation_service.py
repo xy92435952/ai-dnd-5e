@@ -264,6 +264,11 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         if trigger['to'] != (combat.entity_positions or {}).get(trigger['target_id']):
             raise HTTPException(409, '待结算移动的受击者位置已经改变，请刷新。')
 
+    if frame.get('kind') == 'pushing':
+        from services.combat_pushing_move_continuation_service import finish_pushing_move_child
+        return await finish_pushing_move_child(db, session=session, combat=combat, frame=frame,
+            owner_id=owner_id, req=req, user_id=user_id, resolve_reaction=resolve_reaction,
+            riposte_origin=riposte_origin, protection_trigger=protection_trigger)
     if frame.get('kind') == 'reaction':
         from services.combat_reaction_move_continuation_service import finish_reaction_move_child
         return await finish_reaction_move_child(db, session=session, combat=combat, frame=frame,

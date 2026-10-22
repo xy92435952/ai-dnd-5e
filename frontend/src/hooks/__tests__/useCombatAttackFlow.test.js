@@ -31,8 +31,8 @@ function setup(overrides = {}) {
 async function run(result) { await act(async () => result.current.handleAttack()) }
 
 describe('authoritative combat attacks', () => {
-  it('keeps settled pushing damage recoverable until the hazard choice finishes', async () => {
-    const prompt = { reactor_character_id: 'ward', trigger: 'failed_saving_throw', pending_reaction_id: 'push-hazard' }
+  it.each(['failed_saving_throw', 'incoming_attack', 'ally_attack_declared'])('keeps settled pushing damage recoverable for %s', async trigger => {
+    const prompt = { reactor_character_id: 'ward', trigger, pending_reaction_id: 'push-child' }
     damageRoll.mockResolvedValueOnce({ ...damage, pending_pushing: true, pending_movement: true,
       pending_save: true, reaction_prompt: prompt })
     const first = setup({ setReactionPrompt: vi.fn() })
@@ -41,7 +41,7 @@ describe('authoritative combat attacks', () => {
     expect(first.deps.setSelectedTarget).not.toHaveBeenCalled()
     expect(first.deps.setReactionPrompt).toHaveBeenCalledWith(prompt)
     expect(first.deps.addLog).toHaveBeenCalledWith(expect.objectContaining({
-      rule_result: '实际伤害 10；原攻击已结算，等待推离途中的豁免',
+      rule_result: '实际伤害 10；原攻击已结算，等待推离途中的豁免或反应',
     }))
     const intent = attackRoll.mock.calls[0][1]
     first.unmount()

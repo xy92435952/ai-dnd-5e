@@ -518,7 +518,8 @@ async def _use_reaction(
     if ((ts.get('pending_indomitable') or {}).get('continuation') or {}).get('kind') == 'maneuver_save':
         from services.combat_indomitable_decision_service import resolve_indomitable_decision
         return await resolve_indomitable_decision(db, session=session, combat=combat, character=player, req=req, user_id=user_id)
-    if not active_after_damage:
+    from services.combat_pushing_move_continuation_service import resolving_pushing_child
+    if not active_after_damage and not resolving_pushing_child(combat, req):
         assert_no_pending_attack(combat)
     if ts.get('pending_indomitable') or req.reaction_type == 'indomitable':
         from services.combat_indomitable_decision_service import resolve_indomitable_decision

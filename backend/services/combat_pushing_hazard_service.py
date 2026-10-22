@@ -14,30 +14,44 @@ from services.combat_turn_state_service import get_turn_state
 from services.state_revision_service import atomic_combat_batch, commit_revisioned
 
 
-def refresh_pushing_states(combat, source, target, root):
+async def refresh_pushing_states(db, session, combat, source, target, root):
     from services.combat_active_aftermath_service import live_target_state
+    from services.combat_pushing_service import _entity
     updates = {str(state['target_id']): deepcopy(state) for state in root.get('target_results', [])
         if state.get('target_id')}
     for actor, field in ((source, 'actor_state'), (target, 'target_state')):
-        current = {**live_target_state(actor), 'position': deepcopy(combat.entity_positions.get(str(actor.id)))}
+        identity = str(actor['id'] if isinstance(actor, dict) else actor.id)
+        current = {**live_target_state(actor), 'position': deepcopy(combat.entity_positions.get(identity))}
         root[field] = {**root.get(field, {}), **current}
-        updates[str(actor.id)] = {**updates.get(str(actor.id), {}), **current}
-    root.update(target_new_hp=target.hp_current, target_results=list(updates.values()),
+        updates[identity] = {**updates.get(identity, {}), **current}
+    for identity, state in updates.items():
+        if identity not in (combat.entity_positions or {}):
+            continue
+        actor = await _entity(db, session, (session.game_state or {}).get('enemies', []), identity)
+        state.update(**live_target_state(actor), position=deepcopy(combat.entity_positions[identity]))
+    target_id = str(target['id'] if isinstance(target, dict) else target.id)
+    root['target_state'].update(updates[target_id])
+    root.update(target_new_hp=root['target_state']['hp_current'], target_results=list(updates.values()),
         entity_positions=deepcopy(combat.entity_positions))
     root['maneuver_effect']['target_results'] = deepcopy(root['target_results'])
 
 
 async def advance_saved_push(db, *, session, combat, frame, root):
-    previous = root.get('maneuver_effect') or {}
     effect = await advance_pushing(db, session=session, combat=combat, pending=frame['pending'],
         enemies=list((session.game_state or {}).get('enemies', [])), target_state=root['target_state'],
         progress=frame['pushing'])
-    root['narration'] = root['narration'].removesuffix(' ' + previous.get('narration', '')) + ' ' + effect['narration']
-    root.update(maneuver_effect=deepcopy(effect), target_new_hp=root['target_state'].get('hp_current'),
-        target_results=deepcopy(effect['target_results']), entity_positions=deepcopy(combat.entity_positions),
-        pending_movement=bool(effect.get('pending_movement')))
+    update_push_result(combat, root, effect)
     if not effect.get('pending_movement'):
         frame.pop('pushing', None)
+
+
+def update_push_result(combat, root, effect):
+    previous = root.get('maneuver_effect') or {}
+    root['narration'] = root['narration'].removesuffix(' ' + previous.get('narration', '')) + ' ' + effect['narration']
+    root.update(maneuver_effect=deepcopy(effect), target_new_hp=root['target_state'].get('hp_current'),
+        target_results=deepcopy([*root.get('target_results', []), *effect['target_results']]),
+        entity_positions=deepcopy(combat.entity_positions),
+        pending_movement=bool(effect.get('pending_movement')))
 
 
 async def resume_pushing_hazard(db, *, session, combat, character, req, continuation, save):

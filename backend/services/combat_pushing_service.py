@@ -184,6 +184,7 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
     from services.combat_hazard_decision_service import hazard_with_choice
     identity, result, plan = str(pending['target_id']), progress['result'], progress['plan']
     result['pending_movement'] = False
+    ready_prompt = None
     position = (combat.entity_positions or {}).get(identity)
     if position is None:
         raise HTTPException(409, '推离目标已不在战场，请刷新。')
@@ -230,7 +231,8 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
         from api.combat._shared import svc, _has_ally_adjacent_to, _resolve_opportunity_attacks
         ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
             moving_id=identity, old_pos=old, new_pos=point, combat_service=svc,
-            has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=_resolve_opportunity_attacks)
+            has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=_resolve_opportunity_attacks,
+            allow_incoming_reactions=True, movement_owner_id=identity, movement_depth=0)
         result['ready_action_results'].extend(ready)
         for reaction in ready:
             result['target_results'].extend(s for s in (reaction.get('target_state'), reaction.get('actor_state')) if s)
@@ -238,12 +240,20 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
             if reaction.get('action_type') == 'move' and reaction.get('applied') and reaction.get('to'):
                 result['target_results'].append({'target_id': reaction['actor_id'], 'position': deepcopy(reaction['to'])})
         enemies[:] = (session.game_state or {}).get('enemies', enemies)
+        prompt = next((entry['reaction_prompt'] for entry in ready if entry.get('reaction_prompt')), None)
+        if prompt:
+            result['pending_movement'] = True
+            ready_prompt = prompt
+            break
         # A readied effect can relocate the target; do not overwrite that move.
         if combat.entity_positions.get(identity) != point:
             result['blocked_by'] = 'interrupted'
             break
         progress.update(cursor=progress['cursor'] + 1, phase='enter', position=deepcopy(point))
     await _summarize_push(db, session, combat, enemies, identity, result, target_state)
+    if ready_prompt:
+        from services.combat_pushing_move_continuation_service import pause_pushing
+        pause_pushing(combat, pending, progress, ready_prompt)
     return result
 
 
