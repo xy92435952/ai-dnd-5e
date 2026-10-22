@@ -80,6 +80,7 @@ async def prepare_direct_attack(
     defer_hit_effects: bool = False,
     attack_maneuver: dict[str, Any] | None = None,
     before_roll: Callable | None = None,
+    after_roll: Callable | None = None,
     allow_auto_enemy: bool = True,
     declared_precision: bool = False,
 ) -> PreparedDirectAttack:
@@ -107,8 +108,6 @@ async def prepare_direct_attack(
     if not target:
         raise CombatAttackRollError(400, "没有可攻击的目标")
     defer_hit_effects = defer_hit_effects and not target.is_enemy
-    deferred_hit_effects = {}
-
     target_derived = target.derived
     target_name = target.name
     resolved_target_id = target.id
@@ -271,6 +270,44 @@ async def prepare_direct_attack(
     if protection:
         from services.combat_movement_protection_service import attach_protection
         attach_protection(attack_result, protection)
+    context = deepcopy(dict(player_name=player_name, player_class=player_class, player_level=player_level,
+        player_derived=player_derived, subclass_effects=subclass_effects, target_id=resolved_target_id,
+        target_name=target_name, target_is_enemy=target.is_enemy, target_conditions=target_conditions,
+        attack_attacker_derived=attack_attacker_derived, attack_target_derived=attack_target_derived,
+        is_ranged=is_ranged, is_raging=is_raging, assassinate_active=assassinate_active,
+        feat_power=dict(active=feat_power.active, bonus_damage=feat_power.bonus_damage),
+        ranged_penalty=ranged_penalty, cover_bonus=cover_bonus, weapon_resource=weapon_resource,
+        defender_interception=defender_interception, attacks_max=max_attacks, positions=positions,
+        defer_hit_effects=defer_hit_effects, attack_maneuver=attack_maneuver))
+    save_turn_state_func(combat, player_id, turn_state)
+    if after_roll is not None:
+        await after_roll(context, attack_result_obj)
+    return await finish_direct_attack(db, combat=combat, player=player, player_id=player_id,
+        enemies=enemies, session=session, context=context, attack_result_obj=attack_result_obj,
+        combat_service=combat_service, get_turn_state_func=get_turn_state_func,
+        save_turn_state_func=save_turn_state_func)
+
+
+async def finish_direct_attack(db, *, combat, player, player_id, enemies, context, attack_result_obj,
+        session=None, combat_service=svc, get_turn_state_func=get_turn_state, save_turn_state_func=save_turn_state):
+    """Finish one rolled attack from frozen offensive data, after any saved choice."""
+    from types import SimpleNamespace
+    player_name, player_class, player_level = (context[key] for key in ('player_name', 'player_class', 'player_level'))
+    player_derived, subclass_effects = context['player_derived'], context['subclass_effects']
+    resolved_target_id, target_name = context['target_id'], context['target_name']
+    target = SimpleNamespace(is_enemy=context['target_is_enemy'])
+    target_conditions = context['target_conditions']
+    attack_attacker_derived = context['attack_attacker_derived']
+    is_ranged, is_raging = context['is_ranged'], context['is_raging']
+    assassinate_active = context['assassinate_active']
+    feat_power = SimpleNamespace(**context['feat_power'])
+    ranged_penalty, cover_bonus = context['ranged_penalty'], context['cover_bonus']
+    weapon_resource, defender_interception = context['weapon_resource'], context['defender_interception']
+    max_attacks, positions = context['attacks_max'], context['positions']
+    defer_hit_effects, attack_maneuver = context['defer_hit_effects'], context['attack_maneuver']
+    deferred_hit_effects = {}
+    turn_state = get_turn_state_func(combat, player_id)
+    attack_result = attack_result_obj.attack_roll
     if attack_result.get('hit'):
         from services.eldritch_knight_service import record_eldritch_strike
         if defer_hit_effects:

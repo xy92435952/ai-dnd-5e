@@ -8,6 +8,12 @@ import {
 import { buildCombatLogView } from '../combatLog'
 
 describe('applyCombatSessionSnapshot', () => {
+  it('restores post-roll Precision after the readied attack has already spent the reaction', () => {
+    const prompt = { trigger: 'weapon_attack_roll', pending_reaction_id: 'precision-ready',
+      attack_result: { attack_total: 17, target_ac: 20 }, can_react: true, options: [] }
+    expect(getPendingReactionPrompt({ reaction_used: true, pending_movement_maneuver: prompt }, 'hero'))
+      .toEqual({ ...prompt, reactor_character_id: 'hero' })
+  })
   it('restores a Ready trigger even when only ignoring the opportunity remains legal', () => {
     const prompt = { trigger: 'readied_attack', pending_reaction_id: 'ready-1', reactor_character_id: 'hero' }
     expect(getPendingReactionPrompt({ reaction_used: true, pending_ready_trigger: prompt }, 'hero')).toEqual(prompt)

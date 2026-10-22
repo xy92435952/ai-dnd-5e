@@ -62,7 +62,7 @@ def resolve_melee_attack(
     from services.dnd_rules import normalize_conditions
     feared = 'frightened' in normalize_conditions(attacker_conditions or []) and fear_visible is not False
     disadvantage = disadvantage or goaded or feared
-    from services.combat_feinting_service import consume_feint, attach_feint, feint_damage
+    from services.combat_feinting_service import consume_feint, attach_feint
     feint = consume_feint(attacker_entity, target_id, combat)
     advantage = advantage or bool(feint)
     from services.combat_condition_service import get_attack_modifier_sources, get_defense_modifier_sources
@@ -110,6 +110,16 @@ def resolve_melee_attack(
         }
 
     attach_feint(attack_roll, feint)
+    if forced_crit:
+        attack_roll['critical_on_hit'] = 'incapacitated_target'
+    return resolve_rolled_attack_damage(attacker_derived, target_derived, attack_roll,
+        is_ranged=is_ranged, is_offhand=is_offhand)
+
+
+def resolve_rolled_attack_damage(attacker_derived, target_derived, attack_roll, *,
+        is_ranged=False, is_offhand=False) -> AttackResult:
+    """Resolve damage using a saved roll and weapon profile; never consume an attack again."""
+    from services.combat_feinting_service import feint_damage
     damage = 0
     damage_roll = None
 

@@ -2,6 +2,24 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 
+it.each([true, false])('restores a readied post-roll Precision choice with available=%s', (available) => {
+  const onReact = vi.fn(), onCancel = vi.fn()
+  const prompt = { trigger: 'weapon_attack_roll', resolution_stage: 'before_attack_effect', can_react: true,
+    reactor_character_id: 'hero', pending_reaction_id: 'saved-ready-roll', combat_id: 'battle', target_id: 'foe',
+    context: '攻击总值17，未达到AC20。原攻击骰已保存。',
+    options: available ? [{ type: 'precision_attack', label: '精准攻击', cost: '消耗1枚优势骰；不消耗额外动作或反应' }] : [] }
+  render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onReact={onReact} onCancel={onCancel} />)
+  expect(screen.getByText('攻击战技选择')).toBeInTheDocument()
+  expect(screen.queryByText('尚未掷攻击骰')).not.toBeInTheDocument()
+  if (available) {
+    fireEvent.click(screen.getByRole('button', { name: /精准攻击/ }))
+    expect(onReact).toHaveBeenCalledWith('precision_attack', 'foe', 'hero', expect.objectContaining({
+      pending_reaction_id: 'saved-ready-roll', combat_id: 'battle' }))
+  }
+  fireEvent.click(screen.getByRole('button', { name: '不使用战技' }))
+  expect(onCancel).toHaveBeenCalledWith(prompt)
+})
+
 it.each([['spell', '法术'], ['move', '移动']])('restores a prepared %s choice without claiming an attack roll', (kind, label) => {
   const onReact = vi.fn(), onCancel = vi.fn()
   const prompt = { trigger: `readied_${kind}`, resolution_stage: 'before_ready_action', reactor_character_id: 'hero',

@@ -402,7 +402,11 @@ async def _resolve_ready_attack(
     old_pos: dict[str, Any] | None = None,
     allow_incoming_reactions: bool = False,
 ) -> dict[str, Any] | None:
-    if turn_state.get("reaction_used"):
+    from services.combat_movement_precision_service import (
+        saved_ready_attack, resume_ready_attack, offer_ready_precision, MovementPrecisionPending,
+    )
+    saved_attack = saved_ready_attack(combat, actor_id, ready_action, moving_id)
+    if turn_state.get("reaction_used") and not saved_attack:
         return _ready_action_reaction_already_used_result(
             db=db,
             session=session,
@@ -433,9 +437,9 @@ async def _resolve_ready_attack(
                 allow_incoming_reactions=allow_incoming_reactions,
             )
         return None
-    if int(actor.hp_current or 0) <= 0:
+    if not saved_attack and int(actor.hp_current or 0) <= 0:
         return None
-    if not can_take_reaction(actor):
+    if not saved_attack and not can_take_reaction(actor):
         turn_state.pop("ready_action", None)
         turn_state["ready_action_expired"] = {
             "reason": "reaction_blocked",
@@ -451,7 +455,7 @@ async def _resolve_ready_attack(
     positions = combat.entity_positions or {}
     in_range, _, _ = check_attack_range(positions.get(str(actor_id)), positions.get(str(moving_id)),
         bool(ready_action.get('is_ranged')), melee_reach=character_melee_reach(actor))
-    if not in_range:
+    if not saved_attack and not in_range:
         return None
     from services.combat_movement_protection_service import MovementProtectionPending
     from services.combat_ready_trigger_service import ready_attack_before_roll, ReadyTriggerPending, clear_ready_trigger
@@ -459,24 +463,31 @@ async def _resolve_ready_attack(
     use_precision, precision_unavailable = ready_precision_choice(actor, combat, ready_action)
     try:
         is_ranged = bool(ready_action.get("is_ranged"))
-        prepared = await prepare_direct_attack(
-            db,
-            combat=combat,
-            player=actor,
-            player_id=actor_id,
-            target_id=moving_id,
-            enemies=enemies,
-            is_ranged=is_ranged,
-            session=session,
-            combat_service=combat_service,
-            has_ally_adjacent_to=has_ally_adjacent_to,
-            reaction_attack=True,
-            declared_precision=use_precision,
-            defer_hit_effects=allow_incoming_reactions,
-            before_roll=(lambda target: ready_attack_before_roll(db, session, combat, actor, target,
-                ready_action, old_pos)) if allow_incoming_reactions else None,
-        )
-    except (MovementProtectionPending, ReadyTriggerPending) as waiting:
+        if saved_attack:
+            precision_unavailable = saved_attack.get('precision_unavailable')
+            prepared = await resume_ready_attack(db, session=session, combat=combat, actor=actor,
+                enemies=enemies, frame=saved_attack, combat_service=combat_service)
+        else:
+            prepared = await prepare_direct_attack(
+                db,
+                combat=combat,
+                player=actor,
+                player_id=actor_id,
+                target_id=moving_id,
+                enemies=enemies,
+                is_ranged=is_ranged,
+                session=session,
+                combat_service=combat_service,
+                has_ally_adjacent_to=has_ally_adjacent_to,
+                reaction_attack=True,
+                declared_precision=use_precision,
+                defer_hit_effects=allow_incoming_reactions,
+                after_roll=(lambda context, result: offer_ready_precision(session, combat, actor, ready_action,
+                    context, result, precision_unavailable)) if allow_incoming_reactions else None,
+                before_roll=(lambda target: ready_attack_before_roll(db, session, combat, actor, target,
+                    ready_action, old_pos)) if allow_incoming_reactions else None,
+            )
+    except (MovementProtectionPending, ReadyTriggerPending, MovementPrecisionPending) as waiting:
         return waiting.result
     except CombatAttackRollError as exc:
         clear_ready_trigger(combat, actor_id)
