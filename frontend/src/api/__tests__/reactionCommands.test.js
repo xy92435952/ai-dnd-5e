@@ -53,3 +53,13 @@ describe('reaction API payload', () => {
     expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('indomitable_die')
   })
 })
+
+
+it('sends the selected Shield slot and keeps omitted legacy choices unchanged', async () => {
+  await gameApi.useReaction('s', 'shield', 'enemy', 'hero', {
+    pendingReactionId: 'event', combatId: 'battle', spellSlotLevel: 4,
+  })
+  expect(post.mock.calls.at(-1)[1]).toMatchObject({ reaction_type: 'shield', spell_slot_level: 4 })
+  await gameApi.useReaction('s', 'shield', 'enemy', 'hero', { pendingReactionId: 'event', combatId: 'battle' })
+  expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('spell_slot_level')
+})

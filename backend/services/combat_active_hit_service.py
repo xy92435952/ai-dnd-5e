@@ -93,9 +93,9 @@ async def resolve_active_hit(db, *, session, combat, character, req):
             raise HTTPException(409, '当前无法施放护盾术，可放弃本次选择。')
         tune_spell(character, {})
         from services.combat_reaction_service import apply_shield_spell
-        apply_shield_spell(character, combat)
+        shield_slot = apply_shield_spell(character, combat, slot_level=req.spell_slot_level)
         record_reaction_spell(combat, character.id, target_state)
-        effect = {**calculate_shield_prevention(incoming), 'slot_used': '1st'}
+        effect = {**calculate_shield_prevention(incoming), **shield_slot}
         effect['hit_blocked'] = bool(effect['blocked_attacks'])
         roll = pending['attack_roll']
         roll['target_ac'] += 0 if 'shield_spell' in incoming.get('target_conditions_before_damage', []) else 5

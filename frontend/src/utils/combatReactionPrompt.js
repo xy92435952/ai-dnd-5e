@@ -15,8 +15,8 @@ export function normalizeReactionOptions(prompt = {}) {
   const promptTargetId = resolveReactionPromptTargetId(prompt)
   const reactionsByType = new Map()
   reactions.forEach(reaction => {
-    if (reaction.id) reactionsByType.set(reaction.id, reaction)
-    if (reaction.type) reactionsByType.set(reaction.type, reaction)
+    if (reaction.id && !reactionsByType.has(reaction.id)) reactionsByType.set(reaction.id, reaction)
+    if (reaction.type && !reactionsByType.has(reaction.type)) reactionsByType.set(reaction.type, reaction)
   })
   const rawOptions = prompt.options || reactions.map(reaction => ({
     type: reaction.id || reaction.type,
@@ -26,10 +26,14 @@ export function normalizeReactionOptions(prompt = {}) {
     cost: reaction.cost,
     damage_prevented: reaction.damage_prevented,
     die: reaction.die,
+    ...(reaction.spell_slot_level != null ? { spell_slot_level: reaction.spell_slot_level } : {}),
   }))
 
   return rawOptions.map(option => {
-    const reaction = reactionsByType.get(option.type) || {}
+    const reaction = (option.spell_slot_level != null
+      ? reactions.find(item => (item.type === option.type || item.id === option.type)
+        && item.spell_slot_level === option.spell_slot_level)
+      : reactionsByType.get(option.type)) || {}
     const enriched = {
       ...option,
       cost: option.cost ?? reaction.cost,

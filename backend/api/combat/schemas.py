@@ -116,6 +116,7 @@ class ReactionRequest(BaseModel):
     cutting_words_roll: Optional[int] = None
     bardic_inspiration_roll: Optional[int] = None
     indomitable_die: Optional[Literal['used', 'other']] = None
+    spell_slot_level: Optional[StrictInt] = Field(default=None, ge=1, le=9)
     maneuver_distance_ft: Optional[Literal[0, 5, 10, 15]] = None
     maneuver_item_key: Optional[str] = Field(default=None, min_length=1, max_length=100)
     maneuver_move_path: Optional[list[ReactionMovePoint]] = Field(default=None, max_length=240)
@@ -124,6 +125,8 @@ class ReactionRequest(BaseModel):
 
     @model_validator(mode="after")
     def server_bardic_dice(self):
+        if self.spell_slot_level is not None and self.reaction_type != 'shield':
+            raise ValueError('目前只有护盾术反应可以指定法术位环级')
         if self.evasive_footwork is not None and self.reaction_type != 'maneuver_move':
             raise ValueError('只有移动反应可以选择闪避步法')
         if (self.reaction_type == 'maneuver_move') != (self.maneuver_move_path is not None):

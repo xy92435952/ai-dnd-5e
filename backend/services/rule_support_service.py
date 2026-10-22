@@ -62,7 +62,7 @@ def spell_support(name, spell):
     if canonical == 'Shield':
         return support_entry('simplified', '普通真人、AI施法及正常移动触发的准备法术，可在伤害前等待角色选择护盾术；已有护盾免疫魔法飞弹。',
             combat_mode='reaction', limitations=['准备法术的护盾选择覆盖普通移动（含AI移动）中的移动者和被拖拽角色，以及角色机动攻击／准备移动搬运的角色，支持普通移动与反应移动嵌套恢复；怪物准备移动与护盾决策仍待完善。',
-                '当前使用1环普通法术位；更高环、契约、种族资源与施法成分尚未完整接入。'])
+                '可选择1–9环的现有法术位，效果不随环级增加；独立契约资源、专长／种族免费次数与施法成分尚未完整接入。'])
     if canonical == 'Magic Missile':
         return support_entry('simplified', '当前将全部飞弹集中到一个目标，不掷攻击骰；护盾术可以抵消飞弹伤害。',
             combat_mode='action', limitations=['逐弹分配目标、逐弹专注与濒死伤害事件仍待完善；当前每枚骰子合并为一次伤害事件。',

@@ -610,18 +610,34 @@ def calculate_shield_prevention(pending_reaction: dict[str, Any] | None) -> dict
     }
 
 
-def apply_shield_spell(character, combat):
-    """Apply the existing first-level Shield resource and duration contract."""
-    from services.combat_death_save_service import turn_token
+def available_shield_slots(character):
+    """Shield may spend any available slot of level one or higher (2014)."""
+    if not character_knows_shield(character):
+        return []
     slots = dict(character.spell_slots or {})
-    slots['1st'] -= 1
+    return [(key, level) for key, level in sorted(SLOT_LEVELS.items(), key=lambda item: item[1])
+        if level >= 1 and int(slots.get(key) or 0) > 0]
+
+
+def apply_shield_spell(character, combat, *, slot_level=None):
+    """Validate and spend the chosen slot once; omitted legacy choices use the lowest."""
+    from fastapi import HTTPException
+    from services.combat_death_save_service import turn_token
+    available = available_shield_slots(character)
+    selected = next((entry for entry in available if slot_level is None or entry[1] == slot_level), None)
+    if selected is None:
+        raise HTTPException(409, '所选护盾术法术位已不可用；请刷新选择其他环级，或放弃本次反应。')
+    slot_key, level = selected
+    slots = dict(character.spell_slots or {})
+    slots[slot_key] -= 1
     character.spell_slots = slots
     conditions = list(character.conditions or [])
     if 'shield_spell' not in conditions:
         conditions.append('shield_spell')
     character.conditions = conditions
     character.condition_durations = {**(character.condition_durations or {}), 'shield_spell': {
-        'rounds': 1, 'expires_on': 'turn_start', 'applied_turn_token': turn_token(combat)}}
+        'rounds': 1, 'expires_on': 'turn_start', 'applied_turn_token': turn_token(combat), 'spell_level': level}}
+    return {'slot_used': slot_key, 'slot_level': level}
 
 
 def calculate_uncanny_dodge_prevention(pending_reaction: dict[str, Any] | None) -> dict[str, Any]:

@@ -2,6 +2,7 @@ from typing import Any
 
 from services.combat_two_weapon_service import get_two_weapon_fighting_error
 from services.dnd_rules import _normalize_class
+from services.combat_reaction_service import available_shield_slots
 
 
 def build_skill_bar(player: Any) -> list[dict[str, Any]]:
@@ -108,9 +109,9 @@ def build_skill_bar(player: Any) -> list[dict[str, Any]]:
     elif cls == "Wizard":
         bar.append({
             "k": "shield", "label": "护盾术", "glyph": "✡",
-            "cost": "反应·1环", "key": "4", "kind": "spell",
+            "cost": "反应·1环及以上法术位", "key": "4", "kind": "spell",
             "available": False,
-            "reason": "反应法术会在被攻击时自动提示" if has_slot_1 else "需要 1 环法术位",
+            "reason": "反应法术会在被攻击时自动提示，可选择消耗的环级" if available_shield_slots(player) else "需要已学习护盾术及可用的1环以上法术位",
         })
     elif cls == "Monk" and level >= 2:
         ki_left = resources.get("ki_remaining", 0)

@@ -672,15 +672,12 @@ async def _use_reaction(
         return await _project_ai_control_prompts_for_user(db, session, user_id, response)
 
     if req.reaction_type == "shield":
-        # Shield spell: AC+5 until next turn, costs 1st level slot
+        # Shield spends the chosen slot; its AC bonus does not scale with level.
         from services.combat_reaction_service import character_knows_shield
         if not character_knows_shield(player):
             raise HTTPException(400, "你没有学会「护盾术」")
-        slots = dict(player.spell_slots or {})
-        if slots.get("1st", 0) <= 0:
-            raise HTTPException(400, "没有可用的1环法术位")
         from services.combat_reaction_service import apply_shield_spell
-        apply_shield_spell(player, combat)
+        shield_slot = apply_shield_spell(player, combat, slot_level=req.spell_slot_level)
         record_reaction_spell(combat, player_id, ts)
 
         old_ac = derived.get("ac", 10)
@@ -700,7 +697,7 @@ async def _use_reaction(
         reaction_effect = {
             "ac_bonus": 5,
             "new_ac": new_ac,
-            "slot_used": "1st",
+            **shield_slot,
             **shield_result,
             **hp_result,
         }

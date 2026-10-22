@@ -229,3 +229,14 @@ describe('combatReactionPrompt', () => {
     ])
   })
 })
+
+
+it('keeps same-spell slot choices paired with their own resource costs', () => {
+  const available_reactions = [1, 4].map(level => ({ type: 'shield', id: 'shield', name: `护盾术 · ${level}环`,
+    spell_slot_level: level, cost: `${level}环法术位`, damage_prevented: 5 }))
+  const options = [1, 4].map(level => ({ type: 'shield', spell_slot_level: level, label: `护盾术 · ${level}环` }))
+  const normalized = normalizeReactionOptions({ available_reactions, options })
+  expect(normalized.map(option => [option.spell_slot_level, option.cost])).toEqual([[1, '1环法术位'], [4, '4环法术位']])
+  expect(normalizeReactionOptions({ available_reactions }).map(option => option.spell_slot_level)).toEqual([1, 4])
+  expect(normalizeReactionOptions({ available_reactions, options: [{ type: 'shield' }] })[0].cost).toBe('1环法术位')
+})

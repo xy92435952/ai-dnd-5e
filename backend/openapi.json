@@ -5727,6 +5727,19 @@
             "title": "Reaction Type",
             "type": "string"
           },
+          "spell_slot_level": {
+            "anyOf": [
+              {
+                "maximum": 9.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spell Slot Level"
+          },
           "target_id": {
             "anyOf": [
               {

@@ -11,6 +11,7 @@ def _character(
     equipment=None,
     class_resources=None,
     conditions=None,
+    known_spells=None,
 ):
     return SimpleNamespace(
         char_class=char_class,
@@ -20,6 +21,7 @@ def _character(
         equipment=equipment or {},
         class_resources=class_resources or {},
         conditions=conditions or [],
+        known_spells=known_spells or [],
     )
 
 
@@ -171,12 +173,12 @@ def test_paladin_skill_bar_exposes_lay_on_hands_cure_when_conditioned():
 
 
 def test_wizard_shield_is_shown_as_reaction_prompt_not_active_cast():
-    bar = build_skill_bar(_character("Wizard", level=3, slots={"1st": 1}))
+    bar = build_skill_bar(_character("Wizard", level=3, slots={"1st": 1}, known_spells=["Shield"]))
     slots = {slot["k"]: slot for slot in bar}
 
-    assert slots["shield"]["cost"] == "反应·1环"
+    assert slots["shield"]["cost"] == "反应·1环及以上法术位"
     assert slots["shield"]["available"] is False
-    assert slots["shield"]["reason"] == "反应法术会在被攻击时自动提示"
+    assert slots["shield"]["reason"] == "反应法术会在被攻击时自动提示，可选择消耗的环级"
 
 
 def test_wizard_shield_still_reports_missing_slots_first():
@@ -184,7 +186,7 @@ def test_wizard_shield_still_reports_missing_slots_first():
     slots = {slot["k"]: slot for slot in bar}
 
     assert slots["shield"]["available"] is False
-    assert slots["shield"]["reason"] == "需要 1 环法术位"
+    assert slots["shield"]["reason"] == "需要已学习护盾术及可用的1环以上法术位"
 
 
 def test_offhand_skill_requires_two_equipped_light_melee_weapons():
@@ -215,3 +217,10 @@ def test_offhand_skill_available_for_two_equipped_light_melee_weapons():
 
     assert slots["off_attack"]["available"] is True
     assert slots["off_attack"]["reason"] is None
+
+
+def test_shield_hint_accepts_higher_slots_after_first_level_is_empty():
+    actor = _character('Wizard', level=7, slots={'1st': 0, '4th': 1}, known_spells=['Shield'])
+    shield = next(slot for slot in build_skill_bar(actor) if slot['k'] == 'shield')
+    assert '可选择消耗的环级' in shield['reason']
+    assert not shield['available']  # Casting still starts from a bound reaction prompt.

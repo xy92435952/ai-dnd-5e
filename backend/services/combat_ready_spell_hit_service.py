@@ -95,12 +95,12 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req):
         if not can_take_reaction(character) or not prompt or not any(o['type'] == 'shield' for o in prompt['options']):
             raise HTTPException(409, '当前无法施放护盾术，可放弃本次选择。')
         tune_spell(character, {})
-        apply_shield_spell(character, combat)
+        shield_slot = apply_shield_spell(character, combat, slot_level=req.spell_slot_level)
         record_reaction_spell(combat, character.id, ts)
         if incoming.get('trigger') == 'magic_missile':
-            effect.update(spell_blocked=True, blocked_by='shield', slot_used='1st')
+            effect.update(spell_blocked=True, blocked_by='shield', **shield_slot)
         else:
-            effect.update(calculate_shield_prevention(incoming), slot_used='1st')
+            effect.update(calculate_shield_prevention(incoming), **shield_slot)
             effect['hit_blocked'] = bool(effect['blocked_attacks'])
             roll['target_ac'] += 0 if 'shield_spell' in incoming.get('target_conditions_before_damage', []) else 5
             effect['new_ac'] = roll['target_ac']

@@ -738,3 +738,9 @@ Goal3.1增量K23b：普通真人魔法飞弹接独立护盾／放弃触发，无
 > Goal3.1增量K23k（2026-10-22，本地未部署）：角色准备移动接入持久防御与嵌套父链，按深度保存同一角色的多个移动帧；子移动完成后逐层恢复普通／机动移动，已支付反应、路线进度和防御回执保留。私有pending_movement_continuation内的outer_frames不得直接投影给客户端；读取父帧必须按depth，不能假设当前顶帧就是普通路线。合法子移动改变父角色位置时先验证整条父链，再更新恢复位置并让原路线按displaced停步；不可重复施加内层终点危险。所有子回执要随最终父结果更新位置及快照，支持后续再次暂停。角色Ready的返回摘要可pending；怪物Ready仍是旧分支。验收、失败原始证据和当前限制见专项文档K23k；Goal3.1保持active，PHB高环及Xanathar／Tasha规划不变。仅本地，未推送／部署／改真人档。
 
 > K23k验收补充：扩大回归684通过／1旧借机日志字段失败，补回attack骰子字段后最终46（37新增HTTP＋旧失败＋8规则）通过；前端155、lint/build/OpenAPI111/types/compile/diff通过。集合重叠，原始失败保留在专项证据中。Goal3.1仍active。
+
+
+> Goal3.1增量K24：护盾术各现有入口共用available_shield_slots／apply_shield_spell支持1–9环选择，新增可选ReactionRequest.spell_slot_level（严格整数，仅shield）。原请求省略字段时按最低可用环级，指纹须继续排除None；显式选择失效不得自动换环级。护盾效果不随环级增益，持续元数据保存spell_level，回执effect返回slot_used／slot_level。前端相同类型的选项按环级配对费用，重连保存原选环。地狱斥责等其他反应仍保持原资源规则，勿混入本字段。支持仍simplified，独立契约／免费次数／完整成分等未完。当前战士缺口复核及验收证据见专项文档K24，优先补不屈环境豁免、战斗大师跨入口主动战技和奥法施法依赖。Goal3.1 active；本地未部署。
+
+
+> K24验收补充：扩大632通过／4旧进程地狱斥责提示异常，修复后受影响移动／多人WS及单元110全过；合法19级EK单个4环位夹具的最终专项52全过。前端168、strict lint/build3.61秒/OpenAPI111/types/14文件compile/diff通过；集合重叠及原始日志见专项文档。Goal3.1 active，仅本地提交未部署。

@@ -605,3 +605,20 @@ describe('ReactionPrompt', () => {
     expect(screen.getByText('可避免倒地')).toBeInTheDocument()
   })
 })
+
+
+it('offers distinct Shield slot buttons and submits the chosen level', () => {
+  const onReact = vi.fn()
+  const available_reactions = [1, 4].map(level => ({ type: 'shield', name: `护盾术 · ${level}环`,
+    spell_slot_level: level, cost: `反应 + ${level}环法术位`, effect: '+5 AC' }))
+  render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={{
+    reactor_character_id: 'hero', pending_reaction_id: 'shield-slots', combat_id: 'battle',
+    attacker_id: 'enemy', available_reactions,
+  }} />)
+  expect(screen.getByText('反应 + 1环法术位')).toBeInTheDocument()
+  expect(screen.getByText('反应 + 4环法术位')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /护盾术 · 4环/ }))
+  expect(onReact).toHaveBeenCalledWith('shield', 'enemy', 'hero', expect.objectContaining({
+    spell_slot_level: 4, pending_reaction_id: 'shield-slots', combat_id: 'battle',
+  }))
+})

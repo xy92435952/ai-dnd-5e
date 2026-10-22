@@ -5,7 +5,7 @@ from services.combat_action_rules_service import can_take_reaction
 from services.dnd_rules import _normalize_class
 from services.combat_reaction_service import (
     calculate_absorb_elements_prevention, get_cutting_words_die,
-    character_knows_absorb_elements, character_knows_shield, choose_absorb_elements_slot,
+    character_knows_absorb_elements, available_shield_slots, choose_absorb_elements_slot,
     calculate_shield_prevention, calculate_uncanny_dodge_prevention,
 )
 
@@ -68,15 +68,16 @@ def build_reaction_prompt(
     if parry:
         available_reactions.append(parry)
 
-    if character_knows_shield(player_check) and p_slots.get("1st", 0) > 0:
+    for shield_key, shield_level in available_shield_slots(player_check):
         shield_preview = calculate_shield_prevention(pending_reaction)
         available_reactions.append({
             "id": "shield",
-            "name": "Shield",
+            "name": f"护盾术 · {shield_level}环",
             "type": "shield",
-            "cost": "1st-level spell slot",
-            "slot_level": "1st",
-            "slots_remaining": p_slots.get("1st", 0),
+            "cost": f"反应 + {shield_level}环法术位（剩余{p_slots[shield_key]}）",
+            "slot_level": shield_key,
+            "spell_slot_level": shield_level,
+            "slots_remaining": p_slots[shield_key],
             "effect": "+5 AC（持续到你的下个回合开始）",
             "resulting_ac": incoming_ac + (0 if 'shield_spell' in pending_reaction.get('target_conditions_before_damage', []) else 5),
             "damage_prevented": shield_preview["damage_prevented"],
@@ -240,6 +241,7 @@ def build_reaction_prompt(
         "options": [
             {
                 "type": reaction["type"],
+                **({"spell_slot_level": reaction["spell_slot_level"]} if reaction.get("spell_slot_level") else {}),
                 "target_id": actor_id,
                 "character_id": str(player_check.id),
                 "label": f"{reaction['name']} - {reaction.get('effect', '')}".strip(" -"),
