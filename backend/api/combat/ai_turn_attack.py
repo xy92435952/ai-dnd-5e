@@ -149,6 +149,19 @@ async def handle_ai_attack_action(
             target_data = None
             target_id = resume_attack.get("target_id")
 
+    from services.combat_ai_commanders_service import start_ai_command, command_result
+    if not resume_attack:
+        command = await start_ai_command(db, session=session, combat=combat, actor=achar,
+            decision=decision, total_attacks=num_attacks, user_id=user_id)
+        if command is not None:
+            return command
+    commanded = command_result(session, decision)
+    if commanded:
+        all_narrations.append(commanded['narration'])
+        from services.combat_action_rules_service import incapacitating_reasons
+        if achar.hp_current <= 0 or incapacitating_reasons(achar):
+            target_data = None
+
     result_obj = None
     first_attack_roll = None
     post_attack = (resume_attack or {}).get('post_attack')
@@ -824,8 +837,10 @@ async def handle_ai_attack_action(
         content=narration,
         log_type="combat",
         dice_result={"attack": result_obj.attack_roll, "damage": total_damage,
+            **({'commanders_result': commanded} if commanded else {}),
             **({'sweeping_attack': sweeping_attack} if sweeping_attack else {}),
-            **({'maneuver_effect': movement_attack} if movement_attack else {})} if result_obj else None,
+            **({'maneuver_effect': movement_attack} if movement_attack else {})} if result_obj else
+                {'commanders_result': commanded} if commanded else None,
     ))
     for tl in ai_tick_logs:
         db.add(tl)

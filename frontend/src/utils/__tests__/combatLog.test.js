@@ -673,3 +673,16 @@ describe('combatLog', () => {
     ])
   })
 })
+
+
+describe('AI command result summaries', () => {
+  it.each([
+    [{ reaction_type: 'decline' }, '指挥官突击：同伴放弃攻击'],
+    [{ damage: null }, '指挥官突击：等待后续结算'],
+    [{ damage: 12 }, '指挥官突击：同伴造成12点伤害'],
+  ])('shows the independently resolved ally result', (effect, expected) => {
+    const view = buildCombatLogView({ role: 'system', log_type: 'combat', content: '指挥官行动完成',
+      dice_result: { commanders_result: { reaction_effect: effect } } })
+    expect(view.sections.flatMap(section => section.items || [])).toContain(expected)
+  })
+})

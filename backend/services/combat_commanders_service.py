@@ -1,5 +1,6 @@
 """Commander's Strike: one forgone attack and a companion-owned reaction chain."""
 from copy import deepcopy
+from contextlib import nullcontext
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -30,7 +31,8 @@ FRAME = 'pending_commanders_resolution'
 
 
 def public_state(state):
-    return {key: value for key, value in state.items() if key != FRAME}
+    from services.combat_move_continuation_service import public_move_state
+    return public_move_state(state)
 
 
 class CommandersProtectionPending(Exception):
@@ -246,7 +248,7 @@ async def resolve_commanders_attack(db, *, session, combat, character, req, cont
     return result  # The parent wrapper commits the entire reaction and its refreshed receipts.
 
 
-async def finish_commanders_reaction(db, *, session_id, req, user_id, resolve_reaction):
+async def finish_commanders_reaction(db, *, session_id, req, user_id, resolve_reaction, internal=False):
     from api.deps import get_session_or_404, assert_session_access
     from api.combat._shared import _broadcast_combat, _project_ai_control_prompts_for_user
     from services.combat_move_continuation_service import finish_movement_reaction
@@ -266,7 +268,7 @@ async def finish_commanders_reaction(db, *, session_id, req, user_id, resolve_re
         return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
     if req.combat_id != frame['combat_id'] or frame['turn_token'] != turn_token(combat):
         raise HTTPException(409, '指挥攻击所属战斗或回合已改变，请刷新。')
-    with atomic_combat_batch(db):
+    with nullcontext() if internal else atomic_combat_batch(db):
         response = await resolve_reaction(session_id, req, db, user_id)
         frame = deepcopy(get_turn_state(combat, source_id)[FRAME])
         if 'receipts' in frame:
@@ -300,13 +302,16 @@ async def finish_commanders_reaction(db, *, session_id, req, user_id, resolve_re
             state = get_turn_state(combat, source_id)
             state.pop(FRAME)
             save_turn_state(combat, source_id, state)
-            over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
-                enemies=list((session.game_state or {}).get('enemies', [])), check_combat_over=CombatService().check_combat_over)
+            if not frame.get('ai_turn'):
+                over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
+                    enemies=list((session.game_state or {}).get('enemies', [])), check_combat_over=CombatService().check_combat_over)
         stamp = combat_revision_after_commit(db, session)
         waiting = {'pending_save': bool(prompt), 'reaction_prompt': prompt, 'combat_over': over,
             'outcome': outcome, 'combat_id': str(combat.id), 'combat_revision': stamp,
             'awaiting_attack': frame['phase'] == 'before_attack' or
                 any(item.get('resolution_stage') == 'before_attack' for item in prompts)}
+        if frame.get('ai_turn'):
+            waiting['ai_turn_resumable'] = not prompt
         reaction_record = combat_receipt(session, frame.get('reaction_key', ''))
         if reaction_record:
             root = deepcopy(reaction_record.response)
@@ -348,6 +353,10 @@ async def finish_commanders_reaction(db, *, session_id, req, user_id, resolve_re
                 source = await db.get(Character, source_id)
                 original = {**deepcopy(record.response), **waiting, 'turn_state': public_state(get_turn_state(combat, source_id)),
                     'class_resources': dict(source.class_resources or {}), 'actor_state': build_character_target_state(source)}
+                if frame.get('ai_turn') and reaction_record:
+                    original['commanders_result'] = {name: deepcopy(root.get(name)) for name in
+                        ('actor_id', 'reaction_effect', 'narration', 'target_state', 'actor_state')}
+                    original['narration'] = root['narration']
                 remember_combat_response(session, key=origin['key'], combat_id=str(combat.id), actor_id=source_id,
                     payload=origin['payload'], response=original)
         response.update(**waiting, turn_state=public_state(get_turn_state(combat, req.character_id)))
@@ -369,6 +378,8 @@ async def finish_commanders_reaction(db, *, session_id, req, user_id, resolve_re
                     class_resources=dict(child_actor.class_resources or {}))
             remember_combat_response(session, key=origin['key'], combat_id=str(combat.id), actor_id=origin['actor_id'],
                 payload=origin['payload'], response=child)
+    if internal:
+        return response
     await commit_revisioned(db, session, session_changed=over, combat_changed=True)
     await _broadcast_combat(session, None if over else combat, CombatUpdate(action='reaction', actor_id=req.character_id,
         narration=response.get('narration'), reaction_type=req.reaction_type, reaction_prompt=prompt,

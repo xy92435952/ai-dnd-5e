@@ -9,7 +9,10 @@ export function buildAiTurnDiceResult(result = {}) {
   const legendaryAction = result.legendary_action || result.legendaryAction
   const spellResult = result.spell_result || result.spellResult
   const deathSave = result.death_save || result.deathSave
-  const persistedDice = result.dice_result || result.diceResult
+  const storedDice = result.dice_result || result.diceResult
+  const persistedDice = result.commanders_result
+    ? { ...storedDice, commanders_result: result.commanders_result }
+    : storedDice
   if (lairAction && typeof lairAction === 'object') {
     return lairAction
   }
@@ -77,6 +80,7 @@ export function buildAiTurnDiceResult(result = {}) {
       damage: result.damage,
       ...(result.sweeping_attack ? { sweeping_attack: result.sweeping_attack } : {}),
       ...(result.maneuver_effect ? { maneuver_effect: result.maneuver_effect } : {}),
+      ...(persistedDice?.commanders_result ? { commanders_result: persistedDice.commanders_result } : {}),
       ...(result.damage_roll ? { damage_roll: result.damage_roll } : {}),
       ...(result.total_damage !== undefined && result.total_damage !== null ? { total_damage: result.total_damage } : {}),
       ...(result.damage_type ? { damage_type: result.damage_type } : {}),
@@ -92,6 +96,15 @@ export function buildAiTurnDiceResult(result = {}) {
       ...(Array.isArray(result.weapon_resources) && result.weapon_resources.length > 0 ? { weapon_resources: result.weapon_resources } : {}),
       ...(result.enemy_action ? { enemy_action: result.enemy_action } : {}),
       ...(Array.isArray(result.enemy_actions) && result.enemy_actions.length > 0 ? { enemy_actions: result.enemy_actions } : {}),
+      ...(tacticalDecision ? { tactical_decision: tacticalDecision } : {}),
+      ...(conditionEndSaves.length > 0 ? { condition_end_saves: conditionEndSaves } : {}),
+    }
+  }
+
+  if (result.commanders_result || persistedDice?.commanders_result) {
+    return {
+      ...persistedDice,
+      commanders_result: result.commanders_result || persistedDice.commanders_result,
       ...(tacticalDecision ? { tactical_decision: tacticalDecision } : {}),
       ...(conditionEndSaves.length > 0 ? { condition_end_saves: conditionEndSaves } : {}),
     }

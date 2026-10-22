@@ -59,6 +59,8 @@ async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, us
         return result
     from services.combat_ai_bonus_maneuver_service import add_bonus_result
     result = await add_bonus_result(db, result, decision)
+    from services.combat_ai_commanders_service import attach_command_result
+    result = await attach_command_result(db, session, result, decision)
     from services.state_revision_service import COMBAT_BATCH_KEY
     if db.sync_session.info.get(COMBAT_BATCH_KEY):
         # Keep every reactor's prompt until the outer transaction broadcasts to
@@ -206,7 +208,8 @@ async def _ai_combat_turn_locked(
     # Paid attacks still need their log, turn-end and victory settlement even
     # when a nested reaction incapacitates the source. No new attack is taken.
     paid_attack_complete = bool((resume_attack or {}).get('post_attack')
-        or (resume_attack or {}).get('ai_aftermath_id'))
+        or (resume_attack or {}).get('ai_aftermath_id')
+        or ((resume_attack or {}).get('decision') or {}).get('_commanders_origin'))
     current_confusion_turn = current_turn_state.get("confusion_turn") if isinstance(current_turn_state, dict) else None
     confusion_already_started = (
         isinstance(current_confusion_turn, dict)

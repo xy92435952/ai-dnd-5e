@@ -489,3 +489,29 @@ describe('combatAiTurnLogs', () => {
     expect(buildAiTurnDiceResult({ legendary_action: legendaryAction })).toBe(legendaryAction)
   })
 })
+
+
+describe('AI commanded attacks', () => {
+  const commanders = { actor_id: 'ally', reaction_effect: { damage: 12 }, narration: 'command' }
+  it('keeps own attack separate from the commanded reaction', () => {
+    const own = { d20: 15, hit: true }
+    expect(buildAiTurnDiceResult({ attack_result: own, damage: 9, commanders_result: commanders }))
+      .toMatchObject({ attack: own, damage: 9, commanders_result: commanders })
+  })
+  it('keeps a level three commander result with no remaining own attack', () => {
+    expect(buildAiTurnDiceResult({ attack_result: {}, commanders_result: commanders, dice_result: { commanders_result: commanders } }))
+      .toEqual({ commanders_result: commanders })
+  })
+  it('keeps the websocket dice payload when the source misses', () => {
+    const dice = { attack: { d20: 1, hit: false }, damage: 0, commanders_result: commanders }
+    expect(buildAiTurnDiceResult({ dice_result: dice })).toEqual(dice)
+    expect(buildAiTurnDiceResult({ dice_result: dice, attack_result: dice.attack, damage: 0 })).toEqual(dice)
+  })
+})
+
+
+it('keeps an automatically completed command in the first declaration response', () => {
+  const summary = { actor_id: 'ally', reaction_effect: { damage: 12 } }
+  expect(buildAiTurnDiceResult({ dice_result: { type: 'maneuver', maneuver: 'commanders' }, commanders_result: summary }))
+    .toMatchObject({ type: 'maneuver', maneuver: 'commanders', commanders_result: summary })
+})

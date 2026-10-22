@@ -446,6 +446,13 @@ function buildDiceSections(dice = null) {
     const sweeping = displayDice.sweeping_attack
     entries.push(`横扫 ${sweeping.target_name}：优势骰 ${sweeping.damage_roll.total}，实际伤害 ${sweeping.total_damage}`)
   }
+  if (displayDice.commanders_result) {
+    const command = displayDice.commanders_result
+    const effect = command.reaction_effect || {}
+    entries.push(effect.reaction_type === 'decline' ? '指挥官突击：同伴放弃攻击'
+      : effect.damage == null ? '指挥官突击：等待后续结算'
+        : `指挥官突击：同伴造成${effect.damage}点伤害`)
+  }
   if (['trip', 'goading', 'menacing'].includes(displayDice.maneuver_effect?.name)) {
     const save = displayDice.maneuver_effect.save
     if (save?.skipped) entries.push(displayDice.maneuver_effect.name === 'menacing' ? '威吓：免疫恐惧' : save.reason === 'size' ? '绊摔：体型过大，不能倒地' : '绊摔：免疫倒地')

@@ -249,6 +249,8 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
                     '使用已经充能的特殊能力')
 
     if not actor_is_enemy:
+        from services.combat_ai_commanders_service import commanded_options
+        options.extend(commanded_options(actor, friends, hostiles, positions, grid_data))
         from services.combat_ai_bonus_maneuver_service import add_rally_options
         add_rally_options(options, actor=actor, friends=friends, positions=positions, grid_data=grid_data)
 
@@ -269,6 +271,7 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
     for option in options:
         key = (option['action_type'], option.get('action_name'), option.get('target_id'),
             option.get('attack_maneuver'), option.get('maneuver_target_id'), option.get('bonus_maneuver'), option.get('bonus_target_id'),
+            option.get('commanders_is_ranged'),
             str(option.get('_destination')))
         if key not in seen and option not in chosen:
             chosen.append(option)
