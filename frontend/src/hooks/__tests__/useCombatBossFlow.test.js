@@ -7,6 +7,22 @@ const api = vi.hoisted(() => ({ useLegendaryAction: vi.fn(), skipLegendaryAction
 vi.mock('../../api/client', () => ({ gameApi: api }))
 
 beforeEach(() => { vi.resetAllMocks(); sessionStorage.clear() })
+
+it('restores pre-roll Protection after a legendary command without continuing the turn', async () => {
+  const prompt = { trigger: 'ally_attack_declared', resolution_stage: 'before_attack',
+    pending_reaction_id: 'guard-choice', reactor_character_id: 'guard', parent_kind: 'legendary' }
+  const fresh = { combat_id: 'battle', reaction_pending: true,
+    turn_states: { guard: { pending_protection: prompt } } }
+  api.useLegendaryAction.mockResolvedValue({ narration: '等待护卫，尚未掷骰',
+    pending_save: true, reaction_prompt: prompt, dice_result: { resolution: 'before_attack' } })
+  const { result, props } = setup({ loadCombat: vi.fn().mockResolvedValue({ combat: fresh }),
+    restoreReactionPromptFromSnapshot: vi.fn().mockReturnValue(true) })
+  await act(async () => result.current.handleLegendaryAction('boss', 'tail', 'hero'))
+  expect(props.restoreReactionPromptFromSnapshot).toHaveBeenCalledWith(fresh)
+  expect(props.continueAfterLegendaryWindow).not.toHaveBeenCalled()
+  expect(props.setLegendaryActionPrompt).toHaveBeenCalledWith(null)
+  expect(result.current.bossNeedsRecovery).toBe(false)
+})
 const context = { combat_id: 'battle', window_id: 'window' }
 function setup(overrides = {}) {
   const props = { sessionId: 'session', combat: { combat_id: 'battle' },

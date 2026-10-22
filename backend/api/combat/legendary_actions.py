@@ -43,7 +43,7 @@ from services.dnd_rules import (
     roll_saving_throw,
 )
 from services.session_access_service import assert_character_in_session
-from services.state_revision_service import commit_revisioned
+from services.state_revision_service import commit_revisioned, combat_revision_after_commit
 
 svc = CombatService()
 
@@ -87,13 +87,6 @@ async def use_legendary_action(
         raise HTTPException(400, _legendary_action_error(spent))
 
     action = spent["action"]
-    actor_id = str(actor.get("id"))
-    actor_name = str(actor.get("name") or "Enemy")
-    uses = int(actor.get("legendary_action_uses", 0) or 0)
-    remaining = int(actor.get("legendary_action_uses_remaining", 0) or 0)
-    cost = int(spent.get("cost", 1) or 1)
-    action_name = str(action.get("name") or "Legendary Action")
-    description = str(action.get("description") or action.get("effect") or "").strip()
     target_ids = window["selected_target_ids"]
 
     # Publish the spent resource before resolving effects. Concentration cleanup
@@ -101,18 +94,37 @@ async def use_legendary_action(
     state["enemies"] = enemies
     session.game_state = state
     flag_modified(session, "game_state")
-    effect = await _resolve_legendary_action_effect(
-        db,
-        session=session,
-        session_id=session_id,
-        combat=combat,
-        actor=actor,
-        enemies=enemies,
-        action=action,
-        target_id=target_ids[0] if target_ids else None,
-        target_ids=target_ids,
-    )
+    from services.combat_legendary_continuation_service import prepare_legendary_attack, track_legendary_effect
+    effect = await prepare_legendary_attack(db, session=session, combat=combat, actor=actor,
+        req=req, spent=spent, target_ids=target_ids)
+    if effect is None:
+        effect = await _resolve_legendary_action_effect(
+            db,
+            session=session,
+            session_id=session_id,
+            combat=combat,
+            actor=actor,
+            enemies=enemies,
+            action=action,
+            target_id=target_ids[0] if target_ids else None,
+            target_ids=target_ids,
+        )
+    await track_legendary_effect(db, combat, str(actor['id']), effect)
+    return await _finish_legendary_action(db, session=session, combat=combat, req=req,
+        actor=actor, spent=spent, effect=effect, user_id=user_id)
 
+
+async def _finish_legendary_action(db, *, session, combat, req, actor, spent, effect, user_id):
+    """Publish an already paid action; continuations must never spend it again."""
+    session_id = str(session.id)
+    action = spent['action']
+    actor_id = str(actor['id'])
+    actor_name = str(actor.get('name') or 'Enemy')
+    uses = int(actor.get('legendary_action_uses', 0) or 0)
+    remaining = int(actor.get('legendary_action_uses_remaining', 0) or 0)
+    cost = int(spent.get('cost', 1) or 1)
+    action_name = str(action.get('name') or 'Legendary Action')
+    description = str(action.get('description') or action.get('effect') or '').strip()
     flag_modified(session, "game_state")
     _clear_active_ai_control_prompt(session)
     combat_over, outcome = await check_and_cleanup_combat_outcome(
@@ -167,7 +179,7 @@ async def use_legendary_action(
         if concentration_log and concentration_log is not effect.get("concentration_log"):
             db.add(concentration_log)
     combat_snapshot = await _build_combat_snapshot(db, session, combat, viewer_character_id=set()) if not combat_over else None
-    revision = int(session.combat_revision or 0) + 1
+    revision = combat_revision_after_commit(db, session)
     if combat_snapshot:
         combat_snapshot["combat_revision"] = revision
     response = {
@@ -338,6 +350,9 @@ async def _resolve_legendary_attack(
     if hp_before <= 0:
         raise HTTPException(400, "Legendary Action target is already defeated")
 
+    from services.combat_turn_state_service import get_turn_state
+    protection = (get_turn_state(combat, actor['id']).get('pending_legendary_resolution') or {}).get('protection') or {}
+
     attack_bonus = (
         _first_int(action, "attack_bonus", "to_hit", "hit_bonus", "attack_mod")
         if isinstance(action, dict)
@@ -360,14 +375,25 @@ async def _resolve_legendary_attack(
             "ranged_attack_bonus": attack_bonus,
         },
     }
-    from services.combat_condition_service import get_attack_modifiers
+    from services.combat_condition_service import get_attack_modifier_sources, get_defense_modifier_sources
     from services.combat_fear_service import fear_in_sight
-    advantage, disadvantage = get_attack_modifiers(
+    own_adv, own_dis = get_attack_modifier_sources(
         attacker['conditions'], actor, target_id=target_id,
         fear_visible=await fear_in_sight(db, actor, combat=combat, session=session))
+    target_adv, target_dis = get_defense_modifier_sources(target_snapshot.get('conditions') or [])
+    positions = combat.entity_positions or {}
+    source_pos, target_pos = positions.get(str(actor['id'])), positions.get(str(target_id))
+    if source_pos and target_pos and max(abs(source_pos['x'] - target_pos['x']), abs(source_pos['y'] - target_pos['y'])) > 1:
+        if 'target prone' in target_adv:
+            target_adv.remove('target prone')
+            target_dis.append('target prone at range')
+    advantage_sources, disadvantage_sources = [*own_adv, *target_adv], [*own_dis, *target_dis]
+    if protection.get('effect'):
+        disadvantage_sources.append('protection fighting style')
     from services.combat_distracting_service import consume_distracting
     if await consume_distracting(db, session=session, combat=combat, target_id=target_id, attacker_id=actor.get('id'), enemies=enemies):
-        advantage = True
+        advantage_sources.append('distracting attack')
+    advantage, disadvantage = bool(advantage_sources), bool(disadvantage_sources)
     attack_roll = roll_attack(
         attacker,
         target_snapshot,
@@ -375,11 +401,15 @@ async def _resolve_legendary_attack(
         advantage=advantage, disadvantage=disadvantage,
     )
     attack_roll.update({
+        'advantage': advantage and not disadvantage, 'disadvantage': disadvantage and not advantage,
+        'advantage_sources': advantage_sources, 'disadvantage_sources': disadvantage_sources,
         "attacker_id": str(actor.get("id") or ""),
         "attacker_name": str(actor.get("name") or "Enemy"),
         "target_id": target_id,
         "target_name": target_name,
     })
+    if protection.get('effect'):
+        attack_roll['protection'] = protection['effect']
 
     damage_dice = _first_text(action, "damage_dice", "damage") or _first_text(actor, "damage_dice") or "1d6"
     damage_type = _first_text(action, "damage_type", "type") or _first_text(actor, "damage_type") or ""
@@ -423,6 +453,7 @@ async def _resolve_legendary_attack(
                 target_state = settled["target_state"]
                 concentration_check = settled["concentration_check"]
                 reaction_prompt = settled["reaction_prompt"]
+                awaiting_reaction = bool(reaction_prompt)
         elif target_enemy:
             applied_damage, _resistance_applied = apply_enemy_damage_resistance(
                 target_enemy,
@@ -1216,6 +1247,10 @@ def _build_legendary_action_narration(
         f"(cost {cost}, remaining {remaining}/{uses})."
     )
     resolution = effect.get("response", {}).get("resolution")
+    if resolution == 'before_attack':
+        return f'{base} {actor_name} prepares to attack {effect.get("target_name")}; awaiting Protection before rolling.'
+    if resolution == 'interrupted':
+        return f'{base} The original attack can no longer proceed; no attack roll was made.'
     if resolution == "save":
         target_results = effect.get("response", {}).get("target_results") or []
         if len(target_results) > 1:
@@ -1285,7 +1320,8 @@ def _build_legendary_action_narration(
     target_name = effect.get("target_name") or "target"
     compare = f"{attack.get('attack_total')} vs AC{attack.get('target_ac')}"
     if effect.get("response", {}).get("awaiting_reaction"):
-        return f"{base} {actor_name} hits {target_name} ({compare}); awaiting the defender’s reaction before damage."
+        result = 'hits' if attack.get('hit') else 'misses'
+        return f"{base} {actor_name} {result} {target_name} ({compare}); awaiting the remaining reaction or saving throw."
     if attack.get("hit"):
         damage = effect.get("response", {}).get("total_damage", 0)
         damage_type = effect.get("response", {}).get("damage_type") or "damage"

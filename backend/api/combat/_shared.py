@@ -376,7 +376,8 @@ def _project_turn_states_for_viewer(
         if not isinstance(state, dict):
             projected[entity_id] = state
             continue
-        state = {key: value for key, value in state.items() if key not in {'pending_movement_continuation', 'pending_commanders_resolution'}}
+        state = {key: value for key, value in state.items() if key not in {
+            'pending_movement_continuation', 'pending_commanders_resolution', 'pending_legendary_resolution'}}
         if _viewer_matches_character(viewer_character_id, entity_id):
             projected[entity_id] = state
             continue

@@ -73,6 +73,7 @@ async def offer_protection(db, session, combat, attacker, target, context):
         attacker_id = str(attacker.get('id') if isinstance(attacker, dict) else attacker.id)
         attacker_name = attacker.get('name') if isinstance(attacker, dict) else attacker.name
         prompt = {'trigger': 'ally_attack_declared', 'resolution_stage': 'before_attack',
+            'parent_kind': context.get('parent_kind', 'ai'),
             'pending_reaction_id': f'protection_{uuid4().hex}', 'combat_id': str(combat.id),
             'turn_token': turn_token(combat), 'attack_index': context['attack_index'],
             'reactor_character_id': identity, 'reactor_name': character.name,
@@ -96,7 +97,9 @@ async def resolve_protection(db, *, session, combat, character, req):
     state = get_turn_state(combat, character.id)
     pending = state.get(PENDING_PROTECTION) or {}
     attacker_state = get_turn_state(combat, pending.get('attacker_id', ''))
-    parent = deepcopy(attacker_state.get('ai_attack_continuation') or {})
+    parent_key = {'ai': 'ai_attack_continuation', 'legendary': 'pending_legendary_resolution'}.get(
+        pending.get('parent_kind', 'ai'))
+    parent = deepcopy(attacker_state.get(parent_key) or {})
     context = parent.get('protection') or {}
     if (not pending or pending.get('pending_reaction_id') != req.pending_reaction_id
             or req.combat_id != str(combat.id) or pending.get('turn_token') != turn_token(combat)
@@ -126,7 +129,7 @@ async def resolve_protection(db, *, session, combat, character, req):
     if not attacker or not target:
         context['resolved'] = True
     parent['protection'] = context
-    attacker_state['ai_attack_continuation'] = parent
+    attacker_state[parent_key] = parent
     save_turn_state(combat, pending['attacker_id'], attacker_state)
     narration = (f'{character.name} 举盾护卫 {pending["protected_name"]}，本次攻击加入劣势。' if used
         else f'{character.name} 放弃本次护卫，保留反应。')

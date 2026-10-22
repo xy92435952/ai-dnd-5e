@@ -252,3 +252,17 @@ it('recovers the exact movement route and stand-up choice after reload', async (
   await act(async () => restored.result.current.handleReaction('decline'))
   expect(useReaction.mock.calls[1]).toEqual(original)
 })
+
+it('waits for another player’s defense after Protection even when that prompt is private', async () => {
+  sessionStorage.clear()
+  useReaction.mockReset().mockResolvedValue({ reaction_resolved: true, pending_save: true,
+    reaction_prompt: null, legendary_action: { resolution: 'attack', awaiting_reaction: true } })
+  const deps = props({ reactionPrompt: { trigger: 'ally_attack_declared',
+    resolution_stage: 'before_attack', pending_reaction_id: 'protect', reactor_character_id: 'hero',
+    attacker_id: 'boss', target_id: 'boss', protected_id: 'ally', combat_id: 'battle' } })
+  const hook = renderHook(() => useCombatReactionFlow(deps))
+  await act(async () => hook.result.current.handleReaction('protection'))
+  expect(deps.setReactionPrompt).toHaveBeenCalledWith(null)
+  expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+  expect(hook.result.current.reactionRetryPending).toBe(false)
+})
