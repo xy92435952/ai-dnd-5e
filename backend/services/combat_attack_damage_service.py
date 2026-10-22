@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from models import Character
-from services.character_roster import CharacterRoster
 from services.combat_concentration_service import do_concentration_check
 from services.combat_concentration_effect_service import clear_concentration_effects_for_caster
 from services.combat_damage_bonus_service import (
@@ -122,12 +121,15 @@ async def resolve_pending_attack_damage(
     subclass_effects = player_derived.get("subclass_effects", {})
     turn_state = get_turn_state(combat, attacker_entity_id)
     ally_list = []
+    positions = {}
     if player_class == "Rogue":
-        positions = dict(combat.entity_positions or {})
-        roster = CharacterRoster(db, session)
-        ally_list = [{"id": character.id, "hp_current": character.hp_current} for character in await roster.party()]
-    else:
-        positions = {}
+        from services.combat_sneak_attack_service import available, capture_sneak_context, record_sneak_attack
+        context = pending.get('sneak_attack_context')
+        if context is None:
+            context = await capture_sneak_context(db, session=session, combat=combat,
+                actor=player, target_id=target_id, target_is_enemy=target_is_enemy,
+                enemies=enemies, profile=pending.get('weapon_profile'), attack_roll=attack_roll_result)
+        pending = {**pending, 'sneak_attack_available': available(player, context)}
 
     damage_type = pending.get("damage_type") or player_derived.get("damage_type", "钝击")
     from services.combat_attack_maneuver_service import roll_attack_maneuver_damage
@@ -159,6 +161,9 @@ async def resolve_pending_attack_damage(
         calc_sneak_attack_dice=svc.calc_sneak_attack_dice,
         apply_damage_with_resistance=svc.apply_damage_with_resistance,
     )
+
+    if damage_extras.sneak_attack_applied:
+        record_sneak_attack(player, context)
 
     return AttackDamageResolution(
         player_derived=player_derived,

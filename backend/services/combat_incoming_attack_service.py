@@ -21,7 +21,7 @@ from services.dnd_rules import apply_character_damage, get_temporary_hp, get_wil
 
 
 def capture_incoming_hit(character, *, attacker_id, attacker_name, attack_roll, damage,
-                         damage_type, is_ranged, damage_components=None):
+                         damage_type, is_ranged, damage_components=None, deferred_hit_effects=None):
     pending = build_pending_attack_reaction(attacker_id=attacker_id, attacker_name=attacker_name,
         target_id=character.id, allow_zero_damage=True, attack_events=[{
             **attack_roll, "damage": damage, "damage_type": damage_type,
@@ -33,6 +33,8 @@ def capture_incoming_hit(character, *, attacker_id, attacker_name, attack_roll, 
             "condition_durations_before": dict(character.condition_durations or {}),
         }])
     if pending:
+        if deferred_hit_effects:
+            pending['deferred_hit_effects'] = deepcopy(deferred_hit_effects)
         pending.update({"resolution_stage": "before_damage", "is_ranged": bool(is_ranged),
                         "damage_basis": "raw_v1"})
         pending["events"][0]["damage_components"] = list(damage_components or
@@ -77,6 +79,9 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
     source_character = None if attacker else await db.get(Character, pending['attacker_id'])
     if source_character and not hit_blocked:
         effects = pending.get('deferred_hit_effects') or {}
+        if effects.get('sneak_attack'):
+            from services.combat_sneak_attack_service import record_sneak_attack
+            record_sneak_attack(source_character, effects['sneak_attack'])
         if effects.get('eldritch_strike'):
             from services.eldritch_knight_service import record_eldritch_strike
             record_eldritch_strike(source_character, combat, character.id)

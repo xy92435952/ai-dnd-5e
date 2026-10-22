@@ -364,32 +364,9 @@ def apply_sneak_attack(
     if attacker_class != "Rogue":
         return DamageExtraResult(damage=damage, extra_damage_notes=notes)
 
-    has_adv = pending.get("advantage", False)
-    ally_adjacent = has_ally_adjacent_to(target_id, attacker_id, ally_list, positions)
-
-    is_swashbuckler = subclass_effects.get("swashbuckler", False)
-    no_other_enemy_adjacent = False
-    if is_swashbuckler:
-        other_enemies = [
-            enemy for enemy in enemies
-            if enemy["id"] != target_id and enemy.get("hp_current", 0) > 0
-        ]
-        no_other_enemy_adjacent = not has_ally_adjacent_to(
-            attacker_id,
-            target_id,
-            other_enemies,
-            positions,
-        )
-
-    attacks_before = turn_state.get("attacks_made", 1) - 1
-    can_sneak = check_sneak_attack(
-        attacker_class,
-        has_adv,
-        ally_adjacent,
-        swashbuckler=is_swashbuckler,
-        no_other_enemy_adjacent=no_other_enemy_adjacent,
-    )
-    if can_sneak and attacks_before == 0:
+    # The caller combines the saved attack-time eligibility with the persisted
+    # battlefield-turn usage. Attack action counters cannot express this rule.
+    if pending.get('sneak_attack_available', False):
         dice_count = calc_sneak_attack_dice(level)
         sneak_roll = roll_extra_damage_dice(f"{dice_count}d6", is_crit=is_crit)
         sneak_damage = sneak_roll.total

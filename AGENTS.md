@@ -659,3 +659,5 @@ Goal 2已接入服务器子职业选择目录、创建/升级 `feature_choices` 
    - 当前代码已经将 `KIND_TO_SKILL_ZH`、`computeChoicePreview` 等技能检定元数据逻辑收敛到 `frontend/src/utils/skillCheck.js`，并由 Adventure 点击路径复用。
    - 回归覆盖：`frontend/src/pages/__tests__/Adventure.smoke.test.jsx` 已覆盖点击 `skill_check=true` 选项、进入掷骰流程、成功/失败结算、调用 `/game/skill-check`，以及将结果作为 `system_action` 回传 `/game/action`。
    - 后续 TODO 以 `docs/rules-coverage-and-experience-todo.md` 为准。
+
+Goal 3.1增量K16b统一偷袭规则：combat_sneak_attack_service按combat_id+战场turn_token记class_resources.sneak_attack_turn，资格冻结实际武器及d20_selection/优势劣势，不得回退attacks_made或第一击判断。普通/直接/AI/角色借机攻击共用，指挥等角色目标命中记录延后至伤前反应完成；Shield取消命中不耗次数。角色借机按离开前位置判定，武器与偷袭合并抗性。新增HTTP含副手、指挥、护盾、AI、借机及提交故障；扩大233通过，最终专项21通过，前端88及lint/build/OpenAPI/types通过，集合有重叠。旧进行中战斗无使用标记的迁移、主动保留偷袭、其他职业指挥附伤及其余战士要求仍待完成；Goal3.1保持active。详细边界和失败/成功证据见专项文档K16b，不代表游荡者或战士完整验收。

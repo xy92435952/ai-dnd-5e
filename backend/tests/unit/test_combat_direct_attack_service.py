@@ -11,6 +11,7 @@ class FakeDb:
 
 
 class FakeCombat:
+    id = 'combat-1'
     round_number = 1
     current_turn_index = 0
     turn_order = [
@@ -211,6 +212,7 @@ async def test_prepare_direct_attack_doubles_sneak_attack_on_critical_hit(monkey
     def crit_attack(**kwargs):
         result = FakeCombatService.resolve_melee_attack(combat_service, **kwargs)
         result.attack_roll["is_crit"] = True
+        result.attack_roll["advantage"] = True
         return result
 
     combat_service.resolve_melee_attack = crit_attack

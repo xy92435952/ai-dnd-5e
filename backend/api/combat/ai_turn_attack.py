@@ -421,6 +421,9 @@ async def handle_ai_attack_action(
                 from services.wild_shape_service import natural_weapon
                 natural = natural_weapon(achar, atk_idx)
                 if natural: attack_derived = {**actor_derived, 'natural_weapon_damage':natural['damage'],'damage_type':natural['damage_type']}
+                else:
+                    from services.combat_weapon_profile_service import character_attack_profile
+                    attack_derived = character_attack_profile(achar, attack_derived, is_ranged=ai_is_ranged)
             from services.combat_fear_service import fear_in_sight
             from services.combat_distracting_service import consume_distracting
             distracted = await consume_distracting(db, session=session, combat=combat, target_id=target_id, attacker_id=actor_id, enemies=enemies)
@@ -482,25 +485,17 @@ async def handle_ai_attack_action(
                     fury_roll = roll_dice(f"1d6+{ai_level // 2}")
                     atk_damage += fury_roll["total"]
 
-            if result_obj.attack_roll["hit"] and achar and ai_class == "Rogue" and atk_idx == 0:
-                if is_enemy:
-                    pass
-                else:
-                    p_data = {"id": player.id, "hp_current": player.hp_current} if player else None
-                    ally_list_sa = [p_data] if p_data else []
-                    ally_list_sa += [{"id": ca["id"], "hp_current": ca.get("hp_current", 0)} for ca in companions_alive]
-                    ally_adj = _has_ally_adjacent_to(target_id, actor_id, ally_list_sa, positions)
-                    has_adv = extra_adv if atk_idx == 0 else False
-                    ai_sub_sa = actor_derived.get("subclass_effects", {})
-                    ai_swash = ai_sub_sa.get("swashbuckler", False)
-                    ai_no_other = False
-                    if ai_swash:
-                        other_enemies_sa = [enemy for enemy in enemies if enemy["id"] != target_id and enemy.get("hp_current", 0) > 0]
-                        ai_no_other = not _has_ally_adjacent_to(actor_id, target_id, other_enemies_sa, positions)
-                    if svc.check_sneak_attack(ai_class, has_adv, ally_adj, swashbuckler=ai_swash, no_other_enemy_adjacent=ai_no_other):
-                        sa_dice = svc.calc_sneak_attack_dice(ai_level)
-                        sa_roll = roll_dice(f"{sa_dice}d6")
-                        atk_damage += sa_roll["total"]
+            sneak_context = sneak_result = None
+            if result_obj.attack_roll["hit"] and achar and ai_class == "Rogue":
+                from services.combat_sneak_attack_service import capture_sneak_context, roll_sneak_attack
+                sneak_context = await capture_sneak_context(db, session=session, combat=combat, actor=achar,
+                    target_id=target_id, target_is_enemy=target_is_enemy, enemies=enemies,
+                    profile=attack_derived.get('_weapon_profile'), attack_roll=result_obj.attack_roll)
+                sneak_result = roll_sneak_attack(achar, sneak_context,
+                    is_crit=bool(result_obj.attack_roll.get('is_crit')), consume=target_is_enemy)
+                if sneak_result:
+                    atk_damage += sneak_result['damage']
+                    extra_damage_notes.append(sneak_result['note'])
 
             if result_obj.attack_roll["hit"]:
                 from services.eldritch_knight_service import record_eldritch_strike
@@ -553,7 +548,8 @@ async def handle_ai_attack_action(
                         pending_hit = capture_incoming_hit(tchar, attacker_id=actor_id,
                             attacker_name=actor_name, attack_roll=result_obj.attack_roll,
                             damage=atk_damage, damage_type=weapon_damage_type, is_ranged=ai_is_ranged,
-                            damage_components=sustained.damage_components)
+                            damage_components=sustained.damage_components,
+                            deferred_hit_effects={'sneak_attack': sneak_context} if sneak_result else None)
                         before_prompt = await offer_incoming_reaction(db, session, combat, tchar, pending_hit)
                         if before_prompt:
                             return await _pause_ai_attack(db, session, combat, actor_id, actor_name,

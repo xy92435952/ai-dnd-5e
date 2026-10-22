@@ -4,7 +4,6 @@ from copy import deepcopy
 from typing import Any, Callable
 
 from models import Character
-from services.character_roster import CharacterRoster
 from services.combat_attack_modifier_service import (
     apply_ranged_close_penalty,
     build_attack_deriveds,
@@ -20,7 +19,6 @@ from services.combat_charmed_service import CHARMED_ATTACK_ERROR, is_charmed_by_
 from services.combat_damage_bonus_service import (
     apply_absorb_elements_damage_rider,
     apply_sustained_damage_effects,
-    roll_extra_damage_dice,
 )
 from services.combat_defender_reaction_service import apply_defender_interception
 from services.combat_guiding_bolt_service import consume_guiding_bolt_condition
@@ -292,27 +290,19 @@ async def prepare_direct_attack(
         extra_damage_notes.append(f"神圣狂怒+{fury_roll['total']}")
 
     if attack_result["hit"] and player_class == "Rogue":
-        sneak_result = await _apply_direct_sneak_attack(
-            db,
-            session=session,
-            player=player,
-            player_id=player_id,
-            target_id=resolved_target_id,
-            enemies=enemies,
-            companions_alive_positions=positions,
-            damage=damage,
-            extra_damage_notes=extra_damage_notes,
-            subclass_effects=subclass_effects,
-            turn_state=turn_state,
-            has_advantage=attack_advantage or defense_advantage,
-            is_crit=bool(attack_result.get("is_crit")),
-            combat_service=combat_service,
-            has_ally_adjacent_to=has_ally_adjacent_to,
-        )
-        damage = sneak_result["damage"]
-        extra_damage_notes = sneak_result["extra_damage_notes"]
-        sneak_attack_applied = sneak_result["sneak_attack_applied"]
-        sneak_attack_damage = sneak_result["sneak_attack_damage"]
+        from services.combat_sneak_attack_service import capture_sneak_context, roll_sneak_attack
+        context = await capture_sneak_context(db, session=session, combat=combat, actor=player,
+            target_id=resolved_target_id, target_is_enemy=target.is_enemy, enemies=enemies,
+            profile=attack_attacker_derived['_weapon_profile'], attack_roll=attack_result, positions=positions)
+        sneak_result = roll_sneak_attack(player, context, is_crit=bool(attack_result.get('is_crit')),
+            consume=not (defer_hit_effects and not target.is_enemy))
+        if sneak_result:
+            sneak_attack_applied = True
+            sneak_attack_damage = sneak_result['damage']
+            damage += sneak_attack_damage
+            extra_damage_notes.append(sneak_result['note'])
+            if defer_hit_effects and not target.is_enemy:
+                deferred_hit_effects['sneak_attack'] = context
 
     damage_type = attack_attacker_derived['damage_type']
     maneuver_damage = None
@@ -444,76 +434,3 @@ def _is_assassinate_active(
         None,
     )
     return target_turn_index is not None and target_turn_index >= combat.current_turn_index
-
-
-async def _apply_direct_sneak_attack(
-    db,
-    *,
-    session,
-    player,
-    player_id: str,
-    target_id: str,
-    enemies: list[dict[str, Any]],
-    companions_alive_positions: dict[str, Any],
-    damage: int,
-    extra_damage_notes: list[str],
-    subclass_effects: dict[str, Any],
-    turn_state: dict[str, Any],
-    has_advantage: bool,
-    is_crit: bool = False,
-    combat_service: CombatService,
-    has_ally_adjacent_to: Callable[[str, str, list[dict[str, Any]], dict[str, Any]], bool] | None,
-) -> dict[str, Any]:
-    if has_ally_adjacent_to is None:
-        from services.combat_grid_service import has_ally_adjacent_to as has_ally_adjacent_to
-
-    ally_list = [{"id": session.player_character_id, "hp_current": player.hp_current}] if session and player else []
-    if session:
-        roster = CharacterRoster(db, session)
-        ally_list = [{"id": character.id, "hp_current": character.hp_current} for character in await roster.party()]
-
-    ally_adjacent = has_ally_adjacent_to(
-        target_id,
-        player_id,
-        ally_list,
-        companions_alive_positions,
-    )
-    is_swashbuckler = subclass_effects.get("swashbuckler", False)
-    no_other_enemy_adjacent = False
-    if is_swashbuckler:
-        other_enemies = [
-            enemy for enemy in enemies
-            if enemy["id"] != target_id and enemy.get("hp_current", 0) > 0
-        ]
-        no_other_enemy_adjacent = not has_ally_adjacent_to(
-            player_id,
-            target_id,
-            other_enemies,
-            companions_alive_positions,
-        )
-
-    sneak_attack_damage = 0
-    sneak_attack_applied = False
-    if (
-        combat_service.check_sneak_attack(
-            "Rogue",
-            has_advantage,
-            ally_adjacent,
-            swashbuckler=is_swashbuckler,
-            no_other_enemy_adjacent=no_other_enemy_adjacent,
-        )
-        and turn_state.get("attacks_made", 0) == 0
-    ):
-        dice_count = combat_service.calc_sneak_attack_dice(player.level)
-        sneak_roll = roll_extra_damage_dice(f"{dice_count}d6", is_crit=is_crit)
-        sneak_attack_damage = sneak_roll.total
-        damage += sneak_attack_damage
-        sneak_attack_applied = True
-        extra_damage_notes.append(f"偷袭{dice_count}d6={sneak_attack_damage}")
-
-    return {
-        "damage": damage,
-        "extra_damage_notes": extra_damage_notes,
-        "sneak_attack_applied": sneak_attack_applied,
-        "sneak_attack_damage": sneak_attack_damage,
-    }

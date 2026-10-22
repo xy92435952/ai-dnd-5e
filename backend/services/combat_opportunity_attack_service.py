@@ -269,6 +269,8 @@ async def resolve_opportunity_attacks(
                     )
                     extra_damage_notes: list[str] = []
                     if result.attack_roll["hit"]:
+                        await _add_sneak_attack(db, session, combat, player, moving_enemy, enemies,
+                            {**positions, str(moving_id): old_pos}, result, extra_damage_notes)
                         record_eldritch_strike(player, combat, moving_id)
                         sustained = apply_sustained_damage_effects(
                             damage=result.damage,
@@ -279,9 +281,11 @@ async def resolve_opportunity_attacks(
                             target_is_enemy=True,
                             enemies=enemies,
                             weapon_damage_type=getattr(result, 'damage_type', None) or (player.derived or {}).get("damage_type", "piercing"),
-                            apply_damage_with_resistance=svc.apply_damage_with_resistance,
+                            apply_damage_with_resistance=lambda amount, *_args: amount,
+                            is_crit=bool(result.attack_roll.get('is_crit')),
                         )
-                        result.damage = sustained.damage
+                        from services.combat_resistance_service import apply_typed_damage_resistance
+                        result.damage = apply_typed_damage_resistance(moving_enemy, sustained.damage_components)
                         extra_damage_notes = sustained.extra_damage_notes
                     player_turn_state["reaction_used"] = True
                     save_turn_state(combat, session.player_character_id, player_turn_state)
@@ -384,6 +388,8 @@ async def resolve_opportunity_attacks(
                 )
                 extra_damage_notes: list[str] = []
                 if result.attack_roll["hit"]:
+                    await _add_sneak_attack(db, session, combat, companion, moving_enemy, enemies,
+                        {**positions, str(moving_id): old_pos}, result, extra_damage_notes)
                     record_eldritch_strike(companion, combat, moving_id)
                     sustained = apply_sustained_damage_effects(
                         damage=result.damage,
@@ -394,9 +400,11 @@ async def resolve_opportunity_attacks(
                         target_is_enemy=True,
                         enemies=enemies,
                         weapon_damage_type=getattr(result, 'damage_type', None) or (companion.derived or {}).get("damage_type", "piercing"),
-                        apply_damage_with_resistance=svc.apply_damage_with_resistance,
+                        apply_damage_with_resistance=lambda amount, *_args: amount,
+                        is_crit=bool(result.attack_roll.get('is_crit')),
                     )
-                    result.damage = sustained.damage
+                    from services.combat_resistance_service import apply_typed_damage_resistance
+                    result.damage = apply_typed_damage_resistance(moving_enemy, sustained.damage_components)
                     extra_damage_notes = sustained.extra_damage_notes
                 companion_turn_state["reaction_used"] = True
                 save_turn_state(combat, companion_id, companion_turn_state)
@@ -516,3 +524,19 @@ def _actor_field(actor: Any, key: str) -> Any:
 
 def _actor_name(actor: Any) -> str:
     return str(_actor_field(actor, "name") or "Sentinel")
+
+
+async def _add_sneak_attack(db, session, combat, actor, target, enemies, positions, result, notes):
+    from services.dnd_rules import _normalize_class
+    if _normalize_class(getattr(actor, 'char_class', '')) != 'Rogue':
+        return
+    from services.combat_sneak_attack_service import capture_sneak_context, roll_sneak_attack
+    from services.combat_weapon_profile_service import character_attack_profile
+    derived = character_attack_profile(actor, get_effective_derived(actor))
+    context = await capture_sneak_context(db, session=session, combat=combat, actor=actor,
+        target_id=target['id'], target_is_enemy=True, enemies=enemies, positions=positions,
+        profile=derived['_weapon_profile'], attack_roll=result.attack_roll)
+    sneak = roll_sneak_attack(actor, context, is_crit=bool(result.attack_roll.get('is_crit')))
+    if sneak:
+        result.damage += sneak['damage']
+        notes.append(sneak['note'])

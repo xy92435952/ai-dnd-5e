@@ -125,7 +125,7 @@ def test_apply_divine_fury_crit_doubles_bonus_die_not_level_bonus(monkeypatch):
     assert result.extra_damage_notes[0].endswith("9")
 
 
-def test_apply_sneak_attack_uses_advantage_on_first_rogue_attack(monkeypatch):
+def test_apply_sneak_attack_uses_server_eligibility_after_an_earlier_attack(monkeypatch):
     from services import combat_damage_bonus_service as attack_damage
 
     monkeypatch.setattr(attack_damage, "roll_dice", lambda expr: {"total": 7, "rolls": [4, 3]})
@@ -135,9 +135,9 @@ def test_apply_sneak_attack_uses_advantage_on_first_rogue_attack(monkeypatch):
         extra_damage_notes=[],
         attacker_class="Rogue",
         level=5,
-        pending={"advantage": True},
+        pending={"sneak_attack_available": True},
         subclass_effects={},
-        turn_state={"attacks_made": 1},
+        turn_state={"attacks_made": 2},
         target_id="enemy-1",
         attacker_id="rogue-1",
         ally_list=[],
@@ -184,7 +184,7 @@ def test_apply_sneak_attack_crit_doubles_sneak_dice(monkeypatch):
         extra_damage_notes=[],
         attacker_class="Rogue",
         level=3,
-        pending={"advantage": True},
+        pending={"sneak_attack_available": True},
         subclass_effects={},
         turn_state={"attacks_made": 1},
         target_id="enemy-1",
@@ -301,7 +301,7 @@ def test_resolve_damage_extras_combines_sneak_attack_and_resistance(monkeypatch)
     result = attack_damage.resolve_damage_extras(
         damage=12,
         extra_damage_notes=[],
-        pending={"advantage": True, "is_raging": False},
+        pending={"sneak_attack_available": True, "is_raging": False},
         attacker_class="Rogue",
         level=5,
         subclass_effects={},

@@ -467,6 +467,12 @@ async def prepare_attack_roll(
     )
     if not is_martial_arts:
         pending_attack['weapon_profile'] = attack_source_derived['_weapon_profile']
+    if player_class == 'Rogue':
+        from services.combat_sneak_attack_service import capture_sneak_context
+        pending_attack['sneak_attack_context'] = await capture_sneak_context(db,
+            session=session, combat=combat, actor=player, target_id=resolved_target_id,
+            target_is_enemy=target.is_enemy, enemies=enemies,
+            profile=pending_attack.get('weapon_profile'), attack_roll=attack_roll_result)
     if defender_interception:
         pending_attack["defender_interception"] = defender_interception
     if attack_maneuver:

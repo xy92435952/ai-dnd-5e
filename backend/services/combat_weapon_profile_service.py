@@ -45,7 +45,7 @@ def build_weapon_profile(derived, weapon, *, is_ranged=False, is_offhand=False):
         value = max(0, 1 + strength)
         return {'name': '徒手攻击', 'dice': str(value), 'base_dice': None, 'hit_die': 0,
             'modifier': value, 'attack_bonus': attack_bonus, 'ability': 'str',
-            'damage_type': 'bludgeoning', 'unarmed': True}
+            'damage_type': 'bludgeoning', 'unarmed': True, 'sneak_attack_eligible': False}
     damage = str(data.get('damage') or '').strip().lower().replace(' ', '')
     match = re.fullmatch(r'(\d+)d(\d+)([+-]\d+)?', damage)
     if not match or int(match.group(1)) < 1 or int(match.group(2)) < 2:
@@ -60,6 +60,7 @@ def build_weapon_profile(derived, weapon, *, is_ranged=False, is_offhand=False):
         'base_dice': base, 'hit_die': int(match.group(2)), 'modifier': flat + modifier,
         'attack_bonus': attack_bonus, 'ability': ability,
         'damage_type': data.get('damage_type', 'bludgeoning'), 'unarmed': False,
+        'sneak_attack_eligible': finesse or 'ranged' in weapon_type or '远程' in weapon_type,
         'two_handed': any('two-handed' in prop or '双手' in prop for prop in properties)}
 
 
