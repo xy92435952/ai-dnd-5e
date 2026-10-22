@@ -125,6 +125,7 @@ export function getReactionPromptContext(prompt = {}) {
 
 export function getReactionPromptMeta(prompt = {}) {
   const items = []
+  if (prompt.resolution_stage === 'before_attack') items.push('尚未掷攻击骰')
   if (prompt.attack_roll !== undefined && prompt.player_ac !== undefined) {
     items.push(`攻击 ${prompt.attack_roll} vs AC${prompt.player_ac}`)
   }

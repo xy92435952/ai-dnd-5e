@@ -8,6 +8,10 @@ import {
 import { buildCombatLogView } from '../combatLog'
 
 describe('applyCombatSessionSnapshot', () => {
+  it('restores Protection before a roll, including the decline path if eligibility changed', () => {
+    const prompt = { trigger: 'ally_attack_declared', pending_reaction_id: 'guard-1', reactor_character_id: 'hero' }
+    expect(getPendingReactionPrompt({ reaction_used: true, pending_protection: prompt }, 'hero')).toEqual(prompt)
+  })
   it('restores the companion-owned Commanders Strike choice even if only decline remains', () => {
     const prompt = { trigger: 'commanders_strike', pending_reaction_id: 'command-1', reactor_character_id: 'ally' }
     expect(getPendingReactionPrompt({ reaction_used: true, pending_commanders_attack: prompt }, 'ally')).toEqual(prompt)

@@ -33,6 +33,7 @@ export default function ReactionPrompt({
     || prompt.trigger === 'maneuver_saving_throw'
     || prompt.trigger === 'reaction_saving_throw'
   const choosingManeuver = prompt.trigger === 'weapon_attack_roll'
+  const choosingProtection = prompt.trigger === 'ally_attack_declared'
   const choiceLabel = choosingSave ? '豁免选择' : choosingManeuver ? '战技' : '反应'
   const optionCountLabel = options.length > 0 ? `${options.length} 个可用${choiceLabel}` : `没有可用${choiceLabel}`
 
@@ -62,7 +63,7 @@ export default function ReactionPrompt({
         <header className="reaction-prompt-head">
           <span className="reaction-prompt-icon" aria-hidden="true">⚡</span>
           <div>
-            <p id={titleId} className="reaction-prompt-title">{choosingSave ? (prompt.trigger === 'failed_saving_throw' ? '豁免失败：不屈' : prompt.trigger === 'reaction_saving_throw' ? '法术豁免：吟游激励' : '战技豁免：吟游激励') : choosingManeuver ? '攻击战技选择' : '反应触发'}</p>
+            <p id={titleId} className="reaction-prompt-title">{choosingProtection ? '护卫：攻击前选择' : choosingSave ? (prompt.trigger === 'failed_saving_throw' ? '豁免失败：不屈' : prompt.trigger === 'reaction_saving_throw' ? '法术豁免：吟游激励' : '战技豁免：吟游激励') : choosingManeuver ? '攻击战技选择' : '反应触发'}</p>
             <p id={contextId} className="reaction-prompt-context">{context}</p>
           </div>
         </header>

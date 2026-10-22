@@ -364,6 +364,7 @@ def _project_turn_states_for_viewer(
         "pending_maneuver_save",
         "pending_reaction_save",
         "pending_riposte",
+        "pending_protection",
         "pending_commanders_attack",
         "pending_maneuver_move",
     }

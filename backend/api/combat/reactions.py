@@ -444,6 +444,10 @@ async def _use_reaction(
 
     await assert_character_in_session(player, session, db)
     ts = _get_ts(combat, player_id)
+    if ts.get('pending_protection') or req.reaction_type == 'protection':
+        from services.combat_protection_service import resolve_protection
+        response = await resolve_protection(db, session=session, combat=combat, character=player, req=req)
+        return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     if ts.get('pending_commanders_attack') or req.reaction_type in {'commanders_melee', 'commanders_ranged'}:
         from services.combat_commanders_service import resolve_commanders_attack
         return await resolve_commanders_attack(db, session=session, combat=combat, character=player, req=req)

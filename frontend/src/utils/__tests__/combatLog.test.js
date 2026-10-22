@@ -7,6 +7,17 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it.each([true, false])('explains Protection as an attack modifier rather than fixed damage prevention (%s)', used => {
+    const view = buildCombatLogView({ dice_result: { type: 'reaction', reaction_type: used ? 'protection' : 'decline',
+      protection: { used, protected_name: '同伴' } } })
+    expect(JSON.stringify(view)).toContain(used ? '护卫 同伴：已消耗反应，本次攻击加入劣势' : '放弃护卫，保留反应')
+  })
+  it('localizes Protection when another advantage cancels it', () => {
+    const view = buildCombatLogView({ dice_result: { attack: { advantage: false, disadvantage: false,
+      advantage_sources: ['target restrained'], disadvantage_sources: ['protection fighting style'] } } })
+    expect(JSON.stringify(view)).toContain('护卫：持盾者消耗反应干扰本次攻击')
+    expect(JSON.stringify(view)).toContain('优势抵消')
+  })
   it.each(['pending', 'hit', 'miss'])('shows Commanders Strike damage only after defense settlement (%s)', phase => {
     const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
       type: 'reaction', reaction_type: 'commanders_melee', attack: { hit: phase !== 'miss' },

@@ -75,7 +75,7 @@ describe('reaction command lifecycle', () => {
     expect(hook.result.current.reactionRetryPending).toBe(false)
   })
 
-  it.each(['parry', 'shield', 'indomitable', 'precision_attack', 'sweeping_attack', 'trip_attack', 'bardic_maneuver_save'])('restores the original %s choice after a lost response and remount', async type => {
+  it.each(['protection', 'parry', 'shield', 'indomitable', 'precision_attack', 'sweeping_attack', 'trip_attack', 'bardic_maneuver_save'])('restores the original %s choice after a lost response and remount', async type => {
     useReaction.mockRejectedValueOnce(new Error('network'))
     const first = renderHook(() => useCombatReactionFlow(props()))
     await act(async () => { await first.result.current.handleReaction(type, type === 'sweeping_attack' ? 'secondary' : null) })

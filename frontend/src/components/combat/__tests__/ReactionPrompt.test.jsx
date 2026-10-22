@@ -2,6 +2,24 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 
+it('offers Protection before the attack roll without inventing a damage preview', () => {
+  const onReact = vi.fn()
+  const onCancel = vi.fn()
+  const prompt = { trigger: 'ally_attack_declared', resolution_stage: 'before_attack',
+    reactor_character_id: 'guard', pending_reaction_id: 'protect-1', combat_id: 'battle',
+    attacker_id: 'archer', protected_id: 'ally', context: 'Archer 即将攻击同伴。',
+    options: [{ type: 'protection', label: '护卫', target_id: 'archer', cost: '消耗反应' }] }
+  render(<ReactionPrompt prompt={prompt} currentCharacterId="guard" onReact={onReact} onCancel={onCancel} />)
+  expect(screen.getByText('护卫：攻击前选择')).toBeInTheDocument()
+  expect(screen.getByText('尚未掷攻击骰')).toBeInTheDocument()
+  expect(screen.queryByLabelText('反应结果预览')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /护卫/ }))
+  expect(onReact).toHaveBeenCalledWith('protection', 'archer', 'guard', expect.objectContaining({
+    pending_reaction_id: 'protect-1', combat_id: 'battle' }))
+  fireEvent.click(screen.getByRole('button', { name: '放弃反应' }))
+  expect(onCancel).toHaveBeenCalledWith(prompt)
+})
+
 it('offers parry against the saved attacker with reaction and superiority-die cost', () => {
   const onReact = vi.fn()
   render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={{

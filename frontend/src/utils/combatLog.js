@@ -192,6 +192,9 @@ function formatCounterspellRule(effect = null) {
 
 function formatReactionPreventionRule(effect = null) {
   if (!effect || typeof effect !== 'object') return null
+  if (effect.protection) return effect.protection.used
+    ? `护卫 ${effect.protection.protected_name}：已消耗反应，本次攻击加入劣势`
+    : '放弃护卫，保留反应'
   if (effect.reaction_type === 'riposte') return effect.attack?.hit ? `反击命中：${effect.damage}点${localizedDamageType(effect.damage_type) || ''}伤害` : '反击未命中，已消耗反应和优势骰'
   if (effect.parry) return `招架：伤害 ${effect.damage_before_reaction} → ${effect.damage_after_reaction}（实际减少${effect.actual_damage_prevented}）`
   const cutting = formatCuttingWordsRule(effect)

@@ -64,6 +64,19 @@ def resolve_melee_attack(
     from services.combat_feinting_service import consume_feint, attach_feint, feint_damage
     feint = consume_feint(attacker_entity, target_id, combat)
     advantage = advantage or bool(feint)
+    from services.combat_condition_service import get_attack_modifier_sources, get_defense_modifier_sources
+    own_adv, own_dis = get_attack_modifier_sources(attacker_conditions or [], attacker_entity,
+        target_id=target_id, fear_visible=fear_visible)
+    target_adv, target_dis = get_defense_modifier_sources(target_conditions or [])
+    # Prone grants advantage only within 5 feet, regardless of weapon type.
+    if distance > 1 and 'target prone' in target_adv:
+        target_adv.remove('target prone')
+        target_dis.append('target prone at range')
+    advantage_sources = list(dict.fromkeys([*own_adv, *target_adv,
+        *(['external advantage'] if advantage else [])]))
+    disadvantage_sources = list(dict.fromkeys([*own_dis, *target_dis,
+        *(['external disadvantage'] if disadvantage else [])]))
+    advantage, disadvantage = bool(advantage_sources), bool(disadvantage_sources)
     crit_threshold = attacker_derived.get("crit_threshold", 20)
     attack_roll = roll_attack(
         {"derived": attacker_derived, "conditions": attacker_conditions or []},
@@ -81,13 +94,10 @@ def resolve_melee_attack(
         distance=distance,
         is_ranged=is_ranged,
     )
+    attack_roll.update(advantage=advantage and not disadvantage, disadvantage=disadvantage and not advantage,
+        advantage_sources=advantage_sources, disadvantage_sources=disadvantage_sources)
     if goaded:
         attack_roll['goading_attack'] = True
-        attack_roll['disadvantage_sources'] = ['goading attack: another target']
-        attack_roll['disadvantage'] = not advantage
-    if feared:
-        attack_roll['disadvantage_sources'] = [*attack_roll.get('disadvantage_sources', []), 'attacker frightened']
-        attack_roll['disadvantage'] = not advantage
     if forced_crit and attack_roll["hit"] and not attack_roll["is_crit"]:
         attack_roll = {
             **attack_roll,

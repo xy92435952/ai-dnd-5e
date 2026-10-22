@@ -1,6 +1,7 @@
 """
 api.combat.ai_turn_attack — AI combat attack branch.
 """
+from copy import deepcopy
 from sqlalchemy import select
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -96,6 +97,10 @@ async def handle_ai_attack_action(
         actor=e if is_enemy else None,
         positions=positions,
     )
+    if (resume_attack or {}).get('protection') and (not target_data or
+            str(target_data['id']) != str(resume_attack.get('target_id'))):
+        # Protection belongs to this declared target, never a fallback target.
+        target_data = None
 
     target_id = None
     target_name = ""
@@ -396,7 +401,6 @@ async def handle_ai_attack_action(
                 ai_is_ranged = _action_is_ranged(enemy_action)
                 try:
                     attack_derived = enemy_action_derived(e, enemy_action)
-                    weapon_resource = consume_enemy_weapon(session, e, enemy_action)
                 except CombatAttackRollError as exc:
                     all_narrations.append(f'{actor_name}：{exc.detail}')
                     break
@@ -416,6 +420,23 @@ async def handle_ai_attack_action(
                     except CombatAttackRollError as exc:
                         all_narrations.append(f'{actor_name}：{exc.detail}')
                         break
+            protection = {}
+            if is_enemy and target_char_for_shield:
+                from services.combat_protection_service import offer_protection
+                saved = (resume_attack or {}).get('protection') or {}
+                protection = deepcopy(saved) if saved.get('attack_index') == atk_idx else {'attack_index': atk_idx}
+                prompt = await offer_protection(db, session, combat, e, target_char_for_shield, protection)
+                if prompt:
+                    return await _pause_ai_protection(db, session, combat, actor_id, actor_name,
+                        target_char_for_shield, prompt, protection, atk_idx, num_attacks, decision,
+                        decided_reason, total_damage, all_narrations, ready_action_results,
+                        opportunity_attacks, concentration_checks, preserved_ready_states)
+            if is_enemy and e:
+                try:
+                    weapon_resource = consume_enemy_weapon(session, e, enemy_action)
+                except CombatAttackRollError as exc:
+                    all_narrations.append(f'{actor_name}：{exc.detail}')
+                    break
             if attacks_attempted == attack_offset:
                 if actor_ts.get('being_helped'):
                     actor_ts['being_helped'] = False
@@ -437,7 +458,7 @@ async def handle_ai_attack_action(
                 target_id=target_id,
                 target_derived=ai_target_derived,
                 advantage=distracted or (extra_adv if atk_idx == 0 else False),
-                disadvantage=target_dodging or (bool(defender_interception) and atk_idx == 0),
+                disadvantage=target_dodging or bool(protection.get('effect')) or (bool(defender_interception) and atk_idx == 0),
                 is_ranged=ai_is_ranged,
                 attacker_conditions=(
                     list(e.get("conditions", []))
@@ -447,6 +468,13 @@ async def handle_ai_attack_action(
                 target_conditions=ai_target_conditions,
                 distance=ai_dist,
             )
+            if protection.get('effect'):
+                result_obj.attack_roll['protection'] = deepcopy(protection['effect'])
+                sources = result_obj.attack_roll.get('disadvantage_sources', [])
+                if not target_dodging and not defender_interception:
+                    sources = [source for source in sources if source != 'external disadvantage']
+                result_obj.attack_roll['disadvantage_sources'] = [*sources, 'protection fighting style']
+                all_narrations.append(f"{protection['effect']['protector_name']} 举盾保护 {target_name or target_char_for_shield.name}，干扰这一次攻击。")
             if enemy_action:
                 result_obj.attack_roll['enemy_action'] = {key: enemy_action[key] for key in
                     ('name', 'type', 'attack_bonus', 'damage_dice', 'damage_type') if key in enemy_action}
@@ -760,6 +788,28 @@ async def handle_ai_attack_action(
         "opportunity_attacks": _flatten_opportunity_attacks(opportunity_attacks),
         **response_advance_result,
     }
+
+
+async def _pause_ai_protection(db, session, combat, actor_id, actor_name, target, prompt,
+                               protection, index, total, decision, reason, damage, narrations,
+                               ready_results, opportunities, concentration_checks, preserved_ready_states):
+    state = _get_ts(combat, actor_id)
+    state.update(action_used=True, attacks_made=index, ai_attack_continuation={
+        'attacks_completed': index, 'total_attacks': total, 'target_id': str(target.id),
+        'decision': deepcopy(decision), 'reason': reason, 'protection': deepcopy(protection),
+        'preserved_ready_states': {**preserved_ready_states, **_ready_action_preserved_turn_states(ready_results)}})
+    _save_ts(combat, actor_id, state)
+    text = ' | '.join([*narrations, f'{actor_name} 的第 {index + 1} 次攻击等待护卫选择，尚未掷骰。'])
+    db.add(GameLog(session_id=session.id, role='enemy', content=text, log_type='combat',
+        dice_result={'damage': damage, 'awaiting_reaction': True, 'resolution_stage': 'before_attack'}))
+    await commit_revisioned(db, session, session_changed=True, combat_changed=True)
+    return {'actor_id': actor_id, 'actor_name': actor_name, 'narration': text, 'attack_result': {},
+        'damage': damage, 'target_id': str(target.id), 'target_new_hp': target.hp_current,
+        'target_state': build_character_target_state(target), 'player_targeted': True,
+        'player_can_react': True, 'reaction_prompt': prompt, 'next_turn_index': combat.current_turn_index,
+        'round_number': combat.round_number, 'combat_over': False,
+        'entity_positions': dict(combat.entity_positions or {}), 'ready_action_results': ready_results,
+        'opportunity_attacks': _flatten_opportunity_attacks(opportunities), 'concentration_checks': concentration_checks}
 
 
 async def _pause_ai_attack(db, session, combat, actor_id, actor_name, target, result,
