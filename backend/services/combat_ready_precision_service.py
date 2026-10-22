@@ -4,7 +4,12 @@ from services.combat_feinting_service import eligible_feint
 
 
 def ready_precision_choice(actor, combat, ready):
-    if ready.get('attack_maneuver') != 'precision':
+    from services.combat_turn_state_service import get_turn_state
+    frame = get_turn_state(combat, actor.id).get('ready_trigger_decision') or {}
+    choice = (frame.get('attack_maneuver') if frame.get('decision') == 'ready_attack'
+        and (frame.get('context') or {}).get('ready') == ready else None)
+    maneuver = choice if choice is not None else ready.get('attack_maneuver')
+    if maneuver != 'precision':
         return False, None
     if 'precision' not in known_maneuvers(actor):
         return False, '当前未掌握精准攻击'

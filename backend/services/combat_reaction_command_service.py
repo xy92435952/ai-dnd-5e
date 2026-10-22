@@ -15,7 +15,7 @@ REACTION_KEYS = ("pending_attack_reaction", "pending_spell_reaction")
 
 def reaction_command_payload(req, *, spell_save=False):
     excluded = {'cutting_words_roll', 'bardic_inspiration_roll'}
-    for key in ('maneuver_move_path', 'maneuver_stand_up', 'evasive_footwork', 'spell_slot_level'):
+    for key in ('maneuver_move_path', 'maneuver_stand_up', 'evasive_footwork', 'spell_slot_level', 'attack_maneuver'):
         if getattr(req, key, None) is None:
             excluded.add(key)
     if getattr(req, 'maneuver_item_key', None) is None:
@@ -41,6 +41,11 @@ async def project_pending_reactions(db, combat, turn_states=None):
     from services.combat_reaction_spell_timing_service import reaction_spell_error
     states = deepcopy(turn_states if turn_states is not None else combat.turn_states or {})
     for actor_id, state in states.items():
+        for key in ('pending_ready_trigger', 'pending_opportunity_trigger'):
+            if state.get(key):
+                from services.combat_reaction_attack_maneuver_service import project_launch_options
+                actor = await db.get(Character, actor_id)
+                project_launch_options(actor, combat, state[key])
         if state.get('pending_opportunity_trigger'):
             actor = await db.get(Character, actor_id)
             if not actor or int(actor.hp_current or 0) <= 0 or state.get('reaction_used') or not can_take_reaction(actor):

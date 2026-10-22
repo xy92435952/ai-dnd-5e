@@ -278,6 +278,20 @@ describe('reaction command lifecycle', () => {
     expect(useReaction.mock.calls[1]).toEqual(original)
   })
 
+  it.each(['none', 'precision'])('retains the %s launch choice after a lost response and remount', async attackManeuver => {
+    useReaction.mockRejectedValueOnce(new Error('network'))
+    const first = renderHook(() => useCombatReactionFlow(props()))
+    await act(async () => first.result.current.handleReaction('ready_attack', null, 'hero', { attack_maneuver: attackManeuver }))
+    const original = useReaction.mock.calls[0]
+    expect(original[4]).toMatchObject({ attackManeuver, pendingReactionId: 'event', combatId: 'battle' })
+    first.unmount()
+    const restored = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: null })))
+    await act(async () => restored.result.current.handleReaction('ready_attack', null, 'hero', {
+      attack_maneuver: attackManeuver === 'none' ? 'precision' : 'none',
+    }))
+    expect(useReaction.mock.calls[1]).toEqual(original)
+  })
+
   it('retains the selected d20 through a lost response and remount', async () => {
     useReaction.mockRejectedValueOnce(new Error('network'))
     const first = renderHook(() => useCombatReactionFlow(props()))

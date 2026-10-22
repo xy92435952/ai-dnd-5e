@@ -4399,6 +4399,8 @@ export interface components {
         };
         /** ReactionRequest */
         ReactionRequest: {
+            /** Attack Maneuver */
+            attack_maneuver?: ("none" | "precision") | null;
             /** Bardic Inspiration Roll */
             bardic_inspiration_roll?: number | null;
             /** Character Id */

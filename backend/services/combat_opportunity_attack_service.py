@@ -246,7 +246,10 @@ async def resolve_opportunity_attacks(
         roster = await CharacterRoster(db, session).party()
         actors = list({str(actor.id): actor for actor in ([player] if player else []) + roster}.values())
         from services.combat_movement_precision_service import FRAME
-        from services.combat_opportunity_trigger_service import offer_opportunity_trigger, clear_completed_opportunity_triggers
+        from services.combat_opportunity_trigger_service import (
+            offer_opportunity_trigger, clear_completed_opportunity_triggers, clear_opportunity_trigger,
+            FRAME as TRIGGER_FRAME,
+        )
         for actor in actors:
             if moving_enemy.get('hp_current', 0) <= 0:
                 break
@@ -258,6 +261,7 @@ async def resolve_opportunity_attacks(
             if frame and frame.get('source') != 'opportunity':
                 frame = None
             derived = None
+            declared_precision = False
             if not frame:
                 derived = await eligible_character_opportunity(db, session, combat, actor, moving_enemy,
                     old_pos, new_pos, positions, moving_turn_state)
@@ -270,9 +274,13 @@ async def resolve_opportunity_attacks(
                         break
                     if not accepted:
                         continue
+                    launch = get_turn_state(combat, actor_id).get(TRIGGER_FRAME) or {}
+                    declared_precision = launch.get('attack_maneuver') == 'precision'
+                    if launch:
+                        clear_opportunity_trigger(combat, actor_id)
             entry = await _resolve_character_opportunity(db, session, combat, actor, moving_enemy, enemies,
                 old_pos=old_pos, new_pos=new_pos, positions=positions, derived=derived, frame=frame,
-                allow_incoming_reactions=allow_incoming_reactions)
+                allow_incoming_reactions=allow_incoming_reactions, declared_precision=declared_precision)
             results.append(entry)
             if entry.get('reaction_prompt') or entry['result'].get('movement_stop'):
                 break
@@ -302,7 +310,7 @@ async def eligible_character_opportunity(db, session, combat, actor, target, old
 
 
 async def _resolve_character_opportunity(db, session, combat, actor, target, enemies, *,
-        old_pos, new_pos, positions, derived, frame, allow_incoming_reactions):
+        old_pos, new_pos, positions, derived, frame, allow_incoming_reactions, declared_precision=False):
     from fastapi import HTTPException
     from services.combat_death_save_service import turn_token
     from services.combat_movement_precision_service import FRAME, save_precision_offer
@@ -318,6 +326,12 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
         state.pop(FRAME)
         save_turn_state(combat, actor_id, state)
     else:
+        precision = None
+        if declared_precision:
+            from services.combat_reaction_attack_maneuver_service import validate_launch_maneuver
+            from services.combat_attack_maneuver_service import spend_declared_maneuver
+            validate_launch_maneuver(actor, combat, target_id, 'precision')
+            precision = spend_declared_maneuver(actor, 'precision')
         moving_conditions = list(target.get('conditions', []))
         if get_turn_state(combat, target_id).get('dodging') and 'dodging' not in moving_conditions:
             moving_conditions.append('dodging')
@@ -337,7 +351,8 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
             target_id=target_id, fear_visible=await fear_in_sight(db, actor, combat=combat, session=session, positions=positions),
             target_derived=target.get('derived', {}), advantage=advantage,
             attacker_conditions=list(actor.conditions or []), target_conditions=moving_conditions,
-            distance=chebyshev_distance(positions[actor_id], old_pos))
+            distance=chebyshev_distance(positions[actor_id], old_pos),
+            **({'precision_attack': precision} if precision else {}))
         state['reaction_used'] = True
         save_turn_state(combat, actor_id, state)
         context = deepcopy({'target_id': target_id, 'target_name': target['name'], 'target_is_enemy': True,

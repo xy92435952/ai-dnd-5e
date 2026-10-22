@@ -688,3 +688,21 @@ it('offers distinct Shield slot buttons and submits the chosen level', () => {
     spell_slot_level: 4, pending_reaction_id: 'shield-slots', combat_id: 'battle',
   }))
 })
+
+it('keeps plain and pre-roll Precision choices distinct for the same attack', () => {
+  const onReact = vi.fn()
+  render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={{
+    trigger: 'readied_attack', resolution_stage: 'before_attack', reactor_character_id: 'hero',
+    pending_reaction_id: 'ready-launch', combat_id: 'battle', target_id: 'enemy',
+    options: [
+      { type: 'ready_attack', attack_maneuver: 'none', label: '发动准备攻击' },
+      { type: 'ready_attack', attack_maneuver: 'precision', label: '准备攻击 · 预先精准', cost: '实际攻击时消耗1枚优势骰' },
+    ],
+  }} />)
+  fireEvent.click(screen.getByRole('button', { name: /预先精准/ }))
+  expect(onReact).toHaveBeenLastCalledWith('ready_attack', 'enemy', 'hero', expect.objectContaining({
+    attack_maneuver: 'precision', pending_reaction_id: 'ready-launch', combat_id: 'battle',
+  }))
+  fireEvent.click(screen.getByRole('button', { name: '发动准备攻击' }))
+  expect(onReact).toHaveBeenLastCalledWith('ready_attack', 'enemy', 'hero', expect.objectContaining({ attack_maneuver: 'none' }))
+})

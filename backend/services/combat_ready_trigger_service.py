@@ -89,6 +89,10 @@ async def offer_ready_trigger(session, combat, actor, target, ready, old_pos):
                         'spell': '消耗反应；释放已保留的法术能量，不重复扣法术位',
                         'move': '消耗反应；沿已准备的路线移动，途中仍可能触发借机攻击',
                     }[action_type]}]}
+            if action_type == 'attack':
+                from services.combat_reaction_attack_maneuver_service import project_launch_options
+                prompt['default_attack_maneuver'] = ready.get('attack_maneuver')
+                project_launch_options(actor, combat, prompt)
             if action_type == 'spell':
                 prompt['context'] += f"已保留{ready['spell_name']}；忽略后仍须维持专注。"
             state[PROMPT] = prompt
@@ -131,7 +135,11 @@ async def resolve_ready_trigger(db, *, session, combat, character, req):
     accepted = req.reaction_type == reaction_type
     if accepted and not available:
         raise HTTPException(409, '当前无法发动准备动作，可以放弃这次机会。')
+    if accepted:
+        from services.combat_reaction_attack_maneuver_service import validate_launch_maneuver
+        validate_launch_maneuver(character, combat, ready['target_id'], req.attack_maneuver)
     frame['decision'] = req.reaction_type
+    frame['attack_maneuver'] = req.attack_maneuver
     state[FRAME] = frame
     if not available:
         state.pop(FRAME)  # An expired declaration must not leave a private decision behind.
@@ -140,7 +148,7 @@ async def resolve_ready_trigger(db, *, session, combat, character, req):
     narration = (f'{character.name}决定发动{READY_LABELS[action_type]}。' if accepted
         else f'{character.name}放弃这次机会，保留反应。')
     effect = {'type': 'ready_trigger', 'accepted': accepted,
-        'target_id': ready['target_id']}
+        'target_id': ready['target_id'], 'attack_maneuver': req.attack_maneuver}
     result = {'action': 'reaction', 'actor_id': str(character.id), 'reaction_type': req.reaction_type,
         'pending_reaction_id': req.pending_reaction_id, 'reaction_resolved': True,
         'narration': narration, 'dice_result': effect, 'reaction_effect': effect,

@@ -37,6 +37,7 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
         options: pendingSpellId ? { pendingSpellId } : {
           pendingReactionId, combatId: option.combat_id || prompt.combat_id || combat?.combat_id,
           ...(option.spell_slot_level != null ? { spellSlotLevel: option.spell_slot_level } : {}),
+          ...(option.attack_maneuver != null ? { attackManeuver: option.attack_maneuver } : {}),
           ...(option.indomitable_die ? { indomitableDie: option.indomitable_die } : {}),
           ...(option.maneuver_distance_ft != null ? { maneuverDistanceFt: option.maneuver_distance_ft } : {}),
           ...(option.maneuver_item_key ? { maneuverItemKey: option.maneuver_item_key } : {}),

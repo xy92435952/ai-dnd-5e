@@ -44,7 +44,6 @@ def offer_opportunity_trigger(session, combat, actor, target, old_pos, new_pos):
     if frame.get('decision') == 'decline':
         return False, None  # A different attacker may have paused this same step.
     if frame.get('decision') == 'opportunity_attack':
-        clear_opportunity_trigger(combat, actor.id)
         return True, None
     if not frame and is_ai_controlled(session, actor):
         return True, None
@@ -57,8 +56,9 @@ def offer_opportunity_trigger(session, combat, actor, target, old_pos, new_pos):
             'movement_owner_id': str(target['id']), 'trigger': 'opportunity_attack_offer',
             'resolution_stage': 'before_attack', 'can_react': True,
             'context': f"{target['name']}即将离开你的近战触及。是否发动借机攻击，或保留反应？",
-            'options': [{'type': 'opportunity_attack', 'label': '发动借机攻击', 'character_id': str(actor.id),
-                'target_id': str(target['id']), 'cost': '消耗反应，使用当前近战武器攻击一次'}]}
+            'options': []}
+        from services.combat_reaction_attack_maneuver_service import project_launch_options
+        project_launch_options(actor, combat, prompt)
         state[PROMPT] = prompt
         state[FRAME] = {'context': context, 'pending_reaction_id': identity}
         save_turn_state(combat, actor.id, state)
@@ -100,12 +100,16 @@ async def resolve_opportunity_trigger(db, *, session, combat, character, req):
                 context['old_position'], context['new_position'], positions, moving_state) is not None
         if not available:
             raise HTTPException(409, '当前无法发动借机攻击，可以忽略这次机会。')
+        from services.combat_reaction_attack_maneuver_service import validate_launch_maneuver
+        validate_launch_maneuver(character, combat, target_id, req.attack_maneuver)
     frame['decision'] = req.reaction_type
+    frame['attack_maneuver'] = req.attack_maneuver
     state[FRAME] = frame
     state.pop(PROMPT)
     save_turn_state(combat, character.id, state)
     narration = (f'{character.name}决定发动借机攻击。' if accepted else f'{character.name}忽略这次借机机会，保留反应。')
-    effect = {'type': 'opportunity_trigger', 'accepted': accepted, 'target_id': target_id}
+    effect = {'type': 'opportunity_trigger', 'accepted': accepted, 'target_id': target_id,
+        'attack_maneuver': req.attack_maneuver}
     result = {'action': 'reaction', 'actor_id': str(character.id), 'reaction_type': req.reaction_type,
         'pending_reaction_id': req.pending_reaction_id, 'reaction_resolved': True, 'narration': narration,
         'dice_result': effect, 'reaction_effect': effect, 'turn_state': public_move_state(state)}

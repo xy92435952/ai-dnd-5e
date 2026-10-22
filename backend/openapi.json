@@ -5581,6 +5581,21 @@
       },
       "ReactionRequest": {
         "properties": {
+          "attack_maneuver": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "precision"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attack Maneuver"
+          },
           "bardic_inspiration_roll": {
             "anyOf": [
               {
