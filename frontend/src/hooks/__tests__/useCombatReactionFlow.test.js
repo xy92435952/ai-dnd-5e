@@ -15,6 +15,30 @@ function props(overrides = {}) {
 }
 
 describe('reaction command lifecycle', () => {
+  it('keeps a maneuver move suspended while another character must defend', async () => {
+    const next = { trigger: 'incoming_attack', reactor_character_id: 'passenger', pending_reaction_id: 'passenger-hit' }
+    useReaction.mockResolvedValue({ pending_movement: true, reaction_resolved: false, reaction_prompt: next,
+      reaction_effect: { type: 'reaction_movement', distance_ft: 5, cost_ft: 5, budget_ft: 15 },
+      turn_state: { reaction_used: true, movement_used: 25 } })
+    const deps = props({ reactionPrompt: { trigger: 'maneuver_movement', reactor_character_id: 'hero',
+      pending_reaction_id: 'maneuver', target_id: 'enemy' } })
+    const hook = renderHook(() => useCombatReactionFlow(deps))
+    await act(async () => hook.result.current.handleReaction('maneuver_move'))
+    expect(deps.setReactionPrompt).toHaveBeenCalledWith(next)
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+  })
+  it('uses the passenger resources when a shield finishes someone else’s reaction move', async () => {
+    useReaction.mockResolvedValue({ pending_movement: false, reaction_prompt: null, remaining_slots: { '1st': 2 },
+      turn_state: { reaction_used: true }, actor_state: { class_resources: { passenger_resource: 1 } },
+      reaction_movement_result: { actor_id: 'carrier', distance_ft: 10,
+        actor_state: { class_resources: { carrier_resource: 2 } } } })
+    const deps = props()
+    const hook = renderHook(() => useCombatReactionFlow(deps))
+    await act(async () => hook.result.current.handleReaction('shield'))
+    expect(deps.setPlayerSpellSlots).toHaveBeenCalledWith({ '1st': 2 })
+    expect(deps.setClassResources).toHaveBeenCalledWith({ passenger_resource: 1 })
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: true })
+  })
   it('uses the defender resources when Shield resumes another character’s paid spell', async () => {
     useReaction.mockResolvedValue({ action: 'spell', damage: 0, pending_save: false,
       reaction_resolved: true, reaction_prompt: null, remaining_slots: { '1st': 2 },

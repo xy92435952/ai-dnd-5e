@@ -143,10 +143,15 @@ async def refresh_movement_hit_state(db, combat, owner_id, reactor_id, response)
     from services.combat_temporary_hp_service import build_character_target_state
     state = get_turn_state(combat, owner_id)
     frame = deepcopy(state.get(PENDING_MOVE))
-    if not frame or frame.get('phase') != 'ready' or not frame.get('ready_actions'):
+    if not frame:
         return
-    result = frame['ready_actions'][-1]
-    result['turn_state'] = deepcopy(get_turn_state(combat, result['actor_id']))
+    ready = frame.get('phase') == 'ready'
+    entries = frame.get('ready_actions' if ready else 'opportunities') or []
+    if not entries:
+        return
+    result = entries[-1] if ready else entries[-1]['result']
+    if ready:
+        result['turn_state'] = deepcopy(get_turn_state(combat, result['actor_id']))
     incoming = result.get('incoming_attack')
     if incoming:
         target = incoming['target_state']
@@ -255,6 +260,12 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         trigger = triggers[frame.get('ready_trigger_index', 0)]
         if trigger['to'] != (combat.entity_positions or {}).get(trigger['target_id']):
             raise HTTPException(409, '待结算移动的受击者位置已经改变，请刷新。')
+
+    if frame.get('kind') == 'reaction':
+        from services.combat_reaction_move_continuation_service import finish_reaction_move_child
+        return await finish_reaction_move_child(db, session=session, combat=combat, frame=frame,
+            owner_id=owner_id, req=req, user_id=user_id, resolve_reaction=resolve_reaction,
+            riposte_origin=riposte_origin, protection_trigger=protection_trigger)
 
     with atomic_combat_batch(db):
         response = await resolve_reaction(session_id, req, db, user_id)

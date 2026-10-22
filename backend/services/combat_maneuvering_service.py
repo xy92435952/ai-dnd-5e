@@ -91,24 +91,45 @@ async def preview_maneuver_movement(db, *, session, combat, character, req):
 
 
 async def resolve_maneuver_movement(db, *, session, combat, character, req):
+    from services.state_revision_service import atomic_combat_batch
     prompt = require_movement_choice(combat, character, req)
-    movement = None
-    if req.reaction_type == 'maneuver_move':
-        movement = await execute_reaction_movement(db, session=session, combat=combat, actor=character,
-            path=[point.model_dump() for point in req.maneuver_move_path],
-            protected_target_id=prompt['target_id'], stand_up=bool(req.maneuver_stand_up),
-            evasive_footwork=bool(req.evasive_footwork))
+    with atomic_combat_batch(db):
+        movement = None
+        if req.reaction_type == 'maneuver_move':
+            movement = await execute_reaction_movement(db, session=session, combat=combat, actor=character,
+                path=[point.model_dump() for point in req.maneuver_move_path],
+                protected_target_id=prompt['target_id'], stand_up=bool(req.maneuver_stand_up),
+                evasive_footwork=bool(req.evasive_footwork),
+                source={'kind': 'maneuver', 'request': req.model_dump(), 'prompt': deepcopy(prompt)})
+        result = await finish_maneuver_movement(db, session=session, combat=combat,
+            character=character, req=req, prompt=prompt, movement=movement)
+    await publish_maneuver_movement(db, session, combat, character, result)
+    return result
+
+
+async def publish_maneuver_movement(db, session, combat, character, result):
+    await commit_revisioned(db, session, session_changed=bool(result['combat_over']), combat_changed=True)
+    from api.combat._shared import _broadcast_combat
+    from schemas.ws_events import CombatUpdate
+    await _broadcast_combat(session, combat, CombatUpdate(action='reaction_movement', actor_id=str(character.id),
+        actor_name=character.name, narration=result['narration'], dice_result=result['dice_result'],
+        reaction_prompt=result.get('reaction_prompt'), combat_over=result['combat_over'], outcome=result['outcome']), db=db)
+
+
+async def finish_maneuver_movement(db, *, session, combat, character, req, prompt, movement):
     state = get_turn_state(combat, character.id)
     state.pop(KEY, None)
     save_turn_state(combat, character.id, state)
+    pending = bool((movement or {}).get('pending_movement'))
     if movement:
         # Executor state contains the still-open private trigger. Only the
         # command's final top-level turn_state may expose an owner's prompts.
         movement.pop('turn_state', None)
     from services.combat_outcome_service import check_and_cleanup_combat_outcome
     from services.combat_service import CombatService
-    combat_over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
-        enemies=list((session.game_state or {}).get('enemies') or []), check_combat_over=CombatService().check_combat_over)
+    combat_over, outcome = (False, None) if pending else await check_and_cleanup_combat_outcome(
+        db, session=session, session_id=session.id, enemies=list((session.game_state or {}).get('enemies') or []),
+        check_combat_over=CombatService().check_combat_over)
     if combat_over:
         # A readied attack/hazard can end combat while the original attacker was
         # waiting to choose Divine Smite. Never resurrect that obsolete prompt.
@@ -125,8 +146,12 @@ async def resolve_maneuver_movement(db, *, session, combat, character, req):
     narration = f'{character.name}放弃机动攻击的移动，保留反应。' if movement is None else (
         f"{character.name}使用机动攻击的反应移动了{movement['distance_ft']}尺。"
         + ('途中触发效果，移动已停止。' if movement['stop_reason'] else ''))
-    result = {'action': 'reaction_movement', 'reaction_type': req.reaction_type, 'reaction_resolved': True,
-        'pending_reaction_id': req.pending_reaction_id, 'reaction_prompt': None,
+    if pending:
+        narration = f"{character.name}已移动{movement['distance_ft']}尺，等待途中反应后继续。"
+    from services.combat_move_continuation_service import public_move_state
+    state = public_move_state(state)
+    result = {'action': 'reaction_movement', 'reaction_type': req.reaction_type, 'reaction_resolved': not pending, 'pending_movement': pending,
+        'pending_reaction_id': req.pending_reaction_id, 'reaction_prompt': (movement or {}).get('reaction_prompt'),
         'actor_id': str(character.id), 'combat_id': str(combat.id),
         'combat_revision': combat_revision_after_commit(db, session), 'combat_over': combat_over, 'outcome': outcome,
         'turn_state': state, 'narration': narration, 'reaction_effect': movement,
@@ -137,19 +162,14 @@ async def resolve_maneuver_movement(db, *, session, combat, character, req):
     original = combat_receipt(session, key)
     if original and original.response is not None:
         origin_state = get_turn_state(combat, prompt['source_id'])
-        response = {**original.response, 'pending_movement': False, 'reaction_prompt': None,
-            'turn_state': origin_state, 'combat_over': combat_over, 'outcome': outcome,
-            'can_smite': bool(origin_state.get('pending_smite') and not combat_over),
+        response = {**original.response, 'pending_movement': pending, 'reaction_prompt': result['reaction_prompt'],
+            'turn_state': public_move_state(origin_state), 'combat_over': combat_over, 'outcome': outcome,
+            'can_smite': bool(origin_state.get('pending_smite') and not combat_over and not pending),
             'combat_revision': result['combat_revision']}
         remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=prompt['source_id'],
             payload={'pending_attack_id': prompt['pending_attack_id']}, response=response)
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
         actor_id=str(character.id), payload=reaction_command_payload(req), response=result)
-    db.add(GameLog(session_id=session.id, role='player', log_type='combat', content=narration, dice_result=result['dice_result']))
-    await commit_revisioned(db, session, session_changed=bool(combat_over), combat_changed=True)
-    from api.combat._shared import _broadcast_combat
-    from schemas.ws_events import CombatUpdate
-    await _broadcast_combat(session, combat, CombatUpdate(action='reaction_movement', actor_id=str(character.id),
-        actor_name=character.name, narration=narration, dice_result=result['dice_result'],
-        combat_over=combat_over, outcome=outcome), db=db)
+    if not pending:
+        db.add(GameLog(session_id=session.id, role='player', log_type='combat', content=narration, dice_result=result['dice_result']))
     return result

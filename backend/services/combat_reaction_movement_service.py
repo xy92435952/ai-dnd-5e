@@ -180,92 +180,183 @@ async def plan_reaction_movement(db, *, session, combat, actor, path, stand_up=F
         'stand_up': bool(stand_up and prone)}
 
 
+def _pause_reaction_move(combat, actor, *, source, plan, result, cursor, phase, step,
+                         opportunity_index, trigger_index, evasive, protected_target_id, speed_fraction, prompt):
+    from services.combat_move_continuation_service import PENDING_MOVE, public_move_state
+    frame = {'kind': 'reaction', 'source': deepcopy(source), 'plan': deepcopy(plan),
+        'result': deepcopy(result), 'cursor': cursor, 'phase': phase, 'step': deepcopy(step),
+        'opportunity_index': opportunity_index, 'ready_trigger_index': trigger_index,
+        'ready_triggers': deepcopy(step.get('triggers')) if phase == 'ready' else None,
+        'ready_actions': deepcopy(result['ready_action_results']),
+        'opportunities': deepcopy(result['opportunity_results']),
+        'origin': deepcopy(combat.entity_positions[str(actor.id)]), 'turn_token': turn_token(combat),
+        'protected_target_id': protected_target_id, 'speed_fraction': [speed_fraction.numerator, speed_fraction.denominator],
+        'evasive': deepcopy(evasive)}
+    state = get_turn_state(combat, actor.id)
+    state[PENDING_MOVE] = frame
+    save_turn_state(combat, actor.id, state)
+    stop_evasive(actor.id)
+    return {**deepcopy(result), 'pending_movement': True, 'reaction_prompt': prompt,
+        'actor_state': {**build_character_target_state(actor), 'position': deepcopy(frame['origin'])},
+        'turn_state': public_move_state(state),
+        **({'evasive_footwork': {**evasive, 'ended': False}} if evasive else {})}
+
+
 @movement_scope
-async def execute_reaction_movement(db, *, session, combat, actor, path, protected_target_id, stand_up=False, evasive_footwork=False, speed_fraction=Fraction(1, 2)):
-    plan = await plan_reaction_movement(db, session=session, combat=combat, actor=actor, path=path,
-        stand_up=stand_up, evasive_footwork=evasive_footwork, speed_fraction=speed_fraction)
+async def execute_reaction_movement(db, *, session, combat, actor, path, protected_target_id,
+        stand_up=False, evasive_footwork=False, speed_fraction=Fraction(1, 2), source=None, continuation=None):
     from services.combat_opportunity_attack_service import resolve_opportunity_attacks, _has_sentinel
     from services.combat_ready_action_service import resolve_ready_actions_for_movement
     from services.combat_fear_service import can_see_fear_source
     from services.combat_core_spell_service import sight_blocked
     from services.combat_service import CombatService
+    from services.combat_movement_protection_service import clear_unavailable_movement_attacks
     from api.combat._shared import _has_ally_adjacent_to
-    state = get_turn_state(combat, actor.id)
-    state['reaction_used'] = True
-    save_turn_state(combat, actor.id, state)
-    if plan['stand_up']:
-        actor.conditions = remove_condition_alias(actor.conditions, 'prone')
-        flag_modified(actor, 'conditions')
-    result = {**plan, 'type': 'reaction_movement', 'actor_id': str(actor.id), 'path': [],
-        'requested_path': plan['path'], 'to': plan['from'], 'cost_ft': plan['stand_cost_ft'],
-        'distance_ft': 0, 'stop_reason': None, 'opportunity_results': [], 'hazards': [], 'ready_action_results': [], 'target_results': []}
-    evasive = start_evasive(actor) if evasive_footwork else None
-    for index, point in enumerate(plan['path']):
-        positions = deepcopy(combat.entity_positions or {})
-        if positions.get(str(actor.id)) != result['to']:
-            result['stop_reason'] = 'displaced'
-            break
-        if not can_take_reaction(actor) or int(actor.hp_current or 0) <= 0:
-            result['stop_reason'] = 'incapacitated'
-            break
-        context = await _context(db, session, combat, actor, positions, speed_fraction)
-        try:
-            cost, after, drag = _step(session, combat, actor, context, positions, point,
-                final=index == len(plan['path']) - 1, crawling='prone' in normalize_conditions(actor.conditions or []))
-        except HTTPException as exc:
-            result.update(stop_reason='route_changed', stop_detail=exc.detail)
-            break
-        if result['cost_ft'] + cost > min(plan['budget_ft'], context['budget']):
-            result['stop_reason'] = 'speed_reduced'
-            break
-        old = positions[str(actor.id)]
-        enemy_ids = [str(enemy['id']) for enemy in context['enemies']]
-        order = [str(entry['character_id']) for entry in combat.turn_order or []]
-        for enemy_id in sorted(enemy_ids, key=lambda key: order.index(key) if key in order else len(order)):
-            enemy = next(e for e in context['enemies'] if str(e['id']) == enemy_id)
-            origin = positions.get(enemy_id)
-            if enemy_id == str(protected_target_id) or not origin or plane_of(enemy, session) != plane_of(actor, session):
-                continue
-            if not can_see_fear_source(enemy, actor, origin, old, combat.grid_data or {}) or sight_blocked(combat.grid_data or {}, origin, old):
-                continue
-            moving_state = dict(get_turn_state(combat, actor.id))
-            if not _own_turn(combat, actor):
-                moving_state.pop('mobile_opportunity_safe_targets', None)
-            if _own_turn(combat, actor) and moving_state.get('disengaged') and not _has_sentinel(enemy):
-                continue
-            attacks = await resolve_opportunity_attacks(db, session, combat, str(actor.id), old, point, positions,
-                excluded_actor_ids=[key for key in enemy_ids if key != enemy_id], moving_turn_state_override=moving_state)
-            for attack in attacks:
-                if attack.get('log'):
-                    db.add(attack['log'])
-                result['opportunity_results'].append({**{k: v for k, v in attack.items() if k != 'log'}, 'attacker_id': enemy_id})
-                if (attack.get('result') or {}).get('movement_stop'):
+    speed_fraction = Fraction(speed_fraction)
+    if continuation:
+        plan, result = deepcopy(continuation['plan']), deepcopy(continuation['result'])
+        source = deepcopy(continuation['source'])
+        protected_target_id = continuation['protected_target_id']
+        speed_fraction = Fraction(*continuation['speed_fraction'])
+        result['ready_action_results'] = [entry for entry in deepcopy(continuation['ready_actions']) if not entry.get('awaiting_attack')]
+        result['opportunity_results'] = [entry for entry in deepcopy(continuation['opportunities']) if not (entry.get('result') or {}).get('awaiting_attack')]
+        for entry in [*result['ready_action_results'], *result['opportunity_results']]:
+            entry.pop('reaction_prompt', None)
+        evasive = deepcopy(continuation['evasive'])
+        from services.combat_evasive_service import restore_evasive
+        restore_evasive(actor.id, evasive)
+    else:
+        plan = await plan_reaction_movement(db, session=session, combat=combat, actor=actor, path=path,
+            stand_up=stand_up, evasive_footwork=evasive_footwork, speed_fraction=speed_fraction)
+        state = get_turn_state(combat, actor.id)
+        state['reaction_used'] = True
+        save_turn_state(combat, actor.id, state)
+        if plan['stand_up']:
+            actor.conditions = remove_condition_alias(actor.conditions, 'prone')
+            flag_modified(actor, 'conditions')
+        result = {**plan, 'type': 'reaction_movement', 'actor_id': str(actor.id), 'path': [],
+            'requested_path': plan['path'], 'to': plan['from'], 'cost_ft': plan['stand_cost_ft'],
+            'distance_ft': 0, 'stop_reason': None, 'opportunity_results': [], 'hazards': [], 'ready_action_results': [], 'target_results': []}
+        evasive = start_evasive(actor) if evasive_footwork else None
+    cursor = continuation['cursor'] if continuation else 0
+    for index in range(cursor, len(plan['path'])):
+        point = plan['path'][index]
+        resuming = continuation if index == cursor else None
+        resume_ready = resuming and resuming['phase'] == 'ready'
+        if resume_ready:
+            step = deepcopy(resuming['step'])
+        else:
+            positions = deepcopy(combat.entity_positions or {})
+            if positions.get(str(actor.id)) != result['to']:
+                result['stop_reason'] = 'displaced'
+                break
+            if not can_take_reaction(actor) or int(actor.hp_current or 0) <= 0:
+                result['stop_reason'] = 'incapacitated'
+                break
+            context = await _context(db, session, combat, actor, positions, speed_fraction)
+            try:
+                cost, after, drag = _step(session, combat, actor, context, positions, point,
+                    final=index == len(plan['path']) - 1, crawling='prone' in normalize_conditions(actor.conditions or []))
+            except HTTPException as exc:
+                result.update(stop_reason='route_changed', stop_detail=exc.detail)
+                break
+            if result['cost_ft'] + cost > min(plan['budget_ft'], context['budget']):
+                result['stop_reason'] = 'speed_reduced'
+                break
+            old = positions[str(actor.id)]
+            step = {'old': deepcopy(old), 'point': deepcopy(point)}
+            enemy_ids = [str(enemy['id']) for enemy in context['enemies']]
+            order = [str(entry['character_id']) for entry in combat.turn_order or []]
+            enemy_ids.sort(key=lambda key: order.index(key) if key in order else len(order))
+            first_enemy = resuming.get('opportunity_index', 0) if resuming else 0
+            for enemy_index in range(first_enemy, len(enemy_ids)):
+                enemy_id = enemy_ids[enemy_index]
+                enemy = next(e for e in context['enemies'] if str(e['id']) == enemy_id)
+                origin = positions.get(enemy_id)
+                if enemy_id == str(protected_target_id) or not origin or plane_of(enemy, session) != plane_of(actor, session):
+                    continue
+                if not can_see_fear_source(enemy, actor, origin, old, combat.grid_data or {}) or sight_blocked(combat.grid_data or {}, origin, old):
+                    continue
+                moving_state = dict(get_turn_state(combat, actor.id))
+                if not _own_turn(combat, actor):
+                    moving_state.pop('mobile_opportunity_safe_targets', None)
+                if _own_turn(combat, actor) and moving_state.get('disengaged') and not _has_sentinel(enemy):
+                    continue
+                attacks = await resolve_opportunity_attacks(db, session, combat, str(actor.id), old, point, positions,
+                    excluded_actor_ids=[key for key in enemy_ids if key != enemy_id], moving_turn_state_override=moving_state,
+                    allow_incoming_reactions=bool(source))
+                for attack in attacks:
+                    if attack.get('log'):
+                        db.add(attack['log'])
+                    result['opportunity_results'].append({**{k: v for k, v in attack.items() if k not in {'log', 'reaction_prompt'}}, 'attacker_id': enemy_id})
+                    if source and attack.get('reaction_prompt'):
+                        return _pause_reaction_move(combat, actor, source=source, plan=plan, result=result,
+                            cursor=index, phase='opportunity', step=step, opportunity_index=enemy_index, trigger_index=0,
+                            evasive=evasive, protected_target_id=protected_target_id, speed_fraction=speed_fraction,
+                            prompt=attack['reaction_prompt'])
+                if any((entry.get('result') or {}).get('movement_stop') for entry in result['opportunity_results']):
                     result['stop_reason'] = 'sentinel'
                     stopped = get_turn_state(combat, actor.id)
                     stopped['sentinel_stop_turn_token'] = turn_token(combat)
                     save_turn_state(combat, actor.id, stopped)
-            if not can_take_reaction(actor) or int(actor.hp_current or 0) <= 0:
-                result['stop_reason'] = 'incapacitated'
+                if not can_take_reaction(actor) or int(actor.hp_current or 0) <= 0:
+                    result['stop_reason'] = 'incapacitated'
+                if result['stop_reason']:
+                    break
+            clear_unavailable_movement_attacks(db, session, combat, actor.id, source='opportunity')
+            # The attacker may have died to retaliation while the child save
+            # was open. Its already resolved Sentinel hit still stops movement.
+            if not result['stop_reason'] and any((entry.get('result') or {}).get('movement_stop') for entry in result['opportunity_results']):
+                result['stop_reason'] = 'sentinel'
+                stopped = get_turn_state(combat, actor.id)
+                stopped['sentinel_stop_turn_token'] = turn_token(combat)
+                save_turn_state(combat, actor.id, stopped)
             if result['stop_reason']:
                 break
-        if result['stop_reason']:
-            break
-        # Preserve HP/inventory changes made by opportunity attacks. Only the
-        # positions change here; never assign the pre-attack enemy snapshot.
-        combat.entity_positions = after
-        flag_modified(combat, 'entity_positions')
-        result['path'].append(dict(point))
-        result.update(to=dict(point), distance_ft=len(result['path']) * 5, cost_ft=result['cost_ft'] + cost)
-        movements = [(str(actor.id), old, point), *[(t['target_id'], t['from'], t['to']) for t in (drag or {}).get('targets', [])]]
-        for identity, before, destination in movements:
-            enemies = list((session.game_state or {}).get('enemies') or [])
-            hazard = await _hazard_damage(db, session, combat, enemies, identity, destination)
-            if hazard:
-                result['hazards'].append({**hazard, 'trigger': 'reaction_movement', 'target_id': identity})
+            # Re-read after the opportunity choices; never restore old positions
+            # or spend a step that the current speed/grapple state no longer allows.
+            if (combat.entity_positions or {}).get(str(actor.id)) != old:
+                result['stop_reason'] = 'displaced'
+                break
+            context = await _context(db, session, combat, actor, combat.entity_positions, speed_fraction)
+            try:
+                cost, after, drag = _step(session, combat, actor, context, combat.entity_positions, point,
+                    final=index == len(plan['path']) - 1, crawling='prone' in normalize_conditions(actor.conditions or []))
+            except HTTPException as exc:
+                result.update(stop_reason='route_changed', stop_detail=exc.detail)
+                break
+            if result['cost_ft'] + cost > min(plan['budget_ft'], context['budget']):
+                result['stop_reason'] = 'speed_reduced'
+                break
+            combat.entity_positions = after
+            flag_modified(combat, 'entity_positions')
+            result['path'].append(dict(point))
+            result.update(to=dict(point), distance_ft=len(result['path']) * 5, cost_ft=result['cost_ft'] + cost)
+            step['triggers'] = [{'target_id': str(actor.id), 'from': old, 'to': point},
+                *[{'target_id': t['target_id'], 'from': t['from'], 'to': t['to']}
+                    for t in (drag or {}).get('targets', []) if t.get('applied')]]
+        trigger_index = resuming['ready_trigger_index'] if resume_ready else 0
+        for participant in range(trigger_index, len(step['triggers'])):
+            trigger = step['triggers'][participant]
+            identity, before, destination = trigger['target_id'], trigger['from'], trigger['to']
+            if (combat.entity_positions or {}).get(identity) != destination:
+                continue
+            if not (resume_ready and participant == trigger_index):
+                enemies = list((session.game_state or {}).get('enemies') or [])
+                hazard = await _hazard_damage(db, session, combat, enemies, identity, destination)
+                if hazard:
+                    result['hazards'].append({**hazard, 'trigger': 'reaction_movement', 'target_id': identity})
             ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
                 moving_id=identity, old_pos=before, new_pos=destination, combat_service=CombatService(),
-                has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=resolve_opportunity_attacks)
+                has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=resolve_opportunity_attacks,
+                allow_incoming_reactions=bool(source), movement_owner_id=str(actor.id))
             result['ready_action_results'].extend(ready)
+            clear_unavailable_movement_attacks(db, session, combat, actor.id, source='ready')
+            prompt = next((entry['reaction_prompt'] for entry in ready if entry.get('reaction_prompt')), None)
+            if source and prompt:
+                return _pause_reaction_move(combat, actor, source=source, plan=plan, result=result,
+                    cursor=index, phase='ready', step=step, opportunity_index=0, trigger_index=participant,
+                    evasive=evasive, protected_target_id=protected_target_id, speed_fraction=speed_fraction, prompt=prompt)
         current_enemies = list((session.game_state or {}).get('enemies') or [])
         released = await _release_separated_grapples(db, session, combat, current_enemies, str(actor.id))
         result['target_results'].extend(released)
@@ -284,4 +375,6 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
     result['to'] = deepcopy((combat.entity_positions or {}).get(str(actor.id), result['to']))
     result['actor_state'] = {**build_character_target_state(actor), 'position': result['to']}
     result['turn_state'] = deepcopy(get_turn_state(combat, actor.id))
+    if source:
+        result.update(pending_movement=False, reaction_prompt=None)
     return result

@@ -503,7 +503,8 @@ async def _use_reaction(
         return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     if ts.get('pending_maneuver_move') or req.reaction_type == 'maneuver_move':
         from services.combat_maneuvering_service import resolve_maneuver_movement
-        return await resolve_maneuver_movement(db, session=session, combat=combat, character=player, req=req)
+        result = await resolve_maneuver_movement(db, session=session, combat=combat, character=player, req=req)
+        return await _project_ai_control_prompts_for_user(db, session, user_id, result)
     if any(state.get('pending_maneuver_move') for state in (combat.turn_states or {}).values()):
         raise HTTPException(409, '请等待受益角色完成机动攻击的移动选择。')
     assert_no_pending_smite(combat)
