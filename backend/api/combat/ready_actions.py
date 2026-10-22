@@ -1,7 +1,7 @@
 """
 api.combat.ready_actions — Ready action declaration endpoint.
 """
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,10 +43,20 @@ router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRo
 async def ready_action(
     session_id: str,
     req: ReadyActionRequest,
+    request: Request,
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
 ):
     session = await get_session_or_404(session_id, db)
+    from services.combat_command_service import replay_for_current_operator, remember_combat_response
+    payload = req.model_dump(exclude_none=True)
+    receipt_key = f'ready:{req.request_id}' if req.request_id else None
+    if receipt_key:
+        replay = await replay_for_current_operator(db, session, user_id, receipt_key, payload)
+        if replay is not None:
+            return replay
+    from api.combat.mutation_route import require_completed_attack
+    await require_completed_attack(session_id, request, db, user_id)
     if not session.combat_active:
         raise HTTPException(400, "当前不在战斗中")
     await assert_can_act(session, user_id, req.entity_id, db)
@@ -174,6 +184,13 @@ async def ready_action(
             ready_payload['evasive_footwork'] = True
         narration = f"{actor.name} \u51c6\u5907\u79fb\u52a8\uff1a{ready_payload['condition_text']}\u3002"
     else:
+        if req.attack_maneuver:
+            from services.combat_attack_maneuver_service import validate_declared_maneuver
+            from services.combat_attack_roll_service import CombatAttackRollError
+            try:
+                validate_declared_maneuver(actor, req.attack_maneuver, is_ranged=req.is_ranged)
+            except CombatAttackRollError as exc:
+                raise HTTPException(exc.status_code, exc.detail) from exc
         ready_payload = build_ready_attack_payload(
             actor_id=req.entity_id,
             actor_name=actor.name,
@@ -182,8 +199,11 @@ async def ready_action(
             is_ranged=req.is_ranged,
             condition_text=req.condition_text,
             trigger_match=req.trigger_match,
+            attack_maneuver=req.attack_maneuver,
         )
         narration = f"{actor.name} 准备攻击：{ready_payload['condition_text']}。"
+        if req.attack_maneuver:
+            narration += '触发攻击时预先使用精准攻击；届时无可用优势骰则进行普通攻击。'
     turn_state["action_used"] = True
     if req.action_type == 'spell' and effective_spell_level > 0:
         turn_state['leveled_action_spell_cast'] = True
@@ -222,7 +242,10 @@ async def ready_action(
         log_type="combat",
         dice_result=dice_result,
     ))
-    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+    if receipt_key:
+        remember_combat_response(session, key=receipt_key, combat_id=str(combat.id), actor_id=str(actor.id),
+            payload=payload, response=response_payload)
+    await commit_revisioned(db, session, session_changed=bool(receipt_key), combat_changed=True)
     await _broadcast_combat(
         session,
         combat,

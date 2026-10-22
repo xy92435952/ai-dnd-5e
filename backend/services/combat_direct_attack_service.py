@@ -81,6 +81,7 @@ async def prepare_direct_attack(
     attack_maneuver: dict[str, Any] | None = None,
     before_roll: Callable | None = None,
     allow_auto_enemy: bool = True,
+    declared_precision: bool = False,
 ) -> PreparedDirectAttack:
     """Prepare and roll the legacy immediate-damage /action attack path."""
     turn_state = get_turn_state_func(combat, player_id)
@@ -145,6 +146,12 @@ async def prepare_direct_attack(
     attack_grip(weapon_data(natural_weapon(player) or choose_attack_weapon(weapon_equipment, is_ranged=is_ranged)),
         is_ranged=is_ranged, equipment=weapon_equipment, extra_hands=player_derived['_attack_extra_hands'])
     protection = None
+    if declared_precision:
+        from services.combat_attack_maneuver_service import validate_declared_maneuver
+        from services.combat_feinting_service import eligible_feint
+        validate_declared_maneuver(player, 'precision', is_ranged=is_ranged)
+        if attack_maneuver or eligible_feint(player, resolved_target_id, combat):
+            raise CombatAttackRollError(400, '一次攻击只能使用一项战技。')
     if before_roll is not None:
         # Validate ammunition on a detached resource view before offering a reaction.
         from types import SimpleNamespace
@@ -234,6 +241,10 @@ async def prepare_direct_attack(
     from services.combat_distracting_service import consume_distracting
     if await consume_distracting(db, session=session, combat=combat, target_id=resolved_target_id, attacker_id=player_id, enemies=enemies):
         attack_advantage = True
+    precision = None
+    if declared_precision:
+        from services.combat_attack_maneuver_service import spend_declared_maneuver
+        precision = spend_declared_maneuver(player, 'precision')
     attack_result_obj = combat_service.resolve_melee_attack(
         combat=combat,
         attacker_derived=attack_attacker_derived,
@@ -246,6 +257,7 @@ async def prepare_direct_attack(
         attacker_conditions=player_conditions,
         target_conditions=target_conditions,
         distance=target_distance,
+        **({'precision_attack': precision} if precision else {}),
     )
     if "guiding_bolt" in target_conditions:
         await consume_guiding_bolt_condition(

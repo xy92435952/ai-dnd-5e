@@ -16,6 +16,7 @@ import { useGameMusic } from '../audio/useGameMusic'
 import MultiplayerTurnBar from '../components/combat/MultiplayerTurnBar'
 import TurnBanner from '../components/combat/TurnBanner'
 import InitiativeRibbon from '../components/combat/InitiativeRibbon'
+import ReadyAttackControl from '../components/combat/ReadyAttackControl'
 import { buildCombatTokenLabels } from '../utils/entityVisual'
 import CombatStage from '../components/combat/CombatStage'
 import CombatOutcomeOverlay from '../components/combat/CombatOutcomeOverlay'
@@ -348,7 +349,7 @@ export default function Combat() {
         </button>}
         {runtime.checkNeedsRecovery && <button type="button" className="btn-primary"
           disabled={isProcessing || combatSyncBlocked} onClick={actions.handleRecoverCheck}>
-          取回检定结果
+          取回行动结果
         </button>}
         {runtime.maneuverNeedsRecovery && <button type="button" className="btn-primary"
           disabled={isProcessing || combatSyncBlocked} onClick={() => actions.handleManeuver()}>确认战技结果</button>}
@@ -380,9 +381,9 @@ export default function Combat() {
       </div>}
 
       {runtime.checkNeedsRecovery && <div className="combat-recovery-banner" role="status">
-        <span>上次移动／救援／检定尚未确认，请取回原行动结果。</span>
+        <span>上次移动／准备／救援／检定尚未确认，请取回原行动结果。</span>
         <button type="button" className="btn-primary" disabled={isProcessing || combatSyncBlocked}
-          onClick={actions.handleRecoverCheck}>取回检定结果</button>
+          onClick={actions.handleRecoverCheck}>取回行动结果</button>
       </div>}
 
       {runtime.maneuverNeedsRecovery && <div className="combat-recovery-banner" role="status">
@@ -463,6 +464,12 @@ export default function Combat() {
         <a href="#combat-command-hud">选择行动</a>
         <a href="#combat-battlefield">查看战场</a>
       </nav>
+      <ReadyAttackControl key={playerId || myCharacterId} actor={controlledCharacter} isRanged={isRanged}
+        ready={turnState?.ready_action}
+        disabled={!canActThisTurn || isProcessing || combatSyncBlocked || !!combatOver || runtime.checkNeedsRecovery
+          || runtime.attackNeedsRecovery || runtime.spellNeedsRecovery || runtime.maneuverNeedsRecovery
+          || turnState?.action_used || turnState?.reaction_used || !selectedTarget}
+        onReady={actions.handleReadyAttack} />
 
       <CombatStage
         feedback={feedback}

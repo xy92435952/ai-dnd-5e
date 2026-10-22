@@ -350,9 +350,9 @@ describe('Combat render smoke', () => {
     </Routes></MemoryRouter>)
     fireEvent.click(await screen.findByRole('button', { name: '继续结算攻击' }))
     expect(damageRollMock).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: '取回检定结果' }))
+    fireEvent.click(screen.getByRole('button', { name: '取回行动结果' }))
     await waitFor(() => expect(inspectEnemyMock).toHaveBeenCalledWith('sess-1', body))
-    await waitFor(() => expect(screen.queryByRole('button', { name: '取回检定结果' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('button', { name: '取回行动结果' })).not.toBeInTheDocument())
     expect(sessionStorage.getItem('combat-check-command:sess-1')).toBeNull()
     expect(screen.getByRole('button', { name: '继续结算攻击' })).toBeInTheDocument()
     expect(damageRollMock).not.toHaveBeenCalled()
@@ -408,6 +408,23 @@ describe('Combat render smoke', () => {
       combatId: 'battle-1', expectedTurnToken: '2:0:char-1', evasiveFootwork: true,
     }))
     expect(moveMock).not.toHaveBeenCalled()
+  })
+
+  it('declares a precision Ready attack from the real page', async () => {
+    getSessionMock.mockResolvedValue({ ...sessionFixture, player: { ...sessionFixture.player,
+      class_resources: { superiority_dice_remaining: 3, maneuvers_known: ['precision'] } } })
+    const { container } = render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    await screen.findByText(/结束回合/)
+    fireEvent.click(container.querySelector('.unit-chip.enemy'))
+    fireEvent.click(screen.getByRole('checkbox', { name: '预用精准' }))
+    fireEvent.click(screen.getByRole('button', { name: '准备攻击', exact: true }))
+    await waitFor(() => expect(readyActionMock).toHaveBeenCalledWith('sess-1', 'char-1', 'enemy-1', {
+      combatId: 'battle-1', expectedTurnToken: '2:0:char-1', requestId: expect.any(String),
+      isRanged: false, attackManeuver: 'precision',
+    }))
+    expect(attackRollMock).not.toHaveBeenCalled()
   })
 
   it('能从加载态切到战斗 HUD，且不触发 hook 顺序错误', async () => {

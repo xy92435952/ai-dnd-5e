@@ -5,6 +5,7 @@ import { gameApi } from '../../api/client'
 
 vi.mock('../../api/client', () => ({ gameApi: {
   grappleShove: vi.fn(), grappleEscape: vi.fn(), inspectEnemy: vi.fn(), rescueAlly: vi.fn(), move: vi.fn(),
+  readyAction: vi.fn(),
 } }))
 
 const bard = { char_class: 'Bard', subclass: 'Lore', level: 5,
@@ -28,6 +29,21 @@ beforeEach(() => {
 afterEach(() => sessionStorage.clear())
 
 describe('persistent combat checks', () => {
+  it('recovers the same Ready attack and precision intent after remount and a changed turn', async () => {
+    gameApi.readyAction.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({ narration: '已准备攻击' })
+    const first = mount()
+    await act(async () => first.result.current.handleCheckAction({ kind: 'ready_attack', targetId: 'foe', isRanged: true, precision: true }))
+    const original = gameApi.readyAction.mock.calls[0]
+    expect(original).toEqual(['room', 'hero', 'foe', expect.objectContaining({ requestId: expect.any(String),
+      combatId: 'battle', expectedTurnToken: '1:0:hero', isRanged: true, attackManeuver: 'precision' })])
+    expect(first.result.current.checkNeedsRecovery).toBe(true)
+    first.unmount()
+    const restored = mount({ canActThisTurn: false, actorId: 'other' })
+    await act(async () => restored.result.current.handleRecoverCheck())
+    expect(gameApi.readyAction.mock.calls[1]).toEqual(original)
+    expect(restored.result.current.checkNeedsRecovery).toBe(false)
+    expect(restored.deps.onLoadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: true })
+  })
   it('keeps jump mode and the original actor when recovering a lost movement response', async () => {
     gameApi.move.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({ movement: { jump: { mode: 'running' } } })
     const first = mount()

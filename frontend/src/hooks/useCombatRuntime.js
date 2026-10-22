@@ -213,6 +213,7 @@ export function useCombatRuntime({
     handleHelpTarget,
     handleInspectTarget,
     handleRecoverCheck,
+    handleReadyAttack,
     checkNeedsRecovery,
     handleSpellHover,
     cuttingWordsConfirm,
@@ -334,7 +335,7 @@ export function useCombatRuntime({
       return
     }
     if (checkNeedsRecovery) {
-      setError('请先取回上次移动／救援／检定的结果。')
+      setError('请先取回上次移动／准备／救援／检定的结果。')
       return
     }
     if (flow.bossNeedsRecovery && ![flow.handleLegendaryAction, flow.handleSkipLegendaryAction,
@@ -425,6 +426,7 @@ export function useCombatRuntime({
     actions: {
       handleRecoverTurn: guardCombatAction(flow.handleRecoverTurn),
       handleRecoverCheck: guardCombatAction(handleRecoverCheck),
+      handleReadyAttack: guardCombatAction(handleReadyAttack),
       handleAttack: guardCombatAction(flow.handleAttack),
       onSkillClick: guardCombatAction(onSkillClick),
       isReadyMove,

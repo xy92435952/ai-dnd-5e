@@ -50,7 +50,11 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
         const body = { combat_id: combat.combat_id, expected_turn_token: token,
           request_id: globalThis.crypto?.randomUUID?.() || `check-${Date.now()}-${Math.random()}` }
         command = { kind: intent.kind, body }
-        if (intent.kind === 'move') {
+        if (intent.kind === 'ready_attack') {
+          Object.assign(body, { entity_id: actorId, target_id: intent.targetId,
+            is_ranged: Boolean(intent.isRanged) })
+          if (intent.precision) body.attack_maneuver = 'precision'
+        } else if (intent.kind === 'move') {
           Object.assign(body,{entity_id:actorId,to_x:intent.x,to_y:intent.y})
           if (intent.evasiveFootwork) body.evasive_footwork = true
           if (intent.jumpMode) body.jump_mode = intent.jumpMode
@@ -75,7 +79,12 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
         }
         remember(command)
       }
-      const result = command.kind === 'move'
+      const result = command.kind === 'ready_attack'
+        ? await gameApi.readyAction(sessionId, command.body.entity_id, command.body.target_id, {
+          combatId: command.body.combat_id, expectedTurnToken: command.body.expected_turn_token,
+          requestId: command.body.request_id, isRanged: command.body.is_ranged,
+          attackManeuver: command.body.attack_maneuver })
+        : command.kind === 'move'
         ? await gameApi.move(sessionId,command.body.entity_id,command.body.to_x,command.body.to_y,command.body.expected_turn_token,
           {request_id:command.body.request_id,combat_id:command.body.combat_id,
             ...(command.body.evasive_footwork != null ? { evasive_footwork: command.body.evasive_footwork } : {}),
@@ -115,7 +124,7 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
       // The receipt may predate a new turn, controller or battle. Never merge its
       // old combat, conditions or resources over the latest accepted snapshot.
       const fresh = await onLoadCombat?.({ throwOnError: true, scheduleAi: command.kind !== 'move' && !['rescue_drag','release_rescue'].includes(command.kind) })
-      if (!fresh) throw new Error('尚未确认最新战斗状态，请重试取回检定结果。')
+      if (!fresh) throw new Error('尚未确认最新战斗状态，请重试取回行动结果。')
       if (!current()) return false
       remember(null)
       if (command.kind !== 'move') return true

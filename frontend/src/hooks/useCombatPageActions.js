@@ -894,6 +894,7 @@ export function useCombatPageActions({
     handleRecoverCheck,
     checkNeedsRecovery,
     handleSpellHover,
+    handleReadyAttack: options => handleCheckAction({ kind: 'ready_attack', targetId: selectedTarget, ...options }),
     cuttingWordsConfirm,
     confirmCuttingWordsCheck,
     cancelCuttingWordsCheck,

@@ -62,6 +62,7 @@ def build_ready_attack_payload(
     is_ranged: bool = False,
     condition_text: str | None = None,
     trigger_match: str | None = None,
+    attack_maneuver: str | None = None,
 ) -> dict[str, Any]:
     return {
         "type": "ready_action",
@@ -73,6 +74,7 @@ def build_ready_attack_payload(
         "target_id": str(target_id),
         "target_name": target_name,
         "is_ranged": bool(is_ranged),
+        **({'attack_maneuver': attack_maneuver} if attack_maneuver else {}),
         "condition_text": condition_text or f"当 {target_name} 移动时发动一次攻击",
     }
 
@@ -449,6 +451,8 @@ async def _resolve_ready_attack(
     if not in_range:
         return None
     from services.combat_movement_protection_service import ready_character_protection, MovementProtectionPending
+    from services.combat_ready_precision_service import ready_precision_choice
+    use_precision, precision_unavailable = ready_precision_choice(actor, combat, ready_action)
     try:
         is_ranged = bool(ready_action.get("is_ranged"))
         prepared = await prepare_direct_attack(
@@ -463,6 +467,7 @@ async def _resolve_ready_attack(
             combat_service=combat_service,
             has_ally_adjacent_to=has_ally_adjacent_to,
             reaction_attack=True,
+            declared_precision=use_precision,
             defer_hit_effects=allow_incoming_reactions,
             before_roll=(lambda target: ready_character_protection(db, session, combat, actor, target,
                 movement_owner_id=ready_action.get('_movement_owner_id'))) if allow_incoming_reactions else None,
@@ -571,6 +576,13 @@ async def _resolve_ready_attack(
     )
     if incoming_result:
         narration = incoming_result['narration']
+    precision = prepared.attack_result.get('precision_attack')
+    if precision:
+        narration += f" 精准攻击：{precision['original_total']}＋{precision['roll']}＝{prepared.attack_result['attack_total']}。"
+    elif precision_unavailable:
+        narration += f' {precision_unavailable}，改为普通攻击。'
+    from services.combat_temporary_hp_service import build_character_target_state
+    actor_state = {**build_character_target_state(actor), 'class_resources': dict(actor.class_resources or {})}
     dice_result = {
         "type": "ready_action",
         "action_type": "attack",
@@ -588,6 +600,8 @@ async def _resolve_ready_attack(
         "raw_damage": prepared.raw_damage,
         "damage_components": list(prepared.damage_components),
         "reaction_used": True,
+        "actor_state": actor_state,
+        **({'precision_unavailable': precision_unavailable} if precision_unavailable else {}),
         **({'awaiting_damage': incoming_result['awaiting_damage']} if incoming_result else {}),
     }
     if target_state is not None:
@@ -613,6 +627,8 @@ async def _resolve_ready_attack(
         "target_id": prepared.target_id,
         "target_name": prepared.target_name,
         "attack_result": prepared.attack_result,
+        "actor_state": actor_state,
+        **({'precision_unavailable': precision_unavailable} if precision_unavailable else {}),
         "damage": damage,
         "raw_damage": prepared.raw_damage,
         "damage_components": list(prepared.damage_components),

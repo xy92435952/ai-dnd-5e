@@ -5766,6 +5766,18 @@
             "title": "Action Type",
             "type": "string"
           },
+          "attack_maneuver": {
+            "anyOf": [
+              {
+                "const": "precision",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attack Maneuver"
+          },
           "combat_id": {
             "anyOf": [
               {
@@ -5840,6 +5852,19 @@
               }
             ],
             "title": "Move To Y"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
           },
           "spell_level": {
             "default": 0,

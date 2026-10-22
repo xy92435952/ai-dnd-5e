@@ -161,9 +161,15 @@ class ReadyActionRequest(BaseModel):
     expected_turn_token: Optional[str] = None
     combat_id: Optional[str] = None
     evasive_footwork: Optional[StrictBool] = None
+    attack_maneuver: Optional[Literal['precision']] = None
+    request_id: Optional[str] = Field(default=None, min_length=1, max_length=128)
 
     @model_validator(mode='after')
     def evasive_move_only(self):
+        if self.attack_maneuver and self.action_type != 'attack':
+            raise ValueError('精准攻击只适用于准备武器攻击')
+        if (self.attack_maneuver or self.request_id) and not (self.combat_id and self.expected_turn_token):
+            raise ValueError('准备攻击战技和请求 ID 需要绑定战斗和回合')
         if self.evasive_footwork is not None and self.action_type != 'move':
             raise ValueError('闪避步法只适用于准备移动')
         if self.evasive_footwork and not (self.combat_id and self.expected_turn_token):

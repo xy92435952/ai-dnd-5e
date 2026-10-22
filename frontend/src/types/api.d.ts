@@ -4437,6 +4437,8 @@ export interface components {
              * @default attack
              */
             action_type: string;
+            /** Attack Maneuver */
+            attack_maneuver?: "precision" | null;
             /** Combat Id */
             combat_id?: string | null;
             /** Condition Text */
@@ -4456,6 +4458,8 @@ export interface components {
             move_to_x?: number | null;
             /** Move To Y */
             move_to_y?: number | null;
+            /** Request Id */
+            request_id?: string | null;
             /**
              * Spell Level
              * @default 0

@@ -6,6 +6,15 @@ vi.mock('axios', () => ({ default: { create: () => ({ post,
 import { gameApi } from '../client'
 
 describe('reaction API payload', () => {
+  it('keeps the Ready attack intent bound to a stable request', async () => {
+    await gameApi.readyAction('s', 'fighter', 'foe', { combatId: 'battle', expectedTurnToken: '1:0:fighter',
+      requestId: 'ready-1', isRanged: true, attackManeuver: 'precision' })
+    expect(post).toHaveBeenLastCalledWith('/game/combat/s/ready-action', {
+      entity_id: 'fighter', target_id: 'foe', action_type: 'attack', trigger: 'target_moves',
+      combat_id: 'battle', expected_turn_token: '1:0:fighter', request_id: 'ready-1', is_ranged: true,
+      attack_maneuver: 'precision',
+    })
+  })
   it('maps a bound prepared move without spending its optional maneuver immediately', async () => {
     await gameApi.readyAction('s', 'fighter', 'trigger', { actionType: 'move', moveToX: 4, moveToY: 5,
       combatId: 'battle', expectedTurnToken: '1:0:fighter', evasiveFootwork: true })
