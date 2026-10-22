@@ -1,5 +1,6 @@
 from services.dnd_rules import get_effective_derived
 from typing import Any
+from copy import deepcopy
 
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -239,247 +240,132 @@ async def resolve_opportunity_attacks(
             return results
         moving_turn_state = dict(moving_turn_state_override) if moving_turn_state_override is not None else get_turn_state(combat, moving_id)
 
+        # Party identity is independent of control: guests and human-controlled
+        # companions can make the same attack as the primary player.
         player = await db.get(Character, session.player_character_id)
-        player_attack_derived = await _available_character_attack(db, session, combat, player) if player else None
-        if (
-            player
-            and player_attack_derived is not None
-            and player.hp_current > 0
-            and can_take_reaction(player)
-            and not mobile_blocks_opportunity_from(moving_turn_state, session.player_character_id)
-            and str(session.player_character_id) not in excluded
-        ):
-            player_position = positions.get(str(session.player_character_id))
-            player_reach = character_melee_reach(player) // 5
-            if (
-                player_position
-                and chebyshev_distance(player_position, old_pos) <= player_reach
-                and chebyshev_distance(player_position, new_pos) > player_reach
-            ):
-                player_turn_state = get_turn_state(combat, session.player_character_id)
-                if not player_turn_state.get("reaction_used"):
-                    moving_conditions = list(moving_enemy.get("conditions", []))
-                    advantage = "guiding_bolt" in moving_conditions
-                    if advantage:
-                        await consume_guiding_bolt_condition(
-                            db,
-                            target_id=moving_enemy["id"],
-                            target_is_enemy=True,
-                            enemies=enemies,
-                            session=session,
-                        )
-                        moving_conditions = [
-                            condition for condition in moving_conditions
-                            if condition != "guiding_bolt"
-                        ]
-                    from services.combat_distracting_service import consume_distracting
-                    if await consume_distracting(db, session=session, combat=combat, target_id=moving_enemy["id"], attacker_id=player.id, enemies=enemies):
-                        advantage = True
-                    result = svc.resolve_melee_attack(
-                        combat=combat,
-                        attacker_derived=player_attack_derived,
-                        attacker_entity=player, target_id=moving_id,
-                        fear_visible=await fear_in_sight(db, player, combat=combat, session=session, positions=positions),
-                        target_derived=moving_enemy.get("derived", {}),
-                        advantage=advantage,
-                        attacker_conditions=list(player.conditions or []),
-                        target_conditions=moving_conditions,
-                        distance=chebyshev_distance(player_position, old_pos),
-                    )
-                    extra_damage_notes: list[str] = []
-                    if result.attack_roll["hit"]:
-                        await _add_sneak_attack(db, session, combat, player, moving_enemy, enemies,
-                            {**positions, str(moving_id): old_pos}, result, extra_damage_notes)
-                        record_eldritch_strike(player, combat, moving_id)
-                        sustained = apply_sustained_damage_effects(
-                            damage=result.damage,
-                            extra_damage_notes=extra_damage_notes,
-                            attacker_concentration=getattr(player, "concentration", None),
-                            target_conditions=moving_conditions,
-                            target_id=moving_enemy["id"],
-                            target_is_enemy=True,
-                            enemies=enemies,
-                            weapon_damage_type=getattr(result, 'damage_type', None) or (player.derived or {}).get("damage_type", "piercing"),
-                            apply_damage_with_resistance=lambda amount, *_args: amount,
-                            is_crit=bool(result.attack_roll.get('is_crit')),
-                        )
-                        from services.combat_resistance_service import apply_typed_damage_resistance
-                        result.damage = apply_typed_damage_resistance(moving_enemy, sustained.damage_components)
-                        extra_damage_notes = sustained.extra_damage_notes
-                    player_turn_state["reaction_used"] = True
-                    save_turn_state(combat, session.player_character_id, player_turn_state)
-
-                    if result.attack_roll["hit"]:
-                        from services.combat_core_spell_service import wake_magical_sleep
-                        wake_magical_sleep(moving_enemy, result.damage)
-                        moving_enemy["hp_current"] = svc.apply_damage(
-                            moving_enemy.get("hp_current", 0),
-                            result.damage,
-                            moving_enemy.get("derived", {}).get("hp_max", 10),
-                        )
-                        state["enemies"] = enemies
-                        session.game_state = dict(state)
-                        flag_modified(session, "game_state")
-
-                    narration = svc._build_narration(
-                        player.name,
-                        moving_enemy["name"],
-                        result.attack_roll,
-                        result.damage,
-                    )
-                    movement_stop = _sentinel_movement_stop(
-                        attacker=player,
-                        target_name=moving_enemy["name"],
-                        old_pos=old_pos,
-                        new_pos=new_pos,
-                        attack_hit=result.attack_roll["hit"],
-                    )
-                    result_payload = result.to_dict()
-                    if movement_stop:
-                        result_payload["movement_stop"] = movement_stop
-
-                    results.append({
-                        "attacker": player.name,
-                        "target": moving_enemy["name"],
-                        "log": GameLog(
-                            session_id=session.id,
-                            role="player",
-                            content=f"⚔️ 借机攻击！{narration}",
-                            log_type="combat",
-                            dice_result={
-                                "attack": result.attack_roll,
-                                "damage": result.damage,
-                                "opportunity": True,
-                                "movement_stop": movement_stop,
-                            },
-                        ),
-                        "result": result_payload,
-                        "extra_damage_notes": extra_damage_notes,
-                    })
-
-        roster = CharacterRoster(db, session)
-        for companion in await roster.companions_alive():
-            companion_id = companion.id
-            if str(companion_id) in excluded:
+        roster = await CharacterRoster(db, session).party()
+        actors = list({str(actor.id): actor for actor in ([player] if player else []) + roster}.values())
+        from services.combat_movement_precision_service import FRAME
+        from services.combat_fear_service import can_see_fear_source
+        from services.weapon_bond_service import plane_of
+        for actor in actors:
+            if moving_enemy.get('hp_current', 0) <= 0:
+                break
+            actor_id = str(actor.id)
+            if actor_id in excluded:
                 continue
-            if not can_take_reaction(companion):
-                continue
-            companion_attack_derived = await _available_character_attack(db, session, combat, companion)
-            if companion_attack_derived is None:
-                continue
-            companion_position = positions.get(str(companion_id))
-            if not companion_position:
-                continue
-            companion_reach = character_melee_reach(companion) // 5
-            if (
-                chebyshev_distance(companion_position, old_pos) <= companion_reach
-                and chebyshev_distance(companion_position, new_pos) > companion_reach
-            ):
-                if mobile_blocks_opportunity_from(moving_turn_state, companion_id):
+            actor_state = get_turn_state(combat, actor_id)
+            frame = actor_state.get(FRAME)
+            if frame and frame.get('source') != 'opportunity':
+                frame = None
+            derived = None
+            if not frame:
+                if actor.hp_current <= 0 or not can_take_reaction(actor) or actor_state.get('reaction_used'):
                     continue
-                companion_turn_state = get_turn_state(combat, companion_id)
-                if companion_turn_state.get("reaction_used"):
+                if mobile_blocks_opportunity_from(moving_turn_state, actor_id):
                     continue
-                moving_conditions = list(moving_enemy.get("conditions", []))
-                advantage = "guiding_bolt" in moving_conditions
-                if advantage:
-                    await consume_guiding_bolt_condition(
-                        db,
-                        target_id=moving_enemy["id"],
-                        target_is_enemy=True,
-                        enemies=enemies,
-                        session=session,
-                    )
-                    moving_conditions = [
-                        condition for condition in moving_conditions
-                        if condition != "guiding_bolt"
-                    ]
-                from services.combat_distracting_service import consume_distracting
-                if await consume_distracting(db, session=session, combat=combat, target_id=moving_enemy["id"], attacker_id=companion.id, enemies=enemies):
-                    advantage = True
-                result = svc.resolve_melee_attack(
-                    combat=combat,
-                    attacker_derived=companion_attack_derived,
-                    attacker_entity=companion, target_id=moving_id,
-                    fear_visible=await fear_in_sight(db, companion, combat=combat, session=session, positions=positions),
-                    target_derived=moving_enemy.get("derived", {}),
-                    advantage=advantage,
-                    attacker_conditions=list(companion.conditions or []),
-                    target_conditions=moving_conditions,
-                    distance=chebyshev_distance(companion_position, old_pos),
-                )
-                extra_damage_notes: list[str] = []
-                if result.attack_roll["hit"]:
-                    await _add_sneak_attack(db, session, combat, companion, moving_enemy, enemies,
-                        {**positions, str(moving_id): old_pos}, result, extra_damage_notes)
-                    record_eldritch_strike(companion, combat, moving_id)
-                    sustained = apply_sustained_damage_effects(
-                        damage=result.damage,
-                        extra_damage_notes=extra_damage_notes,
-                        attacker_concentration=getattr(companion, "concentration", None),
-                        target_conditions=moving_conditions,
-                        target_id=moving_enemy["id"],
-                        target_is_enemy=True,
-                        enemies=enemies,
-                        weapon_damage_type=getattr(result, 'damage_type', None) or (companion.derived or {}).get("damage_type", "piercing"),
-                        apply_damage_with_resistance=lambda amount, *_args: amount,
-                        is_crit=bool(result.attack_roll.get('is_crit')),
-                    )
-                    from services.combat_resistance_service import apply_typed_damage_resistance
-                    result.damage = apply_typed_damage_resistance(moving_enemy, sustained.damage_components)
-                    extra_damage_notes = sustained.extra_damage_notes
-                companion_turn_state["reaction_used"] = True
-                save_turn_state(combat, companion_id, companion_turn_state)
-
-                if result.attack_roll["hit"]:
-                    from services.combat_core_spell_service import wake_magical_sleep
-                    wake_magical_sleep(moving_enemy, result.damage)
-                    moving_enemy["hp_current"] = svc.apply_damage(
-                        moving_enemy.get("hp_current", 0),
-                        result.damage,
-                        moving_enemy.get("derived", {}).get("hp_max", 10),
-                    )
-                    state["enemies"] = enemies
-                    session.game_state = dict(state)
-                    flag_modified(session, "game_state")
-
-                narration = svc._build_narration(
-                    companion.name,
-                    moving_enemy["name"],
-                    result.attack_roll,
-                    result.damage,
-                )
-                movement_stop = _sentinel_movement_stop(
-                    attacker=companion,
-                    target_name=moving_enemy["name"],
-                    old_pos=old_pos,
-                    new_pos=new_pos,
-                    attack_hit=result.attack_roll["hit"],
-                )
-                result_payload = result.to_dict()
-                if movement_stop:
-                    result_payload["movement_stop"] = movement_stop
-
-                results.append({
-                    "attacker": companion.name,
-                    "target": moving_enemy["name"],
-                    "log": GameLog(
-                        session_id=session.id,
-                        role=f"companion_{companion.name}",
-                        content=f"⚔️ 借机攻击！{narration}",
-                        log_type="combat",
-                        dice_result={
-                            "attack": result.attack_roll,
-                            "damage": result.damage,
-                            "opportunity": True,
-                            "movement_stop": movement_stop,
-                        },
-                    ),
-                    "result": result_payload,
-                    "extra_damage_notes": extra_damage_notes,
-                })
+                origin = positions.get(actor_id)
+                reach = character_melee_reach(actor) / 5
+                if not origin or not (chebyshev_distance(origin, old_pos) <= reach < chebyshev_distance(origin, new_pos)):
+                    continue
+                if (plane_of(actor, session) != plane_of(moving_enemy, session)
+                        or not can_see_fear_source(actor, moving_enemy, origin, old_pos, getattr(combat, 'grid_data', None) or {})):
+                    continue
+                derived = await _available_character_attack(db, session, combat, actor)
+                if derived is None:
+                    continue
+            entry = await _resolve_character_opportunity(db, session, combat, actor, moving_enemy, enemies,
+                old_pos=old_pos, new_pos=new_pos, positions=positions, derived=derived, frame=frame,
+                allow_incoming_reactions=allow_incoming_reactions)
+            results.append(entry)
+            if entry.get('reaction_prompt') or entry['result'].get('movement_stop'):
+                break
 
     return results
+
+
+async def _resolve_character_opportunity(db, session, combat, actor, target, enemies, *,
+        old_pos, new_pos, positions, derived, frame, allow_incoming_reactions):
+    from fastapi import HTTPException
+    from services.combat_death_save_service import turn_token
+    from services.combat_movement_precision_service import FRAME, save_precision_offer
+    actor_id, target_id = str(actor.id), str(target['id'])
+    if frame:
+        context = deepcopy(frame['context'])
+        if (not frame.get('decision') or frame['turn_token'] != turn_token(combat)
+                or context['target_id'] != target_id or context['old_pos'] != old_pos or context['new_pos'] != new_pos):
+            raise HTTPException(409, '已掷骰的借机攻击与当前移动不一致，请刷新。')
+        from services.combat_attack_service import resolve_rolled_attack_damage
+        result = resolve_rolled_attack_damage(context['attack_attacker_derived'], context['attack_target_derived'], frame['attack_roll'])
+        state = get_turn_state(combat, actor_id)
+        state.pop(FRAME)
+        save_turn_state(combat, actor_id, state)
+    else:
+        moving_conditions = list(target.get('conditions', []))
+        if get_turn_state(combat, target_id).get('dodging') and 'dodging' not in moving_conditions:
+            moving_conditions.append('dodging')
+        advantage = 'guiding_bolt' in moving_conditions
+        if advantage:
+            await consume_guiding_bolt_condition(db, target_id=target_id, target_is_enemy=True,
+                enemies=enemies, session=session)
+            moving_conditions = [condition for condition in moving_conditions if condition != 'guiding_bolt']
+        from services.combat_distracting_service import consume_distracting
+        if await consume_distracting(db, session=session, combat=combat, target_id=target_id, attacker_id=actor_id, enemies=enemies):
+            advantage = True
+        state = get_turn_state(combat, actor_id)
+        if state.get('being_helped'):
+            advantage = True
+            state['being_helped'] = False
+        result = svc.resolve_melee_attack(combat=combat, attacker_derived=derived, attacker_entity=actor,
+            target_id=target_id, fear_visible=await fear_in_sight(db, actor, combat=combat, session=session, positions=positions),
+            target_derived=target.get('derived', {}), advantage=advantage,
+            attacker_conditions=list(actor.conditions or []), target_conditions=moving_conditions,
+            distance=chebyshev_distance(positions[actor_id], old_pos))
+        state['reaction_used'] = True
+        save_turn_state(combat, actor_id, state)
+        context = deepcopy({'target_id': target_id, 'target_name': target['name'], 'target_is_enemy': True,
+            'attack_attacker_derived': derived, 'attack_target_derived': target.get('derived', {}),
+            'target_conditions': moving_conditions, 'is_ranged': False,
+            'positions': {**positions, target_id: old_pos}, 'old_pos': old_pos, 'new_pos': new_pos,
+            'sentinel_stop': _sentinel_movement_stop(attacker=actor, target_name=target['name'],
+                old_pos=old_pos, new_pos=new_pos, attack_hit=True)})
+        prompt = (save_precision_offer(session, combat, actor, context, result,
+            source='opportunity', movement_owner_id=target_id) if allow_incoming_reactions else None)
+        if prompt:
+            return {'attacker': actor.name, 'target': target['name'], 'reaction_prompt': prompt,
+                'result': {'actor_id': actor_id, 'target_id': target_id, 'attack_result': deepcopy(result.attack_roll),
+                    'damage': 0, 'awaiting_attack': True, 'reaction_used': True,
+                    'narration': f'{actor.name}的借机攻击等待精准选择；目标尚未离开触及范围。'}}
+    extra_damage_notes = []
+    if result.attack_roll['hit']:
+        await _add_sneak_attack(db, session, combat, actor, target, enemies, context['positions'], result, extra_damage_notes)
+        record_eldritch_strike(actor, combat, target_id)
+        sustained = apply_sustained_damage_effects(damage=result.damage, extra_damage_notes=extra_damage_notes,
+            attacker_concentration=getattr(actor, 'concentration', None), target_conditions=context['target_conditions'],
+            target_id=target_id, target_is_enemy=True, enemies=enemies,
+            weapon_damage_type=getattr(result, 'damage_type', None) or context['attack_attacker_derived'].get('damage_type', 'piercing'),
+            apply_damage_with_resistance=lambda amount, *_args: amount, is_crit=bool(result.attack_roll.get('is_crit')))
+        from services.combat_resistance_service import apply_typed_damage_resistance
+        result.damage = apply_typed_damage_resistance(target, sustained.damage_components)
+        extra_damage_notes = sustained.extra_damage_notes
+        from services.combat_core_spell_service import wake_magical_sleep
+        wake_magical_sleep(target, result.damage)
+        target['hp_current'] = svc.apply_damage(target.get('hp_current', 0), result.damage, target.get('derived', {}).get('hp_max', 10))
+        session.game_state = {**(session.game_state or {}), 'enemies': enemies}
+        flag_modified(session, 'game_state')
+    narration = svc._build_narration(actor.name, target['name'], result.attack_roll, result.damage)
+    precision = result.attack_roll.get('precision_attack')
+    if precision:
+        narration += f" 精准攻击：{precision['original_total']}＋{precision['roll']}＝{result.attack_roll['attack_total']}。"
+    movement_stop = context['sentinel_stop'] if result.attack_roll['hit'] else None
+    result_payload = {**result.to_dict(), 'actor_id': actor_id, 'target_id': target_id, 'narration': narration}
+    if movement_stop:
+        result_payload['movement_stop'] = movement_stop
+    return {'attacker': actor.name, 'target': target['name'], 'result': result_payload,
+        'extra_damage_notes': extra_damage_notes,
+        'log': GameLog(session_id=session.id, role='player' if actor_id == str(session.player_character_id) else f'companion_{actor.name}',
+            content=f'⚔️ 借机攻击！{narration}', log_type='combat', dice_result={'attack': result.attack_roll,
+                'damage': result.damage, 'opportunity': True, 'movement_stop': movement_stop})}
 
 
 def _sentinel_movement_stop(

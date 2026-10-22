@@ -1,4 +1,4 @@
-"""A readied weapon attack may adjust its saved miss before resolving effects."""
+"""Movement-triggered weapon attacks may adjust a saved miss before effects."""
 from copy import deepcopy
 from uuid import uuid4
 
@@ -20,6 +20,22 @@ class MovementPrecisionPending(Exception):
 
 
 async def offer_ready_precision(session, combat, actor, ready, context, attack_result, precision_unavailable):
+    prompt = save_precision_offer(session, combat, actor, context, attack_result,
+        source='ready', movement_owner_id=ready['_movement_owner_id'], movement_depth=ready.get('_movement_depth', 0),
+        extra={'ready': deepcopy(ready), 'precision_unavailable': precision_unavailable})
+    if not prompt:
+        return
+    raise MovementPrecisionPending({'type': 'ready_action', 'action_type': 'attack', 'applied': False,
+        'actor_id': str(actor.id), 'actor_name': actor.name, 'target_id': context['target_id'],
+        'target_name': context['target_name'], 'target_is_enemy': context['target_is_enemy'],
+        'resolution': 'before_attack_effect', 'awaiting_attack': True, 'reaction_used': True,
+        'attack_result': deepcopy(attack_result.attack_roll), 'reaction_prompt': deepcopy(prompt),
+        'narration': f'{actor.name}已发动准备攻击，等待精准攻击选择；原攻击骰和反应消耗已保存。'})
+
+
+def save_precision_offer(session, combat, actor, context, attack_result, *, source, movement_owner_id,
+        movement_depth=0, extra=None):
+    """Save only the missed roll and its frozen context; the parent owns continuation."""
     if is_ai_controlled(session, actor):
         return
     from services.combat_precision_attack_service import offer_precision_attack
@@ -29,30 +45,29 @@ async def offer_ready_precision(session, combat, actor, ready, context, attack_r
     prompt = offer_precision_attack(actor, combat, pending, origin={})
     if not prompt:
         return
-    prompt = {**prompt, 'movement_owner_id': ready['_movement_owner_id'],
+    prompt = {**prompt, 'movement_owner_id': movement_owner_id, 'attack_source': source,
         'target_name': context['target_name'], 'attack_result': deepcopy(roll)}
+    label = '借机攻击' if source == 'opportunity' else '准备攻击'
+    prompt['context'] = f"{label}：{prompt['context']}原反应已消耗；不使用战技也会完成这次攻击。"
     prompt.pop('pending_attack_id', None)
     state = get_turn_state(combat, actor.id)
     # The attack has happened: ammo/help/advantage and this reaction are already spent.
-    # Keep the held declaration solely so the original movement can dispatch its continuation.
     state['reaction_used'] = True
     state[PROMPT] = prompt
-    state[FRAME] = {'pending_reaction_id': prompt['pending_reaction_id'], 'ready': deepcopy(ready),
+    state[FRAME] = {'pending_reaction_id': prompt['pending_reaction_id'], 'source': source,
+        'movement_owner_id': movement_owner_id, 'movement_depth': movement_depth,
         'turn_token': turn_token(combat), 'context': deepcopy(context), 'attack_roll': deepcopy(roll),
         'actor_position': deepcopy((combat.entity_positions or {}).get(str(actor.id))),
         'target_position': deepcopy((combat.entity_positions or {}).get(str(context['target_id']))),
-        'precision_unavailable': precision_unavailable}
+        **deepcopy(extra or {})}
     save_turn_state(combat, actor.id, state)
-    raise MovementPrecisionPending({'type': 'ready_action', 'action_type': 'attack', 'applied': False,
-        'actor_id': str(actor.id), 'actor_name': actor.name, 'target_id': context['target_id'],
-        'target_name': context['target_name'], 'target_is_enemy': context['target_is_enemy'],
-        'resolution': 'before_attack_effect', 'awaiting_attack': True, 'reaction_used': True,
-        'attack_result': deepcopy(roll), 'reaction_prompt': deepcopy(prompt),
-        'narration': f'{actor.name}已发动准备攻击，等待精准攻击选择；原攻击骰和反应消耗已保存。'})
+    return prompt
 
 
 def saved_ready_attack(combat, actor_id, ready, target_id):
     frame = deepcopy(get_turn_state(combat, actor_id).get(FRAME))
+    if frame and frame.get('source', 'ready') != 'ready':
+        return None
     if frame and (frame['ready'] != ready or frame['context']['target_id'] != target_id
             or frame['turn_token'] != turn_token(combat)):
         raise HTTPException(409, '已掷骰的准备攻击与当前触发不一致，请刷新。')
@@ -84,6 +99,8 @@ async def resolve_movement_precision(db, *, session, combat, character, req):
     state = get_turn_state(combat, character.id)
     frame, prompt = deepcopy(state.get(FRAME) or {}), state.get(PROMPT) or {}
     ready, context = frame.get('ready') or {}, frame.get('context') or {}
+    owner_id = frame.get('movement_owner_id') or ready.get('_movement_owner_id')
+    depth = frame.get('movement_depth', ready.get('_movement_depth', 0))
     if (not prompt or frame.get('pending_reaction_id') != req.pending_reaction_id
             or prompt.get('pending_reaction_id') != req.pending_reaction_id
             or req.combat_id != str(combat.id) or req.pending_spell_id
@@ -93,8 +110,8 @@ async def resolve_movement_precision(db, *, session, combat, character, req):
             or frame.get('turn_token') != turn_token(combat)
             or frame.get('actor_position') != (combat.entity_positions or {}).get(str(character.id))
             or frame.get('target_position') != (combat.entity_positions or {}).get(str(context.get('target_id')))
-            or not movement_frame(combat, ready.get('_movement_owner_id'), ready.get('_movement_depth', 0))):
-        raise HTTPException(409, '本次准备攻击的战技选择已经改变，请刷新。')
+            or not movement_frame(combat, owner_id, depth)):
+        raise HTTPException(409, '本次攻击的战技选择已经改变，请刷新。')
     roll = frame['attack_roll']
     if req.reaction_type == 'precision_attack':
         if ('precision' not in known_maneuvers(character) or context.get('attack_maneuver')
@@ -109,7 +126,8 @@ async def resolve_movement_precision(db, *, session, combat, character, req):
     state[FRAME] = frame
     state.pop(PROMPT)
     save_turn_state(combat, character.id, state)
-    narration = f"{character.name}的准备攻击{'命中' if roll['hit'] else '未命中'}（{roll['attack_total']} vs AC{roll['target_ac']}）。"
+    label = '借机攻击' if frame.get('source') == 'opportunity' else '准备攻击'
+    narration = f"{character.name}的{label}{'命中' if roll['hit'] else '未命中'}（{roll['attack_total']} vs AC{roll['target_ac']}）。"
     precision = roll.get('precision_attack')
     dice = None
     if precision:

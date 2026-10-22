@@ -469,3 +469,24 @@ async def test_no_postroll_offer_if_unavailable_or_attack_already_has_maneuver(c
     assert not result['pending_movement'] and not result.get('reaction_prompt')
     await db_session.refresh(actor)
     assert actor.class_resources['superiority_dice_remaining'] == (0 if reason == 'empty' else 2 if reason == 'declared' else 3)
+
+
+async def test_saved_ready_frame_without_general_movement_metadata_still_resumes(client, db_session,
+        incoming_battle, combat_server_dice):
+    _, hero, combat, _, _ = incoming_battle
+    actor, move, url, headers = await prepare(client, db_session, incoming_battle)
+    combat_server_dice(d20=[10])
+    waiting, _ = await trigger(client, url, headers, actor, combat, move)
+    await db_session.refresh(combat)
+    states = deepcopy(combat.turn_states)
+    for key in ('source', 'movement_owner_id', 'movement_depth'):
+        states[actor.id][FRAME].pop(key)
+    combat.turn_states = states
+    await db_session.commit()
+    combat_server_dice(d20=[1], damage=[5, 3])
+    response = await client.post(url + '/reaction', headers=headers,
+        json=choice(actor, combat, waiting['reaction_prompt'], 'precision_attack'))
+    assert response.status_code == 200 and not response.json()['pending_movement'], response.text
+    await db_session.refresh(hero)
+    await db_session.refresh(actor)
+    assert hero.hp_current == 44 and actor.class_resources['superiority_dice_remaining'] == 2

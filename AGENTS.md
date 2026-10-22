@@ -788,3 +788,8 @@ Goal3.1增量K23b：普通真人魔法飞弹接独立护盾／放弃触发，无
 ### Goal 3.1 K26d 接续（2026-10-23，本地未部署）
 
 真人准备武器攻击未命中后可持久选择精准；原d20/武器数据保存，反应、帮助与弹药在原攻击时支付，选择只扣一次优势骰。movement_attack_continuation为私有帧，pending_movement_maneuver按当前操作者投影；父移动负责续行/原子提交，清理后不得从旧turn_state恢复私有帧。公共resolve_rolled_attack_damage与finish_direct_attack只结算保存的攻击，不再次调用准备/掷骰/消耗武器。普通/嵌套反应移动、推离、AI原决策、多人与护盾/招架已验。新增37HTTP，扩大372通过/1测试阶段断言失败后最终7文件145通过（重叠），前端81、strict lint/build3.81s/OpenAPI111/types/12Python编译/diff通过；阶段误用与原始证据见专项K26d及goal31-k26d-*日志。Goal3.1 active：借机掷骰后精准、跨入口命中战技、AI主动战技、完整EK与战士终验继续；PHB及Xanathar/Tasha后续Goals不变。仅本地，未推送/部署/改真人档、API配置或调用真实模型。
+
+
+### Goal 3.1 K26e 接续（2026-10-23，本地未部署）
+
+借机攻击可使用K26d的保存骰后精准，source=opportunity归原敌人普通/AI移动父流程提交；原位置/武器/优势/哨兵停步保留，不能重掷或退还已用反应。角色候选必须用完整party去重，不能只遍历主角色与AI同伴；检查实际触及、可见目标和位面。连续借机暂停更新前一子回执，哨兵或死亡停止后续攻击。旧准备帧缺source/通用父元数据继续按ready恢复。新增40借机HTTP＋1兼容，扩大316与撤步补验2通过，前端81及strict lint/build3.56s/OpenAPI111/types/5Python编译/diff通过；夹具/撤步布局失败和全部证据见专项K26e及goal31-k26e-*日志。完整借机自主发动、攻击前/命中后战技、AI主动战技/怪物防御及完整EK和战士终验仍待续；Goal3.1 active，后续PHB和Xanathar/Tasha Goals不变。仅本地未推送/部署/改真人档或API配置。

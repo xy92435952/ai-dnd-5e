@@ -109,7 +109,7 @@ async def test_reach_weapon_opportunity_waits_until_target_leaves_ten_feet(monke
         conditions=[], derived={}, equipment={'weapons': [{'name': 'Glaive', 'equipped': True}]})
     class Roster:
         def __init__(self, *args): pass
-        async def companions_alive(self): return [actor] if companion else []
+        async def party(self): return [actor] if companion else []
     attack = Mock(return_value=FakeAttackResult())
     monkeypatch.setattr(opportunity, 'CharacterRoster', Roster)
     monkeypatch.setattr(opportunity.svc, 'resolve_melee_attack', attack)
@@ -336,7 +336,7 @@ async def test_player_sentinel_feat_hit_stops_enemy_movement(monkeypatch):
         def __init__(self, *_args, **_kwargs):
             pass
 
-        async def companions_alive(self):
+        async def party(self):
             return []
 
     def save_turn_state(combat, entity_id, turn_state):
