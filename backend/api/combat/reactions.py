@@ -389,8 +389,8 @@ async def use_reaction(
     db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id),
 ):
     """Resolve a saved combat reaction or saving throw and continue its interrupted action."""
-    from services.combat_move_continuation_service import finish_movement_reaction
-    return await finish_movement_reaction(db, session_id=session_id, req=req,
+    from services.combat_commanders_service import finish_commanders_reaction
+    return await finish_commanders_reaction(db, session_id=session_id, req=req,
         user_id=user_id, resolve_reaction=_use_reaction)
 
 
@@ -444,6 +444,9 @@ async def _use_reaction(
 
     await assert_character_in_session(player, session, db)
     ts = _get_ts(combat, player_id)
+    if ts.get('pending_commanders_attack') or req.reaction_type in {'commanders_melee', 'commanders_ranged'}:
+        from services.combat_commanders_service import resolve_commanders_attack
+        return await resolve_commanders_attack(db, session=session, combat=combat, character=player, req=req)
     if ts.get('pending_riposte') or req.reaction_type == 'riposte':
         from services.combat_riposte_service import resolve_riposte
         response = await resolve_riposte(db, session=session, combat=combat, character=player, req=req)

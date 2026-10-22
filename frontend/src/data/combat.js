@@ -36,6 +36,7 @@ export const DEFAULT_SKILL_BAR = [
 
 // 战斗宗师战技列表（Battle Master Maneuvers）
 export const MANEUVERS = [
+  { id: 'commanders', name: '指挥官突击', desc: '放弃攻击动作中的一次攻击，消耗附赠动作和优势骰；同伴可用反应攻击，命中加入你的优势骰伤害', icon: '📣', needsTarget: true },
   { id: 'precision', name: '精准攻击', desc: '以当前武器攻击所选目标，将优势骰加入本次攻击检定；也可普通攻击未命中后再决定', icon: '🎯', needsTarget: true, attackManeuver: true },
   { id: 'lunging', name: '突刺攻击', desc: '以当前近战武器攻击所选目标，本次触及增加5尺；命中后额外造成优势骰伤害', icon: '🗡️', needsTarget: true, attackManeuver: true },
   { id: 'sweeping', name: '横扫攻击', desc: '近战命中后选择：以原检定横扫相邻且在武器触及内的另一目标，仅造成一枚优势骰伤害', icon: '⚔️', needsTarget: true, triggerOnly: true },

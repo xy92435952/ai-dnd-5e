@@ -3,6 +3,23 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import ManeuverModal from '../ManeuverModal'
 
 describe('ManeuverModal', () => {
+  it.each(['available', 'action', 'bonus', 'reaction'])('directs an explicit companion only with available action budgets (%s)', (used) => {
+    const onUse = vi.fn()
+    const combat = { turn_order: [{ character_id: 'hero' }, { character_id: 'ally' }],
+      entities: { hero: { hp_current: 20 }, ally: { name: '同伴', hp_current: 20 } },
+      turn_states: { hero: { action_used: used === 'action', bonus_action_used: used === 'bonus' },
+        ally: { reaction_used: used === 'reaction' } } }
+    render(<ManeuverModal known={['commanders']} diceType="d10" remaining={2} combat={combat}
+      playerId="hero" selectedTarget="enemy" onUse={onUse} onClose={vi.fn()} />)
+    const button = screen.getByRole('button', { name: /发动战技 指挥官突击/ })
+    expect(button).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('指挥官突击的同伴'), { target: { value: 'ally' } })
+    if (used === 'available') {
+      expect(button).toBeEnabled()
+      fireEvent.click(button)
+      expect(onUse).toHaveBeenCalledWith('commanders', 'ally')
+    } else expect(button).toBeDisabled()
+  })
   it('keeps an unconscious but living creature as a feint target', () => {
     const combat = { turn_order: [{ character_id: 'hero' }, { character_id: 'dying' }, { character_id: 'corpse' }],
       entities: { hero: { hp_current: 20 }, dying: { hp_current: 0, death_saves: { failures: 1 } },

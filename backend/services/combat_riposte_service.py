@@ -48,12 +48,13 @@ def riposte_option(character, combat, pending):
         'faces': faces, 'reach_ft': reach}
 
 
-async def offer_riposte(db, session, combat, character, *, attacker_id, attacker_name, attack, is_ranged, movement_owner_id=None):
+async def offer_riposte(db, session, combat, character, *, attacker_id, attacker_name, attack, is_ranged, movement_owner_id=None, commanders_owner_id=None):
     # Only callers which can suspend their enclosing action opt in.
     from services.combat_incoming_attack_service import incoming_damage_source
     source = await incoming_damage_source(db, session, attacker_id)
     hp = source.get('hp_current', 0) if isinstance(source, dict) else getattr(source, 'hp_current', 0)
-    if isinstance(source, Character) and (not movement_owner_id or not get_turn_state(combat, source.id).get('reaction_used')):
+    parent_saved = movement_owner_id or (commanders_owner_id and get_turn_state(combat, commanders_owner_id).get('pending_commanders_resolution'))
+    if isinstance(source, Character) and (not parent_saved or not get_turn_state(combat, source.id).get('reaction_used')):
         return None  # Character Ready has spent its reaction; other attack parents still need suspension support.
     pending = {'attacker_id': str(attacker_id), 'attacker_name': attacker_name,
         'attack': deepcopy(attack), 'is_ranged': bool(is_ranged), 'turn_token': turn_token(combat)}
@@ -66,6 +67,8 @@ async def offer_riposte(db, session, combat, character, *, attacker_id, attacker
         'context': f'{attacker_name} 的近战攻击未命中你。可消耗反应和1枚优势骰立即还击，也可以保留资源。'}
     if movement_owner_id:
         prompt['movement_owner_id'] = str(movement_owner_id)
+    if commanders_owner_id:
+        prompt['commanders_owner_id'] = str(commanders_owner_id)
     state = get_turn_state(combat, character.id)
     state[PENDING_RIPOSTE] = prompt
     save_turn_state(combat, character.id, state)
@@ -95,7 +98,7 @@ async def resolve_riposte(db, *, session, combat, character, req):
         target_hp = target.get('hp_current', 0) if isinstance(target, dict) else getattr(target, 'hp_current', 0)
         character_ready = isinstance(target, Character)
         if (not target or int(target_hp or 0) <= 0 or not riposte_option(character, combat, pending)
-                or (character_ready and (not pending.get('movement_owner_id') or not get_turn_state(combat, target.id).get('reaction_used')))):
+                or (character_ready and (not (pending.get('movement_owner_id') or pending.get('commanders_owner_id')) or not get_turn_state(combat, target.id).get('reaction_used')))):
             raise HTTPException(409, '当前已无法反击该攻击者，可以放弃本次反应。')
         maneuver = spend_declared_maneuver(character, 'riposte')
         # Spend before the attack; a miss still costs both resources. No Attack
@@ -115,9 +118,11 @@ async def resolve_riposte(db, *, session, combat, character, req):
                 attack_roll=attack.attack_result, damage=attack.raw_damage, damage_type=attack.damage_type,
                 is_ranged=False, damage_components=attack.damage_components)
             hit.update(deferred_hit_effects=deepcopy(attack.deferred_hit_effects),
-                movement_owner_id=pending['movement_owner_id'], riposte_origin={
+                riposte_origin={
                     'key': f'reaction:{req.pending_reaction_id}', 'actor_id': str(character.id),
                     'target_id': str(target.id), 'payload': reaction_command_payload(req)})
+            if pending.get('movement_owner_id'):
+                hit['movement_owner_id'] = pending['movement_owner_id']
             settled = await settle_incoming_hit(db, session, combat, target, hit)
             next_prompt = settled.pop('reaction_prompt')
             target_state = settled['target_state']

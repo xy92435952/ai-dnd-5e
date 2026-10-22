@@ -364,6 +364,7 @@ def _project_turn_states_for_viewer(
         "pending_maneuver_save",
         "pending_reaction_save",
         "pending_riposte",
+        "pending_commanders_attack",
         "pending_maneuver_move",
     }
     projected: dict = {}
@@ -374,7 +375,7 @@ def _project_turn_states_for_viewer(
         if not isinstance(state, dict):
             projected[entity_id] = state
             continue
-        state = {key: value for key, value in state.items() if key != 'pending_movement_continuation'}
+        state = {key: value for key, value in state.items() if key not in {'pending_movement_continuation', 'pending_commanders_resolution'}}
         if _viewer_matches_character(viewer_character_id, entity_id):
             projected[entity_id] = state
             continue

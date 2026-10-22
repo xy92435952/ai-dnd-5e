@@ -82,6 +82,9 @@ async def resolve_maneuver(
     if maneuver_name == 'rally':
         from services.combat_rally_service import resolve_rally
         return await resolve_rally(db, session=session, combat=combat, actor=actor_char, target_id=target_id)
+    if maneuver_name == 'commanders':
+        from services.combat_commanders_service import offer_commanders_strike
+        return await offer_commanders_strike(db, session=session, combat=combat, actor=actor_char, target_id=target_id)
     if maneuver_name not in {'precision', 'trip', 'disarm', 'menacing', 'pushing', 'goading'}:
         raise CombatManeuverError(400, '此战技的攻击或反应流程尚在接入，当前不会消耗优势骰。')
 

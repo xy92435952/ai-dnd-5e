@@ -37,7 +37,8 @@ def save_turn_state(combat, entity_id: str, turn_state: dict[str, Any]) -> None:
 
 def attacks_this_turn(turn_state: dict[str, Any]) -> int:
     """Attack history survives Action Surge; attacks_made is per action."""
-    return int(turn_state.get("attacks_previous_actions", 0)) + int(turn_state.get("attacks_made", 0))
+    return int(turn_state.get("attacks_previous_actions", 0)) + max(0,
+        int(turn_state.get("attacks_made", 0)) - int(turn_state.get('attacks_forgone', 0)))
 
 
 def promote_additional_action(turn_state: dict[str, Any]) -> None:
@@ -57,6 +58,7 @@ def promote_additional_action(turn_state: dict[str, Any]) -> None:
     turn_state["actions_completed"] = int(turn_state.get("actions_completed", 0)) + 1
     turn_state["attacks_previous_actions"] = attacks_this_turn(turn_state)
     turn_state["attacks_made"] = 0
+    turn_state['attacks_forgone'] = 0
     turn_state["action_used"] = False
 
 

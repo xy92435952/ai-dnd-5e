@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import CombatState, GameLog
 from api.deps import assert_can_act, assert_session_access, get_session_or_404, get_user_id
-from api.combat._shared import _broadcast_combat
+from api.combat._shared import _broadcast_combat, _project_ai_control_prompts_for_user
 from api.combat.schemas import ManeuverRequest
 from schemas.combat_responses import CombatActionResult
 from schemas.ws_events import CombatUpdate
@@ -42,7 +42,7 @@ async def use_maneuver(
     if req.request_id:
         replay = await replay_for_current_operator(db, session, user_id, receipt_key, payload)
         if replay is not None:
-            return replay
+            return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
     result_db = await db.execute(select(CombatState).where(CombatState.session_id == session_id))
     combat = result_db.scalars().first()
     if not session.combat_active or not combat or not combat.turn_order:
@@ -71,6 +71,12 @@ async def use_maneuver(
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     result.payload.update(combat_id=str(combat.id), combat_revision=combat_revision_after_commit(db, session))
+    if req.maneuver_name == 'commanders':
+        from services.combat_commanders_service import FRAME
+        from services.combat_turn_state_service import get_turn_state, save_turn_state
+        state = get_turn_state(combat, actor_id)
+        state[FRAME] = {**state[FRAME], 'maneuver_origin': {'key': receipt_key, 'payload': payload}}
+        save_turn_state(combat, actor_id, state)
     if req.request_id:
         remember_combat_response(session, key=receipt_key, combat_id=str(combat.id), actor_id=actor_id,
             payload=payload, response=result.payload)
@@ -98,7 +104,8 @@ async def use_maneuver(
             dice_result=result.payload.get("dice_result"),
             special_action=result.payload.get("special_action"),
             class_resources=result.payload.get("class_resources"),
+            reaction_prompt=result.payload.get('reaction_prompt'),
         ),
         db=db,
     )
-    return result.payload
+    return await _project_ai_control_prompts_for_user(db, session, user_id, result.payload)

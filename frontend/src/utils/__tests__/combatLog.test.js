@@ -7,6 +7,15 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it.each(['pending', 'hit', 'miss'])('shows Commanders Strike damage only after defense settlement (%s)', phase => {
+    const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
+      type: 'reaction', reaction_type: 'commanders_melee', attack: { hit: phase !== 'miss' },
+      awaiting_damage: phase === 'pending', damage: phase === 'pending' ? null : phase === 'hit' ? 10 : 0,
+      damage_type: 'slashing', maneuver_damage: phase === 'hit' ? { name: 'commanders', count: 1, faces: 10, rolls: [3], total: 3 } : null,
+    } })
+    expect(JSON.stringify(view)).toContain(phase === 'pending' ? '等待目标完成防御裁定' : phase === 'hit' ? '指挥官突击：10点挥砍伤害' : '指挥官突击未命中')
+    if (phase === 'hit') expect(view.sections.find(section => section.kind === 'dice').items).toContain('指挥官突击 1d10 (3) = 3')
+  })
   it.each([true, false])('explains the counterattack result and its paid resource (hit=%s)', hit => {
     const view = buildCombatLogView({ role: 'player', log_type: 'combat', dice_result: {
       type: 'reaction', reaction_type: 'riposte', attack: { hit }, damage: hit ? 12 : 0, damage_type: 'slashing',

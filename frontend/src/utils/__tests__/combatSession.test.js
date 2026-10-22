@@ -8,6 +8,10 @@ import {
 import { buildCombatLogView } from '../combatLog'
 
 describe('applyCombatSessionSnapshot', () => {
+  it('restores the companion-owned Commanders Strike choice even if only decline remains', () => {
+    const prompt = { trigger: 'commanders_strike', pending_reaction_id: 'command-1', reactor_character_id: 'ally' }
+    expect(getPendingReactionPrompt({ reaction_used: true, pending_commanders_attack: prompt }, 'ally')).toEqual(prompt)
+  })
   it('restores a saved riposte so a no-longer-eligible character can still decline', () => {
     const prompt = { trigger: 'melee_attack_missed', pending_reaction_id: 'miss-1', reactor_character_id: 'hero' }
     expect(getPendingReactionPrompt({ reaction_used: true, pending_riposte: prompt }, 'hero')).toEqual(prompt)

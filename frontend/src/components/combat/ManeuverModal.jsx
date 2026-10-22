@@ -30,15 +30,17 @@ export default function ManeuverModal({ diceType, remaining, known, combat, play
   const available = MANEUVERS.filter(m => !known || known.includes(m.id))
   const unavailableReason = hasDice ? '' : '没有可用优越骰'
   const requiresAttackTarget = maneuver => maneuver.id === 'feinting' ? !feintTarget : maneuver.attackManeuver && !selectedTarget
-  const bonusUnavailable = maneuver => (maneuver.id === 'rally' && !rallyTarget)
-    || (['rally', 'feinting'].includes(maneuver.id) && combat?.turn_states?.[playerId]?.bonus_action_used)
+  const bonusUnavailable = maneuver => (['rally', 'commanders'].includes(maneuver.id) && !rallyTarget)
+    || (['rally', 'feinting', 'commanders'].includes(maneuver.id) && combat?.turn_states?.[playerId]?.bonus_action_used)
+    || (maneuver.id === 'commanders' && (combat?.turn_states?.[playerId]?.action_used || combat?.turn_states?.[rallyTarget]?.reaction_used))
   const handleUse = (maneuverId) => {
     if (!hasDice) return
     if (maneuverId === 'feinting') {
       if (!feintTarget || combat?.turn_states?.[playerId]?.bonus_action_used) return
       onUse(maneuverId, feintTarget)
-    } else if (maneuverId === 'rally') {
+    } else if (['rally', 'commanders'].includes(maneuverId)) {
       if (!rallyTarget || combat?.turn_states?.[playerId]?.bonus_action_used) return
+      if (maneuverId === 'commanders' && (combat?.turn_states?.[playerId]?.action_used || combat?.turn_states?.[rallyTarget]?.reaction_used)) return
       onUse(maneuverId, rallyTarget)
     } else onUse(maneuverId)
     onClose()
@@ -63,6 +65,17 @@ export default function ManeuverModal({ diceType, remaining, known, combat, play
             优越骰: {diceType} × {remaining}
           </div>
         </div>
+        {available.some(m => m.id === 'commanders') && <label className="maneuver-modal-ally">
+          指挥官突击的同伴
+          <select aria-label="指挥官突击的同伴" value={rallyTarget} onChange={event => setRallySelection(event.target.value)}>
+            <option value="">选择一名同伴</option>
+            {allies.map(entry => <option key={entry.character_id} value={entry.character_id}
+              disabled={combat?.turn_states?.[entry.character_id]?.reaction_used}>
+              {combat.entities[entry.character_id].name || entry.name || entry.character_id}
+            </option>)}
+          </select>
+          <span>同伴须能看见或听见你，并自行选择攻击方式和目标。放弃或未命中也不退回你的攻击、附赠动作和优势骰。</span>
+        </label>}
         {available.some(m => m.id === 'rally') && <label className="maneuver-modal-ally">
           振奋的同伴
           <select aria-label="振奋的同伴" value={rallyTarget} onChange={event => setRallySelection(event.target.value)}>

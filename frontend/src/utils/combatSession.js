@@ -139,6 +139,10 @@ function getCombatLogKeys(log = {}) {
 
 export function getPendingReactionPrompt(turnState, playerId) {
   if (!turnState || !playerId) return null
+  if (turnState.pending_commanders_attack) return {
+    ...turnState.pending_commanders_attack,
+    reactor_character_id: turnState.pending_commanders_attack.reactor_character_id || playerId,
+  }
   if (turnState.pending_attack?.maneuver_prompt) return {
     ...turnState.pending_attack.maneuver_prompt,
     reactor_character_id: turnState.pending_attack.maneuver_prompt.reactor_character_id || playerId,

@@ -103,7 +103,7 @@ def record_settled_movement_hit(combat, actor_id, settled):
 
 
 def public_move_state(state):
-    return {key: value for key, value in state.items() if key != PENDING_MOVE}
+    return {key: value for key, value in state.items() if key not in {PENDING_MOVE, 'pending_commanders_resolution'}}
 
 
 def movement_owner_for_prompt(pending):
