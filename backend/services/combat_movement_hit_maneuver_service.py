@@ -12,7 +12,7 @@ from services.combat_movement_precision_service import FRAME, PROMPT
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 
 # Each effect has a durable continuation under the original movement parent.
-DIRECT_HIT_MANEUVERS = {'trip', 'goading', 'menacing', 'disarm', 'distracting', 'sweeping'}
+DIRECT_HIT_MANEUVERS = {'trip', 'goading', 'menacing', 'disarm', 'distracting', 'sweeping', 'pushing'}
 
 
 async def save_movement_hit_offer(db, session, combat, actor, context, attack, *, ready=None):
@@ -72,13 +72,15 @@ async def resolve_movement_hit_maneuver(db, *, session, combat, character, req):
     frame, prompt = deepcopy(state.get(FRAME) or {}), state.get(PROMPT) or {}
     context, pending = frame.get('context') or {}, frame.get('hit_pending') or {}
     offered = any(opt.get('type') == req.reaction_type and opt.get('target_id') == req.target_id
-        and opt.get('maneuver_item_key') == req.maneuver_item_key for opt in prompt.get('options', []))
+        and opt.get('maneuver_item_key') == req.maneuver_item_key
+        and opt.get('maneuver_distance_ft') == req.maneuver_distance_ft for opt in prompt.get('options', []))
     declining = req.reaction_type == 'decline' and req.target_id in {None, context.get('target_id')}
     if (not prompt or frame.get('maneuver_stage') != 'hit'
             or not pending.get('hit') or pending.get('maneuver') or frame.get('source') not in {'ready', 'opportunity'}
             or frame.get('pending_reaction_id') != req.pending_reaction_id
             or prompt.get('pending_reaction_id') != req.pending_reaction_id
-            or req.combat_id != str(combat.id) or req.pending_spell_id or req.maneuver_distance_ft is not None
+            or req.combat_id != str(combat.id) or req.pending_spell_id
+            or (req.reaction_type != 'pushing_attack' and req.maneuver_distance_ft is not None)
             or req.attack_maneuver is not None or not (offered or declining)
             or frame.get('turn_token') != turn_token(combat)
             or frame.get('actor_position') != (combat.entity_positions or {}).get(str(character.id))
@@ -100,7 +102,7 @@ async def resolve_movement_hit_maneuver(db, *, session, combat, character, req):
             pending['sweeping_damage_roll'] = roll_dice(pending['maneuver']['die'])
         else:
             next_prompt = await choose_saving_maneuver(db, session=session, combat=combat, character=character,
-                pending=pending, name=name, item_key=req.maneuver_item_key)
+                pending=pending, name=name, item_key=req.maneuver_item_key, distance_ft=req.maneuver_distance_ft)
         pending['maneuver_damage'] = roll_attack_maneuver_damage(pending)
     frame.update(decision=req.reaction_type, hit_pending=pending)
     state = get_turn_state(combat, character.id)

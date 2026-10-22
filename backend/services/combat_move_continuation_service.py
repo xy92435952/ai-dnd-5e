@@ -128,7 +128,7 @@ def movement_owner_for_prompt(pending):
         ((pending.get('continuation') or {}).get('pending_hit') or {}).get('movement_owner_id'))
 
 
-def movement_waiting_prompt(states, owner_id):
+def movement_waiting_prompt(states, owner_id, *, combat=None):
     """Only saved children of this move can hold up or resume its execution."""
     ordered = [owner_id, *(actor_id for actor_id in states if actor_id != owner_id)]
     for actor_id in ordered:
@@ -136,6 +136,14 @@ def movement_waiting_prompt(states, owner_id):
         for key in ('pending_ready_trigger', 'pending_opportunity_trigger', 'pending_movement_maneuver', 'pending_protection', 'pending_indomitable', 'pending_maneuver_save', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
             pending = state.get(key) or {}
             owner = movement_owner_for_prompt(pending)
+            if combat is not None and owner is not None and owner != owner_id:
+                child = movement_frame(combat, owner)
+                while child and (child.get('source') or {}).get('kind') in {'ready', 'movement_hit'}:
+                    source = child['source']
+                    owner = source['parent_owner_id']
+                    if owner == owner_id:
+                        break
+                    child = movement_frame(combat, owner, source['parent_depth'])
             if owner != owner_id and not (actor_id == owner_id and owner is None):
                 continue
             if pending and (key == 'pending_indomitable' or pending.get('can_react') or
@@ -265,15 +273,15 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     triggers = frame.get('ready_triggers') or []
     if triggers and frame.get('phase') == 'ready':
         trigger = triggers[frame.get('ready_trigger_index', 0)]
-        if trigger['to'] != (combat.entity_positions or {}).get(trigger['target_id']):
+        if trigger.get('displaced_to', trigger['to']) != (combat.entity_positions or {}).get(trigger['target_id']):
             raise HTTPException(409, '待结算移动的受击者位置已经改变，请刷新。')
 
-    if frame.get('kind') == 'pushing':
+    if frame.get('kind') == 'pushing' and (frame.get('source') or {}).get('kind') != 'movement_hit':
         from services.combat_pushing_move_continuation_service import finish_pushing_move_child
         return await finish_pushing_move_child(db, session=session, combat=combat, frame=frame,
             owner_id=owner_id, req=req, user_id=user_id, resolve_reaction=resolve_reaction,
             riposte_origin=riposte_origin, protection_trigger=protection_trigger)
-    if frame.get('kind') == 'reaction':
+    if frame.get('kind') in {'reaction', 'pushing'}:
         from services.combat_reaction_move_continuation_service import finish_reaction_move_child
         return await finish_reaction_move_child(db, session=session, combat=combat, frame=frame,
             owner_id=owner_id, req=req, user_id=user_id, resolve_reaction=resolve_reaction,
@@ -292,10 +300,12 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         await refresh_movement_hit_state(db, combat, owner_id, req.character_id, response)
         from services.combat_movement_sweeping_service import resume_movement_sweeps
         await resume_movement_sweeps(db, session=session, combat=combat, owner_id=owner_id, settled=settled)
+        from services.combat_movement_pushing_service import resume_movement_pushes
+        await resume_movement_pushes(db, session=session, combat=combat, owner_id=owner_id)
         state = get_turn_state(combat, owner_id)
         move_req = MoveRequest(**frame['request'])
         projected = await project_pending_reactions(db, combat)
-        waiting = movement_waiting_prompt(projected, owner_id)
+        waiting = movement_waiting_prompt(projected, owner_id, combat=combat)
         if not waiting:
             frame = take_movement_frame(combat, owner_id, 0)
             moved = await _execute_combat_move(session_id, move_req, db, user_id, continuation=frame)
@@ -305,7 +315,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                 'entity_id': owner_id, **(combat.entity_positions or {}).get(owner_id, {})}
             moved.update(pending_movement=True, pending_save=waiting.get('trigger') in {'failed_saving_throw', 'reaction_saving_throw', 'maneuver_saving_throw'},
                 reaction_prompt=waiting, turn_state=public_move_state(state))
-            saved = state[PENDING_MOVE]
+            saved = movement_frame(combat, owner_id, frame.get('depth', 0))
             completed = (saved.get('route') or {}).get('completed') or []
             moved['opportunity_attacks'] = [*[attack for piece in completed for attack in piece.get('opportunity_attacks') or []],
                 *[{'attacker': entry['attacker'], 'target': entry['target'], **entry['result']} for entry in saved['opportunities']]]

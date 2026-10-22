@@ -578,6 +578,18 @@ async def _resolve_ready_attack(
     sweeping, sweeping_prompt = await start_movement_sweep(db, session=session, combat=combat, actor=actor,
         pending=maneuver_pending, waiting_primary=bool(reaction_prompt or (incoming_result or {}).get('awaiting_damage')))
     reaction_prompt = sweeping_prompt or reaction_prompt
+    from services.combat_movement_pushing_service import start_movement_push
+    pushing, pushing_prompt = await start_movement_push(db, session=session, combat=combat, actor=actor,
+        pending=maneuver_pending, waiting_primary=bool(reaction_prompt or (incoming_result or {}).get('awaiting_damage')))
+    if pushing:
+        maneuver_effect = pushing
+        pushed_states = [entry for entry in pushing.get('target_results', []) if entry.get('target_id') == prepared.target_id]
+        if pushed_states:
+            target_state = {**(target_state or {}), **pushed_states[-1]}
+            target_new_hp = target_state.get('hp_current')
+            if (incoming_result or {}).get('incoming_attack'):
+                incoming_result['incoming_attack']['target_state'] = deepcopy(target_state)
+    reaction_prompt = pushing_prompt or reaction_prompt
 
     # Ready already paid an action when declared. This attack spends only the
     # reaction and must not consume/refresh an attack in the actor's own turn.
@@ -609,7 +621,7 @@ async def _resolve_ready_attack(
     )
     if incoming_result:
         narration = incoming_result['narration']
-        maneuver_effect = (incoming_result.get('incoming_attack') or {}).get('maneuver_effect')
+        maneuver_effect = maneuver_effect or (incoming_result.get('incoming_attack') or {}).get('maneuver_effect')
     if maneuver_effect:
         narration += ' ' + maneuver_effect['narration']
     precision = prepared.attack_result.get('precision_attack')

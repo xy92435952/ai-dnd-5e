@@ -15,7 +15,7 @@ def parent_frames(combat, owner_id, frame):
     """Resolve exact parent depths; one creature can own several frames."""
     from services.combat_death_save_service import turn_token
     chain = [(owner_id, frame)]
-    while frame.get('source', {}).get('kind') == 'ready':
+    while frame.get('source', {}).get('kind') in {'ready', 'movement_hit'}:
         source = frame['source']
         owner_id = source['parent_owner_id']
         depth = source['parent_depth']
@@ -72,6 +72,16 @@ async def advance_movement_chain(db, *, session, combat, owner_id, frame, waitin
         if frame.get('kind') == 'pushing':
             from services.combat_pushing_move_continuation_service import advance_pushing_frame
             movement = await advance_pushing_frame(db, session, combat, owner_id, frame, waiting)
+            if frame['source'].get('kind') == 'movement_hit':
+                from services.combat_movement_pushing_service import attach_push_result, sync_push_parent_positions
+                attach_push_result(combat, frame['pending'], movement)
+                sync_push_parent_positions(combat, frame['pending'])
+                source = frame['source']
+                parent = movement_frame(combat, source['parent_owner_id'], source['parent_depth'])
+                child = movement_frame(combat, owner_id, frame['depth'])
+                waiting = child.get('prompt') if child else None
+                owner_id, frame = source['parent_owner_id'], parent
+                continue
             return owner_id, frame, movement
         if frame.get('kind') != 'reaction':
             if waiting:

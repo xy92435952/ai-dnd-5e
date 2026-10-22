@@ -243,6 +243,9 @@ async def apply_maneuver_condition(db, *, session, combat, pending, enemies, tar
         from services.combat_disarm_service import apply_disarm
         return await apply_disarm(db, session=session, combat=combat, pending=pending, enemies=enemies)
     if maneuver['name'] == 'pushing':
+        if (pending.get('attack_origin') or {}).get('kind') == 'movement_attack':
+            # Movement owns this displacement after damage and its defenses.
+            return None
         from services.combat_pushing_service import apply_pushing
         return await apply_pushing(db, session=session, combat=combat, pending=pending, enemies=enemies, target_state=target_state)
     if maneuver['name'] in {'goading', 'menacing'}:

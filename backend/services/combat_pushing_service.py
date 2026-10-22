@@ -185,6 +185,9 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
     identity, result, plan = str(pending['target_id']), progress['result'], progress['plan']
     result['pending_movement'] = False
     ready_prompt = None
+    origin = pending.get('attack_origin') or {}
+    linked = origin.get('kind') == 'movement_attack'
+    depth = origin['movement_depth'] + 1 if linked else 0
     position = (combat.entity_positions or {}).get(identity)
     if position is None:
         raise HTTPException(409, '推离目标已不在战场，请刷新。')
@@ -208,6 +211,9 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
             result['path'].append(dict(point))
             result['distance_ft'] += 5
             result['target_results'].extend(await _release_separated_grapples(db, session, combat, enemies, identity))
+            if linked:
+                from services.combat_movement_pushing_service import sync_push_parent_positions
+                sync_push_parent_positions(combat, pending)
             progress.update(phase='hazard', old_position=old, position=deepcopy(point))
         if progress['phase'] == 'hazard':
             async def damage_resolver(**resolved):
@@ -215,10 +221,13 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
             hazard, prompt = await hazard_with_choice(db, session=session, combat=combat,
                 entity_id=identity, position=point, continuation={'source': 'pushing',
                     'owner_id': str(pending['maneuver']['source_id']),
-                    'pending_attack_id': pending['pending_attack_id'], 'cursor': progress['cursor']},
+                    'pending_attack_id': pending['pending_attack_id'], 'cursor': progress['cursor'],
+                    **({'movement_owner_id': identity, 'movement_depth': depth} if linked else {})},
                 damage_resolver=damage_resolver)
             if prompt:
                 result['pending_movement'] = True
+                if linked:
+                    ready_prompt = prompt
                 break
             if hazard:
                 result['hazards'].append(hazard)
@@ -232,7 +241,7 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
         ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
             moving_id=identity, old_pos=old, new_pos=point, combat_service=svc,
             has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=_resolve_opportunity_attacks,
-            allow_incoming_reactions=True, movement_owner_id=identity, movement_depth=0)
+            allow_incoming_reactions=True, movement_owner_id=identity, movement_depth=depth)
         result['ready_action_results'].extend(ready)
         for reaction in ready:
             result['target_results'].extend(s for s in (reaction.get('target_state'), reaction.get('actor_state')) if s)

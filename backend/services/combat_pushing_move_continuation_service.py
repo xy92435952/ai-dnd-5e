@@ -21,11 +21,16 @@ def resolving_pushing_child(combat, req):
 
 def pause_pushing(combat, pending, progress, prompt):
     owner_id = str(pending['target_id'])
-    frame = {'kind': 'pushing', 'depth': 0, 'turn_token': turn_token(combat),
-        'origin': deepcopy(combat.entity_positions[owner_id]), 'phase': 'ready',
+    origin = pending.get('attack_origin') or {}
+    linked = origin.get('kind') == 'movement_attack'
+    source = {'kind': 'pushing', 'owner_id': str(pending['maneuver']['source_id']),
+        'pending_attack_id': pending['pending_attack_id']}
+    if linked:
+        source.update(kind='movement_hit', parent_owner_id=origin['movement_owner_id'], parent_depth=origin['movement_depth'])
+    frame = {'kind': 'pushing', 'depth': origin['movement_depth'] + 1 if linked else 0, 'turn_token': turn_token(combat),
+        'origin': deepcopy(combat.entity_positions[owner_id]), 'phase': progress['phase'],
         'pending': deepcopy(pending), 'progress': deepcopy(progress),
-        'source': {'kind': 'pushing', 'owner_id': str(pending['maneuver']['source_id']),
-            'pending_attack_id': pending['pending_attack_id']},
+        'source': source,
         'ready_actions': deepcopy(progress['result']['ready_action_results']),
         'opportunities': [], 'prompt': deepcopy(prompt)}
     save_movement_frame(combat, owner_id, frame)
@@ -55,7 +60,7 @@ async def advance_pushing_frame(db, session, combat, owner_id, frame, waiting):
         frame['prompt'] = deepcopy(waiting)
         save_movement_frame(combat, owner_id, frame)
         return progress['result']
-    take_movement_frame(combat, owner_id, 0)
+    take_movement_frame(combat, owner_id, frame.get('depth', 0))
     # Completed declarations have been consumed. Only remaining Ready triggers
     # run again; the entered square and its hazard must not run a second time.
     return await advance_pushing(db, session=session, combat=combat, pending=frame['pending'],
@@ -112,8 +117,10 @@ async def finish_pushing_move_child(db, *, session, combat, frame, owner_id, req
         await refresh_movement_hit_state(db, combat, owner_id, req.character_id, response)
         from services.combat_movement_sweeping_service import resume_movement_sweeps
         await resume_movement_sweeps(db, session=session, combat=combat, owner_id=owner_id, settled=settled)
+        from services.combat_movement_pushing_service import resume_movement_pushes
+        await resume_movement_pushes(db, session=session, combat=combat, owner_id=owner_id)
         frame = movement_frame(combat, owner_id)
-        waiting = movement_waiting_prompt(await project_pending_reactions(db, combat), owner_id)
+        waiting = movement_waiting_prompt(await project_pending_reactions(db, combat), owner_id, combat=combat)
         _, root_frame, effect = await advance_movement_chain(db, session=session, combat=combat,
             owner_id=owner_id, frame=frame, waiting=waiting, user_id=user_id)
         effect['target_results'].extend(deepcopy(state) for state in (

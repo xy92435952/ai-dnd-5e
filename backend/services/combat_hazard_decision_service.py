@@ -68,6 +68,10 @@ async def hazard_with_choice(db, *, session, combat, entity_id, position, contin
 
 async def resume_hazard_save(db, *, session, combat, character, req, continuation, save):
     if continuation.get('source') == 'pushing':
+        if continuation.get('movement_depth') is not None:
+            from services.combat_movement_pushing_service import resume_reaction_push_hazard
+            return await resume_reaction_push_hazard(db, session=session, combat=combat, character=character,
+                req=req, continuation=continuation, save=save)
         from services.combat_pushing_hazard_service import resume_pushing_hazard
         return await resume_pushing_hazard(db, session=session, combat=combat, character=character,
             req=req, continuation=continuation, save=save)
