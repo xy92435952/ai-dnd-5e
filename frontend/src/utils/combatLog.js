@@ -458,6 +458,13 @@ function buildDiceSections(dice = null) {
     entries.push(`实际推离 ${effect.distance_ft}尺${effect.blocked_by ? '（路线受阻）' : ''}`)
     for (const hazard of effect.hazards || []) entries.push(`${hazard.label || '危险地形'}：${hazard.final_damage}点伤害`)
   }
+  if (displayDice.maneuver_effect?.name === 'maneuvering') {
+    const effect = displayDice.maneuver_effect
+    const name = effect.beneficiary_name || '受益角色'
+    entries.push(effect.pending_movement ? `机动：等待${name}的移动结算`
+      : effect.declined ? `机动：${name}放弃移动，保留反应`
+        : `机动：${name}移动${effect.movement?.distance_ft ?? 0}尺，消耗反应`)
+  }
   if (displayDice.maneuver_effect?.name === 'distracting') {
     entries.push('扰乱：其他角色的下一次攻击具有优势，至施加者下一回合开始')
   }

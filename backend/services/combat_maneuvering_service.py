@@ -67,6 +67,8 @@ async def offer_maneuver_movement(db, *, session, combat, character, pending):
         'options': [{'type': 'maneuver_move', 'label': '选择移动路线', 'character_id': str(ally.id),
             'target_id': pending['target_id'], 'cost': '消耗反应；不占普通移动额度'}]}
     origin = pending.get('attack_origin') or {}
+    if origin.get('kind') == 'ai_attack':
+        prompt['ai_attack_followup'] = True
     if origin.get('kind') == 'movement_attack':
         prompt.update(movement_owner_id=origin['movement_owner_id'], movement_depth=origin['movement_depth'])
     state = get_turn_state(combat, ally.id)
@@ -141,7 +143,7 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
         movement.pop('turn_state', None)
     from services.combat_outcome_service import check_and_cleanup_combat_outcome
     from services.combat_service import CombatService
-    combat_over, outcome = (False, None) if pending or linked else await check_and_cleanup_combat_outcome(
+    combat_over, outcome = (False, None) if pending or linked or prompt.get('ai_attack_followup') else await check_and_cleanup_combat_outcome(
         db, session=session, session_id=session.id, enemies=list((session.game_state or {}).get('enemies') or []),
         check_combat_over=CombatService().check_combat_over)
     if combat_over:
@@ -185,6 +187,10 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
             'turn_state': public_move_state(origin_state), 'combat_over': combat_over, 'outcome': outcome,
             'can_smite': bool(origin_state.get('pending_smite') and not combat_over and not pending),
             'combat_revision': result['combat_revision']}
+        if prompt.get('ai_attack_followup'):
+            from services.combat_ai_maneuvering_service import update_ai_maneuver_receipt
+            await update_ai_maneuver_receipt(db, session=session, combat=combat,
+                prompt=prompt, result=result, response=response)
         remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=prompt['source_id'],
             payload={'pending_attack_id': prompt['pending_attack_id']}, response=response)
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),

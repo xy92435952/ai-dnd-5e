@@ -15,6 +15,7 @@ from tests.integration.test_battle_master_trip import trip_battle  # noqa: F401
 from tests.integration.test_battle_master_maneuvering import maneuver_battle, hit_to_movement  # noqa: F401
 from tests.integration.test_ready_move_defenses import arm_move
 from tests.integration.test_indomitable_hazards import choice
+from tests.ready_trigger_helpers import post_with_ready_release
 
 pytestmark = pytest.mark.integration
 
@@ -52,7 +53,7 @@ async def test_hazard_resumes_paid_reaction_route(client, db_session, maneuver_b
     _, combat, hero, actor, headers, _, _ = maneuver_battle
     url, endpoint, body, damage_body = await prepare_root(client, db_session, maneuver_battle, root_kind)
     combat_server_dice(d20=[1], damage=[5])
-    start = await client.post(url + endpoint, headers=headers, json=body)
+    start = await post_with_ready_release(client, url, endpoint, headers=headers, json=body)
     assert start.status_code == 200, start.text
     waiting = start.json()
     assert waiting['pending_movement'] and waiting['pending_save']
@@ -100,7 +101,7 @@ async def test_two_hazard_cells_refresh_earlier_choices(client, db_session, mane
     combat.grid_data = {**combat.grid_data, '3_6': deepcopy(HAZARD)}
     await db_session.commit()
     combat_server_dice(d20=[1], damage=[5])
-    first = await client.post(url + endpoint, headers=headers, json=body)
+    first = await post_with_ready_release(client, url, endpoint, headers=headers, json=body)
     assert first.status_code == 200, first.text
     first_choice = choice(actor, combat, first.json()['reaction_prompt'], 'decline')
     second = await client.post(url + '/reaction', headers=headers, json=first_choice)
@@ -144,7 +145,7 @@ async def test_carrier_and_dragged_passenger_each_choose_once(client, db_session
     url, endpoint, body, _ = await prepare_root(client, db_session, maneuver_battle, root_kind)
     passenger = await add_passenger(db_session, maneuver_battle)
     combat_server_dice(d20=[1], damage=[5])
-    first = await client.post(url + endpoint, headers=headers, json=body)
+    first = await post_with_ready_release(client, url, endpoint, headers=headers, json=body)
     assert first.status_code == 200, first.text
     second = await client.post(url + '/reaction', headers=headers,
         json=choice(actor, combat, first.json()['reaction_prompt'], 'decline'))
@@ -178,7 +179,7 @@ async def test_same_actor_nested_ready_hazard_preserves_both_frames(client, db_s
     combat.grid_data = {'5_3': deepcopy(HAZARD)}
     await db_session.commit()
     combat_server_dice(d20=[1], damage=[5])
-    start = await client.post(url + endpoint, headers=headers, json=body)
+    start = await post_with_ready_release(client, url, endpoint, headers=headers, json=body)
     assert start.status_code == 200 and start.json()['pending_movement'], start.text
     await db_session.refresh(combat)
     frame = combat.turn_states[hero.id][PENDING_MOVE]
@@ -209,7 +210,7 @@ async def test_hazard_choice_commit_failure_does_not_repeat_move(client, db_sess
     _, combat, _, actor, headers, _, _ = maneuver_battle
     url, endpoint, body, _ = await prepare_root(client, db_session, maneuver_battle, root_kind)
     combat_server_dice(d20=[1], damage=[5])
-    start = await client.post(url + endpoint, headers=headers, json=body)
+    start = await post_with_ready_release(client, url, endpoint, headers=headers, json=body)
     assert start.status_code == 200, start.text
     request = choice(actor, combat, start.json()['reaction_prompt'])
     original = state_revision_service.commit_revisioned
@@ -261,7 +262,7 @@ async def test_guest_passenger_hazard_privacy_and_current_owner(client, db_sessi
     monkeypatch.setattr(ws_manager, 'send_to_user', sent)
     monkeypatch.setattr(ws_manager, 'online_users', AsyncMock(return_value=[hero.user_id, guest.id]))
     combat_server_dice(d20=[1], damage=[5])
-    start = await client.post(url + endpoint, headers=host, json=body)
+    start = await post_with_ready_release(client, url, endpoint, headers=host, json=body)
     assert start.status_code == 200 and start.json()['pending_movement'], start.text
     assert start.json().get('reaction_prompt') is None
     events = [(call.args[1], call.args[2]) for call in sent.await_args_list]
@@ -299,7 +300,7 @@ async def test_hazard_preserves_movement_limits_and_existing_damage_effects(clie
     if mode == 'ai': set_character_control(session, actor, user_id=None)
     await db_session.commit()
     combat_server_dice(d20=[1, 18] if mode == 'ai' else [1], damage=[5])
-    start = await client.post(url + endpoint, headers=headers, json=body)
+    start = await post_with_ready_release(client, url, endpoint, headers=headers, json=body)
     assert start.status_code == 200, start.text
     if mode == 'ai':
         assert not start.json()['pending_movement'] and start.json()['reaction_prompt'] is None
@@ -378,7 +379,7 @@ async def test_passenger_hazard_then_ready_spell_shield_resumes_original_route(c
     combat.grid_data = {'4_7': deepcopy(HAZARD)}
     await db_session.commit()
     combat_server_dice(d20=[1], damage=[5])
-    start = await client.post(url + endpoint, headers=headers, json=body)
+    start = await post_with_ready_release(client, url, endpoint, headers=headers, json=body)
     assert start.status_code == 200 and start.json()['pending_save'], start.text
     hazard_choice = choice(passenger, combat, start.json()['reaction_prompt'])
     combat_server_dice(d20=[18], damage=[1])

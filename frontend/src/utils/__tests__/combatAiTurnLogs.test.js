@@ -3,6 +3,16 @@ import { buildAiTurnDiceResult } from '../combatAiTurnLogs'
 import { buildCombatLogView } from '../combatLog'
 
 describe('combatAiTurnLogs', () => {
+  it.each([
+    [{ pending_movement: true }, '机动：等待斥候的移动结算'],
+    [{ declined: true }, '机动：斥候放弃移动，保留反应'],
+    [{ movement: { distance_ft: 15 } }, '机动：斥候移动15尺，消耗反应'],
+  ])('shows AI maneuver movement state %j', (state, text) => {
+    const dice = buildAiTurnDiceResult({ attack_result: { d20: 15, hit: true }, damage: 21,
+      maneuver_effect: { name: 'maneuvering', beneficiary_name: '斥候', ...state } })
+    const view = buildCombatLogView({ role: 'companion', log_type: 'combat', dice_result: dice })
+    expect(view.sections.find(section => section.kind === 'dice').items).toContain(text)
+  })
   it('keeps the final AI push effect in the readable dice log', () => {
     const maneuver = { name: 'pushing', distance_ft: 15, requested_distance_ft: 15,
       save: { total: 8, dc: 15, success: false }, hazards: [] }

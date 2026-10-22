@@ -82,6 +82,8 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
                 'failed_saving_throw', 'reaction_saving_throw', 'maneuver_saving_throw'},
             awaiting_attack=(root['reaction_prompt'] or {}).get('resolution_stage') in {'before_attack', 'before_ready_action', 'before_attack_effect'},
             combat_over=root['combat_over'], outcome=root['outcome'])
+        if 'ai_turn_resumable' in root:
+            response['ai_turn_resumable'] = root['ai_turn_resumable']
         if protection_trigger and protection_trigger.get('parent_kind') != 'riposte':
             attacks = _movement_attacks(movement)
             triggered = next((entry for entry in attacks if entry.get('actor_id') == protection_trigger['attacker_id']
@@ -109,6 +111,8 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
                     'combat_revision', 'entity_positions', result_field, 'pending_movement',
                     'pending_save', 'awaiting_attack', 'reaction_prompt', 'combat_over', 'outcome')})
                 previous['turn_state'] = public_move_state(get_turn_state(combat, origin['actor_id']))
+                if 'ai_turn_resumable' in response:
+                    previous['ai_turn_resumable'] = response['ai_turn_resumable']
                 previous['combat'] = None if root['combat_over'] else await _build_combat_snapshot(
                     db, session, combat, viewer_character_id=str(origin['actor_id']))
                 if normal:

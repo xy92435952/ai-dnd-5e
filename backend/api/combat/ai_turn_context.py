@@ -31,6 +31,9 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
     _roster = CharacterRoster(db, session)
     player = await _roster.player()
     party_alive = []
+    from services.combat_turn_state_service import get_turn_state
+    from services.weapon_bond_service import plane_of
+    combatants = {str(entry.get('character_id')) for entry in (combat.turn_order or [])} if combat else set()
     for c in await _roster.party():
         derived = get_effective_derived(c)
         party_alive.append({
@@ -45,6 +48,9 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
             "spell_slots": c.spell_slots or {}, "is_player": not is_ai_controlled(session, c),
             "equipment": c.equipment or {},
             "temporary_hp": get_temporary_hp(c),
+            "turn_state": dict(get_turn_state(combat, c.id)) if combat else {},
+            "in_combat": str(c.id) in combatants,
+            "current_plane": plane_of(c, session),
         })
     companions_alive = [c for c in party_alive if str(c["id"]) != str(session.player_character_id) and c['hp_current'] > 0]
 
@@ -107,6 +113,7 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
     if combat is not None:
         from api.combat._shared import _get_ts
         actor_full['turn_state'] = dict(_get_ts(combat, actor_id))
+    actor_full['current_plane'] = plane_of(e if is_enemy else achar, session)
 
     return {
         "is_enemy": is_enemy,

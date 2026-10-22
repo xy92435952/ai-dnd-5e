@@ -152,10 +152,10 @@ async def handle_ai_attack_action(
     result_obj = None
     first_attack_roll = None
     post_attack = (resume_attack or {}).get('post_attack')
-    from services.combat_ai_pushing_service import resume_ai_push
-    resolved_attacks = resume_ai_push(session, resume_attack) if (resume_attack or {}).get('ai_aftermath_id') else None
+    from services.combat_ai_aftermath_service import resume_ai_followup
+    resolved_attacks = resume_ai_followup(session, resume_attack) if (resume_attack or {}).get('ai_aftermath_id') else None
     if resolved_attacks:
-        target_data = None  # The pushing policy uses the final weapon attack.
+        target_data = None  # Movement follow-up policies use the final attack.
         target_id, target_name = resolved_attacks['target_id'], resolved_attacks['target_name']
         target_new_hp, target_state = resolved_attacks['target_new_hp'], resolved_attacks['target_state']
         total_damage = resolved_attacks['damage']
@@ -683,9 +683,11 @@ async def handle_ai_attack_action(
             all_narrations.append(attack_narration)
 
             effect = (maneuver_results[-1].get('effect') or {}) if maneuver_pending else {}
-            if effect.get('name') == 'pushing' and effect.get('pending_movement'):
+            if effect.get('name') in {'pushing', 'maneuvering'} and effect.get('pending_movement'):
                 from services.combat_ai_pushing_service import pause_ai_push
-                return await pause_ai_push(db, session=session, combat=combat, actor=achar,
+                from services.combat_ai_maneuvering_service import pause_ai_maneuvering
+                pause = pause_ai_push if effect['name'] == 'pushing' else pause_ai_maneuvering
+                followup = await pause(db, session=session, combat=combat, actor=achar,
                     pending=maneuver_pending, effect=effect, decision=decision, reason=decided_reason,
                     completed=attacks_attempted, total=num_attacks, summary={
                         'damage': total_damage, 'target_id': target_id, 'target_name': target_data.get('name', ''),
@@ -696,6 +698,17 @@ async def handle_ai_attack_action(
                         'ready_action_results': ready_action_results,
                         'opportunities': [{key: value for key, value in item.items() if key != 'log'}
                             for item in opportunity_attacks], 'concentration_checks': concentration_checks})
+                if followup['pending_movement']:
+                    return followup
+                # An AI beneficiary can finish a safe move in the same atomic
+                # turn. Only a real nested choice needs a later HTTP resume.
+                state = _get_ts(combat, actor_id)
+                saved = resume_ai_followup(session, state.pop('ai_attack_continuation'))
+                _save_ts(combat, actor_id, state)
+                maneuver_results, all_narrations = saved['maneuver_results'], [saved['narration']]
+                target_state, target_new_hp = saved['target_state'], saved['target_new_hp']
+                positions = dict(combat.entity_positions or {})
+                enemies = list((session.game_state or {}).get('enemies') or [])
 
             if not result_obj.attack_roll['hit'] and is_enemy and target_char_for_shield:
                 from services.combat_riposte_service import offer_riposte
@@ -804,7 +817,7 @@ async def handle_ai_attack_action(
 
     role_key = "enemy" if is_enemy else f"companion_{actor_name}"
     sweeping_attack = next((entry['effect'] for entry in maneuver_results if entry['name'] == 'sweeping'), None)
-    pushing_attack = next((entry['effect'] for entry in maneuver_results if entry['name'] == 'pushing'), None)
+    movement_attack = next((entry['effect'] for entry in maneuver_results if entry['name'] in {'pushing', 'maneuvering'}), None)
     db.add(GameLog(
         session_id=session_id,
         role=role_key,
@@ -812,7 +825,7 @@ async def handle_ai_attack_action(
         log_type="combat",
         dice_result={"attack": result_obj.attack_roll, "damage": total_damage,
             **({'sweeping_attack': sweeping_attack} if sweeping_attack else {}),
-            **({'maneuver_effect': pushing_attack} if pushing_attack else {})} if result_obj else None,
+            **({'maneuver_effect': movement_attack} if movement_attack else {})} if result_obj else None,
     ))
     for tl in ai_tick_logs:
         db.add(tl)
@@ -876,8 +889,8 @@ async def handle_ai_attack_action(
         "attack_result": result_obj.attack_roll if result_obj else {},
         "maneuver_results": maneuver_results,
         **({'sweeping_attack': sweeping_attack} if sweeping_attack else {}),
-        **({'maneuver_effect': pushing_attack} if pushing_attack else {}),
-        "target_results": [*swept_target_states(session, maneuver_results), *(pushing_attack or {}).get('target_results', [])],
+        **({'maneuver_effect': movement_attack} if movement_attack else {}),
+        "target_results": [*swept_target_states(session, maneuver_results), *(movement_attack or {}).get('target_results', [])],
         "damage": total_damage,
         "target_id": target_id,
         "target_new_hp": target_new_hp,

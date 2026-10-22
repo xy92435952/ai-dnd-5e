@@ -125,6 +125,9 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
                 from services.combat_ai_pushing_service import pushing_plans
                 maneuvers.extend(pushing_plans(actor, target, positions=positions,
                     origin=moved if can_approach else origin, grid_data=grid_data))
+                from services.combat_ai_maneuvering_service import maneuvering_plans
+                maneuvers.extend(maneuvering_plans(actor, target, friends=friends, positions=positions,
+                    origin=moved if can_approach else origin, grid_data=grid_data))
                 for maneuver in maneuvers:
                     add('attack', target, score=score + maneuver['bonus'], reason=maneuver['reason'],
                         **{key: value for key, value in maneuver.items() if key not in {'bonus', 'reason'}},
