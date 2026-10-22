@@ -26,21 +26,31 @@ def public_hazard_choices(value):
 
 
 async def movement_hazard_with_choice(db, *, session, combat, entity_id, position, owner_id):
+    return await hazard_with_choice(db, session=session, combat=combat, entity_id=entity_id,
+        position=position, continuation={'source': 'ordinary_move', 'movement_owner_id': str(owner_id)})
+
+
+async def hazard_with_choice(db, *, session, combat, entity_id, position, continuation):
     if not movement_contacts_ground(combat, entity_id):
         return None, None
     character = await db.get(Character, entity_id)
     if character is None:
-        return await apply_movement_hazard(db=db, session=session, combat_state=combat,
-            entity_id=entity_id, position=position), None
+        result = await apply_movement_hazard(db=db, session=session, combat_state=combat,
+            entity_id=entity_id, position=position)
+        if result and continuation['source'] == 'turn_start':
+            result['trigger'] = 'turn_start'
+        return result, None
     hazard = resolve_movement_hazard(combat.grid_data, position)
     if not hazard:
         return None, None
+    if continuation['source'] == 'turn_start':
+        hazard['trigger'] = 'turn_start'
     save = resolve_hazard_entity_save(character, hazard, session=session)
     if save and can_reroll_save(character, save):
         prompt = build_indomitable_prompt(character, combat, save,
             context=f"{hazard['label']}的{save['ability'].upper()}豁免",
-            continuation={'kind': 'hazard_save', 'source': 'ordinary_move', 'turn_token': turn_token(combat),
-                'movement_owner_id': str(owner_id), 'hazard': deepcopy(hazard), 'position': deepcopy(position)})
+            continuation={**deepcopy(continuation), 'kind': 'hazard_save', 'turn_token': turn_token(combat),
+                'hazard': deepcopy(hazard), 'position': deepcopy(position)})
         state = get_turn_state(combat, entity_id)
         state[PENDING_INDOMITABLE] = prompt
         save_turn_state(combat, entity_id, state)
@@ -49,6 +59,10 @@ async def movement_hazard_with_choice(db, *, session, combat, entity_id, positio
 
 
 async def resume_hazard_save(db, *, session, combat, character, req, continuation, save):
+    if continuation.get('source') == 'turn_start':
+        from services.combat_turn_start_hazard_service import resume_turn_start_hazard
+        return await resume_turn_start_hazard(db, session=session, combat=combat, character=character,
+            req=req, continuation=continuation, save=save)
     owner = continuation['movement_owner_id']
     frame = movement_frame(combat, owner, 0)
     if (continuation.get('source') != 'ordinary_move' or not frame or frame.get('phase') != 'hazard'
@@ -61,6 +75,10 @@ async def resume_hazard_save(db, *, session, combat, character, req, continuatio
     narration = hazard_result_to_log_text(result)
     db.add(GameLog(session_id=session.id, role='system', content=narration,
         log_type='combat', dice_result={'hazard': result}))
+    return hazard_choice_response(character, req, result, save, narration)
+
+
+def hazard_choice_response(character, req, result, save, narration):
     from services.combat_temporary_hp_service import build_character_target_state
     target = {**build_character_target_state(character), 'class_resources': dict(character.class_resources or {})}
     response = {'action': 'saving_throw', 'reaction_type': req.reaction_type,
@@ -73,6 +91,4 @@ async def resume_hazard_save(db, *, session, combat, character, req, continuatio
         reroll = save['indomitable']
         response['dice_roll'] = {'faces': 20, 'result': reroll['rolled_result'], 'rolls': reroll['rolls'],
             'count': 1, 'label': '不屈：环境豁免'}
-    # The movement wrapper owns the single commit and updates the original move
-    # and every child receipt after the saved route has resumed.
     return response

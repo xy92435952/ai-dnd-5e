@@ -386,12 +386,12 @@ async def handle_ai_spell_action(
     for log in tick_logs:
         db.add(log)
 
-    await advance_ai_turn(combat, session, db, turn_order, next_index)
+    advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index) or {}
     if (resume_cast or {}).get('hit_resolution'):
         # The log records the hit; live state must include the following turn start.
         await _refresh_hit_defender(db, spell_resolution)
     from services.encounter_objectives import automatic_objective
-    combat_over, outcome = (False, None) if automatic_objective(combat) else await _check_ai_spell_combat_outcome(
+    combat_over, outcome = (False, None) if automatic_objective(combat) or advance_result.get('pending_save') else await _check_ai_spell_combat_outcome(
         db,
         session,
         enemies,
@@ -427,6 +427,7 @@ async def handle_ai_spell_action(
         "target_state": spell_resolution.target_state,
         "spell_result": spell_dice_result,
         "war_magic_attack": war_magic_attack,
+        **advance_result,
         "target_results": [war_magic_attack['target_state']] if war_magic_attack and war_magic_attack.get('target_state') else [],
         "dice_result": spell_dice_result,
         "next_turn_index": next_index,

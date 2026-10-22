@@ -20,10 +20,11 @@ async def check_and_cleanup_combat_outcome(
     sync_npc_combat_state(session, enemies)
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
     if combat and any(state.get('pending_maneuver_move') or state.get('pending_movement_continuation')
+            or ((state.get('pending_indomitable') or {}).get('continuation') or {}).get('kind') == 'hazard_save'
             or state.get('pending_commanders_resolution') or state.get('pending_legendary_resolution')
             or state.get('pending_riposte_resolution') or state.get('pending_active_miss') or state.get('pending_active_hit') or state.get('pending_spell_hit') or state.get('pending_ready_spell_hit') or state.get('pending_active_damage') or state.get('pending_active_aftermath')
             for state in (combat.turn_states or {}).values()):
-        return False, None  # Damage is committed; its optional movement still needs a decision.
+        return False, None  # An in-flight effect still needs a choice or its saved continuation.
     if automatic_objective(combat):
         result = await settle_objective(db, session, combat)
         if result:

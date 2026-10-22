@@ -1,0 +1,109 @@
+"""Finish a saved start-of-turn hazard without advancing or resetting the turn again."""
+from copy import deepcopy
+
+from fastapi import HTTPException
+from sqlalchemy.orm.attributes import flag_modified
+
+from models import GameLog
+from services.combat_hazard_decision_service import hazard_with_choice, hazard_choice_response
+from services.combat_hazard_service import apply_hazard_damage_to_character, hazard_result_to_log_text
+
+
+async def begin_turn_start_hazard(db, *, session, combat, entity_id, after):
+    result, prompt = await hazard_with_choice(db, session=session, combat=combat, entity_id=entity_id,
+        position=(combat.entity_positions or {}).get(entity_id),
+        continuation={'source': 'turn_start', 'after': deepcopy(after)})
+    if prompt:
+        result = {'trigger': 'turn_start', 'pending_save': True, 'pending_reaction_id': prompt['pending_reaction_id'],
+            'target_id': entity_id}
+    return result, prompt
+
+
+async def _finish_windows(db, session, combat, after):
+    from api.combat.ai_turn_utils import build_deferred_lair_action_prompt
+    from api.combat._shared import _set_active_ai_control_prompt
+    from api.deps import entity_snapshot
+    from services.character_roster import CharacterRoster
+    from services.combat_legendary_action_service import build_legendary_action_prompt
+    lair = legendary = None
+    if after.get('include_lair_prompt', True):
+        lair = await build_deferred_lair_action_prompt(combat, session, db, after['turn_order'], after)
+        if not lair:
+            roster = CharacterRoster(db, session)
+            candidates = [entity_snapshot(character, is_enemy=False) for character in await roster.party()
+                if character and int(character.hp_current or 0) > 0]
+            state = dict(session.game_state or {})
+            enemies = list(state.get('enemies') or [])
+            current = after['turn_order'][after['current_index']]
+            legendary = build_legendary_action_prompt(enemies, trigger_entity_id=current.get('character_id'),
+                trigger_entity_name=current.get('name'), positions=dict(combat.entity_positions or {}),
+                target_candidates=candidates)
+            if legendary:
+                session.game_state = {**state, 'enemies': enemies}
+                flag_modified(session, 'game_state')
+    _set_active_ai_control_prompt(session, combat=combat, lair_action_prompt=lair, legendary_action_prompt=legendary)
+    return {'lair_action_prompt': lair, 'legendary_action_prompt': legendary}
+
+
+def _refresh_origin_receipts(session, event_id, response):
+    """Refresh end-turn and preceding child receipts that reached this same hazard."""
+    from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+    state = read_gameplay_state(session)
+    changed = False
+    fields = ('pending_save', 'reaction_prompt', 'player_can_react', 'turn_start_hazard', 'turn_start_hazard_log',
+        'combat_over', 'outcome', 'lair_action_prompt', 'legendary_action_prompt', 'combat_revision', 'combat')
+    for record in state.adjudication.combat_commands.values():
+        previous = record.response
+        if not previous or (previous.get('turn_start_hazard') or {}).get('pending_reaction_id') != event_id:
+            continue
+        record.response = {**previous, **{key: deepcopy(response[key]) for key in fields}}
+        for key in ('actor_state', 'target_state'):
+            if (previous.get(key) or {}).get('target_id') == response['target_id']:
+                record.response[key] = {**previous[key], **deepcopy(response['target_state'])}
+        if str(record.actor_character_id) == response['target_id'] and 'class_resources' in previous:
+            record.response['class_resources'] = deepcopy(response['class_resources'])
+        if str(record.actor_character_id) == response['target_id'] and 'turn_state' in previous:
+            record.response['turn_state'] = deepcopy(response['turn_state'])
+        changed = True
+    if changed:
+        write_gameplay_state(session, state)
+
+
+async def resume_turn_start_hazard(db, *, session, combat, character, req, continuation, save):
+    from services.combat_command_service import remember_combat_response
+    from services.combat_reaction_command_service import reaction_command_payload
+    from services.combat_outcome_service import check_and_cleanup_combat_outcome
+    from services.combat_service import CombatService
+    from services.combat_turn_state_service import get_turn_state
+    from services.state_revision_service import commit_revisioned, combat_revision_after_commit
+    from api.combat._shared import _build_combat_snapshot, _broadcast_combat
+    from schemas.ws_events import CombatUpdate
+    current = (combat.turn_order or [])[combat.current_turn_index]
+    if (str(current.get('character_id')) != str(character.id)
+            or (combat.entity_positions or {}).get(str(character.id)) != continuation['position']):
+        raise HTTPException(409, '回合开始危险豁免的角色或位置已经改变，请刷新。')
+    result = apply_hazard_damage_to_character(character, continuation['hazard'], saving_throw=save)
+    narration = hazard_result_to_log_text(result)
+    db.add(GameLog(session_id=session.id, role='system', content=narration,
+        log_type='combat', dice_result={'hazard': result}))
+    over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
+        enemies=list((session.game_state or {}).get('enemies') or []), check_combat_over=CombatService().check_combat_over)
+    windows = {'lair_action_prompt': None, 'legendary_action_prompt': None}
+    if not over:
+        windows = await _finish_windows(db, session, combat, continuation['after'])
+    response = {**hazard_choice_response(character, req, result, save, narration), **windows,
+        'player_can_react': False, 'turn_state': get_turn_state(combat, character.id),
+        'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
+        'turn_start_hazard': result, 'turn_start_hazard_log': narration, 'combat_over': over, 'outcome': outcome,
+        'combat_revision': combat_revision_after_commit(db, session),
+        'combat': None if over else await _build_combat_snapshot(db, session, combat, viewer_character_id=str(character.id))}
+    _refresh_origin_receipts(session, req.pending_reaction_id, response)
+    remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
+        actor_id=str(character.id), payload=reaction_command_payload(req), response=response)
+    await commit_revisioned(db, session, session_changed=over, combat_changed=True)
+    await _broadcast_combat(session, None if over else combat, CombatUpdate(action='saving_throw',
+        actor_id=str(character.id), actor_name=character.name, target_id=str(character.id),
+        target_state=response['target_state'], narration=narration, dice_result=response['dice_result'],
+        turn_start_hazard=result, turn_start_hazard_log=narration, round_number=combat.round_number,
+        next_turn_index=combat.current_turn_index, combat_over=over, outcome=outcome, **windows), db=db)
+    return response

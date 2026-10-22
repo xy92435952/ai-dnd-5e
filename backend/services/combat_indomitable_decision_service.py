@@ -25,8 +25,10 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
     save_turn_state(combat, character.id, state)
     if continuation['kind'] == 'hazard_save':
         from services.combat_hazard_decision_service import resume_hazard_save
-        return await resume_hazard_save(db, session=session, combat=combat, character=character,
+        from api.combat._shared import _project_ai_control_prompts_for_user
+        response = await resume_hazard_save(db, session=session, combat=combat, character=character,
             req=req, continuation=continuation, save=save)
+        return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     if continuation['kind'] == 'reaction_spell_save':
         from services.combat_reaction_spell_save_service import resume_reaction_spell_save
         from api.combat._shared import _project_ai_control_prompts_for_user

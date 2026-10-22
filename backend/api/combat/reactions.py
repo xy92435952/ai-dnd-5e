@@ -577,6 +577,7 @@ async def _use_reaction(
     damaged_enemy_state = None
     settled_incoming = None
     next_prompt = None
+    advance_result = {}
     combat_over, outcome = False, None
     lair_action_prompt = None
     legendary_action_prompt = None
@@ -1022,6 +1023,7 @@ async def _use_reaction(
                 advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index)
                 lair_action_prompt = advance_result.get("lair_action_prompt")
                 legendary_action_prompt = advance_result.get("legendary_action_prompt")
+                next_prompt = advance_result.get('reaction_prompt')
 
         caster_name = pending_spell_reaction.get("caster_name") or "caster"
         spell_name = pending_spell_reaction.get("spell_name") or "spell"
@@ -1144,6 +1146,7 @@ async def _use_reaction(
         "dice_result": reaction_result,
         "special_action": reaction_result,
         "dice_roll": reaction_dice,
+        **advance_result,
         "lair_action_prompt": lair_action_prompt,
         "legendary_action_prompt": legendary_action_prompt,
     }

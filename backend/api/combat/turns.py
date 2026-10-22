@@ -26,9 +26,9 @@ from services.combat_narrator import narrate_action, narrate_batch
 from services.combat_outcome_service import check_and_cleanup_combat_outcome
 from services.character_roster import CharacterRoster
 from services.combat_hazard_service import (
-    apply_turn_start_hazard,
     hazard_result_to_log_text,
 )
+from services.combat_turn_start_hazard_service import begin_turn_start_hazard
 from services.combat_confusion_service import (
     apply_confusion_turn_start,
     build_confusion_end_save_log,
@@ -296,6 +296,7 @@ async def _end_player_turn_locked(
 
     turn_start_logs = []
     turn_start_hazard = None
+    hazard_prompt = None
     turn_start_hazard_log = ""
     ready_action_expired_log = ""
     if next_entity_id:
@@ -327,14 +328,15 @@ async def _end_player_turn_locked(
                     log_type="combat",
                     dice_result={"confusion_attack": confusion_attack},
                 ))
-        turn_start_hazard = await apply_turn_start_hazard(
+        turn_start_hazard, hazard_prompt = await begin_turn_start_hazard(
             db=db,
             session=session,
-            combat_state=combat,
+            combat=combat,
             entity_id=str(next_entity_id),
-            combat_service=svc,
+            after={'turn_order': lair_turn_order, 'current_index': lair_current_index,
+                'next_index': lair_next_index, 'round_started': round_started},
         )
-        turn_start_hazard_log = hazard_result_to_log_text(turn_start_hazard)
+        turn_start_hazard_log = '' if hazard_prompt else hazard_result_to_log_text(turn_start_hazard)
         if turn_start_hazard_log:
             turn_start_logs.append(GameLog(
                 session_id=session_id,
@@ -363,7 +365,7 @@ async def _end_player_turn_locked(
 
     lair_action_prompt = None
     legendary_action_prompt = None
-    if not combat_over:
+    if not combat_over and not hazard_prompt:
         roster = CharacterRoster(db, session)
         legendary_target_candidates = [
             entity_snapshot(character, is_enemy=False)
@@ -417,6 +419,7 @@ async def _end_player_turn_locked(
     for tl in [*tick_logs, *turn_start_logs]:
         db.add(tl)
     response_payload = {
+        **({'pending_save': True, 'reaction_prompt': hazard_prompt} if hazard_prompt else {}),
         "next_turn_index":    next_index,
         "round_number":       combat.round_number,
         "expired_conditions": [tl.content for tl in tick_logs if getattr(tl, "log_type", "") == "system"],
@@ -448,6 +451,7 @@ async def _end_player_turn_locked(
     # 多人联机：广播回合切换 + 最新战斗状态
     from schemas.ws_events import CombatUpdate, TurnChanged
     turn_changed_payload = {
+        'reaction_prompt': hazard_prompt, 'player_can_react': bool(hazard_prompt),
         "turn_start_recovery": turn_start_recovery,
         "round_number": combat.round_number,
         "next_turn_index": next_index,

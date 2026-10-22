@@ -150,10 +150,10 @@ async def handle_ai_special_action(
     ):
         db.add(log)
 
-    await advance_ai_turn(combat, session, db, turn_order, next_index)
+    advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index) or {}
 
     from services.encounter_objectives import automatic_objective
-    combat_over, outcome = ((False, None) if automatic_objective(combat)
+    combat_over, outcome = ((False, None) if automatic_objective(combat) or advance_result.get('pending_save')
                             else await _check_party_combat_outcome(db, session, enemies, all_characters))
     if combat_over:
         from services.combat_source_maneuver_service import expire_source_maneuvers
@@ -204,6 +204,7 @@ async def handle_ai_special_action(
         "target_results": target_results,
         "aoe_results": target_results,
         "special_action": special_action,
+        **advance_result,
         "concentration_check": concentration_check,
         "concentration_effect_updates": concentration_effect_updates or [],
         "target_id": primary_result.get("target_id"),

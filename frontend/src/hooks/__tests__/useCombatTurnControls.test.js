@@ -633,6 +633,22 @@ describe('useCombatTurnControls', () => {
     expect(view.deps.setCombat).not.toHaveBeenCalled()
   })
 
+  it('loads a start-of-turn save choice without logging unresolved damage or advancing AI', async () => {
+    endTurnMock.mockResolvedValue({ next_turn_index: 1, round_number: 1, pending_save: true,
+      turn_start_hazard: { trigger: 'turn_start', pending_save: true, pending_reaction_id: 'hazard-1' } })
+    const nextState = { pending_indomitable: { pending_reaction_id: 'hazard-1', trigger: 'failed_save' } }
+    getCombatMock.mockResolvedValue({ current_turn_index: 1, reaction_pending: true,
+      turn_order: [{ character_id: 'char-1', is_player: true }, { character_id: 'ward-1', is_player: true }],
+      turn_states: { 'ward-1': nextState } })
+    const view = renderControls()
+    await act(async () => { await view.result.current.handleEndTurn() })
+    expect(view.deps.setTurnState).toHaveBeenCalledWith(nextState)
+    expect(view.deps.addLog).not.toHaveBeenCalled()
+    expect(view.aiTimer.current).toBeNull()
+    expect(view.deps.triggerAiTurn).not.toHaveBeenCalled()
+    expect(view.result.current.turnNeedsRecovery).toBe(false)
+  })
+
   it('blocks a second submission before React rerenders and keeps one request id', async () => {
     let resolveEnd
     endTurnMock.mockImplementationOnce(() => new Promise(resolve => { resolveEnd = resolve }))

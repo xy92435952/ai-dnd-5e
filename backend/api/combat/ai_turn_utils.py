@@ -37,9 +37,9 @@ from services.combat_reaction_service import (
 from services.combat_action_rules_service import can_take_reaction
 from services.dnd_rules import _normalize_class
 from services.combat_hazard_service import (
-    apply_turn_start_hazard,
     hazard_result_to_log_text,
 )
+from services.combat_turn_start_hazard_service import begin_turn_start_hazard
 from services.combat_confusion_service import (
     apply_confusion_turn_start,
     build_confusion_end_save_log,
@@ -155,6 +155,7 @@ async def advance_ai_turn(
     if round_started:
         combat.round_number += 1
     turn_start_hazard = None
+    hazard_prompt = None
     turn_start_hazard_log = ""
     turn_start_recovery = None
     expired_ready_action = None
@@ -217,13 +218,15 @@ async def advance_ai_turn(
                     log_type="combat",
                     dice_result={"confusion_attack": confusion_attack},
                 ))
-        turn_start_hazard = await apply_turn_start_hazard(
+        turn_start_hazard, hazard_prompt = await begin_turn_start_hazard(
             db=db,
             session=session,
-            combat_state=combat,
+            combat=combat,
             entity_id=str(next_entity_id),
+            after={'turn_order': turn_order, 'current_index': current_index, 'next_index': next_index,
+                'round_started': round_started, 'include_lair_prompt': include_lair_prompt},
         )
-        hazard_log = hazard_result_to_log_text(turn_start_hazard)
+        hazard_log = '' if hazard_prompt else hazard_result_to_log_text(turn_start_hazard)
         if hazard_log:
             turn_start_hazard_log = hazard_log
             db.add(GameLog(
@@ -256,7 +259,7 @@ async def advance_ai_turn(
 
     lair_action_prompt = None
     legendary_action_prompt = None
-    if include_lair_prompt:
+    if include_lair_prompt and not hazard_prompt:
         target_candidates = await get_ai_control_target_candidates()
         lair_action_prompt = await _build_lair_action_prompt_for_turn_advance(
             combat,
@@ -291,6 +294,7 @@ async def advance_ai_turn(
     )
 
     return {
+        **({'pending_save': True, 'reaction_prompt': hazard_prompt, 'player_can_react': True} if hazard_prompt else {}),
         "turn_start_hazard": turn_start_hazard,
         "turn_start_recovery": turn_start_recovery,
         "turn_start_hazard_log": turn_start_hazard_log,

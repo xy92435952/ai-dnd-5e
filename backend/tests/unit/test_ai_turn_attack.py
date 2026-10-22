@@ -71,6 +71,7 @@ async def test_ai_attack_action_records_action_usage(monkeypatch, weapon, distan
 
     async def fake_advance_ai_turn(combat, *_args, **_kwargs):
         combat.current_turn_index = 1
+        return {}
 
     async def fake_narrate_batch(_actions):
         return [""]
@@ -121,6 +122,7 @@ async def test_ai_attack_action_records_action_usage(monkeypatch, weapon, distan
         e=None,
         achar=SimpleNamespace(
             id="ally-1",
+            hp_current=20,
             char_class="Fighter",
             level=1,
             class_resources={},
@@ -143,7 +145,7 @@ async def test_ai_attack_action_records_action_usage(monkeypatch, weapon, distan
 
     turn_state = combat.turn_states["ally-1"]
     assert result["actor_id"] == "ally-1"
-    assert result["damage"] == 4
+    assert result["damage"] == 4, result
     assert turn_state["action_used"] is True
     assert turn_state["attacks_made"] == 1
     assert combat.current_turn_index == 1

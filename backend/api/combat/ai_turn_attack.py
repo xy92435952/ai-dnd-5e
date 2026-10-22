@@ -733,7 +733,7 @@ async def handle_ai_attack_action(
         default=player_check.hp_current if player_check else 0,
     )
     from services.encounter_objectives import automatic_objective
-    combat_over, outcome = ((False, None) if automatic_objective(combat)
+    combat_over, outcome = ((False, None) if automatic_objective(combat) or advance_result.get('pending_save')
                             else svc.check_combat_over(enemies, player_hp_for_outcome))
     if combat_over:
         from services.combat_source_maneuver_service import expire_source_maneuvers
