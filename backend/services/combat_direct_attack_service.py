@@ -79,6 +79,7 @@ async def prepare_direct_attack(
     reaction_attack: bool = False,
     defer_hit_effects: bool = False,
     attack_maneuver: dict[str, Any] | None = None,
+    before_roll: Callable | None = None,
 ) -> PreparedDirectAttack:
     """Prepare and roll the legacy immediate-damage /action attack path."""
     turn_state = get_turn_state_func(combat, player_id)
@@ -135,10 +136,6 @@ async def prepare_direct_attack(
         target_id=resolved_target_id, fear_visible=fear_visible)
     defense_advantage, defense_disadvantage = combat_service.get_defense_modifiers(target_conditions)
 
-    if turn_state.get("being_helped"):
-        attack_advantage = True
-        turn_state["being_helped"] = False
-
     from services.weapon_grip_service import attack_hand_extras, attack_grip, weapon_data
     from services.combat_ammunition_service import choose_attack_weapon
     from services.wild_shape_service import natural_weapon
@@ -146,6 +143,18 @@ async def prepare_direct_attack(
     weapon_equipment = deepcopy(getattr(player, 'equipment', None) or {})
     attack_grip(weapon_data(natural_weapon(player) or choose_attack_weapon(weapon_equipment, is_ranged=is_ranged)),
         is_ranged=is_ranged, equipment=weapon_equipment, extra_hands=player_derived['_attack_extra_hands'])
+    protection = None
+    if before_roll is not None:
+        # Validate ammunition on a detached resource view before offering a reaction.
+        from types import SimpleNamespace
+        preview = SimpleNamespace(equipment=deepcopy(weapon_equipment), class_resources=deepcopy(player.class_resources or {}))
+        consume_attack_weapon_resource(preview, is_ranged=is_ranged)
+        protection = await before_roll(target)
+        turn_state = get_turn_state_func(combat, player_id)
+        attack_disadvantage = attack_disadvantage or bool(protection)
+    if turn_state.get("being_helped"):
+        attack_advantage = True
+        turn_state["being_helped"] = False
     weapon_resource_use = consume_attack_weapon_resource(player, is_ranged=is_ranged)
     weapon_resource = weapon_resource_use.to_dict() or None
 
@@ -246,6 +255,9 @@ async def prepare_direct_attack(
             session=session,
         )
     attack_result = attack_result_obj.attack_roll
+    if protection:
+        from services.combat_movement_protection_service import attach_protection
+        attach_protection(attack_result, protection)
     if attack_result.get('hit'):
         from services.eldritch_knight_service import record_eldritch_strike
         if defer_hit_effects:

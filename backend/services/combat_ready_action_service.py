@@ -431,6 +431,7 @@ async def _resolve_ready_attack(
         save_turn_state(combat, actor_id, turn_state)
         return None
 
+    from services.combat_movement_protection_service import ready_character_protection, MovementProtectionPending
     try:
         is_ranged = bool(ready_action.get("is_ranged"))
         prepared = await prepare_direct_attack(
@@ -446,7 +447,10 @@ async def _resolve_ready_attack(
             has_ally_adjacent_to=has_ally_adjacent_to,
             reaction_attack=True,
             defer_hit_effects=allow_incoming_reactions,
+            before_roll=(lambda target: ready_character_protection(db, session, combat, actor, target)) if allow_incoming_reactions else None,
         )
+    except MovementProtectionPending as waiting:
+        return waiting.result
     except CombatAttackRollError as exc:
         turn_state.pop("ready_action", None)
         turn_state["ready_action_failed"] = {
@@ -845,6 +849,22 @@ async def _resolve_enemy_ready_attack(
     )
     if not enemy_action_in_range(enemy_action, distance):
         return None
+    protection = None
+    if allow_incoming_reactions and not target.is_enemy:
+        from services.combat_movement_protection_service import prepare_movement_protection, protection_wait_result
+        character = await db.get(Character, target.id)
+        prompt, protection = await prepare_movement_protection(db, session, combat, enemy_actor, character, source='ready')
+        if prompt:
+            return protection_wait_result(enemy_actor, character, prompt, source='ready')
+        turn_state = get_turn_state(combat, actor_id)
+        attack_disadvantage = attack_disadvantage or bool(protection)
+    if 'prone' in target_conditions and distance > 1:
+        defense_advantage, defense_disadvantage = combat_service.get_defense_modifiers(
+            [condition for condition in target_conditions if condition != 'prone'])
+        defense_disadvantage = True
+    if turn_state.get('being_helped'):
+        attack_advantage = True
+        turn_state['being_helped'] = False
     weapon_resource = consume_enemy_weapon(session, enemy_actor, enemy_action)
     from services.combat_distracting_service import consume_distracting
     if await consume_distracting(db, session=session, combat=combat, target_id=target.id, attacker_id=actor_id, enemies=enemies):
@@ -875,6 +895,8 @@ async def _resolve_enemy_ready_attack(
             else "normal"
         ),
     }
+    from services.combat_movement_protection_service import attach_protection
+    attach_protection(attack_result, protection)
     if enemy_action:
         attack_result["enemy_action"] = {key: enemy_action[key] for key in
             ('id', 'name', 'type', 'attack_bonus', 'damage_dice', 'damage_type') if key in enemy_action}

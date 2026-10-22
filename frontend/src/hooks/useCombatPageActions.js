@@ -27,6 +27,9 @@ import { formatConditionEndSaveLog, formatDelayedTurnLog, formatReadyActionExpir
 import { mergeRealtimeRoomEvent } from './useRoomRealtime'
 
 function formatOpportunityAttackMoveLog(opportunity = {}) {
+  if (opportunity.awaiting_attack || opportunity.resolution === 'before_attack') {
+    return opportunity.narration || '借机攻击即将发生，等待护卫选择，尚未掷攻击骰。'
+  }
   const attacker = opportunity.attacker || '\u654c\u4eba'
   const target = opportunity.target || '\u76ee\u6807'
   const attack = opportunity.attack_result || opportunity.attack_roll || opportunity.attack || {}
@@ -58,6 +61,9 @@ function getViewerTurnStateFromCombat(combatSnapshot, characterId = null) {
 }
 
 function formatReadyActionMoveLog(readyAction = {}) {
+  if (readyAction.awaiting_attack || readyAction.resolution === 'before_attack') {
+    return readyAction.narration || '准备攻击即将发生，等待护卫选择，尚未掷攻击骰。'
+  }
   const actor = readyAction.actor_name || readyAction.actor || '\u76ee\u6807'
   const target = readyAction.target_name || readyAction.target || '\u76ee\u6807'
   const actionType = readyAction.action_type || readyAction.actionType

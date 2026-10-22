@@ -216,7 +216,8 @@ async def _execute_combat_move_segment(
             from services.combat_evasive_service import restore_evasive
             evasive = continuation['evasive']
             restore_evasive(req.entity_id, evasive)
-            opp_results = continuation['opportunities']
+            opp_results = [entry for entry in continuation['opportunities']
+                if not entry['result'].get('awaiting_attack')]
             movement_cost = continuation['movement_cost']
             movement_cost_breakdown = continuation['movement_cost_breakdown']
             grapple_drag = continuation['grapple_drag']
@@ -285,6 +286,8 @@ async def _execute_combat_move_segment(
             )
         else:
             new_opportunities = []
+        from services.combat_movement_protection_service import clear_unavailable_movement_attacks
+        clear_unavailable_movement_attacks(db, session, combat, req.entity_id, source='opportunity')
         for opp in new_opportunities:
             if opp.get("log"):
                 db.add(opp["log"])
@@ -357,7 +360,7 @@ async def _execute_combat_move_segment(
         moved_distance = continuation['moved_distance']
         movement_stop = continuation['movement_stop']
         ready_action_results = [{key: value for key, value in entry.items() if key != 'reaction_prompt'}
-            for entry in continuation['ready_actions']]
+            for entry in continuation['ready_actions'] if not entry.get('awaiting_attack')]
     elif stand_result.stood_up:
         _save_ts(combat, req.entity_id, ts)
 
@@ -395,6 +398,8 @@ async def _execute_combat_move_segment(
             allow_incoming_reactions=True,
         )
         ready_action_results = [*ready_action_results, *new_ready_results]
+        from services.combat_movement_protection_service import clear_unavailable_movement_attacks
+        clear_unavailable_movement_attacks(db, session, combat, req.entity_id, source='ready')
         ts = _get_ts(combat, req.entity_id)
         if ready_action_results:
             positions = dict(combat.entity_positions or positions)

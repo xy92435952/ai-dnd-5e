@@ -74,6 +74,7 @@ async def offer_protection(db, session, combat, attacker, target, context):
         attacker_name = attacker.get('name') if isinstance(attacker, dict) else attacker.name
         prompt = {'trigger': 'ally_attack_declared', 'resolution_stage': 'before_attack',
             'parent_kind': context.get('parent_kind', 'ai'),
+            **({'movement_owner_id': context['movement_owner_id']} if context.get('movement_owner_id') else {}),
             'pending_reaction_id': f'protection_{uuid4().hex}', 'combat_id': str(combat.id),
             'turn_token': turn_token(combat), 'attack_index': context['attack_index'],
             'reactor_character_id': identity, 'reactor_name': character.name,
@@ -97,7 +98,8 @@ async def resolve_protection(db, *, session, combat, character, req):
     state = get_turn_state(combat, character.id)
     pending = state.get(PENDING_PROTECTION) or {}
     attacker_state = get_turn_state(combat, pending.get('attacker_id', ''))
-    parent_key = {'ai': 'ai_attack_continuation', 'legendary': 'pending_legendary_resolution'}.get(
+    parent_key = {'ai': 'ai_attack_continuation', 'legendary': 'pending_legendary_resolution',
+        'movement': 'pending_movement_attack'}.get(
         pending.get('parent_kind', 'ai'))
     parent = deepcopy(attacker_state.get(parent_key) or {})
     context = parent.get('protection') or {}

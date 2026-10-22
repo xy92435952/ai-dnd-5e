@@ -88,6 +88,17 @@ async def resolve_opportunity_attacks(
                 enemy_turn_state = get_turn_state(combat, enemy["id"])
                 if enemy_turn_state.get("reaction_used"):
                     continue
+                protection = None
+                if allow_incoming_reactions:
+                    from services.combat_movement_protection_service import prepare_movement_protection, protection_wait_result
+                    prompt, protection = await prepare_movement_protection(db, session, combat, enemy, moving_char, source='opportunity')
+                    if prompt:
+                        wait = protection_wait_result(enemy, moving_char, prompt, source='opportunity')
+                        results.append({'attacker': enemy['name'], 'target': moving_char.name,
+                            'result': {key: value for key, value in wait.items() if key != 'reaction_prompt'},
+                            'reaction_prompt': prompt})
+                        break
+                    enemy_turn_state = get_turn_state(combat, enemy['id'])
                 moving_conditions = list(moving_char.conditions or [])
                 advantage = "guiding_bolt" in moving_conditions
                 if advantage:
@@ -102,6 +113,9 @@ async def resolve_opportunity_attacks(
                         condition for condition in moving_conditions
                         if condition != "guiding_bolt"
                     ]
+                if enemy_turn_state.get('being_helped'):
+                    advantage = True
+                    enemy_turn_state['being_helped'] = False
                 from services.combat_distracting_service import consume_distracting
                 if await consume_distracting(db, session=session, combat=combat, target_id=moving_char.id, attacker_id=enemy["id"], enemies=enemies):
                     advantage = True
@@ -112,10 +126,13 @@ async def resolve_opportunity_attacks(
                     fear_visible=await fear_in_sight(db, enemy, combat=combat, session=session, positions=positions),
                     target_derived=get_effective_derived(moving_char),
                     advantage=advantage,
+                    disadvantage=bool(protection),
                     attacker_conditions=list(enemy.get("conditions", [])),
                     target_conditions=moving_conditions,
                     distance=chebyshev_distance(enemy_position, old_pos),
                 )
+                from services.combat_movement_protection_service import attach_protection
+                attach_protection(result.attack_roll, protection)
                 extra_damage_notes: list[str] = []
                 if result.attack_roll["hit"]:
                     record_eldritch_strike(enemy, combat, moving_id)

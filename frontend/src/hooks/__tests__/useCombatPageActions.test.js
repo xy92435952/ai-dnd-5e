@@ -379,6 +379,20 @@ describe('useCombatPageActions websocket sync', () => {
     expect(deps.onLoadCombat).toHaveBeenCalledTimes(2)
   })
 
+  it.each(['opportunity', 'ready'])('keeps a %s attack awaiting Protection out of hit narration', source => {
+    const { result, deps } = renderActions()
+    const attack = { attacker: 'Guard', target: 'Hero', actor_name: 'Guard', target_name: 'Hero',
+      resolution: 'before_attack', awaiting_attack: true, applied: false }
+    act(() => result.current.onWsEvent({ type: 'entity_moved', entity_id: 'guest-char',
+      position: { x: 6, y: 5 },
+      ...(source === 'opportunity' ? { opportunity_attacks: [attack] } : { ready_action_results: [attack] }) }))
+    const logs = deps.addLog.mock.calls.map(([entry]) => entry)
+    const pending = logs.find(entry => entry.content?.includes('尚未掷'))
+    expect(pending).toBeDefined()
+    expect(pending.content).not.toContain('命中')
+    expect(pending.dice_result.attack).toEqual({})
+  })
+
   it('logs opportunity attacks and hazards carried by websocket movement updates', () => {
     const { result, deps } = renderActions()
     const opportunity = {

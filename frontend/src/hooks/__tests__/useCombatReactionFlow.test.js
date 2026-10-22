@@ -266,3 +266,20 @@ it('waits for another player’s defense after Protection even when that prompt 
   expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
   expect(hook.result.current.reactionRetryPending).toBe(false)
 })
+
+it('shows only the resumed attack die while another player must finish an interrupted move', async () => {
+  sessionStorage.clear()
+  const dice = { faces: 20, result: 12, rolls: [12, 18], count: 2, label: '移动触发的攻击' }
+  useReaction.mockReset().mockResolvedValue({ reaction_resolved: true, pending_movement: true,
+    reaction_prompt: null, dice_roll: dice,
+    movement_result: { entity_id: 'ally', x: 6, y: 5, movement_used: 1,
+      movement: { evasive_footwork: { faces: 10, rolls: [4], total: 4 } } } })
+  const deps = props({ reactionPrompt: { trigger: 'ally_attack_declared', resolution_stage: 'before_attack',
+    pending_reaction_id: 'protect-move', reactor_character_id: 'hero', target_id: 'enemy',
+    movement_owner_id: 'ally', combat_id: 'battle' } })
+  const hook = renderHook(() => useCombatReactionFlow(deps))
+  await act(async () => hook.result.current.handleReaction('protection'))
+  expect(deps.showDice).toHaveBeenCalledTimes(1)
+  expect(deps.showDice).toHaveBeenCalledWith({ ...dice, source: 'server' })
+  expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+})

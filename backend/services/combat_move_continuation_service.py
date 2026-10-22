@@ -23,7 +23,8 @@ async def resolve_movement_hit(db, session, combat, character, *, attacker, resu
             movement_owner_id=character.id)
         label = '借机攻击' if source == 'opportunity' else '准备攻击'
         narration = f"{attacker['name']} 的{label}未命中 {character.name}。" + ('等待反击选择。' if prompt else '')
-        payload = {**result.to_dict(), 'damage': 0, 'raw_damage': 0, 'awaiting_damage': False, 'narration': narration}
+        payload = {**result.to_dict(), 'actor_id': str(attacker['id']),
+            'damage': 0, 'raw_damage': 0, 'awaiting_damage': False, 'narration': narration}
         return {'attacker': attacker['name'], 'target': character.name, 'result': payload, 'reaction_prompt': prompt,
             'log': GameLog(session_id=session.id, role='system', content=narration, log_type='combat',
                 dice_result={'opportunity': source == 'opportunity', **payload})}
@@ -40,6 +41,7 @@ async def resolve_movement_hit(db, session, combat, character, *, attacker, resu
         settled = await settle_incoming_hit(db, session, combat, character, pending)
         prompt = settled['reaction_prompt']
     payload = result.to_dict()
+    payload['actor_id'] = str(attacker['id'])
     payload.update(damage=settled['damage'] if settled else 0,
         awaiting_damage=settled is None, raw_damage=result.damage)
     if movement_stop:
@@ -103,7 +105,8 @@ def record_settled_movement_hit(combat, actor_id, settled):
 
 
 def public_move_state(state):
-    return {key: value for key, value in state.items() if key not in {PENDING_MOVE, 'pending_commanders_resolution'}}
+    return {key: value for key, value in state.items() if key not in {
+        PENDING_MOVE, 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution'}}
 
 
 def movement_owner_for_prompt(pending):
@@ -117,7 +120,7 @@ def movement_waiting_prompt(states, owner_id):
     ordered = [owner_id, *(actor_id for actor_id in states if actor_id != owner_id)]
     for actor_id in ordered:
         state = states.get(actor_id) or {}
-        for key in ('pending_indomitable', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
+        for key in ('pending_protection', 'pending_indomitable', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
             pending = state.get(key) or {}
             owner = movement_owner_for_prompt(pending)
             if owner != owner_id and not (actor_id == owner_id and owner is None):
@@ -212,9 +215,15 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     state = get_turn_state(combat, req.character_id) if combat else {}
     owner_id = req.character_id
     riposte_origin = None
-    for pending in (state.get('pending_indomitable') or {}, state.get('pending_reaction_save') or {}, state.get('pending_riposte') or {}, state.get('pending_attack_reaction') or {}):
+    protection_choice = False
+    protection_trigger = None
+    for name in ('pending_protection', 'pending_indomitable', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
+        pending = state.get(name) or {}
         if pending.get('pending_reaction_id') == req.pending_reaction_id:
             owner_id = movement_owner_for_prompt(pending) or owner_id
+            protection_choice = name == 'pending_protection'
+            if protection_choice:
+                protection_trigger = deepcopy(pending)
             riposte_origin = deepcopy(((pending.get('continuation') or {}).get('pending_hit') or {}).get('riposte_origin'))
     owner_state = get_turn_state(combat, owner_id) if combat else {}
     frame = deepcopy(owner_state.get(PENDING_MOVE))
@@ -232,6 +241,9 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
 
     with atomic_combat_batch(db):
         response = await resolve_reaction(session_id, req, db, user_id)
+        protection_receipts = deepcopy(frame.get('protection_receipts') or [])
+        if protection_choice or protection_receipts:
+            protection_receipts.append({'key': key, 'actor_id': req.character_id, 'payload': payload})
         settled = (response.get('reaction_effect') or {}).get('incoming_attack')
         if settled and str((settled.get('target_state') or {}).get('target_id')) == str(owner_id):
             record_settled_movement_hit(combat, owner_id, settled)
@@ -273,8 +285,37 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             turn_state=public_move_state(state), pending_movement=bool(get_turn_state(combat, owner_id).get(PENDING_MOVE)),
             reaction_prompt=moved.get('reaction_prompt'), pending_save=bool(moved.get('pending_save')),
             combat_over=bool(moved.get('combat_over')), outcome=moved.get('outcome'))
+        if protection_receipts:
+            owner_state = get_turn_state(combat, owner_id)
+            if owner_state.get(PENDING_MOVE):
+                owner_state[PENDING_MOVE]['protection_receipts'] = protection_receipts
+                save_turn_state(combat, owner_id, owner_state)
+            for origin in protection_receipts:
+                if origin['key'] == key:
+                    continue
+                record = combat_receipt(session, origin['key'])
+                if record and record.response:
+                    previous = deepcopy(record.response)
+                    previous.update(combat_revision=stamp, movement_result=deepcopy(moved),
+                        pending_movement=response['pending_movement'], pending_save=response['pending_save'],
+                        reaction_prompt=response['reaction_prompt'], entity_positions=response['entity_positions'],
+                        combat_over=response['combat_over'], outcome=response['outcome'],
+                        turn_state=public_move_state(get_turn_state(combat, origin['actor_id'])))
+                    remember_combat_response(session, key=origin['key'], combat_id=str(combat.id),
+                        actor_id=origin['actor_id'], payload=origin['payload'], response=previous)
         if (response.get('target_state') or {}).get('target_id') == req.character_id:
             response['target_state'] = {**response['target_state'], **actor_state}
+        if protection_trigger:
+            attacks = [*moved.get('opportunity_attacks', []), *moved.get('ready_action_results', [])]
+            triggered = next((entry for entry in attacks
+                if entry.get('actor_id') == protection_trigger['attacker_id'] and entry.get('attack_result')), None)
+            if triggered:
+                attack = deepcopy(triggered['attack_result'])
+                response['dice_result'] = {**(response.get('dice_result') or {}), 'attack': attack}
+                response['narration'] = f'{response.get("narration", "")} {triggered.get("narration", "")}'.strip()
+                rolls = [attack['d20']] + ([attack['other_roll']] if attack.get('other_roll') is not None else [])
+                response['dice_roll'] = {'faces': 20, 'result': attack['d20'], 'rolls': rolls,
+                    'count': len(rolls), 'label': '移动触发的攻击'}
         if move_req.request_id:
             remember_combat_response(session, key=f'move:{move_req.request_id}', combat_id=str(combat.id),
                 actor_id=owner_id, payload=move_command_payload(move_req), response=moved)
