@@ -9,7 +9,7 @@ class FakeSpellService:
     def get(self, name):
         return self.spell if name == self.spell_name else None
 
-    def resolve_damage(self, spell_name, spell_level, spell_mod):
+    def resolve_damage(self, spell_name, spell_level, spell_mod, *, character_level=1):
         return 6 + spell_mod, {"formula": "1d6+mod", "total": 6 + spell_mod}
 
     def resolve_heal(self, spell_name, spell_level, spell_mod, bonus_healing):
@@ -22,7 +22,7 @@ class FakeComponentSpellService(FakeSpellService):
         self.total = total
         self.components = components
 
-    def resolve_damage(self, spell_name, spell_level, spell_mod):
+    def resolve_damage(self, spell_name, spell_level, spell_mod, *, character_level=1):
         return self.total + spell_mod, {
             "total": self.total + spell_mod,
             "damage_components": self.components,
@@ -163,7 +163,7 @@ async def test_resolve_ai_spell_action_attack_roll_miss_consumes_slot_without_da
     from services.combat_ai_spell_service import resolve_ai_spell_action
 
     class NoRollSpellService(FakeSpellService):
-        def resolve_damage(self, *_args):
+        def resolve_damage(self, *_args, **_kwargs):
             raise AssertionError("missed AI spell attack should not roll damage")
 
     state = {
@@ -220,7 +220,7 @@ async def test_resolve_ai_spell_action_rejects_missing_damage_target_before_slot
     from services.combat_ai_spell_service import resolve_ai_spell_action
 
     class NoRollSpellService(FakeSpellService):
-        def resolve_damage(self, *_args):
+        def resolve_damage(self, *_args, **_kwargs):
             raise AssertionError("invalid AI spell target should fail before damage")
 
     state = {
@@ -272,7 +272,7 @@ async def test_resolve_ai_spell_action_rejects_dead_damage_target_before_slot():
     from services.combat_ai_spell_service import resolve_ai_spell_action
 
     class NoRollSpellService(FakeSpellService):
-        def resolve_damage(self, *_args):
+        def resolve_damage(self, *_args, **_kwargs):
             raise AssertionError("dead AI spell target should fail before damage")
 
     dead_enemy = {
@@ -322,7 +322,7 @@ async def test_resolve_ai_spell_action_rejects_out_of_range_target_before_slot()
     from services.combat_ai_spell_service import resolve_ai_spell_action
 
     class NoRollSpellService(FakeSpellService):
-        def resolve_damage(self, *_args):
+        def resolve_damage(self, *_args, **_kwargs):
             raise AssertionError("out-of-range AI spell target should fail before damage")
 
     state = {

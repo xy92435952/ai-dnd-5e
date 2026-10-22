@@ -211,6 +211,7 @@ def entity_snapshot(char: Character, is_enemy: bool = False) -> dict:
         "concentration": char.concentration,
         "class_resources": char.class_resources or {},
         "char_class": char.char_class,
+        "level": char.level,
         "feats": char.feats or [],
         "known_spells": char.known_spells or [],
         "prepared_spells": char.prepared_spells or [],

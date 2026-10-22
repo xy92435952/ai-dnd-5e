@@ -37,6 +37,7 @@ async def apply_ai_damage_spell(
     caster=None,
     combat=None,
     resolved_saves=None,
+    character_level: int = 1,
     flag_modified_func: Callable[[Any, str], None] = flag_modified,
     roll_dice_func: Callable[[str], dict[str, Any]] = roll_dice,
 ) -> None:
@@ -44,6 +45,7 @@ async def apply_ai_damage_spell(
         resolution.spell_name,
         resolution.spell_level,
         spell_mod,
+        character_level=character_level,
     )
     if resolution.attack_roll is not None:
         is_crit = bool(resolution.attack_roll.get("is_crit"))

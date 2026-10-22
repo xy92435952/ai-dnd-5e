@@ -69,7 +69,7 @@ async def test_melee_spell_hit_groups_rider_then_defends_once_and_replays(client
     assert all(r.status_code == 200 for r in replies), [r.text for r in replies]
     assert replies[0].json() == replies[1].json()
     result = replies[0].json()
-    raw = 12 if critical else 6
+    raw = 18 if critical else 9
     expected = (0 if defense == 'immunity' else raw // 2 if defense in {'resistance', 'condition'}
         else raw * 2 if defense == 'vulnerability' else raw)
     assert result['damage'] == raw
@@ -78,7 +78,7 @@ async def test_melee_spell_hit_groups_rider_then_defends_once_and_replays(client
     detail = result['dice_detail']
     assert detail['absorb_elements']['damage'] == (6 if critical else 3)
     assert [r['rolls'] for r in detail['hit_rider_rolls']] == ([[3], [3]] if critical else [[3]])
-    assert [c['damage'] for c in detail['damage_components']] == ([6, 6] if critical else [3, 3])
+    assert [c['damage'] for c in detail['damage_components']] == ([12, 6] if critical else [6, 3])
     assert result['turn_state']['war_magic_ready']
     await db_session.refresh(caster)
     assert 'absorb_elements' not in caster.class_resources
@@ -132,10 +132,10 @@ async def test_spell_damage_rider_cost_and_receipt_commit_together(client, db_se
     await db_session.refresh(caster)
     await db_session.refresh(session)
     assert ('absorb_elements' in caster.class_resources) == (failure == 'before')
-    assert session.game_state['enemies'][0]['hp_current'] == (100 if failure == 'before' else 94)
+    assert session.game_state['enemies'][0]['hp_current'] == (100 if failure == 'before' else 91)
     monkeypatch.setattr(endpoint, 'commit_revisioned', original)
     done = await client.post(url + '/spell-confirm', headers=headers, json=request)
-    assert done.status_code == 200 and done.json()['damage'] == 6, done.text
+    assert done.status_code == 200 and done.json()['damage'] == 9, done.text
     assert (await client.post(url + '/spell-confirm', headers=headers, json=request)).json() == done.json()
 
 
@@ -165,7 +165,7 @@ async def test_spell_rider_pending_follows_current_multiplayer_controller(client
     snapshot = (await client.get(url, headers=guest_headers)).json()
     assert snapshot['turn_states'][caster.id]['pending_spell']['pending_spell_id'] == request['pending_spell_id']
     done = await client.post(url + '/spell-confirm', headers=guest_headers, json=request)
-    assert done.status_code == 200 and done.json()['damage'] == 6, done.text
+    assert done.status_code == 200 and done.json()['damage'] == 9, done.text
     assert done.json()['log_dice_result']['dice']['hit_rider_rolls'][0]['rolls'] == [3]
     assert (await client.post(url + '/spell-confirm', headers=guest_headers, json=request)).json() == done.json()
     await db_session.refresh(caster)

@@ -137,6 +137,8 @@ async def ready_action(
             concentration_spell_name=concentration_spell_name,
             trigger_match=req.trigger_match,
         )
+        from services.cantrip_scaling_service import spell_damage_level
+        ready_payload['character_level'] = spell_damage_level(actor)
         narration = f"{actor.name} 准备法术：{ready_payload['condition_text']}。"
     elif req.action_type == "move":
         from services.combat_ready_movement_service import plan_character_ready_move

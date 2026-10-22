@@ -93,6 +93,10 @@ async def confirm_pending_spell(
     save_origin: dict | None = None,
 ) -> ConfirmedSpellResult:
     from copy import deepcopy
+    from functools import partial
+    from services.cantrip_scaling_service import spell_damage_level
+    character_level = pending.get('character_level') or spell_damage_level(caster)
+    pending['character_level'] = character_level
     resolution = deepcopy(pending.get('save_resolution'))
     if resolution:
         spell = deepcopy(resolution['spell'])
@@ -247,7 +251,7 @@ async def confirm_pending_spell(
         use_bardic_inspiration=use_bardic_inspiration,
         bardic_inspiration_roll=bardic_inspiration_roll,
         bardic_target_id=resolved_bardic_target_id,
-        resolve_damage=spell_service_obj.resolve_damage,
+        resolve_damage=partial(spell_service_obj.resolve_damage, character_level=character_level),
         resolve_heal=spell_service_obj.resolve_heal,
         resolved_saves=resolved_saves,
     )

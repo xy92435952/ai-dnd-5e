@@ -1804,6 +1804,7 @@ async def _resolve_ready_spell(
                 target_id=moving_id,
                 enemies=enemies,
                 slot_already_consumed=bool(ready_action.get("slot_already_consumed")),
+                character_level=ready_action.get('character_level'),
             )
         else:
             result = await cast_direct_spell(
@@ -1820,6 +1821,7 @@ async def _resolve_ready_spell(
                 skip_turn_state_validation=True,
                 skip_turn_state_consumption=True,
                 skip_slot_consumption=bool(ready_action.get("slot_already_consumed")),
+                character_level=ready_action.get('character_level'),
             )
     except (CombatDirectSpellError, CombatSpellRollError, CombatSpellResolutionError, HTTPException) as exc:
         detail = getattr(exc, "detail", str(exc))
@@ -1995,6 +1997,7 @@ async def _resolve_ready_spell_attack(
     target_id: str,
     enemies: list[dict[str, Any]],
     slot_already_consumed: bool = False,
+    character_level: int | None = None,
 ):
     prepared = await prepare_spell_roll(
         db,
@@ -2017,6 +2020,8 @@ async def _resolve_ready_spell_attack(
         store_pending_spell_result=False,
     )
     pending_spell = dict(prepared.pending_spell)
+    if character_level is not None:
+        pending_spell['character_level'] = character_level
     if slot_already_consumed:
         pending_spell["slot_already_consumed"] = True
     return await confirm_pending_spell(

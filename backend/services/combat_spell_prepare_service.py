@@ -245,11 +245,14 @@ async def prepare_spell_roll(
             ],
         })
 
+    from services.cantrip_scaling_service import spell_damage_level
+    character_level = spell_damage_level(caster)
     preview = build_spell_roll_preview(
         spell_name=spell_name,
         spell_level=spell_level,
         spell=spell,
         calc_upcast_dice=calc_upcast_dice,
+        character_level=character_level,
     )
     pending_spell = build_pending_spell(
         caster_id=caster_id,
@@ -274,6 +277,7 @@ async def prepare_spell_roll(
         ),
     )
 
+    pending_spell['character_level'] = character_level
     if destination is not None:
         pending_spell['destination'] = destination
     if metamagic:

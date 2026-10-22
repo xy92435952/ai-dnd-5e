@@ -32,7 +32,7 @@ class FakeSpellService:
         slots["1st"] = slots.get("1st", 0) - 1
         return slots, None
 
-    def resolve_damage(self, *_args):
+    def resolve_damage(self, *_args, **_kwargs):
         return 7, {"formula": "1d8+3", "total": 7}
 
     def resolve_heal(self, *_args):

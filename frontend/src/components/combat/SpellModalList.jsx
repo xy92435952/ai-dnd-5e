@@ -1,4 +1,5 @@
 import React from 'react'
+import { spellDamageDice } from '../../utils/cantripScaling'
 import RuleSupportNote from '../RuleSupportNote'
 import { SpellIcon, HeartIcon } from '../Icons'
 import { buildConditionImpactTags } from '../../utils/conditionRules'
@@ -45,7 +46,7 @@ export default function SpellModalList({
         const badges = buildSpellRuleBadges(spell, { isCantrip })
         const previewRows = buildSpellRulePreview(spell, { caster })
         const targetFit = buildSpellTargetFit(spell, { combat, playerId, selectedTarget })
-        const spellOutput = spellType === 'damage' ? spell.damage : spell.heal
+        const spellOutput = spellType === 'damage' ? spellDamageDice(spell, caster) : spell.heal
         return (
           <div
             key={spell.name}

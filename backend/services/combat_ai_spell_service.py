@@ -343,6 +343,8 @@ async def resolve_ai_spell_action(
     resume_save=None,
 ) -> AiSpellResolution | None:
     """Resolve the AI spell branch and mutate combat state like the legacy endpoint did."""
+    from services.cantrip_scaling_service import spell_damage_level
+    character_level = (resume_save or {}).get('character_level') or spell_damage_level(caster)
     if resume_save:
         spell_name = resume_save['spell_name']
         spell_target = resume_save['spell_target']
@@ -497,6 +499,7 @@ async def resolve_ai_spell_action(
             saved = deepcopy(resume_save) if resume_save else {
                 'spell_name': spell_name, 'spell_target': spell_target, 'spell_data': deepcopy(spell_data),
                 'spell_level': spell_level, 'spell_mod': spell_mod, 'spell_save_dc': spell_save_dc,
+                'character_level': character_level,
                 'bonus_healing': bonus_healing, 'planned_area': list(planned_area) if planned_area is not None else None,
                 'target_ids': target_ids, 'phase': None,
                 'origin': {'source': 'ai_spell', 'caster_id': caster_id, 'turn_token': turn_token(combat)},
@@ -568,6 +571,7 @@ async def resolve_ai_spell_action(
                 spell_save_dc=spell_save_dc,
                 state=state,
                 caster=caster, combat=combat, resolved_saves=resolved_saves,
+                character_level=character_level,
                 spell_service_obj=spell_service_obj,
                 combat_service=combat_service,
                 flag_modified_func=flag_modified_func,

@@ -7,6 +7,7 @@ import {
   spellNameMatches,
 } from './combat'
 import { buildConditionImpactTags } from './conditionRules'
+import { spellDamageDice } from './cantripScaling'
 
 const SLOT_LABELS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
 
@@ -430,6 +431,10 @@ function abilityLabel(value) {
 
 function buildRuleRows({ spell, combat, playerId, castLevel, baseLevel }) {
   const rows = []
+  if (spell.level === 0 && spell.cantrip_scale && spell.type === 'damage') {
+    const caster = combat?.entities?.[playerId] || combat?.player || combat?.actor || {}
+    rows.push({ label: '伤害', value: `${spellDamageDice(spell, caster)} · 按角色等级成长` })
+  }
   const derived = casterDerived(combat, playerId)
   const save = spellSaveAbility(spell)
   if (save) {

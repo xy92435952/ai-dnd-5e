@@ -10,6 +10,12 @@ function preflight(plan, key) {
 }
 
 describe('buildSpellCastPlan', () => {
+  it('uses the current acting character level in the cantrip plan', () => {
+    const plan = buildSpellCastPlan({ spell: { name: '电击抓握', type: 'damage', level: 0,
+      damage_dice: '1d8', cantrip_scale: { 1: '1d8', 5: '2d8', 11: '3d8', 17: '4d8' } },
+      playerId: 'guest', combat: { player: { level: 3 }, entities: { guest: { id: 'guest', level: 17 } } } })
+    expect(row(plan, '伤害').value).toBe('4d8 · 按角色等级成长')
+  })
   it('summarizes selected single-target spell cost, effect, target, and status', () => {
     const plan = buildSpellCastPlan({
       spell: {

@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from typing import Any, Callable
+from services.cantrip_scaling_service import spell_damage_level
 
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -151,6 +152,7 @@ async def cast_direct_spell(
     skip_turn_state_validation: bool = False,
     skip_turn_state_consumption: bool = False,
     skip_slot_consumption: bool = False,
+    character_level: int | None = None,
     use_bardic_inspiration: bool = False,
     bardic_inspiration_roll: int | None = None,
     bardic_target_id: str | None = None,
@@ -323,7 +325,8 @@ async def cast_direct_spell(
                 use_bardic_inspiration=use_bardic_inspiration,
                 bardic_inspiration_roll=bardic_inspiration_roll,
                 bardic_target_id=resolved_bardic_target_id,
-                resolve_damage=spell_service_obj.resolve_damage,
+                resolve_damage=lambda name, level, modifier: spell_service_obj.resolve_damage(
+                    name, level, modifier, character_level=character_level or spell_damage_level(caster)),
                 resolve_heal=spell_service_obj.resolve_heal,
             )
         except BardicInspirationError as exc:

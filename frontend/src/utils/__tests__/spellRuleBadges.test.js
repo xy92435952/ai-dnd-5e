@@ -2,6 +2,18 @@ import { describe, expect, it } from 'vitest'
 import { buildSpellRuleBadges, buildSpellRulePreview } from '../spellRuleBadges'
 
 describe('buildSpellRuleBadges', () => {
+  it.each([[4, '1d8'], [5, '2d8'], [10, '2d8'], [11, '3d8'], [16, '3d8'], [17, '4d8'], [20, '4d8']])(
+    'previews damage from character level %s', (level, expected) => {
+      const spell = { level: 0, type: 'damage', damage_dice: '1d8',
+        cantrip_scale: { 1: '1d8', 5: '2d8', 11: '3d8', 17: '4d8' } }
+      expect(buildSpellRulePreview(spell, { caster: { level, derived: { caster_level: 1 } } })[0])
+        .toEqual({ key: 'effect', label: '效果', value: `伤害 ${expected}` })
+    })
+  it('explains the current single beam limit without presenting combined beam damage', () => {
+    expect(buildSpellRulePreview({ level: 0, type: 'damage', damage_dice: '1d10',
+      cantrip_scaling: 'beams', beam_count_scale: { 1: 1, 5: 2, 11: 3, 17: 4 } }, { caster: { level: 20 } })[0].value)
+      .toBe('伤害 1d10／束（当前仅一束）')
+  })
   it('summarizes aoe save concentration spells', () => {
     expect(buildSpellRuleBadges({
       name: 'Entangle',

@@ -104,13 +104,15 @@ def build_spell_roll_preview(
     spell_level: int,
     spell: dict,
     calc_upcast_dice: Callable[[str, int], str | None],
+    character_level: int = 1,
 ) -> dict:
     damage_dice = ""
     heal_dice = ""
     if spell["type"] == "damage":
         base_dice = spell.get("damage_dice", spell.get("damage", "1d6"))
         upcast_dice = calc_upcast_dice(spell_name, spell_level)
-        damage_dice = upcast_dice if upcast_dice else base_dice
+        from services.cantrip_scaling_service import cantrip_damage_dice
+        damage_dice = cantrip_damage_dice(spell, character_level) or upcast_dice or base_dice
     elif spell["type"] == "heal":
         base_dice = spell.get("heal_dice", spell.get("heal", "1d8"))
         upcast_dice = calc_upcast_dice(spell_name, spell_level)

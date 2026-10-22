@@ -56,6 +56,9 @@ def spell_support(name, spell):
         return support_entry('simplified', '通过元素伤害反应提示使用；抗性到下一回合开始，附伤限下一回合首次近战命中，含武器、徒手及近战法术。',
             combat_mode='reaction', limitations=['仅覆盖已实现的受伤触发入口；法术攻击的完整防御反应窗口尚未接通。',
                 '目前自动使用最低可用普通法术位；施法成分、契约及种族资源尚未完整接入。'])
+    if canonical == 'Eldritch Blast':
+        return support_entry('simplified', '当前仅结算一条1d10射线；高等级多束攻击尚未接通。',
+            combat_mode='action', limitations=['5／11／17级的2／3／4束射线必须分别选目标和掷攻击，不能合并为一次伤害。'])
     if canonical in REACTIONS:
         return support_entry('simplified', '通过对应反应提示使用；不能作为普通行动直接施放。',
                              combat_mode='reaction', limitations=['仅覆盖已实现的触发条件与目标。'])

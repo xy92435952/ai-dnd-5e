@@ -10,6 +10,7 @@ import os
 from typing import Optional
 from services.combat_spell_damage_component_service import resolve_spell_damage_components
 from services.dnd_rules import roll_dice
+from services.cantrip_scaling_service import cantrip_damage_dice
 
 
 def _load_spell_registry() -> dict[str, dict]:
@@ -247,7 +248,7 @@ class SpellService:
 
     # ── 升环计算 ──────────────────────────────────────────
 
-    def calc_upcast_dice(self, spell_name: str, slot_level: int) -> str:
+    def calc_upcast_dice(self, spell_name: str, slot_level: int, *, character_level: int = 1) -> str:
         """
         计算升环施法后的实际伤害/治疗骰表示法
         返回如 "10d6"、"3d8+施法调整值" 等字符串
@@ -259,7 +260,7 @@ class SpellService:
         base_level = spell["level"]
         if base_level == 0:
             # 戏法按角色等级升级，不按法术位
-            return spell.get("damage_dice") or spell.get("heal_dice") or "1d4"
+            return cantrip_damage_dice(spell, character_level) or spell.get("damage_dice") or spell.get("heal_dice") or "1d4"
 
         levels_up   = max(0, slot_level - base_level)
         upcast_dice = spell.get("upcast_dice")
@@ -283,6 +284,8 @@ class SpellService:
         spell_name: str,
         slot_level: int,
         spell_mod: int = 0,
+        *,
+        character_level: int = 1,
     ) -> tuple[int, dict]:
         """
         计算法术伤害，返回 (total, dice_detail)
@@ -292,10 +295,11 @@ class SpellService:
             return 0, {}
 
         base_level  = spell["level"]
-        levels_up   = max(0, slot_level - base_level)
+        levels_up   = max(0, slot_level - base_level) if base_level else 0
         upcast_dice = spell.get("upcast_dice")
 
-        base_roll = roll_dice(spell.get("damage_dice", "1d6"))
+        damage_dice = cantrip_damage_dice(spell, character_level) or spell.get("damage_dice", "1d6")
+        base_roll = roll_dice(damage_dice)
         total     = base_roll["total"]
 
         extra_rolls = []
@@ -311,6 +315,8 @@ class SpellService:
             "total":       total,
             "spell_mod":   spell_mod,
         }
+        if base_level == 0:
+            dice_detail['character_level'] = character_level
         damage_components = resolve_spell_damage_components(
             spell_name,
             {"name": spell_name, **spell},

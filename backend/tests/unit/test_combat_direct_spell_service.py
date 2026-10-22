@@ -97,7 +97,7 @@ class FakeSpellService:
         slots["1st"] = slots.get("1st", 0) - 1
         return slots, None
 
-    def resolve_damage(self, *_args):
+    def resolve_damage(self, *_args, **_kwargs):
         return 6, {"formula": "1d6+3", "total": 6}
 
     def resolve_heal(self, *_args):
@@ -331,7 +331,7 @@ async def test_cast_direct_spell_marks_bonus_action_spell_bonus_used():
                 "casting_time": "bonus_action",
             }
 
-        def resolve_damage(self, *_args):
+        def resolve_damage(self, *_args, **_kwargs):
             return 0, {}
 
         def resolve_heal(self, *_args):
@@ -383,7 +383,7 @@ async def test_cast_direct_heal_rejects_out_of_range_target_before_consuming_slo
                 "range": "60 ft.",
             }
 
-        def resolve_damage(self, *_args):
+        def resolve_damage(self, *_args, **_kwargs):
             return 0, {}
 
         def resolve_heal(self, *_args):
@@ -440,7 +440,7 @@ async def test_cast_direct_damage_rejects_missing_target_before_consuming_slot()
                 "range": 0,
             }
 
-        def resolve_damage(self, *_args):
+        def resolve_damage(self, *_args, **_kwargs):
             raise AssertionError("missing target should fail before rolling")
 
     session = FakeSession()
@@ -483,7 +483,7 @@ async def test_cast_direct_damage_requires_target_before_consuming_slot():
                 "range": 30,
             }
 
-        def resolve_damage(self, *_args):
+        def resolve_damage(self, *_args, **_kwargs):
             raise AssertionError("targetless direct damage should fail before rolling")
 
     session = FakeSession()
@@ -529,7 +529,7 @@ async def test_cast_direct_damage_rejects_attack_roll_spell_before_consuming_slo
                 "range": 30,
             }
 
-        def resolve_damage(self, *_args):
+        def resolve_damage(self, *_args, **_kwargs):
             raise AssertionError("attack-roll spells should go through spell-roll first")
 
     session = FakeSession()
@@ -846,7 +846,7 @@ async def test_cast_direct_heal_rejects_dead_target_before_consuming_slot():
                 "aoe": False,
             }
 
-        def resolve_damage(self, *_args):
+        def resolve_damage(self, *_args, **_kwargs):
             return 0, {}
 
         def resolve_heal(self, *_args):
@@ -903,7 +903,7 @@ async def test_cast_direct_heal_rejects_construct_target_before_consuming_slot()
                 "aoe": False,
             }
 
-        def resolve_damage(self, *_args):
+        def resolve_damage(self, *_args, **_kwargs):
             return 0, {}
 
         def resolve_heal(self, *_args):

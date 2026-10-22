@@ -49,7 +49,7 @@ async def test_ai_melee_spell_uses_same_rider_and_defenses(combat_server_dice, t
         all_characters=[{'id': 'other', 'name': 'Target', 'hp_current': 100, 'derived': character.derived}],
         combat=combat, positions={'actor': {'x': 5, 'y': 5}, 'other': {'x': 6, 'y': 5}}, turn_states={})
     assert result is not None
-    expected = {'normal': 3, 'critical': 6, 'miss': 0, 'off_turn': 1, 'different_type': 7, 'immune': 0}[mode]
+    expected = {'normal': 4, 'critical': 9, 'miss': 0, 'off_turn': 3, 'different_type': 9, 'immune': 0}[mode]
     assert result.damage == expected
     assert (target['hp_current'] if target_kind == 'enemy' else character.hp_current) == 100 - expected
     assert ('absorb_elements' in caster.class_resources) == (mode in {'miss', 'off_turn'})

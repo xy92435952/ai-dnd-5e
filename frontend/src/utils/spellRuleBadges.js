@@ -1,3 +1,5 @@
+import { spellDamageDice } from './cantripScaling'
+
 export function buildSpellRuleBadges(spell = {}, { isCantrip = false } = {}) {
   if (!spell) return []
 
@@ -30,7 +32,7 @@ export function buildSpellRulePreview(spell = {}, context = {}) {
   if (!spell) return []
 
   const rows = []
-  const effect = effectPreview(spell)
+  const effect = effectPreview(spell, context)
   if (effect) rows.push({ key: 'effect', label: '效果', value: effect })
 
   const resolve = resolvePreview(spell, context)
@@ -59,10 +61,11 @@ function requiresAttackRoll(spell = {}) {
   return String(spell.type || '').toLowerCase() === 'damage' && !spell.aoe
 }
 
-function effectPreview(spell = {}) {
+function effectPreview(spell = {}, { caster } = {}) {
   if (spell.hp_pool_dice) return `睡眠生命池 ${spell.hp_pool_dice}，升环每环增加 2d8`
   if (spell.teleport_range) return '瞬移至可见空位，不消耗移动力'
-  if (spell.damage) return `伤害 ${spell.damage}`
+  const damage = spellDamageDice(spell, caster)
+  if (damage) return `伤害 ${damage}${spell.cantrip_scaling === 'beams' ? '／束（当前仅一束）' : ''}`
   if (spell.heal) return `治疗 ${spell.heal}`
   const conditions = Array.isArray(spell.conditions) ? spell.conditions.join('/') : spell.condition || spell.conditions
   if (conditions) return `状态 ${conditions}`

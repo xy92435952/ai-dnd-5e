@@ -3,6 +3,16 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import SpellModalList from '../SpellModalList'
 
 describe('SpellModalList', () => {
+  it('refreshes the selected actor cantrip damage when control changes', () => {
+    const props = { level: 0, playerId: 'knight', selectedSpell: null, setSelectedSpell: vi.fn(),
+      cantrips: ['电击抓握'], shownSpells: [{ name: '电击抓握', type: 'damage', level: 0,
+        damage_dice: '1d8', cantrip_scale: { 1: '1d8', 5: '2d8', 11: '3d8', 17: '4d8' } }] }
+    const { rerender } = render(<SpellModalList {...props} caster={{ level: 5 }} combat={{ entities: { knight: { level: 5 } } }} />)
+    expect(screen.getByText('伤害 2d8')).toBeInTheDocument()
+    rerender(<SpellModalList {...props} caster={{ level: 17 }} combat={{ entities: { knight: { level: 17 } } }} />)
+    expect(screen.getByText('伤害 4d8')).toBeInTheDocument()
+    expect(screen.queryByText('伤害 2d8')).not.toBeInTheDocument()
+  })
   it('surfaces spell rule tags before selection', () => {
     render(
       <SpellModalList
