@@ -273,7 +273,7 @@ async def _execute_combat_move_segment(
         ignores_opportunities = isinstance(mover, dict) and actor_ignores_opportunity_attacks(mover)
         from services.combat_action_rules_service import incapacitating_reasons
         previously_stopped = any((entry.get('result') or {}).get('movement_stop') for entry in opp_results)
-        if dist > 0 and not ts.get("disengaged") and not ignores_opportunities and not previously_stopped and not incapacitating_reasons(mover):
+        if dist > 0 and not ignores_opportunities and not previously_stopped and not incapacitating_reasons(mover):
             new_opportunities = await _resolve_opportunity_attacks(
                 db       = db,
                 session  = session,

@@ -85,7 +85,7 @@ async def resolve_opportunity_attacks(
                 enemy_action = unarmed_action(enemy)
             reach_tiles = enemy_action_reach(enemy_action) / 5
             if old_distance <= reach_tiles and chebyshev_distance(enemy_position, new_pos) > reach_tiles:
-                if mobile_blocks_opportunity_from(moving_turn_state, enemy["id"]):
+                if movement_prevents_opportunity(enemy, moving_char, moving_turn_state):
                     continue
                 enemy_turn_state = get_turn_state(combat, enemy["id"])
                 if enemy_turn_state.get("reaction_used"):
@@ -298,7 +298,7 @@ async def eligible_character_opportunity(db, session, combat, actor, target, old
     actor_id = str(actor.id)
     if actor.hp_current <= 0 or target.get('hp_current', 0) <= 0 or not can_take_reaction(actor) or get_turn_state(combat, actor_id).get('reaction_used'):
         return None
-    if mobile_blocks_opportunity_from(moving_state, actor_id):
+    if movement_prevents_opportunity(actor, target, moving_state):
         return None
     origin = positions.get(actor_id)
     reach = character_melee_reach(actor) / 5
@@ -308,6 +308,18 @@ async def eligible_character_opportunity(db, session, combat, actor, target, old
             or not can_see_fear_source(actor, target, origin, old_pos, getattr(combat, 'grid_data', None) or {})):
         return None
     return await _available_character_attack(db, session, combat, actor)
+
+
+def movement_prevents_opportunity(attacker, mover, moving_state):
+    from services.combat_ai_movement_service import actor_ignores_opportunity_attacks
+    if isinstance(mover, dict) and actor_ignores_opportunity_attacks(mover):
+        return True
+    # 2014 Sage Advice: Sentinel counters Disengage, including a mover
+    # that also has Mobile; Mobile without Disengage still avoids the attack.
+    if moving_state.get('disengaged') and _has_sentinel(attacker):
+        return False
+    identity = _actor_field(attacker, 'id')
+    return bool(moving_state.get('disengaged') or mobile_blocks_opportunity_from(moving_state, identity))
 
 
 async def _resolve_character_opportunity(db, session, combat, actor, target, enemies, *,

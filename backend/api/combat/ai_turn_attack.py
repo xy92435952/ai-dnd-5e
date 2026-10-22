@@ -78,6 +78,9 @@ async def handle_ai_attack_action(
     user_id: str | None = None,
 ):
     """Resolve the remaining AI turn as an attack/default action."""
+    from services.combat_ai_maneuver_service import lunge_available, improve_ai_miss, prepare_ai_hit, finish_ai_maneuver, LABELS
+    decision = deepcopy(decision)
+    maneuver_results = []
     inventory_changed = False
     if is_enemy and e and initialize_enemy_weapons(e):
         persist_enemy_weapons(session, e)
@@ -203,6 +206,8 @@ async def handle_ai_attack_action(
         in_range, ai_dist, _ = _check_attack_range(ai_atk_pos, ai_tgt_pos, ai_is_ranged, **reach_kwargs)
         if enemy_action:
             in_range = enemy_action_in_range(enemy_action, ai_dist)
+        if lunge_available(achar, combat, decision, target_id, is_ranged=ai_is_ranged, distance=ai_dist, reach=ai_reach):
+            in_range = True
         if not in_range and ai_atk_pos and ai_tgt_pos and not ((resume_attack or {}).get('movement') or {}).get('completed'):
             actor_ts_pre = _get_ts(combat, actor_id)
             actor_conditions = (
@@ -360,6 +365,17 @@ async def handle_ai_attack_action(
                 break
             attack_derived = actor_derived
             weapon_resource = None
+            paid_maneuver = None
+            maneuver_pending = None
+            if achar:
+                current_target = next((enemy for enemy in (session.game_state or {}).get('enemies', [])
+                    if str(enemy.get('id')) == str(target_id)), None)
+                if current_target:
+                    ai_target_conditions = target_conditions(target_data=current_target, target_character=None)
+                needs_lunge = not ai_is_ranged and ai_dist * 5 > ai_reach
+                if needs_lunge and not lunge_available(achar, combat, decision, target_id,
+                        is_ranged=ai_is_ranged, distance=ai_dist, reach=ai_reach):
+                    break
             if is_enemy and e:
                 enemy_action = choose_enemy_action(e, is_ranged=ai_is_ranged, distance=ai_dist,
                     include_stowed=True, index=atk_idx, count=num_attacks, others=[*enemies, *all_characters])
@@ -413,6 +429,23 @@ async def handle_ai_attack_action(
                 except CombatAttackRollError as exc:
                     all_narrations.append(f'{actor_name}：{exc.detail}')
                     break
+            elif achar:
+                from services.combat_ammunition_service import consume_attack_weapon_resource
+                from services.combat_thrown_recovery_service import record_recoverable_thrown_weapon
+                try:
+                    use = consume_attack_weapon_resource(achar, is_ranged=ai_is_ranged)
+                except CombatAttackRollError as exc:
+                    all_narrations.append(f'{actor_name}：{exc.detail}')
+                    break
+                weapon_resource = use.to_dict() or None
+                if use.consumed:
+                    flag_modified(achar, 'equipment')
+                    inventory_changed = True
+                recovery = record_recoverable_thrown_weapon(session.game_state, character_id=str(achar.id),
+                    character_name=actor_name, weapon_resource=weapon_resource, source='ai_attack')
+                if recovery is not None:
+                    session.game_state = recovery
+                    flag_modified(session, 'game_state')
             if attacks_attempted == attack_offset:
                 if actor_ts.get('being_helped'):
                     actor_ts['being_helped'] = False
@@ -426,6 +459,10 @@ async def handle_ai_attack_action(
             from services.combat_fear_service import fear_in_sight
             from services.combat_distracting_service import consume_distracting
             distracted = await consume_distracting(db, session=session, combat=combat, target_id=target_id, attacker_id=actor_id, enemies=enemies)
+            if achar and needs_lunge:
+                from services.combat_attack_maneuver_service import spend_declared_maneuver
+                paid_maneuver = spend_declared_maneuver(achar, 'lunging')
+                decision['_maneuver_spent'] = True
             result_obj = svc.resolve_melee_attack(
                 combat=combat,
                 attacker_derived=attack_derived,
@@ -444,6 +481,25 @@ async def handle_ai_attack_action(
                 target_conditions=ai_target_conditions,
                 distance=ai_dist,
             )
+            result_obj, precision = improve_ai_miss(achar, decision, result_obj,
+                attack_derived=attack_derived, target_derived=ai_target_derived, is_ranged=ai_is_ranged)
+            if precision:
+                paid_maneuver = precision
+                decision['_maneuver_spent'] = True
+            maneuver_pending = await prepare_ai_hit(db, session=session, combat=combat, actor=achar,
+                decision=decision, target_id=target_id, result=result_obj, is_ranged=ai_is_ranged, paid=paid_maneuver)
+            if maneuver_pending:
+                paid_maneuver = maneuver_pending['maneuver']
+                decision['_maneuver_spent'] = True
+                enemies = list((session.game_state or {}).get('enemies', enemies))
+            if paid_maneuver:
+                info = {**deepcopy(paid_maneuver), 'attack_index': atk_idx, 'target_id': target_id,
+                    'damage_roll': deepcopy((maneuver_pending or {}).get('maneuver_damage'))}
+                maneuver_results.append(info)
+                result_obj.attack_roll['maneuver'] = info
+                all_narrations.append(f"{actor_name}使用{LABELS[paid_maneuver['name']]}，消耗1枚{paid_maneuver['die']}优势骰。")
+            if weapon_resource:
+                result_obj.attack_roll['weapon_resource'] = deepcopy(weapon_resource)
             if protection.get('effect'):
                 result_obj.attack_roll['protection'] = deepcopy(protection['effect'])
                 sources = result_obj.attack_roll.get('disadvantage_sources', [])
@@ -543,9 +599,16 @@ async def handle_ai_attack_action(
                         if enemy["id"] == target_id:
                             enemy["hp_current"] = svc.apply_damage(enemy.get("hp_current", 0), atk_damage, enemy.get("derived", {}).get("hp_max", 10))
                             target_new_hp = enemy["hp_current"]
+                            if maneuver_pending:
+                                from api.combat.legendary_actions import _enemy_target_state
+                                target_state = _enemy_target_state(enemy)
+                                info = await finish_ai_maneuver(db, session=session, combat=combat,
+                                    pending=maneuver_pending, enemies=enemies, target_state=target_state, result=result_obj)
+                                maneuver_results[-1].update(info)
+                                if (info.get('effect') or {}).get('narration'):
+                                    all_narrations.append(info['effect']['narration'])
                     applied_damage = atk_damage
-                    state["enemies"] = enemies
-                    session.game_state = dict(state)
+                    session.game_state = {**(session.game_state or {}), 'enemies': enemies}
                     flag_modified(session, "game_state")
                     target_name = target_data.get("name", "敌人")
                 else:
@@ -764,6 +827,7 @@ async def handle_ai_attack_action(
         "actor_id": actor_id,
         "narration": narration,
         "attack_result": result_obj.attack_roll if result_obj else {},
+        "maneuver_results": maneuver_results,
         "damage": total_damage,
         "target_id": target_id,
         "target_new_hp": target_new_hp,

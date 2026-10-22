@@ -4,6 +4,7 @@ These are plans, never adjudication. Existing executors still own rolls,
 reactions, resources and persistence. No model-supplied coordinates are used.
 """
 from types import SimpleNamespace
+from copy import deepcopy
 
 from schemas.enemy_behavior import behavior_profile
 from services.combat_ai_attack_service import infer_ai_is_ranged
@@ -78,6 +79,16 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
     add('dodge', score=0, reason='保持警戒，等待可行的行动机会')
     ranged = infer_ai_is_ranged(archer=None if actor_is_enemy else SimpleNamespace(equipment=actor.get('equipment') or {}),
                                enemies=[actor], actor_id=str(actor.get('id')))
+    can_weapon_attack = True
+    if not actor_is_enemy:
+        from services.combat_ammunition_service import consume_attack_weapon_resource
+        from services.combat_attack_roll_service import CombatAttackRollError
+        preview = SimpleNamespace(equipment=deepcopy(actor.get('equipment') or {}),
+            class_resources=deepcopy(actor.get('class_resources') or {}))
+        try:
+            consume_attack_weapon_resource(preview, is_ranged=ranged)
+        except CombatAttackRollError:
+            can_weapon_attack = False
     from services.combat_ammunition_service import character_melee_reach
     reach = character_melee_reach(actor) if not actor_is_enemy else 5
     exits = (battlefield or {}).get('exit_cells') or []
@@ -100,15 +111,25 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
         in_range = check_attack_range(origin, pos, ranged, melee_reach=reach)[0]
         moved = None if in_range else ai_move_toward(origin, pos, budget, positions, str(actor['id']), grid_data)
         can_approach = moved and _movement_allowed(actor, origin, moved, positions)
-        if in_range or (can_approach and check_attack_range(moved, pos, ranged, melee_reach=reach)[0]):
+        if can_weapon_attack and (in_range or (can_approach and check_attack_range(moved, pos, ranged, melee_reach=reach)[0])):
             add('attack', target, score=score, reason='拦截接近出口的对手' if exits and actor_is_enemy else
                 '攻击可见的落单目标' if profile['archetype'] == 'beast' and isolated else '攻击当前可接战目标',
                 _approach=bool(can_approach))
+            if not actor_is_enemy:
+                from services.combat_ai_maneuver_service import attack_plan_options
+                for maneuver in attack_plan_options(actor, target, is_ranged=ranged):
+                    add('attack', target, score=score + maneuver['bonus'], reason=maneuver['reason'],
+                        attack_maneuver=maneuver['attack_maneuver'], _approach=bool(can_approach))
         elif can_approach:
             # Disengage + move is a complete conservative approach turn; no
             # phantom attack after an unreachable target or free extra action.
             add('disengage', score=score-12, reason='谨慎接近可见对手',
                 _destination={'x': moved['x'], 'y': moved['y']})
+        if not actor_is_enemy and not ranged and not cover['blocks_target'] and reach < distance * 5 <= reach + 5:
+            from services.combat_ai_maneuver_service import available_maneuvers
+            if 'lunging' in available_maneuvers(actor):
+                add('attack', target, score=score + 5, attack_maneuver='lunging',
+                    reason='原地突刺一次：消耗1枚优势骰，使这一击触及增加5尺；命中附伤，未中也消耗')
 
     if targets and budget and profile['archetype'] != 'mindless' and (retreating or profile['archetype'] != 'guard'):
         retreat = choose_skirmisher_reposition(actor={**actor, 'tactical_role': 'skirmisher'}, party=targets,
@@ -224,11 +245,14 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
     # Keep a small diverse choice set, even for spellcasters with large lists.
     best_by_action = {}
     for option in options:
-        best_by_action.setdefault(option['action_type'], option)
+        # A Fighter can always conserve resources by choosing a plain attack.
+        category = (option['action_type'], bool(option.get('attack_maneuver')))
+        best_by_action.setdefault(category, option)
     chosen = list(best_by_action.values())
     seen = set()
     for option in options:
-        key = (option['action_type'], option.get('action_name'), option.get('target_id'), str(option.get('_destination')))
+        key = (option['action_type'], option.get('action_name'), option.get('target_id'),
+            option.get('attack_maneuver'), str(option.get('_destination')))
         if key not in seen and option not in chosen:
             chosen.append(option)
         seen.add(key)

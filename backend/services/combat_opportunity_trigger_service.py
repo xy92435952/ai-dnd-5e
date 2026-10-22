@@ -98,8 +98,7 @@ async def resolve_opportunity_trigger(db, *, session, combat, character, req):
         if order and str(order[combat.current_turn_index or 0].get('character_id')) != str(target_id):
             moving_state.pop('disengaged', None)
             moving_state.pop('mobile_opportunity_safe_targets', None)
-        from services.combat_ai_movement_service import actor_ignores_opportunity_attacks
-        available = target is not None and not moving_state.get('disengaged') and not actor_ignores_opportunity_attacks(target)
+        available = target is not None
         if available:
             available = await eligible_character_opportunity(db, session, combat, character, target,
                 context['old_position'], context['new_position'], positions, moving_state) is not None
