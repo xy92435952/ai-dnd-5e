@@ -10,6 +10,7 @@ from database import init_db
 from api.auth import router as auth_router
 from api.modules import router as modules_router
 from api.character_inventory import router as character_inventory_router
+from api.character_observation import router as character_observation_router
 from api.characters import router as characters_router
 from api.game import router as game_router
 from api.combat import router as combat_router
@@ -71,6 +72,7 @@ app.include_router(module_art_router)
 from api.portrait_generation import router as portrait_generation_router
 app.include_router(portrait_generation_router)
 app.include_router(character_inventory_router)
+app.include_router(character_observation_router)
 from api.character_art import router as character_art_router
 app.include_router(character_art_router)
 app.include_router(characters_router)

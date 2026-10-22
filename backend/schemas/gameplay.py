@@ -39,6 +39,23 @@ class WorldFact(DomainModel):
     updated_at_minute: int = Field(default=0, ge=0)
 
 
+class CreatureStatistics(DomainModel):
+    """Authored mechanics; excluded from player world snapshots."""
+    ability_scores: dict[Literal['str', 'dex', 'con', 'int', 'wis', 'cha'], int] = Field(default_factory=dict)
+    ac: int | None = Field(default=None, ge=0)
+    hp_current: int | None = Field(default=None, ge=0)
+    # None means unrecorded; an explicit empty mapping means no class levels.
+    class_levels: dict[str, int] | None = None
+
+    @model_validator(mode='after')
+    def valid_scores_and_levels(self):
+        if any(not 1 <= score <= 30 for score in self.ability_scores.values()):
+            raise ValueError('Creature ability scores must be between 1 and 30')
+        if self.class_levels is not None and any(not 1 <= level <= 20 for level in self.class_levels.values()):
+            raise ValueError('Creature class levels must be between 1 and 20')
+        return self
+
+
 class WorldEntity(DomainModel):
     id: str = Field(min_length=1, max_length=100)
     kind: Literal["location", "object", "npc"]
@@ -46,6 +63,7 @@ class WorldEntity(DomainModel):
     location_id: str | None = None
     state: dict[str, str | int | bool | None] = Field(default_factory=dict)
     visibility: FactVisibility = Field(default_factory=FactVisibility)
+    statistics: CreatureStatistics | None = None
 
 
 class RestConditions(DomainModel):
@@ -68,6 +86,8 @@ class WorldEvent(DomainModel):
     description: str = Field(min_length=1, max_length=1000)
     # An authored event which makes completing a rest impossible at this location.
     interrupts_rest: bool = False
+    interrupts_observation: bool = False
+    observation_location_ids: list[str] = Field(default_factory=list, max_length=100)
     # Empty preserves legacy/global events. Only rest effects/interruption are scoped.
     rest_location_ids: list[str] = Field(default_factory=list, max_length=100)
     visibility: FactVisibility = Field(default_factory=FactVisibility)

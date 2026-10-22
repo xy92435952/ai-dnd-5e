@@ -62,6 +62,12 @@ class PreparedSpellsRequest(CharacterCommand):
     prepared_spells: list[str]
 
 
+class KnowYourEnemyRequest(CharacterCommand):
+    target_id: str = Field(min_length=1, max_length=140)
+    characteristics: list[Literal['str', 'dex', 'con', 'ac', 'hp_current', 'class_levels', 'fighter_levels']] = Field(min_length=2, max_length=2)
+    method: Literal['observe', 'interact'] = 'observe'
+
+
 class WeaponBondRequest(CharacterCommand):
     item_name: str = Field(default='', max_length=160)
     item_index: int = Field(default=0, ge=0)

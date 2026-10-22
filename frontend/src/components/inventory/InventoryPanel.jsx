@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import CharacterCommandRecovery from './CharacterCommandRecovery'
 import WeaponBondPanel from './WeaponBondPanel'
+import BattleMasterObservationPanel from './BattleMasterObservationPanel'
 import { charactersApi } from '../../api/client'
 import {
   canSellInventoryItem,
@@ -211,6 +212,9 @@ export default function InventoryPanel({ character, partyMembers = [], onCharact
   return (
     <div className="panel inventory-panel">
       <CharacterCommandRecovery characterId={character?.id} onRecovered={applyResult} onError={onError} />
+      {character?.derived?.subclass_effects?.know_your_enemy && <BattleMasterObservationPanel key={character.id}
+        character={character} busy={Boolean(busyKey)} disabled={!canTrade}
+        onObserve={params => runAction('know-your-enemy', () => charactersApi.knowYourEnemy(character.id, params), payload => payload.narration)} />}
       {character?.derived?.subclass_effects?.weapon_bond && <WeaponBondPanel character={character} busy={Boolean(busyKey)} disabled={!canTrade}
         onBind={params => runAction('weapon-bond', () => charactersApi.bindWeapon(character.id, params),
           payload => payload.status === 'scheduled' ? '已安排在下一次休息时进行绑定仪式' : payload.status === 'interrupted' ? '仪式被打断，原有绑定保留' : payload.status === 'cancelled' ? '已取消仪式安排' : '武器绑定完成')}

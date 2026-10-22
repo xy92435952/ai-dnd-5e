@@ -76,6 +76,8 @@ def public_gameplay_state(session, *, viewer_character_id: CharacterView = None)
     # Cached checks may contain private narrative. Restore through actor-scoped
     # last_turn, never through the public world snapshot.
     public = state.model_dump(mode="json", exclude={"adjudication", "rests", "progression"})
+    for entity in public['world']['entities'].values():
+        entity.pop('statistics', None)
     public["pending_rest"] = state.rests.pending.model_dump(mode="json") if state.rests.pending else None
     public["hit_dice_window"] = state.rests.hit_dice_window.model_dump(mode="json") if state.rests.hit_dice_window else None
     public["progression"] = {

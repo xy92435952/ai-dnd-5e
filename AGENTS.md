@@ -661,3 +661,5 @@ Goal 2已接入服务器子职业选择目录、创建/升级 `feature_choices` 
    - 后续 TODO 以 `docs/rules-coverage-and-experience-todo.md` 为准。
 
 Goal 3.1增量K16b统一偷袭规则：combat_sneak_attack_service按combat_id+战场turn_token记class_resources.sneak_attack_turn，资格冻结实际武器及d20_selection/优势劣势，不得回退attacks_made或第一击判断。普通/直接/AI/角色借机攻击共用，指挥等角色目标命中记录延后至伤前反应完成；Shield取消命中不耗次数。角色借机按离开前位置判定，武器与偷袭合并抗性。新增HTTP含副手、指挥、护盾、AI、借机及提交故障；扩大233通过，最终专项21通过，前端88及lint/build/OpenAPI/types通过，集合有重叠。旧进行中战斗无使用标记的迁移、主动保留偷袭、其他职业指挥附伤及其余战士要求仍待完成；Goal3.1保持active。详细边界和失败/成功证据见专项文档K16b，不代表游荡者或战士完整验收。
+
+Goal 3.1增量K17接入7级战斗大师了解敌人：角色表选择当前在场目标、观察/互动和七选二，经世界时钟1分钟只返回相对比较。原角色指令事务负责版本、重试和当前控制权；结果存角色私有WorldFact。WorldEntity.statistics是私有作者数值，public_gameplay_state必须移除；WorldPatch只合并非空统计字段/属性键，不能被位置或HP补丁清空。世界事件可中断观察，每次事件后检查连续在场，目标离场再返回不算完成。导入作者说明见docs/authored-modules.md。扩大后端161通过，最终导入/观察54通过，前端36及lint/build/OpenAPI110/types通过，集合重叠。特殊感官、NPC世界/战斗数值自动同步、AI能力使用及其他战士要求继续；Goal3.1保持active，未部署。

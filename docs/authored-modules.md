@@ -12,7 +12,7 @@
 - `gameplay_world` 是初始世界。`entities`、`facts`、`events` 的字典键必须与各自的 `id` 相同。`location_id` 必须引用本包定义的位置。时钟从零开始，没有旧存档的长休记录；事件不能标记为已触发。
 - 模组中的可见性为 `party` 或 `dm`，不得绑定旧存档的角色 ID。游戏开始后，正常行动可生成角色私有事实。玩家快照隐藏 DM 事实与未来事件；作者自己的模组详情包含全部作者数据。
 - `gameplay_milestones` 中编号唯一，目标等级不得超过模组上限。所有 requirements 均满足才解锁。`entity_state` 必须指定 `field`；`fact` 的 `subject_id` 指事实 ID，其他类型见 schema。允许要求尚未出现、将由行动产生的事实。
-- 事件在游戏时间达到 `due_minute` 时触发一次；`interrupts_rest` 或不安全的休息条件会中断休息。事件效果是实体/事实的完整替换，作者需保留仍有效的状态字段。
+- 事件在游戏时间达到 `due_minute` 时触发一次；`interrupts_rest` 或不安全的休息条件会中断休息。实体按提供的字段更新，`state` 按键合并；事实按 ID 替换。NPC 的 `statistics` 仅合并非空字段，属性按键合并，未提供的数值保留。
 
 失败会返回字段位置与错误原因，并且不保存文件或模组记录。不要把拼写错误的字段放入文本描述来绕过校验。当前 schema 对世界与成长结构严格校验，不保证冒险平衡或叙事质量。
 
@@ -105,3 +105,32 @@ NPC 放在 `content.npcs`，`entity_id` 必须引用 `gameplay_world.entities` �
 `content.monsters` 的怪物对象可选 `ai_behavior`，例如 `{"archetype":"guard","retreat_threshold":0.15,"guard_radius":3}`。支持 auto、beast、raider、guard、mindless、leader；退却阈值为 0–1 的自身生命比例，0 表示不因伤势自动退却。guard_radius 为岗位追击范围（格）。上传会校验字段，未知配置不默默接受。新敌人继承作者设置；旧存档不批量改写。
 
 行为影响当前合法候选的选择，不新增技能、不修改骰子、不自动结算投降或撤离。完整默认值、实现与验收边界见 [AI 行为专项](ai-behavior-specialization.md)。
+
+## NPC 数值与战斗大师观察（2014）
+
+7级起战斗大师可在角色表的「了解敌人」面板，选择当前在场目标并花费游戏内1分钟，对力量、敏捷、体质、AC、当前HP、总职业等级、战士职业等级中的两项获得相对比较。结果按角色私有事实保存，控制权交接后跟随角色。观察不会花费优势骰，也不会进行能力检定；遇到未录入的数值会明确返回无法判断。
+
+结构化 JSON 模组可在 `content.gameplay_world.entities` 中的 NPC 实体提供独立 `statistics` 字段，例如：
+
+```json
+{
+  "id": "guard",
+  "kind": "npc",
+  "name": "守卫",
+  "location_id": "harbor",
+  "statistics": {
+    "ability_scores": { "str": 16, "dex": 12, "con": 14 },
+    "ac": 16,
+    "hp_current": 22,
+    "class_levels": {}
+  }
+}
+```
+
+`harbor` 必须是本包的位置。属性范围1–30，AC/HP不能为负，职业等级映射每项1–20；`class_levels: {}` 明确表示没有职业等级，省略或null表示尚未录入，不能用怪物生命骰数量代替职业等级。这些字段只为已有数值提供权威记录，不自动赋予 NPC 完整职业能力。新建战役导入该资料；玩家世界快照始终隐藏完整 `statistics`，观察只返回所选两项的高低关系。作者自己的模组详情仍包含作者数据。
+
+更新 NPC 时，`statistics` 的非空字段合并到原记录，`ability_scores` 按属性键合并；仅修改HP不会清掉力量/AC，省略或null不会擦除已知数据。记录变动应反映实际剧情/规则结果，不能为了满足一次观察临时编造。PDF/DOCX等普通叙事导入并不会因此自动补全所有NPC数值。
+
+目标需有已公开身份及可靠在场信息：队伍角色、当前地点的世界NPC，或明确记录当前 `location_id` 的活敌人。已离场、隐藏、其他地点或异位面目标不能选；旧战斗残留敌人不会自动视作仍在附近。普通观察需要能看见，互动需要能接触响应目标；完整特殊感官及远距感知仍待统一。目标记录的 `state.present/hidden/dead/departed/visible/invisible/can_interact/unresponsive/current_plane` 可表达当前接触条件。
+
+世界事件可使用 `interrupts_observation: true` 中断观察；可选 `observation_location_ids` 将中断限定在指定已定义地点，空列表表示不限定。该字段独立于 `interrupts_rest`。事件导致目标离场、隐去或无法继续接触时也会中断，已经过的时间保留，尚未完成一分钟不返回比较结果；目标后来回来不会补算此前观察。网络重试复用同一请求，不重复消耗一分钟。

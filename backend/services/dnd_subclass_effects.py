@@ -153,8 +153,9 @@ def apply_subclass_effects(
         subclass_effects["favored_by_gods"] = True
         subclass_effects["cleric_spell_access"] = True
 
-    if cls_key == "Fighter" and ("battle master" in sub or "战争大师" in sub):
+    if cls_key == "Fighter" and ("battle master" in sub or "战争大师" in sub or "战斗大师" in sub):
         subclass_effects["battle_master"] = True
+        subclass_effects['know_your_enemy'] = level >= 7
         sd_count = 4 if level < 7 else (5 if level < 15 else 6)
         sd_die = "d8" if level < 10 else ("d10" if level < 18 else "d12")
         subclass_effects["superiority_dice_max"] = sd_count

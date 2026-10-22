@@ -136,6 +136,8 @@ class AuthoredContent(DomainModel):
         locations = {entity.id for entity in entities if entity.kind == "location"}
         if any(entity.location_id and entity.location_id not in locations for entity in entities):
             raise ValueError("location_id must refer to an authored location")
+        if any(location not in locations for event in world.events.values() for location in event.observation_location_ids):
+            raise ValueError('observation_location_ids must refer to authored locations')
         ids = [milestone.id for milestone in self.gameplay_milestones]
         if len(set(ids)) != len(ids):
             raise ValueError("milestone ids must be unique")

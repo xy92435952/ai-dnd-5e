@@ -3967,6 +3967,96 @@
         "title": "KickMemberRequest",
         "type": "object"
       },
+      "KnowYourEnemyRequest": {
+        "properties": {
+          "characteristics": {
+            "items": {
+              "enum": [
+                "str",
+                "dex",
+                "con",
+                "ac",
+                "hp_current",
+                "class_levels",
+                "fighter_levels"
+              ],
+              "type": "string"
+            },
+            "maxItems": 2,
+            "minItems": 2,
+            "title": "Characteristics",
+            "type": "array"
+          },
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_session_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Session Revision"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
+          "method": {
+            "default": "observe",
+            "enum": [
+              "observe",
+              "interact"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "target_id": {
+            "maxLength": 140,
+            "minLength": 1,
+            "title": "Target Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target_id",
+          "characteristics"
+        ],
+        "title": "KnowYourEnemyRequest",
+        "type": "object"
+      },
       "LairActionRequest": {
         "additionalProperties": false,
         "properties": {
@@ -8787,6 +8877,94 @@
           }
         },
         "summary": "Change Held Item",
+        "tags": [
+          "characters"
+        ]
+      }
+    },
+    "/characters/{character_id}/know-your-enemy": {
+      "get": {
+        "operationId": "get_observation_options_characters__character_id__know_your_enemy_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Observation Options",
+        "tags": [
+          "characters"
+        ]
+      },
+      "post": {
+        "operationId": "use_know_your_enemy_characters__character_id__know_your_enemy_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowYourEnemyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Use Know Your Enemy",
         "tags": [
           "characters"
         ]

@@ -42,6 +42,15 @@ def _apply_patch(state, patch: WorldPatch, *, source_action_id: str, minute: int
         if current:
             values = entity.model_dump(exclude_unset=True)
             values["state"] = {**current.state, **entity.state}
+            # Optional profile fields are serialized with defaults in saved
+            # events. A location/mood/HP patch must not erase other mechanics.
+            incoming_stats = values.pop('statistics', None)
+            if incoming_stats is not None:
+                statistics = current.statistics.model_dump() if current.statistics else {}
+                scores = {**statistics.get('ability_scores', {}), **incoming_stats.get('ability_scores', {})}
+                statistics.update({key: value for key, value in incoming_stats.items() if value is not None})
+                statistics['ability_scores'] = scores
+                values['statistics'] = statistics
             state.world.entities[entity.id] = WorldEntity.model_validate({**current.model_dump(), **values})
         else:
             state.world.entities[entity.id] = entity.model_copy(deep=True)
@@ -58,7 +67,7 @@ def apply_world_patch(session, patch: WorldPatch, *, source_action_id: str):
     write_gameplay_state(session, state)
 
 
-def advance_world_time(session, minutes: int, *, source_action_id: str, resting: bool = False, requires_sleep: bool = False, preparing_spells: bool = False) -> dict:
+def advance_world_time(session, minutes: int, *, source_action_id: str, resting: bool = False, requires_sleep: bool = False, preparing_spells: bool = False, observing: bool = False, observation_validator=None) -> dict:
     if isinstance(minutes, bool) or not isinstance(minutes, int) or not 0 <= minutes <= 1440:
         raise ValueError("World time must advance by 0–1440 whole minutes")
     state = read_gameplay_state(session)
@@ -81,8 +90,12 @@ def advance_world_time(session, minutes: int, *, source_action_id: str, resting:
         fired.append(event.id)
         applies_here = not event.rest_location_ids or current_location_id(session) in event.rest_location_ids
         conditions = effective_rest_conditions(session, state)
-        if resting and ((event.interrupts_rest and applies_here) or not conditions.rest_allowed
-                        or (requires_sleep and not conditions.can_sleep)):
+        observation_interrupted = (observing and event.interrupts_observation
+            and (not event.observation_location_ids or current_location_id(session) in event.observation_location_ids))
+        if observing and observation_validator is not None and not observation_validator(state):
+            observation_interrupted = True
+        if observation_interrupted or (resting and ((event.interrupts_rest and applies_here) or not conditions.rest_allowed
+                        or (requires_sleep and not conditions.can_sleep))):
             end = at
             interrupted = True
             # Other events due at the same minute still happen. The boundary at

@@ -364,6 +364,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/characters/{character_id}/know-your-enemy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Observation Options */
+        get: operations["get_observation_options_characters__character_id__know_your_enemy_get"];
+        put?: never;
+        /** Use Know Your Enemy */
+        post: operations["use_know_your_enemy_characters__character_id__know_your_enemy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/characters/{character_id}/level-up": {
         parameters: {
             query?: never;
@@ -3710,6 +3728,27 @@ export interface components {
             /** User Id */
             user_id: string;
         };
+        /** KnowYourEnemyRequest */
+        KnowYourEnemyRequest: {
+            /** Characteristics */
+            characteristics: ("str" | "dex" | "con" | "ac" | "hp_current" | "class_levels" | "fighter_levels")[];
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Session Revision */
+            expected_session_revision?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
+            /**
+             * Method
+             * @default observe
+             * @enum {string}
+             */
+            method: "observe" | "interact";
+            /** Request Id */
+            request_id?: string | null;
+            /** Target Id */
+            target_id: string;
+        };
         /** LairActionRequest */
         LairActionRequest: {
             /** Action Id */
@@ -5823,6 +5862,72 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["HeldItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_observation_options_characters__character_id__know_your_enemy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    use_know_your_enemy_characters__character_id__know_your_enemy_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowYourEnemyRequest"];
             };
         };
         responses: {
