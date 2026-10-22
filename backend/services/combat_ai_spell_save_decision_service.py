@@ -12,13 +12,6 @@ from services.state_revision_service import atomic_combat_batch, commit_revision
 
 
 async def resume_ai_spell_save(db, *, session, combat, character, req, continuation, save, user_id):
-    from api.combat.ai_turn_context import build_ai_turn_context
-    from api.combat.ai_turn_spell import handle_ai_spell_action
-    from api.combat.ai_turn import _broadcast_ai_turn_result
-    from services.encounter_objectives import automatic_objective
-    from services.combat_outcome_service import check_and_cleanup_combat_outcome
-    from services.combat_service import CombatService
-
     origin = continuation['origin']
     caster_id = origin.get('caster_id')
     current = combat.turn_order[combat.current_turn_index]
@@ -30,6 +23,20 @@ async def resume_ai_spell_save(db, *, session, combat, character, req, continuat
             or resolution.get('origin') != origin or resolution.get('phase') != continuation['phase']):
         raise HTTPException(409, 'AI法术的待处理豁免已经改变，请刷新。')
     resolution['phase'] = accept_spell_save_choice(continuation, save)
+    return await resume_paid_ai_cast(db, session=session, combat=combat, character=character,
+        req=req, saved=saved, caster_id=caster_id, user_id=user_id, save=save)
+
+
+async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, caster_id, user_id,
+        save=None, effect=None):
+    from api.combat.ai_turn_context import build_ai_turn_context
+    from api.combat.ai_turn_spell import handle_ai_spell_action
+    from api.combat.ai_turn import _broadcast_ai_turn_result
+    from services.encounter_objectives import automatic_objective
+    from services.combat_outcome_service import check_and_cleanup_combat_outcome
+    from services.combat_service import CombatService
+
+    current = combat.turn_order[combat.current_turn_index]
     state = session.game_state or {}
     enemies = list(state.get('enemies', []))
     context = await build_ai_turn_context(db, session, combat, caster_id, current.get('name', ''), enemies)
@@ -49,11 +56,14 @@ async def resume_ai_spell_save(db, *, session, combat, character, req, continuat
                 result = {**result, 'combat_over': over, 'outcome': outcome}
             prompt = result.get('reaction_prompt')
             response = {**result, 'pending_save': bool(result.get('pending_save')),
+                'pending_defense': bool(result.get('pending_defense')),
                 'reaction_type': req.reaction_type, 'pending_reaction_id': req.pending_reaction_id,
                 'reaction_resolved': True, 'class_resources': dict(character.class_resources or {}),
+                'remaining_slots': dict(character.spell_slots or {}),
                 'reaction_prompt': prompt if prompt and prompt['reactor_character_id'] == str(character.id) else None,
-                'reaction_effect': {'class_resources': dict(character.class_resources or {}), 'save': save}}
-            if save.get('indomitable'):
+                'reaction_effect': {**(effect or {}), 'class_resources': dict(character.class_resources or {}),
+                    **({'save': save} if save is not None else {})}}
+            if (save or {}).get('indomitable'):
                 response['dice_roll'] = {'faces': 20, 'result': save['indomitable'].get('rolled_result', save['d20']), 'rolls': save['indomitable']['rolls'],
                     'count': len(save['indomitable']['rolls']), 'label': '不屈：法术豁免'}
             remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),

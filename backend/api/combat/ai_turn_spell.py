@@ -125,6 +125,19 @@ async def _check_ai_spell_combat_outcome(db, session, enemies: list, all_charact
     return svc.check_combat_over(enemies, max(party_hps, default=0))
 
 
+async def _refresh_hit_defender(db, resolution):
+    from services.combat_temporary_hp_service import build_character_target_state
+    from services.dnd_rules import get_temporary_hp, get_wild_shape_hp
+    defender = await db.get(Character, resolution.spell_target)
+    resolution.target_state = {**(resolution.target_state or {}),
+        **build_character_target_state(defender), 'entity_id': str(defender.id),
+        'target_name': defender.name, 'spell_slots': dict(defender.spell_slots or {}),
+        'class_resources': dict(defender.class_resources or {}),
+        'condition_durations': dict(defender.condition_durations or {}),
+        'temporary_hp': get_temporary_hp(defender), 'wild_shape_hp': get_wild_shape_hp(defender)}
+    resolution.target_new_hp = defender.hp_current
+
+
 async def handle_ai_spell_action(
     session_id: str,
     db,
@@ -255,6 +268,7 @@ async def handle_ai_spell_action(
                 }
 
     from services.combat_spell_save_phase_service import SpellSavePending
+    from services.combat_ai_spell_hit_service import AiSpellHitPending
     try:
         spell_resolution = await resolve_ai_spell_action(
             db,
@@ -273,25 +287,31 @@ async def handle_ai_spell_action(
             positions=dict(combat.entity_positions or {}),
             grid_data=dict(combat.grid_data or {}),
             turn_states=dict(combat.turn_states or {}),
-            combat=combat, resume_save=resume_cast['save_resolution'] if resume_cast else None,
+            combat=combat, resume_save=(resume_cast or {}).get('save_resolution'),
+            resume_hit=(resume_cast or {}).get('hit_resolution'),
         )
-    except SpellSavePending as waiting:
+    except (SpellSavePending, AiSpellHitPending) as waiting:
         from services.combat_death_save_service import turn_token
+        defense = isinstance(waiting, AiSpellHitPending)
         saved = {'decision': deepcopy(decision), 'decided_target_id': decided_target_id,
             'decided_reason': decided_reason, 'actor_derived': deepcopy(actor_derived),
-            'turn_token': turn_token(combat), 'save_resolution': waiting.context}
+            'turn_token': turn_token(combat),
+            'hit_resolution' if defense else 'save_resolution': waiting.context}
         caster_turn = _get_ts(combat, actor_id)
         caster_turn['ai_spell_continuation'] = saved
         _save_ts(combat, actor_id, caster_turn)
         flag_modified(session, 'game_state')
         await commit_revisioned(db, session, session_changed=False, combat_changed=True)
-        return {'action': 'reaction_prompt', 'pending_save': True, 'actor_id': actor_id, 'actor_name': actor_name,
-            'narration': f'{actor_name}施放{waiting.context["spell_name"]}，等待豁免选择。',
+        return {'action': 'reaction_prompt', 'pending_save': True, 'pending_defense': defense,
+            'actor_id': actor_id, 'actor_name': actor_name,
+            'narration': f'{actor_name}施放{waiting.context["spell_name"]}，等待{"护盾术" if defense else "豁免"}选择。',
             'damage': 0, 'player_targeted': True, 'player_can_react': True, 'reaction_prompt': waiting.prompt,
             'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
             'combat_over': False, 'entity_positions': dict(combat.entity_positions or {})}
     if spell_resolution is None:
         return None
+    if (resume_cast or {}).get('hit_resolution'):
+        await _refresh_hit_defender(db, spell_resolution)
     spell_turn = _get_ts(combat, actor_id)
     spell_turn.pop('ai_spell_continuation', None)
     budget_key = 'bonus_action_used' if spell_resolution.spell_data.get('casting_time') == 'bonus_action' else 'action_used'
@@ -329,6 +349,10 @@ async def handle_ai_spell_action(
         extra_details=spell_attack_detail,
     )
     narration = vivid if vivid else spell_resolution.mechanical_narration
+    if (resume_cast or {}).get('hit_reaction'):
+        reaction = resume_cast['hit_reaction']
+        narration = f"{reaction['reactor_name']}{'施放' if reaction['reaction_type'] == 'shield' else '放弃'}护盾术。" + narration
+        spell_dice_result.update(deepcopy(reaction))
 
     war_magic_attack = None
     if not is_enemy and achar:
@@ -363,6 +387,9 @@ async def handle_ai_spell_action(
         db.add(log)
 
     await advance_ai_turn(combat, session, db, turn_order, next_index)
+    if (resume_cast or {}).get('hit_resolution'):
+        # The log records the hit; live state must include the following turn start.
+        await _refresh_hit_defender(db, spell_resolution)
     from services.encounter_objectives import automatic_objective
     combat_over, outcome = (False, None) if automatic_objective(combat) else await _check_ai_spell_combat_outcome(
         db,

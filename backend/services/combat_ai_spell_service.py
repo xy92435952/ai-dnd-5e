@@ -341,21 +341,23 @@ async def resolve_ai_spell_action(
     turn_states: dict[str, Any] | None = None,
     combat=None,
     resume_save=None,
+    resume_hit=None,
 ) -> AiSpellResolution | None:
     """Resolve the AI spell branch and mutate combat state like the legacy endpoint did."""
     from services.cantrip_scaling_service import spell_damage_level
-    character_level = (resume_save or {}).get('character_level') or spell_damage_level(caster)
-    if resume_save:
-        spell_name = resume_save['spell_name']
-        spell_target = resume_save['spell_target']
-        spell_data = deepcopy(resume_save['spell_data'])
-        spell_level = resume_save['spell_level']
-        spell_mod = resume_save['spell_mod']
-        spell_save_dc = resume_save['spell_save_dc']
-        bonus_healing = resume_save['bonus_healing']
+    resumed = resume_hit or resume_save
+    character_level = (resumed or {}).get('character_level') or spell_damage_level(caster)
+    if resumed:
+        spell_name = resumed['spell_name']
+        spell_target = resumed['spell_target']
+        spell_data = deepcopy(resumed['spell_data'])
+        spell_level = resumed['spell_level']
+        spell_mod = resumed['spell_mod']
+        spell_save_dc = resumed['spell_save_dc']
+        bonus_healing = resumed['bonus_healing']
         is_cantrip = spell_data.get('level', 0) == 0
         spell_type = spell_data.get('type', 'damage')
-        planned_area = resume_save['planned_area']
+        planned_area = resumed['planned_area']
         caster_id = _caster_id(caster)
         core_kind, core_targets = None, []
     else:
@@ -535,21 +537,26 @@ async def resolve_ai_spell_action(
         session.game_state = dict(state)
         flag_modified_func(session, 'game_state')
     elif spell_type == "damage":
-        attack_roll, attack_target_name = await _roll_ai_spell_attack(
-            db, session=session, combat=combat,
-            is_enemy=is_enemy,
-            caster=caster,
-            actor_derived=actor_derived,
-            spell_name=spell_name,
-            spell_data=spell_data,
-            spell_target=spell_target,
-            enemies=enemies,
-            all_characters=all_characters,
-            positions=positions,
-            grid_data=grid_data,
-            turn_states=turn_states,
-            roll_dice_func=roll_dice_func,
-        )
+        if resume_hit:
+            attack_roll = deepcopy(resume_hit['attack_roll'])
+            attack_target_name = resume_hit['attack_target_name']
+        else:
+            attack_roll, attack_target_name = await _roll_ai_spell_attack(
+                db, session=session, combat=combat,
+                is_enemy=is_enemy, caster=caster, actor_derived=actor_derived,
+                spell_name=spell_name, spell_data=spell_data, spell_target=spell_target,
+                enemies=enemies, all_characters=all_characters, positions=positions,
+                grid_data=grid_data, turn_states=turn_states, roll_dice_func=roll_dice_func,
+            )
+            from services.combat_ai_spell_hit_service import stage_ai_spell_hit
+            await stage_ai_spell_hit(db, session=session, combat=combat,
+                caster_id=caster_id, caster_name=actor_name, context={
+                    'spell_name': spell_name, 'spell_target': spell_target, 'spell_data': spell_data,
+                    'spell_level': spell_level, 'spell_mod': spell_mod, 'spell_save_dc': spell_save_dc,
+                    'character_level': character_level, 'bonus_healing': bonus_healing,
+                    'planned_area': list(planned_area) if planned_area is not None else None,
+                    'attack_roll': attack_roll, 'attack_target_name': attack_target_name,
+                })
         if attack_roll is not None:
             resolution.attack_roll = attack_roll
             resolution.spell_attack_required = True
