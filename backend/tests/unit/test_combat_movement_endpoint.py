@@ -41,7 +41,8 @@ async def test_apply_stand_up_for_moving_enemy_removes_prone_and_updates_state(m
 async def test_apply_stand_up_for_moving_character_removes_prone_alias():
     from api.combat.movement import _apply_stand_up_for_moving_entity
 
-    character = SimpleNamespace(conditions=["prone", "blessed"])
+    from models import Character
+    character = Character(conditions=["prone", "blessed"])
     result = await _apply_stand_up_for_moving_entity(
         FakeDb(character),
         SimpleNamespace(game_state={}),

@@ -116,10 +116,21 @@ async def combat_move(session_id: str, req: MoveRequest,
 
 @movement_scope
 async def _execute_combat_move(
+    session_id: str, req: MoveRequest, db: AsyncSession, user_id: str,
+    continuation: dict | None = None,
+):
+    from services.combat_move_route_service import execute_move_route
+    return await execute_move_route(session_id, req, db, user_id,
+        continuation=continuation, execute_segment=_execute_combat_move_segment)
+
+
+@movement_scope
+async def _execute_combat_move_segment(
     session_id: str, req: MoveRequest,
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
     continuation: dict | None = None,
+    route_context: dict | None = None,
 ):
     """在战斗格子上移动实体（每回合最多 6 格 = 30ft）"""
     session = await get_session_or_404(session_id, db)
@@ -127,7 +138,7 @@ async def _execute_combat_move(
     enemy_inventory_before = enemy_inventory_snapshot(session)
     if not session.combat_active:
         raise HTTPException(400, "当前不在战斗中")
-    if not continuation:
+    if not continuation and not (route_context or {}).get('authorized_resume'):
         await assert_can_act(session, user_id, req.entity_id, db)
     else:
         # A different character's authorized child decision can resume only the
@@ -156,7 +167,7 @@ async def _execute_combat_move(
                               {'x': req.to_x, 'y': req.to_y}):
         raise HTTPException(400, '移动路线被障碍阻挡，请选择途经点绕行')
     for eid, pos in positions.items():
-        if eid != req.entity_id and pos.get("x") == req.to_x and pos.get("y") == req.to_y:
+        if eid != req.entity_id and pos.get("x") == req.to_x and pos.get("y") == req.to_y and not (route_context or {}).get('pass_through'):
             raise HTTPException(400, "目标格子已有其他实体")
 
     # ── 使用回合状态追踪移动力 ────────────────────────────
@@ -182,6 +193,10 @@ async def _execute_combat_move(
     if resume_ready:
         cur = continuation['movement_start']
     evasive = None
+    if (route_context or {}).get('evasive'):
+        from services.combat_evasive_service import restore_evasive
+        evasive = route_context['evasive']
+        restore_evasive(req.entity_id, evasive)
     if not continuation and req.evasive_footwork and (not cur or cur == {'x': req.to_x, 'y': req.to_y}):
         raise HTTPException(400, '闪避步法需要实际离开当前格，不能仅原地起身。')
     opp_results = []
@@ -226,9 +241,14 @@ async def _execute_combat_move(
                 mover = await db.get(Character, req.entity_id)
                 if not mover:
                     raise HTTPException(400, '当前跳远入口需要角色实体。')
-                movement_cost_breakdown = plan_long_jump(mover, req.jump_mode, cur, destination,
+                movement_cost_breakdown = (route_context or {}).get('jump_breakdown') or plan_long_jump(mover, req.jump_mode, cur, destination,
                     dict(combat.grid_data or {}), positions,
                     ignore_difficult=bool(ts.get('mobile_ignores_difficult_terrain')), dragging=bool(grapple_drag))
+            if (route_context or {}).get('occupied_difficult') and not ts.get('mobile_ignores_difficult_terrain') and not movement_cost_breakdown['difficult_terrain_extra']:
+                movement_cost_breakdown = {**movement_cost_breakdown,
+                    'movement_cost': movement_cost_breakdown['movement_cost'] + 1,
+                    'difficult_terrain_extra': 1,
+                    'difficult_terrain_cells': [{'cell': f'{req.to_x}_{req.to_y}', 'terrain': 'occupied', 'label': 'Creature space', 'extra_cost': 1}]}
             movement_cost = int(movement_cost_breakdown.get('movement_cost', base_movement_cost) or base_movement_cost)
             remaining = ts['movement_max'] - ts['movement_used']
             if movement_cost > remaining:
@@ -307,7 +327,14 @@ async def _execute_combat_move(
         if movement_stop:
             destination = dict(movement_stop.get("to") or cur)
             grapple_drag = None
-            if movement_stop.get('reason') != 'jump_capacity_changed':
+            if route_context is not None:
+                movement_cost = 0
+                if movement_stop.get('type') == 'sentinel':
+                    # Speed is zero for this turn; do not pretend that the
+                    # untraversed route was spent to make the HUD show zero.
+                    ts['movement_max'] = 0
+                    ts['base_movement_max'] = 0
+            elif movement_stop.get('reason') != 'jump_capacity_changed':
                 ts["movement_used"] = max(
                     int(ts.get("movement_used", 0) or 0),
                     int(ts.get("movement_max", 0) or 0),
@@ -338,6 +365,7 @@ async def _execute_combat_move(
         positions = apply_grapple_drag_positions(positions, grapple_drag)
         positions[str(req.entity_id)] = destination
         combat.entity_positions = positions
+        flag_modified(combat, 'entity_positions')
         if req.jump_mode and moved_distance > 0:
             from services.combat_jump_service import settle_jump_landing
             mover = await db.get(Character, req.entity_id)
@@ -410,7 +438,7 @@ async def _execute_combat_move(
     # 借机攻击后检查战斗是否结束
     opp_combat_over, opp_outcome = False, None
     from services.encounter_objectives import automatic_objective
-    if opp_results or hazard_result or ready_action_results or automatic_objective(combat):
+    if route_context is None and (opp_results or hazard_result or ready_action_results or automatic_objective(combat)):
         opp_state   = session.game_state or {}
         opp_enemies = list(opp_state.get("enemies", []))
         opp_combat_over, opp_outcome = await check_and_cleanup_combat_outcome(
@@ -449,7 +477,7 @@ async def _execute_combat_move(
         movement_narration += ' 跳跃能力已改变，起跳取消；未消耗本段移动力。'
     if evasive:
         movement_narration += f" 闪避步法：本次移动期间AC+{evasive['ac_bonus']}，现已随停步结束。"
-    if moved_distance > 0 or stand_result.stood_up or movement_stop or grapple_drag:
+    if route_context is None and (moved_distance > 0 or stand_result.stood_up or movement_stop or grapple_drag):
         db.add(GameLog(
             session_id=session_id,
             role="system",
@@ -617,6 +645,7 @@ async def _apply_stand_up_for_moving_entity(db, session, entity_id: str, turn_st
         raise HTTPException(400, _movement_rule_error_detail(exc)) from exc
     if result.stood_up:
         character.conditions = result.conditions
+        flag_modified(character, 'conditions')
     return result
 
 

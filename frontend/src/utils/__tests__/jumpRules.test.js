@@ -20,4 +20,9 @@ describe('long jump previews', () => {
     expect(buildLongJumpPreview({ ...base, mode: 'standing', to: { x: 3, y: 1 } }).blockedReason).toContain('9尺上限')
     expect(buildLongJumpPreview({ ...base, to: { x: 3, y: 1 } }).blockedReason).toContain('10尺')
   })
+  it('warns about run-up hazards while allowing the server to settle each ground square', () => {
+    const result = buildLongJumpPreview({ ...base, gridData: { '2_1': 'hazard' } })
+    expect(result.blockedReason).toBe('')
+    expect(result.notice).toContain('逐格承受影响')
+  })
 })

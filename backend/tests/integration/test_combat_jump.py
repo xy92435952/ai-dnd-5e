@@ -65,14 +65,13 @@ async def test_difficult_landing_uses_champion_half_proficiency_and_replays_no_n
     assert ('prone' in sample_character.conditions) is prone
 
 
-@pytest.mark.parametrize('block', ['wall', 'speed', 'budget', 'occupied', 'hazard_runup'])
+@pytest.mark.parametrize('block', ['wall', 'speed', 'budget', 'occupied'])
 async def test_jump_does_not_bypass_walls_conditions_budget_or_creature_clearance(client, db_session, battle, sample_character, block):
     session, combat, auth, body = await setup_jump(db_session, battle, sample_character)
     if block == 'wall': combat.grid_data = {'4_1': 'wall'}
     if block == 'speed': sample_character.conditions = ['grappled']
     if block == 'budget': combat.turn_states = {sample_character.id: {'movement_used': 2, 'movement_max': 6, 'base_movement_max': 6}}
     if block == 'occupied': combat.entity_positions = {**combat.entity_positions, 'target': {'x': 5, 'y': 1}}
-    if block == 'hazard_runup': combat.grid_data = {'2_1': 'hazard'}
     await db_session.commit()
     before = deepcopy(combat.turn_states)
     response = await client.post(f'/game/combat/{session.id}/move', headers=auth, json=body)

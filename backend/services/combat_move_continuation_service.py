@@ -180,7 +180,7 @@ async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, e
         'pending_save': bool(state.get('pending_indomitable')) or pending_prompt.get('trigger') == 'failed_saving_throw',
         'turn_state': public_move_state(state), 'movement_used': state['movement_used'], 'movement_max': state['movement_max'],
         'narration': (f'{entity_name} 的移动暂停，等待反击选择。' if pending_prompt.get('trigger') == 'melee_attack_missed'
-            else f"{entity_name} {'已移动至目标格，等待准备攻击结算' if moved else '的移动等待反应结算，尚未离开当前格'}。"),
+            else f"{entity_name} {'已进入当前格，等待准备攻击结算' if moved else '的移动等待反应结算，尚未离开当前格'}。"),
         'movement': {'type': 'movement', 'pending': True, 'from': frame_args.get('movement_start') or current,
             'to': current, 'attempted_to': {'x': req.to_x, 'y': req.to_y},
             **({'jump': {**jump, 'landed': moved}} if jump else {}),
@@ -251,10 +251,11 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             moved.update(pending_movement=True, pending_save=waiting.get('trigger') in {'failed_saving_throw', 'reaction_saving_throw'},
                 reaction_prompt=waiting, turn_state=public_move_state(state))
             saved = state[PENDING_MOVE]
-            moved['opportunity_attacks'] = [{'attacker': entry['attacker'], 'target': entry['target'], **entry['result']}
-                for entry in saved['opportunities']]
-            moved['ready_action_results'] = [{key: value for key, value in entry.items() if key != 'reaction_prompt'}
-                for entry in saved.get('ready_actions', [])]
+            completed = (saved.get('route') or {}).get('completed') or []
+            moved['opportunity_attacks'] = [*[attack for piece in completed for attack in piece.get('opportunity_attacks') or []],
+                *[{'attacker': entry['attacker'], 'target': entry['target'], **entry['result']} for entry in saved['opportunities']]]
+            moved['ready_action_results'] = [*[ready for piece in completed for ready in piece.get('ready_action_results') or []],
+                *[{key: value for key, value in entry.items() if key != 'reaction_prompt'} for entry in saved.get('ready_actions', [])]]
         stamp = combat_revision_after_commit(db, session)
         state = get_turn_state(combat, req.character_id)
         actor = await db.get(Character, req.character_id)

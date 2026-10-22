@@ -40,12 +40,11 @@ def plan_long_jump(actor, mode, start, destination, grid, positions, *, ignore_d
     if distance > maximum:
         raise HTTPException(400, f'本次跳远{distance}尺，超过{maximum:g}尺上限；跳远仍消耗移动力。')
     takeoff = {k: path[approach_steps - 1][k] for k in ('x', 'y')} if approach_steps else dict(start)
-    # No invented clearance over creatures or hazardous run-up cells in a 2D map.
+    # No invented clearance over creatures in a 2D map. Run-up hazards are
+    # resolved by the ordinary ground movement route before takeoff.
     airborne = {(cell['x'], cell['y']) for cell in path[approach_steps:]}
     if any(str(identity) != str(actor.id) and (pos.get('x'), pos.get('y')) in airborne for identity, pos in positions.items()):
         raise HTTPException(400, '跳跃路线有其他生物，当前地图无法确认跨越高度。')
-    if any(terrain_kind(grid.get(cell['cell'])) == 'hazard' for cell in path[:approach_steps]):
-        raise HTTPException(400, '助跑段有危险地形，请选择安全的助跑路线。')
     approach = build_movement_cost_breakdown(grid, start, takeoff, ignore_difficult_terrain=ignore_difficult)
     landing_difficult = terrain_kind(grid.get(path[-1]['cell'])) in DIFFICULT_TERRAIN
     # Landing does not add a second foot of walking; it calls for Acrobatics.

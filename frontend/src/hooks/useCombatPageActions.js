@@ -786,12 +786,13 @@ export function useCombatPageActions({
             })
           }
         })
-        if (result.hazard_result?.triggered) {
+        for (const hazard of result.hazard_results || [result.hazard_result]) {
+          if (!hazard?.triggered) continue
           addLog?.({
             role: 'system',
-            content: formatHazardLog(result.hazard_result),
+            content: formatHazardLog(hazard),
             log_type: 'combat',
-            dice_result: buildHazardDiceResult(result.hazard_result),
+            dice_result: buildHazardDiceResult(hazard),
           })
         }
         if (result.grapple_drag?.applied) {

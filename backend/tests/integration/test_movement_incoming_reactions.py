@@ -73,7 +73,7 @@ async def test_move_waits_for_damage_and_replays_final_position(client, db_sessi
     assert PENDING_MOVE not in combat.turn_states[hero.id]
     assert not result['pending_movement']
     assert combat.entity_positions[hero.id] == {'x': 6 if kind in {'sentinel', 'downed'} else 8, 'y': 5}
-    assert combat.turn_states[hero.id]['movement_used'] == (6 if kind in {'sentinel', 'downed'} else 5 if kind == 'prone' else 2)
+    assert combat.turn_states[hero.id]['movement_used'] == (0 if kind in {'sentinel', 'downed'} else 5 if kind == 'prone' else 2)
     assert hero.hp_current == max(0, (1 if kind == 'downed' else 30) - max(0, raw - (0 if kind in {'decline', 'downed'} else 5)))
     assert hero.class_resources['superiority_dice_remaining'] == 4 - (kind == 'evasive') - (kind not in {'decline', 'downed'})
     assert get_effective_derived(hero)['ac'] == before_ac

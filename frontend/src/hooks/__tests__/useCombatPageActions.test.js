@@ -2043,6 +2043,22 @@ describe('useCombatPageActions websocket sync', () => {
     expect(deps.setMoveMode).toHaveBeenCalledWith(false)
   })
 
+  it('logs every traversed hazard once without repeating the legacy last-hazard field', async () => {
+    const addLog = vi.fn()
+    const hazards = ['4_5', '5_5'].map((cell, index) => ({ triggered: true, cell,
+      label: `ground hazard ${index}`, target_id: 'guest-char', target_name: 'Hero',
+      damage_roll: { notation: '1d6', rolls: [2], total: 2 }, final_damage: 2,
+      hp_before: 10 - index * 2, hp_after: 8 - index * 2 }))
+    gameApi.move.mockResolvedValue({ hazard_results: hazards, hazard_result: hazards[1] })
+    const { result } = renderActions({ moveMode: true, addLog })
+    await act(async () => { await result.current.handleMoveTo(5, 5) })
+    const entries = addLog.mock.calls.map(([entry]) => entry).filter(entry => entry.dice_result?.type === 'hazard')
+    expect(entries).toHaveLength(2)
+    expect(entries.map(entry => entry.content)).toEqual([
+      expect.stringContaining('ground hazard 0'), expect.stringContaining('ground hazard 1'),
+    ])
+  })
+
   it('logs hazards nested in ready movement results returned by movement', async () => {
     const addLog = vi.fn()
     const combatSnapshot = {
