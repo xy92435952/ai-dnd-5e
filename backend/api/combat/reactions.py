@@ -390,8 +390,11 @@ async def use_reaction(
 ):
     """Resolve a saved combat reaction or saving throw and continue its interrupted action."""
     from services.combat_active_protection_service import finish_active_protection
+    from services.combat_riposte_protection_service import finish_riposte_protection
+    async def resolve_with_riposte(session_id, req, db, user_id):
+        return await finish_riposte_protection(session_id, req, db, user_id, resolve_reaction=_use_reaction)
     return await finish_active_protection(db, session_id=session_id, req=req,
-        user_id=user_id, resolve_reaction=_use_reaction)
+        user_id=user_id, resolve_reaction=resolve_with_riposte)
 
 
 async def _use_reaction(

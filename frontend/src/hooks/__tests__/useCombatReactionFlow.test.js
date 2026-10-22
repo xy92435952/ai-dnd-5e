@@ -15,25 +15,26 @@ function props(overrides = {}) {
 }
 
 describe('reaction command lifecycle', () => {
-  it('waits for a third-party guard after accepting Commanders Strike without showing attack dice', async () => {
+  it.each([['commanders_strike', 'commanders_melee'], ['melee_attack_missed', 'riposte']])(
+    'waits for a third-party guard after %s without showing attack dice', async (trigger, reaction) => {
     useReaction.mockResolvedValue({ reaction_resolved: true, pending_save: true, awaiting_attack: true,
       reaction_prompt: null, narration: '已接受指挥，等待护卫，尚未掷骰。',
-      reaction_effect: { reaction_type: 'commanders_melee', attack_rolled: false } })
-    const deps = props({ reactionPrompt: { trigger: 'commanders_strike', pending_reaction_id: 'commanded',
+      reaction_effect: { reaction_type: reaction, attack_rolled: false } })
+    const deps = props({ reactionPrompt: { trigger, pending_reaction_id: 'commanded',
       reactor_character_id: 'hero', target_id: 'ward', combat_id: 'battle' } })
     const hook = renderHook(() => useCombatReactionFlow(deps))
-    await act(async () => hook.result.current.handleReaction('commanders_melee', 'ward'))
+    await act(async () => hook.result.current.handleReaction(reaction, 'ward'))
     expect(deps.showDice).not.toHaveBeenCalled()
     expect(deps.setReactionPrompt).toHaveBeenCalledWith(null)
     expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
     expect(hook.result.current.reactionRetryPending).toBe(false)
   })
-  it('shows the commanded attack only once when Protection hands off to another player’s defense', async () => {
+  it.each(['commanders', 'riposte'])('shows the %s attack only once when Protection hands off to another player’s defense', async (parent) => {
     const dice = { faces: 20, result: 14, rolls: [18, 14], count: 2, label: '指挥官突击：攻击' }
     useReaction.mockResolvedValue({ reaction_resolved: true, pending_save: true, awaiting_attack: false,
       reaction_prompt: null, dice_roll: dice, reaction_effect: { reaction_type: 'protection' } })
     const deps = props({ reactionPrompt: { trigger: 'ally_attack_declared', pending_reaction_id: 'protect-command',
-      parent_kind: 'commanders', commanders_owner_id: 'commander', reactor_character_id: 'hero',
+      parent_kind: parent, commanders_owner_id: 'commander', reactor_character_id: 'hero',
       attacker_id: 'ally', protected_id: 'ward', combat_id: 'battle' } })
     const hook = renderHook(() => useCombatReactionFlow(deps))
     await act(async () => hook.result.current.handleReaction('protection'))

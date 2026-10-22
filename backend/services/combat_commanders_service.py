@@ -305,7 +305,8 @@ async def finish_commanders_reaction(db, *, session_id, req, user_id, resolve_re
         stamp = combat_revision_after_commit(db, session)
         waiting = {'pending_save': bool(prompt), 'reaction_prompt': prompt, 'combat_over': over,
             'outcome': outcome, 'combat_id': str(combat.id), 'combat_revision': stamp,
-            'awaiting_attack': frame['phase'] == 'before_attack'}
+            'awaiting_attack': frame['phase'] == 'before_attack' or
+                any(item.get('resolution_stage') == 'before_attack' for item in prompts)}
         reaction_record = combat_receipt(session, frame.get('reaction_key', ''))
         if reaction_record:
             root = deepcopy(reaction_record.response)

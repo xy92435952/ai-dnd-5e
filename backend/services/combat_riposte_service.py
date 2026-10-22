@@ -75,10 +75,11 @@ async def offer_riposte(db, session, combat, character, *, attacker_id, attacker
     return prompt
 
 
-async def resolve_riposte(db, *, session, combat, character, req):
+async def resolve_riposte(db, *, session, combat, character, req, continuation=None):
+    from services.combat_riposte_protection_service import before_riposte, waiting_response, RiposteProtectionPending
     state = get_turn_state(combat, character.id)
-    pending = state.get(PENDING_RIPOSTE) or {}
-    if (not pending or pending.get('pending_reaction_id') != req.pending_reaction_id
+    pending = deepcopy(continuation['pending']) if continuation else state.get(PENDING_RIPOSTE) or {}
+    if continuation is None and (not pending or pending.get('pending_reaction_id') != req.pending_reaction_id
             or str(combat.id) != req.combat_id or pending.get('turn_token') != turn_token(combat)
             or req.reaction_type not in {'riposte', 'decline'}
             or (req.target_id is not None and str(req.target_id) != pending['attacker_id'])):
@@ -97,20 +98,28 @@ async def resolve_riposte(db, *, session, combat, character, req):
     if req.reaction_type == 'riposte':
         target_hp = target.get('hp_current', 0) if isinstance(target, dict) else getattr(target, 'hp_current', 0)
         character_ready = isinstance(target, Character)
-        if (not target or int(target_hp or 0) <= 0 or not riposte_option(character, combat, pending)
+        if continuation is None and (not target or int(target_hp or 0) <= 0 or not riposte_option(character, combat, pending)
                 or (character_ready and (not (pending.get('movement_owner_id') or pending.get('commanders_owner_id')) or not get_turn_state(combat, target.id).get('reaction_used')))):
             raise HTTPException(409, '当前已无法反击该攻击者，可以放弃本次反应。')
-        maneuver = spend_declared_maneuver(character, 'riposte')
+        maneuver = deepcopy(continuation['maneuver']) if continuation else spend_declared_maneuver(character, 'riposte')
         # Spend before the attack; a miss still costs both resources. No Attack
         # action or attack in the character's own turn is consumed by this hit.
         state['reaction_used'] = True
-        state.pop(PENDING_RIPOSTE)
+        state.pop(PENDING_RIPOSTE, None)
         save_turn_state(combat, character.id, state)
         try:
+            if not target or int(target_hp or 0) <= 0:
+                raise CombatAttackRollError(409, '原目标已不在场或已倒地')
             attack = await prepare_direct_attack(db, combat=combat, player=character, player_id=str(character.id),
                 target_id=pending['attacker_id'], enemies=enemies, is_ranged=False, session=session,
-                reaction_attack=True, attack_maneuver=maneuver, defer_hit_effects=character_ready)
+                reaction_attack=True, attack_maneuver=maneuver, defer_hit_effects=character_ready, allow_auto_enemy=False,
+                before_roll=lambda resolved: before_riposte(db, session, combat, character, resolved,
+                    pending, req, maneuver, continuation))
+        except RiposteProtectionPending as waiting:
+            return waiting_response(db, session, combat, character, req, waiting.frame, prompt=waiting.prompt)
         except CombatAttackRollError as exc:
+            if continuation:
+                return waiting_response(db, session, combat, character, req, continuation, cancelled=exc.detail)
             raise HTTPException(exc.status_code, exc.detail) from exc
         if attack.attack_result['hit'] and character_ready:
             from services.combat_incoming_attack_service import capture_incoming_hit, settle_incoming_hit
@@ -184,12 +193,15 @@ async def refresh_riposte_receipt(db, session, combat, origin, *, reactor_id=Non
         return
     actor = await db.get(Character, origin['actor_id'])
     target = await db.get(Character, origin['target_id'])
-    if any(entity is None or str(entity.session_id) != str(session.id) for entity in (actor, target)):
-        raise HTTPException(409, '原反击参与角色已不属于当前战役。')
     response = deepcopy(record.response)
     effect = response['reaction_effect']
+    if (actor is None or str(actor.session_id) != str(session.id)
+            or ((target is None or str(target.session_id) != str(session.id)) and effect.get('resolution') != 'interrupted')):
+        raise HTTPException(409, '原反击参与角色已不属于当前战役。')
+    if target and str(target.session_id) != str(session.id):
+        target = None
     incoming = effect.get('incoming_attack')
-    target_state = build_character_target_state(target)
+    target_state = build_character_target_state(target) if target else None
     if incoming:
         previous = incoming['target_state']
         retaliation = previous.get('retaliation')
@@ -201,7 +213,7 @@ async def refresh_riposte_receipt(db, session, combat, origin, *, reactor_id=Non
         target_state = incoming['target_state']
         if str(reactor_id) == str(target.id) and concentration_check:
             incoming['concentration_check'] = deepcopy(concentration_check)
-    prompts = [get_turn_state(combat, entity.id).get('pending_indomitable') for entity in (actor, target)]
+    prompts = [get_turn_state(combat, entity.id).get('pending_indomitable') for entity in (actor, target) if entity]
     prompt = next((item for item in prompts if item and
         ((item.get('continuation') or {}).get('pending_hit') or {}).get('riposte_origin', {}).get('key') == origin['key']), None)
     response.update(target_state=target_state, actor_state=build_character_target_state(actor),

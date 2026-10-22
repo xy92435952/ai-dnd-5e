@@ -103,7 +103,7 @@ async def resolve_protection(db, *, session, combat, character, req):
     attacker_state = get_turn_state(combat, owner_id)
     parent_key = {'ai': 'ai_attack_continuation', 'legendary': 'pending_legendary_resolution',
         'movement': 'pending_movement_attack', 'active_attack': 'pending_attack_declaration',
-        'commanders': 'pending_commanders_resolution'}.get(
+        'commanders': 'pending_commanders_resolution', 'riposte': 'pending_riposte_resolution'}.get(
         pending.get('parent_kind', 'ai'))
     parent = deepcopy(attacker_state.get(parent_key) or {})
     context = parent.get('protection') or {}

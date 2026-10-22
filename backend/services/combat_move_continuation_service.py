@@ -106,7 +106,8 @@ def record_settled_movement_hit(combat, actor_id, settled):
 
 def public_move_state(state):
     return {key: value for key, value in state.items() if key not in {
-        PENDING_MOVE, 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution'}}
+        PENDING_MOVE, 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution',
+        'pending_riposte_resolution'}}
 
 
 def movement_owner_for_prompt(pending):
@@ -225,6 +226,11 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             if protection_choice:
                 protection_trigger = deepcopy(pending)
             riposte_origin = deepcopy(((pending.get('continuation') or {}).get('pending_hit') or {}).get('riposte_origin'))
+            if protection_choice and pending.get('parent_kind') == 'riposte':
+                riposte = get_turn_state(combat, pending['attacker_id']).get('pending_riposte_resolution') or {}
+                if riposte:
+                    riposte_origin = {'key': f'reaction:{riposte["request"]["pending_reaction_id"]}',
+                        'actor_id': pending['attacker_id'], 'target_id': riposte['target_id'], 'payload': riposte['payload']}
     owner_state = get_turn_state(combat, owner_id) if combat else {}
     frame = deepcopy(owner_state.get(PENDING_MOVE))
     if not frame:
@@ -284,6 +290,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             entity_positions=dict(combat.entity_positions or {}), actor_state=actor_state,
             turn_state=public_move_state(state), pending_movement=bool(get_turn_state(combat, owner_id).get(PENDING_MOVE)),
             reaction_prompt=moved.get('reaction_prompt'), pending_save=bool(moved.get('pending_save')),
+            awaiting_attack=(moved.get('reaction_prompt') or {}).get('resolution_stage') == 'before_attack',
             combat_over=bool(moved.get('combat_over')), outcome=moved.get('outcome'))
         if protection_receipts:
             owner_state = get_turn_state(combat, owner_id)
@@ -298,6 +305,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                     previous = deepcopy(record.response)
                     previous.update(combat_revision=stamp, movement_result=deepcopy(moved),
                         pending_movement=response['pending_movement'], pending_save=response['pending_save'],
+                        awaiting_attack=response['awaiting_attack'],
                         reaction_prompt=response['reaction_prompt'], entity_positions=response['entity_positions'],
                         combat_over=response['combat_over'], outcome=response['outcome'],
                         turn_state=public_move_state(get_turn_state(combat, origin['actor_id'])))
@@ -305,7 +313,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                         actor_id=origin['actor_id'], payload=origin['payload'], response=previous)
         if (response.get('target_state') or {}).get('target_id') == req.character_id:
             response['target_state'] = {**response['target_state'], **actor_state}
-        if protection_trigger:
+        if protection_trigger and protection_trigger.get('parent_kind') != 'riposte':
             attacks = [*moved.get('opportunity_attacks', []), *moved.get('ready_action_results', [])]
             triggered = next((entry for entry in attacks
                 if entry.get('actor_id') == protection_trigger['attacker_id'] and entry.get('attack_result')), None)
@@ -321,7 +329,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                 actor_id=owner_id, payload=move_command_payload(move_req), response=moved)
         remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=req.character_id,
             payload=payload, response=response)
-        if riposte_origin:
+        if riposte_origin and not response['awaiting_attack']:
             from services.combat_riposte_service import refresh_riposte_receipt
             await refresh_riposte_receipt(db, session, combat, riposte_origin,
                 reactor_id=req.character_id, concentration_check=response.get('concentration_check'),
