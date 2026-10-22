@@ -37,7 +37,7 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
         incoming = capture_incoming_hit(target, attacker_id=caster_id, attacker_name=caster_name,
             attack_roll=attack_roll, damage=0, damage_type=None, is_ranged=spell_attack_is_ranged(spell))
     incoming.update(resolution_stage='before_hit_confirmation', ready_spell_hit_owner_id=str(caster_id),
-        movement_owner_id=str(target_id))
+        movement_owner_id=str(ready_action.get('_movement_owner_id') or target_id))
     prompt = await offer_incoming_reaction(db, session, combat, target, incoming)
     if not prompt:
         return
@@ -70,13 +70,15 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req):
     caster_id = incoming.get('ready_spell_hit_owner_id')
     caster_ts = get_turn_state(combat, caster_id)
     frame = deepcopy(caster_ts.get(FRAME) or {})
-    parent = ts.get(PENDING_MOVE) or {}
+    owner_id = incoming.get('movement_owner_id') or str(character.id)
+    parent = get_turn_state(combat, owner_id).get(PENDING_MOVE) or {}
     entries = parent.get('ready_actions') or []
     if (frame.get('combat_id') != str(combat.id) or frame.get('turn_token') != turn_token(combat)
             or frame.get('target_id') != str(character.id) or req.pending_spell_id
             or frame.get('pending_reaction_id') != req.pending_reaction_id
             or parent.get('phase') != 'ready' or not entries
-            or entries[-1].get('actor_id') != caster_id or not entries[-1].get('pending_defense')):
+            or entries[-1].get('actor_id') != caster_id or entries[-1].get('target_id') != str(character.id)
+            or not entries[-1].get('pending_defense')):
         raise HTTPException(409, '准备法术或原移动已经改变，请刷新。')
     if req.reaction_type not in {'shield', 'decline'}:
         raise HTTPException(409, '请先完成准备法术的护盾术选择。')
@@ -144,11 +146,11 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req):
     ready_result.update(awaiting_damage=False, pending_defense=False)
     ready_result['turn_state']['ready_action_resolved']['awaiting_damage'] = False
     save_turn_state(combat, caster_id, ready_result['turn_state'])
-    state = get_turn_state(combat, character.id)
+    state = get_turn_state(combat, owner_id)
     parent = deepcopy(state[PENDING_MOVE])
     parent['ready_actions'][-1] = deepcopy(ready_result)
     state[PENDING_MOVE] = parent
-    save_turn_state(combat, character.id, state)
+    save_turn_state(combat, owner_id, state)
     return {'action': 'spell', 'reaction_type': req.reaction_type, 'reaction_resolved': True,
         'pending_reaction_id': req.pending_reaction_id, 'pending_defense': False,
         'reaction_effect': {**effect, 'class_resources': dict(character.class_resources or {})},

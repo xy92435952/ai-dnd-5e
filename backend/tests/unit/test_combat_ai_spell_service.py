@@ -1,6 +1,21 @@
 import pytest
 
 
+@pytest.mark.parametrize('hp,death_saves,ready_target,expected', [
+    (10, {}, None, True),
+    (0, {'stable': True}, None, False),
+    (0, {'stable': True}, 'ward', True),
+    (0, {'failures': 2}, 'ward', True),
+    (0, {'failures': 3}, 'ward', False),
+    (0, {'stable': True}, 'other', False),
+])
+def test_ready_spell_retains_downed_target_without_changing_ai_target_policy(hp, death_saves, ready_target, expected):
+    from services.combat_ai_spell_service import _has_valid_ai_damage_target
+    assert _has_valid_ai_damage_target('ward', is_enemy=True, enemies_alive=[],
+        all_characters=[{'id': 'ward', 'hp_current': hp, 'death_saves': death_saves}],
+        ready_target_id=ready_target) is expected
+
+
 class FakeSpellService:
     def __init__(self, spell, spell_name="Magic Bolt"):
         self.spell = spell

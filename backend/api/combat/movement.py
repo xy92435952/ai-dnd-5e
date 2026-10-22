@@ -388,25 +388,33 @@ async def _execute_combat_move_segment(
             await settle_jump_landing(db, session, combat, mover, movement_cost_breakdown['jump'])
             stand_result.conditions = list(mover.conditions or [])
 
-    if moved_distance > 0 and cur:
+    # Resume the exact participant whose Ready trigger is waiting. Earlier
+    # participants have already completed this square; later ones are unvisited.
+    ready_triggers = (continuation or {}).get('ready_triggers')
+    if ready_triggers is None:
+        ready_triggers = ([{'target_id': str(req.entity_id), 'from': dict(cur), 'to': dict(destination)},
+            *[{'target_id': entry['target_id'], 'from': dict(entry['from']), 'to': dict(entry['to'])}
+                for entry in (grapple_drag or {}).get('targets', []) if entry.get('applied')]]
+            if moved_distance > 0 and cur else [])
+    trigger_index = (continuation or {}).get('ready_trigger_index', 0)
+    for index in range(trigger_index, len(ready_triggers)):
+        trigger = ready_triggers[index]
+        # Nested movement may have displaced a participant; never restore its
+        # old location or evaluate a stale departure/arrival at the new square.
+        if (combat.entity_positions or {}).get(trigger['target_id']) != trigger['to']:
+            continue
         new_ready_results = await resolve_ready_actions_for_movement(
-            db=db,
-            session=session,
-            combat=combat,
-            moving_id=str(req.entity_id),
-            old_pos=cur,
-            new_pos=destination,
-            combat_service=svc,
-            has_ally_adjacent_to=_has_ally_adjacent_to,
+            db=db, session=session, combat=combat,
+            moving_id=trigger['target_id'], old_pos=trigger['from'], new_pos=trigger['to'],
+            combat_service=svc, has_ally_adjacent_to=_has_ally_adjacent_to,
             resolve_opportunity_attacks=_resolve_opportunity_attacks,
-            allow_incoming_reactions=True,
+            allow_incoming_reactions=True, movement_owner_id=str(req.entity_id),
         )
         ready_action_results = [*ready_action_results, *new_ready_results]
         from services.combat_movement_protection_service import clear_unavailable_movement_attacks
         clear_unavailable_movement_attacks(db, session, combat, req.entity_id, source='ready')
         ts = _get_ts(combat, req.entity_id)
-        if ready_action_results:
-            positions = dict(combat.entity_positions or positions)
+        positions = dict(combat.entity_positions or positions)
         pending_prompt = next((entry.get('reaction_prompt') for entry in new_ready_results if entry.get('reaction_prompt')), None)
         if pending_prompt:
             from services.combat_move_continuation_service import pause_move
@@ -415,7 +423,8 @@ async def _execute_combat_move_segment(
                 turn_state=_get_ts(combat, req.entity_id), stand_result=stand_result, evasive=evasive,
                 opp_results=opp_results, movement_cost=movement_cost, movement_cost_breakdown=movement_cost_breakdown,
                 grapple_drag=grapple_drag, phase='ready', movement_start=cur, moved_distance=moved_distance,
-                movement_stop=movement_stop, ready_action_results=ready_action_results)
+                movement_stop=movement_stop, ready_action_results=ready_action_results,
+                ready_trigger_index=index, ready_triggers=ready_triggers)
 
     hazard_result = None
     if moved_distance > 0 and ((route_context or {}).get('air_step') or {}).get('last', True):
@@ -439,7 +448,7 @@ async def _execute_combat_move_segment(
 
     if moved_distance > 0:
         for dragged in (grapple_drag or {}).get('targets',[]):
-            if dragged.get('rescue') and dragged.get('applied'):
+            if dragged.get('applied'):
                 passenger_hazard=await apply_movement_hazard(db=db,session=session,combat_state=combat,
                     entity_id=dragged['target_id'],position=positions[dragged['target_id']],combat_service=svc)
                 if passenger_hazard:

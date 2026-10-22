@@ -15,12 +15,14 @@ PENDING_MOVE = 'pending_movement_continuation'
 
 
 async def resolve_movement_hit(db, session, combat, character, *, attacker, result,
-                               damage_components, movement_stop=None, is_ranged=False, source='opportunity', deferred_hit_effects=None):
+                               damage_components, movement_stop=None, is_ranged=False, source='opportunity',
+                               deferred_hit_effects=None, movement_owner_id=None):
+    movement_owner_id = str(movement_owner_id or character.id)
     if not result.attack_roll['hit']:
         from services.combat_riposte_service import offer_riposte
         prompt = await offer_riposte(db, session, combat, character, attacker_id=attacker['id'],
             attacker_name=attacker['name'], attack=result.attack_roll, is_ranged=is_ranged,
-            movement_owner_id=character.id)
+            movement_owner_id=movement_owner_id)
         label = '借机攻击' if source == 'opportunity' else '准备攻击'
         narration = f"{attacker['name']} 的{label}未命中 {character.name}。" + ('等待反击选择。' if prompt else '')
         payload = {**result.to_dict(), 'actor_id': str(attacker['id']),
@@ -32,7 +34,7 @@ async def resolve_movement_hit(db, session, combat, character, *, attacker, resu
         attacker_name=attacker['name'], attack_roll=result.attack_roll, damage=result.damage,
         damage_type=result.damage_type or damage_components[0]['damage_type'],
         damage_components=damage_components, is_ranged=is_ranged)
-    pending['movement_owner_id'] = str(character.id)
+    pending['movement_owner_id'] = movement_owner_id
     if deferred_hit_effects:
         pending['deferred_hit_effects'] = deepcopy(deferred_hit_effects)
     prompt = await offer_incoming_reaction(db, session, combat, character, pending)
@@ -59,7 +61,8 @@ async def resolve_movement_hit(db, session, combat, character, *, attacker, resu
 
 def save_paused_move(combat, req, *, turn_state, stand_result, evasive, opp_results,
                      movement_cost, movement_cost_breakdown, grapple_drag, phase='opportunity',
-                     movement_start=None, moved_distance=0, movement_stop=None, ready_action_results=None):
+                     movement_start=None, moved_distance=0, movement_stop=None, ready_action_results=None,
+                     ready_trigger_index=0, ready_triggers=None):
     # Never persist ORM logs or an old copy of the actor's reaction/resources.
     from services.combat_death_save_service import turn_token
     frame = {'request': req.model_dump(), 'stand': {'stood_up': stand_result.stood_up,
@@ -67,6 +70,7 @@ def save_paused_move(combat, req, *, turn_state, stand_result, evasive, opp_resu
         'origin': deepcopy(combat.entity_positions[req.entity_id]), 'turn_token': turn_token(combat),
         'phase': phase, 'movement_start': deepcopy(movement_start), 'moved_distance': moved_distance,
         'movement_stop': deepcopy(movement_stop), 'ready_actions': deepcopy(ready_action_results or []),
+        'ready_trigger_index': ready_trigger_index, 'ready_triggers': deepcopy(ready_triggers),
         'evasive': deepcopy(evasive), 'opportunities': [
             {key: deepcopy(value) for key, value in entry.items() if key not in {'log', 'reaction_prompt'}}
             for entry in opp_results], 'movement_cost': movement_cost,
@@ -152,12 +156,13 @@ async def refresh_movement_hit_state(db, combat, owner_id, reactor_id, response)
             retaliation.update(target_state=build_character_target_state(reactor), target_new_hp=reactor.hp_current)
             if response.get('concentration_check'):
                 retaliation['concentration_check'] = deepcopy(response['concentration_check'])
-        if str(owner_id) == str(reactor_id) and response.get('concentration_check'):
+        defender_id = result.get('target_id') or owner_id
+        if str(defender_id) == str(reactor_id) and response.get('concentration_check'):
             incoming['concentration_check'] = deepcopy(response['concentration_check'])
-        mover = await db.get(Character, owner_id)
-        incoming['target_state'] = {**target, **build_character_target_state(mover)}
+        defender = await db.get(Character, defender_id)
+        incoming['target_state'] = {**target, **build_character_target_state(defender)}
         result['target_state'] = deepcopy(incoming['target_state'])
-        result['target_new_hp'] = mover.hp_current
+        result['target_new_hp'] = defender.hp_current
     state[PENDING_MOVE] = frame
     save_turn_state(combat, owner_id, state)
 
@@ -245,6 +250,11 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     from services.combat_death_save_service import turn_token
     if frame['turn_token'] != turn_token(combat) or frame['origin'] != (combat.entity_positions or {}).get(owner_id):
         raise HTTPException(409, '待恢复移动的位置或回合已经改变，请刷新。')
+    triggers = frame.get('ready_triggers') or []
+    if triggers:
+        trigger = triggers[frame.get('ready_trigger_index', 0)]
+        if trigger['to'] != (combat.entity_positions or {}).get(trigger['target_id']):
+            raise HTTPException(409, '待结算移动的受击者位置已经改变，请刷新。')
 
     with atomic_combat_batch(db):
         response = await resolve_reaction(session_id, req, db, user_id)
@@ -252,7 +262,9 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         if protection_choice or protection_receipts:
             protection_receipts.append({'key': key, 'actor_id': req.character_id, 'payload': payload})
         settled = (response.get('reaction_effect') or {}).get('incoming_attack')
-        if settled and str((settled.get('target_state') or {}).get('target_id')) == str(owner_id):
+        active_target = ((frame.get('ready_actions') or [{}])[-1].get('target_id')
+            if frame.get('phase') == 'ready' else owner_id)
+        if settled and str((settled.get('target_state') or {}).get('target_id')) == str(active_target):
             record_settled_movement_hit(combat, owner_id, settled)
         await refresh_movement_hit_state(db, combat, owner_id, req.character_id, response)
         state = get_turn_state(combat, owner_id)

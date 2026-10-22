@@ -32,7 +32,7 @@ from services.combat_spell_roll_service import (
     spell_requires_attack_roll,
 )
 from services.combat_spell_target_service import parse_spell_range_tiles
-from services.dnd_rules import can_receive_ordinary_healing, roll_attack, roll_dice
+from services.dnd_rules import can_receive_ordinary_healing, get_life_state, roll_attack, roll_dice
 from services.spell_service import spell_service
 
 svc = CombatService()
@@ -98,13 +98,16 @@ def _has_valid_ai_damage_target(
     is_enemy: bool,
     enemies_alive: list[dict[str, Any]],
     all_characters: list[dict[str, Any]],
+    ready_target_id: str | None = None,
 ) -> bool:
     if not target_id:
         return False
     target = str(target_id)
     legal_targets = all_characters if is_enemy else enemies_alive
     return any(
-        str(item.get("id")) == target and int(item.get("hp_current", 0) or 0) > 0
+        str(item.get("id")) == target and (
+            int(item.get("hp_current", 0) or 0) > 0
+            or (target == ready_target_id and get_life_state(item) in {'dying', 'stable'}))
         for item in legal_targets
     )
 
@@ -438,6 +441,7 @@ async def resolve_ai_spell_action(
                 is_enemy=is_enemy,
                 enemies_alive=enemies_alive,
                 all_characters=all_characters,
+                ready_target_id=(ready_cast or {}).get('target_id'),
             )
         ):
             return None

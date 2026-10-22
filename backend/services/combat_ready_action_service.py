@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import Any
 
 from fastapi import HTTPException
@@ -297,6 +298,7 @@ async def resolve_ready_actions_for_movement(
     has_ally_adjacent_to,
     resolve_opportunity_attacks=None,
     allow_incoming_reactions: bool = False,
+    movement_owner_id: str | None = None,
 ) -> list[dict[str, Any]]:
     if not old_pos or not new_pos or old_pos == new_pos:
         return []
@@ -312,7 +314,10 @@ async def resolve_ready_actions_for_movement(
     for actor_id in list(states):
         # A nested reaction may already have consumed another actor's Ready.
         turn_state = get_turn_state(combat, actor_id)
-        ready = turn_state.get("ready_action") or {}
+        ready = deepcopy(turn_state.get("ready_action") or {})
+        # A dragged target can defend while a different creature owns the route.
+        # Keep this per-trigger context out of the held Ready declaration.
+        ready['_movement_owner_id'] = str(movement_owner_id or moving_id)
         if not _ready_action_matches_movement(
             ready,
             actor_id,
@@ -456,7 +461,8 @@ async def _resolve_ready_attack(
             has_ally_adjacent_to=has_ally_adjacent_to,
             reaction_attack=True,
             defer_hit_effects=allow_incoming_reactions,
-            before_roll=(lambda target: ready_character_protection(db, session, combat, actor, target)) if allow_incoming_reactions else None,
+            before_roll=(lambda target: ready_character_protection(db, session, combat, actor, target,
+                movement_owner_id=ready_action.get('_movement_owner_id'))) if allow_incoming_reactions else None,
         )
     except MovementProtectionPending as waiting:
         return waiting.result
@@ -511,7 +517,8 @@ async def _resolve_ready_attack(
         entry = await resolve_movement_hit(db, session, combat, character,
             attacker={'id': actor_id, 'name': actor.name}, result=raw_result,
             damage_components=prepared.damage_components, is_ranged=is_ranged, source='ready',
-            deferred_hit_effects=prepared.deferred_hit_effects)
+            deferred_hit_effects=prepared.deferred_hit_effects,
+            movement_owner_id=ready_action.get('_movement_owner_id'))
         incoming_result, reaction_prompt = entry['result'], entry['reaction_prompt']
         if not incoming_result['awaiting_damage']:
             target_new_hp = character.hp_current
@@ -657,6 +664,7 @@ def _character_ai_spell_snapshot(character: Character) -> dict[str, Any]:
         "id": str(character.id),
         "name": character.name,
         "hp_current": character.hp_current,
+        "death_saves": dict(character.death_saves or {}),
         "hp_max": derived.get("hp_max"),
         "ac": derived.get("ac"),
         "conditions": list(character.conditions or []),
@@ -862,7 +870,8 @@ async def _resolve_enemy_ready_attack(
     if allow_incoming_reactions and not target.is_enemy:
         from services.combat_movement_protection_service import prepare_movement_protection, protection_wait_result
         character = await db.get(Character, target.id)
-        prompt, protection = await prepare_movement_protection(db, session, combat, enemy_actor, character, source='ready')
+        prompt, protection = await prepare_movement_protection(db, session, combat, enemy_actor, character,
+            source='ready', movement_owner_id=ready_action.get('_movement_owner_id'))
         if prompt:
             return protection_wait_result(enemy_actor, character, prompt, source='ready')
         turn_state = get_turn_state(combat, actor_id)
@@ -935,7 +944,8 @@ async def _resolve_enemy_ready_attack(
             attack_result_obj.attack_roll = attack_result
             entry = await resolve_movement_hit(db, session, combat, character,
                 attacker=enemy_actor, result=attack_result_obj, is_ranged=is_ranged, source='ready',
-                damage_components=sustained.damage_components)
+                damage_components=sustained.damage_components,
+                movement_owner_id=ready_action.get('_movement_owner_id'))
             incoming_result, reaction_prompt = entry['result'], entry['reaction_prompt']
             if not incoming_result['awaiting_damage']:
                 target_new_hp = character.hp_current
@@ -959,7 +969,8 @@ async def _resolve_enemy_ready_attack(
         character = await db.get(Character, target.id)
         attack_result_obj.attack_roll = attack_result
         entry = await resolve_movement_hit(db, session, combat, character,
-            attacker=enemy_actor, result=attack_result_obj, is_ranged=is_ranged, source='ready', damage_components=())
+            attacker=enemy_actor, result=attack_result_obj, is_ranged=is_ranged, source='ready', damage_components=(),
+            movement_owner_id=ready_action.get('_movement_owner_id'))
         incoming_result, reaction_prompt = entry['result'], entry['reaction_prompt']
         target_new_hp = character.hp_current
 
@@ -1535,7 +1546,8 @@ async def _resolve_enemy_ready_spell(
         return fail_ready_spell("enemy_ready_spell_slots_not_supported")
 
     target_character = await db.get(Character, moving_id)
-    if not target_character or int(target_character.hp_current or 0) <= 0:
+    from services.dnd_rules import get_life_state
+    if not target_character or get_life_state(target_character) == 'dead':
         return fail_ready_spell("target_not_found")
 
     state = session.game_state or {}
