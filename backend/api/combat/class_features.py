@@ -14,7 +14,7 @@ from api.deps import (
     get_user_id,
     get_session_or_404,
 )
-from api.combat._shared import _broadcast_combat, _get_ts, svc
+from api.combat._shared import _broadcast_combat, _get_ts, svc, _project_ai_control_prompts_for_user
 from api.combat.schemas import ClassFeatureRequest
 from services.combat_class_feature_service import (
     CombatClassFeatureError,
@@ -57,7 +57,8 @@ async def use_class_feature(
     receipt_key = f'feature:{req.request_id}' if req.request_id else None
     if receipt_key:
         replay = await replay_for_current_operator(db,session,user_id,receipt_key,req.model_dump())
-        if replay is not None: return replay
+        if replay is not None:
+            return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
     if not session.combat_active:
         raise HTTPException(400, "当前不在战斗中")
 
@@ -103,7 +104,7 @@ async def use_class_feature(
     try:
         if req.feature_name == 'arcane_charge':
             result = await resolve_arcane_charge(db, session=session, player=player, combat=combat,
-                turn_state=turn_state, destination=req.destination)
+                turn_state=turn_state, destination=req.destination, command=req.model_dump())
         elif req.feature_name == 'weapon_recall':
             from services.weapon_bond_service import resolve_combat_weapon_recall
             result = await resolve_combat_weapon_recall(db, session=session, character=player, combat=combat,
@@ -153,7 +154,7 @@ async def use_class_feature(
         "target_name": target_character.name,
         "target_state": target_state,
         "actor_state": actor_state,
-        "turn_state": result.turn_state,
+        "turn_state": {key: value for key, value in result.turn_state.items() if key != 'pending_indomitable'},
         "class_resources": result.class_resources,
     }
     if result.dice_roll is not None:
@@ -163,6 +164,9 @@ async def use_class_feature(
 
     response = {
         "action": "class_feature",
+        "actor_id": str(player_id),
+        "pending_save": bool(result.reaction_prompt),
+        "reaction_prompt": result.reaction_prompt,
         "feature": req.feature_name,
         "narration": narration,
         "turn_state": result.turn_state,
@@ -196,6 +200,7 @@ async def use_class_feature(
         combat,
         CombatUpdate(
             action="class_feature",
+            reaction_prompt=result.reaction_prompt,
             actor_id=str(player_id),
             actor_name=player.name,
             narration=narration,
@@ -210,7 +215,7 @@ async def use_class_feature(
         db=db,
     )
 
-    return response
+    return await _project_ai_control_prompts_for_user(db, session, user_id, response)
 
 
 def _assert_class_feature_target_in_combat(target_id: str, combat: CombatState) -> None:

@@ -756,3 +756,6 @@ Goal3.1增量K23b：普通真人魔法飞弹接独立护盾／放弃触发，无
 
 
 > Goal3.1增量K25c：持久机动／角色准备移动在进入格并付费后保存hazard阶段，source=reaction_move绑定所属者／depth／participant_index；选择只结算该参与者，再从本格准备触发继续，不重走格、不重付反应／闪避骰。新增伤害回调保留旧专注／抗性处理，准确原父帧及子回执同步；同角色嵌套帧与拖拽第三者、提交前后故障、多人的私有提示／控制转交已验。新增26HTTP＋1前端，最终十二文件337、前端149及strict lint/build/OpenAPI111/types/7文件compile/diff通过，夹具失败和详细证据见专项文档K25c。真人推离／瞬移／中断跳跃、旧无持久父帧／怪物准备移动及完整环境专注／伤害防御继续；完整战士及后续PHB高环／Xanathar／Tasha保持active，仅本地未部署。
+
+
+> Goal3.1增量K25d：奥能冲锋以source=arcane_charge保存已完成瞬移和原职业特性请求，危险豁免完成后原子刷新feature／reaction回执，公共职业特性日志移除pending_indomitable；HTTP响应及重放走当前控制者投影。普通持久跳跃被打断时先结束飞行并完成一次落地检定，再以phase=hazard及terminal_move_response保存终止路线，恢复绕过路线段／落地检定，沿用原移动和全部子回执事务。新增31HTTP＋2前端，最终后端十二文件267、前端三文件60、strict lint/build3.41秒/OpenAPI111/types/10文件compile/diff通过；阶段证据见专项文档K25d。真人推离、其他瞬移、环境伤后专注／反应链及完整战技／奥法施法与战士终验仍待续。Goal3.1 active，后续PHB高环与Xanathar／Tasha Goal9–13不变；仅本地，未推送／部署／改真人档或API配置。

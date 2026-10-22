@@ -124,6 +124,28 @@ describe('useCombatPlayerActions', () => {
     expect(deps.setIsProcessing).toHaveBeenLastCalledWith(false)
   })
 
+  it.each([false, true])('retains a committed Arcane Charge save prompt when snapshot failure is %s', async (snapshotFails) => {
+    const prompt = { character_id: 'char-1', pending_reaction_id: 'landing-save', trigger: 'failed_saving_throw' }
+    const turnState = { arcane_charge_used: true, pending_indomitable: prompt, movement_used: 3 }
+    classFeatureMock.mockResolvedValueOnce({
+      narration: '已到达落点，等待环境豁免选择。', pending_save: true, reaction_prompt: prompt,
+      hp_current: 4, turn_state: turnState, class_resources: { indomitable_remaining: 2 },
+      actor_state: { target_id: 'char-1', hp_current: 4, position: { x: 5, y: 6 } },
+    })
+    const loadCombatSnapshot = vi.fn()
+    if (snapshotFails) loadCombatSnapshot.mockRejectedValueOnce(new Error('network'))
+    else loadCombatSnapshot.mockResolvedValueOnce({})
+    const { result, deps, processingRef } = renderActions({ loadCombatSnapshot })
+    await act(() => result.current.handleClassFeature('arcane_charge', { destination: '5_6' }))
+    expect(deps.setTurnState).toHaveBeenCalledWith(turnState)
+    expect(deps.setClassResources).toHaveBeenCalledWith({ indomitable_remaining: 2 })
+    expect(loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(sessionStorage.getItem('combat-feature:sess-1:char-1')).toBeNull()
+    expect(classFeatureMock).toHaveBeenCalledTimes(1)
+    expect(deps.showDice).not.toHaveBeenCalled()
+    expect(processingRef.current).toBe(false)
+  })
+
   it('shows the actual server feature result and applies player hp', async () => {
     const { result, deps } = renderActions()
 

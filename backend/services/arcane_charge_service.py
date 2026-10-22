@@ -4,8 +4,9 @@ from sqlalchemy.orm.attributes import flag_modified
 from services.combat_action_rules_service import CombatActionRuleError, validate_can_take_action
 from services.combat_class_feature_service import CombatClassFeatureError, CombatClassFeatureResult
 from services.combat_core_spell_service import apply_core_spell, validate_teleport
-from services.combat_hazard_service import apply_movement_hazard, hazard_result_to_log_text
-from services.combat_turn_state_service import save_turn_state
+from services.combat_hazard_service import hazard_result_to_log_text
+from services.combat_hazard_decision_service import hazard_with_choice
+from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.dnd_rules import get_effective_derived, get_effective_hp_max, get_temporary_hp
 
 
@@ -23,7 +24,7 @@ def arcane_charge_error(character, turn_state):
     return None
 
 
-async def resolve_arcane_charge(db, *, session, player, combat, turn_state, destination):
+async def resolve_arcane_charge(db, *, session, player, combat, turn_state, destination, command=None):
     try:
         validate_can_take_action(player)
     except CombatActionRuleError as exc:
@@ -39,16 +40,20 @@ async def resolve_arcane_charge(db, *, session, player, combat, turn_state, dest
     if effect.enemies_changed:
         session.game_state = {**(session.game_state or {}), 'enemies': enemies}
         flag_modified(session, 'game_state')
-    # Only the destination is entered; cells crossed by a teleport do not trigger hazards.
-    hazard = await apply_movement_hazard(db=db, session=session, combat_state=combat,
-        entity_id=str(player.id), position=combat.entity_positions[str(player.id)])
     turn_state['arcane_charge_used'] = True
     save_turn_state(combat, player.id, turn_state)
     point = combat.entity_positions[str(player.id)]
     narration = f'{player.name}借动作如潮瞬移至({point["x"]}, {point["y"]})，不消耗移动力，不触发借机攻击。'
+    # The teleport and its cost are final; only the destination's hazard waits.
+    hazard, prompt = await hazard_with_choice(db, session=session, combat=combat,
+        entity_id=str(player.id), position=point, continuation={'source': 'arcane_charge',
+            'feature_request': command, 'feature_narration': narration})
+    turn_state = get_turn_state(combat, player.id)
     if hazard:
         narration += hazard_result_to_log_text(hazard)
+    if prompt:
+        narration += '已到达落点，等待环境豁免选择。'
     return CombatClassFeatureResult(narration=narration, dice_roll=None, turn_state=turn_state,
         class_resources=dict(player.class_resources or {}), character_class='Fighter',
         hp_max=get_effective_hp_max(player), temporary_hp=get_temporary_hp(player), target=player,
-        effects={**effect.dice_detail, 'hazard_result': hazard})
+        effects={**effect.dice_detail, 'hazard_result': hazard}, reaction_prompt=prompt)

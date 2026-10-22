@@ -96,8 +96,8 @@ async def settle_interrupted_level_jump(db, session, combat, actor, jump, stop):
     opportunity attack or Ready-movement event occurs on this vertical contact.
     """
     from models import GameLog
-    from services.combat_hazard_service import apply_movement_hazard, hazard_result_to_log_text
-    from services.combat_service import CombatService
+    from services.combat_hazard_service import hazard_result_to_log_text
+    from services.combat_hazard_decision_service import movement_hazard_with_choice
     from services.combat_turn_state_service import get_turn_state, save_turn_state
     position = dict(combat.entity_positions[str(actor.id)])
     state = get_turn_state(combat, actor.id)
@@ -110,11 +110,11 @@ async def settle_interrupted_level_jump(db, session, combat, actor, jump, stop):
     result.pop('landing_check', None)
     if 'prone' not in normalize_conditions(actor.conditions or []):
         await settle_jump_landing(db, session, combat, actor, result)
-    hazard = await apply_movement_hazard(db=db, session=session, combat_state=combat,
-        entity_id=str(actor.id), position=position, combat_service=CombatService())
+    hazard, prompt = await movement_hazard_with_choice(db, session=session, combat=combat,
+        entity_id=str(actor.id), position=position, owner_id=str(actor.id))
     if settle_unconscious_landing(actor, result) and hazard:
         hazard['conditions'] = list(actor.conditions or [])
     if hazard:
         db.add(GameLog(session_id=str(session.id), role='system', content=hazard_result_to_log_text(hazard),
             log_type='combat', dice_result={'hazard': hazard}))
-    return {'jump': result, 'hazard_result': hazard}
+    return {'jump': result, 'hazard_result': hazard, 'reaction_prompt': prompt}

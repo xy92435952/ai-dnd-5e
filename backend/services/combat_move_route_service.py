@@ -197,6 +197,10 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
         if (continuation['request'] != req.model_dump() or continuation['turn_token'] != turn_token(combat)
                 or continuation['origin'] != start):
             raise HTTPException(409, '待恢复移动的请求、位置或回合已经改变，请刷新。')
+        if continuation.get('terminal_move_response'):
+            from services.combat_jump_hazard_service import resume_landing_response
+            response = resume_landing_response(actor, continuation)
+            return await _finish_route(db, session, combat, req, _merge(response, route, req))
     else:
         if not session.combat_active:
             raise HTTPException(400, '当前不在战斗中')
@@ -297,6 +301,14 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
         response['conditions'] = list(movement_value(actor, 'conditions', []) or [])
         response['movement']['conditions'] = list(movement_value(actor, 'conditions', []) or [])
         merged = _merge(response, route, req)
+        if landed.get('reaction_prompt'):
+            from services.combat_jump_hazard_service import pause_landing_response
+            return await pause_landing_response(db, session, combat, req, route, response, merged,
+                landed['reaction_prompt'])
+    return await _finish_route(db, session, combat, req, merged)
+
+
+async def _finish_route(db, session, combat, req, merged):
     state = get_turn_state(combat, req.entity_id)
     state.pop('jump_in_flight', None)
     save_turn_state(combat, req.entity_id, state)
@@ -306,11 +318,11 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
     merged['combat'] = await _build_combat_snapshot(db, session, combat, viewer_character_id=req.entity_id)
     from services.combat_outcome_service import check_and_cleanup_combat_outcome
     from api.combat.movement import svc
-    over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session_id,
+    over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=str(session.id),
         enemies=list((session.game_state or {}).get('enemies') or []), check_combat_over=svc.check_combat_over)
     if over:
         merged.update(combat_over=True, outcome=outcome, combat=None)
-    db.add(GameLog(session_id=session_id, role='system', content=merged['narration'], log_type='combat', dice_result=merged['movement']))
+    db.add(GameLog(session_id=str(session.id), role='system', content=merged['narration'], log_type='combat', dice_result=merged['movement']))
     return merged
 
 

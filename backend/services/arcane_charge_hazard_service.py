@@ -1,0 +1,60 @@
+"""Finish a destination hazard without repeating Arcane Charge or Action Surge."""
+from copy import deepcopy
+
+from fastapi import HTTPException
+
+from models import GameLog
+from services.combat_command_service import combat_receipt, remember_combat_response
+from services.combat_hazard_decision_service import hazard_choice_response
+from services.combat_hazard_service import apply_hazard_damage_to_character, hazard_result_to_log_text
+from services.combat_turn_state_service import get_turn_state
+from services.combat_reaction_command_service import reaction_command_payload
+from services.state_revision_service import commit_revisioned, combat_revision_after_commit
+
+
+async def resume_arcane_charge_hazard(db, *, session, combat, character, req, continuation, save):
+    from api.combat._shared import _build_combat_snapshot, _broadcast_combat
+    from api.combat.class_features import _class_feature_entity_state
+    from services.combat_outcome_service import check_and_cleanup_combat_outcome
+    from services.combat_service import CombatService
+    from schemas.ws_events import CombatUpdate
+    state = get_turn_state(combat, character.id)
+    current = (combat.turn_order or [])[combat.current_turn_index]
+    if (not state.get('arcane_charge_used') or str(current.get('character_id')) != str(character.id)
+            or (combat.entity_positions or {}).get(str(character.id)) != continuation['position']):
+        raise HTTPException(409, '奥能冲锋的落点或所属回合已经改变，请刷新。')
+    hazard = apply_hazard_damage_to_character(character, continuation['hazard'], saving_throw=save)
+    narration = hazard_result_to_log_text(hazard)
+    db.add(GameLog(session_id=session.id, role='system', log_type='combat', content=narration,
+        dice_result={'hazard': hazard}))
+    over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
+        enemies=list((session.game_state or {}).get('enemies') or []), check_combat_over=CombatService().check_combat_over)
+    target = {**_class_feature_entity_state(character), 'position': deepcopy(continuation['position'])}
+    response = {**hazard_choice_response(character, req, hazard, save, narration),
+        'actor_id': str(character.id), 'actor_state': target, 'target_state': target,
+        'turn_state': get_turn_state(combat, character.id), 'combat_over': over, 'outcome': outcome,
+        'combat_revision': combat_revision_after_commit(db, session),
+        'combat': None if over else await _build_combat_snapshot(db, session, combat, viewer_character_id=str(character.id))}
+    command = continuation.get('feature_request') or {}
+    if command.get('request_id'):
+        key = f"feature:{command['request_id']}"
+        previous = combat_receipt(session, key)
+        if previous and previous.response:
+            feature = deepcopy(previous.response)
+            feature.update({key: deepcopy(response[key]) for key in ('pending_save', 'reaction_prompt',
+                'actor_state', 'target_state', 'turn_state', 'class_resources', 'combat_over', 'outcome', 'combat_revision', 'combat')})
+            feature.update(hp_current=character.hp_current, temporary_hp=target.get('temporary_hp', 0),
+                narration=continuation['feature_narration'] + narration)
+            for field in ('dice_result', 'special_action'):
+                feature[field] = {**feature[field], 'hazard_result': deepcopy(hazard),
+                    **{key: deepcopy(feature[key]) for key in ('actor_state', 'target_state', 'turn_state', 'class_resources', 'narration')}}
+            remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=str(character.id),
+                payload=command, response=feature)
+    remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
+        actor_id=str(character.id), payload=reaction_command_payload(req), response=response)
+    await commit_revisioned(db, session, session_changed=over, combat_changed=True)
+    await _broadcast_combat(session, None if over else combat, CombatUpdate(action='saving_throw',
+        actor_id=str(character.id), actor_name=character.name, target_id=str(character.id),
+        target_state=target, actor_state=target, narration=narration, dice_result=response['dice_result'],
+        combat_over=over, outcome=outcome), db=db)
+    return response
