@@ -316,6 +316,14 @@ async def damage_roll(
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
 ):
+    """命中确认后掷伤害骰；需要防御反应时等待选择，完成后返回最终伤害。"""
+    from api.combat._shared import _project_combat_event_for_user
+    response = await _execute_damage_roll(session_id, req, db, user_id)
+    session = await get_session_or_404(session_id, db)
+    return await _project_combat_event_for_user(db, session, user_id, response)
+
+
+async def _execute_damage_roll(session_id, req, db, user_id):
     """
     两步攻击流程 Step 2：掷伤害骰，应用伤害/偷袭/狂暴/专长/抗性，扣 HP。
     必须在 /attack-roll 命中后调用。
@@ -396,6 +404,21 @@ async def damage_roll(
             narration=narration, dice_result=response['dice_result']), db=db)
         return response
 
+    from services.combat_active_damage_service import stage_active_damage
+    waiting = await stage_active_damage(db, session=session, combat=combat, character=player,
+        pending=pending, resolution=damage_resolution, origin={'key': receipt_key, 'payload': payload})
+    if waiting is not None:
+        return waiting
+    return await finish_attack_damage(db, session=session, combat=combat, player=player,
+        pending=pending, damage_resolution=damage_resolution)
+
+
+async def finish_attack_damage(db, *, session, combat, player, pending, damage_resolution):
+    """Settle a saved damage roll; only internal continuations may bypass the roll step."""
+    session_id, attacker_entity_id, player_name = str(session.id), str(player.id), player.name
+    receipt_key = f"damage:{pending['pending_attack_id']}"
+    payload = {'pending_attack_id': pending['pending_attack_id']}
+    enemies = list((session.game_state or {}).get('enemies', []))
     # Build narration (mechanical fallback)
     mechanical_narration = svc._build_narration(
         player_name,
@@ -550,6 +573,7 @@ async def damage_roll(
     response = {
         "combat_id": str(combat.id),
         "combat_revision": combat_revision_after_commit(db, session),
+        "actor_id": attacker_entity_id,
         "damage_dice":          damage_resolution.damage_dice_expr,
         "damage_rolls":         damage_resolution.damage_rolls,
         "critical_damage_rolls": damage_resolution.damage_roll_result.get("critical_rolls", []),

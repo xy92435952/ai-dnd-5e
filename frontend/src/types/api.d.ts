@@ -747,8 +747,7 @@ export interface paths {
         put?: never;
         /**
          * Damage Roll
-         * @description 两步攻击流程 Step 2：掷伤害骰，应用伤害/偷袭/狂暴/专长/抗性，扣 HP。
-         *     必须在 /attack-roll 命中后调用。
+         * @description 命中确认后掷伤害骰；需要防御反应时等待选择，完成后返回最终伤害。
          */
         post: operations["damage_roll_game_combat__session_id__damage_roll_post"];
         delete?: never;
@@ -2968,6 +2967,11 @@ export interface components {
             } | null;
             /** Outcome */
             outcome?: string | null;
+            /**
+             * Pending Damage
+             * @default false
+             */
+            pending_damage: boolean;
             /**
              * Pending Defense
              * @default false

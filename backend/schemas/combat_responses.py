@@ -41,6 +41,7 @@ class CombatActionResult(BaseModel):
     outcome: Optional[str] = None             # "victory" | "defeat" | None
     pending_save: bool = False
     pending_defense: bool = False
+    pending_damage: bool = False
     pending_movement: bool = False
     pending_maneuver: bool = False
     awaiting_attack: bool = False

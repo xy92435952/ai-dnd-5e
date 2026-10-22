@@ -180,7 +180,8 @@ export function useCombatAttackFlow({
         return
       }
       if (attack.pending_save || attack.maneuver?.save_pending) {
-        setError(attack.pending_defense ? '正在等待目标选择护盾术；选择完成后可继续结算本次攻击。'
+        setError(attack.pending_damage ? '伤害已经掷出，正在等待目标选择伤害减免；可以刷新进度。'
+          : attack.pending_defense ? '正在等待目标选择护盾术；选择完成后可继续结算本次攻击。'
           : '正在等待目标完成战技豁免；选择完成后可继续结算本次攻击。')
         needsRefresh = true
         return
@@ -191,6 +192,21 @@ export function useCombatAttackFlow({
       saved = { ...saved, pending: attack }
       remember(saved)
       const damage = await gameApi.damageRoll(sessionId, attack.pending_attack_id)
+      if (damage.pending_damage) {
+        remember({ ...saved, pending: { ...attack, pending_save: true, pending_damage: true } })
+        needsRefresh = true
+        if (!stillActive()) return
+        setReactionPrompt?.(damage.reaction_prompt || null)
+        if (!command?.pending?.pending_damage) {
+          const { faces } = parseDiceNotation(damage.damage_dice || attack.damage_dice || '1d8')
+          const rolls = [...(damage.damage_rolls || []), ...(damage.critical_damage_rolls || [])]
+          if (rolls.length) showDice({ source: 'server', faces, result: rolls.reduce((a, b) => a + b, 0),
+            rolls, count: rolls.length, label: '伤害骰（等待减免选择）' })
+          addLog({ role: 'player', log_type: 'combat', content: damage.narration,
+            dice_result: damage.dice_result, rule_result: '等待伤害减免，尚未扣除HP' })
+        }
+        return
+      }
       remember(null)
       completed = true
       needsRefresh = !damage.combat_over
@@ -264,5 +280,5 @@ export function useCombatAttackFlow({
     setClassResources, setReactionPrompt, command, pendingAttack, pending, key, remember])
 
   return { handleAttack, onAttackManeuverResolved, attackNeedsRecovery: Boolean(command || pendingAttack),
-    attackWaitingForSave: Boolean(pending?.pending_defense || pending?.maneuver?.save_pending) }
+    attackWaitingForSave: Boolean(pending?.pending_defense || pending?.pending_damage || pending?.maneuver?.save_pending) }
 }

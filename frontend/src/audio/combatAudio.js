@@ -4,6 +4,7 @@ import { publishCombatFeedback } from '../utils/combatFeedback'
 // Only pass a new, confirmed HTTP result or an accepted revisioned WS event.
 // Never call this from snapshot loaders, history rendering or receipt recovery.
 export function combatCue(result = {}) {
+  if (result.pending_damage || result.action === 'attack_damage_pending') return null
   if (result.action === 'reaction_prompt' || result.action === 'spell_roll') return null
   if (result.reaction_prompt?.resolution_stage === 'before_damage'
       || result.dice_result?.awaiting_reaction === true) return null

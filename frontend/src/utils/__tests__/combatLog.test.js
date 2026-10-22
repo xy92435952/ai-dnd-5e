@@ -7,6 +7,13 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it('separates reaction reduction from the following resistance in the damage log', () => {
+    const view = buildCombatLogView({ dice_result: { total_damage: 2,
+      damage_resolution_components: [{ damage_type: 'slashing', damage_before_reaction: 11,
+        reaction_reduction: 6, damage_before_resistance: 5, damage_after_resistance: 2 }] } })
+    const dice = view.sections.find(section => section.kind === 'dice').items
+    expect(dice).toContain('挥砍：11 − 反应减免6 → 5 → 2')
+  })
   it('shows each complete damage type even when resistance and vulnerability cancel in the total', () => {
     const view = buildCombatLogView({ dice_result: { damage: 3, total_damage: 6,
       damage_resolution_components: [

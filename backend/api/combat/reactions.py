@@ -447,6 +447,10 @@ async def _use_reaction(
 
     await assert_character_in_session(player, session, db)
     ts = _get_ts(combat, player_id)
+    if (ts.get('pending_attack_reaction') or {}).get('active_damage_owner_id'):
+        from services.combat_active_damage_service import resolve_active_damage
+        response = await resolve_active_damage(db, session=session, combat=combat, character=player, req=req)
+        return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     if (ts.get('pending_attack_reaction') or {}).get('resolution_stage') == 'before_hit_confirmation':
         from services.combat_active_hit_service import resolve_active_hit
         response = await resolve_active_hit(db, session=session, combat=combat, character=player, req=req)
@@ -709,7 +713,7 @@ async def _use_reaction(
         if not slot_choice:
             raise HTTPException(400, "No available 1st-level or higher spell slot")
 
-        absorb_result = calculate_absorb_elements_prevention(pending_reaction)
+        absorb_result = calculate_absorb_elements_prevention(pending_reaction, player)
         if absorb_result["damage_prevented"] <= 0 or not absorb_result["damage_type"]:
             raise HTTPException(
                 400,

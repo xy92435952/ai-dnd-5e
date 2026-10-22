@@ -152,15 +152,23 @@ def resolve_typed_damage_resistance(target, components):
 
 def resolve_incoming_damage(character, pending, *, damage_prevented=0, reaction_type=None, hit_blocked=False):
     """Use the same damage basis for live settlement and deterministic UI previews."""
+    return resolve_incoming_damage_details(character, pending, damage_prevented=damage_prevented,
+        reaction_type=reaction_type, hit_blocked=hit_blocked)['damage']
+
+
+def resolve_incoming_damage_details(character, pending, *, damage_prevented=0, reaction_type=None, hit_blocked=False):
+    """Retain each type's reaction reduction separately from resistance."""
     if hit_blocked:
-        return 0
+        return {'damage': 0, 'raw_damage': 0, 'components': [], 'resistance_applied': False, 'resistance_sources': []}
     event = pending["events"][0]
     if pending.get("damage_basis") != "raw_v1":
-        return max(0, int(event["damage"]) - max(0, int(damage_prevented)))
+        damage = max(0, int(event["damage"]) - max(0, int(damage_prevented)))
+        return {'damage': damage, 'raw_damage': damage, 'components': [],
+            'resistance_applied': False, 'resistance_sources': []}
     grouped = group_damage_components(event.get("damage_components") or [event],
         default_type=event.get("damage_type"))
     remaining = max(0, int(damage_prevented)) if reaction_type != "absorb_elements" else 0
-    damage = 0
+    reduced = []
     for kind, amount in grouped.items():
         if reaction_type == "uncanny_dodge":
             amount //= 2
@@ -168,6 +176,9 @@ def resolve_incoming_damage(character, pending, *, damage_prevented=0, reaction_
             reduction = min(amount, remaining)
             amount -= reduction
             remaining -= reduction
-        defended, _ = apply_character_damage_resistance(character, amount, kind)
-        damage += defended
-    return damage
+        reduced.append({'damage_type': kind, 'damage': amount})
+    result = resolve_typed_damage_resistance(character, reduced)
+    for component in result['components']:
+        component['damage_before_reaction'] = grouped[component['damage_type']]
+        component['reaction_reduction'] = component['damage_before_reaction'] - component['damage_before_resistance']
+    return result

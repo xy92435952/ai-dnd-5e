@@ -21,7 +21,7 @@ async def check_and_cleanup_combat_outcome(
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
     if combat and any(state.get('pending_maneuver_move') or state.get('pending_movement_continuation')
             or state.get('pending_commanders_resolution') or state.get('pending_legendary_resolution')
-            or state.get('pending_riposte_resolution') or state.get('pending_active_hit')
+            or state.get('pending_riposte_resolution') or state.get('pending_active_hit') or state.get('pending_active_damage')
             for state in (combat.turn_states or {}).values()):
         return False, None  # Damage is committed; its optional movement still needs a decision.
     if automatic_objective(combat):

@@ -6,6 +6,8 @@ import { combatCue, playCombatResult } from './combatAudio'
 describe('confirmed combat sounds', () => {
   beforeEach(() => play.mockClear())
   it.each([
+    [{ action: 'attack_damage_pending', is_crit: true, reaction_prompt: null }, null],
+    [{ pending_damage: true, total_damage: 9, is_crit: true }, null],
     [{ action: 'attack_roll', attack_result: { hit: true } }, null],
     [{ action: 'attack_roll', attack_result: { hit: false } }, 'miss'],
     [{ total_damage: 7, is_crit: true }, 'crit'],

@@ -423,7 +423,11 @@ function buildDiceSections(dice = null) {
       const before = component?.damage_before_resistance
       const after = component?.damage_after_resistance
       if (Number.isFinite(before) && Number.isFinite(after)) {
-        entries.push(`${localizedDamageType(component.damage_type) || '伤害'}：${before} → ${after}`)
+        const original = component.damage_before_reaction
+        const reduction = component.reaction_reduction
+        const prefix = Number.isFinite(original) && Number.isFinite(reduction) && reduction > 0
+          ? `${original} − 反应减免${reduction} → ` : ''
+        entries.push(`${localizedDamageType(component.damage_type) || '伤害'}：${prefix}${before} → ${after}`)
       }
     }
   }

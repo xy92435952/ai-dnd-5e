@@ -31,6 +31,35 @@ function setup(overrides = {}) {
 async function run(result) { await act(async () => result.current.handleAttack()) }
 
 describe('authoritative combat attacks', () => {
+  it('persists rolled damage while another player defends and resumes the original receipt', async () => {
+    damageRoll.mockResolvedValueOnce({ pending_damage: true, pending_save: true, reaction_prompt: null,
+      raw_damage: 10, damage_rolls: [2, 5], damage_dice: '2d6+3', narration: '伤害已掷出，等待减免。' })
+    const first = setup({ setReactionPrompt: vi.fn() })
+    await run(first.result)
+    const intent = attackRoll.mock.calls[0][1]
+    expect(first.deps.showDice).toHaveBeenCalledTimes(2)
+    expect(first.deps.addLog).toHaveBeenCalledWith(expect.objectContaining({ rule_result: '等待伤害减免，尚未扣除HP' }))
+    expect(first.result.current.attackNeedsRecovery).toBe(true)
+    expect(first.deps.setSelectedTarget).not.toHaveBeenCalled()
+    expect(playAudio).not.toHaveBeenCalled()
+    first.unmount()
+    const resumed = setup()
+    await run(resumed.result)
+    expect(attackRoll.mock.calls[1][1]).toEqual(intent)
+    expect(damageRoll.mock.calls).toEqual([['session', 'hit-1'], ['session', 'hit-1']])
+    expect(resumed.result.current.attackNeedsRecovery).toBe(false)
+    expect(playAudio).not.toHaveBeenCalled() // Restored receipts do not replay audio.
+  })
+  it('blocks duplicate damage from a recovered waiting snapshot', async () => {
+    const pending = { ...hit, pending_damage: true, pending_save: true }
+    const hook = setup({ combat: { combat_id: 'battle', turn_states: { hero: { pending_attack: pending } } } })
+    expect(hook.result.current.attackWaitingForSave).toBe(true)
+    await run(hook.result)
+    expect(attackRoll).not.toHaveBeenCalled()
+    expect(damageRoll).not.toHaveBeenCalled()
+    expect(hook.deps.setError).toHaveBeenCalledWith(expect.stringContaining('等待目标选择伤害减免'))
+    expect(hook.deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+  })
   it('waits for hit defense without damage, then reloads the cancelled hit receipt', async () => {
     attackRoll.mockResolvedValueOnce({ ...hit, pending_defense: true, pending_save: true,
       reaction_prompt: null, narration: '等待目标选择护盾术。' })

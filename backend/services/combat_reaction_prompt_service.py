@@ -82,7 +82,7 @@ def build_reaction_prompt(
         })
 
     absorb_slot = choose_absorb_elements_slot(p_slots)
-    absorb_preview = calculate_absorb_elements_prevention(pending_reaction)
+    absorb_preview = calculate_absorb_elements_prevention(pending_reaction, player_check)
     if (
         character_knows_absorb_elements(player_check)
         and absorb_slot
@@ -168,6 +168,8 @@ def build_reaction_prompt(
             item['effect'] += '；' + ('可挡下本次攻击' if item['blocked_attacks'] else '本次攻击仍会命中')
     elif stage == "before_damage":
         available_reactions = [item for item in available_reactions if item["type"] != "hellish_rebuke"]
+        if pending_reaction.get('hit_confirmed'):
+            available_reactions = [item for item in available_reactions if item['type'] not in {'shield', 'cutting_words'}]
     elif stage == "after_damage":
         available_reactions = [item for item in available_reactions if item["type"] == "hellish_rebuke"]
 

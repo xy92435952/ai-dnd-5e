@@ -636,9 +636,19 @@ def calculate_uncanny_dodge_prevention(pending_reaction: dict[str, Any] | None) 
     }
 
 
-def calculate_absorb_elements_prevention(pending_reaction: dict[str, Any] | None) -> dict[str, Any]:
+def calculate_absorb_elements_prevention(pending_reaction: dict[str, Any] | None, character=None) -> dict[str, Any]:
     """Return the damage prevented by Absorb Elements on matching elemental damage."""
     for index, event in enumerate((pending_reaction or {}).get("events") or []):
+        if (pending_reaction or {}).get('damage_basis') == 'raw_v1' and event.get('damage_components') and event.get('hit'):
+            from services.combat_resistance_service import group_damage_components, apply_character_damage_resistance
+            eligible = [(kind, amount) for kind, amount in group_damage_components(event['damage_components']).items()
+                if kind in ABSORB_ELEMENTS_DAMAGE_TYPES and amount > 0
+                and (character is None or apply_character_damage_resistance(character, amount, kind)[0] > 0)]
+            if eligible:
+                kind, amount = eligible[0]
+                return {'damage_type': kind, 'original_damage': amount, 'reduced_damage': amount // 2,
+                    'damage_prevented': amount - amount // 2, 'affected_attack_index': index}
+            continue
         damage = int(event.get("damage") or 0)
         damage_type = normalize_damage_type(event.get("damage_type"))
         if not event.get("hit") or damage <= 0 or damage_type not in ABSORB_ELEMENTS_DAMAGE_TYPES:
