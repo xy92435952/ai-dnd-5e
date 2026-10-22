@@ -3,7 +3,8 @@
 The existing executor owns each leg's attack/save continuation. This layer
 retains the original request and completed legs, so child decisions never
 replay terrain damage, movement costs or the paid Evasive Footwork die.
-Airborne long jumps remain one leg until elevation/falling is modeled.
+Level-ground long jumps also cross each projected square. Elevation and
+fall damage require their own geometry; they are not inferred from distance.
 """
 from copy import deepcopy
 
@@ -88,8 +89,12 @@ async def _plan(db, session, combat, req, actor):
         old = point
     if jump:
         air_path = plan['path'][ground_count:]
-        legs.append({'to': end, 'jump_breakdown': {
-            **build_movement_cost_breakdown({}, jump['takeoff'], end), 'path': air_path, 'jump': jump}})
+        before = jump['takeoff']
+        for index, cell in enumerate(air_path):
+            point = _point(cell)
+            legs.append({'to': point, 'air_step': {'index': index, 'last': index == len(air_path) - 1},
+                'jump_breakdown': {**build_movement_cost_breakdown({}, before, point), 'jump': deepcopy(jump)}})
+            before = point
     if plan['movement_cost'] + occupied_extra > stand.turn_state['movement_max'] - stand.turn_state['movement_used']:
         raise HTTPException(400, '完整路线的消耗超出剩余移动力。')
     return {'start': start, 'legs': legs, 'cursor': 0, 'completed': [], 'jump': jump, 'evasive': None}
@@ -119,6 +124,9 @@ def _merge(response, route, req):
         movement['evasive_footwork'] = {**route['evasive'], 'ended': not response.get('pending_movement')}
     if route.get('jump'):
         movement['jump'] = {**route['jump'], 'landed': False, **movement.get('jump', {})}
+        jump = movement['jump']
+        jump['distance_travelled_feet'] = max(0, len(path) * 5 - jump['approach_feet'])
+        jump['in_flight'] = jump['distance_travelled_feet'] > 0 and not jump['landed']
     hazards = [p['hazard_result'] for p in pieces if p.get('hazard_result')]
     merged = {**response, 'movement': movement, 'dice_result': movement, 'special_action': movement,
         'movement_cost': cost, 'movement_steps': len(path), 'movement_path': path,
@@ -146,7 +154,8 @@ def _merge(response, route, req):
             merged['narration'] += ' 路线已中断，停在当前位置。'
         jump = movement.get('jump') or {}
         if jump.get('landed'):
-            merged['narration'] += f" 跳远{jump['jump_distance_feet']}尺。"
+            merged['narration'] += (f" 跳远中断，实际前进{jump['distance_travelled_feet']}尺后在当前格落地。"
+                if jump.get('interrupted') else f" 跳远{jump['jump_distance_feet']}尺。")
             if jump.get('landing_check'):
                 check = jump['landing_check']
                 merged['narration'] += f" 落地杂技{check['total']}对DC10，{'站稳' if check['success'] else '倒地'}。"
@@ -220,7 +229,22 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
                 movement_stop=None, stand_result=StandUpResult(turn_state=state, conditions=list(actor.conditions or []),
                     stood_up=frame['stand']['stood_up'], movement_cost=frame['stand']['movement_cost']),
                 turn_state=state, grapple_drag=frame['grapple_drag']), **response['movement']}
-            return _merge(response, route, req)
+            merged = _merge(response, route, req)
+            jump = (merged.get('movement') or {}).get('jump') or {}
+            state = get_turn_state(combat, req.entity_id)
+            had_flight = bool(state.get('jump_in_flight'))
+            if jump.get('in_flight'):
+                state['jump_in_flight'] = {'distance_feet': jump['distance_travelled_feet'],
+                    'position': _point(combat.entity_positions[req.entity_id])}
+            else:
+                state.pop('jump_in_flight', None)
+            if jump.get('in_flight') or had_flight:
+                save_turn_state(combat, req.entity_id, state)
+                from services.combat_move_continuation_service import public_move_state
+                from api.combat._shared import _build_combat_snapshot
+                merged['turn_state'] = public_move_state(state)
+                merged['combat'] = await _build_combat_snapshot(db, session, combat, viewer_character_id=req.entity_id)
+            return merged
         # A stopped segment cannot claim its untraversed planned path or cost.
         if response.get('movement_stop'):
             response['movement'].update(movement_cost=0, movement_path=[], movement_steps=0, steps=0,
@@ -248,6 +272,24 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
         route['completed'].append(_piece(response))
         route['cursor'] += 1
     merged = _merge(response, route, req)
+    if (merged['movement'].get('jump') or {}).get('in_flight'):
+        # A completed command cannot leave the actor suspended between cells.
+        # Only actual ground contact triggers the current cell's landing/hazard.
+        from services.combat_jump_service import settle_interrupted_level_jump
+        landed = await settle_interrupted_level_jump(db, session, combat, actor,
+            merged['movement']['jump'], merged.get('movement_stop'))
+        response['movement']['jump'] = landed['jump']
+        response['hazard_result'] = landed['hazard_result']
+        response['conditions'] = list(actor.conditions or [])
+        response['movement']['conditions'] = list(actor.conditions or [])
+        merged = _merge(response, route, req)
+    state = get_turn_state(combat, req.entity_id)
+    state.pop('jump_in_flight', None)
+    save_turn_state(combat, req.entity_id, state)
+    from services.combat_move_continuation_service import public_move_state
+    from api.combat._shared import _build_combat_snapshot
+    merged['turn_state'] = public_move_state(state)
+    merged['combat'] = await _build_combat_snapshot(db, session, combat, viewer_character_id=req.entity_id)
     from services.combat_outcome_service import check_and_cleanup_combat_outcome
     from api.combat.movement import svc
     over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session_id,
@@ -303,7 +345,7 @@ async def _next_leg_error(db, session, combat, actor, leg):
     detail = leg.get('jump_breakdown') or build_movement_cost_breakdown(combat.grid_data, old, point,
         base_cost=drag.get('movement_cost') if drag else None,
         ignore_difficult_terrain=bool(ts.get('mobile_ignores_difficult_terrain')))
-    if detail.get('jump'):
+    if detail.get('jump') and not (leg.get('air_step') or {}).get('index'):
         jump, profile = detail['jump'], jump_profile(actor)
         if drag or not profile or jump['jump_distance_feet'] > profile[f"{jump['mode']}_long_jump_feet"]:
             return 'jump_capacity_changed'

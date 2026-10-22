@@ -7,6 +7,17 @@ vi.mock('../../Sprite', () => ({
 }))
 
 describe('CombatStage', () => {
+  it('restores the in-flight notice from a combat snapshot and clears it after landing', () => {
+    const props = { viewWidth: 2, viewHeight: 1, cam: { x0: 5, y0: 5 },
+      walls: new Set(), hazards: new Set(), objectives: new Set(), threatCells: new Set(),
+      aoeCells: { center: null, ring: new Set() }, tacticalContext: { hasContext: false },
+      entities: { hero: { id: 'hero', name: 'Hero', hp_current: 20 } },
+      entityPositions: { hero: { x: 6, y: 5 } }, playerId: 'hero', currentTurnCharacterId: 'hero', floats: [] }
+    const { rerender } = render(<CombatStage {...props} turnState={{ jump_in_flight: { distance_feet: 15 } }} />)
+    expect(screen.getByText(/跳远途中暂停：已跃过 15 尺/)).toBeInTheDocument()
+    rerender(<CombatStage {...props} turnState={{ movement_used: 6 }} />)
+    expect(screen.queryByText(/跳远途中暂停/)).not.toBeInTheDocument()
+  })
   it('previews and submits a running jump with its explicit approach and movement budget', () => {
     const onMoveTo = vi.fn()
     const { container } = render(<CombatStage viewWidth={8} viewHeight={2} cam={{ x0: 0, y0: 0 }}

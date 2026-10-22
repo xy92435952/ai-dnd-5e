@@ -55,7 +55,23 @@ def plan_long_jump(actor, mode, start, destination, grid, positions, *, ignore_d
             'landing_difficult': landing_difficult}}
 
 
+def settle_unconscious_landing(actor, jump):
+    conditions = normalize_conditions(actor.conditions or [])
+    if 'unconscious' in conditions:
+        if 'prone' not in conditions:
+            actor.conditions = [*(actor.conditions or []), 'prone']
+            flag_modified(actor, 'conditions')
+        jump['landing_state'] = 'unconscious_prone'
+        return True
+    return False
+
+
 async def settle_jump_landing(db, session, combat, actor, jump):
+    if settle_unconscious_landing(actor, jump):
+        return None
+    conditions = normalize_conditions(actor.conditions or [])
+    if 'prone' in conditions:
+        return None
     if not jump.get('landing_difficult'):
         return None
     from services.combat_fear_service import fear_in_sight
@@ -71,3 +87,34 @@ async def settle_jump_landing(db, session, combat, actor, jump):
         flag_modified(actor, 'conditions')
     jump['landing_check'] = deepcopy(check)
     return check
+
+
+async def settle_interrupted_level_jump(db, session, combat, actor, jump, stop):
+    """Ground contact on the existing flat map; never invent a falling height.
+
+    The actor is already at the last traversed square. No additional movement,
+    opportunity attack or Ready-movement event occurs on this vertical contact.
+    """
+    from models import GameLog
+    from services.combat_hazard_service import apply_movement_hazard, hazard_result_to_log_text
+    from services.combat_service import CombatService
+    from services.combat_turn_state_service import get_turn_state, save_turn_state
+    position = dict(combat.entity_positions[str(actor.id)])
+    state = get_turn_state(combat, actor.id)
+    state.pop('jump_in_flight', None)
+    save_turn_state(combat, actor.id, state)
+    result = {**deepcopy(jump), 'landed': True, 'in_flight': False, 'interrupted': True,
+        'actual_landing': position, 'interruption_reason': (stop or {}).get('reason') or (stop or {}).get('type'),
+        'landing_difficult': terrain_kind((combat.grid_data or {}).get(f"{position['x']}_{position['y']}")) in DIFFICULT_TERRAIN,
+        'landing_model': 'level_ground'}
+    result.pop('landing_check', None)
+    if 'prone' not in normalize_conditions(actor.conditions or []):
+        await settle_jump_landing(db, session, combat, actor, result)
+    hazard = await apply_movement_hazard(db=db, session=session, combat_state=combat,
+        entity_id=str(actor.id), position=position, combat_service=CombatService())
+    if settle_unconscious_landing(actor, result) and hazard:
+        hazard['conditions'] = list(actor.conditions or [])
+    if hazard:
+        db.add(GameLog(session_id=str(session.id), role='system', content=hazard_result_to_log_text(hazard),
+            log_type='combat', dice_result={'hazard': hazard}))
+    return {'jump': result, 'hazard_result': hazard}

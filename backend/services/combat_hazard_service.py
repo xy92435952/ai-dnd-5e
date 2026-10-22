@@ -14,6 +14,11 @@ DEFAULT_HAZARD_DAMAGE_DICE = "1d6"
 DEFAULT_HAZARD_DAMAGE_TYPE = "environmental"
 
 
+def movement_contacts_ground(combat, entity_id: str) -> bool:
+    state = (getattr(combat, 'turn_states', None) or {}).get(str(entity_id)) or {}
+    return not bool(state.get('jump_in_flight'))
+
+
 def resolve_movement_hazard(
     grid_data: dict | None,
     position: dict | None,
@@ -63,6 +68,8 @@ def apply_movement_hazard_to_known_entity(
     character: Character | None = None,
     combat_service: CombatService | None = None,
 ) -> dict[str, Any] | None:
+    if not movement_contacts_ground(combat_state, entity_id):
+        return None
     hazard = resolve_movement_hazard(getattr(combat_state, "grid_data", None) or {}, position)
     if not hazard:
         return None
@@ -106,6 +113,10 @@ async def apply_movement_hazard(
     position: dict | None,
     combat_service: CombatService | None = None,
 ) -> dict[str, Any] | None:
+    # Jump coordinates project onto the ground. Contact hazards wait until
+    # landing, including a forced displacement while the jump is in flight.
+    if not movement_contacts_ground(combat_state, entity_id):
+        return None
     character = await db.get(Character, entity_id)
     return apply_movement_hazard_to_known_entity(
         session=session,

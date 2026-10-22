@@ -47,6 +47,9 @@ async def test_pushing_moves_only_after_damage_and_replays_once(client, db_sessi
         enemy['condition_durations'] = {'frightened_source_id': 'unrelated'}
     if mode == 'occupied': combat.entity_positions = {**combat.entity_positions, 'blocker': {'x': 8, 'y': 5}}
     if mode == 'grapple':
+        # Holding this grapple occupies one hand; keep the attack legal while
+        # testing that pushing beyond reach releases both grapple sources.
+        hero.equipment = {'weapons': [{'name': 'Longsword', 'equipped': True, 'attack_grip': 'one_handed'}]}
         hero.conditions = ['grappled']
         hero.condition_durations = {'grappled': {'source_id': 'target'}}
         enemy['conditions'] = ['grappled']

@@ -183,7 +183,7 @@ async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, e
             else f"{entity_name} {'已进入当前格，等待准备攻击结算' if moved else '的移动等待反应结算，尚未离开当前格'}。"),
         'movement': {'type': 'movement', 'pending': True, 'from': frame_args.get('movement_start') or current,
             'to': current, 'attempted_to': {'x': req.to_x, 'y': req.to_y},
-            **({'jump': {**jump, 'landed': moved}} if jump else {}),
+            **({'jump': {**jump, 'landed': moved and current == jump['landing']}} if jump else {}),
             **({'evasive_footwork': {**evasive, 'ended': False}} if evasive else {})},
         'opportunity_attacks': [{'attacker': entry['attacker'], 'target': entry['target'], **entry['result']}
             for entry in frame_args['opp_results']], 'ready_action_results': frame_args.get('ready_action_results') or [],

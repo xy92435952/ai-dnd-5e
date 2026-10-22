@@ -121,9 +121,11 @@ async def _release_separated_grapples(db, session, combat, enemies, moved_id):
 
 
 async def _hazard_damage(db, session, combat, enemies, target_id, point):
-    from services.combat_hazard_service import resolve_movement_hazard, _resolve_hazard_saving_throw, _damage_after_hazard_save, _character_rule_snapshot
+    from services.combat_hazard_service import resolve_movement_hazard, _resolve_hazard_saving_throw, _damage_after_hazard_save, _character_rule_snapshot, movement_contacts_ground
     from services.combat_resistance_service import apply_character_damage_resistance, apply_enemy_damage_resistance
     from services.combat_attack_damage_service import apply_attack_damage_to_target
+    if not movement_contacts_ground(combat, target_id):
+        return None
     hazard = resolve_movement_hazard(combat.grid_data, point)
     if not hazard:
         return None

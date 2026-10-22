@@ -316,7 +316,7 @@ async def _execute_combat_move_segment(
             except CombatActionRuleError:
                 movement_stop={'reason':'incapacitated','to':dict(cur)}
             ts=await refresh_form_turn_limits(db,session,combat,req.entity_id,ts)
-            if req.jump_mode and not movement_stop:
+            if req.jump_mode and not movement_stop and not ((route_context or {}).get('air_step') or {}).get('index'):
                 from services.combat_jump_service import jump_profile
                 latest_jump = jump_profile(mover)
                 planned_jump = movement_cost_breakdown['jump']
@@ -366,7 +366,16 @@ async def _execute_combat_move_segment(
         positions[str(req.entity_id)] = destination
         combat.entity_positions = positions
         flag_modified(combat, 'entity_positions')
-        if req.jump_mode and moved_distance > 0:
+        air_step = (route_context or {}).get('air_step')
+        if air_step and moved_distance > 0:
+            ts = _get_ts(combat, req.entity_id)
+            if air_step['last']:
+                ts.pop('jump_in_flight', None)
+            else:
+                ts['jump_in_flight'] = {'distance_feet': (air_step['index'] + 1) * 5,
+                    'position': dict(destination)}
+            _save_ts(combat, req.entity_id, ts)
+        if req.jump_mode and moved_distance > 0 and ((route_context or {}).get('air_step') or {}).get('last', True):
             from services.combat_jump_service import settle_jump_landing
             mover = await db.get(Character, req.entity_id)
             await settle_jump_landing(db, session, combat, mover, movement_cost_breakdown['jump'])
@@ -400,7 +409,7 @@ async def _execute_combat_move_segment(
                 movement_stop=movement_stop, ready_action_results=ready_action_results)
 
     hazard_result = None
-    if moved_distance > 0:
+    if moved_distance > 0 and ((route_context or {}).get('air_step') or {}).get('last', True):
         hazard_result = await apply_movement_hazard(
             db=db,
             session=session,
@@ -430,6 +439,14 @@ async def _execute_combat_move_segment(
                     db.add(GameLog(session_id=session_id,role='system',content=hazard_result_to_log_text(passenger_hazard),log_type='combat',dice_result={'hazard':passenger_hazard}))
         from services.combat_rescue_service import rescue_candidate
         await rescue_candidate(db,await db.get(Character,req.entity_id),positions)
+
+    if req.jump_mode and moved_distance > 0 and ((route_context or {}).get('air_step') or {}).get('last', True):
+        from services.combat_jump_service import settle_unconscious_landing
+        mover = await db.get(Character, req.entity_id)
+        if settle_unconscious_landing(mover, movement_cost_breakdown['jump']):
+            stand_result.conditions = list(mover.conditions or [])
+            if hazard_result:
+                hazard_result['conditions'] = list(mover.conditions or [])
 
     from services.combat_rescue_service import rescue_candidate
     await rescue_candidate(db,await db.get(Character,req.entity_id),positions)
@@ -465,7 +482,8 @@ async def _execute_combat_move_segment(
     if evasive:
         movement_payload['evasive_footwork'] = {**evasive, 'ended': True}
     if (movement_cost_breakdown or {}).get('jump'):
-        movement_payload['jump'] = {**movement_cost_breakdown['jump'], 'landed': moved_distance > 0}
+        jump = movement_cost_breakdown['jump']
+        movement_payload['jump'] = {**jump, 'landed': moved_distance > 0 and destination == jump['landing']}
     movement_narration = _format_movement_narration(movement_payload)
     jump = movement_payload.get('jump')
     if jump and jump['landed']:
