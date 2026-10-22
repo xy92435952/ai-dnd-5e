@@ -92,3 +92,16 @@ def test_spell_requires_attack_roll_for_non_save_damage_spells_except_auto_hit()
     assert spell_requires_attack_roll("Fire Bolt", {"type": "damage", "save": None}) is True
     assert spell_requires_attack_roll("Sacred Flame", {"type": "damage", "save": "dex"}) is False
     assert spell_requires_attack_roll("Magic Missile", {"type": "damage", "save": None}) is False
+
+
+@pytest.mark.parametrize('is_cantrip', [False, True])
+def test_reaction_spell_blocks_bonus_cast_even_for_quickened_cantrip(is_cantrip):
+    with pytest.raises(CombatSpellRollError, match='反应法术'):
+        validate_spell_turn_state({'own_turn_reaction_spell_cast': True},
+            action_cost='bonus', is_cantrip=is_cantrip)
+
+
+@pytest.mark.parametrize('is_cantrip', [False, True])
+def test_reaction_spell_does_not_limit_normal_action_spell(is_cantrip):
+    state = {'own_turn_reaction_spell_cast': True, 'leveled_action_spell_cast': True}
+    assert validate_spell_turn_state(state, action_cost='action', is_cantrip=is_cantrip) is state

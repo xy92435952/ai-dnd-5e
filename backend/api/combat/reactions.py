@@ -456,6 +456,9 @@ async def _use_reaction(
 
     await assert_character_in_session(player, session, db)
     ts = _get_ts(combat, player_id)
+    from services.combat_reaction_spell_timing_service import SPELL_REACTIONS, require_reaction_spell_timing, record_reaction_spell
+    if req.reaction_type in SPELL_REACTIONS:
+        require_reaction_spell_timing(combat, player_id, ts)
     if ((ts.get('pending_indomitable') or {}).get('continuation') or {}).get('source') == 'active_attack':
         from services.combat_indomitable_decision_service import resolve_indomitable_decision
         return await resolve_indomitable_decision(db, session=session, combat=combat, character=player, req=req, user_id=user_id)
@@ -677,7 +680,7 @@ async def _use_reaction(
             raise HTTPException(400, "没有可用的1环法术位")
         from services.combat_reaction_service import apply_shield_spell
         apply_shield_spell(player, combat)
-        ts["reaction_used"] = True
+        record_reaction_spell(combat, player_id, ts)
 
         old_ac = derived.get("ac", 10)
         new_ac = old_ac + 5
@@ -762,7 +765,7 @@ async def _use_reaction(
             slot_level, combat=combat,
         )
 
-        ts["reaction_used"] = True
+        record_reaction_spell(combat, player_id, ts)
         ts.pop("pending_attack_reaction", None)
         _save_ts(combat, player_id, ts)
 
@@ -887,7 +890,7 @@ async def _use_reaction(
         slots["1st"] -= 1
         player.spell_slots = slots
 
-        ts["reaction_used"] = True
+        record_reaction_spell(combat, player_id, ts)
         ts.pop("pending_attack_reaction", None)
         _save_ts(combat, player_id, ts)
 
@@ -999,7 +1002,7 @@ async def _use_reaction(
         )
         consume_named_spell_slot(player, slot_key)
 
-        ts["reaction_used"] = True
+        record_reaction_spell(combat, player_id, ts)
         ts.pop("pending_spell_reaction", None)
         if not counter_result["success"]:
             ts["resume_spell_reaction"] = pending_spell_reaction

@@ -94,7 +94,7 @@ async def resolve_active_damage(db, *, session, combat, character, req):
         raise HTTPException(409, '原攻击者已不存在，请刷新。')
     await assert_character_in_session(source, session, db)
     _, _, prompt = build_reaction_prompt(character, state, character.id,
-        incoming['attacker_name'], source_id, incoming['incoming_damage'], SimpleNamespace(attack_roll=incoming['events'][0]))
+        incoming['attacker_name'], source_id, incoming['incoming_damage'], SimpleNamespace(attack_roll=incoming['events'][0]), combat=combat)
     if req.reaction_type != 'decline' and (not can_take_reaction(character) or not prompt or not any(
             option['type'] == req.reaction_type for option in prompt['options'])):
         raise HTTPException(409, '当前不能使用所选伤害减免，可放弃本次选择。')
@@ -124,7 +124,10 @@ async def resolve_active_damage(db, *, session, combat, character, req):
                 **calculate_cutting_words_damage_prevention(incoming, cutting_words_roll=words['roll'])}
             dice = {'faces': int(words['die'].lstrip('d')), 'result': words['roll'], 'rolls': [words['roll']],
                 'count': 1, 'label': '切割之语'}
-        if req.reaction_type != 'decline':
+        if req.reaction_type == 'absorb_elements':
+            from services.combat_reaction_spell_timing_service import record_reaction_spell
+            record_reaction_spell(combat, character.id, state)
+        elif req.reaction_type != 'decline':
             state['reaction_used'] = True
         state.pop('pending_attack_reaction', None)
         save_turn_state(combat, character.id, state)

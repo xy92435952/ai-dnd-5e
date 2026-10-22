@@ -38,6 +38,7 @@ def reaction_identity(combat, actor_id, pending):
 
 
 async def project_pending_reactions(db, combat, turn_states=None):
+    from services.combat_reaction_spell_timing_service import reaction_spell_error
     states = deepcopy(turn_states if turn_states is not None else combat.turn_states or {})
     for actor_id, state in states.items():
         if not any(state.get(key) for key in REACTION_KEYS):
@@ -54,8 +55,8 @@ async def project_pending_reactions(db, combat, turn_states=None):
                     event = (pending.get("events") or [{}])[0]
                     _, _, prompt = build_reaction_prompt(actor, state, actor_id,
                         pending.get("attacker_name", "Enemy"), pending.get("attacker_id"),
-                        pending.get("incoming_damage", 0), SimpleNamespace(attack_roll=event))
-                elif can_take_reaction(actor) and character_knows_counterspell(actor) and choose_counterspell_slot(
+                        pending.get("incoming_damage", 0), SimpleNamespace(attack_roll=event), combat=combat)
+                elif not reaction_spell_error(combat, actor_id, state) and can_take_reaction(actor) and character_knows_counterspell(actor) and choose_counterspell_slot(
                     actor.spell_slots, pending.get("spell_level", 0)
                 ):
                     prompt = {"can_react": True, "target_id": pending.get("caster_id"),
@@ -64,7 +65,7 @@ async def project_pending_reactions(db, combat, turn_states=None):
             # An unapplied hit must always expose a decline path even if its
             # optional resources disappeared through an older save/update path.
             fallback = {"can_react": pending.get("resolution_stage") in {"before_damage", "before_hit_confirmation"}
-                or bool(pending.get('active_after_damage_owner_id')), "options": []}
+                or bool(pending.get('active_after_damage_owner_id')) or pending.get('trigger') == 'spell_cast', "options": []}
             state[key] = {**pending, **(prompt or fallback),
                 "pending_reaction_id": identity, "combat_id": str(combat.id),
                 "reactor_character_id": str(actor_id)}

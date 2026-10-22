@@ -251,6 +251,7 @@ export function getSpellCastDisabledReason({
   if (!isCantrip && typeof available === 'function' && available(level) <= 0) return `没有可用的 ${level} 环法术位`
   const turn = combat?.turn_states?.[playerId] || {}
   const bonus = String(spell.casting_time).includes('bonus')
+  if (bonus && turn.own_turn_reaction_spell_cast) return '本回合已施放反应法术，不能再施放附赠动作法术'
   if (bonus && turn.leveled_action_spell_cast) return '本回合已施放有环数的动作法术，不能再施放附赠动作法术'
   if (!bonus && !isCantrip && turn.bonus_spell_cast) return '施放附赠动作法术后，本回合只能再施放动作戏法'
   if (spell.teleport_range) return destination ? '' : '请先选择瞬移落点'

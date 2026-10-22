@@ -26,16 +26,24 @@ def spell_action_cost(spell: dict | None) -> str:
     return "action"
 
 
+def spell_timing_error(turn_state: dict, *, is_cantrip: bool = False, action_cost: str = 'action'):
+    if action_cost == 'bonus' and turn_state.get('own_turn_reaction_spell_cast'):
+        return '本回合已施放反应法术，不能再施放附赠动作法术。'
+    if action_cost == 'bonus' and turn_state.get('leveled_action_spell_cast'):
+        return '本回合已施放有环数的动作法术，不能再施放附赠动作法术。'
+    if action_cost == 'action' and not is_cantrip and turn_state.get('bonus_spell_cast'):
+        return '施放附赠动作法术的同一回合，其他动作法术只能是戏法。'
+    return None
+
+
 def validate_spell_turn_state(
     turn_state: dict,
     *,
     is_cantrip: bool = False,
     action_cost: str = "action",
 ) -> dict:
-    if action_cost == 'bonus' and turn_state.get('leveled_action_spell_cast'):
-        raise CombatSpellRollError(400, '本回合已施放有环数的动作法术，不能再施放附赠动作法术。')
-    if action_cost == 'action' and not is_cantrip and turn_state.get('bonus_spell_cast'):
-        raise CombatSpellRollError(400, '施放附赠动作法术的同一回合，其他动作法术只能是戏法。')
+    if error := spell_timing_error(turn_state, is_cantrip=is_cantrip, action_cost=action_cost):
+        raise CombatSpellRollError(400, error)
     if action_cost == "reaction":
         raise CombatSpellRollError(400, "反应法术必须由反应触发")
     if action_cost == "bonus":

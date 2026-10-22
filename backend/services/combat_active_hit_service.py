@@ -2,6 +2,7 @@
 from copy import deepcopy
 from types import SimpleNamespace
 
+from services.combat_reaction_spell_timing_service import record_reaction_spell
 from fastapi import HTTPException
 
 from models import Character, GameLog
@@ -86,14 +87,14 @@ async def resolve_active_hit(db, *, session, combat, character, req):
         from services.combat_action_rules_service import can_take_reaction
         from services.metamagic_service import tune_spell
         _, _, available = build_reaction_prompt(character, target_state, character.id,
-            incoming['attacker_name'], actor_id, 0, SimpleNamespace(attack_roll=incoming['events'][0]))
+            incoming['attacker_name'], actor_id, 0, SimpleNamespace(attack_roll=incoming['events'][0]), combat=combat)
         if not can_take_reaction(character) or not available or not any(
                 option['type'] == 'shield' for option in available['options']):
             raise HTTPException(409, '当前无法施放护盾术，可放弃本次选择。')
         tune_spell(character, {})
         from services.combat_reaction_service import apply_shield_spell
         apply_shield_spell(character, combat)
-        target_state['reaction_used'] = True
+        record_reaction_spell(combat, character.id, target_state)
         effect = {**calculate_shield_prevention(incoming), 'slot_used': '1st'}
         effect['hit_blocked'] = bool(effect['blocked_attacks'])
         roll = pending['attack_roll']

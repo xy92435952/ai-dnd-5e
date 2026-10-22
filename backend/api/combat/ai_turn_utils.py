@@ -443,6 +443,9 @@ def build_counterspell_prompt(
         return True, False, None
     if not character_knows_counterspell(player_check):
         return True, False, None
+    from services.combat_reaction_spell_timing_service import reaction_spell_error
+    if reaction_spell_error(combat, player_check.id, player_ts):
+        return True, False, None
 
     slot_choice = choose_counterspell_slot(player_check.spell_slots or {}, spell_level)
     if not slot_choice:

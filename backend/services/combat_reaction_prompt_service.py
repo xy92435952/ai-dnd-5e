@@ -33,6 +33,7 @@ def build_reaction_prompt(
     actor_id: str,
     total_damage: int,
     result_obj,
+    *, combat=None,
 ):
     """Build the reaction prompt shown when the player is targeted."""
     if not player_check:
@@ -184,6 +185,10 @@ def build_reaction_prompt(
 
     if (getattr(player_check,'class_resources',None) or {}).get('wild_shape_active') and (getattr(player_check,'level',1) or 1) < 18:
         available_reactions = [item for item in available_reactions if item['type'] not in {'shield', 'absorb_elements', 'hellish_rebuke', 'counterspell', 'feather_fall'}]
+
+    from services.combat_reaction_spell_timing_service import SPELL_REACTIONS, reaction_spell_error
+    if reaction_spell_error(combat, player_check.id, player_ts):
+        available_reactions = [item for item in available_reactions if item['type'] not in SPELL_REACTIONS]
 
     if not available_reactions:
         return True, False, None

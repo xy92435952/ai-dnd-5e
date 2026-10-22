@@ -235,6 +235,14 @@ describe('combat grid helpers', () => {
     expect(collectSpellCastTargetIds({ ...cappedArgs, ignoreTargetCap: true })).toEqual(['player', 'ally1', 'ally2', 'ally3'])
   })
 
+  it.each([0, 1])('disables bonus spell level %s after an own-turn reaction and clears after refresh', (level) => {
+    const args = { spell: { type: 'utility', level, casting_time: 'bonus_action' }, level, playerId: 'hero',
+      combat: { turn_states: { hero: { own_turn_reaction_spell_cast: true } } } }
+    expect(getSpellCastDisabledReason(args)).toContain('反应法术')
+    expect(getSpellCastDisabledReason({ ...args, spell: { ...args.spell, casting_time: 'action' } })).toBe('')
+    expect(getSpellCastDisabledReason({ ...args, combat: { turn_states: { hero: {} } } })).toBe('')
+  })
+
   it('getSpellCastDisabledReason blocks invalid target types and empty AoE cells before submit', () => {
     const combat = {
       entity_positions: {

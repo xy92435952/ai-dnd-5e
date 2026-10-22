@@ -55,7 +55,7 @@ async def offer_incoming_reaction(db, session, combat, character, pending):
     state["pending_attack_reaction"] = pending
     _, available, prompt = build_reaction_prompt(character, state, character.id,
         pending["attacker_name"], pending["attacker_id"], pending["incoming_damage"],
-        SimpleNamespace(attack_roll=pending["events"][0]))
+        SimpleNamespace(attack_roll=pending["events"][0]), combat=combat)
     if not available:
         return None
     save_turn_state(combat, character.id, state)

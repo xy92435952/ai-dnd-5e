@@ -112,6 +112,12 @@ async def confirm_pending_spell(
     from services.combat_core_spell_service import validate_core_spell
     resolved_core_targets = pending.get('target_ids', [])
     core_error = None
+    if not support_error and not resolution and not pending.get('slot_already_consumed'):
+        from services.combat_spell_roll_service import spell_timing_error
+        from services.combat_turn_state_service import get_turn_state
+        core_error = spell_timing_error(get_turn_state(combat_obj, caster_entity_id),
+            is_cantrip=pending.get('is_cantrip', False), action_cost=pending.get('action_cost', 'action'))
+        support_error = core_error
     from services.combat_spell_target_service import single_target_damage_error
     if not support_error:
         core_error = single_target_damage_error(spell, resolved_core_targets)

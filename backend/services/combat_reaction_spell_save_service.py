@@ -2,6 +2,7 @@
 from copy import deepcopy
 from uuid import uuid4
 
+from services.combat_reaction_spell_timing_service import record_reaction_spell
 from fastapi import HTTPException
 
 from models import Character, GameLog
@@ -36,7 +37,7 @@ async def start_character_rebuke(db, *, session, combat, caster, target, req, pe
     slots['1st'] -= 1
     caster.spell_slots = slots
     state = get_turn_state(combat, caster.id)
-    state['reaction_used'] = True
+    record_reaction_spell(combat, caster.id, state)
     state.pop('pending_attack_reaction', None)
     save_turn_state(combat, caster.id, state)
     event = {'kind': 'reaction_spell_save', 'turn_token': turn_token(combat),

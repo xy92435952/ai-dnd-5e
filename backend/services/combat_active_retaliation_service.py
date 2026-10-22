@@ -2,6 +2,7 @@
 from copy import deepcopy
 from types import SimpleNamespace
 
+from services.combat_reaction_spell_timing_service import record_reaction_spell
 from fastapi import HTTPException
 from models import Character, GameLog
 from services.combat_active_aftermath_service import FRAME, refresh_aftermath, public_state
@@ -39,7 +40,7 @@ async def resolve_active_retaliation(db, *, session, combat, character, req):
         raise HTTPException(409, '原伤害回执不存在，请刷新。')
     root = deepcopy(record.response)
     _, _, available = build_reaction_prompt(character, state, character.id, defender.name,
-        defender_id, incoming['incoming_damage'], SimpleNamespace(attack_roll=incoming['events'][0]))
+        defender_id, incoming['incoming_damage'], SimpleNamespace(attack_roll=incoming['events'][0]), combat=combat)
     if req.reaction_type != 'decline' and (not can_take_reaction(character) or not available or not any(
             option['type'] == req.reaction_type for option in available['options'])):
         raise HTTPException(409, '当前无法吸收本次反伤，可放弃后继续结算。')
@@ -53,7 +54,7 @@ async def resolve_active_retaliation(db, *, session, combat, character, req):
             slot, level = choose_absorb_elements_slot(character.spell_slots)
             consume_named_spell_slot(character, slot)
             effect = {**apply_absorb_elements_state(character, 'cold', level, combat=combat), 'slot_used': slot}
-            state['reaction_used'] = True
+            record_reaction_spell(combat, character.id, state)
         state.pop('pending_attack_reaction', None)
         save_turn_state(combat, character.id, state)
         retaliation = await apply_armor_of_agathys_retaliation_to_character(db, defender=defender,
