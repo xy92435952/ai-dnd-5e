@@ -61,12 +61,12 @@ def spell_support(name, spell):
             combat_mode='action', limitations=['5／11／17级的2／3／4束射线必须分别选目标和掷攻击，不能合并为一次伤害。'])
     if canonical == 'Shield':
         return support_entry('simplified', '普通真人、AI施法及正常移动触发的准备法术，可在伤害前等待角色选择护盾术；已有护盾免疫魔法飞弹。',
-            combat_mode='reaction', limitations=['准备法术的护盾选择覆盖普通移动（含AI移动）中的移动者和被拖拽角色，以及机动攻击搬运的角色；准备移动中的同伴防御、怪物护盾决策仍待完善。',
+            combat_mode='reaction', limitations=['准备法术的护盾选择覆盖普通移动（含AI移动）中的移动者和被拖拽角色，以及角色机动攻击／准备移动搬运的角色，支持普通移动与反应移动嵌套恢复；怪物准备移动与护盾决策仍待完善。',
                 '当前使用1环普通法术位；更高环、契约、种族资源与施法成分尚未完整接入。'])
     if canonical == 'Magic Missile':
         return support_entry('simplified', '当前将全部飞弹集中到一个目标，不掷攻击骰；护盾术可以抵消飞弹伤害。',
             combat_mode='action', limitations=['逐弹分配目标、逐弹专注与濒死伤害事件仍待完善；当前每枚骰子合并为一次伤害事件。',
-                '普通真人、AI施法及普通移动（含AI移动）触发的准备法术可等待护盾选择，普通拖拽及机动攻击搬运的角色也可选择；准备移动中的同伴防御、怪物护盾决策仍待完善。'])
+                '普通真人、AI施法及普通移动（含AI移动）触发的准备法术可等待护盾选择，普通拖拽及角色机动攻击／准备移动搬运的角色也可选择，支持嵌套恢复；怪物准备移动与护盾决策仍待完善。'])
     if canonical in REACTIONS:
         return support_entry('simplified', '通过对应反应提示使用；不能作为普通行动直接施放。',
                              combat_mode='reaction', limitations=['仅覆盖已实现的触发条件与目标。'])

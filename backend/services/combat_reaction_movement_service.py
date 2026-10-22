@@ -182,8 +182,9 @@ async def plan_reaction_movement(db, *, session, combat, actor, path, stand_up=F
 
 def _pause_reaction_move(combat, actor, *, source, plan, result, cursor, phase, step,
                          opportunity_index, trigger_index, evasive, protected_target_id, speed_fraction, prompt):
-    from services.combat_move_continuation_service import PENDING_MOVE, public_move_state
-    frame = {'kind': 'reaction', 'source': deepcopy(source), 'plan': deepcopy(plan),
+    from services.combat_move_continuation_service import public_move_state
+    from services.combat_movement_frame_service import save_movement_frame
+    frame = {'kind': 'reaction', 'depth': source.get('depth', 0), 'source': deepcopy(source), 'plan': deepcopy(plan),
         'result': deepcopy(result), 'cursor': cursor, 'phase': phase, 'step': deepcopy(step),
         'opportunity_index': opportunity_index, 'ready_trigger_index': trigger_index,
         'ready_triggers': deepcopy(step.get('triggers')) if phase == 'ready' else None,
@@ -192,9 +193,7 @@ def _pause_reaction_move(combat, actor, *, source, plan, result, cursor, phase, 
         'origin': deepcopy(combat.entity_positions[str(actor.id)]), 'turn_token': turn_token(combat),
         'protected_target_id': protected_target_id, 'speed_fraction': [speed_fraction.numerator, speed_fraction.denominator],
         'evasive': deepcopy(evasive)}
-    state = get_turn_state(combat, actor.id)
-    state[PENDING_MOVE] = frame
-    save_turn_state(combat, actor.id, state)
+    state = save_movement_frame(combat, actor.id, frame)
     stop_evasive(actor.id)
     return {**deepcopy(result), 'pending_movement': True, 'reaction_prompt': prompt,
         'actor_state': {**build_character_target_state(actor), 'position': deepcopy(frame['origin'])},
@@ -349,7 +348,8 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
             ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
                 moving_id=identity, old_pos=before, new_pos=destination, combat_service=CombatService(),
                 has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=resolve_opportunity_attacks,
-                allow_incoming_reactions=bool(source), movement_owner_id=str(actor.id))
+                allow_incoming_reactions=bool(source), movement_owner_id=str(actor.id),
+                movement_depth=(source or {}).get('depth', 0))
             result['ready_action_results'].extend(ready)
             clear_unavailable_movement_attacks(db, session, combat, actor.id, source='ready')
             prompt = next((entry['reaction_prompt'] for entry in ready if entry.get('reaction_prompt')), None)

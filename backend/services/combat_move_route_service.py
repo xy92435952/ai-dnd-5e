@@ -14,7 +14,7 @@ from sqlalchemy import select
 from models import CombatState, GameLog
 from services.combat_movement_actor_service import load_movement_actor, movement_value, movement_occupants
 from services.combat_movement_cost_service import build_movement_cost_breakdown, movement_blocked_cells
-from services.combat_move_continuation_service import PENDING_MOVE
+from services.combat_movement_frame_service import movement_frame, save_movement_frame
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 
 
@@ -224,9 +224,9 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
             route['evasive'] = {key: value for key, value in paid.items() if key != 'ended'}
         if response.get('pending_movement'):
             state = get_turn_state(combat, req.entity_id)
-            frame = deepcopy(state[PENDING_MOVE])
+            frame = movement_frame(combat, req.entity_id, 0)
             frame.update(segment_request=frame['request'], request=req.model_dump(), route=deepcopy(route))
-            save_turn_state(combat, req.entity_id, {**state, PENDING_MOVE: frame})
+            save_movement_frame(combat, req.entity_id, frame)
             # A Ready pause has already paid and entered this square. An
             # opportunity pause has paid only the initial stand-up, if any.
             from api.combat.movement import _build_movement_payload

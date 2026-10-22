@@ -1,7 +1,7 @@
 """Durable normal movement interrupted by an incoming opportunity attack.
 
-Only the move endpoint opts into suspension. Reaction movement has already paid
-its reaction and continues to use its existing executor.
+Normal and reaction movement share saved child defenses. Nested Ready movement
+retains each parent frame until its own route has finished.
 """
 from copy import deepcopy
 
@@ -11,7 +11,9 @@ from services.combat_incoming_attack_service import (
 )
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 
-PENDING_MOVE = 'pending_movement_continuation'
+from services.combat_movement_frame_service import (
+    PENDING_MOVE, movement_frame, save_movement_frame, take_movement_frame,
+)
 
 
 async def resolve_movement_hit(db, session, combat, character, *, attacker, result,
@@ -29,7 +31,7 @@ async def resolve_movement_hit(db, session, combat, character, *, attacker, resu
             'damage': 0, 'raw_damage': 0, 'awaiting_damage': False, 'narration': narration}
         return {'attacker': attacker['name'], 'target': character.name, 'result': payload, 'reaction_prompt': prompt,
             'log': GameLog(session_id=session.id, role='system', content=narration, log_type='combat',
-                dice_result={'opportunity': source == 'opportunity', **payload})}
+                dice_result={'opportunity': source == 'opportunity', 'attack': deepcopy(result.attack_roll), **payload})}
     pending = capture_incoming_hit(character, attacker_id=attacker['id'],
         attacker_name=attacker['name'], attack_roll=result.attack_roll, damage=result.damage,
         damage_type=result.damage_type or damage_components[0]['damage_type'],
@@ -56,7 +58,7 @@ async def resolve_movement_hit(db, session, combat, character, *, attacker, resu
     payload['narration'] = narration
     return {'attacker': attacker['name'], 'target': character.name, 'result': payload,
         'reaction_prompt': prompt, 'log': GameLog(session_id=session.id, role='system',
-            content=narration, log_type='combat', dice_result={'opportunity': source == 'opportunity', **payload})}
+            content=narration, log_type='combat', dice_result={'opportunity': source == 'opportunity', 'attack': deepcopy(result.attack_roll), **payload})}
 
 
 def save_paused_move(combat, req, *, turn_state, stand_result, evasive, opp_results,
@@ -75,9 +77,9 @@ def save_paused_move(combat, req, *, turn_state, stand_result, evasive, opp_resu
             {key: deepcopy(value) for key, value in entry.items() if key not in {'log', 'reaction_prompt'}}
             for entry in opp_results], 'movement_cost': movement_cost,
         'movement_cost_breakdown': deepcopy(movement_cost_breakdown), 'grapple_drag': deepcopy(grapple_drag)}
-    state = {**turn_state, **get_turn_state(combat, req.entity_id), PENDING_MOVE: frame}
+    state = {**turn_state, **get_turn_state(combat, req.entity_id)}
     save_turn_state(combat, req.entity_id, state)
-    return state
+    return save_movement_frame(combat, req.entity_id, frame)
 
 
 def record_settled_movement_hit(combat, actor_id, settled):
@@ -103,7 +105,7 @@ def record_settled_movement_hit(combat, actor_id, settled):
         source_state['ready_action_resolved'] = {**source_state.get('ready_action_resolved', {}),
             'damage': settled['damage'], 'hit': not settled.get('hit_blocked'), 'awaiting_damage': False}
         save_turn_state(combat, result['actor_id'], source_state)
-        result['turn_state'] = deepcopy(source_state)
+        result['turn_state'] = public_move_state(source_state)
     state[PENDING_MOVE] = frame
     save_turn_state(combat, actor_id, state)
 
@@ -151,7 +153,7 @@ async def refresh_movement_hit_state(db, combat, owner_id, reactor_id, response)
         return
     result = entries[-1] if ready else entries[-1]['result']
     if ready:
-        result['turn_state'] = deepcopy(get_turn_state(combat, result['actor_id']))
+        result['turn_state'] = public_move_state(get_turn_state(combat, result['actor_id']))
     incoming = result.get('incoming_attack')
     if incoming:
         target = incoming['target_state']
@@ -269,9 +271,9 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
 
     with atomic_combat_batch(db):
         response = await resolve_reaction(session_id, req, db, user_id)
-        protection_receipts = deepcopy(frame.get('protection_receipts') or [])
-        if protection_choice or protection_receipts:
-            protection_receipts.append({'key': key, 'actor_id': req.character_id, 'payload': payload})
+        protection_receipts = deepcopy([*frame.get('protection_receipts', []), *frame.get('child_receipts', [])])
+        protection_receipts = list({origin['key']: origin for origin in protection_receipts}.values())
+        protection_receipts.append({'key': key, 'actor_id': req.character_id, 'payload': payload})
         settled = (response.get('reaction_effect') or {}).get('incoming_attack')
         active_target = ((frame.get('ready_actions') or [{}])[-1].get('target_id')
             if frame.get('phase') == 'ready' else owner_id)
@@ -283,8 +285,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         projected = await project_pending_reactions(db, combat)
         waiting = movement_waiting_prompt(projected, owner_id)
         if not waiting:
-            frame = deepcopy(state.pop(PENDING_MOVE))
-            save_turn_state(combat, owner_id, state)
+            frame = take_movement_frame(combat, owner_id, 0)
             moved = await _execute_combat_move(session_id, move_req, db, user_id, continuation=frame)
         else:
             receipt = combat_receipt(session, f'move:{move_req.request_id}') if move_req.request_id else None
@@ -316,17 +317,19 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         actor_move_view = deepcopy(moved)
         if str(owner_id) != str(req.character_id) and snapshot is not None:
             actor_move_view['combat'] = await _build_combat_snapshot(db, session, combat, viewer_character_id=str(req.character_id))
-        response.update(combat_revision=stamp, movement_result=actor_move_view, actor_id=req.character_id,
+        response.update(combat_revision=stamp, combat=deepcopy(actor_move_view['combat']),
+            movement_result=actor_move_view, actor_id=req.character_id,
             entity_positions=dict(combat.entity_positions or {}), actor_state=actor_state,
             turn_state=public_move_state(state), pending_movement=bool(get_turn_state(combat, owner_id).get(PENDING_MOVE)),
             reaction_prompt=moved.get('reaction_prompt'), pending_save=bool(moved.get('pending_save')),
             awaiting_attack=(moved.get('reaction_prompt') or {}).get('resolution_stage') == 'before_attack',
             combat_over=bool(moved.get('combat_over')), outcome=moved.get('outcome'))
         if protection_receipts:
-            owner_state = get_turn_state(combat, owner_id)
-            if owner_state.get(PENDING_MOVE):
-                owner_state[PENDING_MOVE]['protection_receipts'] = protection_receipts
-                save_turn_state(combat, owner_id, owner_state)
+            saved = movement_frame(combat, owner_id, 0)
+            if saved:
+                saved['child_receipts'] = protection_receipts
+                saved.pop('protection_receipts', None)
+                save_movement_frame(combat, owner_id, saved)
             for origin in protection_receipts:
                 if origin['key'] == key:
                     continue
@@ -339,6 +342,11 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                         reaction_prompt=response['reaction_prompt'], entity_positions=response['entity_positions'],
                         combat_over=response['combat_over'], outcome=response['outcome'],
                         turn_state=public_move_state(get_turn_state(combat, origin['actor_id'])))
+                    previous['combat'] = None if response['combat_over'] else await _build_combat_snapshot(
+                        db, session, combat, viewer_character_id=str(origin['actor_id']))
+                    previous['movement_result']['combat'] = deepcopy(previous['combat'])
+                    previous_actor = await db.get(Character, origin['actor_id'])
+                    previous['actor_state'] = build_character_target_state(previous_actor)
                     remember_combat_response(session, key=origin['key'], combat_id=str(combat.id),
                         actor_id=origin['actor_id'], payload=origin['payload'], response=previous)
         if (response.get('target_state') or {}).get('target_id') == req.character_id:

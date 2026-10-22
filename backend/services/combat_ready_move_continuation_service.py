@@ -1,0 +1,131 @@
+"""Resume Ready movement from its deepest child back to the original command."""
+from copy import deepcopy
+
+from fastapi import HTTPException
+
+from models import Character
+from services.combat_command_service import combat_receipt, remember_combat_response
+from services.combat_movement_frame_service import movement_frame, save_movement_frame, take_movement_frame
+from services.combat_move_continuation_service import public_move_state
+from services.combat_temporary_hp_service import build_character_target_state
+from services.combat_turn_state_service import get_turn_state
+
+
+def parent_frames(combat, owner_id, frame):
+    """Resolve exact parent depths; one creature can own several frames."""
+    from services.combat_death_save_service import turn_token
+    chain = [(owner_id, frame)]
+    while frame.get('source', {}).get('kind') == 'ready':
+        source = frame['source']
+        owner_id = source['parent_owner_id']
+        depth = source['parent_depth']
+        if depth >= frame.get('depth', 0):
+            raise HTTPException(409, '准备移动的父行动记录无效，请刷新。')
+        frame = movement_frame(combat, owner_id, depth)
+        if not frame:
+            raise HTTPException(409, '准备移动的父行动记录已经失效，请刷新。')
+        chain.append((owner_id, frame))
+    for identity, saved in chain:
+        if saved['turn_token'] != turn_token(combat) or saved['origin'] != (combat.entity_positions or {}).get(identity):
+            raise HTTPException(409, '准备移动的父行动位置或回合已经改变，请刷新。')
+    return chain
+
+
+def paused_normal_move(session, combat, owner_id, frame, prompt):
+    from api.combat.schemas import MoveRequest
+    from api.combat.movement import _build_movement_payload
+    from services.combat_movement_rules_service import StandUpResult
+    from services.combat_move_route_service import _merge
+    req = MoveRequest(**frame['request'])
+    state = get_turn_state(combat, owner_id)
+    position = deepcopy(combat.entity_positions[owner_id])
+    entered = frame['phase'] == 'ready'
+    movement = _build_movement_payload(entity_id=owner_id, entity_name='',
+        start=frame['movement_start'], destination=position,
+        moved_distance=frame['moved_distance'] if entered else 0,
+        movement_cost=frame['movement_cost'] if entered else 0,
+        movement_cost_breakdown=frame['movement_cost_breakdown'] if entered else {},
+        movement_stop=None, stand_result=StandUpResult(turn_state=state, conditions=[],
+            stood_up=frame['stand']['stood_up'], movement_cost=frame['stand']['movement_cost']),
+        turn_state=state, grapple_drag=frame['grapple_drag'])
+    receipt = combat_receipt(session, f'move:{req.request_id}') if req.request_id else None
+    result = deepcopy(receipt.response) if receipt else {}
+    result.update(entity_id=owner_id, **position, positions=deepcopy(combat.entity_positions),
+        entity_positions=deepcopy(combat.entity_positions), pending_movement=True,
+        pending_save=prompt.get('trigger') in {'failed_saving_throw', 'reaction_saving_throw'},
+        reaction_prompt=prompt, turn_state=public_move_state(state),
+        movement_used=state['movement_used'], movement_max=state['movement_max'],
+        movement={**movement, 'pending': True}, combat_over=False, outcome=None, hazard_result=None,
+        grapple_drag=deepcopy(frame['grapple_drag']) if entered else None,
+        opportunity_attacks=[{'attacker': entry['attacker'], 'target': entry['target'], **entry['result']}
+            for entry in frame['opportunities']], ready_action_results=deepcopy(frame['ready_actions']))
+    return _merge(result, frame['route'], req) if frame.get('route') else result
+
+
+async def advance_movement_chain(db, *, session, combat, owner_id, frame, waiting, user_id):
+    from api.combat.movement import _execute_combat_move
+    from api.combat.schemas import MoveRequest
+    from services.combat_reaction_movement_service import execute_reaction_movement
+    from services.combat_ready_movement_service import finish_character_ready_move
+    while True:
+        actor = await db.get(Character, owner_id)
+        if frame.get('kind') != 'reaction':
+            if waiting:
+                movement = paused_normal_move(session, combat, owner_id, frame, waiting)
+            else:
+                take_movement_frame(combat, owner_id, frame.get('depth', 0))
+                movement = await _execute_combat_move(str(session.id), MoveRequest(**frame['request']),
+                    db, user_id, continuation=frame)
+            return owner_id, frame, movement
+        if actor is None:
+            raise HTTPException(409, '原反应移动的角色已经失效，请刷新。')
+        if waiting:
+            movement = {**deepcopy(frame['result']), 'pending_movement': True, 'reaction_prompt': waiting,
+                'ready_action_results': deepcopy(frame['ready_actions']),
+                'opportunity_results': deepcopy(frame['opportunities']),
+                'actor_state': {**build_character_target_state(actor),
+                    'position': deepcopy(combat.entity_positions[owner_id])}}
+        else:
+            take_movement_frame(combat, owner_id, frame.get('depth', 0))
+            movement = await execute_reaction_movement(db, session=session, combat=combat, actor=actor,
+                path=frame['plan']['path'], protected_target_id=frame['protected_target_id'], continuation=frame)
+        source = frame['source']
+        if source.get('kind') != 'ready':
+            return owner_id, frame, movement
+        result = finish_character_ready_move(db, session=session, combat=combat, actor=actor,
+            source=source, movement=movement)
+        parent_id = source['parent_owner_id']
+        parent = movement_frame(combat, parent_id, source['parent_depth'])
+        entries = (parent or {}).get('ready_actions') or []
+        if not entries or entries[-1].get('actor_id') != owner_id or entries[-1].get('action_type') != 'move':
+            raise HTTPException(409, '准备移动与原行动不匹配，请刷新。')
+        entries[-1] = result
+        # Only the authorized child may advance its parent's own position.
+        # The original trigger/route remains intact so it stops as displaced.
+        parent['origin'] = deepcopy(combat.entity_positions[parent_id])
+        save_movement_frame(combat, parent_id, parent)
+        waiting = movement.get('reaction_prompt') if movement.get('pending_movement') else None
+        owner_id, frame = parent_id, parent
+
+
+async def finish_normal_root(db, *, session, combat, owner_id, frame, movement):
+    from api.combat.schemas import MoveRequest
+    from api.combat._shared import _build_combat_snapshot
+    from schemas.combat_responses import MoveResult
+    from services.combat_ai_move_continuation_service import record_ai_move_result
+    from services.character_control_service import is_ai_controlled
+    from services.combat_evasive_service import move_command_payload
+    from services.state_revision_service import combat_revision_after_commit
+    req = MoveRequest(**frame['request'])
+    mover = await db.get(Character, owner_id)
+    record_ai_move_result(combat, owner_id, req, movement,
+        continue_attack=bool((mover and is_ai_controlled(session, mover)) or (not mover and any(
+            str(enemy.get('id')) == owner_id for enemy in (session.game_state or {}).get('enemies', [])))))
+    snapshot = None if movement.get('combat_over') else await _build_combat_snapshot(
+        db, session, combat, viewer_character_id=owner_id)
+    movement.update(combat_revision=combat_revision_after_commit(db, session), combat=snapshot)
+    movement = MoveResult.model_validate(movement).model_dump(mode='json')
+    if req.request_id:
+        remember_combat_response(session, key=f'move:{req.request_id}', combat_id=str(combat.id),
+            actor_id=owner_id, payload=move_command_payload(req), response=movement)
+    return movement

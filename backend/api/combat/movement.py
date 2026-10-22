@@ -165,12 +165,13 @@ async def _execute_combat_move_segment(
 
     positions = dict(combat.entity_positions or {})
     from services.combat_movement_cost_service import movement_blocked_cells
-    if movement_blocked_cells(combat.grid_data, positions.get(str(req.entity_id)),
-                              {'x': req.to_x, 'y': req.to_y}):
-        raise HTTPException(400, '移动路线被障碍阻挡，请选择途经点绕行')
-    for eid, pos in positions.items():
-        if eid != req.entity_id and pos.get("x") == req.to_x and pos.get("y") == req.to_y and not (route_context or {}).get('pass_through'):
-            raise HTTPException(400, "目标格子已有其他实体")
+    if not (continuation and continuation.get('phase') == 'ready'):
+        if movement_blocked_cells(combat.grid_data, positions.get(str(req.entity_id)),
+                                  {'x': req.to_x, 'y': req.to_y}):
+            raise HTTPException(400, '移动路线被障碍阻挡，请选择途经点绕行')
+        for eid, pos in positions.items():
+            if eid != req.entity_id and pos.get("x") == req.to_x and pos.get("y") == req.to_y and not (route_context or {}).get('pass_through'):
+                raise HTTPException(400, "目标格子已有其他实体")
 
     # ── 使用回合状态追踪移动力 ────────────────────────────
     ts  = _get_ts(combat, req.entity_id)
@@ -427,7 +428,8 @@ async def _execute_combat_move_segment(
                 ready_trigger_index=index, ready_triggers=ready_triggers)
 
     hazard_result = None
-    if moved_distance > 0 and ((route_context or {}).get('air_step') or {}).get('last', True):
+    if (moved_distance > 0 and positions[str(req.entity_id)] == {'x': req.to_x, 'y': req.to_y}
+            and ((route_context or {}).get('air_step') or {}).get('last', True)):
         hazard_result = await apply_movement_hazard(
             db=db,
             session=session,
@@ -448,7 +450,7 @@ async def _execute_combat_move_segment(
 
     if moved_distance > 0:
         for dragged in (grapple_drag or {}).get('targets',[]):
-            if dragged.get('applied'):
+            if dragged.get('applied') and positions.get(dragged['target_id']) == dragged['to']:
                 passenger_hazard=await apply_movement_hazard(db=db,session=session,combat_state=combat,
                     entity_id=dragged['target_id'],position=positions[dragged['target_id']],combat_service=svc)
                 if passenger_hazard:

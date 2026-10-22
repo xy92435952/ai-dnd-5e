@@ -299,6 +299,7 @@ async def resolve_ready_actions_for_movement(
     resolve_opportunity_attacks=None,
     allow_incoming_reactions: bool = False,
     movement_owner_id: str | None = None,
+    movement_depth: int = 0,
 ) -> list[dict[str, Any]]:
     if not old_pos or not new_pos or old_pos == new_pos:
         return []
@@ -318,6 +319,7 @@ async def resolve_ready_actions_for_movement(
         # A dragged target can defend while a different creature owns the route.
         # Keep this per-trigger context out of the held Ready declaration.
         ready['_movement_owner_id'] = str(movement_owner_id or moving_id)
+        ready['_movement_depth'] = movement_depth
         if not _ready_action_matches_movement(
             ready,
             actor_id,
@@ -352,6 +354,7 @@ async def resolve_ready_actions_for_movement(
                 ready_action=ready,
                 combat_service=combat_service,
                 resolve_opportunity_attacks=resolve_opportunity_attacks,
+                allow_incoming_reactions=allow_incoming_reactions,
             )
         else:
             result = await _resolve_ready_attack(
@@ -1133,6 +1136,7 @@ async def _resolve_ready_move(
     ready_action: dict[str, Any],
     combat_service,
     resolve_opportunity_attacks=None,
+    allow_incoming_reactions=False,
 ) -> dict[str, Any] | None:
     if turn_state.get("reaction_used"):
         return _ready_action_reaction_already_used_result(
@@ -1177,7 +1181,7 @@ async def _resolve_ready_move(
     if actor:
         from services.combat_ready_movement_service import resolve_character_ready_move
         return await resolve_character_ready_move(db, session=session, combat=combat, actor=actor,
-            moving_id=moving_id, ready=ready_action)
+            moving_id=moving_id, ready=ready_action, allow_incoming_reactions=allow_incoming_reactions)
 
     from services.combat_turn_limits_service import _parse_speed
     from services.dnd_rules import get_exhaustion_level
