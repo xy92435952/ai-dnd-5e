@@ -190,13 +190,14 @@ async def test_midroute_commit_fault_retains_one_hazard_and_root_receipt(client,
 
 
 async def test_other_players_save_resumes_remaining_ground_legs_without_control_transfer(client, db_session, cross_ready, combat_server_dice):
+    from tests.ready_trigger_helpers import post_with_ready_release
     session, hero, attacker, combat, body, host, guest = cross_ready
     combat.entity_positions = {hero.id: {'x': 7, 'y': 6}, attacker.id: {'x': 5, 'y': 7}, 'enemy': {'x': 19, 'y': 11}}
     body.update(to_x=3, to_y=6)
     await db_session.commit()
     combat_server_dice(d20=[19, 1], damage=[3])
     url = f'/game/combat/{session.id}'
-    first = (await client.post(url + '/move', headers=host, json=body)).json()
+    first = (await post_with_ready_release(client, url, '/move', headers=host, json=body, ready_headers=guest)).json()
     assert first['x'] == 6 and first['movement_used'] == 1
     combat_server_dice(d20=[1], damage=[10])
     defended = await client.post(url + '/reaction', headers=host, json=choice(hero, combat, first['reaction_prompt']))

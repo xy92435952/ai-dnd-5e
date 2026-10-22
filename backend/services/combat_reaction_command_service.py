@@ -41,6 +41,11 @@ async def project_pending_reactions(db, combat, turn_states=None):
     from services.combat_reaction_spell_timing_service import reaction_spell_error
     states = deepcopy(turn_states if turn_states is not None else combat.turn_states or {})
     for actor_id, state in states.items():
+        if state.get('pending_opportunity_trigger'):
+            actor = await db.get(Character, actor_id)
+            if not actor or int(actor.hp_current or 0) <= 0 or state.get('reaction_used') or not can_take_reaction(actor):
+                state['pending_opportunity_trigger'].update(options=[],
+                    context='当前无法发动借机攻击。可以忽略这次机会，继续原移动；不会再消耗反应。')
         if state.get('pending_movement_maneuver'):
             from services.battle_master_service import known_maneuvers
             actor = await db.get(Character, actor_id)
@@ -84,7 +89,7 @@ def has_pending_reaction(states):
                or state.get("pending_bardic_spell_save_reaction") or state.get('pending_indomitable')
                or state.get('pending_maneuver_save') or state.get('pending_reaction_save') or state.get('pending_riposte') or state.get('pending_maneuver_move')
                or state.get('pending_protection') or state.get('pending_commanders_attack') or state.get('pending_commanders_resolution')
-               or state.get('pending_legendary_resolution') or state.get('pending_ready_trigger') or state.get('pending_movement_maneuver')
+               or state.get('pending_legendary_resolution') or state.get('pending_ready_trigger') or state.get('pending_opportunity_trigger') or state.get('pending_movement_maneuver')
                or state.get('pending_movement_attack')
                or state.get('pending_attack_declaration') or state.get('pending_active_hit') or state.get('pending_spell_hit') or state.get('pending_ready_spell_hit') or state.get('pending_active_damage') or state.get('pending_active_aftermath')
                or state.get('pending_riposte_resolution') or state.get('pending_active_miss')

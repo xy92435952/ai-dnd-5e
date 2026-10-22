@@ -246,8 +246,7 @@ async def resolve_opportunity_attacks(
         roster = await CharacterRoster(db, session).party()
         actors = list({str(actor.id): actor for actor in ([player] if player else []) + roster}.values())
         from services.combat_movement_precision_service import FRAME
-        from services.combat_fear_service import can_see_fear_source
-        from services.weapon_bond_service import plane_of
+        from services.combat_opportunity_trigger_service import offer_opportunity_trigger, clear_completed_opportunity_triggers
         for actor in actors:
             if moving_enemy.get('hp_current', 0) <= 0:
                 break
@@ -260,28 +259,46 @@ async def resolve_opportunity_attacks(
                 frame = None
             derived = None
             if not frame:
-                if actor.hp_current <= 0 or not can_take_reaction(actor) or actor_state.get('reaction_used'):
-                    continue
-                if mobile_blocks_opportunity_from(moving_turn_state, actor_id):
-                    continue
-                origin = positions.get(actor_id)
-                reach = character_melee_reach(actor) / 5
-                if not origin or not (chebyshev_distance(origin, old_pos) <= reach < chebyshev_distance(origin, new_pos)):
-                    continue
-                if (plane_of(actor, session) != plane_of(moving_enemy, session)
-                        or not can_see_fear_source(actor, moving_enemy, origin, old_pos, getattr(combat, 'grid_data', None) or {})):
-                    continue
-                derived = await _available_character_attack(db, session, combat, actor)
+                derived = await eligible_character_opportunity(db, session, combat, actor, moving_enemy,
+                    old_pos, new_pos, positions, moving_turn_state)
                 if derived is None:
                     continue
+                if allow_incoming_reactions:
+                    accepted, waiting = offer_opportunity_trigger(session, combat, actor, moving_enemy, old_pos, new_pos)
+                    if waiting:
+                        results.append(waiting)
+                        break
+                    if not accepted:
+                        continue
             entry = await _resolve_character_opportunity(db, session, combat, actor, moving_enemy, enemies,
                 old_pos=old_pos, new_pos=new_pos, positions=positions, derived=derived, frame=frame,
                 allow_incoming_reactions=allow_incoming_reactions)
             results.append(entry)
             if entry.get('reaction_prompt') or entry['result'].get('movement_stop'):
                 break
+        if not any(entry.get('reaction_prompt') for entry in results):
+            clear_completed_opportunity_triggers(combat, moving_id)
 
     return results
+
+
+async def eligible_character_opportunity(db, session, combat, actor, target, old_pos, new_pos, positions, moving_state):
+    """Recheck the same actual weapon, reaction and sight before offering or accepting."""
+    from services.combat_fear_service import can_see_fear_source
+    from services.weapon_bond_service import plane_of
+    actor_id = str(actor.id)
+    if actor.hp_current <= 0 or target.get('hp_current', 0) <= 0 or not can_take_reaction(actor) or get_turn_state(combat, actor_id).get('reaction_used'):
+        return None
+    if mobile_blocks_opportunity_from(moving_state, actor_id):
+        return None
+    origin = positions.get(actor_id)
+    reach = character_melee_reach(actor) / 5
+    if not origin or not (chebyshev_distance(origin, old_pos) <= reach < chebyshev_distance(origin, new_pos)):
+        return None
+    if (plane_of(actor, session) != plane_of(target, session)
+            or not can_see_fear_source(actor, target, origin, old_pos, getattr(combat, 'grid_data', None) or {})):
+        return None
+    return await _available_character_attack(db, session, combat, actor)
 
 
 async def _resolve_character_opportunity(db, session, combat, actor, target, enemies, *,

@@ -143,6 +143,10 @@ export function getPendingReactionPrompt(turnState, playerId) {
     ...turnState.pending_movement_maneuver,
     reactor_character_id: turnState.pending_movement_maneuver.reactor_character_id || playerId,
   }
+  if (turnState.pending_opportunity_trigger) return {
+    ...turnState.pending_opportunity_trigger,
+    reactor_character_id: turnState.pending_opportunity_trigger.reactor_character_id || playerId,
+  }
   if (turnState.pending_ready_trigger) return {
     ...turnState.pending_ready_trigger,
     reactor_character_id: turnState.pending_ready_trigger.reactor_character_id || playerId,

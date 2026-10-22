@@ -4,6 +4,7 @@ from copy import deepcopy
 from uuid import uuid4
 
 import pytest
+from tests.opportunity_trigger_helpers import post_ai_with_opportunity_release, accept_opportunity
 
 from services.character_control_service import set_character_control
 from services.combat_movement_precision_service import FRAME, PROMPT
@@ -54,7 +55,7 @@ async def test_precision_keeps_original_dice_and_movement_until_decision(client,
     session, actor, combat, headers, url, request, decision = await prepare(client, db_session, shield_battle,
         combat_turn_intent, monkeypatch, primary=primary, level=level)
     combat_server_dice(d20=[10])
-    first = await client.post(url + '/ai-turn', headers=headers, json=request)
+    first = await post_ai_with_opportunity_release(client, url, headers=headers, json=request)
     assert first.status_code == 200 and first.json()['pending_movement'], first.text
     prompt = first.json()['reaction_prompt']
     assert prompt['trigger'] == 'weapon_attack_roll' and prompt['attack_source'] == 'opportunity'
@@ -72,7 +73,7 @@ async def test_precision_keeps_original_dice_and_movement_until_decision(client,
     snapshot = (await client.get(url, headers=headers)).json()
     assert snapshot['turn_states'][actor.id][PROMPT]['attack_result'] == original
     assert FRAME not in str(snapshot)
-    assert (await client.post(url + '/ai-turn', headers=headers, json=request)).status_code == 409
+    assert (await post_ai_with_opportunity_release(client, url, headers=headers, json=request)).status_code == 409
     # A resumed attack must never ask for this new d20.
     combat_server_dice(d20=[1], damage=[5, 3])
     command = choice(actor, combat, prompt)
@@ -88,7 +89,7 @@ async def test_precision_keeps_original_dice_and_movement_until_decision(client,
     assert roll['precision_attack']['die'] == die and response['dice_roll']['result'] == 5
     assert (await client.post(url + '/reaction', headers=headers, json=command)).json() == response
     combat_server_dice(d20=[2], damage=[1])
-    done = await client.post(url + '/ai-turn', headers=headers, json=request)
+    done = await post_ai_with_opportunity_release(client, url, headers=headers, json=request)
     assert done.status_code == 200 and done.json()['next_turn_index'] == 0, done.text
     assert decision.await_count == 1
     await db_session.refresh(session)
@@ -105,7 +106,7 @@ async def test_missing_attack_finishes_without_reaction_refund(client, db_sessio
         combat_turn_intent, combat_server_dice, monkeypatch, kind, bonus):
     session, actor, combat, headers, url, request, _ = await prepare(client, db_session, shield_battle, combat_turn_intent, monkeypatch)
     combat_server_dice(d20=[10])
-    first = await client.post(url + '/ai-turn', headers=headers, json=request)
+    first = await post_ai_with_opportunity_release(client, url, headers=headers, json=request)
     combat_server_dice(d20=[20], damage=[bonus])
     response = await client.post(url + '/reaction', headers=headers, json=choice(actor, combat, first.json()['reaction_prompt'], kind))
     assert response.status_code == 200 and not response.json()['pending_movement'], response.text
@@ -128,13 +129,13 @@ async def test_precision_hit_applies_stop_damage_and_resistance_once(client, db_
     session.game_state = {**session.game_state, 'enemies': enemies}
     await db_session.commit()
     combat_server_dice(d20=[10])
-    first = await client.post(url + '/ai-turn', headers=headers, json=request)
+    first = await post_ai_with_opportunity_release(client, url, headers=headers, json=request)
     assert first.status_code == 200 and first.json()['pending_movement'], first.text
     combat_server_dice(d20=[1], damage=[5, 3])
     response = await client.post(url + '/reaction', headers=headers, json=choice(actor, combat, first.json()['reaction_prompt']))
     assert response.status_code == 200 and not response.json()['pending_movement'], response.text
     combat_server_dice(d20=[2], damage=[1])
-    done = await client.post(url + '/ai-turn', headers=headers, json=request)
+    done = await post_ai_with_opportunity_release(client, url, headers=headers, json=request)
     assert done.status_code == 200 and decision.await_count == 1, done.text
     await db_session.refresh(session)
     await db_session.refresh(combat)
@@ -150,7 +151,7 @@ async def test_atomic_choice_fault_keeps_original_move_and_costs(client, db_sess
     from services import state_revision_service
     session, actor, combat, headers, url, request, decision = await prepare(client, db_session, shield_battle, combat_turn_intent, monkeypatch)
     combat_server_dice(d20=[10])
-    first = await client.post(url + '/ai-turn', headers=headers, json=request)
+    first = await post_ai_with_opportunity_release(client, url, headers=headers, json=request)
     command = choice(actor, combat, first.json()['reaction_prompt'])
     commit = state_revision_service.commit_revisioned
 
@@ -172,7 +173,7 @@ async def test_atomic_choice_fault_keeps_original_move_and_costs(client, db_sess
     await db_session.refresh(actor)
     assert session.game_state['enemies'][0]['hp_current'] == 94 and actor.class_resources['superiority_dice_remaining'] == 2
     combat_server_dice(d20=[2], damage=[1])
-    assert (await client.post(url + '/ai-turn', headers=headers, json=request)).status_code == 200
+    assert (await post_ai_with_opportunity_release(client, url, headers=headers, json=request)).status_code == 200
     assert decision.await_count == 1
 
 
@@ -181,7 +182,7 @@ async def test_invalid_choice_does_not_spend_and_resource_loss_allows_decline(cl
         combat_turn_intent, combat_server_dice, monkeypatch, change):
     session, actor, combat, headers, url, request, _ = await prepare(client, db_session, shield_battle, combat_turn_intent, monkeypatch)
     combat_server_dice(d20=[10])
-    first = await client.post(url + '/ai-turn', headers=headers, json=request)
+    first = await post_ai_with_opportunity_release(client, url, headers=headers, json=request)
     command = choice(actor, combat, first.json()['reaction_prompt'])
     await db_session.refresh(actor)
     await db_session.refresh(combat)
@@ -214,7 +215,7 @@ async def test_frozen_weapon_help_and_guiding_bolt_survive_choice(client, db_ses
     session.game_state = {**session.game_state, 'enemies': enemies}
     await db_session.commit()
     combat_server_dice(d20=[10, 7])
-    first = await client.post(url + '/ai-turn', headers=headers, json=request)
+    first = await post_ai_with_opportunity_release(client, url, headers=headers, json=request)
     assert first.status_code == 200, first.text
     prompt = first.json()['reaction_prompt']
     assert prompt['attack_result']['advantage']
@@ -245,7 +246,7 @@ async def test_unavailable_or_unhelpful_precision_does_not_pause(client, db_sess
         'turn_token': turn_token(combat), 'target_id': 'target', 'maneuver': {'name': 'feinting', 'die': '1d10', 'spent': True}}}
     await db_session.commit()
     combat_server_dice(d20=[1 if mode == 'one' else 20 if mode == 'twenty' else 10], damage=[3])
-    response = await client.post(url + '/ai-turn', headers=headers, json=request)
+    response = await post_ai_with_opportunity_release(client, url, headers=headers, json=request)
     assert response.status_code == 200 and not response.json().get('pending_movement'), response.text
     await db_session.refresh(actor)
     await db_session.refresh(combat)
@@ -269,7 +270,7 @@ async def test_opportunity_requires_visible_target_on_same_plane(client, db_sess
     if obstacle == 'plane': actor.class_resources = {**actor.class_resources, 'current_plane': 'ethereal'}
     await db_session.commit()
     combat_server_dice(d20=[10])
-    response = await client.post(url + '/ai-turn', headers=headers, json=request)
+    response = await post_ai_with_opportunity_release(client, url, headers=headers, json=request)
     assert response.status_code == 200 and not response.json().get('pending_movement'), response.text
     assert not response.json().get('opportunity_attacks')
     await db_session.refresh(combat)
@@ -301,12 +302,15 @@ async def test_guest_and_human_companion_control_private_choice(client, db_sessi
     monkeypatch.setattr(ws_manager, 'send_to_user', sent)
     monkeypatch.setattr(ws_manager, 'online_users', AsyncMock(return_value=[hero.user_id, guest.id]))
     combat_server_dice(d20=[10])
-    first = await client.post(url + '/ai-turn', headers=host, json=request)
+    first = await post_ai_with_opportunity_release(client, url, headers=host, json=request)
     assert first.status_code == 200 and first.json()['pending_movement'], first.text
     assert first.json()['reaction_prompt'] is None and FRAME not in str(first.json())
     assert all(FRAME not in str(call.args[2]) for call in sent.await_args_list)
     assert all(PROMPT not in str(call.args[2]) for call in sent.await_args_list if call.args[1] == hero.user_id)
-    prompt = (await client.get(url, headers=auth)).json()['turn_states'][actor.id][PROMPT]
+    offered = (await client.get(url, headers=auth)).json()['turn_states'][actor.id]['pending_opportunity_trigger']
+    accepted = await client.post(url + '/reaction', headers=auth, json=choice(actor, combat, offered, 'opportunity_attack'))
+    assert accepted.status_code == 200, accepted.text
+    prompt = accepted.json()['reaction_prompt']
     command = choice(actor, combat, prompt)
     assert (await client.post(url + '/reaction', headers=host, json=command)).status_code == 403
     if handoff != 'none':
@@ -341,13 +345,14 @@ async def test_multiple_opportunities_resume_in_order_without_repeating_first(cl
     if first_kind == 'sentinel': first_actor.feats = [{'name': 'Sentinel', 'effects': {'sentinel': True}}]
     await db_session.commit()
     combat_server_dice(d20=[10])
-    first = await client.post(url + '/ai-turn', headers=headers, json=request)
+    first = await post_ai_with_opportunity_release(client, url, headers=headers, json=request)
     assert first.status_code == 200, first.text
     prompt = first.json()['reaction_prompt']
     assert prompt['reactor_character_id'] == first_actor.id
     first_command = choice(first_actor, combat, prompt, 'decline' if first_kind == 'decline' else 'precision_attack')
     combat_server_dice(d20=[10], damage=[5, 3])
     response = await client.post(url + '/reaction', headers=headers, json=first_command)
+    response = await accept_opportunity(client, url, headers, response)
     assert response.status_code == 200, response.text
     if first_kind == 'sentinel':
         assert not response.json()['pending_movement'] and not response.json()['reaction_prompt']
@@ -381,7 +386,7 @@ async def test_last_enemy_defeated_during_precision_finishes_combat_once(client,
     session.game_state = {**session.game_state, 'enemies': [enemy]}
     await db_session.commit()
     combat_server_dice(d20=[10])
-    first = await client.post(url + '/ai-turn', headers=headers, json=request)
+    first = await post_ai_with_opportunity_release(client, url, headers=headers, json=request)
     assert first.status_code == 200 and first.json()['pending_movement'], first.text
     command = choice(actor, combat, first.json()['reaction_prompt'])
     combat_server_dice(d20=[1], damage=[5, 3])
@@ -399,13 +404,13 @@ async def test_original_enemy_attack_resumes_after_precision_without_new_decisio
     session, actor, combat, headers, url, request, decision = await prepare(client, db_session, shield_battle,
         combat_turn_intent, monkeypatch, action='attack')
     combat_server_dice(d20=[10])
-    first = await client.post(url + '/ai-turn', headers=headers, json=request)
+    first = await post_ai_with_opportunity_release(client, url, headers=headers, json=request)
     assert first.status_code == 200 and first.json()['pending_movement'], first.text
     combat_server_dice(d20=[1], damage=[5, 3])
     response = await client.post(url + '/reaction', headers=headers, json=choice(actor, combat, first.json()['reaction_prompt']))
     assert response.status_code == 200 and not response.json()['pending_movement'], response.text
     combat_server_dice(d20=[2], damage=[1])
-    done = await client.post(url + '/ai-turn', headers=headers, json=request)
+    done = await post_ai_with_opportunity_release(client, url, headers=headers, json=request)
     assert done.status_code == 200 and done.json()['attack_result']['d20'] == 2, done.text
     assert decision.await_count == 1
     await db_session.refresh(combat)
@@ -429,7 +434,7 @@ async def test_skirmisher_retreat_preserves_attack_already_made(client, db_sessi
     await db_session.commit()
     hp_before = hero.hp_current
     combat_server_dice(d20=[2, 10])
-    first = await client.post(url + '/ai-turn', headers=headers, json=request)
+    first = await post_ai_with_opportunity_release(client, url, headers=headers, json=request)
     assert first.status_code == 200 and first.json().get('pending_movement'), {
         key: first.json().get(key) for key in ('attack_result', 'opportunity_attacks', 'skirmisher_reposition', 'entity_positions', 'narration')}
     prompt = first.json()['reaction_prompt']
@@ -440,7 +445,7 @@ async def test_skirmisher_retreat_preserves_attack_already_made(client, db_sessi
     combat_server_dice(d20=[20], damage=[5, 3])
     response = await client.post(url + '/reaction', headers=headers, json=choice(actor, combat, prompt))
     assert response.status_code == 200 and not response.json()['pending_movement'], response.text
-    done = await client.post(url + '/ai-turn', headers=headers, json=request)
+    done = await post_ai_with_opportunity_release(client, url, headers=headers, json=request)
     assert done.status_code == 200, done.text
     assert done.json()['attack_result'] == saved_attack and decision.await_count == 1
     await db_session.refresh(hero)

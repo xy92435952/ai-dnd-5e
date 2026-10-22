@@ -69,6 +69,9 @@ async def ready_character_protection(db, session, combat, attacker, target, *, m
 
 def clear_unavailable_movement_attacks(db, session, combat, owner_id, *, source):
     """A legacy edit can invalidate a saved trigger; never leave its move locked."""
+    if source == 'opportunity':
+        from services.combat_opportunity_trigger_service import clear_completed_opportunity_triggers
+        clear_completed_opportunity_triggers(combat, owner_id)
     for actor_id, stored in list((combat.turn_states or {}).items()):
         frame = stored.get(FRAME) or {}
         if ((frame.get('protection') or {}).get('movement_owner_id', frame.get('target_id')) == str(owner_id) and frame.get('source') == source

@@ -2,6 +2,22 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 
+it('lets the player keep their reaction before making an opportunity attack', () => {
+  const onReact = vi.fn(), onCancel = vi.fn()
+  const prompt = { trigger: 'opportunity_attack_offer', resolution_stage: 'before_attack',
+    reactor_character_id: 'hero', pending_reaction_id: 'opportunity-1', combat_id: 'battle', target_id: 'foe',
+    options: [{ type: 'opportunity_attack', label: '发动借机攻击', cost: '消耗反应，使用当前近战武器攻击一次' }] }
+  render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onReact={onReact} onCancel={onCancel} />)
+  expect(screen.getByText('借机攻击机会')).toBeInTheDocument()
+  expect(screen.getByText('尚未掷攻击骰')).toBeInTheDocument()
+  expect(screen.queryByLabelText('反应结果预览')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /发动借机攻击/ }))
+  expect(onReact).toHaveBeenCalledWith('opportunity_attack', 'foe', 'hero', expect.objectContaining({
+    pending_reaction_id: 'opportunity-1', combat_id: 'battle' }))
+  fireEvent.click(screen.getByRole('button', { name: '忽略这次机会，保留反应' }))
+  expect(onCancel).toHaveBeenCalledWith(prompt)
+})
+
 it.each([true, false])('restores a readied post-roll Precision choice with available=%s', (available) => {
   const onReact = vi.fn(), onCancel = vi.fn()
   const prompt = { trigger: 'weapon_attack_roll', resolution_stage: 'before_attack_effect', can_react: true,
