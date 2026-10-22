@@ -112,7 +112,8 @@ def apply_subclass_effects(
     if cls_key == "Sorcerer" and ("draconic" in sub or "龙族" in sub):
         subclass_effects["draconic_resilience"] = True
         hp_max += level
-        if not equipment or not equipment.get("armor"):
+        from services.armor_rules_service import equipped_armor
+        if not equipped_armor(equipment):
             base_ac = max(base_ac, 13 + dex_mod)
     if cls_key == "Warlock" and ("hexblade" in sub or "魔剑" in sub):
         subclass_effects["hexblade"] = True

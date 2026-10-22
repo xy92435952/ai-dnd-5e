@@ -209,7 +209,9 @@ async def cast_direct_spell(
         target_ids=target_ids,
     )
     from services.combat_core_spell_service import validate_core_spell, core_spell_kind
-    resolved_target_ids = await validate_core_spell(db, name=spell_name, spell=spell, caster=caster,
+    if core_spell_kind(spell_name, spell) == 'mage_armor' and target_ids:
+        resolved_target_ids = list(target_ids)
+    resolved_target_ids = await validate_core_spell(db, session=session, name=spell_name, spell=spell, caster=caster,
         caster_id=caster_id, positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
         grid=dict(getattr(combat_obj, 'grid_data', None) or {}), enemies=enemies,
         target_ids=resolved_target_ids, aoe_center=aoe_center, destination=destination)

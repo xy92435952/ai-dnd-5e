@@ -48,12 +48,13 @@ def calc_derived(char_class: str, level: int, ability_scores: dict, subclass: st
 
     prof = proficiency_bonus(level)
     hit_die = HIT_DICE.get(cls_key, 8)
-    base_ac = BASE_AC.get(cls_key, 13)
+    from services.armor_rules_service import equipped_armor, equipped_shield
+    base_ac = 10 + dex_mod if equipment is not None else BASE_AC.get(cls_key, 13)
     base_speed = 30
 
     if cls_key == "Barbarian":
         base_ac = max(base_ac, 10 + dex_mod + con_mod)
-    if cls_key == "Monk":
+    if cls_key == "Monk" and not equipped_shield(equipment):
         base_ac = max(base_ac, 10 + dex_mod + wis_mod)
 
     hp_max = hit_die + con_mod + max(0, level - 1) * (hit_die // 2 + 1 + con_mod)
@@ -111,9 +112,8 @@ def calc_derived(char_class: str, level: int, ability_scores: dict, subclass: st
     weapon_proficiencies = CLASS_WEAPON_PROFICIENCY.get(cls_key, [])
 
     if equipment and isinstance(equipment, dict):
-        equipped_armor = equipment.get("armor", [])
-        if equipped_armor:
-            armor_item = equipped_armor[0] if isinstance(equipped_armor, list) else equipped_armor
+        armor_item = equipped_armor(equipment)
+        if armor_item:
             armor_name = armor_item.get("name", "") if isinstance(armor_item, dict) else str(armor_item)
             if armor_name in ARMOR:
                 armor = ARMOR[armor_name]
@@ -173,6 +173,7 @@ def calc_derived(char_class: str, level: int, ability_scores: dict, subclass: st
     return {
         "hp_max": max(1, hp_max),
         "ac": base_ac,
+        "calculated_ac": base_ac,
         "initiative": initiative_val,
         "remarkable_athlete_initiative_bonus": athlete_bonus,
         "proficiency_bonus": prof,

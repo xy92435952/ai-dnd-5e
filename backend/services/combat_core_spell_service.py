@@ -14,6 +14,7 @@ from services.combat_movement_cost_service import build_movement_path_cells
 from services.combat_tactical_service import terrain_kind, WALL_TERRAIN, TOTAL_COVER_TERRAIN
 
 CORE_NAMES = {
+    'mage armor': 'mage_armor', '魔法护甲': 'mage_armor', '法师护甲': 'mage_armor',
     'sleep': 'sleep', '睡眠': 'sleep', '睡眠术': 'sleep',
     'misty step': 'teleport', '冥界步伐': 'teleport', '迷踪步': 'teleport',
     'spare the dying': 'stabilize', '救死扶伤': 'stabilize',
@@ -71,10 +72,14 @@ def validate_teleport(*, caster, caster_id, positions, grid, destination):
 
 
 async def validate_core_spell(db, *, name, spell, caster, caster_id, positions, grid,
-                              enemies, target_ids, aoe_center=None, destination=None):
+                              enemies, target_ids, aoe_center=None, destination=None, session=None):
     kind = core_spell_kind(name, spell)
     if kind and 'silenced' in (field(caster, 'conditions', []) or []):
         raise HTTPException(400, '此法术需要言语成分，沉默中无法施放。')
+    if kind == 'mage_armor':
+        from services.mage_armor_service import validate_mage_armor
+        return await validate_mage_armor(db, session=session, caster=caster, caster_id=caster_id,
+            target_ids=target_ids, positions=positions, grid=grid)
     if kind == 'teleport':
         validate_teleport(caster=caster, caster_id=caster_id, positions=positions, grid=grid, destination=destination)
         return [str(caster_id)]
@@ -137,6 +142,14 @@ async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_
     from services.combat_spell_application_service import SpellApplicationResult
     from services.dnd_rules import roll_dice, default_death_saves
     result = SpellApplicationResult()
+    if kind == 'mage_armor':
+        from services.mage_armor_service import apply_mage_armor
+        target = await resolve_target(db, enemies, target_ids[0])
+        result.target_state = apply_mage_armor(target, caster_id)
+        result.target_new_hp = field(target, 'hp_current')
+        result.condition_name = 'mage_armor'
+        result.dice_detail = {'mechanical_summary': f"{field(target, 'name')}获得魔法护甲，当前 AC {result.target_state['ac']}；持续 8 小时，穿甲时结束。"}
+        return result
     if kind == 'teleport':
         point = valid_point(destination)
         positions = dict(combat.entity_positions or {})

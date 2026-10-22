@@ -226,6 +226,11 @@ function getSpellTargetEntityIssue({ spell, targetId, entities = {}, playerId = 
   if (targetSide === 'self' && playerId && targetId !== playerId) return '这个法术只能以自己为目标'
   if (targetSide === 'ally' && entity.is_enemy) return '请选择队友或自己作为法术目标'
   if (targetSide === 'enemy' && !entity.is_enemy) return '请选择敌人作为法术目标'
+  if (spell.name_en === 'Mage Armor' || spell.name === '魔法护甲') {
+    const raw = entity.equipment?.armor || []
+    const armor = Array.isArray(raw) ? raw : [raw]
+    if (!entity.class_resources?.wild_shape_active && armor.some(item => item && (typeof item !== 'object' || item.equipped !== false))) return '目标正在穿戴护甲，请先卸下护甲；盾牌可以保留'
+  }
   return ''
 }
 
@@ -336,6 +341,8 @@ function normalizeEntityStateUpdate(targetId, update = {}) {
   if (rawHp !== null && rawHp !== undefined) {
     normalized.hp_current = Math.max(0, rawHp)
   }
+  if (update.derived && typeof update.derived === 'object') normalized.derived = update.derived
+  if (Number.isFinite(update.ac)) normalized.ac = update.ac
   if ('death_saves' in update) normalized.death_saves = update.death_saves
   if ('conditions' in update) normalized.conditions = update.conditions || []
   if ('condition_durations' in update) normalized.condition_durations = update.condition_durations || {}
@@ -370,6 +377,8 @@ export function applyEntityStateUpdate(combat, targetIdOrUpdate, maybeUpdate) {
   const nextEntity = { ...current }
   if ('hp_current' in update) nextEntity.hp_current = update.hp_current
   if ('death_saves' in update) nextEntity.death_saves = update.death_saves
+  if ('derived' in update) nextEntity.derived = { ...current.derived, ...update.derived }
+  if ('ac' in update) nextEntity.ac = update.ac
   if ('conditions' in update) nextEntity.conditions = update.conditions
   if ('condition_durations' in update) nextEntity.condition_durations = update.condition_durations
   if ('life_state' in update) nextEntity.life_state = update.life_state

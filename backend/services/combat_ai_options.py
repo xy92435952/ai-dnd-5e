@@ -204,6 +204,25 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
                 add('spell', actor, name, 115 if retreating else 12, '瞬移离开威胁范围', _spell_destination=destination)
                 options[-1]['spell_level'] = level
             continue
+        if core == 'mage_armor':
+            from services.mage_armor_service import active_mage_armor, wearing_armor, mage_armor_derived, apply_mage_armor
+            from services.weapon_bond_service import plane_of
+            if not actor_is_enemy:
+                for target in friends:
+                    point = positions.get(str(target['id']))
+                    if (target.get('hp_current', 0) <= 0 or wearing_armor(target) or active_mage_armor(target)
+                            or not origin or not point or chebyshev_distance(origin, point) > 1
+                            or get_cover_analysis(grid_data or {}, origin, point)['blocks_target']
+                            or (actor.get('current_plane') or plane_of(actor)) != (target.get('current_plane') or plane_of(target))):
+                        continue
+                    preview = deepcopy(target)
+                    apply_mage_armor(preview, actor['id'])
+                    before = (target.get('derived') or {}).get('ac', 10)
+                    gain = mage_armor_derived(preview, target.get('derived') or {}).get('ac', before) - before
+                    if gain > 0:
+                        add('spell', target, name, 25 + gain * 5, '用魔法护甲保护未穿甲同伴，持续八小时')
+                        options[-1]['spell_level'] = level
+            continue
         if core == 'stabilize':
             for target in friends:
                 if (target.get('hp_current') == 0 and can_receive_ordinary_healing(target)

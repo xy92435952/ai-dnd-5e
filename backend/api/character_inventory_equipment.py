@@ -26,9 +26,13 @@ def recalculate_character_derived(char: Character, equipment: Optional[dict] = N
         equipment=char.equipment if equipment is None else equipment,
         race=char.race,
         proficient_skills=char.proficient_skills or [],
+        feature_choices=(char.class_resources or {}).get('feature_choices', {}),
     )
     char.derived = derived
-    return derived
+    from services.mage_armor_service import end_mage_armor_on_equipment_change
+    from services.dnd_rules import get_effective_derived
+    end_mage_armor_on_equipment_change(char)
+    return get_effective_derived(char)
 
 
 async def load_character_or_404(

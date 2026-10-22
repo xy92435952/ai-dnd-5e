@@ -30,6 +30,7 @@ const CONDITION_LABELS = {
   marked: '标记',
   burning: '燃烧',
   webbed: '蛛网束缚',
+  mage_armor: '魔法护甲',
   blessed: '祝福',
   bless: '祝福',
   baned: '灾祸术',
@@ -115,6 +116,7 @@ const CONDITION_RULES = {
 }
 
 const BENEFICIAL_RULES = {
+  mage_armor: '基础 AC 采用 13＋敏捷；与其他基础公式取较高值，可持盾，穿甲时结束。无需专注，最多持续 8 小时。',
   blessed: '激活期间，攻击和豁免获得额外骰。',
   bless: '激活期间，攻击和豁免获得额外骰。',
   resistance: '激活期间，豁免检定获得额外骰。',
@@ -471,7 +473,7 @@ export function formatConditionWithDuration(condition, durations = {}) {
   }
   const label = conditionLabel(key)
   const duration = conditionDuration(condition, key, durations)
-  return duration ? `${label} (${formatShortDuration(duration)})` : label
+  return duration ? `${label} (${key === 'mage_armor' ? mageArmorDuration(duration) : formatShortDuration(duration)})` : label
 }
 
 export function formatConditionExpiryLog(message = '') {
@@ -614,7 +616,7 @@ function conditionSummary(condition, durations = {}) {
   const beneficial = Object.prototype.hasOwnProperty.call(BENEFICIAL_RULES, key)
   const label = conditionLabel(key)
   const rule = BENEFICIAL_RULES[key] || CONDITION_RULES[key] || '状态已生效；查看日志确认具体来源和持续时间。'
-  const durationText = duration ? ` 持续：${duration} 轮。` : ''
+  const durationText = duration ? ` 持续：${key === 'mage_armor' ? mageArmorDuration(duration) : `${duration} 轮`}。` : ''
 
   return {
     key,
@@ -689,7 +691,7 @@ function conditionImpactSourceLabel(condition, key, durations = {}) {
     return level ? `${label} ${level}` : label
   }
   const duration = conditionDuration(condition, key, durations)
-  return duration ? `${label} (${formatShortDuration(duration)})` : label
+  return duration ? `${label} (${key === 'mage_armor' ? mageArmorDuration(duration) : formatShortDuration(duration)})` : label
 }
 
 function exhaustionSummary(condition, durations = {}) {
@@ -815,4 +817,10 @@ function conditionLabel(key) {
     .filter(Boolean)
     .map(part => part.slice(0, 1).toUpperCase() + part.slice(1))
     .join(' ')
+}
+
+function mageArmorDuration(rounds) {
+  if (rounds >= 600 && rounds % 600 === 0) return `${rounds / 600} 小时`
+  if (rounds >= 10) return `约 ${Math.ceil(rounds / 10)} 分钟`
+  return `${rounds} 轮`
 }

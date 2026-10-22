@@ -119,7 +119,7 @@ async def prepare_spell_roll(
 
     raw_ids = collect_spell_target_ids(effective_target_id, effective_target_ids, enemies, is_aoe=is_aoe)
     from services.combat_core_spell_service import validate_core_spell, core_spell_kind
-    raw_ids = await validate_core_spell(db, name=spell_name, spell=spell, caster=caster,
+    raw_ids = await validate_core_spell(db, session=session, name=spell_name, spell=spell, caster=caster,
         caster_id=caster_id, positions=dict(combat_obj.entity_positions or {}) if combat_obj else {},
         grid=dict(getattr(combat_obj, 'grid_data', None) or {}), enemies=enemies,
         target_ids=raw_ids, aoe_center=aoe_center, destination=destination)

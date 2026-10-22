@@ -410,7 +410,7 @@ async def resolve_ai_spell_action(
                 return None
             center = decision.get('aoe_center') or (positions or {}).get(str(spell_target))
             try:
-                core_targets = await validate_core_spell(db, name=spell_name, spell=spell_data,
+                core_targets = await validate_core_spell(db, session=session, name=spell_name, spell=spell_data,
                     caster=caster, caster_id=_caster_id(caster), positions=positions or {}, grid=grid_data or {},
                     enemies=enemies, target_ids=[str(spell_target)] if spell_target else [],
                     aoe_center=center, destination=decision.get('_spell_destination'))

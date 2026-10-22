@@ -127,7 +127,7 @@ async def confirm_pending_spell(
             from services.metamagic_service import tune_spell
             if not resolution:
                 spell = tune_spell(caster, spell, pending.get('metamagic'))
-            resolved_core_targets = await validate_core_spell(db, name=spell_name, spell=spell, caster=caster,
+            resolved_core_targets = await validate_core_spell(db, session=session, name=spell_name, spell=spell, caster=caster,
                 caster_id=caster_entity_id, positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
                 grid=dict(getattr(combat_obj, 'grid_data', None) or {}), enemies=enemies,
                 target_ids=resolved_core_targets, aoe_center=pending.get('aoe_center'), destination=pending.get('destination'))

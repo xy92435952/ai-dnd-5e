@@ -22,6 +22,7 @@ def refresh_style_profile(character, derived, additional):
     # the style contribution. Rolled HP and remaining resources never change.
     if 'ranged_attack_bonus' in derived:
         result['ranged_attack_bonus'] += profile['style_effects'].get('ranged_attack_bonus', 0) - old.get('ranged_attack_bonus', 0)
-    if (read('equipment', {}) or {}).get('armor') and 'ac' in derived:
+    from services.armor_rules_service import equipped_armor
+    if equipped_armor(read('equipment', {})) and 'ac' in derived:
         result['ac'] += profile['style_effects'].get('ac_bonus', 0) - old.get('ac_bonus', 0)
     return result

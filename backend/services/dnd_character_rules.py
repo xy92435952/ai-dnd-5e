@@ -71,6 +71,8 @@ def get_effective_derived(character: dict | object | None) -> dict:
     derived["hp_max"] = get_effective_hp_max(character, derived["base_hp_max"])
     from services.wild_shape_service import derived_in_form
     derived = derived_in_form(character, derived)
+    from services.mage_armor_service import mage_armor_derived
+    derived = mage_armor_derived(character, derived)
     from services.combat_evasive_service import evasive_ac_bonus
     bonus = evasive_ac_bonus(character)
     if bonus:

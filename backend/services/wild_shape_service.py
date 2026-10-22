@@ -58,6 +58,8 @@ def end_form(entity):
     for key in ('wild_shape_active','wild_shape_hp','wild_shape_rounds'):resources.pop(key,None)
     if isinstance(entity,dict):entity['class_resources']=resources
     else:entity.class_resources=resources
+    from services.mage_armor_service import end_mage_armor_on_equipment_change
+    end_mage_armor_on_equipment_change(entity)
 
 
 def tick_form(entity, elapsed_rounds=1):
