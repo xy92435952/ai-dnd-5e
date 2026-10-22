@@ -75,6 +75,7 @@ export function buildAiTurnDiceResult(result = {}) {
     return {
       attack: result.attack_result,
       damage: result.damage,
+      ...(result.sweeping_attack ? { sweeping_attack: result.sweeping_attack } : {}),
       ...(result.damage_roll ? { damage_roll: result.damage_roll } : {}),
       ...(result.total_damage !== undefined && result.total_damage !== null ? { total_damage: result.total_damage } : {}),
       ...(result.damage_type ? { damage_type: result.damage_type } : {}),

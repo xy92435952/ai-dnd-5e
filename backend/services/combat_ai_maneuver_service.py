@@ -12,10 +12,10 @@ from services.combat_attack_maneuver_service import (
 )
 from services.dnd_rules import normalize_conditions
 
-HIT_MANEUVERS = {'trip', 'goading', 'menacing', 'disarm', 'distracting'}
+HIT_MANEUVERS = {'trip', 'goading', 'menacing', 'disarm', 'distracting', 'sweeping'}
 LABELS = {'precision': '精准攻击', 'lunging': '突刺攻击', 'trip': '绊摔攻击',
     'goading': '挑衅攻击', 'menacing': '威吓攻击', 'disarm': '缴械攻击', 'distracting': '扰乱攻击',
-    'feinting': '佯攻攻击'}
+    'feinting': '佯攻攻击', 'sweeping': '横扫攻击'}
 
 
 def available_maneuvers(actor):
@@ -31,7 +31,7 @@ def attack_plan_options(actor, target, *, is_ranged, distance=0):
     from services.combat_held_item_service import held_items
     conditions = set(normalize_conditions(target.get('conditions', [])))
     options = []
-    for name in sorted(available_maneuvers(actor) - {'lunging'}):
+    for name in sorted(available_maneuvers(actor) - {'lunging', 'sweeping'}):
         if name == 'feinting':
             from services.combat_ai_bonus_maneuver_service import available_bonus
             if distance > 1 or not available_bonus(actor, 'feinting'):
@@ -106,6 +106,12 @@ async def prepare_ai_hit(db, *, session, combat, actor, decision, target_id, res
         'hit': True, 'is_crit': bool(result.attack_roll.get('is_crit')), 'is_ranged': is_ranged,
         'attack_roll': deepcopy(result.attack_roll), 'attack_origin': {'kind': 'ai_attack'},
         'damage_type': result.damage_type}
+    if name == 'sweeping':
+        from services.combat_ai_sweeping_service import choose_ai_sweep
+        if not await choose_ai_sweep(db, session=session, combat=combat, actor=actor,
+                pending=pending, decision=decision):
+            return None
+        return pending  # The superiority die damages only the second target.
     if lunging:
         pending['maneuver'] = paid
     else:
@@ -127,7 +133,13 @@ async def prepare_ai_hit(db, *, session, combat, actor, decision, target_id, res
     return pending
 
 
-async def finish_ai_maneuver(db, *, session, combat, pending, enemies, target_state, result):
+async def finish_ai_maneuver(db, *, session, combat, pending, enemies, target_state, result, actor=None):
+    if pending['maneuver']['name'] == 'sweeping':
+        from services.combat_ai_sweeping_service import finish_ai_sweep
+        info = await finish_ai_sweep(db, session=session, combat=combat, actor=actor,
+            pending=pending, enemies=enemies)
+        result.attack_roll['maneuver'] = info
+        return info
     from services.combat_maneuver_save_service import apply_maneuver_condition
     effect = await apply_maneuver_condition(db, session=session, combat=combat, pending=pending,
         enemies=enemies, target_state=target_state)

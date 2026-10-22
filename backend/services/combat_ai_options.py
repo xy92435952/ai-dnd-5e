@@ -117,10 +117,15 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
                 _approach=bool(can_approach))
             if not actor_is_enemy:
                 from services.combat_ai_maneuver_service import attack_plan_options
-                for maneuver in attack_plan_options(actor, target, is_ranged=ranged,
-                        distance=chebyshev_distance(moved, pos) if can_approach else distance):
+                from services.combat_ai_sweeping_service import sweeping_plans
+                maneuvers = attack_plan_options(actor, target, is_ranged=ranged,
+                    distance=chebyshev_distance(moved, pos) if can_approach else distance)
+                maneuvers.extend(sweeping_plans(actor, target, candidates=targets, positions=positions,
+                    origin=moved if can_approach else origin, grid_data=grid_data, is_ranged=ranged))
+                for maneuver in maneuvers:
                     add('attack', target, score=score + maneuver['bonus'], reason=maneuver['reason'],
-                        attack_maneuver=maneuver['attack_maneuver'], _approach=bool(can_approach))
+                        **{key: value for key, value in maneuver.items() if key not in {'bonus', 'reason'}},
+                        _approach=bool(can_approach))
         elif can_approach:
             # Disengage + move is a complete conservative approach turn; no
             # phantom attack after an unreachable target or free extra action.
@@ -257,7 +262,7 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
     seen = set()
     for option in options:
         key = (option['action_type'], option.get('action_name'), option.get('target_id'),
-            option.get('attack_maneuver'), option.get('bonus_maneuver'), option.get('bonus_target_id'),
+            option.get('attack_maneuver'), option.get('maneuver_target_id'), option.get('bonus_maneuver'), option.get('bonus_target_id'),
             str(option.get('_destination')))
         if key not in seen and option not in chosen:
             chosen.append(option)

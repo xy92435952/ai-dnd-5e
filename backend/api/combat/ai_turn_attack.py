@@ -611,7 +611,7 @@ async def handle_ai_attack_action(
                                 from api.combat.legendary_actions import _enemy_target_state
                                 target_state = _enemy_target_state(enemy)
                                 info = await finish_ai_maneuver(db, session=session, combat=combat,
-                                    pending=maneuver_pending, enemies=enemies, target_state=target_state, result=result_obj)
+                                    pending=maneuver_pending, enemies=enemies, target_state=target_state, result=result_obj, actor=achar)
                                 maneuver_results[-1].update(info)
                                 if (info.get('effect') or {}).get('narration'):
                                     all_narrations.append(info['effect']['narration'])
@@ -773,12 +773,14 @@ async def handle_ai_attack_action(
     )
 
     role_key = "enemy" if is_enemy else f"companion_{actor_name}"
+    sweeping_attack = next((entry['effect'] for entry in maneuver_results if entry['name'] == 'sweeping'), None)
     db.add(GameLog(
         session_id=session_id,
         role=role_key,
         content=narration,
         log_type="combat",
-        dice_result={"attack": result_obj.attack_roll, "damage": total_damage} if result_obj else None,
+        dice_result={"attack": result_obj.attack_roll, "damage": total_damage,
+            **({'sweeping_attack': sweeping_attack} if sweeping_attack else {})} if result_obj else None,
     ))
     for tl in ai_tick_logs:
         db.add(tl)
@@ -834,12 +836,15 @@ async def handle_ai_attack_action(
         session_changed=bool(combat_over) or inventory_changed,
         combat_changed=True,
     )
+    from services.combat_ai_sweeping_service import swept_target_states
     return {
         "actor_name": actor_name,
         "actor_id": actor_id,
         "narration": narration,
         "attack_result": result_obj.attack_roll if result_obj else {},
         "maneuver_results": maneuver_results,
+        **({'sweeping_attack': sweeping_attack} if sweeping_attack else {}),
+        "target_results": swept_target_states(session, maneuver_results),
         "damage": total_damage,
         "target_id": target_id,
         "target_new_hp": target_new_hp,

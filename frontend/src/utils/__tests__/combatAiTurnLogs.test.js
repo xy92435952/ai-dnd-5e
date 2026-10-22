@@ -1,7 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { buildAiTurnDiceResult } from '../combatAiTurnLogs'
+import { buildCombatLogView } from '../combatLog'
 
 describe('combatAiTurnLogs', () => {
+  it('shows the second target sweep even when the first AI attack missed', () => {
+    const sweeping = { target_id: 'second', target_name: '相邻敌人', damage_roll: { total: 3 }, total_damage: 1 }
+    const dice = buildAiTurnDiceResult({ attack_result: { d20: 1, hit: false }, damage: 9,
+      sweeping_attack: sweeping })
+    expect(dice.sweeping_attack).toEqual(sweeping)
+    const view = buildCombatLogView({ role: 'companion', log_type: 'combat', dice_result: dice })
+    expect(view.sections.find(section => section.kind === 'dice').items)
+      .toContain('横扫 相邻敌人：优势骰 3，实际伤害 1')
+  })
   it('builds attack dice payloads for AI turn logs', () => {
     expect(buildAiTurnDiceResult({
       attack_result: {
