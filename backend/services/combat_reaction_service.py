@@ -7,6 +7,7 @@ from services.dnd_dice import roll_dice
 from sqlalchemy.orm.attributes import flag_modified
 
 from services.combat_damage_service import normalize_damage_type
+from services.combat_absorb_elements_service import apply_absorb_elements_state
 from services.combat_tactical_service import terrain_kind
 from services.dnd_rules import (
     _normalize_class,
@@ -668,45 +669,6 @@ def calculate_absorb_elements_prevention(pending_reaction: dict[str, Any] | None
         "reduced_damage": 0,
         "damage_prevented": 0,
         "affected_attack_index": None,
-    }
-
-
-def apply_absorb_elements_state(character: Any, damage_type: str, slot_level: int) -> dict[str, Any]:
-    """Track Absorb Elements resistance and its next-melee-hit damage rider."""
-    normalized_type = normalize_damage_type(damage_type)
-    level = max(1, int(slot_level or 1))
-    resources = dict(getattr(character, "class_resources", None) or {})
-    resources["absorb_elements"] = {
-        "damage_type": normalized_type,
-        "damage_dice": f"{level}d6",
-        "slot_level": level,
-    }
-    character.class_resources = resources
-    _flag_json_modified(character, "class_resources")
-
-    resistance_condition = f"{normalized_type}_resistance"
-    conditions = list(getattr(character, "conditions", None) or [])
-    already_resistant = resistance_condition in conditions
-    if resistance_condition not in conditions:
-        conditions.append(resistance_condition)
-    character.conditions = conditions
-    _flag_json_modified(character, "conditions")
-
-    durations = dict(getattr(character, "condition_durations", None) or {})
-    if not already_resistant:
-        durations[resistance_condition] = 1
-        character.condition_durations = durations
-        _flag_json_modified(character, "condition_durations")
-    elif resistance_condition in durations:
-        durations[resistance_condition] = max(int(durations.get(resistance_condition) or 0), 1)
-        character.condition_durations = durations
-        _flag_json_modified(character, "condition_durations")
-
-    return {
-        "damage_type": normalized_type,
-        "damage_dice": f"{level}d6",
-        "slot_level": level,
-        "resistance_condition": resistance_condition,
     }
 
 

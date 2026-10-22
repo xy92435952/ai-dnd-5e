@@ -141,6 +141,7 @@ async def resolve_offhand_attack(
         damage = sustained.damage
         extra_damage_notes = sustained.extra_damage_notes
         absorb = apply_absorb_elements_damage_rider(
+            combat=combat,
             attacker=player,
             damage=damage,
             extra_damage_notes=extra_damage_notes,

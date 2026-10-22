@@ -52,6 +52,10 @@ def spell_support(name, spell):
             'stabilize': '触及一个仍活着的 0 HP 生物并稳定伤势；不治疗、不复活，对亡灵和构装体无效。'}
         return support_entry('simplified', summaries[core], combat_mode='action',
             limitations=['采用当前 5 尺方格战场；光照、材料和装备掉落细节未完整模拟。'])
+    if canonical == 'Absorb Elements':
+        return support_entry('simplified', '通过元素伤害反应提示使用；抗性到下一回合开始，附伤限下一回合首次近战武器或徒手命中。',
+            combat_mode='reaction', limitations=['近战法术的附伤尚未接通；仅覆盖已实现的受伤触发入口。',
+                '目前自动使用最低可用普通法术位；施法成分、契约及种族资源尚未完整接入。'])
     if canonical in REACTIONS:
         return support_entry('simplified', '通过对应反应提示使用；不能作为普通行动直接施放。',
                              combat_mode='reaction', limitations=['仅覆盖已实现的触发条件与目标。'])

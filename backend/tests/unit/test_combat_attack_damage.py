@@ -1,3 +1,4 @@
+from tests.absorb_elements_helpers import actor_turn, prime_absorb_rider
 """
 Unit tests for two-step attack damage helpers.
 """
@@ -343,7 +344,12 @@ def test_absorb_elements_damage_rider_applies_to_next_melee_hit_and_is_consumed(
     )
     monkeypatch.setattr(attack_damage, "roll_dice", lambda expr: {"total": 7, "rolls": [3, 4]})
 
+    attacker.id = "actor"
+    combat = actor_turn()
+    saved = attacker.class_resources["absorb_elements"]
+    prime_absorb_rider(attacker, combat, saved["damage_type"], saved.get("slot_level", 1))
     result = attack_damage.apply_absorb_elements_damage_rider(
+        combat=combat,
         attacker=attacker,
         damage=10,
         extra_damage_notes=[],
@@ -379,7 +385,12 @@ def test_absorb_elements_damage_rider_crit_doubles_absorb_dice(monkeypatch):
     ])
     monkeypatch.setattr(attack_damage, "roll_dice", lambda expr: next(rolls))
 
+    attacker.id = "actor"
+    combat = actor_turn()
+    saved = attacker.class_resources["absorb_elements"]
+    prime_absorb_rider(attacker, combat, saved["damage_type"], saved.get("slot_level", 1))
     result = attack_damage.apply_absorb_elements_damage_rider(
+        combat=combat,
         attacker=attacker,
         damage=10,
         extra_damage_notes=[],
@@ -411,7 +422,12 @@ def test_absorb_elements_damage_rider_waits_for_melee_hit():
         }
     )
 
+    attacker.id = "actor"
+    combat = actor_turn()
+    saved = attacker.class_resources["absorb_elements"]
+    prime_absorb_rider(attacker, combat, saved["damage_type"], saved.get("slot_level", 1))
     result = attack_damage.apply_absorb_elements_damage_rider(
+        combat=combat,
         attacker=attacker,
         damage=10,
         extra_damage_notes=[],

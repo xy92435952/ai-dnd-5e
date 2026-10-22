@@ -117,7 +117,7 @@ async def resolve_active_damage(db, *, session, combat, character, req):
             slot, level = choose_absorb_elements_slot(character.spell_slots)
             absorbed = calculate_absorb_elements_prevention(incoming, character)
             consume_named_spell_slot(character, slot)
-            effect = {**absorbed, **apply_absorb_elements_state(character, absorbed['damage_type'], level), 'slot_used': slot}
+            effect = {**absorbed, **apply_absorb_elements_state(character, absorbed['damage_type'], level, combat=combat), 'slot_used': slot}
         elif req.reaction_type == 'cutting_words_damage':
             words = spend_cutting_words_resource(character, cutting_words_roll=None)
             effect = {'cutting_words': words,

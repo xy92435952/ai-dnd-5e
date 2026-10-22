@@ -39,6 +39,8 @@ async def end_combat(
     await clear_rescue_links(db,session)
     from services.combat_source_maneuver_service import expire_source_maneuvers
     await expire_source_maneuvers(db, session, combat, clear=True)
+    from services.combat_absorb_elements_service import clear_combat_absorb_elements
+    await clear_combat_absorb_elements(db, session)
     session.combat_active = False
     if combat:
         await db.delete(combat)

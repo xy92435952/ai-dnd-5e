@@ -352,6 +352,7 @@ async def prepare_direct_attack(
         damage = sustained.damage
         extra_damage_notes = sustained.extra_damage_notes
         absorb = apply_absorb_elements_damage_rider(
+            combat=combat,
             attacker=player,
             damage=damage,
             extra_damage_notes=extra_damage_notes,
@@ -364,7 +365,8 @@ async def prepare_direct_attack(
             consume=not defer_hit_effects,
         )
         if defer_hit_effects and absorb.damage_components:
-            deferred_hit_effects['absorb_elements'] = deepcopy(player.class_resources['absorb_elements'])
+            from services.combat_absorb_elements_service import eligible_absorb_rider
+            deferred_hit_effects['absorb_elements'] = deepcopy(eligible_absorb_rider(player, combat))
         damage = absorb.damage
         extra_damage_notes = absorb.extra_damage_notes
         damage_components = sustained.damage_components + absorb.damage_components

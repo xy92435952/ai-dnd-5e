@@ -205,7 +205,7 @@ def build_reaction_prompt(
             reaction["damage_prevented"] = max(0, damage_without_reaction - after)
             if reaction["type"] == "absorb_elements":
                 reaction["effect"] = (f"获得{reaction['damage_type']}抗性，本次伤害 {damage_without_reaction} → {after}；"
-                    f"下次近战命中附加 {reaction['slot_level_number']}d6 同类伤害")
+                    f"下一回合首次近战命中附加 {reaction['slot_level_number']}d6 同类伤害")
 
     return True, True, {
         "is_attack": pending_reaction.get('is_attack', True),

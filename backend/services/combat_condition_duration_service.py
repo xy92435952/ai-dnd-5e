@@ -1,11 +1,13 @@
 from typing import Any
 
-from services.combat_concentration_effect_service import discard_condition_sources, expire_timed_condition_sources
+from services.combat_concentration_effect_service import expire_timed_condition_sources
 
 
 def tick_character_conditions(char, *, elapsed_rounds: int = 1) -> list[str]:
     """Decrease active character condition durations and remove expired conditions."""
     if elapsed_rounds >= 2:
+        from services.combat_absorb_elements_service import advance_absorb_elements
+        advance_absorb_elements(char, phase='clear')
         from services.combat_source_maneuver_service import tick_source_maneuvers
         tick_source_maneuvers(char, combat_id=None, clear=True)
     from services.wild_shape_service import tick_form
@@ -56,16 +58,18 @@ def expire_turn_start_conditions(char, *, turn_token: str) -> list[str]:
     durations = dict(char.condition_durations or {})
     conditions = list(char.conditions or [])
     removed = []
+    expired = False
     for condition in conditions:
         value = durations.get(condition)
         if not _expires_at_turn_start(condition, value):
             continue
         if isinstance(value, dict) and value.get("applied_turn_token") == turn_token:
             continue
-        removed.append(condition)
+        expired = True
         durations.pop(condition, None)
-        discard_condition_sources(char, condition)
-    if removed:
+        if not expire_timed_condition_sources(char, condition):
+            removed.append(condition)
+    if expired:
         char.conditions = [condition for condition in conditions if condition not in removed]
         char.condition_durations = durations
     return removed

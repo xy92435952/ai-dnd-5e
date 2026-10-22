@@ -5,6 +5,7 @@ from uuid import uuid4
 import pytest
 
 from api.auth import create_token
+from services.combat_absorb_elements_service import apply_absorb_elements_state
 from models import Character, SessionMember, User
 from services.combat_move_continuation_service import PENDING_MOVE
 from services.combat_ready_action_service import build_ready_attack_payload
@@ -124,7 +125,7 @@ async def test_retaliation_save_owned_by_attacker_resumes_other_players_move(cli
 async def test_shield_blocks_character_hit_before_armor_or_eldritch_strike_and_retains_absorb_rider(client, db_session, cross_ready, combat_server_dice):
     session, hero, attacker, combat, body, host, _ = cross_ready
     hero.known_spells, hero.spell_slots = ['Shield'], {'1st': 1}
-    attacker.class_resources = {**attacker.class_resources, 'absorb_elements': {'damage_type': 'cold', 'damage_dice': '1d6'}}
+    apply_absorb_elements_state(attacker, 'cold', 1, combat=combat)
     await db_session.commit()
     d20 = get_effective_derived(hero)['ac'] + 2 - get_effective_derived(attacker)['attack_bonus']
     combat_server_dice(d20=[d20], damage=[3])

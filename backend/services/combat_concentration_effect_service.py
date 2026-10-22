@@ -8,6 +8,7 @@ from services.character_roster import CharacterRoster
 
 CONDITION_SOURCES_KEY = "condition_sources"
 CONCENTRATION_SOURCE_TYPE = "concentration"
+INDEPENDENT_SOURCE_TYPES = {"maneuver", "absorb_elements"}
 
 
 def _target_id(target: Any) -> str | None:
@@ -175,9 +176,9 @@ def clear_concentration_sources_from_target(
         changed = True
 
         if remaining:
-            # Maneuvers have their own source-turn clocks. A concentration
+            # Independently timed effects have their own source-turn clocks. A concentration
             # duration must not remain attached to them after the spell ends.
-            if source_type == CONCENTRATION_SOURCE_TYPE and all(r.get('source_type') == 'maneuver' for r in remaining):
+            if source_type == CONCENTRATION_SOURCE_TYPE and all(r.get('source_type') in INDEPENDENT_SOURCE_TYPES for r in remaining):
                 previous = next((r for r in matching if r.get('had_previous_duration')), None)
                 if previous:
                     durations[condition] = previous['previous_duration']
@@ -191,9 +192,9 @@ def clear_concentration_sources_from_target(
             continue
 
         sources.pop(condition, None)
-        if source_type == 'maneuver' and condition in durations:
+        if source_type in INDEPENDENT_SOURCE_TYPES and condition in durations:
             # A separately timed, untracked effect can have been applied after
-            # the maneuver. The maneuver never owns the ordinary duration key.
+            # this source. Independent sources never own the ordinary duration key.
             continue
         if any(record.get("added_condition") for record in matching):
             conditions = [current for current in conditions if current != condition]
@@ -207,7 +208,7 @@ def clear_concentration_sources_from_target(
         )
         if restore_record:
             durations[condition] = restore_record.get("previous_duration")
-        elif source_type != 'maneuver':
+        elif source_type not in INDEPENDENT_SOURCE_TYPES:
             durations.pop(condition, None)
 
     if changed:
@@ -228,13 +229,13 @@ def discard_condition_sources(target: Any, condition: str) -> bool:
 
 
 def expire_timed_condition_sources(target: Any, condition: str) -> bool:
-    """Expire the ordinary timer, keeping independently timed maneuver sources.
+    """Expire the ordinary timer, keeping independently timed sources.
 
     Return whether the condition remains. Explicit cures still use discard.
     """
     sources = _source_map(target)
     independent = [dict(record, added_condition=True, had_previous_duration=False, previous_duration=None)
-                   for record in sources.get(condition, []) if record.get('source_type') == 'maneuver']
+                   for record in sources.get(condition, []) if record.get('source_type') in INDEPENDENT_SOURCE_TYPES]
     if independent:
         sources[condition] = independent
     else:

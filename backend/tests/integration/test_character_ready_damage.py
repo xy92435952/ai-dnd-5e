@@ -4,6 +4,7 @@ from uuid import uuid4
 
 import pytest
 
+from services.combat_absorb_elements_service import apply_absorb_elements_state
 from models import Character
 from services.combat_ready_action_service import build_ready_attack_payload
 from tests.integration.test_ready_incoming_reactions import incoming_battle, prepare_ready  # noqa: F401
@@ -27,7 +28,8 @@ async def test_character_ready_hit_defends_typed_damage_and_move_replay_preserve
         derived={'hp_max': 30, 'ac': 15}, is_player=False, conditions=[], condition_durations={},
         equipment={'weapons': [{'name': 'Javelin', 'equipped': True}]},
         concentration=effect if effect != 'Absorb Elements' else None,
-        class_resources={'absorb_elements': {'damage_type': 'cold', 'damage_dice': '1d6'}} if effect == 'Absorb Elements' else {})
+        class_resources={})
+    if effect == 'Absorb Elements': apply_absorb_elements_state(attacker, 'cold', 1, combat=combat)
     db_session.add(attacker)
     session.game_state = {**session.game_state, 'companion_ids': [attacker.id]}
     combat.turn_order = [*combat.turn_order, {'character_id': attacker.id, 'name': attacker.name, 'is_enemy': False}]
@@ -45,19 +47,19 @@ async def test_character_ready_hit_defends_typed_damage_and_move_replay_preserve
     assert result['actor_id'] == attacker.id and result['attack_result']['is_crit'] is critical
     components = result['damage_components']
     assert result['raw_damage'] == sum(part['damage'] for part in components)
-    assert len(components) == 2
-    # Mark shares piercing, Hex remains vulnerable necrotic, Absorb remains immune cold.
+    assert len(components) == (1 if effect == 'Absorb Elements' else 2)
+    # Mark shares piercing, Hex remains vulnerable necrotic; Absorb cannot trigger off-turn.
     physical = sum(part['damage'] for part in components if part['damage_type'] == 'piercing')
     necrotic = sum(part['damage'] for part in components if part['damage_type'] == 'necrotic')
     expected = physical // 2 + necrotic * 2
     assert result['damage'] == expected
-    assert components[1]['damage'] == (6 if critical else 3)
+    if effect != 'Absorb Elements': assert components[1]['damage'] == (6 if critical else 3)
     await db_session.refresh(hero)
     await db_session.refresh(attacker)
     await db_session.refresh(combat)
     assert hero.hp_current == 30 - max(0, expected - 2)
     assert hero.class_resources.get('temporary_hp', 0) == max(0, 2 - expected)
-    assert 'absorb_elements' not in attacker.class_resources
+    assert ('absorb_elements' in attacker.class_resources) == (effect == 'Absorb Elements')
     assert combat.turn_states[attacker.id]['reaction_used']
     assert combat.turn_states[attacker.id]['attacks_made'] == 2
     assert combat.turn_states[attacker.id]['attacks_previous_actions'] == 2

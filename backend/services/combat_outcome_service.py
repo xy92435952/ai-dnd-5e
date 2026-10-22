@@ -31,6 +31,8 @@ async def check_and_cleanup_combat_outcome(
             await expire_source_maneuvers(db, session, combat, clear=True)
             from services.combat_rescue_service import clear_rescue_links
             await clear_rescue_links(db,session)
+            from services.combat_absorb_elements_service import clear_combat_absorb_elements
+            await clear_combat_absorb_elements(db, session)
             await db.delete(combat)
             return True, result['outcome']
         # An authored exit/hold goal replaces the default kill-all victory.
@@ -44,6 +46,8 @@ async def check_and_cleanup_combat_outcome(
         await expire_source_maneuvers(db, session, combat, clear=True)
         from services.combat_rescue_service import clear_rescue_links
         await clear_rescue_links(db,session)
+        from services.combat_absorb_elements_service import clear_combat_absorb_elements
+        await clear_combat_absorb_elements(db, session)
         session.combat_active = False
         try:
             result = await db.execute(select(CombatState).where(CombatState.session_id == session_id))

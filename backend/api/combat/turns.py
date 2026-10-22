@@ -232,6 +232,8 @@ async def _end_player_turn_locked(
                 formatter = build_confusion_end_save_log if result['type'] == 'confusion_end_save' else build_condition_end_save_log
                 tick_logs.append(GameLog(session_id=session_id, role='system', log_type='combat',
                     content=formatter(player.name, result), dice_result=result))
+            from services.combat_absorb_elements_service import advance_absorb_elements
+            advance_absorb_elements(player, combat, phase='end')
             removed = _tick_conditions_char(player)
             for c in removed:
                 tick_logs.append(GameLog(

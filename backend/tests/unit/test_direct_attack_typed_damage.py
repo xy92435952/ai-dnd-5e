@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from tests.absorb_elements_helpers import prime_absorb_rider
 from services.combat_direct_attack_service import prepare_direct_attack
 from services.combat_resistance_service import apply_typed_damage_resistance, resolve_incoming_damage
 from tests.unit.test_combat_direct_attack_service import (
@@ -23,8 +24,9 @@ async def test_complete_direct_hit_preserves_raw_components_and_defends_once(mon
     monkeypatch.setattr(bonuses, 'roll_dice', lambda expr: {'formula': expr, 'rolls': [3], 'total': 3})
     actor = javelin_fighter()
     actor.concentration = effect if effect != 'Absorb Elements' else None
-    actor.class_resources = ({'absorb_elements': {'damage_type': 'cold', 'damage_dice': '1d6'}}
-        if effect == 'Absorb Elements' else {})
+    actor.class_resources = {}
+    combat = FakeCombat()
+    if effect == 'Absorb Elements': prime_absorb_rider(actor, combat, 'cold')
     defender = FakeFighter()
     defender.id = 'goblin-1'
     defender.conditions = ['hunters_marked', 'hexed']
@@ -36,7 +38,7 @@ async def test_complete_direct_hit_preserves_raw_components_and_defends_once(mon
         async def get(self, _model, key):
             return defender if target_kind == 'character' and key == defender.id else None
 
-    prepared = await prepare_direct_attack(TargetDb(), combat=FakeCombat(), player=actor,
+    prepared = await prepare_direct_attack(TargetDb(), combat=combat, player=actor,
         player_id=actor.id, target_id=defender.id, enemies=[enemy] if target_kind == 'enemy' else [],
         is_ranged=False, combat_service=FakeCombatService(), save_turn_state_func=save_turn_state)
     assert prepared.raw_damage == 8

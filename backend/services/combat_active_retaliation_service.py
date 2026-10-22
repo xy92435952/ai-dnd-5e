@@ -52,7 +52,7 @@ async def resolve_active_retaliation(db, *, session, combat, character, req):
             tune_spell(character, {})
             slot, level = choose_absorb_elements_slot(character.spell_slots)
             consume_named_spell_slot(character, slot)
-            effect = {**apply_absorb_elements_state(character, 'cold', level), 'slot_used': slot}
+            effect = {**apply_absorb_elements_state(character, 'cold', level, combat=combat), 'slot_used': slot}
             state['reaction_used'] = True
         state.pop('pending_attack_reaction', None)
         save_turn_state(combat, character.id, state)

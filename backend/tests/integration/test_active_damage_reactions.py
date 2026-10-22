@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 
+from tests.absorb_elements_helpers import prime_absorb_rider
 from services.combat_active_damage_service import FRAME
 from services.dnd_rules import calc_derived
 from tests.integration.test_active_hit_confirmation import hit_battle, attack  # noqa: F401
@@ -118,7 +119,7 @@ async def test_absorb_elements_uses_elemental_rider_without_halving_weapon_damag
     ward.spell_slots = {'1st': 0, '2nd': 2}
     ward.class_resources = {}
     ward.derived = {**ward.derived, 'resistances': ['fire'] if resistant else []}
-    actor.class_resources = {'absorb_elements': {'damage_type': 'fire', 'damage_dice': '1d6', 'slot_level': 1}}
+    prime_absorb_rider(actor, combat)
     await db_session.commit()
     combat_server_dice(d20=[10], damage=[5])
     waiting, request = await roll_damage(client, damage_battle)
@@ -147,7 +148,7 @@ async def test_commit_failure_restores_roll_or_decision_without_double_payment(c
         damage_battle, combat_server_dice, monkeypatch, phase, stage):
     import services.combat_active_damage_service as service
     session, _, combat, headers, ward, actor, _ = damage_battle
-    actor.class_resources = {'absorb_elements': {'damage_type': 'fire', 'damage_dice': '1d6', 'slot_level': 1}}
+    prime_absorb_rider(actor, combat)
     await db_session.commit()
     combat_server_dice(d20=[10], damage=[5])
     if phase == 'roll':
@@ -239,7 +240,7 @@ async def test_confirmed_sneak_and_absorb_rider_are_consumed_once_even_if_parrie
     actor.char_class, actor.subclass, actor.level = 'Rogue', 'Thief', 5
     actor.derived = calc_derived('Rogue', 5, actor.ability_scores, actor.subclass)
     actor.equipment = {'weapons': [{'name': 'Shortsword', 'equipped': True}]}
-    actor.class_resources = {'absorb_elements': {'damage_type': 'fire', 'damage_dice': '1d6', 'slot_level': 1}}
+    prime_absorb_rider(actor, combat)
     ward.conditions = ['restrained']
     await db_session.commit()
     combat_server_dice(d20=[15], damage=[1])
@@ -333,7 +334,7 @@ async def test_ineligible_defense_does_not_create_a_waiting_frame(client, db_ses
         ward.known_spells, ward.spell_slots = ['Absorb Elements'], {'1st': 2}
         ward.class_resources = {}
         ward.derived = {**ward.derived, 'immunities': ['fire']}
-        actor.class_resources = {'absorb_elements': {'damage_type': 'fire', 'damage_dice': '1d6', 'slot_level': 1}}
+        prime_absorb_rider(actor, combat)
     await db_session.commit()
     combat_server_dice(d20=[15], damage=[5])
     result, _ = await roll_damage(client, damage_battle)

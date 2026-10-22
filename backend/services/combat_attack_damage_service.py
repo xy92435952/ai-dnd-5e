@@ -153,6 +153,7 @@ async def resolve_pending_attack_damage(
         damage += maneuver_damage['total']
         extra_damage_notes.append(f"{maneuver_damage['label']} +{maneuver_damage['total']}")
     damage_extras = resolve_damage_extras(
+        combat=combat,
         damage=damage,
         extra_damage_notes=extra_damage_notes,
         pending=pending,

@@ -8697,13 +8697,15 @@ async def test_legendary_guest_reaction_is_private_in_http_and_websocket(boss_wi
         assert host_snapshot["reaction_pending"] is False
         await host_ws.disconnect()
         await asyncio.wait_for(tasks[0], timeout=2)
-        # A cached command still requires today's driver, and its private prompt
-        # is projected for the new viewer rather than the original HTTP caller.
+        # The resolved parent receipt still requires today's driver. Switching
+        # viewers must not resurrect the guest's already-completed reaction.
         denied = await client.post(f"/game/combat/{sid}/legendary-action", headers=_h(host["token"]), json=legendary_intent)
         assert denied.status_code == 403
         replay = await client.post(f"/game/combat/{sid}/legendary-action", headers=_h(guest["token"]), json=legendary_intent)
         assert replay.status_code == 200, replay.text
-        assert replay.json()["reaction_prompt"]["reactor_character_id"] == hero.id
+        assert replay.json()['reaction_prompt'] is None
+        assert not replay.json()['pending_save'] and not replay.json()['awaiting_reaction']
+        assert replay.json()['damage'] == 0 and replay.json()['incoming_attack']['hit_blocked']
         assert "pending_attack_reaction" not in replay.json()["combat"]["turn_states"][hero.id]
         await db_session.refresh(hero)
         assert hero.hp_current == 6 and hero.spell_slots["1st"] == 1

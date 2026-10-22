@@ -747,7 +747,7 @@ async def _use_reaction(
         absorb_state = apply_absorb_elements_state(
             player,
             absorb_result["damage_type"],
-            slot_level,
+            slot_level, combat=combat,
         )
 
         ts["reaction_used"] = True

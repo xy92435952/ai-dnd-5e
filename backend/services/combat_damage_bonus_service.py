@@ -1,7 +1,6 @@
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from sqlalchemy.orm.attributes import flag_modified
 
 from services.dnd_rules import roll_dice
 
@@ -183,13 +182,14 @@ def apply_absorb_elements_damage_rider(
     roll_dice_func: Callable[[str], dict[str, Any]] | None = None,
     is_crit: bool = False,
     consume: bool = True,
+    combat=None,
 ) -> DamageExtraResult:
-    """Consume Absorb Elements' one-shot next-melee-hit damage rider."""
+    """Apply the first melee hit rider only during the caster's next turn."""
     if not attacker or is_ranged:
         return DamageExtraResult(damage=damage, extra_damage_notes=list(extra_damage_notes))
 
-    resources = dict(getattr(attacker, "class_resources", None) or {})
-    absorb = resources.get("absorb_elements")
+    from services.combat_absorb_elements_service import eligible_absorb_rider, consume_absorb_rider
+    absorb = eligible_absorb_rider(attacker, combat)
     if not isinstance(absorb, dict):
         return DamageExtraResult(damage=damage, extra_damage_notes=list(extra_damage_notes))
 
@@ -217,12 +217,7 @@ def apply_absorb_elements_damage_rider(
         notes.append(f"Absorb Elements+{applied_extra}({raw_extra}) {damage_type}")
 
     if consume:
-        resources.pop("absorb_elements", None)
-        attacker.class_resources = resources
-        try:
-            flag_modified(attacker, "class_resources")
-        except Exception:
-            pass
+        consume_absorb_rider(attacker, absorb)
 
     return DamageExtraResult(
         damage=damage + applied_extra,
@@ -434,6 +429,7 @@ def resolve_damage_extras(
     damage_type: str,
     is_ranged: bool = False,
     attacker: Any | None = None,
+    combat=None,
     attacker_concentration: str | None = None,
     target_conditions: list[str] | None = None,
     has_ally_adjacent_to: Callable[[str, str, list[dict[str, Any]], dict[str, Any]], bool],
@@ -503,6 +499,7 @@ def resolve_damage_extras(
         is_crit=is_crit,
     )
     absorb = apply_absorb_elements_damage_rider(
+        combat=combat,
         attacker=attacker,
         damage=sustained.damage,
         extra_damage_notes=sustained.extra_damage_notes,

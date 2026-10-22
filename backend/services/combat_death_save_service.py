@@ -25,6 +25,8 @@ def record_turn_start(combat, character, *, db=None, session_id=None):
     state = get_turn_state(combat, character.id)
     token = turn_token(combat)
     if state.get("turn_start_token") != token:
+        from services.combat_absorb_elements_service import advance_absorb_elements
+        advance_absorb_elements(character, combat, phase='start')
         expire_turn_start_conditions(character, turn_token=token)
         state.pop("death_save_resolved_token", None)
         from services.dnd_rules import get_effective_derived

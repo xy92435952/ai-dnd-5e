@@ -85,11 +85,9 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
         if effects.get('eldritch_strike'):
             from services.eldritch_knight_service import record_eldritch_strike
             record_eldritch_strike(source_character, combat, character.id)
-        if effects.get('absorb_elements') == (source_character.class_resources or {}).get('absorb_elements') and effects.get('absorb_elements'):
-            resources = dict(source_character.class_resources or {})
-            resources.pop('absorb_elements', None)
-            source_character.class_resources = resources
-            flag_modified(source_character, 'class_resources')
+        if effects.get('absorb_elements'):
+            from services.combat_absorb_elements_service import consume_absorb_rider
+            consume_absorb_rider(source_character, effects['absorb_elements'])
     damage_result = apply_character_damage(character, damage, is_critical=bool(event.get("is_crit")))
     retaliation = None
     retaliation_prompt = None

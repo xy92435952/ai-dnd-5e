@@ -7,6 +7,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select
 
+from tests.absorb_elements_helpers import prime_absorb_rider
 from models import Character, GameLog
 from services.character_control_service import set_character_control
 from services.dnd_rules import calc_derived
@@ -32,7 +33,7 @@ async def prepare(db, battle, hero, kind, scenario):
     if scenario == 'immune': defenses = {'immunities': ['slashing', 'necrotic']}
     if scenario == 'favor_absorb':
         defenses['resistances'] = ['挥砍', 'radiant']
-        hero.class_resources = {'absorb_elements': {'damage_type': '光耀', 'damage_dice': '1d6'}}
+        prime_absorb_rider(hero, combat, '光耀')
     target = None
     if kind == 'character':
         target = Character(id=str(uuid4()), session_id=session.id, name='Training target', is_player=False,

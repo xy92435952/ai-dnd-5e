@@ -406,6 +406,8 @@ def tick_ai_actor_conditions(
                 log_type="combat",
                 dice_result=condition_end_save,
             ))
+        from services.combat_absorb_elements_service import advance_absorb_elements
+        advance_absorb_elements(character, combat, phase='end')
         removed = _tick_conditions_char(character)
         for condition in removed:
             tick_logs.append(GameLog(

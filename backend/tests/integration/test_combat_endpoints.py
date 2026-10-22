@@ -8974,7 +8974,9 @@ async def test_ai_fire_attack_offers_absorb_elements_and_reaction_prevents_half_
     assert sample_character.hp_current == 8
     assert sample_character.spell_slots["1st"] == 0
     assert sample_character.class_resources["absorb_elements"]["damage_type"] == "fire"
-    assert sample_character.condition_durations["fire_resistance"] == 1
+    assert 'fire_resistance' in sample_character.conditions
+    assert 'fire_resistance' not in sample_character.condition_durations
+    assert sample_character.class_resources['absorb_elements']['eligible_turn_token'] is None
     assert ai_turn_combat.turn_states[sample_character.id]["reaction_used"] is True
     assert "pending_attack_reaction" not in ai_turn_combat.turn_states[sample_character.id]
 

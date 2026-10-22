@@ -1,3 +1,4 @@
+from tests.absorb_elements_helpers import actor_turn
 from types import SimpleNamespace
 
 from services.combat_reaction_service import (
@@ -430,7 +431,8 @@ def test_apply_absorb_elements_state_adds_resistance_and_next_hit_rider():
         condition_durations={},
     )
 
-    result = apply_absorb_elements_state(character, "fire", 2)
+    character.id = "actor"
+    result = apply_absorb_elements_state(character, "fire", 2, combat=actor_turn())
 
     assert result == {
         "damage_type": "fire",
@@ -438,13 +440,14 @@ def test_apply_absorb_elements_state_adds_resistance_and_next_hit_rider():
         "slot_level": 2,
         "resistance_condition": "fire_resistance",
     }
-    assert character.class_resources["absorb_elements"] == {
+    assert {k: character.class_resources["absorb_elements"][k] for k in ("damage_type", "damage_dice", "slot_level")} == {
         "damage_type": "fire",
         "damage_dice": "2d6",
         "slot_level": 2,
     }
     assert "fire_resistance" in character.conditions
-    assert character.condition_durations["fire_resistance"] == 1
+    assert "fire_resistance" not in character.condition_durations
+    assert character.class_resources["absorb_elements"]["eligible_turn_token"] is None
 
 
 def test_apply_absorb_elements_state_does_not_add_timer_to_permanent_resistance():
@@ -454,7 +457,8 @@ def test_apply_absorb_elements_state_does_not_add_timer_to_permanent_resistance(
         condition_durations={},
     )
 
-    apply_absorb_elements_state(character, "fire", 1)
+    character.id = "actor"
+    apply_absorb_elements_state(character, "fire", 1, combat=actor_turn())
 
     assert character.conditions == ["fire_resistance"]
     assert character.condition_durations == {}

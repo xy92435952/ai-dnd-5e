@@ -215,6 +215,9 @@ async def init_combat(
     for old_combat in old_combats.scalars().all():
         await db.delete(old_combat)
 
+    from services.combat_absorb_elements_service import advance_absorb_elements
+    for character in characters:
+        advance_absorb_elements(character, phase='clear')
     combat = CombatState(
         session_id=session.id,
         grid_data=grid_data,
