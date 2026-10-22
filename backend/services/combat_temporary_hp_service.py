@@ -207,6 +207,7 @@ async def apply_armor_of_agathys_retaliation_to_character(
     attacker_character_id: str | None,
     melee_hit: bool = True,
     retaliation_damage: int | None = None,
+    session=None, combat=None, concentration_continuation=None,
 ) -> dict[str, Any] | None:
     """Apply Armor of Agathys retaliation to a Character attacker."""
     if not melee_hit or not attacker_character_id:
@@ -222,7 +223,33 @@ async def apply_armor_of_agathys_retaliation_to_character(
     if not attacker:
         return None
 
-    damage_result = apply_character_damage(attacker, locked_damage)
+    if session is not None:
+        from api.deps import assert_character_in_session
+        await assert_character_in_session(attacker, session, db)
+    from services.combat_resistance_service import apply_character_damage_resistance
+    damage, _ = apply_character_damage_resistance(attacker, locked_damage, 'cold')
+    damage_result = apply_character_damage(attacker, damage)
+    check = None
+    updates, ready_clear = [], None
+    if concentration_continuation:
+        from services.combat_concentration_service import do_concentration_check
+        check = await do_concentration_check(attacker, damage, session.id, session=session, combat=combat,
+            continuation={**concentration_continuation, 'damage_source_id': str(defender.id)})
+        if check:
+            db.add(check)
+            if check.dice_result.get('broke'):
+                from services.combat_concentration_effect_service import clear_concentration_effects_for_caster
+                from services.combat_ready_spell_concentration_service import clear_ready_spell_for_lost_concentration
+                updates = await clear_concentration_effects_for_caster(db, session, attacker.id,
+                    spell_name=check.dice_result['spell_name'])
+                ready_clear = await clear_ready_spell_for_lost_concentration(db, session, attacker,
+                    concentration_spell_name=check.dice_result['spell_name'], reason='concentration_lost',
+                    triggered_by=defender.id)
+    target_state = build_character_target_state(attacker)
+    if updates:
+        target_state['concentration_effect_updates'] = updates
+    if ready_clear and ready_clear.ready_action_failed:
+        target_state['ready_action_failed'] = ready_clear.ready_action_failed
     return {
         "source": "armor_of_agathys",
         "defender_id": defender.id,
@@ -237,7 +264,8 @@ async def apply_armor_of_agathys_retaliation_to_character(
         ),
         "base_damage": locked_damage,
         "target_new_hp": attacker.hp_current,
-        "target_state": build_character_target_state(attacker),
+        "target_state": target_state,
+        "concentration_check": check.dice_result if check else None,
     }
 
 

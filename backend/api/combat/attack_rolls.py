@@ -457,7 +457,9 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
         is_critical=damage_resolution.is_crit,
         attacker_id=str(attacker_entity_id),
         attacker_is_enemy=False,
-        is_melee=not bool(pending.get("is_ranged")),
+        is_melee=not bool(pending.get("is_ranged")), combat=combat,
+        concentration_continuation={'source': 'active_attack', 'owner_id': str(player.id),
+            'pending_attack_id': pending['pending_attack_id'], 'damage_source_id': str(player.id)},
     )
     from services.combat_hit_maneuver_service import apply_sweeping_damage
     sweeping = await apply_sweeping_damage(db, session=session, combat=combat, character=player, pending=pending, enemies=enemies)
@@ -489,8 +491,11 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
             damage_resolution.extra_damage_notes.append(f"黑暗祝福+{temp_hp}临时HP")
 
     # ── Clear pending_attack ──
+    from services.combat_active_aftermath_service import stage_active_concentration
+    concentration_prompt = stage_active_concentration(combat, player, pending)
     ts = _get_ts(combat, attacker_entity_id)
-    ts.pop("pending_attack", None)
+    if not concentration_prompt:
+        ts.pop("pending_attack", None)
     ts["last_attack_target"] = damage_resolution.target_id
     ts["last_attack_is_crit"] = bool(damage_resolution.is_crit)
     _save_ts(combat, attacker_entity_id, ts)
@@ -538,37 +543,15 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
     if conc_log:
         db.add(conc_log)
 
-    from services.combat_maneuvering_service import offer_maneuver_movement
-    movement_prompt = await offer_maneuver_movement(db, session=session, combat=combat, character=player, pending=pending)
-    # ── Check combat over ──
-    combat_over, outcome = await check_and_cleanup_combat_outcome(
-        db,
-        session=session,
-        session_id=session_id,
-        enemies=enemies,
-        check_combat_over=svc.check_combat_over,
-    )
-    smite_target = next((enemy for enemy in enemies if str(enemy.get("id")) == str(damage_resolution.target_id)), None)
+    if concentration_prompt:
+        followups = {'combat_over': False, 'outcome': None, 'can_smite': False, 'pending_movement': False,
+            'turn_state': _get_ts(combat, attacker_entity_id)}
+    else:
+        followups = await finish_attack_followups(db, session=session, combat=combat, player=player, pending=pending)
+    combat_over, outcome = followups['combat_over'], followups['outcome']
     if combat_over:
         from services.combat_source_maneuver_service import refresh_goading_snapshots
         await refresh_goading_snapshots(db, session, target_state, target_results)
-    can_smite = can_offer_smite(player, is_ranged=pending.get("is_ranged", False),
-        target=smite_target, combat_over=combat_over)
-    ts = _get_ts(combat, attacker_entity_id)
-    if can_smite:
-        ts["pending_smite"] = build_pending_smite(
-            combat,
-            target_id=damage_resolution.target_id,
-            target_name=damage_resolution.target_name,
-            is_crit=damage_resolution.is_crit,
-            source="damage_roll",
-            target_is_undead_or_fiend=target_gets_divine_smite_extra_damage(
-                next((enemy for enemy in enemies if str(enemy.get("id")) == str(damage_resolution.target_id)), None)
-            ),
-        )
-    else:
-        ts.pop("pending_smite", None)
-    _save_ts(combat, attacker_entity_id, ts)
 
     response = {
         "combat_id": str(combat.id),
@@ -617,14 +600,16 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
         "narration":            narration,
         "combat_over":          combat_over,
         "outcome":              outcome,
-        "can_smite":            can_smite and not movement_prompt,
-        "pending_movement": bool(movement_prompt),
+        "can_smite":            followups["can_smite"],
+        "pending_movement": followups["pending_movement"],
+        "pending_save": bool(concentration_prompt), "pending_concentration": bool(concentration_prompt),
+        "reaction_prompt": concentration_prompt,
         "is_crit":              damage_resolution.is_crit,
         "concentration_check":  conc_log.dice_result if conc_log else None,
         "thrown_weapon_recovery_pool": public_thrown_recovery_pool(
             (session.game_state or {}).get("thrown_weapon_recovery_pool")
         ),
-        "turn_state":           ts,
+        "turn_state":           {k: v for k, v in followups["turn_state"].items() if k != "pending_active_aftermath"},
     }
     remember_combat_response(session, key=receipt_key, combat_id=str(combat.id), actor_id=attacker_entity_id,
                              payload=payload, response=response)
@@ -675,6 +660,8 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
             defender_interception=damage_resolution.attack_roll_result.get("defender_interception"),
             weapon_resource=pending.get("weapon_resource"),
             concentration_check=conc_log.dice_result if conc_log else None,
+            reaction_prompt=concentration_prompt, pending_save=bool(concentration_prompt),
+            pending_concentration=bool(concentration_prompt),
             combat_over=combat_over,
             outcome=outcome,
         ),
@@ -682,3 +669,41 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
     )
 
     return response
+
+
+async def finish_attack_followups(db, *, session, combat, player, pending):
+    """Run once, after all saved concentration decisions for this attack."""
+    session_id, attacker_entity_id = str(session.id), str(player.id)
+    enemies = list((session.game_state or {}).get('enemies', []))
+    from services.combat_maneuvering_service import offer_maneuver_movement
+    movement_prompt = await offer_maneuver_movement(db, session=session, combat=combat, character=player, pending=pending)
+    # ── Check combat over ──
+    combat_over, outcome = await check_and_cleanup_combat_outcome(
+        db,
+        session=session,
+        session_id=session_id,
+        enemies=enemies,
+        check_combat_over=svc.check_combat_over,
+    )
+    smite_target = next((enemy for enemy in enemies if str(enemy.get("id")) == str(pending['target_id'])), None)
+    can_smite = can_offer_smite(player, is_ranged=pending.get("is_ranged", False),
+        target=smite_target, combat_over=combat_over)
+    ts = _get_ts(combat, attacker_entity_id)
+    if can_smite:
+        ts["pending_smite"] = build_pending_smite(
+            combat,
+            target_id=pending['target_id'],
+            target_name=pending['target_name'],
+            is_crit=pending.get('is_crit', False),
+            source="damage_roll",
+            target_is_undead_or_fiend=target_gets_divine_smite_extra_damage(
+                next((enemy for enemy in enemies if str(enemy.get("id")) == str(pending['target_id'])), None)
+            ),
+        )
+    else:
+        ts.pop("pending_smite", None)
+    _save_ts(combat, attacker_entity_id, ts)
+
+    return {'combat_over': combat_over, 'outcome': outcome,
+        'can_smite': can_smite and not movement_prompt, 'pending_movement': bool(movement_prompt),
+        'turn_state': ts}

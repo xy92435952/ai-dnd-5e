@@ -447,6 +447,9 @@ async def _use_reaction(
 
     await assert_character_in_session(player, session, db)
     ts = _get_ts(combat, player_id)
+    if ((ts.get('pending_indomitable') or {}).get('continuation') or {}).get('source') == 'active_attack':
+        from services.combat_indomitable_decision_service import resolve_indomitable_decision
+        return await resolve_indomitable_decision(db, session=session, combat=combat, character=player, req=req, user_id=user_id)
     if (ts.get('pending_attack_reaction') or {}).get('active_damage_owner_id'):
         from services.combat_active_damage_service import resolve_active_damage
         response = await resolve_active_damage(db, session=session, combat=combat, character=player, req=req)

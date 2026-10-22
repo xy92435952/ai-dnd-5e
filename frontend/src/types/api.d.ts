@@ -2968,6 +2968,11 @@ export interface components {
             /** Outcome */
             outcome?: string | null;
             /**
+             * Pending Concentration
+             * @default false
+             */
+            pending_concentration: boolean;
+            /**
              * Pending Damage
              * @default false
              */

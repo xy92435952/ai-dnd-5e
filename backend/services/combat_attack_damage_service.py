@@ -230,6 +230,8 @@ async def apply_attack_damage_to_target(
     attacker_id: str | None = None,
     attacker_is_enemy: bool = False,
     is_melee: bool = True,
+    combat=None,
+    concentration_continuation=None,
 ):
     """Apply final weapon damage to an enemy dict or Character."""
     if target_is_enemy:
@@ -266,20 +268,31 @@ async def apply_attack_damage_to_target(
         else 0
     )
     damage_result = apply_character_damage(target_character, damage, is_critical=is_critical)
-    concentration_log = await do_concentration_check(target_character, damage, session_id)
+    concentration_log = await do_concentration_check(target_character, damage, session_id,
+        session=session if concentration_continuation else None, combat=combat,
+        continuation=concentration_continuation)
+    concentration_updates, ready_clear = [], None
     if (
         session is not None
         and concentration_log
         and concentration_log.dice_result
         and concentration_log.dice_result.get("broke")
     ):
-        await clear_concentration_effects_for_caster(
+        concentration_updates = await clear_concentration_effects_for_caster(
             db,
             session,
             target_character.id,
             spell_name=concentration_log.dice_result.get("spell_name"),
         )
+        from services.combat_ready_spell_concentration_service import clear_ready_spell_for_lost_concentration
+        ready_clear = await clear_ready_spell_for_lost_concentration(db, session, target_character,
+            concentration_spell_name=concentration_log.dice_result.get('spell_name'),
+            reason='concentration_lost', triggered_by=attacker_id)
     target_state = build_character_target_state(target_character)
+    if concentration_updates:
+        target_state['concentration_effect_updates'] = concentration_updates
+    if ready_clear and ready_clear.ready_action_failed:
+        target_state['ready_action_failed'] = ready_clear.ready_action_failed
     temporary_hp_involved = (
         damage_result["temporary_hp_before"]
         or damage_result["temporary_hp_after"]
@@ -330,6 +343,8 @@ async def apply_attack_damage_to_target(
                 attacker_character_id=attacker_id,
                 melee_hit=True,
                 retaliation_damage=armor_retaliation_damage,
+                session=session if concentration_continuation else None, combat=combat,
+                concentration_continuation=concentration_continuation,
             )
     if retaliation:
         target_state["retaliation"] = retaliation

@@ -180,7 +180,8 @@ export function useCombatAttackFlow({
         return
       }
       if (attack.pending_save || attack.maneuver?.save_pending) {
-        setError(attack.pending_damage ? '伤害已经掷出，正在等待目标选择伤害减免；可以刷新进度。'
+        setError(attack.pending_concentration ? '伤害已经结算，正在等待专注豁免选择；可以刷新进度。'
+          : attack.pending_damage ? '伤害已经掷出，正在等待目标选择伤害减免；可以刷新进度。'
           : attack.pending_defense ? '正在等待目标选择护盾术；选择完成后可继续结算本次攻击。'
           : '正在等待目标完成战技豁免；选择完成后可继续结算本次攻击。')
         needsRefresh = true
@@ -207,10 +208,15 @@ export function useCombatAttackFlow({
         }
         return
       }
-      remember(null)
-      completed = true
+      if (damage.pending_concentration) {
+        remember({ ...saved, pending: { ...attack, pending_save: true, pending_concentration: true, pending_damage: false } })
+      } else {
+        remember(null)
+        completed = true
+      }
       needsRefresh = !damage.combat_over
       if (!stillActive()) return
+      if (damage.pending_concentration) setReactionPrompt?.(damage.reaction_prompt || null)
       if (damage.resolution === 'interrupted') {
         addLog({ role: 'system', content: damage.narration, log_type: 'combat',
           dice_result: damage.dice_result, rule_result: '攻击已取消' })
@@ -239,7 +245,7 @@ export function useCombatAttackFlow({
           ...(damage.maneuver_damage ? { maneuver_damage: damage.maneuver_damage } : {}),
           ...(damage.maneuver_effect ? { maneuver_effect: damage.maneuver_effect } : {}),
           ...(damage.sweeping_attack ? { sweeping_attack: damage.sweeping_attack } : {}) },
-        rule_result: `实际伤害 ${damage.total_damage}`,
+        rule_result: `实际伤害 ${damage.total_damage}${damage.pending_concentration ? '；等待专注豁免，已扣除HP' : ''}`,
         state_changes: buildCombatStateChangeSummary(damage, { targetName: attack.target_name }),
       })
       if (damage.sneak_attack_damage > 0) addLog({ role: 'system', log_type: 'system',
@@ -280,5 +286,5 @@ export function useCombatAttackFlow({
     setClassResources, setReactionPrompt, command, pendingAttack, pending, key, remember])
 
   return { handleAttack, onAttackManeuverResolved, attackNeedsRecovery: Boolean(command || pendingAttack),
-    attackWaitingForSave: Boolean(pending?.pending_defense || pending?.pending_damage || pending?.maneuver?.save_pending) }
+    attackWaitingForSave: Boolean(pending?.pending_defense || pending?.pending_damage || pending?.pending_concentration || pending?.maneuver?.save_pending) }
 }

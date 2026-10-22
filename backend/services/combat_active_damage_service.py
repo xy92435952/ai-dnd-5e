@@ -140,6 +140,8 @@ async def resolve_active_damage(db, *, session, combat, character, req):
         save_turn_state(combat, source_id, source_state)
         root = await finish_attack_damage(db, session=session, combat=combat, player=source,
             pending=frame['pending'], damage_resolution=resolution)
+        from services.combat_active_aftermath_service import track_active_defense, public_state
+        track_active_defense(combat, source_id, req)
         label = {'parry': '招架', 'uncanny_dodge': '灵巧闪避', 'absorb_elements': '吸收元素',
             'cutting_words_damage': '切割之语', 'decline': '放弃伤害减免'}[req.reaction_type]
         narration = f'{character.name}选择{label}，本次攻击最终造成{resolution.total_damage}点伤害。'
@@ -148,12 +150,13 @@ async def resolve_active_damage(db, *, session, combat, character, req):
             'target_state': deepcopy(root['target_state'])}
         response = {'action': 'reaction', 'actor_id': str(character.id), 'actor_name': character.name,
             'reaction_type': req.reaction_type, 'pending_reaction_id': req.pending_reaction_id,
-            'reaction_resolved': True, 'attack_roll_resumed': True, 'pending_save': False,
+            'reaction_resolved': True, 'attack_roll_resumed': True, 'pending_save': bool(root.get('pending_save')),
+            'pending_concentration': bool(root.get('pending_concentration')),
             'combat_id': str(combat.id), 'combat_revision': combat_revision_after_commit(db, session),
-            'reaction_prompt': None, 'reaction_effect': effect, 'dice_roll': dice, 'narration': narration,
+            'reaction_prompt': root.get('reaction_prompt'), 'reaction_effect': effect, 'dice_roll': dice, 'narration': narration,
             'actor_state': build_character_target_state(character), 'target_state': root['target_state'],
             'class_resources': dict(character.class_resources or {}), 'remaining_slots': dict(character.spell_slots or {}),
-            'turn_state': get_turn_state(combat, character.id),
+            'turn_state': public_state(combat, character.id),
             'combat_over': root['combat_over'], 'outcome': root.get('outcome'),
             'dice_result': {'type': 'reaction', 'reaction_type': req.reaction_type, **effect}}
         remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
@@ -178,6 +181,8 @@ async def resolve_active_damage(db, *, session, combat, character, req):
             maneuver_damage=root['maneuver_damage'], defender_interception=root['defender_interception'],
             weapon_resource=frame['pending'].get('weapon_resource'),
             concentration_check=root['concentration_check'],
+            reaction_prompt=root.get('reaction_prompt'), pending_save=bool(root.get('pending_save')),
+            pending_concentration=bool(root.get('pending_concentration')),
             raw_damage=root['raw_damage'], damage_roll=root['damage_roll'],
             damage_components=root['damage_components'], damage_resolution_components=root['damage_resolution_components'],
             maneuver_effect=root.get('maneuver_effect'), sweeping_attack=root.get('sweeping_attack'),
