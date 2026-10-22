@@ -744,3 +744,9 @@ Goal3.1增量K23b：普通真人魔法飞弹接独立护盾／放弃触发，无
 
 
 > K24验收补充：扩大632通过／4旧进程地狱斥责提示异常，修复后受影响移动／多人WS及单元110全过；合法19级EK单个4环位夹具的最终专项52全过。前端168、strict lint/build3.61秒/OpenAPI111/types/14文件compile/diff通过；集合重叠及原始日志见专项文档。Goal3.1 active，仅本地提交未部署。
+
+
+> Goal3.1增量K25a：普通移动新增hazard阶段，在进入格子并付移动力后保存逐受害者危险队列；hazard_save的source为ordinary_move，原伤害骰／save／position在私有continuation中保留，resume_hazard_save只结算一次并回填depth0移动帧hazard_results，最终由finish_movement_reaction原子提交原移动及所有子回执。hazard阶段不可重跑Ready／落地／移动成本，也不可把已到len的ready_trigger_index当作待处理Ready索引；refresh_movement_hit_state需跳过该阶段。HTTP／快照／WS隐藏hazard continuation。共用hazard伤害支持传入已完成save，AI可自动使用不屈。19项新HTTP、早期失败和完整门禁见专项文档K25a。真人回合开始／推离／反应移动／瞬移／中断跳跃及环境专注等仍待接入；完整战士及后续Goal继续，不能标完整支持。仅本地未部署。
+
+
+> K25a最终门禁：扩大533通过／3失败，2项旧AI路线夹具已纠正，另修复paused_normal_move继承累计hazard_results导致摘要重复；只清当前段摘要再合并已完成路线，不丢真实多受害者记录。最后七文件129（含19新HTTP）通过；前端168及strict lint/build3.78秒/OpenAPI111/types/9文件compile/diff通过。原始日志及未完成环境入口见专项文档，Goal3.1继续active，仅本地未部署。

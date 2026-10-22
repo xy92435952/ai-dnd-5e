@@ -12,6 +12,7 @@ from services.dnd_rules import apply_character_damage, roll_dice, roll_saving_th
 
 DEFAULT_HAZARD_DAMAGE_DICE = "1d6"
 DEFAULT_HAZARD_DAMAGE_TYPE = "environmental"
+_UNROLLED_SAVE = object()
 
 
 def movement_contacts_ground(combat, entity_id: str) -> bool:
@@ -94,7 +95,7 @@ def apply_movement_hazard_to_known_entity(
         return applied
 
     if character is not None and str(getattr(character, "id", "")) == str(entity_id):
-        return apply_hazard_damage_to_character(character, hazard)
+        return apply_hazard_damage_to_character(character, hazard, session=session)
 
     return {
         **hazard,
@@ -160,7 +161,7 @@ def apply_hazard_damage_to_enemy(
     hp_before = max(0, int(enemy.get("hp_current", 0) or 0))
     rolled_damage = max(0, int(hazard.get("rolled_damage", hazard.get("damage", 0)) or 0))
     damage_type = str(hazard.get("damage_type") or DEFAULT_HAZARD_DAMAGE_TYPE)
-    saving_throw = _resolve_hazard_saving_throw(enemy, hazard)
+    saving_throw = resolve_hazard_entity_save(enemy, hazard, is_enemy=True)
     damage_after_save = _damage_after_hazard_save(
         rolled_damage,
         hazard,
@@ -200,13 +201,14 @@ def apply_hazard_damage_to_enemy(
 def apply_hazard_damage_to_character(
     character: Character,
     hazard: dict[str, Any],
+    *,
+    saving_throw=_UNROLLED_SAVE,
+    session=None,
 ) -> dict[str, Any]:
     rolled_damage = max(0, int(hazard.get("rolled_damage", hazard.get("damage", 0)) or 0))
     damage_type = str(hazard.get("damage_type") or DEFAULT_HAZARD_DAMAGE_TYPE)
-    saving_throw = _resolve_hazard_saving_throw(
-        _character_rule_snapshot(character),
-        hazard,
-    )
+    if saving_throw is _UNROLLED_SAVE:
+        saving_throw = resolve_hazard_entity_save(character, hazard, session=session)
     damage_after_save = _damage_after_hazard_save(
         rolled_damage,
         hazard,
@@ -322,6 +324,14 @@ def _resolve_hazard_saving_throw(target: dict[str, Any], hazard: dict[str, Any])
     except (TypeError, ValueError):
         return None
     return roll_saving_throw(target, ability, save_dc)
+
+
+def resolve_hazard_entity_save(entity, hazard, *, session=None, is_enemy=False):
+    """Roll once and let only AI-controlled creatures automatically use Indomitable."""
+    from services.indomitable_service import maybe_auto_reroll_save
+    save = _resolve_hazard_saving_throw(entity if is_enemy else _character_rule_snapshot(entity), hazard)
+    return (maybe_auto_reroll_save(entity, save, session=session, is_enemy=is_enemy, roller=roll_dice)
+            if save else None)
 
 
 def _damage_after_hazard_save(

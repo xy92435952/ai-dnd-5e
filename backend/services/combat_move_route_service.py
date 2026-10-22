@@ -101,7 +101,7 @@ async def _plan(db, session, combat, req, actor):
 
 
 def _piece(response):
-    keys = ('movement', 'opportunity_attacks', 'ready_action_results', 'hazard_result', 'grapple_drag')
+    keys = ('movement', 'opportunity_attacks', 'ready_action_results', 'hazard_result', 'hazard_results', 'grapple_drag')
     return deepcopy({key: response.get(key) for key in keys})
 
 
@@ -127,7 +127,8 @@ def _merge(response, route, req):
         jump = movement['jump']
         jump['distance_travelled_feet'] = max(0, len(path) * 5 - jump['approach_feet'])
         jump['in_flight'] = jump['distance_travelled_feet'] > 0 and not jump['landed']
-    hazards = [p['hazard_result'] for p in pieces if p.get('hazard_result')]
+    hazards = [hazard for piece in pieces for hazard in (piece.get('hazard_results') or
+        ([piece['hazard_result']] if piece.get('hazard_result') else []))]
     merged = {**response, 'movement': movement, 'dice_result': movement, 'special_action': movement,
         'movement_cost': cost, 'movement_steps': len(path), 'movement_path': path,
         'stood_up': bool(stand_cost), 'stand_up_cost': stand_cost,
@@ -145,6 +146,8 @@ def _merge(response, route, req):
                 targets[target['target_id']] = {**target, 'from': previous.get('from', target['from']),
                     'steps': previous.get('steps', 0) + target.get('steps', 0),
                     'distance_ft': previous.get('distance_ft', 0) + target.get('distance_ft', 0)}
+                if target.get('hazard_result') or previous.get('hazard_result'):
+                    targets[target['target_id']]['hazard_result'] = target.get('hazard_result') or previous['hazard_result']
         merged['grapple_drag'] = {**drags[-1], 'targets': list(targets.values()),
             **{key: sum(drag.get(key, 0) for drag in drags) for key in ('movement_cost', 'steps', 'distance_ft')}}
         movement['grapple_drag'] = merged['grapple_drag']
@@ -231,7 +234,7 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
             # opportunity pause has paid only the initial stand-up, if any.
             from api.combat.movement import _build_movement_payload
             from services.combat_movement_rules_service import StandUpResult
-            entered = frame['phase'] == 'ready'
+            entered = frame['phase'] in {'ready', 'hazard'}
             detail = frame['movement_cost_breakdown'] if entered else {}
             response['movement'] = {**_build_movement_payload(entity_id=req.entity_id, entity_name=movement_value(actor, 'name', '未知'),
                 start=frame['movement_start'], destination=_point(combat.entity_positions[req.entity_id]),

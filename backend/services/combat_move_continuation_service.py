@@ -64,7 +64,7 @@ async def resolve_movement_hit(db, session, combat, character, *, attacker, resu
 def save_paused_move(combat, req, *, turn_state, stand_result, evasive, opp_results,
                      movement_cost, movement_cost_breakdown, grapple_drag, phase='opportunity',
                      movement_start=None, moved_distance=0, movement_stop=None, ready_action_results=None,
-                     ready_trigger_index=0, ready_triggers=None):
+                     ready_trigger_index=0, ready_triggers=None, hazard_targets=None, hazard_results=None):
     # Never persist ORM logs or an old copy of the actor's reaction/resources.
     from services.combat_death_save_service import turn_token
     frame = {'request': req.model_dump(), 'stand': {'stood_up': stand_result.stood_up,
@@ -73,6 +73,7 @@ def save_paused_move(combat, req, *, turn_state, stand_result, evasive, opp_resu
         'phase': phase, 'movement_start': deepcopy(movement_start), 'moved_distance': moved_distance,
         'movement_stop': deepcopy(movement_stop), 'ready_actions': deepcopy(ready_action_results or []),
         'ready_trigger_index': ready_trigger_index, 'ready_triggers': deepcopy(ready_triggers),
+        'hazard_targets': deepcopy(hazard_targets), 'hazard_results': deepcopy(hazard_results or {}),
         'evasive': deepcopy(evasive), 'opportunities': [
             {key: deepcopy(value) for key, value in entry.items() if key not in {'log', 'reaction_prompt'}}
             for entry in opp_results], 'movement_cost': movement_cost,
@@ -145,7 +146,7 @@ async def refresh_movement_hit_state(db, combat, owner_id, reactor_id, response)
     from services.combat_temporary_hp_service import build_character_target_state
     state = get_turn_state(combat, owner_id)
     frame = deepcopy(state.get(PENDING_MOVE))
-    if not frame:
+    if not frame or frame.get('phase') == 'hazard':
         return
     ready = frame.get('phase') == 'ready'
     entries = frame.get('ready_actions' if ready else 'opportunities') or []
@@ -188,7 +189,7 @@ async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, e
     positions = dict(combat.entity_positions or {})
     current = positions[req.entity_id]
     evasive = frame_args.get('evasive')
-    moved = frame_args.get('phase') == 'ready'
+    moved = frame_args.get('phase') in {'ready', 'hazard'}
     jump = (frame_args.get('movement_cost_breakdown') or {}).get('jump')
     return {'entity_id': req.entity_id, 'x': current['x'], 'y': current['y'],
         'positions': positions, 'entity_positions': positions, 'combat': snapshot,
@@ -197,7 +198,7 @@ async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, e
         'pending_save': bool(state.get('pending_indomitable')) or pending_prompt.get('trigger') == 'failed_saving_throw',
         'turn_state': public_move_state(state), 'movement_used': state['movement_used'], 'movement_max': state['movement_max'],
         'narration': (f'{entity_name} 的移动暂停，等待反击选择。' if pending_prompt.get('trigger') == 'melee_attack_missed'
-            else f"{entity_name} {'已进入当前格，等待准备动作结算' if moved else '的移动等待反应结算，尚未离开当前格'}。"),
+            else f"{entity_name} {'已进入当前格，等待环境豁免选择' if frame_args.get('phase') == 'hazard' else '已进入当前格，等待准备动作结算' if moved else '的移动等待反应结算，尚未离开当前格'}。"),
         'movement': {'type': 'movement', 'pending': True, 'from': frame_args.get('movement_start') or current,
             'to': current, 'attempted_to': {'x': req.to_x, 'y': req.to_y},
             **({'jump': {**jump, 'landed': moved and current == jump['landing']}} if jump else {}),
@@ -258,7 +259,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     if frame['turn_token'] != turn_token(combat) or frame['origin'] != (combat.entity_positions or {}).get(owner_id):
         raise HTTPException(409, '待恢复移动的位置或回合已经改变，请刷新。')
     triggers = frame.get('ready_triggers') or []
-    if triggers:
+    if triggers and frame.get('phase') == 'ready':
         trigger = triggers[frame.get('ready_trigger_index', 0)]
         if trigger['to'] != (combat.entity_positions or {}).get(trigger['target_id']):
             raise HTTPException(409, '待结算移动的受击者位置已经改变，请刷新。')

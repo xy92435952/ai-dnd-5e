@@ -25,7 +25,6 @@ from services.dnd_rules import roll_dice, _normalize_class
 from services.combat_narrator import narrate_action, narrate_batch
 from services.character_roster import CharacterRoster
 from services.combat_hazard_service import (
-    apply_movement_hazard,
     hazard_result_to_log_text,
 )
 from services.combat_movement_rules_service import (
@@ -165,7 +164,7 @@ async def _execute_combat_move_segment(
 
     positions = dict(combat.entity_positions or {})
     from services.combat_movement_cost_service import movement_blocked_cells
-    if not (continuation and continuation.get('phase') == 'ready'):
+    if not (continuation and continuation.get('phase') in {'ready', 'hazard'}):
         if movement_blocked_cells(combat.grid_data, positions.get(str(req.entity_id)),
                                   {'x': req.to_x, 'y': req.to_y}):
             raise HTTPException(400, '移动路线被障碍阻挡，请选择途经点绕行')
@@ -192,7 +191,7 @@ async def _execute_combat_move_segment(
     cur = positions.get(str(req.entity_id))
     if req.jump_mode and not cur:
         raise HTTPException(400, '缺少角色起点，无法跳远。')
-    resume_ready = bool(continuation and continuation.get('phase') == 'ready')
+    resume_ready = bool(continuation and continuation.get('phase') in {'ready', 'hazard'})
     if resume_ready:
         cur = continuation['movement_start']
     evasive = None
@@ -427,38 +426,40 @@ async def _execute_combat_move_segment(
                 movement_stop=movement_stop, ready_action_results=ready_action_results,
                 ready_trigger_index=index, ready_triggers=ready_triggers)
 
-    hazard_result = None
-    if (moved_distance > 0 and positions[str(req.entity_id)] == {'x': req.to_x, 'y': req.to_y}
-            and ((route_context or {}).get('air_step') or {}).get('last', True)):
-        hazard_result = await apply_movement_hazard(
-            db=db,
-            session=session,
-            combat_state=combat,
-            entity_id=str(req.entity_id),
-            position=positions[str(req.entity_id)],
-            combat_service=svc,
-        )
-        hazard_log = hazard_result_to_log_text(hazard_result)
-        if hazard_log:
-            db.add(GameLog(
-                session_id=session_id,
-                role="system",
-                content=hazard_log,
-                log_type="combat",
-                dice_result={"hazard": hazard_result},
-            ))
-
-    if moved_distance > 0:
-        for dragged in (grapple_drag or {}).get('targets',[]):
-            if dragged.get('applied') and positions.get(dragged['target_id']) == dragged['to']:
-                passenger_hazard=await apply_movement_hazard(db=db,session=session,combat_state=combat,
-                    entity_id=dragged['target_id'],position=positions[dragged['target_id']],combat_service=svc)
-                if passenger_hazard:
-                    dragged['hazard_result']=passenger_hazard
-                    hazard_result=hazard_result or passenger_hazard
-                    db.add(GameLog(session_id=session_id,role='system',content=hazard_result_to_log_text(passenger_hazard),log_type='combat',dice_result={'hazard':passenger_hazard}))
-        from services.combat_rescue_service import rescue_candidate
-        await rescue_candidate(db,await db.get(Character,req.entity_id),positions)
+    from services.combat_hazard_decision_service import movement_hazard_with_choice
+    hazard_targets = (continuation or {}).get('hazard_targets')
+    hazard_results = dict((continuation or {}).get('hazard_results') or {})
+    if hazard_targets is None:
+        hazard_targets = []
+        if (moved_distance > 0 and positions[str(req.entity_id)] == destination
+                and ((route_context or {}).get('air_step') or {}).get('last', True)):
+            hazard_targets.append(str(req.entity_id))
+        if moved_distance > 0:
+            hazard_targets.extend(dragged['target_id'] for dragged in (grapple_drag or {}).get('targets', [])
+                if dragged.get('applied') and positions.get(dragged['target_id']) == dragged['to'])
+    for identity in hazard_targets:
+        if identity in hazard_results:
+            continue
+        hazard, prompt = await movement_hazard_with_choice(db, session=session, combat=combat,
+            entity_id=identity, position=positions[identity], owner_id=str(req.entity_id))
+        if prompt:
+            from services.combat_move_continuation_service import pause_move
+            return await pause_move(db, session, combat, req, entity_name=entity_name,
+                pending_prompt=prompt, enemy_inventory_before=enemy_inventory_before,
+                turn_state=_get_ts(combat, req.entity_id), stand_result=stand_result, evasive=evasive,
+                opp_results=opp_results, movement_cost=movement_cost, movement_cost_breakdown=movement_cost_breakdown,
+                grapple_drag=grapple_drag, phase='hazard', movement_start=cur, moved_distance=moved_distance,
+                movement_stop=movement_stop, ready_action_results=ready_action_results,
+                ready_trigger_index=len(ready_triggers), ready_triggers=ready_triggers,
+                hazard_targets=hazard_targets, hazard_results=hazard_results)
+        hazard_results[identity] = hazard
+        if hazard:
+            db.add(GameLog(session_id=session_id, role='system', content=hazard_result_to_log_text(hazard),
+                log_type='combat', dice_result={'hazard': hazard}))
+    hazard_result = next((hazard_results[identity] for identity in hazard_targets if hazard_results.get(identity)), None)
+    for dragged in (grapple_drag or {}).get('targets', []):
+        if hazard_results.get(dragged['target_id']):
+            dragged['hazard_result'] = hazard_results[dragged['target_id']]
 
     if req.jump_mode and moved_distance > 0 and ((route_context or {}).get('air_step') or {}).get('last', True):
         from services.combat_jump_service import settle_unconscious_landing
@@ -626,6 +627,7 @@ async def _execute_combat_move_segment(
         "entity_positions":        positions,
         "combat":                  combat_snapshot,
         "hazard_result":           hazard_result,
+        "hazard_results":          [hazard_results[identity] for identity in hazard_targets if hazard_results.get(identity)],
         "turn_state":              ts,
         "movement_used":           ts["movement_used"],
         "movement_max":            ts["movement_max"],

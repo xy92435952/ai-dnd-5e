@@ -55,7 +55,7 @@ def paused_normal_move(session, combat, owner_id, frame, prompt):
         pending_save=prompt.get('trigger') in {'failed_saving_throw', 'reaction_saving_throw'},
         reaction_prompt=prompt, turn_state=public_move_state(state),
         movement_used=state['movement_used'], movement_max=state['movement_max'],
-        movement={**movement, 'pending': True}, combat_over=False, outcome=None, hazard_result=None,
+        movement={**movement, 'pending': True}, combat_over=False, outcome=None, hazard_result=None, hazard_results=[],
         grapple_drag=deepcopy(frame['grapple_drag']) if entered else None,
         opportunity_attacks=[{'attacker': entry['attacker'], 'target': entry['target'], **entry['result']}
             for entry in frame['opportunities']], ready_action_results=deepcopy(frame['ready_actions']))

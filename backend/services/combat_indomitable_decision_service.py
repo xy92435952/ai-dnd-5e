@@ -16,13 +16,17 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
             or str(combat.id) != req.combat_id or req.reaction_type not in {'indomitable', 'decline'}):
         raise HTTPException(409, '豁免选择已经改变，请刷新战斗状态。')
     continuation = pending['continuation']
-    if continuation['kind'] not in {'death_save', 'end_turn', 'spell_save', 'concentration', 'maneuver_save', 'reaction_spell_save'} or continuation['turn_token'] != turn_token(combat):
+    if continuation['kind'] not in {'death_save', 'end_turn', 'spell_save', 'concentration', 'maneuver_save', 'reaction_spell_save', 'hazard_save'} or continuation['turn_token'] != turn_token(combat):
         raise HTTPException(409, '豁免所属回合已经改变，请刷新。')
     save = pending['save_result']
     if req.reaction_type == 'indomitable':
         save = reroll_failed_save(character, save, death_save=continuation['kind'] == 'death_save', reroll_die=req.indomitable_die)
     state.pop(PENDING_INDOMITABLE, None)
     save_turn_state(combat, character.id, state)
+    if continuation['kind'] == 'hazard_save':
+        from services.combat_hazard_decision_service import resume_hazard_save
+        return await resume_hazard_save(db, session=session, combat=combat, character=character,
+            req=req, continuation=continuation, save=save)
     if continuation['kind'] == 'reaction_spell_save':
         from services.combat_reaction_spell_save_service import resume_reaction_spell_save
         from api.combat._shared import _project_ai_control_prompts_for_user

@@ -350,6 +350,8 @@ def _project_turn_states_for_viewer(
     viewer_character_id: CharacterView,
     public_ready_action_actor_ids: set[str] | None = None,
 ) -> dict:
+    from services.combat_hazard_decision_service import public_hazard_choices
+    turn_states = public_hazard_choices(turn_states)
     private_keys = {
         "pending_attack",
         "pending_attack_intent",
@@ -721,6 +723,8 @@ async def _project_combat_event_for_user(
     payload: dict,
 ) -> dict:
     """Apply the same prompt privacy rules to direct HTTP responses as WS events."""
+    from services.combat_hazard_decision_service import public_hazard_choices
+    payload = public_hazard_choices(payload)
     if session.is_multiplayer:
         viewer_character_id = None
         if user_id:
