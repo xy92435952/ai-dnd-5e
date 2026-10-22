@@ -105,7 +105,8 @@ def record_settled_movement_hit(combat, actor_id, settled):
 
 
 def public_move_state(state):
-    return {key: value for key, value in state.items() if key not in {
+    from services.combat_active_miss_service import public_miss_state
+    return {key: value for key, value in public_miss_state(state).items() if key not in {
         PENDING_MOVE, 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution',
         'pending_riposte_resolution', 'pending_active_hit', 'pending_active_damage', 'pending_active_aftermath'}}
 

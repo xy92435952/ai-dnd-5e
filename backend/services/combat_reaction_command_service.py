@@ -79,7 +79,7 @@ def has_pending_reaction(states):
                or state.get('pending_legendary_resolution')
                or state.get('pending_movement_attack')
                or state.get('pending_attack_declaration') or state.get('pending_active_hit') or state.get('pending_active_damage') or state.get('pending_active_aftermath')
-               or state.get('pending_riposte_resolution')
+               or state.get('pending_riposte_resolution') or state.get('pending_active_miss')
                or state.get('pending_movement_continuation') for state in states.values())
 
 

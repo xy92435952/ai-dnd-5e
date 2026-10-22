@@ -58,7 +58,8 @@ def save_active_attack(combat, actor_id, state, pending):
     fresh = get_turn_state(combat, actor_id)
     fresh.pop('pending_attack', None)  # A miss/declined precision must stay cleared.
     save_turn_state(combat, actor_id, {**fresh, **state})
-    return {key: value for key, value in get_turn_state(combat, actor_id).items() if key != FRAME}
+    from services.combat_move_continuation_service import public_move_state
+    return public_move_state(get_turn_state(combat, actor_id))
 
 
 async def resolve_active_hit(db, *, session, combat, character, req):

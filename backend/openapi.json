@@ -2063,6 +2063,11 @@
             "title": "Pending Retaliation",
             "type": "boolean"
           },
+          "pending_riposte": {
+            "default": false,
+            "title": "Pending Riposte",
+            "type": "boolean"
+          },
           "pending_save": {
             "default": false,
             "title": "Pending Save",

@@ -31,6 +31,35 @@ function setup(overrides = {}) {
 async function run(result) { await act(async () => result.current.handleAttack()) }
 
 describe('authoritative combat attacks', () => {
+  it('keeps a missed attack recoverable until Riposte finishes without rolling its damage', async () => {
+    const prompt = { reactor_character_id: 'ward', trigger: 'melee_attack_missed' }
+    attackRoll.mockResolvedValueOnce({ ...hit, hit: false, pending_save: true, pending_riposte: true, reaction_prompt: prompt })
+    const first = setup({ setReactionPrompt: vi.fn() })
+    await run(first.result)
+    expect(first.result.current.attackNeedsRecovery).toBe(true)
+    expect(first.deps.setReactionPrompt).toHaveBeenCalledWith(prompt)
+    expect(first.deps.setSelectedTarget).not.toHaveBeenCalled()
+    expect(damageRoll).not.toHaveBeenCalled()
+    const intent = attackRoll.mock.calls[0][1]
+    first.unmount()
+    attackRoll.mockResolvedValueOnce({ ...hit, hit: false, pending_save: false, pending_riposte: false })
+    const next = setup()
+    await run(next.result)
+    expect(attackRoll.mock.calls[1][1]).toEqual(intent)
+    expect(damageRoll).not.toHaveBeenCalled()
+    expect(next.result.current.attackNeedsRecovery).toBe(false)
+  })
+  it('recovers a missed attack from the server on another device and waits for Riposte', async () => {
+    const pending = { ...hit, hit: false, pending_save: true, pending_riposte: true }
+    const hook = setup({ combat: { combat_id: 'battle', turn_states: { hero: {
+      pending_attack: pending, pending_attack_intent: { request_id: 'saved-miss' },
+    } } } })
+    expect(hook.result.current.attackWaitingForSave).toBe(true)
+    await run(hook.result)
+    expect(attackRoll).not.toHaveBeenCalled()
+    expect(damageRoll).not.toHaveBeenCalled()
+    expect(hook.deps.setError).toHaveBeenCalledWith(expect.stringContaining('原攻击未命中'))
+  })
   it('keeps the paid attack recoverable while its source chooses retaliation defense', async () => {
     const prompt = { reactor_character_id: 'hero', resolution_stage: 'before_damage' }
     damageRoll.mockResolvedValueOnce({ ...damage, pending_retaliation: true, pending_save: true, reaction_prompt: prompt })

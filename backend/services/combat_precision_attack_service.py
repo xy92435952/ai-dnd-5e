@@ -87,9 +87,15 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
     origin = pending.pop('attack_origin')
     pending.pop('maneuver_prompt', None)
     defense_prompt = None
+    riposte_prompt = None
     from services.combat_active_hit_service import stage_active_hit, save_active_attack
     if req.reaction_type == 'precision_attack' and pending['hit']:
         defense_prompt, _ = await stage_active_hit(db, session=session, combat=combat, character=character,
+            pending=pending, origin=origin, receipts=[{'key': f'reaction:{req.pending_reaction_id}',
+                'payload': reaction_command_payload(req)}])
+    if not pending['hit']:
+        from services.combat_active_miss_service import stage_active_miss
+        riposte_prompt = await stage_active_miss(db, session=session, combat=combat, character=character,
             pending=pending, origin=origin, receipts=[{'key': f'reaction:{req.pending_reaction_id}',
                 'payload': reaction_command_payload(req)}])
     state = get_turn_state(combat, character.id)  # A self-targeted save may have installed a prompt.
@@ -112,7 +118,7 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
         narration += f'已选择{label}，' + ('等待目标选择豁免。' if save_prompt else '等待伤害结算。')
     result = {**deepcopy(roll), 'action': 'attack_roll', 'attack_maneuver_resolved': True,
         'combat_id': str(combat.id), 'combat_revision': combat_revision_after_commit(db, session),
-        'pending_attack_id': pending['pending_attack_id'], 'pending_attack': pending if pending['hit'] else None,
+        'pending_attack_id': pending['pending_attack_id'], 'pending_attack': state.get('pending_attack'),
         'attacker_name': character.name, 'actor_id': str(character.id), 'target_id': pending['target_id'],
         'target_name': pending['target_name'], 'damage_dice': pending['damage_dice'],
         'class_resources': dict(character.class_resources or {}), 'turn_state': state,
@@ -121,7 +127,8 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
         'reaction_resolved': True, 'reaction_prompt': None, 'pending_maneuver': False,
         'narration': narration, 'dice_roll': dice,
         'maneuver': pending.get('maneuver'),
-        'pending_save': bool(save_prompt or defense_prompt), 'pending_defense': bool(defense_prompt),
+        'pending_save': bool(save_prompt or defense_prompt or riposte_prompt), 'pending_defense': bool(defense_prompt),
+        'pending_riposte': bool(riposte_prompt),
         'dice_result': {'type': 'attack_maneuver', 'attack': deepcopy(roll), 'maneuver': pending.get('maneuver')}}
     if save_prompt and str(save_prompt['reactor_character_id']) == str(character.id):
         from services.combat_maneuver_save_service import public_save_prompt
@@ -129,6 +136,9 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
     if defense_prompt:
         result['reaction_prompt'] = defense_prompt
         result['narration'] += ' 等待目标选择护盾术。'
+    if riposte_prompt:
+        result['reaction_prompt'] = riposte_prompt
+        result['narration'] += ' 等待目标选择是否反击。'
     remember_combat_response(session, key=origin['key'], combat_id=str(combat.id), actor_id=str(character.id),
         payload=origin['payload'], response=result)
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
@@ -140,5 +150,6 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
     await _broadcast_combat(session, combat, CombatUpdate(action='attack_roll', actor_id=str(character.id),
         actor_name=character.name, target_id=pending['target_id'], target_name=pending['target_name'],
         attack_result=roll, narration=narration, dice_result=result['dice_result'],
-        class_resources=dict(character.class_resources or {}), reaction_prompt=defense_prompt), db=db)
+        class_resources=dict(character.class_resources or {}), reaction_prompt=defense_prompt or riposte_prompt,
+        pending_riposte=bool(riposte_prompt)), db=db)
     return result

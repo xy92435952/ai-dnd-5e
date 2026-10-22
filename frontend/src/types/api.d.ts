@@ -2998,6 +2998,11 @@ export interface components {
              */
             pending_retaliation: boolean;
             /**
+             * Pending Riposte
+             * @default false
+             */
+            pending_riposte: boolean;
+            /**
              * Pending Save
              * @default false
              */

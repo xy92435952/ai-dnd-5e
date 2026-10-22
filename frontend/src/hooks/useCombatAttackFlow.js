@@ -72,7 +72,7 @@ export function useCombatAttackFlow({
   const command = useMemo(() => (retry?.key === key ? retry.command : readCommand(key))
     || (serverIntent ? { intent: serverIntent } : null), [retry, key, serverIntent])
   const pending = combat?.turn_states?.[playerId]?.pending_attack
-  const pendingAttack = pending?.hit || pending?.maneuver_prompt ? pending : command?.pending
+  const pendingAttack = pending?.hit || pending?.maneuver_prompt || pending?.pending_riposte ? pending : command?.pending
   const activeKey = useRef(key)
   const flight = useRef(null)
   activeKey.current = key
@@ -132,7 +132,7 @@ export function useCombatAttackFlow({
           if (stillActive()) addLog({ role: 'system', content: result.narration, log_type: 'combat' })
           return
         }
-        if (result.hit || result.pending_maneuver) {
+        if (result.hit || result.pending_maneuver || result.pending_riposte) {
           attack = result
           saved = { ...saved, pending: result }
           remember(saved)
@@ -160,11 +160,15 @@ export function useCombatAttackFlow({
         addLog({ role: 'player', content: result.narration || (
           `${result.attacker_name} 攻击 ${result.target_name}：${result.hit ? '命中' : '未命中'}（${result.attack_total} vs AC${result.target_ac}）`
         ), log_type: 'combat', dice_result: { attack: buildAttackLogDice(result, result.hit) },
-        rule_result: result.pending_defense ? '等待目标防御选择' : result.pending_maneuver ? '等待战技选择' : result.hit ? (result.is_crit ? '暴击命中' : '攻击命中') : '攻击未命中',
+        rule_result: result.pending_riposte ? '攻击未命中，等待反击及后续选择' : result.pending_defense ? '等待目标防御选择' : result.pending_maneuver ? '等待战技选择' : result.hit ? (result.is_crit ? '暴击命中' : '攻击命中') : '攻击未命中',
         state_changes: buildCombatStateChangeSummary(result),
         })
         if (result.pending_maneuver) {
           setReactionPrompt?.(result.reaction_prompt)
+          return
+        }
+        if (result.pending_riposte) {
+          setReactionPrompt?.(result.reaction_prompt || null)
           return
         }
         if (!result.hit) return
@@ -180,7 +184,8 @@ export function useCombatAttackFlow({
         return
       }
       if (attack.pending_save || attack.maneuver?.save_pending) {
-        setError(attack.pending_retaliation ? '原攻击伤害已经结算，正在等待反伤减免选择；可以刷新进度。'
+        setError(attack.pending_riposte ? '原攻击未命中，正在等待反击及后续选择；可以刷新进度。'
+          : attack.pending_retaliation ? '原攻击伤害已经结算，正在等待反伤减免选择；可以刷新进度。'
           : attack.pending_concentration ? '伤害已经结算，正在等待专注豁免选择；可以刷新进度。'
           : attack.pending_damage ? '伤害已经掷出，正在等待目标选择伤害减免；可以刷新进度。'
           : attack.pending_defense ? '正在等待目标选择护盾术；选择完成后可继续结算本次攻击。'
@@ -288,5 +293,5 @@ export function useCombatAttackFlow({
     setClassResources, setReactionPrompt, command, pendingAttack, pending, key, remember])
 
   return { handleAttack, onAttackManeuverResolved, attackNeedsRecovery: Boolean(command || pendingAttack),
-    attackWaitingForSave: Boolean(pending?.pending_defense || pending?.pending_damage || pending?.pending_concentration || pending?.pending_retaliation || pending?.maneuver?.save_pending) }
+    attackWaitingForSave: Boolean(pending?.pending_defense || pending?.pending_damage || pending?.pending_concentration || pending?.pending_retaliation || pending?.pending_riposte || pending?.maneuver?.save_pending) }
 }

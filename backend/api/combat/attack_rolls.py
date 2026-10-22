@@ -150,11 +150,15 @@ async def _execute_attack_roll(session_id, req, db, user_id, *, continuation=Non
     maneuver_prompt = offer_precision_attack(player, combat, prepared.pending_attack,
         origin={'key': receipt_key, 'payload': payload})
     defense_prompt = None
+    riposte_prompt = None
     from services.combat_active_hit_service import stage_active_hit, save_active_attack
     if not maneuver_prompt:
         defense_prompt, maneuver_prompt = await stage_active_hit(db, session=session, combat=combat, character=player,
             pending=prepared.pending_attack, origin={'key': receipt_key, 'payload': payload})
     if not prepared.attack_roll_result["hit"] and not maneuver_prompt:
+        from services.combat_active_miss_service import stage_active_miss
+        riposte_prompt = await stage_active_miss(db, session=session, combat=combat, character=player,
+            pending=prepared.pending_attack, origin={'key': receipt_key, 'payload': payload})
         prepared.turn_state.pop("pending_attack", None)
     prepared.turn_state = save_active_attack(combat, player_id, prepared.turn_state, prepared.pending_attack)
     if prepared.weapon_resource and prepared.weapon_resource.get("recoverable"):
@@ -226,6 +230,8 @@ async def _execute_attack_roll(session_id, req, db, user_id, *, continuation=Non
         narration = maneuver_prompt['context'] if maneuver_prompt else miss_narration
     if defense_prompt:
         narration += ' 等待目标选择护盾术，尚未确认命中效果或掷伤害。'
+    if riposte_prompt:
+        narration += ' 等待目标选择是否反击。'
 
     db.add(GameLog(
         session_id=session_id, role="player",
@@ -266,10 +272,11 @@ async def _execute_attack_roll(session_id, req, db, user_id, *, continuation=Non
         "damage_dice":      prepared.damage_dice,
         "pending_attack_id": prepared.pending_attack_id,
         "pending_maneuver": bool(maneuver_prompt),
-        "pending_save": bool(defense_prompt),
+        "pending_save": bool(defense_prompt or riposte_prompt),
+        "pending_riposte": bool(riposte_prompt),
         "pending_defense": bool(defense_prompt),
         "maneuver": prepared.pending_attack.get('maneuver'),
-        "reaction_prompt": defense_prompt or maneuver_prompt,
+        "reaction_prompt": defense_prompt or maneuver_prompt or riposte_prompt,
         "defender_interception": prepared.defender_interception,
         "weapon_resource":  prepared.weapon_resource,
         "lucky":            attack_roll_result.get("lucky"),
@@ -301,7 +308,8 @@ async def _execute_attack_roll(session_id, req, db, user_id, *, continuation=Non
             dice_result=attack_prepare_result,
             special_action=attack_prepare_result,
             weapon_resource=prepared.weapon_resource,
-            reaction_prompt=defense_prompt or maneuver_prompt,
+            reaction_prompt=defense_prompt or maneuver_prompt or riposte_prompt,
+            pending_save=bool(defense_prompt or riposte_prompt), pending_riposte=bool(riposte_prompt),
         ),
         db=db,
     )
