@@ -42,6 +42,7 @@ from services.combat_command_service import (
 )
 from services.combat_spell_application_service import roll_server_bardic_spell_save
 from services.combat_spell_save_phase_service import SpellSavePending
+from services.combat_spell_hit_reaction_service import SpellHitPending
 from schemas.combat_responses import CombatActionResult
 from schemas.ws_events import CombatUpdate
 
@@ -363,7 +364,7 @@ async def spell_confirm(
             save_origin={'source': 'spell_confirm', 'pending_spell_id': req.pending_spell_id,
                 'receipt_key': receipt_key, 'payload': payload},
         )
-    except SpellSavePending as waiting:
+    except (SpellSavePending, SpellHitPending) as waiting:
         from services.combat_confirmed_spell_response_service import build_waiting_spell_response
         response, event = build_waiting_spell_response(session=session, combat=combat_obj, caster=caster,
             pending=pending, prompt=waiting.prompt)

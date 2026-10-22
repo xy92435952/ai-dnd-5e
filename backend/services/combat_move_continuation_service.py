@@ -108,7 +108,7 @@ def public_move_state(state):
     from services.combat_active_miss_service import public_miss_state
     return {key: value for key, value in public_miss_state(state).items() if key not in {
         PENDING_MOVE, 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution',
-        'pending_riposte_resolution', 'pending_active_hit', 'pending_active_damage', 'pending_active_aftermath'}}
+        'pending_riposte_resolution', 'pending_active_hit', 'pending_spell_hit', 'pending_active_damage', 'pending_active_aftermath'}}
 
 
 def movement_owner_for_prompt(pending):

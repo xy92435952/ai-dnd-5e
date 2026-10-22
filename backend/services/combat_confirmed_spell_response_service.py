@@ -5,19 +5,23 @@ from schemas.ws_events import CombatUpdate
 
 def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
     from services.combat_turn_state_service import get_turn_state
+    from services.combat_move_continuation_service import public_move_state
     caster_id, reactor_id = str(caster.id), str(prompt['reactor_character_id'])
     actor_state = {'entity_id': caster_id, 'target_id': caster_id, 'target_name': caster.name,
         'class_resources': dict(caster.class_resources or {}), 'spell_slots': dict(caster.spell_slots or {}),
         'concentration': caster.concentration}
-    narration = f'{caster.name}施放{pending["spell_name"]}，等待{prompt["reactor_name"]}决定是否使用不屈。'
+    defense = bool(pending.get('pending_defense'))
+    decision = '施放护盾术' if defense else '使用不屈'
+    narration = f'{caster.name}施放{pending["spell_name"]}，等待{prompt["reactor_name"]}决定是否{decision}。'
     response = {'combat_id': str(combat.id), 'combat_revision': int(session.combat_revision or 0) + 1,
         'action': 'reaction_prompt', 'pending_save': True, 'narration': narration,
+        **({'pending_defense': True} if defense else {}),
         'pending_spell_id': pending['pending_spell_id'], 'target_id': reactor_id,
         'target_name': prompt['reactor_name'], 'player_can_react': caster_id == reactor_id,
         'reaction_prompt': prompt if caster_id == reactor_id else None,
         'actor_state': actor_state, 'caster_state': actor_state,
         'remaining_slots': dict(caster.spell_slots or {}), 'class_resources': dict(caster.class_resources or {}),
-        'turn_state': get_turn_state(combat, caster_id)}
+        'turn_state': public_move_state(get_turn_state(combat, caster_id))}
     event = CombatUpdate(actor_id=caster_id, actor_name=caster.name, narration=narration,
         action='reaction_prompt', target_id=reactor_id, target_name=prompt['reactor_name'],
         actor_state=actor_state, caster_state=actor_state, player_can_react=True, reaction_prompt=prompt)

@@ -1,0 +1,159 @@
+"""Persist a paid attack spell before Shield and resume its original hit once."""
+from copy import deepcopy
+from types import SimpleNamespace
+
+from fastapi import HTTPException
+
+from models import Character
+from services.combat_command_service import remember_combat_response
+from services.combat_death_save_service import turn_token
+from services.combat_incoming_attack_service import capture_incoming_hit, offer_incoming_reaction
+from services.combat_reaction_command_service import reaction_command_payload, require_reaction_trigger
+from services.combat_reaction_prompt_service import build_reaction_prompt
+from services.combat_reaction_service import apply_shield_spell, calculate_shield_prevention
+from services.combat_spell_roll_service import spell_attack_is_ranged, spell_requires_attack_roll
+from services.combat_turn_state_service import get_turn_state, save_turn_state
+from services.state_revision_service import commit_revisioned
+
+FRAME = 'pending_spell_hit'
+STAGE = 'before_hit_confirmation'
+
+
+class SpellHitPending(Exception):
+    def __init__(self, prompt):
+        self.prompt = prompt
+        super().__init__('Waiting for the spell target to choose Shield')
+
+
+async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_state):
+    if (cast_state['origin'].get('source') != 'spell_confirm' or pending.get('is_aoe')
+            or not spell_requires_attack_roll(pending['spell_name'], spell)
+            or not (pending.get('attack_roll') or {}).get('hit')
+            or len(pending.get('target_ids') or []) != 1):
+        return
+    target = await db.get(Character, pending['target_ids'][0])
+    if not target or str(target.session_id) != str(session.id):
+        return
+    incoming = capture_incoming_hit(target, attacker_id=caster.id, attacker_name=caster.name,
+        attack_roll=pending['attack_roll'], damage=0, damage_type=None,
+        is_ranged=spell_attack_is_ranged(spell))
+    incoming.update(resolution_stage=STAGE, spell_hit_owner_id=str(caster.id))
+    prompt = await offer_incoming_reaction(db, session, combat, target, incoming)
+    if not prompt:
+        return
+    pending['slot_already_consumed'] = True
+    pending['pending_defense'] = True
+    state = get_turn_state(combat, caster.id)  # Preserve the prompt when targeting oneself.
+    state.update(pending_spell=deepcopy(pending))
+    state[FRAME] = {'combat_id': str(combat.id), 'turn_token': turn_token(combat),
+        'pending_spell_id': pending['pending_spell_id'], 'reactor_id': str(target.id),
+        'pending_reaction_id': incoming['pending_reaction_id'], 'cast_state': deepcopy(cast_state),
+        'caster_name': caster.name, 'caster_is_player': caster.is_player}
+    save_turn_state(combat, caster.id, state)
+    raise SpellHitPending({**prompt, 'reactor_name': target.name})
+
+
+async def resolve_spell_hit(db, *, session, combat, character, req):
+    target_state = get_turn_state(combat, character.id)
+    incoming, _ = require_reaction_trigger(combat, character.id, req, target_state)
+    caster_id = incoming.get('spell_hit_owner_id')
+    state = get_turn_state(combat, caster_id)
+    frame = state.get(FRAME) or {}
+    pending = deepcopy(state.get('pending_spell') or {})
+    if (frame.get('combat_id') != str(combat.id) or frame.get('turn_token') != turn_token(combat)
+            or frame.get('reactor_id') != str(character.id) or req.pending_spell_id
+            or frame.get('pending_reaction_id') != req.pending_reaction_id
+            or not pending or frame.get('pending_spell_id') != pending.get('pending_spell_id')
+            or pending.get('target_ids') != [str(character.id)]):
+        raise HTTPException(409, '原法术的命中确认已变化，请刷新。')
+    if req.reaction_type not in {'shield', 'decline'}:
+        raise HTTPException(409, '请先完成本次法术的护盾术选择。')
+    caster = await db.get(Character, caster_id)
+    cancelled = not caster or str(caster.session_id) != str(session.id)
+    effect = {'hit_blocked': False}
+    if req.reaction_type == 'shield' and not cancelled:
+        from services.combat_action_rules_service import can_take_reaction
+        from services.metamagic_service import tune_spell
+        _, _, available = build_reaction_prompt(character, target_state, character.id,
+            incoming['attacker_name'], caster_id, 0, SimpleNamespace(attack_roll=incoming['events'][0]))
+        if not can_take_reaction(character) or not available or not any(
+                option['type'] == 'shield' for option in available['options']):
+            raise HTTPException(409, '当前无法施放护盾术，可放弃本次选择。')
+        tune_spell(character, {})
+        apply_shield_spell(character, combat)
+        target_state['reaction_used'] = True
+        effect = {**calculate_shield_prevention(incoming), 'slot_used': '1st'}
+        effect['hit_blocked'] = bool(effect['blocked_attacks'])
+        roll = pending['attack_roll']
+        roll['target_ac'] += 0 if 'shield_spell' in incoming.get('target_conditions_before_damage', []) else 5
+        effect['new_ac'] = roll['target_ac']
+        if effect['hit_blocked']:
+            pending.update(hit=False, is_crit=False)
+            roll.update(hit=False, is_crit=False, forced_crit=None)
+    target_state.pop('pending_attack_reaction', None)
+    save_turn_state(combat, character.id, target_state)
+    state = get_turn_state(combat, caster_id)
+    state.pop(FRAME, None)
+    save_turn_state(combat, caster_id, state)
+    pending.pop('pending_defense', None)
+    pending['hit_resolution'] = frame['cast_state']  # Request-local; never publish the private continuation.
+
+    from services.combat_confirmed_spell_response_service import build_confirmed_spell_response
+    from services.combat_spell_confirm_service import confirm_pending_spell
+    from services.combat_outcome_service import check_and_cleanup_combat_outcome
+    if cancelled:
+        caster = SimpleNamespace(id=caster_id, name=frame['caster_name'], is_player=frame['caster_is_player'])
+        confirmed = _cancel_spell(combat, caster_id, pending)
+    else:
+        confirmed = await confirm_pending_spell(db, session_id=session.id, session=session, combat_obj=combat,
+            caster=caster, caster_entity_id=caster_id, pending=pending, spell=frame['cast_state']['spell'],
+            state=session.game_state or {}, enemies=list((session.game_state or {}).get('enemies', [])),
+            damage_values=None, check_combat_outcome_func=check_and_cleanup_combat_outcome)
+    # A blocked hit has no damage application, but its Shield conditions still need to reach every client.
+    from services.combat_temporary_hp_service import build_character_target_state
+    from services.dnd_rules import get_temporary_hp, get_wild_shape_hp
+    defender_state = {**build_character_target_state(character), 'entity_id': str(character.id),
+        'target_name': character.name, 'spell_slots': dict(character.spell_slots or {}),
+        'class_resources': dict(character.class_resources or {}),
+        'condition_durations': dict(character.condition_durations or {}),
+        'temporary_hp': get_temporary_hp(character), 'wild_shape_hp': get_wild_shape_hp(character)}
+    confirmed.target_state = {**(confirmed.target_state or {}), **defender_state}
+    confirmed.target_new_hp = character.hp_current
+    confirmed.log_dice_result.update(target_state=confirmed.target_state,
+        reaction_type=req.reaction_type, reaction_effect=deepcopy(effect))
+    if not cancelled:
+        confirmed.narration = (f"{character.name}{'施放护盾术' if req.reaction_type == 'shield' else '放弃护盾术'}，"
+            + ('挡下本次法术攻击。' if effect['hit_blocked'] else '原法术攻击仍命中。')
+            + '\n' + confirmed.narration)
+    caster_response, event = build_confirmed_spell_response(db, session=session, combat=combat,
+        caster=caster, confirmed=confirmed)
+    caster_response.update(pending_save=False, pending_defense=False, reaction_prompt=None,
+        pending_spell_id=pending['pending_spell_id'])
+    origin = frame['cast_state']['origin']
+    remember_combat_response(session, key=origin['receipt_key'], combat_id=str(combat.id),
+        actor_id=caster_id, payload=origin['payload'], response=caster_response)
+    response = {**caster_response, 'action': 'spell', 'reaction_type': req.reaction_type,
+        'pending_reaction_id': req.pending_reaction_id, 'reaction_resolved': True,
+        'reaction_effect': {**effect, 'class_resources': dict(character.class_resources or {})},
+        'remaining_slots': dict(character.spell_slots or {}), 'class_resources': dict(character.class_resources or {}),
+        'caster_turn_state': caster_response.get('turn_state'), 'turn_state': get_turn_state(combat, character.id)}
+    remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
+        actor_id=str(character.id), payload=reaction_command_payload(req), response=response)
+    await commit_revisioned(db, session, session_changed=bool(confirmed.combat_over), combat_changed=True)
+    from api.combat._shared import _broadcast_combat
+    await _broadcast_combat(session, combat, event, db=db)
+    return response
+
+
+def _cancel_spell(combat, caster_id, pending):
+    from services.combat_pending_spell_service import complete_pending_spell
+    from services.combat_spell_confirm_service import ConfirmedSpellResult
+    state = complete_pending_spell(combat, caster_id, is_cantrip=pending['is_cantrip'],
+        action_cost=pending.get('action_cost', 'action'))
+    message = '原施法者已离场，本次法术取消；已支付的施法资源不重复结算。'
+    return ConfirmedSpellResult(narration=message, mechanical_narration=message,
+        wild_magic_narration_append=None, spell_target='', damage=0, heal=0,
+        target_id=pending['target_ids'][0], target_new_hp=None, target_state=None, aoe_results=[],
+        resurrection_results=[], remaining_slots={}, dice_detail={'cancelled': True}, turn_state=state,
+        is_concentration=False, is_aoe=False, combat_over=False, outcome=None, wild_magic_surge=None,
+        wild_magic_check=None, log_dice_result={'cancelled': True, 'damage': 0, 'heal': 0}, cancelled=True)

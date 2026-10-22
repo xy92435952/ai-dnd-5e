@@ -25,6 +25,25 @@ beforeEach(() => {
     dice_detail: { base_roll: { notation: '2d6', rolls: [3, 4], total: 7 } } })
 })
 describe('authoritative spell flow', () => {
+  it('restores a defensive wait from the server and confirms a blocked hit without rolling new dice', async () => {
+    const p = props({ canActThisTurn: false })
+    p.combat.turn_states = { p: { pending_spell: { pending_spell_id: 'paid-cast', pending_defense: true,
+      slot_already_consumed: true, spell_name: '电击抓握', spell_level: 0 } } }
+    const { result } = renderHook(() => useCombatSpellFlow(p))
+    expect(result.current.spellWaiting).toBe(true)
+    expect(result.current.spellNeedsRecovery).toBe(true)
+    spellConfirm.mockResolvedValueOnce({ action: 'reaction_prompt', pending_defense: true })
+    await act(() => result.current.handleCastSpell())
+    expect(p.showDice).not.toHaveBeenCalled()
+    spellConfirm.mockResolvedValueOnce({ damage: 0, dice_detail: { hit: false, total: 0 },
+      narration: '护盾挡下攻击', turn_state: { action_used: true }, remaining_slots: { '1st': 3 } })
+    await act(() => result.current.handleCastSpell())
+    expect(spellRoll).not.toHaveBeenCalled()
+    expect(spellConfirm.mock.calls[1]).toEqual(spellConfirm.mock.calls[0])
+    expect(p.showDice).not.toHaveBeenCalled()
+    expect(rollDice3D).not.toHaveBeenCalled()
+    expect(p.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+  })
   it('displays original absorb dice and critical extra dice without rerolling them locally', async () => {
     spellConfirm.mockResolvedValue({ narration: '近战法术命中', caster_state: { class_resources: {} }, dice_detail: {
       base_roll: { notation: '1d8', rolls: [5], total: 5 },

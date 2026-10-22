@@ -5,7 +5,7 @@ from services.combat_action_rules_service import can_take_reaction
 from services.dnd_rules import _normalize_class
 from services.combat_reaction_service import (
     calculate_absorb_elements_prevention, get_cutting_words_die,
-    character_knows_absorb_elements, choose_absorb_elements_slot,
+    character_knows_absorb_elements, character_knows_shield, choose_absorb_elements_slot,
     calculate_shield_prevention, calculate_uncanny_dodge_prevention,
 )
 
@@ -66,7 +66,7 @@ def build_reaction_prompt(
     if parry:
         available_reactions.append(parry)
 
-    if ("Shield" in known_spells or "shield" in known_spells) and p_slots.get("1st", 0) > 0:
+    if character_knows_shield(player_check) and p_slots.get("1st", 0) > 0:
         shield_preview = calculate_shield_prevention(pending_reaction)
         available_reactions.append({
             "id": "shield",

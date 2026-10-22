@@ -97,7 +97,7 @@ async def confirm_pending_spell(
     from services.cantrip_scaling_service import spell_damage_level
     character_level = pending.get('character_level') or spell_damage_level(caster)
     pending['character_level'] = character_level
-    resolution = deepcopy(pending.get('save_resolution'))
+    resolution = deepcopy(pending.get('save_resolution') or pending.get('hit_resolution'))
     if resolution:
         spell = deepcopy(resolution['spell'])
         use_bardic_inspiration = resolution['bardic']['use']
@@ -201,6 +201,16 @@ async def confirm_pending_spell(
         spend_metamagic(caster, pending.get('metamagic'))
     from services.dnd_rules import get_effective_derived
     spell_context = build_spell_resolution_context(get_effective_derived(caster))
+    if resolution and resolution.get('spell_context'):
+        spell_context = resolution['spell_context']
+    if not resolution and save_origin and combat_obj is not None and session is not None:
+        from services.combat_spell_hit_reaction_service import stage_spell_hit
+        await stage_spell_hit(db, session=session, combat=combat_obj, caster=caster,
+            pending=pending, spell=spell, cast_state={'origin': deepcopy(save_origin),
+                'spell': deepcopy(spell), 'spell_resource': spell_resource, 'spell_context': spell_context,
+                'concentration_effect_updates': concentration_effect_updates,
+                'bardic': {'use': use_bardic_inspiration, 'roll': bardic_inspiration_roll,
+                    'target': resolved_bardic_target_id}})
     resolved_saves = None
     if save_origin and combat_obj is not None and session is not None and spell.get('save'):
         from services.combat_spell_save_phase_service import (

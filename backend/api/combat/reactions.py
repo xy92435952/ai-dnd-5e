@@ -467,6 +467,10 @@ async def _use_reaction(
         from services.combat_active_retaliation_service import resolve_active_retaliation
         response = await resolve_active_retaliation(db, session=session, combat=combat, character=player, req=req)
         return await _project_ai_control_prompts_for_user(db, session, user_id, response)
+    if (ts.get('pending_attack_reaction') or {}).get('spell_hit_owner_id'):
+        from services.combat_spell_hit_reaction_service import resolve_spell_hit
+        response = await resolve_spell_hit(db, session=session, combat=combat, character=player, req=req)
+        return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     if (ts.get('pending_attack_reaction') or {}).get('resolution_stage') == 'before_hit_confirmation':
         from services.combat_active_hit_service import resolve_active_hit
         response = await resolve_active_hit(db, session=session, combat=combat, character=player, req=req)
@@ -657,8 +661,8 @@ async def _use_reaction(
 
     if req.reaction_type == "shield":
         # Shield spell: AC+5 until next turn, costs 1st level slot
-        known = set(player.known_spells or []) | set(player.prepared_spells or [])
-        if "Shield" not in known and "shield" not in known:
+        from services.combat_reaction_service import character_knows_shield
+        if not character_knows_shield(player):
             raise HTTPException(400, "你没有学会「护盾术」")
         slots = dict(player.spell_slots or {})
         if slots.get("1st", 0) <= 0:

@@ -398,7 +398,7 @@ export default function Combat() {
       </div>}
 
       {runtime.spellNeedsRecovery && !combatOver && <div className="combat-recovery-banner" role="status">
-        <span>{runtime.spellWaiting ? '正在等待豁免选择，可以刷新进度。' : '上次法术尚未确认完成，请继续结算。'}</span>
+        <span>{runtime.spellWaiting ? '正在等待目标完成防御或豁免选择，可以刷新进度。' : '上次法术尚未确认完成，请继续结算。'}</span>
         <button type="button" className="btn-primary" disabled={isProcessing || combatSyncBlocked}
           onClick={() => actions.handleCastSpell()}>{runtime.spellWaiting ? '刷新法术进度' : '继续结算法术'}</button>
       </div>}

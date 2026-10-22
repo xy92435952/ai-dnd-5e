@@ -213,7 +213,7 @@ async def prepare_spell_roll(
                 },
                 "conditions": list(caster.conditions or []),
             },
-            target={"derived": target_derived},
+            target={"derived": target_derived, "conditions": target_conditions},
             is_ranged=is_ranged_spell_attack,
             advantage=attacker_advantage or defense_advantage,
             disadvantage=attacker_disadvantage or defense_disadvantage,
@@ -366,7 +366,7 @@ async def _resolve_spell_attack_target(db, target_id: str, enemies: list[dict[st
         return {
             "id": target_character.id,
             "name": target_character.name,
-            "derived": target_character.derived or {},
+            "derived": get_effective_derived(target_character),
             "conditions": target_character.conditions or [],
         }
     return None

@@ -15,6 +15,25 @@ function props(overrides = {}) {
 }
 
 describe('reaction command lifecycle', () => {
+  it('uses the defender resources when Shield resumes another character’s paid spell', async () => {
+    useReaction.mockResolvedValue({ action: 'spell', damage: 0, pending_save: false,
+      reaction_resolved: true, reaction_prompt: null, remaining_slots: { '1st': 2 },
+      turn_state: { reaction_used: true }, caster_turn_state: { action_used: true },
+      actor_state: { class_resources: { sorcery_points: 1 } },
+      caster_state: { class_resources: { sorcery_points: 1 } },
+      reaction_effect: { hit_blocked: true, class_resources: { defender_resource: 2 } } })
+    const deps = props({ reactionPrompt: { trigger: 'incoming_attack', resolution_stage: 'before_hit_confirmation',
+      spell_hit_owner_id: 'caster', pending_reaction_id: 'spell-hit', reactor_character_id: 'hero',
+      attacker_id: 'caster', combat_id: 'battle' } })
+    const hook = renderHook(() => useCombatReactionFlow(deps))
+    await act(() => hook.result.current.handleReaction('shield'))
+    expect(useReaction).toHaveBeenCalledExactlyOnceWith('session', 'shield', 'caster', 'hero', {
+      pendingReactionId: 'spell-hit', combatId: 'battle' })
+    expect(deps.showDice).not.toHaveBeenCalled()
+    expect(deps.setClassResources).toHaveBeenCalledExactlyOnceWith({ defender_resource: 2 })
+    expect(deps.setPlayerSpellSlots).toHaveBeenCalledExactlyOnceWith({ '1st': 2 })
+    expect(deps.setTurnState).toHaveBeenCalledExactlyOnceWith({ reaction_used: true })
+  })
   it.each([['commanders_strike', 'commanders_melee'], ['melee_attack_missed', 'riposte']])(
     'waits for a third-party guard after %s without showing attack dice', async (trigger, reaction) => {
     useReaction.mockResolvedValue({ reaction_resolved: true, pending_save: true, awaiting_attack: true,

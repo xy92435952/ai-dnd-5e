@@ -157,5 +157,6 @@ export function useCombatSpellFlow({
     setClassResources, addLog, setSelectedTarget, setCombatOver, showDice, combat, useBardicSpellSave,
     setUseBardicSpellSave, loadCombatSnapshot, key, command, pending, remember])
 
-  return { handleCastSpell, spellNeedsRecovery: Boolean(command || pending), spellWaiting: Boolean(command?.waiting) }
+  return { handleCastSpell, spellNeedsRecovery: Boolean(command || pending),
+    spellWaiting: Boolean(command?.waiting || pending?.pending_defense || pending?.save_resolution) }
 }

@@ -381,6 +381,10 @@ def character_knows_absorb_elements(character: Any) -> bool:
     return any(_normalized_spell_key(name) in normalized_known for name in ABSORB_ELEMENTS_NAMES)
 
 
+def character_knows_shield(character: Any) -> bool:
+    return bool(_character_spells(character) & {'shield', '护盾', '护盾术'})
+
+
 def choose_counterspell_slot(
     spell_slots: dict[str, Any] | None,
     countered_spell_level: int,
