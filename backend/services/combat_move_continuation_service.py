@@ -328,7 +328,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             entity_positions=dict(combat.entity_positions or {}), actor_state=actor_state,
             turn_state=public_move_state(state), pending_movement=bool(get_turn_state(combat, owner_id).get(PENDING_MOVE)),
             reaction_prompt=moved.get('reaction_prompt'), pending_save=bool(moved.get('pending_save')),
-            awaiting_attack=(moved.get('reaction_prompt') or {}).get('resolution_stage') == 'before_attack',
+            awaiting_attack=(moved.get('reaction_prompt') or {}).get('resolution_stage') in {'before_attack', 'before_ready_action'},
             combat_over=bool(moved.get('combat_over')), outcome=moved.get('outcome'))
         if protection_receipts:
             saved = movement_frame(combat, owner_id, 0)

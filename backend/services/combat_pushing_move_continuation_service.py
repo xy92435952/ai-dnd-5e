@@ -125,7 +125,7 @@ async def finish_pushing_move_child(db, *, session, combat, frame, owner_id, req
         reactor = await db.get(Character, req.character_id)
         target = await _entity(db, session, (session.game_state or {}).get('enemies', []), root_owner)
         response.update(attack_roll_resumed=True,
-            awaiting_attack=(waiting or {}).get('resolution_stage') == 'before_attack')
+            awaiting_attack=(waiting or {}).get('resolution_stage') in {'before_attack', 'before_ready_action'})
         if protection_trigger and protection_trigger.get('parent_kind') != 'riposte':
             from services.combat_reaction_move_continuation_service import _movement_attacks
             triggered = next((entry for entry in _movement_attacks(effect)

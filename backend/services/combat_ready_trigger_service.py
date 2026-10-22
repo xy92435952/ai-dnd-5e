@@ -1,5 +1,6 @@
 """A human may ignore one Ready trigger while keeping the held action and reaction."""
 from copy import deepcopy
+from types import SimpleNamespace
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -12,6 +13,7 @@ from services.combat_turn_state_service import get_turn_state, save_turn_state
 
 PROMPT = 'pending_ready_trigger'
 FRAME = 'ready_trigger_decision'
+READY_LABELS = {'attack': '准备攻击', 'spell': '准备法术', 'move': '准备移动'}
 
 
 class ReadyTriggerPending(Exception):
@@ -29,6 +31,25 @@ def clear_ready_trigger(combat, actor_id):
 
 async def ready_attack_before_roll(db, session, combat, actor, target, ready, old_pos):
     """Runs after weapon validation, before Protection, spending or either roll."""
+    await offer_ready_trigger(session, combat, actor, target, ready, old_pos)
+    from services.combat_movement_protection_service import ready_character_protection
+    return await ready_character_protection(db, session, combat, actor, target,
+        movement_owner_id=ready['_movement_owner_id'])
+
+
+async def ready_action_before_release(db, session, combat, actor, moving_id, ready, old_pos):
+    from models import Character
+    target = await db.get(Character, moving_id)
+    target = SimpleNamespace(id=moving_id, name=target.name if target else ready.get('target_name') or moving_id,
+        is_enemy=target is None)
+    await offer_ready_trigger(session, combat, actor, target, ready, old_pos)
+
+
+async def offer_ready_trigger(session, combat, actor, target, ready, old_pos):
+    action_type = ready.get('action_type', 'attack')
+    reaction_type = f'ready_{action_type}'
+    label = READY_LABELS[action_type]
+    stage = 'before_attack' if action_type == 'attack' else 'before_ready_action'
     state = get_turn_state(combat, actor.id)
     frame = deepcopy(state.get(FRAME) or {})
     context = {'turn_token': turn_token(combat), 'ready': deepcopy(ready),
@@ -37,7 +58,7 @@ async def ready_attack_before_roll(db, session, combat, actor, target, ready, ol
         'old_position': deepcopy(old_pos)}
     if frame and frame['context'] != context:
         if state.get(PROMPT):
-            raise HTTPException(409, '准备攻击的触发位置或条件已经改变，请刷新。')
+            raise HTTPException(409, '准备动作的触发位置或条件已经改变，请刷新。')
         clear_ready_trigger(combat, actor.id)
         frame = {}
     if frame.get('decision') == 'decline':
@@ -47,34 +68,38 @@ async def ready_attack_before_roll(db, session, combat, actor, target, ready, ol
             state = get_turn_state(combat, actor.id)
             state[FRAME] = frame
             save_turn_state(combat, actor.id, state)
-            result = {'type': 'ready_action', 'action_type': 'attack', 'applied': False,
+            result = {'type': 'ready_action', 'action_type': action_type, 'applied': False,
                 'actor_id': str(actor.id), 'actor_name': actor.name, 'target_id': str(target.id),
                 'target_name': target.name, 'reason': 'declined_trigger', 'reaction_used': False,
-                'narration': f'{actor.name}放弃这次准备攻击机会，保留准备动作与反应。'}
+                'narration': f'{actor.name}放弃这次{label}机会，保留准备动作与反应。'}
         raise ReadyTriggerPending(result)
-    if frame.get('decision') != 'ready_attack' and not is_ai_controlled(session, actor):
+    if frame.get('decision') != reaction_type and not is_ai_controlled(session, actor):
         prompt = state.get(PROMPT)
         if not prompt:
             identity = f'ready-trigger:{uuid4()}'
             prompt = {'pending_reaction_id': identity, 'combat_id': str(combat.id),
                 'reactor_character_id': str(actor.id), 'reactor_name': actor.name,
                 'target_id': str(target.id), 'target_name': target.name,
-                'movement_owner_id': ready['_movement_owner_id'], 'trigger': 'readied_attack',
-                'resolution_stage': 'before_attack', 'can_react': True,
-                'context': f'{target.name}的移动满足准备条件。发动攻击，或保留反应等待下一次机会？',
-                'options': [{'type': 'ready_attack', 'label': '发动准备攻击', 'character_id': str(actor.id),
-                    'target_id': str(target.id), 'cost': '消耗反应；按已准备的攻击方式结算'}]}
+                'movement_owner_id': ready['_movement_owner_id'], 'trigger': f'readied_{action_type}',
+                'resolution_stage': stage, 'can_react': True,
+                'context': f'{target.name}的移动满足准备条件。发动{label}，或保留反应等待下一次机会？',
+                'options': [{'type': reaction_type, 'label': f'发动{label}', 'character_id': str(actor.id),
+                    'target_id': str(target.id), 'cost': {
+                        'attack': '消耗反应；按已准备的攻击方式结算',
+                        'spell': '消耗反应；释放已保留的法术能量，不重复扣法术位',
+                        'move': '消耗反应；沿已准备的路线移动，途中仍可能触发借机攻击',
+                    }[action_type]}]}
+            if action_type == 'spell':
+                prompt['context'] += f"已保留{ready['spell_name']}；忽略后仍须维持专注。"
             state[PROMPT] = prompt
             state[FRAME] = {'context': context, 'pending_reaction_id': identity}
             save_turn_state(combat, actor.id, state)
-        raise ReadyTriggerPending({'type': 'ready_action', 'action_type': 'attack', 'applied': False,
+        raise ReadyTriggerPending({'type': 'ready_action', 'action_type': action_type, 'applied': False,
             'actor_id': str(actor.id), 'actor_name': actor.name, 'target_id': str(target.id),
             'target_name': target.name, 'target_is_enemy': target.is_enemy,
-            'resolution': 'before_attack', 'awaiting_attack': True, 'reaction_prompt': deepcopy(prompt),
-            'narration': f'{actor.name}的准备攻击条件满足，等待选择；尚未消耗反应或掷骰。'})
-    from services.combat_movement_protection_service import ready_character_protection
-    return await ready_character_protection(db, session, combat, actor, target,
-        movement_owner_id=ready['_movement_owner_id'])
+            # Existing movement parents discard this pre-execution placeholder on resume.
+            'resolution': stage, 'awaiting_attack': True, 'reaction_prompt': deepcopy(prompt),
+            'narration': f'{actor.name}的{label}条件满足，等待选择；尚未消耗反应或执行。'})
 
 
 async def resolve_ready_trigger(db, *, session, combat, character, req):
@@ -86,27 +111,35 @@ async def resolve_ready_trigger(db, *, session, combat, character, req):
     prompt, frame = state.get(PROMPT) or {}, deepcopy(state.get(FRAME) or {})
     context = frame.get('context') or {}
     ready = context.get('ready') or {}
+    action_type = ready.get('action_type', 'attack')
+    reaction_type = f'ready_{action_type}'
     if (prompt.get('pending_reaction_id') != req.pending_reaction_id or not prompt
             or frame.get('pending_reaction_id') != req.pending_reaction_id
             or req.combat_id != str(combat.id) or req.pending_spell_id
-            or req.reaction_type not in {'ready_attack', 'decline'}
+            or action_type not in READY_LABELS or req.reaction_type not in {reaction_type, 'decline'}
             or req.target_id not in {None, ready.get('target_id')}
             or context.get('turn_token') != turn_token(combat)
             or context.get('actor_position') != (combat.entity_positions or {}).get(str(character.id))
             or context.get('target_position') != (combat.entity_positions or {}).get(str(ready.get('target_id')))
             or not movement_frame(combat, ready.get('_movement_owner_id'), ready.get('_movement_depth', 0))):
-        raise HTTPException(409, '这次准备攻击机会已经改变，请刷新。')
-    if req.reaction_type == 'ready_attack':
-        held = {key: value for key, value in ready.items() if not key.startswith('_')}
-        if not can_take_reaction(character) or state.get('reaction_used') or state.get('ready_action') != held:
-            raise HTTPException(409, '当前无法发动准备攻击，可以放弃这次机会。')
+        raise HTTPException(409, '这次准备动作机会已经改变，请刷新。')
+    from services.combat_ready_spell_concentration_service import ready_spell_concentration_matches
+    held = {key: value for key, value in ready.items() if not key.startswith('_')}
+    available = (can_take_reaction(character) and not state.get('reaction_used')
+        and state.get('ready_action') == held
+        and (action_type != 'spell' or ready_spell_concentration_matches(ready, character.concentration)))
+    accepted = req.reaction_type == reaction_type
+    if accepted and not available:
+        raise HTTPException(409, '当前无法发动准备动作，可以放弃这次机会。')
     frame['decision'] = req.reaction_type
     state[FRAME] = frame
+    if not available:
+        state.pop(FRAME)  # An expired declaration must not leave a private decision behind.
     state.pop(PROMPT)
     save_turn_state(combat, character.id, state)
-    narration = (f'{character.name}决定发动准备攻击。' if req.reaction_type == 'ready_attack'
+    narration = (f'{character.name}决定发动{READY_LABELS[action_type]}。' if accepted
         else f'{character.name}放弃这次机会，保留反应。')
-    effect = {'type': 'ready_trigger', 'accepted': req.reaction_type == 'ready_attack',
+    effect = {'type': 'ready_trigger', 'accepted': accepted,
         'target_id': ready['target_id']}
     result = {'action': 'reaction', 'actor_id': str(character.id), 'reaction_type': req.reaction_type,
         'pending_reaction_id': req.pending_reaction_id, 'reaction_resolved': True,

@@ -12,6 +12,7 @@ import asyncio
 import uuid as _uuid
 import pytest
 import pytest_asyncio
+from tests.ready_trigger_helpers import release_saved_ready, post_ai_with_ready_release
 from sqlalchemy import select
 
 from models import Character, CombatState, GameLog
@@ -5281,7 +5282,7 @@ async def test_ready_action_leaves_reach_does_not_rewind_target_for_melee_attack
     assert enemy_turn_state['ready_action']['trigger_match'] == 'leaves_reach'
 
 
-async def test_ready_move_trigger_broadcasts_multiplayer_entity_moved_resolution(
+async def test_ready_move_trigger_broadcasts_multiplayer_saved_resolution(
     combat_turn_intent,
     client, db_session, sample_session, sample_character, combat_state, sample_user, monkeypatch,
 ):
@@ -5402,33 +5403,41 @@ async def test_ready_move_trigger_broadcasts_multiplayer_entity_moved_resolution
         },
     )
     assert move_response.status_code == 200, move_response.text
-    body = move_response.json()
+    assert move_response.json()['ready_action_results'][0]['awaiting_attack']
+    accepted = await release_saved_ready(client, f'/game/combat/{sample_session.id}', headers)
+    assert accepted and not accepted.json()['pending_movement'], accepted.text
+    body = accepted.json()['movement_result']
     assert body["ready_action_results"][0]["applied"] is True
     assert body["ready_action_results"][0]["action_type"] == "move"
     assert body["ready_action_results"][0]["actor_id"] == sample_character.id
     assert body["ready_action_results"][0]["target_id"] == guest.id
     assert body["ready_action_results"][0]["to"] == {"x": 5, "y": 6}
 
-    move_events = [
-        event for event in broadcasts
-        if event["type"] == "entity_moved"
-        and event.get("entity_id") == guest.id
-        and event.get("ready_action_results")
-    ]
-    assert move_events
-    event = move_events[-1]
-    result = event["ready_action_results"][0]
-    assert result["applied"] is True
-    assert result["action_type"] == "move"
-    assert result["actor_id"] == sample_character.id
-    assert result["target_id"] == guest.id
-    assert result["to"] == {"x": 5, "y": 6}
-    assert result["turn_state"]["reaction_used"] is True
-    assert event["combat"]["entity_positions"][sample_character.id] == {"x": 5, "y": 6}
-    assert event["combat"]["entity_positions"][guest.id] == {"x": 6, "y": 5}
+    move_events = [event for event in broadcasts if event['type'] == 'combat_update'
+        and event.get('action') == 'move' and event.get('actor_id') == guest.id]
+    assert move_events and move_events[-1]['reaction_prompt']['trigger'] in {'readied_move', 'readied_spell'}
+    assert 'pending_ready_trigger' not in move_events[-1]['combat']['turn_states'][sample_character.id]
+    completed = [event for event in broadcasts if event['type'] == 'combat_update'
+        and event.get('action') == 'reaction' and event.get('actor_id') == sample_character.id]
+    assert completed
+    event = completed[-1]
+    state = event['combat']['turn_states'][sample_character.id]
+    result = body['ready_action_results'][0]
+    assert state['reaction_used'] and 'ready_action' not in state
+    public_result = state['ready_action_resolved']
+    keys = ['action_type', 'target_id', 'target_name']
+    keys += (['path', 'distance_ft', 'cost_ft', 'budget_ft'] if result['action_type'] == 'move'
+        else ['spell_name', 'damage', 'heal'])
+    for key in keys:
+        assert public_result[key] == result['turn_state']['ready_action_resolved'][key]
+    assert not {'condition_text', 'trigger', 'trigger_match', 'slot_key', 'slots_remaining',
+        'slot_already_consumed', 'concentration_spell_name'} & public_result.keys()
+    assert event['combat']['entity_positions'][guest.id] == body['entity_positions'][guest.id]
+    assert event['combat']['entity_positions'][sample_character.id] == {'x': 5, 'y': 6}
 
 
-async def test_ready_spell_trigger_broadcasts_multiplayer_entity_moved_resolution(
+
+async def test_ready_spell_trigger_broadcasts_multiplayer_saved_resolution(
     combat_turn_intent,
     client, db_session, sample_session, sample_character, combat_state, sample_user, monkeypatch,
 ):
@@ -5560,7 +5569,10 @@ async def test_ready_spell_trigger_broadcasts_multiplayer_entity_moved_resolutio
         },
     )
     assert move_response.status_code == 200, move_response.text
-    body = move_response.json()
+    assert move_response.json()['ready_action_results'][0]['awaiting_attack']
+    accepted = await release_saved_ready(client, f'/game/combat/{sample_session.id}', headers)
+    assert accepted and not accepted.json()['pending_movement'], accepted.text
+    body = accepted.json()['movement_result']
     ready_result = body["ready_action_results"][0]
     assert ready_result["applied"] is True
     assert ready_result["action_type"] == "spell"
@@ -5573,29 +5585,31 @@ async def test_ready_spell_trigger_broadcasts_multiplayer_entity_moved_resolutio
     assert ready_result["damage"] > 0
     assert ready_result["target_state"]["hp_current"] < 16
 
-    move_events = [
-        event for event in broadcasts
-        if event["type"] == "entity_moved"
-        and event.get("entity_id") == guest.id
-        and event.get("ready_action_results")
-    ]
-    assert move_events
-    event = move_events[-1]
-    result = event["ready_action_results"][0]
-    assert result["applied"] is True
-    assert result["action_type"] == "spell"
-    assert result["actor_id"] == sample_character.id
-    assert result["target_id"] == guest.id
-    assert result["spell_name"] == "魔法飞弹"
-    assert result["slot_already_consumed"] is True
-    assert result["slot_key"] == "1st"
-    assert result["slots_remaining"] == 0
-    assert result["turn_state"]["reaction_used"] is True
-    assert result["turn_state"]["ready_action_resolved"]["spell_name"] == "魔法飞弹"
-    assert event["combat"]["entities"][guest.id]["hp_current"] == result["target_state"]["hp_current"]
+    move_events = [event for event in broadcasts if event['type'] == 'combat_update'
+        and event.get('action') == 'move' and event.get('actor_id') == guest.id]
+    assert move_events and move_events[-1]['reaction_prompt']['trigger'] in {'readied_move', 'readied_spell'}
+    assert 'pending_ready_trigger' not in move_events[-1]['combat']['turn_states'][sample_character.id]
+    completed = [event for event in broadcasts if event['type'] == 'combat_update'
+        and event.get('action') == 'reaction' and event.get('actor_id') == sample_character.id]
+    assert completed
+    event = completed[-1]
+    state = event['combat']['turn_states'][sample_character.id]
+    result = body['ready_action_results'][0]
+    assert state['reaction_used'] and 'ready_action' not in state
+    public_result = state['ready_action_resolved']
+    keys = ['action_type', 'target_id', 'target_name']
+    keys += (['path', 'distance_ft', 'cost_ft', 'budget_ft'] if result['action_type'] == 'move'
+        else ['spell_name', 'damage', 'heal'])
+    for key in keys:
+        assert public_result[key] == result['turn_state']['ready_action_resolved'][key]
+    assert not {'condition_text', 'trigger', 'trigger_match', 'slot_key', 'slots_remaining',
+        'slot_already_consumed', 'concentration_spell_name'} & public_result.keys()
+    assert event['combat']['entity_positions'][guest.id] == body['entity_positions'][guest.id]
+    assert event['combat']['entities'][guest.id]['hp_current'] == result['target_state']['hp_current']
 
 
-async def test_ready_cantrip_trigger_broadcasts_multiplayer_entity_moved_resolution(
+
+async def test_ready_cantrip_trigger_broadcasts_multiplayer_saved_resolution(
     combat_turn_intent,
     client, db_session, sample_session, sample_character, combat_state, sample_user, monkeypatch,
 ):
@@ -5730,7 +5744,10 @@ async def test_ready_cantrip_trigger_broadcasts_multiplayer_entity_moved_resolut
         },
     )
     assert move_response.status_code == 200, move_response.text
-    body = move_response.json()
+    assert move_response.json()['ready_action_results'][0]['awaiting_attack']
+    accepted = await release_saved_ready(client, f'/game/combat/{sample_session.id}', headers)
+    assert accepted and not accepted.json()['pending_movement'], accepted.text
+    body = accepted.json()['movement_result']
     ready_result = body["ready_action_results"][0]
     assert ready_result["applied"] is True
     assert ready_result["action_type"] == "spell"
@@ -5742,28 +5759,31 @@ async def test_ready_cantrip_trigger_broadcasts_multiplayer_entity_moved_resolut
     assert ready_result["target_state"]["save"]["success"] is False
     assert ready_result["target_state"]["hp_current"] < 16
 
-    move_events = [
-        event for event in broadcasts
-        if event["type"] == "entity_moved"
-        and event.get("entity_id") == guest.id
-        and event.get("ready_action_results")
-    ]
-    assert move_events
-    event = move_events[-1]
-    result = event["ready_action_results"][0]
-    assert result["applied"] is True
-    assert result["action_type"] == "spell"
-    assert result["actor_id"] == sample_character.id
-    assert result["target_id"] == guest.id
-    assert result["spell_name"] == "神圣烈焰"
-    assert result.get("slot_already_consumed") is not True
-    assert result["target_state"]["save"]["success"] is False
-    assert result["turn_state"]["reaction_used"] is True
-    assert result["turn_state"]["ready_action_resolved"]["spell_name"] == "神圣烈焰"
-    assert event["combat"]["entities"][guest.id]["hp_current"] == result["target_state"]["hp_current"]
+    move_events = [event for event in broadcasts if event['type'] == 'combat_update'
+        and event.get('action') == 'move' and event.get('actor_id') == guest.id]
+    assert move_events and move_events[-1]['reaction_prompt']['trigger'] in {'readied_move', 'readied_spell'}
+    assert 'pending_ready_trigger' not in move_events[-1]['combat']['turn_states'][sample_character.id]
+    completed = [event for event in broadcasts if event['type'] == 'combat_update'
+        and event.get('action') == 'reaction' and event.get('actor_id') == sample_character.id]
+    assert completed
+    event = completed[-1]
+    state = event['combat']['turn_states'][sample_character.id]
+    result = body['ready_action_results'][0]
+    assert state['reaction_used'] and 'ready_action' not in state
+    public_result = state['ready_action_resolved']
+    keys = ['action_type', 'target_id', 'target_name']
+    keys += (['path', 'distance_ft', 'cost_ft', 'budget_ft'] if result['action_type'] == 'move'
+        else ['spell_name', 'damage', 'heal'])
+    for key in keys:
+        assert public_result[key] == result['turn_state']['ready_action_resolved'][key]
+    assert not {'condition_text', 'trigger', 'trigger_match', 'slot_key', 'slots_remaining',
+        'slot_already_consumed', 'concentration_spell_name'} & public_result.keys()
+    assert event['combat']['entity_positions'][guest.id] == body['entity_positions'][guest.id]
+    assert event['combat']['entities'][guest.id]['hp_current'] == result['target_state']['hp_current']
 
 
-async def test_ready_spell_attack_trigger_broadcasts_multiplayer_entity_moved_resolution(
+
+async def test_ready_spell_attack_trigger_broadcasts_multiplayer_saved_resolution(
     combat_turn_intent,
     client, db_session, sample_session, sample_character, combat_state, sample_user, monkeypatch,
 ):
@@ -5920,7 +5940,10 @@ async def test_ready_spell_attack_trigger_broadcasts_multiplayer_entity_moved_re
         },
     )
     assert move_response.status_code == 200, move_response.text
-    body = move_response.json()
+    assert move_response.json()['ready_action_results'][0]['awaiting_attack']
+    accepted = await release_saved_ready(client, f'/game/combat/{sample_session.id}', headers)
+    assert accepted and not accepted.json()['pending_movement'], accepted.text
+    body = accepted.json()['movement_result']
     ready_result = body["ready_action_results"][0]
     assert ready_result["applied"] is True
     assert ready_result["action_type"] == "spell"
@@ -5936,29 +5959,28 @@ async def test_ready_spell_attack_trigger_broadcasts_multiplayer_entity_moved_re
     assert ready_result["damage"] == 7
     assert ready_result["target_state"]["hp_current"] == 9
 
-    move_events = [
-        event for event in broadcasts
-        if event["type"] == "entity_moved"
-        and event.get("entity_id") == guest.id
-        and event.get("ready_action_results")
-    ]
-    assert move_events
-    event = move_events[-1]
-    result = event["ready_action_results"][0]
-    assert result["applied"] is True
-    assert result["action_type"] == "spell"
-    assert result["actor_id"] == sample_character.id
-    assert result["target_id"] == guest.id
-    assert result["spell_name"] == "火焰射线"
-    assert result.get("slot_already_consumed") is not True
-    assert result["hit"] is True
-    assert result["attack_result"]["spell_attack"] is True
-    assert result["attack_result"]["attack_total"] == 37
-    assert result["attack_result"]["target_ac"] == 12
-    assert result["turn_state"]["reaction_used"] is True
-    assert result["turn_state"]["ready_action_resolved"]["spell_name"] == "火焰射线"
-    assert result["turn_state"]["ready_action_resolved"]["hit"] is True
-    assert event["combat"]["entities"][guest.id]["hp_current"] == result["target_state"]["hp_current"]
+    move_events = [event for event in broadcasts if event['type'] == 'combat_update'
+        and event.get('action') == 'move' and event.get('actor_id') == guest.id]
+    assert move_events and move_events[-1]['reaction_prompt']['trigger'] in {'readied_move', 'readied_spell'}
+    assert 'pending_ready_trigger' not in move_events[-1]['combat']['turn_states'][sample_character.id]
+    completed = [event for event in broadcasts if event['type'] == 'combat_update'
+        and event.get('action') == 'reaction' and event.get('actor_id') == sample_character.id]
+    assert completed
+    event = completed[-1]
+    state = event['combat']['turn_states'][sample_character.id]
+    result = body['ready_action_results'][0]
+    assert state['reaction_used'] and 'ready_action' not in state
+    public_result = state['ready_action_resolved']
+    keys = ['action_type', 'target_id', 'target_name']
+    keys += (['path', 'distance_ft', 'cost_ft', 'budget_ft'] if result['action_type'] == 'move'
+        else ['spell_name', 'damage', 'heal'])
+    for key in keys:
+        assert public_result[key] == result['turn_state']['ready_action_resolved'][key]
+    assert not {'condition_text', 'trigger', 'trigger_match', 'slot_key', 'slots_remaining',
+        'slot_already_consumed', 'concentration_spell_name'} & public_result.keys()
+    assert event['combat']['entity_positions'][guest.id] == body['entity_positions'][guest.id]
+    assert event['combat']['entities'][guest.id]['hp_current'] == result['target_state']['hp_current']
+
 
 
 async def test_ready_attack_triggers_when_target_moves_on_ai_turn(
@@ -6660,7 +6682,7 @@ async def test_ready_spell_cantrip_triggers_when_target_moves_on_ai_turn(
     end_response = await client.post(f"/game/combat/{sample_session.id}/end-turn", headers=headers, json=await combat_turn_intent(sample_session.id))
     assert end_response.status_code == 200, end_response.text
 
-    ai_response = await client.post(f"/game/combat/{sample_session.id}/ai-turn", headers=headers)
+    ai_response = await post_ai_with_ready_release(client, f'/game/combat/{sample_session.id}', headers=headers, json=None)
     assert ai_response.status_code == 200, ai_response.text
     body = ai_response.json()
     result = body["ready_action_results"][0]
@@ -6860,7 +6882,7 @@ async def test_ready_leveled_spell_consumes_slot_at_declaration_and_not_on_trigg
     end_response = await client.post(f"/game/combat/{sample_session.id}/end-turn", headers=headers, json=await combat_turn_intent(sample_session.id))
     assert end_response.status_code == 200, end_response.text
 
-    ai_response = await client.post(f"/game/combat/{sample_session.id}/ai-turn", headers=headers)
+    ai_response = await post_ai_with_ready_release(client, f'/game/combat/{sample_session.id}', headers=headers, json=None)
     assert ai_response.status_code == 200, ai_response.text
     body = ai_response.json()
     result = body["ready_action_results"][0]
@@ -7128,7 +7150,7 @@ async def test_ready_spell_attack_cantrip_triggers_when_target_moves_on_ai_turn(
     end_response = await client.post(f"/game/combat/{sample_session.id}/end-turn", headers=headers, json=await combat_turn_intent(sample_session.id))
     assert end_response.status_code == 200, end_response.text
 
-    ai_response = await client.post(f"/game/combat/{sample_session.id}/ai-turn", headers=headers)
+    ai_response = await post_ai_with_ready_release(client, f'/game/combat/{sample_session.id}', headers=headers, json=None)
     assert ai_response.status_code == 200, ai_response.text
     body = ai_response.json()
     result = body["ready_action_results"][0]
@@ -7292,7 +7314,7 @@ async def test_ready_move_triggers_when_target_moves_on_ai_turn(
     end_response = await client.post(f"/game/combat/{sample_session.id}/end-turn", headers=headers, json=await combat_turn_intent(sample_session.id))
     assert end_response.status_code == 200, end_response.text
 
-    ai_response = await client.post(f"/game/combat/{sample_session.id}/ai-turn", headers=headers)
+    ai_response = await post_ai_with_ready_release(client, f'/game/combat/{sample_session.id}', headers=headers, json=None)
     assert ai_response.status_code == 200, ai_response.text
     body = ai_response.json()
     result = body["ready_action_results"][0]
@@ -7481,7 +7503,7 @@ async def test_ready_move_into_hazard_triggers_environment_damage_on_ai_turn(
     end_response = await client.post(f"/game/combat/{sample_session.id}/end-turn", headers=headers, json=await combat_turn_intent(sample_session.id))
     assert end_response.status_code == 200, end_response.text
 
-    ai_response = await client.post(f"/game/combat/{sample_session.id}/ai-turn", headers=headers)
+    ai_response = await post_ai_with_ready_release(client, f'/game/combat/{sample_session.id}', headers=headers, json=None)
     assert ai_response.status_code == 200, ai_response.text
     body = ai_response.json()
     result = body["ready_action_results"][0]
@@ -7679,7 +7701,7 @@ async def test_ready_move_provokes_opportunity_attack_on_ai_turn(
     end_response = await client.post(f"/game/combat/{sample_session.id}/end-turn", headers=headers, json=await combat_turn_intent(sample_session.id))
     assert end_response.status_code == 200, end_response.text
 
-    ai_response = await client.post(f"/game/combat/{sample_session.id}/ai-turn", headers=headers)
+    ai_response = await post_ai_with_ready_release(client, f'/game/combat/{sample_session.id}', headers=headers, json=None)
     assert ai_response.status_code == 200, ai_response.text
     body = ai_response.json()
     result = body["ready_action_results"][0]

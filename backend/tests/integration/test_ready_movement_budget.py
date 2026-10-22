@@ -27,7 +27,7 @@ async def prepare(db, fixture):
 @pytest.mark.parametrize('kind', ['normal', 'difficult', 'prone', 'exhausted_resource', 'speed_zero', 'before_commit', 'after_commit'])
 async def test_prepared_movement_has_own_budget_and_evasive_window(client, db_session, maneuver_battle, monkeypatch, kind):
     from services import combat_attack_service
-    from api.combat import movement
+    from services import state_revision_service
     from services.state_revision_service import COMBAT_BATCH_KEY
     session, combat, hero, ally, headers, calls, declaration = await prepare(db_session, maneuver_battle)
     if kind == 'difficult': combat.grid_data = {'4_5': {'terrain': 'difficult'}}
@@ -56,17 +56,25 @@ async def test_prepared_movement_has_own_budget_and_evasive_window(client, db_se
     monkeypatch.setattr(combat_attack_service, 'roll_attack', attack)
     body = {'entity_id': ally.id, 'to_x': 4, 'to_y': 6, 'request_id': str(uuid4()),
         'combat_id': combat.id, 'expected_turn_token': f'1:{combat.current_turn_index}:{ally.id}'}
-    original_commit = movement.commit_revisioned
+    response = await client.post(url + '/move', headers=headers, json=body)
+    assert response.status_code == 200, response.text
+    prompt = response.json().get('reaction_prompt')
+    command = ({'character_id': hero.id, 'combat_id': combat.id, 'reaction_type': 'ready_move',
+        'pending_reaction_id': prompt['pending_reaction_id'], 'target_id': ally.id} if prompt else None)
+    original_commit = state_revision_service.commit_revisioned
     async def fail_commit(db, session, **kwargs):
         if db.sync_session.info.get(COMBAT_BATCH_KEY): return await original_commit(db, session, **kwargs)
         if kind == 'after_commit': await original_commit(db, session, **kwargs)
         raise RuntimeError('ready movement commit fault')
     if kind in {'before_commit', 'after_commit'}:
-        monkeypatch.setattr(movement, 'commit_revisioned', fail_commit)
+        monkeypatch.setattr(state_revision_service, 'commit_revisioned', fail_commit)
         with pytest.raises(RuntimeError, match='ready movement commit fault'):
-            await client.post(url + '/move', headers=headers, json=body)
+            await client.post(url + '/reaction', headers=headers, json=command)
         assert evasive_ac_bonus(hero) == 0
-        monkeypatch.setattr(movement, 'commit_revisioned', original_commit)
+        monkeypatch.setattr(state_revision_service, 'commit_revisioned', original_commit)
+    if command:
+        released = await client.post(url + '/reaction', headers=headers, json=command)
+        assert released.status_code == 200, released.text
     response = await client.post(url + '/move', headers=headers, json=body)
     assert response.status_code == 200, response.text
     result = response.json()['ready_action_results'][0]

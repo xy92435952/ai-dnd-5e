@@ -2,6 +2,23 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 
+it.each([['spell', '法术'], ['move', '移动']])('restores a prepared %s choice without claiming an attack roll', (kind, label) => {
+  const onReact = vi.fn(), onCancel = vi.fn()
+  const prompt = { trigger: `readied_${kind}`, resolution_stage: 'before_ready_action', reactor_character_id: 'hero',
+    pending_reaction_id: 'ready-release', combat_id: 'battle', target_id: 'foe',
+    context: kind === 'spell' ? '已保留魔法飞弹；忽略后仍须维持专注。' : '按已准备的路线移动。',
+    options: [{ type: `ready_${kind}`, label: `发动准备${label}`, cost: '消耗反应' }] }
+  render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onReact={onReact} onCancel={onCancel} />)
+  expect(screen.getByText(`准备${label}机会`)).toBeInTheDocument()
+  expect(screen.queryByText('尚未掷攻击骰')).not.toBeInTheDocument()
+  expect(screen.queryByLabelText('反应结果预览')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`发动准备${label}`) }))
+  expect(onReact).toHaveBeenCalledWith(`ready_${kind}`, 'foe', 'hero', expect.objectContaining({
+    pending_reaction_id: 'ready-release', combat_id: 'battle' }))
+  fireEvent.click(screen.getByRole('button', { name: '忽略这次触发，保留反应' }))
+  expect(onCancel).toHaveBeenCalledWith(prompt)
+})
+
 it('offers a Ready trigger before dice and explains that ignoring it preserves the reaction', () => {
   const onReact = vi.fn(), onCancel = vi.fn()
   const prompt = { trigger: 'readied_attack', resolution_stage: 'before_attack', reactor_character_id: 'hero',

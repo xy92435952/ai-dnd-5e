@@ -3,6 +3,7 @@ from copy import deepcopy
 from unittest.mock import AsyncMock
 
 import pytest
+from tests.ready_trigger_helpers import post_ai_with_ready_release, release_saved_ready
 
 from tests.integration.test_authoritative_combat_spells import spell_battle  # noqa: F401
 from tests.integration.test_spell_hit_shield import shield_battle  # noqa: F401
@@ -53,7 +54,7 @@ async def test_enemy_moves_through_readied_spell_once(client, db_session, shield
     url, request, decision = await setup_enemy_move(client, db_session, shield_battle,
         combat_turn_intent, monkeypatch, action, missile=missile)
     combat_server_dice(d20=[2] if missile else [10, 2], damage=[3])
-    done = await client.post(url + '/ai-turn', headers=headers, json=request)
+    done = await post_ai_with_ready_release(client, url, headers=headers, json=request)
     assert done.status_code == 200, done.text
     assert done.json()['next_turn_index'] == 0 and not private_paths(done.json())
     assert len(done.json()['ready_action_results']) == 1
@@ -80,7 +81,7 @@ async def test_readied_damage_stops_monster_at_first_cell(client, db_session, sh
     hp_before = caster.hp_current
     await db_session.commit()
     combat_server_dice(d20=[2], damage=[3])
-    done = await client.post(url + '/ai-turn', headers=headers, json=request)
+    done = await post_ai_with_ready_release(client, url, headers=headers, json=request)
     assert done.status_code == 200 and not done.json()['combat_over'], done.text
     for entity in (session, caster, combat): await db_session.refresh(entity)
     assert session.game_state['enemies'][0]['hp_current'] == 0
@@ -112,6 +113,10 @@ async def test_enemy_movement_commit_fault_is_atomic(client, db_session, shield_
         assert combat.entity_positions['target'] == {'x': 8, 'y': 5}
     response = await client.post(url + '/ai-turn', headers=headers, json=request)
     assert response.status_code == (409 if after_commit else 200), response.text
+    released = await release_saved_ready(client, url, headers)
+    assert released and not released.json()['pending_movement']
+    final = await client.post(url + '/ai-turn', headers=headers, json=request)
+    assert final.status_code == 200, final.text
     for entity in (session, combat): await db_session.refresh(entity)
     assert session.game_state['enemies'][0]['hp_current'] == 88
     assert combat.turn_states['target']['movement_used'] == 2
@@ -132,7 +137,7 @@ async def test_monster_opportunity_stops_and_exemptions(client, db_session, shie
     session.game_state = {**session.game_state, 'enemies': enemies}
     await db_session.commit()
     combat_server_dice(d20=[15], damage=[3])
-    done = await client.post(url + '/ai-turn', headers=headers, json=request)
+    done = await post_ai_with_ready_release(client, url, headers=headers, json=request)
     assert done.status_code == 200, done.text
     for entity in (session, combat): await db_session.refresh(entity)
     safe = mode in {'flyby', 'disengage'}
@@ -157,7 +162,7 @@ async def test_monster_actual_speed_is_not_raised_to_twenty_feet(client, db_sess
     session.game_state = {**session.game_state, 'enemies': enemies}
     await db_session.commit()
     combat_server_dice(d20=[2], damage=[3])
-    done = await client.post(url + '/ai-turn', headers=headers, json=request)
+    done = await post_ai_with_ready_release(client, url, headers=headers, json=request)
     assert done.status_code == 200, done.text
     await db_session.refresh(combat)
     allowance = speed // 5 * (2 if action == 'dash' else 1)
@@ -178,7 +183,7 @@ async def test_skirmisher_ready_spell_triggers_during_reposition(client, db_sess
     session.game_state = {**session.game_state, 'enemies': enemies}
     await db_session.commit()
     combat_server_dice(d20=[2], damage=[3])
-    done = await client.post(url + '/ai-turn', headers=headers, json=request)
+    done = await post_ai_with_ready_release(client, url, headers=headers, json=request)
     assert done.status_code == 200, done.text
     for entity in (session, combat): await db_session.refresh(entity)
     assert len(done.json()['ready_action_results']) == 1
@@ -214,7 +219,7 @@ async def test_restored_post_attack_move_finishes_without_repeating_attack(clien
                 'result': {'movement': {'distance_ft': 5, 'movement_cost': 1}}}}}}
     await db_session.commit()
     combat_server_dice(d20=[20], damage=[4])
-    done = await client.post(url + '/ai-turn', headers=headers, json=request)
+    done = await post_ai_with_ready_release(client, url, headers=headers, json=request)
     assert done.status_code == 200 and not private_paths(done.json()), done.text
     assert done.json()['damage'] == 5 and done.json()['attack_result'] == attack
     for entity in (combat, caster): await db_session.refresh(entity)
@@ -258,7 +263,7 @@ async def test_monster_crossed_hazards_apply_per_cell_without_stale_hp_restore(c
         for cell in ('7_5', '6_5')}
     await db_session.commit()
     combat_server_dice(damage=[3])
-    done = await client.post(url + '/ai-turn', headers=headers, json=request)
+    done = await post_ai_with_ready_release(client, url, headers=headers, json=request)
     assert done.status_code == 200, done.text
     for entity in (session, combat): await db_session.refresh(entity)
     assert session.game_state['enemies'][0]['hp_current'] == (0 if lethal else 94)
@@ -278,7 +283,7 @@ async def test_monster_stands_once_before_route(client, db_session, shield_battl
     session.game_state = {**session.game_state, 'enemies': enemies}
     await db_session.commit()
     combat_server_dice(d20=[2], damage=[3])
-    done = await client.post(url + '/ai-turn', headers=headers, json=request)
+    done = await post_ai_with_ready_release(client, url, headers=headers, json=request)
     assert done.status_code == 200, done.text
     for entity in (session, combat): await db_session.refresh(entity)
     assert combat.turn_states['target']['movement_used'] == 5
@@ -328,7 +333,7 @@ async def test_monster_disengage_route_validates_before_standing(client, db_sess
     session.game_state = {**session.game_state, 'enemies': enemies}
     combat.grid_data = {'7_5': terrain}
     await db_session.commit()
-    done = await client.post(url + '/ai-turn', headers=headers, json=request)
+    done = await post_ai_with_ready_release(client, url, headers=headers, json=request)
     assert done.status_code == 200, done.text
     for entity in (session, combat): await db_session.refresh(entity)
     assert combat.entity_positions['target'] == {'x': 8 if terrain == 'wall' else 6, 'y': 5}
@@ -353,7 +358,7 @@ async def test_last_monster_dies_mid_move_and_cleans_up_battle(client, db_sessio
     hp_before = caster.hp_current
     await db_session.commit()
     combat_server_dice(d20=[2], damage=[3])
-    done = await client.post(url + '/ai-turn', headers=headers, json=request)
+    done = await post_ai_with_ready_release(client, url, headers=headers, json=request)
     assert done.status_code == 200 and done.json()['combat_over'], done.text
     assert done.json()['outcome'] == 'victory' and not private_paths(done.json())
     for entity in (session, caster): await db_session.refresh(entity)

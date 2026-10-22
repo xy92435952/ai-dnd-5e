@@ -486,7 +486,7 @@ async def _use_reaction(
         from services.combat_active_hit_service import resolve_active_hit
         response = await resolve_active_hit(db, session=session, combat=combat, character=player, req=req)
         return await _project_ai_control_prompts_for_user(db, session, user_id, response)
-    if ts.get('pending_ready_trigger') or req.reaction_type == 'ready_attack':
+    if ts.get('pending_ready_trigger') or req.reaction_type in {'ready_attack', 'ready_spell', 'ready_move'}:
         from services.combat_ready_trigger_service import resolve_ready_trigger
         return await resolve_ready_trigger(db, session=session, combat=combat, character=player, req=req)
     if ts.get('pending_protection') or req.reaction_type == 'protection':

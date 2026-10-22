@@ -24,7 +24,11 @@ async def plan_character_ready_move(db, *, session, combat, actor, destination, 
         path=path, stand_up=True, speed_fraction=1, evasive_footwork=evasive_footwork)
 
 
-async def resolve_character_ready_move(db, *, session, combat, actor, moving_id, ready, allow_incoming_reactions=False):
+async def resolve_character_ready_move(db, *, session, combat, actor, moving_id, ready,
+        old_pos=None, allow_incoming_reactions=False):
+    from services.combat_ready_trigger_service import (
+        ReadyTriggerPending, clear_ready_trigger, ready_action_before_release,
+    )
     state = get_turn_state(combat, actor.id)
     summary = {'type': 'ready_action', 'action_type': 'move', 'actor_id': str(actor.id),
         'actor_name': actor.name, 'target_id': moving_id, 'target_name': ready.get('target_name') or moving_id,
@@ -34,6 +38,8 @@ async def resolve_character_ready_move(db, *, session, combat, actor, moving_id,
         plan = await plan_character_ready_move(db, session=session, combat=combat, actor=actor,
             destination=ready.get('move_to'), evasive_footwork=bool(ready.get('evasive_footwork')))
     except HTTPException as exc:
+        clear_ready_trigger(combat, actor.id)
+        state = get_turn_state(combat, actor.id)
         state.pop('ready_action', None)
         state['ready_action_failed'] = {'reason': exc.detail, 'triggered_by': moving_id}
         save_turn_state(combat, actor.id, state)
@@ -42,6 +48,13 @@ async def resolve_character_ready_move(db, *, session, combat, actor, moving_id,
             content=f'{actor.name}准备移动未执行：{exc.detail}', dice_result=result))
         return result
 
+    if allow_incoming_reactions:
+        try:
+            await ready_action_before_release(db, session, combat, actor, moving_id, ready, old_pos)
+        except ReadyTriggerPending as waiting:
+            return waiting.result
+    clear_ready_trigger(combat, actor.id)
+    state = get_turn_state(combat, actor.id)
     # Remove the declaration before nested movement triggers inspect this actor.
     state.pop('ready_action', None)
     save_turn_state(combat, actor.id, state)

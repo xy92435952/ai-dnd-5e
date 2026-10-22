@@ -5,6 +5,7 @@ from uuid import uuid4
 from unittest.mock import AsyncMock
 
 import pytest
+from tests.ready_trigger_helpers import post_with_ready_release
 
 from models import Character
 from services.character_control_service import set_character_control
@@ -181,7 +182,7 @@ async def test_nested_ready_move_returns_to_push(client, db_session, pushing_bat
     damage_body = await prepare_hit(client, pushing_battle, combat_server_dice)
     carrier, wizard, oa = await nested_setup(db_session, pushing_battle, monkeypatch, reenter=reenter)
     combat_server_dice(d20=[7], damage=[3])
-    start = await client.post(url + '/damage-roll', headers=headers, json=damage_body)
+    start = await post_with_ready_release(client, url, '/damage-roll', headers=headers, json=damage_body)
     assert start.status_code == 200 and start.json()['pending_pushing'], start.text
     await db_session.refresh(combat)
     if reenter:
@@ -228,7 +229,7 @@ async def test_push_ready_commit_recovery(client, db_session, pushing_battle, co
     combat_server_dice(d20=[7], damage=[3])
     command, endpoint, module = damage_body, '/damage-roll', attack_rolls
     if stage == 'nested_child':
-        first = await client.post(url + endpoint, headers=headers, json=command)
+        first = await post_with_ready_release(client, url, endpoint, headers=headers, json=command)
         assert first.status_code == 200, first.text
         command = answer(combat, wizard, first.json()['reaction_prompt'])
         endpoint, module = '/reaction', combat_pushing_move_continuation_service
@@ -243,7 +244,7 @@ async def test_push_ready_commit_recovery(client, db_session, pushing_battle, co
     with pytest.raises(RuntimeError, match='pushing ready commit fault'):
         await client.post(url + endpoint, headers=headers, json=command)
     monkeypatch.setattr(module, 'commit_revisioned', commit)
-    recovered = await client.post(url + endpoint, headers=headers, json=command)
+    recovered = await post_with_ready_release(client, url, endpoint, headers=headers, json=command)
     assert recovered.status_code == 200, recovered.text
     if stage == 'start':
         recovered = await client.post(url + '/reaction', headers=headers,
@@ -323,7 +324,7 @@ async def test_push_enemy_can_wait_on_third_party_ready_move(client, db_session,
     await db_session.commit()
     damage_body = {'pending_attack_id': rolled.json()['pending_attack_id']}
     combat_server_dice(d20=[7], damage=[3])
-    start = await client.post(url + '/damage-roll', headers=headers, json=damage_body)
+    start = await post_with_ready_release(client, url, '/damage-roll', headers=headers, json=damage_body)
     assert start.status_code == 200 and start.json()['pending_pushing'], start.text
     done = await client.post(url + '/reaction', headers=headers,
         json=answer(combat, wizard, start.json()['reaction_prompt']))
@@ -399,7 +400,7 @@ async def test_ready_protection_then_shield_keeps_original_dice(client, db_sessi
     combat.turn_order = [*combat.turn_order, {'character_id': guard.id}]
     await db_session.commit()
     combat_server_dice(d20=[19], damage=[3])
-    start = await client.post(url + '/damage-roll', headers=headers, json=damage_body)
+    start = await post_with_ready_release(client, url, '/damage-roll', headers=headers, json=damage_body)
     assert start.status_code == 200 and start.json()['pending_pushing'], start.text
     prompt = start.json()['reaction_prompt']
     assert prompt['trigger'] == 'ally_attack_declared'
@@ -475,7 +476,7 @@ async def test_missed_ready_attack_can_riposte_before_push_continues(client, db_
     session.game_state = {**session.game_state, 'enemies': enemies}
     await db_session.commit()
     combat_server_dice(d20=[1], damage=[3])
-    start = await client.post(url + '/damage-roll', headers=headers, json=damage_body)
+    start = await post_with_ready_release(client, url, '/damage-roll', headers=headers, json=damage_body)
     assert start.status_code == 200 and start.json()['pending_pushing'], start.text
     assert start.json()['reaction_prompt']['trigger'] == 'melee_attack_missed'
     combat_server_dice(d20=[19], damage=[3])

@@ -190,6 +190,7 @@ def apply_ready_action_expiry_to_turn_state(combat, actor_id: str, expiry: dict[
         return
     turn_state = get_turn_state(combat, str(actor_id))
     turn_state.pop("ready_action", None)
+    turn_state.pop('ready_trigger_decision', None)
     turn_state["ready_action_expired"] = expiry
     save_turn_state(combat, str(actor_id), turn_state)
 
@@ -343,6 +344,7 @@ async def resolve_ready_actions_for_movement(
                 ready_action=ready,
                 enemies=enemies,
                 combat_service=combat_service,
+                old_pos=old_pos,
                 allow_incoming_reactions=allow_incoming_reactions,
             )
         elif ready.get("action_type") == "move":
@@ -356,6 +358,7 @@ async def resolve_ready_actions_for_movement(
                 ready_action=ready,
                 combat_service=combat_service,
                 resolve_opportunity_attacks=resolve_opportunity_attacks,
+                old_pos=old_pos,
                 allow_incoming_reactions=allow_incoming_reactions,
             )
         else:
@@ -710,6 +713,9 @@ def _ready_action_reaction_already_used_result(
     ready_action: dict[str, Any],
     enemies: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
+    from services.combat_ready_trigger_service import clear_ready_trigger
+    clear_ready_trigger(combat, actor_id)
+    turn_state = get_turn_state(combat, actor_id)
     action_type = str(ready_action.get("action_type") or "attack")
     actor_name = ready_action.get("actor_name") or str(actor_id)
     target_id = ready_action.get("target_id") or moving_id
@@ -1159,6 +1165,7 @@ async def _resolve_ready_move(
     ready_action: dict[str, Any],
     combat_service,
     resolve_opportunity_attacks=None,
+    old_pos=None,
     allow_incoming_reactions=False,
 ) -> dict[str, Any] | None:
     if turn_state.get("reaction_used"):
@@ -1204,7 +1211,8 @@ async def _resolve_ready_move(
     if actor:
         from services.combat_ready_movement_service import resolve_character_ready_move
         return await resolve_character_ready_move(db, session=session, combat=combat, actor=actor,
-            moving_id=moving_id, ready=ready_action, allow_incoming_reactions=allow_incoming_reactions)
+            moving_id=moving_id, ready=ready_action, old_pos=old_pos,
+            allow_incoming_reactions=allow_incoming_reactions)
 
     from services.combat_turn_limits_service import _parse_speed
     from services.dnd_rules import get_exhaustion_level
@@ -1755,6 +1763,7 @@ async def _resolve_ready_spell(
     ready_action: dict[str, Any],
     enemies: list[dict[str, Any]],
     combat_service,
+    old_pos=None,
     allow_incoming_reactions=False,
 ) -> dict[str, Any] | None:
     if turn_state.get("reaction_used"):
@@ -1802,6 +1811,9 @@ async def _resolve_ready_spell(
     spell_level = int(ready_action.get("spell_level") or 0)
     concentration_marker = ready_action.get("concentration_spell_name") or build_ready_spell_concentration_name(spell_name)
     if ready_action.get("requires_concentration", True) and not ready_spell_concentration_matches(ready_action, actor.concentration):
+        from services.combat_ready_trigger_service import clear_ready_trigger
+        clear_ready_trigger(combat, actor_id)
+        turn_state = get_turn_state(combat, actor_id)
         actor_state = build_ready_spell_actor_state(actor)
         turn_state.pop("ready_action", None)
         turn_state["ready_action_failed"] = {
@@ -1862,8 +1874,15 @@ async def _resolve_ready_spell(
         }
 
     from services.combat_ready_spell_hit_service import ReadySpellHitPending
+    from services.combat_ready_trigger_service import (
+        ReadyTriggerPending, clear_ready_trigger, ready_action_before_release,
+    )
     try:
         spell = validate_ready_spell(spell_name, spell_level)
+        if allow_incoming_reactions:
+            await ready_action_before_release(db, session, combat, actor, moving_id, ready_action, old_pos)
+        clear_ready_trigger(combat, actor_id)
+        turn_state = get_turn_state(combat, actor_id)
         from services.combat_magic_missile_service import is_magic_missile
         if spell_requires_attack_roll(spell_name, spell) or is_magic_missile(spell_name, spell):
             result = await _resolve_ready_spell_attack(
@@ -1898,7 +1917,7 @@ async def _resolve_ready_spell(
                 skip_slot_consumption=bool(ready_action.get("slot_already_consumed")),
                 character_level=ready_action.get('character_level'),
             )
-    except ReadySpellHitPending as waiting:
+    except (ReadySpellHitPending, ReadyTriggerPending) as waiting:
         return waiting.result
     except (CombatDirectSpellError, CombatSpellRollError, CombatSpellResolutionError, HTTPException) as exc:
         detail = getattr(exc, "detail", str(exc))

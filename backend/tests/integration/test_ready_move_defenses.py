@@ -4,6 +4,7 @@ from copy import deepcopy
 from uuid import uuid4
 
 import pytest
+from tests.ready_trigger_helpers import post_with_ready_release
 
 from models import Character
 from services.combat_move_continuation_service import PENDING_MOVE
@@ -121,7 +122,7 @@ async def test_same_actor_nested_frame_does_not_overwrite_outer_move(client, db_
     await db_session.commit()
     monkeypatch.setattr('services.combat_hazard_service.roll_dice', lambda _: {'total': 2, 'rolls': [2]})
     combat_server_dice(d20=[10], damage=[3])
-    pending = await client.post(url + endpoint, headers=headers, json=body)
+    pending = await post_with_ready_release(client, url, endpoint, headers=headers, json=body)
     assert pending.status_code == 200, pending.text
     assert pending.json()['pending_movement']
     await db_session.refresh(combat)
@@ -330,7 +331,7 @@ async def test_ready_mover_indomitable_after_opportunity_keeps_parent_move(clien
     combat.turn_states = {**combat.turn_states, source: {}}
     await db_session.commit()
     combat_server_dice(d20=[18, 1], damage=[3])
-    waiting = await client.post(url + endpoint, headers=headers, json=body)
+    waiting = await post_with_ready_release(client, url, endpoint, headers=headers, json=body)
     assert waiting.status_code == 200, waiting.text
     prompt = waiting.json()['reaction_prompt']
     assert prompt['trigger'] == 'failed_saving_throw' and prompt['reactor_character_id'] == carrier.id

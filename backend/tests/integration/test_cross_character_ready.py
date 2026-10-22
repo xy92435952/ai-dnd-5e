@@ -3,6 +3,7 @@ from copy import deepcopy
 from uuid import uuid4
 
 import pytest
+from tests.ready_trigger_helpers import post_with_ready_release
 
 from api.auth import create_token
 from services.combat_absorb_elements_service import apply_absorb_elements_state
@@ -58,7 +59,7 @@ async def test_retaliation_save_owned_by_attacker_resumes_other_players_move(cli
     await db_session.commit()
     combat_server_dice(d20=[19, 1], damage=[3])
     url = f'/game/combat/{session.id}'
-    first_response = await client.post(url + '/move', headers=host, json=body)
+    first_response = await post_with_ready_release(client, url, '/move', headers=host, ready_headers=guest, json=body)
     assert first_response.status_code == 200, first_response.text
     first = first_response.json()
     assert first['pending_movement'] and first['x'] == 6
@@ -112,7 +113,7 @@ async def test_retaliation_save_owned_by_attacker_resumes_other_players_move(cli
     assert returned['target_state']['concentration'] == (None if kind == 'decline' else 'Bless')
     assert (await client.post(url + '/reaction', headers=guest, json=answer)).json() == done
     assert (await client.post(url + '/reaction', headers=host, json=answer)).status_code == 403
-    moved = (await client.post(url + '/move', headers=host, json=body)).json()
+    moved = (await post_with_ready_release(client, url, '/move', headers=host, ready_headers=guest, json=body)).json()
     assert not moved['pending_movement'] and moved['x'] == 6 and moved['movement_used'] == 1
     assert 'pending_indomitable' not in str(moved['ready_action_results'])
     await db_session.refresh(attacker)
@@ -123,14 +124,14 @@ async def test_retaliation_save_owned_by_attacker_resumes_other_players_move(cli
 
 
 async def test_shield_blocks_character_hit_before_armor_or_eldritch_strike_and_retains_absorb_rider(client, db_session, cross_ready, combat_server_dice):
-    session, hero, attacker, combat, body, host, _ = cross_ready
+    session, hero, attacker, combat, body, host, guest = cross_ready
     hero.known_spells, hero.spell_slots = ['Shield'], {'1st': 1}
     apply_absorb_elements_state(attacker, 'cold', 1, combat=combat)
     await db_session.commit()
     d20 = get_effective_derived(hero)['ac'] + 2 - get_effective_derived(attacker)['attack_bonus']
     combat_server_dice(d20=[d20], damage=[3])
     url = f'/game/combat/{session.id}'
-    first = (await client.post(url + '/move', headers=host, json=body)).json()
+    first = (await post_with_ready_release(client, url, '/move', headers=host, ready_headers=guest, json=body)).json()
     assert first['pending_movement']
     await db_session.refresh(attacker)
     assert attacker.class_resources.get('absorb_elements') and not attacker.condition_durations.get('eldritch_strike_targets')
@@ -150,7 +151,7 @@ async def pause_on_guest_save(client, db_session, fixture, dice):
     session, hero, attacker, combat, body, host, guest = fixture
     url = f'/game/combat/{session.id}'
     dice(d20=[19], damage=[3])
-    first = await client.post(url + '/move', headers=host, json=body)
+    first = await post_with_ready_release(client, url, '/move', headers=host, ready_headers=guest, json=body)
     assert first.status_code == 200, first.text
     dice(d20=[1], damage=[10])
     second = await client.post(url + '/reaction', headers=host,
@@ -186,7 +187,7 @@ async def test_cross_character_final_commit_fault_keeps_save_and_move_atomic(cli
     assert recovered.status_code == 200, recovered.text
     assert not recovered.json()['pending_movement']
     assert (await client.post(url + '/reaction', headers=guest, json=decision)).json() == recovered.json()
-    moved = (await client.post(url + '/move', headers=host, json=body)).json()
+    moved = (await post_with_ready_release(client, url, '/move', headers=host, ready_headers=guest, json=body)).json()
     assert not moved['pending_movement'] and moved['movement_used'] == 1
     await db_session.refresh(attacker)
     assert attacker.hp_current == 28 and attacker.class_resources['indomitable_remaining'] == 0

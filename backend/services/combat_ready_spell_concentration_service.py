@@ -160,6 +160,10 @@ async def clear_ready_spell_for_lost_concentration(
         failure["triggered_by"] = triggered_by
 
     turn_state.pop("ready_action", None)
+    # Keep an open choice cancellable so its movement parent can resume. A past
+    # ignored trigger no longer needs a private decision once its energy is lost.
+    if not turn_state.get('pending_ready_trigger'):
+        turn_state.pop('ready_trigger_decision', None)
     turn_state["ready_action_failed"] = failure
     save_turn_state(combat, character_id, turn_state)
 

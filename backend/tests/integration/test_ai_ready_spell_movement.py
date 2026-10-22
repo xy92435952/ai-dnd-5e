@@ -3,6 +3,7 @@ from copy import deepcopy
 from unittest.mock import AsyncMock
 
 import pytest
+from tests.ready_trigger_helpers import release_saved_ready, saved_defense
 
 from services.combat_move_continuation_service import PENDING_MOVE
 from tests.integration.test_authoritative_combat_spells import spell_battle  # noqa: F401
@@ -45,6 +46,7 @@ async def test_ai_move_pauses_for_readied_spell_then_resumes_saved_attack(client
         combat_turn_intent, monkeypatch, caster_kind=caster_kind, missile=missile)
     combat_server_dice(d20=[10, 15], damage=[3])
     waiting = await client.post(url + '/ai-turn', headers=headers, json=request)
+    await release_saved_ready(client, url, headers)
     assert waiting.status_code == 200, waiting.text
     data = waiting.json()
     assert data['pending_movement'] and data['next_turn_index'] == 1
@@ -109,6 +111,7 @@ async def test_ai_move_commit_fault_recovers_original_stage(client, db_session, 
     if stage != 'initial' or not after_commit:
         waiting = await client.post(url + '/ai-turn', headers=headers, json=request)
         assert waiting.status_code == 200, waiting.text
+    await release_saved_ready(client, url, headers)
     snapshot = (await client.get(url, headers=headers)).json()
     answer = choice(ward, combat, snapshot['turn_states'][ward.id]['pending_attack_reaction'])
     if stage == 'choice':
@@ -145,6 +148,9 @@ async def test_ai_move_defense_boundaries(client, db_session, shield_battle,
     combat_server_dice(d20=[20 if mode == 'critical' else 10, 15], damage=[3])
     response = await client.post(url + '/ai-turn', headers=headers, json=request)
     assert response.status_code == 200, response.text
+    released = await release_saved_ready(client, url, headers)
+    if mode == 'no_spell' and released:
+        response = await client.post(url + '/ai-turn', headers=headers, json=request)
     if mode != 'no_spell':
         if mode == 'slot_lost':
             await db_session.refresh(ward)
@@ -194,8 +200,9 @@ async def test_ai_movement_driver_transfer_projects_only_current_operator(client
     monkeypatch.setattr(ws_manager, 'online_users', AsyncMock(return_value=[sample_user.id, guest.id]))
     combat_server_dice(d20=[15], damage=[3])
     waiting = await client.post(url + '/ai-turn', headers=host, json=request)
+    await release_saved_ready(client, url, host)
     assert waiting.status_code == 200, waiting.text
-    answer = choice(ward, combat, waiting.json()['reaction_prompt'])
+    answer = choice(ward, combat, await saved_defense(client, url, host, ward))
     assert (await client.post(url + '/reaction', headers=guest_headers, json=answer)).status_code == 403
     guest_view = (await client.get(url, headers=guest_headers)).json()
     assert not private_paths(guest_view) and 'pending_attack_reaction' not in str(guest_view)
@@ -244,13 +251,14 @@ async def test_ai_move_continues_into_hazard_once(client, db_session, shield_bat
     await db_session.commit()
     combat_server_dice(d20=[15], damage=[3])
     waiting = await client.post(url + '/ai-turn', headers=headers, json=request)
+    await release_saved_ready(client, url, headers)
     assert waiting.status_code == 200 and waiting.json()['pending_movement'], waiting.text
     # AI avoids known hazards when planning. Change the next square while its
     # frozen route waits for a reaction; resumption must evaluate the live terrain.
     await db_session.refresh(combat)
     combat.grid_data = {'6_5': {'type': 'hazard', 'damage_dice': '1d6', 'damage_type': 'fire'}}
     await db_session.commit()
-    answer = choice(ward, combat, waiting.json()['reaction_prompt'])
+    answer = choice(ward, combat, await saved_defense(client, url, headers, ward))
     result = await client.post(url + '/reaction', headers=headers, json=answer)
     assert result.status_code == 200 and not result.json()['pending_movement'], result.text
     assert (await client.post(url + '/reaction', headers=headers, json=answer)).json() == result.json()
@@ -282,9 +290,10 @@ async def test_two_readied_spells_share_ai_movement_parent(client, db_session, s
     await db_session.commit()
     combat_server_dice(d20=[10, 15], damage=[3])
     waiting = await client.post(url + '/ai-turn', headers=headers, json=request)
+    await release_saved_ready(client, url, headers)
     assert waiting.status_code == 200, waiting.text
     first = await client.post(url + '/reaction', headers=headers,
-        json=choice(ward, combat, waiting.json()['reaction_prompt'], 'decline'))
+        json=choice(ward, combat, await saved_defense(client, url, headers, ward), 'decline'))
     assert first.status_code == 200 and first.json()['pending_movement'], first.text
     assert first.json()['reaction_prompt']['trigger'] == 'magic_missile'
     assert (await client.post(url + '/ai-turn', headers=headers, json=request)).status_code == 409
@@ -326,12 +335,13 @@ async def test_human_taking_control_finishes_move_without_old_ai_attack(client, 
     url, request, _, decision = await setup_ai_move(client, db_session, shield_battle, combat_turn_intent, monkeypatch, missile=True)
     combat_server_dice(d20=[15], damage=[3])
     waiting = await client.post(url + '/ai-turn', headers=headers, json=request)
+    await release_saved_ready(client, url, headers)
     assert waiting.status_code == 200, waiting.text
     await db_session.refresh(session)
     set_character_control(session, ward, user_id=sample_user.id)
     await db_session.commit()
     done = await client.post(url + '/reaction', headers=headers,
-        json=choice(ward, combat, waiting.json()['reaction_prompt']))
+        json=choice(ward, combat, await saved_defense(client, url, headers, ward)))
     assert done.status_code == 200 and not done.json()['pending_movement'], done.text
     await db_session.refresh(combat)
     await db_session.refresh(session)
@@ -371,12 +381,13 @@ async def test_ai_approach_opportunity_attack_uses_same_saved_parent(client, db_
     await db_session.commit()
     combat_server_dice(d20=[10, 15], damage=[3])
     waiting = await client.post(url + '/ai-turn', headers=headers, json=request)
+    await release_saved_ready(client, url, headers)
     assert waiting.status_code == 200 and waiting.json()['pending_movement'], waiting.text
     await db_session.refresh(combat)
     assert combat.turn_states[ward.id][PENDING_MOVE]['phase'] == 'opportunity'
     assert combat.entity_positions[ward.id] == {'x': 7, 'y': 5}
     resolved = await client.post(url + '/reaction', headers=headers,
-        json=choice(ward, combat, waiting.json()['reaction_prompt'], kind))
+        json=choice(ward, combat, await saved_defense(client, url, headers, ward), kind))
     assert resolved.status_code == 200 and not resolved.json()['pending_movement'], resolved.text
     done = await client.post(url + '/ai-turn', headers=headers, json=request)
     assert done.status_code == 200 and done.json()['next_turn_index'] == 2, done.text

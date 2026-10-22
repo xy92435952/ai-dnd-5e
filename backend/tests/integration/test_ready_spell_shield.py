@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
+from tests.ready_trigger_helpers import post_with_ready_release
 
 from services.combat_move_continuation_service import PENDING_MOVE
 from services.combat_ready_spell_hit_service import FRAME
@@ -63,7 +64,7 @@ async def test_ready_spell_pauses_and_resumes_original_move(client, db_session, 
     damage_roll = Mock(wraps=damage_service.roll_dice)
     monkeypatch.setattr(damage_service, 'roll_dice', damage_roll)
     combat_server_dice(d20=[20 if mode == 'critical' else 10], damage=[3])
-    response = await client.post(url + '/move', headers=headers, json=body)
+    response = await post_with_ready_release(client, url, '/move', headers=headers, json=body)
     assert response.status_code == 200, response.text
     waiting = response.json()
     assert waiting['pending_movement'] and waiting['x'] == 7 and waiting['movement_used'] == 1
@@ -130,7 +131,7 @@ async def test_ready_spell_commit_fault_keeps_one_release(client, db_session, sh
     url, body, source = await prepare(client, db_session, shield_battle, combat_turn_intent,
         caster_kind=caster_kind, missile=True)
     combat_server_dice(damage=[3])
-    waiting = await client.post(url + '/move', headers=headers, json=body)
+    waiting = await post_with_ready_release(client, url, '/move', headers=headers, json=body)
     assert waiting.status_code == 200, waiting.text
     answer = choice(ward, combat, waiting.json()['reaction_prompt'], kind)
     from services import state_revision_service
@@ -168,7 +169,7 @@ async def test_ready_spell_then_remaining_path_and_hazard(client, db_session, sh
     await db_session.commit()
     body['to_x'] = 6
     combat_server_dice(damage=[3])
-    waiting = await client.post(url + '/move', headers=headers, json=body)
+    waiting = await post_with_ready_release(client, url, '/move', headers=headers, json=body)
     assert waiting.status_code == 200 and waiting.json()['pending_movement'], waiting.text
     assert waiting.json()['x'] == 7
     done = await client.post(url + '/reaction', headers=headers,
@@ -200,7 +201,7 @@ async def test_consecutive_ready_spells_share_one_move(client, db_session, shiel
     combat.turn_states = {**combat.turn_states, 'target': {'ready_action': ready}}
     await db_session.commit()
     combat_server_dice(d20=[10], damage=[3])
-    first = await client.post(url + '/move', headers=headers, json=body)
+    first = await post_with_ready_release(client, url, '/move', headers=headers, json=body)
     assert first.status_code == 200 and first.json()['pending_movement'], first.text
     second = await client.post(url + '/reaction', headers=headers,
         json=choice(ward, combat, first.json()['reaction_prompt'], 'decline'))
@@ -270,7 +271,7 @@ async def test_ready_spell_choice_moves_with_current_multiplayer_operator(client
     monkeypatch.setattr(ws_manager, 'send_to_user', sent)
     monkeypatch.setattr(ws_manager, 'online_users', AsyncMock(return_value=[sample_user.id, guest.id]))
     combat_server_dice(damage=[3])
-    waiting = await client.post(url + '/move', headers=guest_headers, json=body)
+    waiting = await post_with_ready_release(client, url, '/move', headers=guest_headers, ready_headers=host, json=body)
     assert waiting.status_code == 200, waiting.text
     assert FRAME not in str(waiting.json())
     answer = choice(ward, combat, waiting.json()['reaction_prompt'])
@@ -307,7 +308,7 @@ async def test_unavailable_or_missed_ready_spell_does_not_pause(client, db_sessi
             **combat.turn_states.get(ward.id, {}), 'reaction_used': True}}
     await db_session.commit()
     combat_server_dice(d20=[1 if mode == 'miss' else 10], damage=[3])
-    done = await client.post(url + '/move', headers=headers, json=body)
+    done = await post_with_ready_release(client, url, '/move', headers=headers, json=body)
     assert done.status_code == 200, done.text
     assert not done.json()['pending_movement'] and not done.json().get('reaction_prompt')
     assert done.json()['ready_action_results'][0]['damage'] == (0 if mode == 'miss' else 6)
@@ -321,7 +322,7 @@ async def test_ready_spell_resumes_frozen_hit_and_growth(client, db_session, shi
     session, caster, combat, headers, _, ward = shield_battle
     url, body, _ = await prepare(client, db_session, shield_battle, combat_turn_intent, caster_kind=caster_kind)
     combat_server_dice(d20=[10], damage=[3])
-    waiting = await client.post(url + '/move', headers=headers, json=body)
+    waiting = await post_with_ready_release(client, url, '/move', headers=headers, json=body)
     assert waiting.status_code == 200, waiting.text
     await db_session.refresh(session)
     await db_session.refresh(caster)
