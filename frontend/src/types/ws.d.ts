@@ -198,6 +198,9 @@ export interface CombatUpdate extends WSEventEnvelope {
   damage_roll?: Record<string, unknown> | null
   damage_type?: string | null
   damage_before_resistance?: number | null
+  raw_damage?: number | null
+  damage_components?: Array<Record<string, unknown>> | null
+  damage_resolution_components?: Array<Record<string, unknown>> | null
   damage_after_resistance?: number | null
   resistance_applied?: boolean | null
   resistance_sources?: string[]

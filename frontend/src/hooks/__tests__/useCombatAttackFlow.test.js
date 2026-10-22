@@ -31,6 +31,27 @@ function setup(overrides = {}) {
 async function run(result) { await act(async () => result.current.handleAttack()) }
 
 describe('authoritative combat attacks', () => {
+  it('clears a cancelled damage step without announcing a hit or rolling damage', async () => {
+    damageRoll.mockResolvedValue({ resolution: 'interrupted', total_damage: 0, damage_rolls: [],
+      narration: '原目标已不存在，未掷伤害骰。', dice_result: { damage_rolled: false } })
+    const hook = setup()
+    await run(hook.result)
+    expect(hook.deps.showDice).toHaveBeenCalledTimes(1) // The already-committed attack die only.
+    expect(playAudio).not.toHaveBeenCalled()
+    expect(hook.deps.addLog).toHaveBeenCalledWith(expect.objectContaining({ rule_result: '攻击已取消' }))
+    expect(hook.result.current.attackNeedsRecovery).toBe(false)
+    expect(hook.deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+  })
+  it('keeps the server damage-type breakdown in the live log without recomputing resistance', async () => {
+    const components = [{ damage_type: 'slashing', damage_before_resistance: 6, damage_after_resistance: 3,
+      resistance_applied: true }]
+    damageRoll.mockResolvedValue({ ...damage, raw_damage: 6, total_damage: 3, damage_resolution_components: components })
+    const hook = setup()
+    await run(hook.result)
+    expect(hook.deps.addLog).toHaveBeenCalledWith(expect.objectContaining({ rule_result: '实际伤害 3',
+      dice_result: expect.objectContaining({ total_damage: 3, damage_resolution_components: components }) }))
+    expect(damageRoll).toHaveBeenCalledExactlyOnceWith('session', 'hit-1')
+  })
   it('waits for Protection without fabricated dice or a miss and retries the original attack', async () => {
     attackRoll.mockResolvedValueOnce({ awaiting_attack: true, pending_save: true, hit: false,
       reaction_prompt: null, narration: '等待另一位玩家护卫，尚未掷骰。', dice_result: { attack: {} } })

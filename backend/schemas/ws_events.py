@@ -223,6 +223,9 @@ class CombatUpdate(_BaseEvent):
     damage_roll: Optional[dict[str, Any]] = None
     damage_type: Optional[str] = None
     damage_before_resistance: Optional[int] = None
+    raw_damage: Optional[int] = None
+    damage_components: Optional[list[dict[str, Any]]] = None
+    damage_resolution_components: Optional[list[dict[str, Any]]] = None
     damage_after_resistance: Optional[int] = None
     resistance_applied: Optional[bool] = None
     resistance_sources: list[str] = Field(default_factory=list)

@@ -21,6 +21,7 @@ from api.combat._shared import (
     svc,
 )
 from services.combat_attack_damage_service import (
+    MissingAttackTarget,
     apply_attack_damage_to_target,
     find_pending_attack,
     resolve_pending_attack_damage,
@@ -365,17 +366,29 @@ async def damage_roll(
 
     await assert_character_in_session(player, session, db)
     player_name = player.name
-    damage_resolution = await resolve_pending_attack_damage(
-        db,
-        session=session,
-        combat=combat,
-        player=player,
-        attacker_entity_id=attacker_entity_id,
-        pending=pending,
-        enemies=enemies,
-        damage_values=None,
-        has_ally_adjacent_to=_has_ally_adjacent_to,
-    )
+    try:
+        damage_resolution = await resolve_pending_attack_damage(
+            db, session=session, combat=combat, player=player, attacker_entity_id=attacker_entity_id,
+            pending=pending, enemies=enemies, damage_values=None, has_ally_adjacent_to=_has_ally_adjacent_to)
+    except MissingAttackTarget:
+        ts = _get_ts(combat, attacker_entity_id)
+        ts.pop('pending_attack', None)
+        _save_ts(combat, attacker_entity_id, ts)
+        narration = '原攻击目标已不存在，本次伤害取消；未掷伤害骰，已支付的攻击次数保留。'
+        response = {'action': 'attack', 'resolution': 'interrupted', 'narration': narration,
+            'combat_id': str(combat.id), 'combat_revision': combat_revision_after_commit(db, session),
+            'actor_id': attacker_entity_id, 'target_id': pending['target_id'], 'target_name': pending['target_name'],
+            'total_damage': 0, 'damage_total': 0, 'damage_rolls': [], 'turn_state': ts,
+            'class_resources': dict(player.class_resources or {}), 'combat_over': False, 'can_smite': False,
+            'dice_result': {'type': 'attack_cancelled', 'damage_rolled': False, 'target_id': pending['target_id']}}
+        remember_combat_response(session, key=receipt_key, combat_id=str(combat.id), actor_id=attacker_entity_id,
+            payload=payload, response=response)
+        db.add(GameLog(session_id=session_id, role='system', log_type='combat', content=narration,
+            dice_result=response['dice_result']))
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+        await _broadcast_combat(session, combat, CombatUpdate(action='attack', actor_id=attacker_entity_id,
+            narration=narration, dice_result=response['dice_result']), db=db)
+        return response
 
     # Build narration (mechanical fallback)
     mechanical_narration = svc._build_narration(
@@ -483,6 +496,9 @@ async def damage_roll(
             "sweeping_attack": sweeping,
             "target_results": target_results,
             "total_damage": damage_resolution.total_damage,
+            "raw_damage": damage_resolution.raw_damage,
+            "damage_components": list(damage_resolution.damage_components),
+            "damage_resolution_components": list(damage_resolution.damage_resolution_components),
             "damage_type": damage_resolution.damage_type,
             "damage_before_resistance": damage_resolution.damage_before_resistance,
             "damage_after_resistance": damage_resolution.damage_after_resistance,
@@ -557,6 +573,9 @@ async def damage_roll(
         "extra_damage_notes":   damage_resolution.extra_damage_notes,
         "defender_interception": damage_resolution.attack_roll_result.get("defender_interception"),
         "total_damage":         damage_resolution.total_damage,
+        "raw_damage": damage_resolution.raw_damage,
+        "damage_components": list(damage_resolution.damage_components),
+        "damage_resolution_components": list(damage_resolution.damage_resolution_components),
         "damage_before_resistance": damage_resolution.damage_before_resistance,
         "damage_after_resistance": damage_resolution.damage_after_resistance,
         "resistance_applied":   damage_resolution.resistance_applied,
@@ -602,6 +621,9 @@ async def damage_roll(
             attack_result=attack_log_result,
             damage=damage_resolution.damage_roll_result["total"],
             total_damage=damage_resolution.total_damage,
+            raw_damage=damage_resolution.raw_damage,
+            damage_components=list(damage_resolution.damage_components),
+            damage_resolution_components=list(damage_resolution.damage_resolution_components),
             damage_roll=damage_resolution.damage_roll_result,
             damage_type=damage_resolution.damage_type,
             damage_before_resistance=damage_resolution.damage_before_resistance,

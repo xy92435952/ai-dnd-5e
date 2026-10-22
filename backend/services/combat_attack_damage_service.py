@@ -32,6 +32,10 @@ from services.session_access_service import assert_character_in_session
 svc = CombatService()
 
 
+class MissingAttackTarget(Exception):
+    """The saved attack's original target disappeared before any damage dice."""
+
+
 @dataclass(frozen=True)
 class AttackDamageResolution:
     player_derived: dict[str, Any]
@@ -61,6 +65,9 @@ class AttackDamageResolution:
     resistance_applied: bool
     resistance_sources: tuple[str, ...]
     maneuver_damage: dict | None = None
+    raw_damage: int = 0
+    damage_components: tuple[dict[str, Any], ...] = ()
+    damage_resolution_components: tuple[dict[str, Any], ...] = ()
 
 
 def find_pending_attack(turn_states: dict[str, Any], pending_attack_id: str):
@@ -91,6 +98,12 @@ async def resolve_pending_attack_damage(
     target_id = pending["target_id"]
     target_name = pending["target_name"]
     target_is_enemy = pending["target_is_enemy"]
+    defender = (next((enemy for enemy in enemies if str(enemy.get('id')) == str(target_id)), None)
+        if target_is_enemy else await db.get(Character, target_id))
+    if defender is None:
+        raise MissingAttackTarget()
+    if not target_is_enemy:
+        await assert_character_in_session(defender, session, db)
     target_conditions = list(pending.get("target_conditions", []))
     is_crit = pending["is_crit"]
     is_ranged = pending["is_ranged"]
@@ -161,8 +174,12 @@ async def resolve_pending_attack_damage(
         has_ally_adjacent_to=has_ally_adjacent_to,
         check_sneak_attack=svc.check_sneak_attack,
         calc_sneak_attack_dice=svc.calc_sneak_attack_dice,
-        apply_damage_with_resistance=svc.apply_damage_with_resistance,
+        # Roll all riders on the same raw basis. Dividing the weapon and its
+        # same-type riders separately loses damage through repeated rounding.
+        apply_damage_with_resistance=lambda amount, *_args: amount,
     )
+    from services.combat_resistance_service import resolve_typed_damage_resistance
+    defended = resolve_typed_damage_resistance(defender, damage_extras.damage_components)
 
     if damage_extras.sneak_attack_applied:
         record_sneak_attack(player, context)
@@ -182,7 +199,7 @@ async def resolve_pending_attack_damage(
         damage_rolls=pending_damage.damage_rolls,
         crit_extra=pending_damage.crit_extra,
         damage_type=damage_type,
-        total_damage=damage_extras.damage,
+        total_damage=defended['damage'],
         extra_damage_notes=damage_extras.extra_damage_notes,
         sneak_attack_applied=damage_extras.sneak_attack_applied,
         sneak_attack_damage=damage_extras.sneak_attack_damage,
@@ -190,19 +207,14 @@ async def resolve_pending_attack_damage(
         dueling_bonus=dueling_bonus,
         rage_bonus=rage_bonus,
         feat_power_bonus_dmg=feat_power_bonus_dmg,
-        damage_before_resistance=(
-            damage_extras.damage_before_resistance
-            if damage_extras.damage_before_resistance is not None
-            else damage
-        ),
-        damage_after_resistance=(
-            damage_extras.damage_after_resistance
-            if damage_extras.damage_after_resistance is not None
-            else damage_extras.damage
-        ),
-        resistance_applied=damage_extras.resistance_applied,
-        resistance_sources=damage_extras.resistance_sources,
+        damage_before_resistance=defended['raw_damage'],
+        damage_after_resistance=defended['damage'],
+        resistance_applied=defended['resistance_applied'],
+        resistance_sources=tuple(defended['resistance_sources']),
         maneuver_damage=maneuver_damage,
+        raw_damage=defended['raw_damage'],
+        damage_components=damage_extras.damage_components,
+        damage_resolution_components=tuple(defended['components']),
     )
 
 async def apply_attack_damage_to_target(

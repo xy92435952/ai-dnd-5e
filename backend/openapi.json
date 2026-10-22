@@ -1908,6 +1908,36 @@
             ],
             "title": "Damage"
           },
+          "damage_components": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Damage Components"
+          },
+          "damage_resolution_components": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Damage Resolution Components"
+          },
           "dice_result": {
             "anyOf": [
               {
@@ -2017,6 +2047,17 @@
             "default": false,
             "title": "Pending Save",
             "type": "boolean"
+          },
+          "raw_damage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw Damage"
           },
           "reaction_prompt": {
             "anyOf": [

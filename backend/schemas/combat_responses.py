@@ -46,6 +46,9 @@ class CombatActionResult(BaseModel):
     attack_roll_resumed: bool = False
     attack_maneuver_resolved: bool = False
     attack_save_resolved: bool = False
+    raw_damage: Optional[int] = None
+    damage_components: Optional[list[dict[str, Any]]] = None
+    damage_resolution_components: Optional[list[dict[str, Any]]] = None
     maneuver_effect: Optional[dict[str, Any]] = None
     maneuver: Optional[dict[str, Any] | str] = None
     maneuver_damage: Optional[dict[str, Any]] = None

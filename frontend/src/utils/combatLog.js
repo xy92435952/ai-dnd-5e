@@ -418,6 +418,15 @@ function buildDiceSections(dice = null) {
 
   const damage = formatDamageValue(displayDice.damage)
   if (damage !== null) entries.push(`伤害 ${damage}`)
+  if (Array.isArray(displayDice.damage_resolution_components)) {
+    for (const component of displayDice.damage_resolution_components) {
+      const before = component?.damage_before_resistance
+      const after = component?.damage_after_resistance
+      if (Number.isFinite(before) && Number.isFinite(after)) {
+        entries.push(`${localizedDamageType(component.damage_type) || '伤害'}：${before} → ${after}`)
+      }
+    }
+  }
   const maneuver = displayDice.maneuver_damage || displayDice.dice?.maneuver_damage || displayDice.damage_roll?.maneuver_damage
   if (['lunging', 'trip', 'goading', 'menacing', 'pushing', 'disarm', 'distracting', 'maneuvering', 'feinting', 'commanders'].includes(maneuver?.name)) {
     const label = { lunging: '突刺', trip: '绊摔', goading: '挑衅', menacing: '威吓', pushing: '推离', disarm: '缴械', distracting: '扰乱', maneuvering: '机动', feinting: '佯攻', commanders: '指挥官突击' }[maneuver.name]

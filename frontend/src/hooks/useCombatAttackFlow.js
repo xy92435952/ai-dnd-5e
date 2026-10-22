@@ -190,6 +190,11 @@ export function useCombatAttackFlow({
       completed = true
       needsRefresh = !damage.combat_over
       if (!stillActive()) return
+      if (damage.resolution === 'interrupted') {
+        addLog({ role: 'system', content: damage.narration, log_type: 'combat',
+          dice_result: damage.dice_result, rule_result: '攻击已取消' })
+        return
+      }
       playResult(damage, { recovery: Boolean(command || pendingAttack),
         eventId: `${sessionId}:damage:${attack.pending_attack_id}`, fallback: damage.is_crit ? 'crit' : 'hit' })
       const { faces } = parseDiceNotation(damage.damage_dice || attack.damage_dice || '1d8')
@@ -209,6 +214,7 @@ export function useCombatAttackFlow({
       }
       addLog({ role: 'player', content: damage.narration, log_type: 'combat',
         dice_result: { damage: damage.damage_total, total_damage: damage.total_damage,
+          ...(damage.damage_resolution_components ? { damage_resolution_components: damage.damage_resolution_components } : {}),
           ...(damage.maneuver_damage ? { maneuver_damage: damage.maneuver_damage } : {}),
           ...(damage.maneuver_effect ? { maneuver_effect: damage.maneuver_effect } : {}),
           ...(damage.sweeping_attack ? { sweeping_attack: damage.sweeping_attack } : {}) },

@@ -619,3 +619,14 @@ Goal 1 验收：相关后端129项通过，创建页4项通过，严格lint、�
 - 证据 workspace outputs/dnd-complete-20261021/goal31-k20f-*.txt：first为7通过／2失败，新增指挥夹具错误地从攻击者响应读取他人的私有反击提示，改为所属玩家GET快照；focused三文件64通过／1失败，新增指挥普通命中用例继承了目标Bless并真实触发专注，已将该基础用例明确设为无专注，另增双专注专项。chains为19通过（14.50秒）；最终regression十一文件267通过（107.08秒），含新增22项及既有反击、指挥、普通／传奇／移动护卫与共用直接攻击回归。集合重叠，不累计为全项目验收。
 - frontend七文件262通过（13.09秒）；strict lint、Vite build（3.61秒）、OpenAPI111路径／337.1KB、API types与diff检查通过，生成契约无变化。jsdom媒体pause提示沿用，未做真实浏览器画面或音频验收。测试使用临时SQLite及模拟WS投影，未做PostgreSQL、公网或真人设备弱网验收。
 - 本轮只扩展当前已支持的角色来源反击父流程。普通角色主动攻击之后的完整护盾／招架／反击／专注伤害父流程、法术攻击护卫、其他反应及强制移动入口、敌人目标及多阵营、完整感官和AI资源策略仍需继续；巨武器逐骰选择和其他战士缺口未完成。Goal3.1仍active，不提升完整风格／战士支持标记，后续PHB职业、高环及Xanathar／Tasha Goal9–13不变。仅本地，未部署、未推送、未修改真人存档。
+
+### Goal3.1 增量K21a：普通攻击的完整伤害分量与防御前数据基础（2026-10-22，本地）
+
+- 接入普通主动攻击受击反应前，审计发现旧 resolve_pending_attack_damage 先对武器／偷袭等取抗性，再分别对Hunter's Mark等附伤取抗性，造成同类型多次向下取整；角色目标此路径还跳过抗性，而旧damage_before_resistance只表示基础部分。现先取得完整原始分量，再用共用typed服务按规范化伤害类型合并，统一应用敌人或角色的抗性／免疫／易伤／状态抗性和狂暴防御，最后一次应用HP及临时HP。武器、战技、偷袭同类型合并，Hex／Divine Favor／Absorb Elements保留各自类型；中文别名与英文同类合并。
+- 规则依据复核[2014 Basic Rules战斗章节](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/combat#DamageResistanceandVulnerability)：抗性与易伤在其他伤害修正之后处理，同一种抗性不重复叠加。共用resolve_typed_damage_resistance返回按类型结算明细，原apply_typed_damage_resistance保留整数接口。resistance_applied按各分量是否改变判断；一种免疫与另一种易伤恰好抵消总值时，仍保留两项调整证据。
+- 普通伤害HTTP、GameLog与WS新增raw_damage、damage_components（原始各来源分量）和damage_resolution_components（规范化合并后的每类原值／最终值）；damage_before_resistance与damage_after_resistance现覆盖整次主目标命中。前端沿用服务器结果显示分类型的原值→最终值，不自行重复算伤害；伤害骰展示仍为实际武器原骰，附伤与最终HP分开记录。API/WS声明与生成类型已同步，旧回执无新字段仍能读取。
+- 原目标在命中与伤害两步之间被移除时，在掷伤害骰和消费一次性附伤前取消该伤害，清理pending_attack并保存可重放回执；已支付的攻击次数不退还，不改打其他敌人。前端显示明确取消，不播放命中反馈或虚构伤害骰。其他战役角色仍由原会话身份校验拒绝。本轮新增字段并不意味着已开放普通主动攻击的防御反应窗口。
+- 新增33项HTTP测试，覆盖敌人与角色目标、普通／暴击、同型奇数取整、中文伤害别名、状态抗性、狂暴不叠加减半、免疫与易伤抵消、临时HP、偷袭与战技附伤、原骰／资源／HP幂等、提交前后故障、原目标移除、日志与WS明细一致。证据 workspace outputs/dnd-complete-20261021/goal31-k21a-*.txt：first两文件50通过（13.74秒）；补职业附伤与取消分支后，regression十三文件432通过（167.12秒），含完整既有combat_endpoints、主动护卫、指挥／反击护卫、偷袭、决斗、持握和WS schema相关回归。集合重叠，不累计为全项目测试；本轮无失败后重写规则断言。
+- frontend六文件181通过（11.65秒），含新明细／异常分量／主攻击日志传递／目标消失取消测试；strict lint、Vite build（5.04秒）、OpenAPI111路径／338.1KB、API types与diff检查通过。沿用jsdom媒体pause提示；没有真实浏览器、PostgreSQL、公网或真人设备弱网验收。
+- 下一步K21b必须衔接普通命中／伤害父流程：目前prepare_attack_roll在命中时已记录奥能打击，offer_hit_maneuver可先发起命中战技和目标豁免，resolve_pending_attack_damage仍即时记录偷袭及消费吸收元素附伤。接入护盾取消命中时，需统一这些时序和一次性效果的提交；不能只在扣HP前弹窗而保留已应用的命中效果。招架需使用本轮原始分量而非已抗性后的数字；普通未命中反击、地狱斥责、反伤与双方专注、原攻击／伤害回执和多人控制交接也需接同一父流程。神圣狂怒的类型选择／每回合时机仍是扩展职业既有缺口，本轮未宣称修复；神圣斩击的角色目标与其他入口也继续。
+- Goal3.1及后续PHB／高环／Xanathar／Tasha Goal9–13保持active规划，不提升完整战士／风格支持标记。全程本地临时SQLite、模拟模型／骰子及WS投影；未部署、未推送、未改真人存档。

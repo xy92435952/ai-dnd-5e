@@ -133,8 +133,21 @@ def group_damage_components(components, *, default_type=None):
 
 def apply_typed_damage_resistance(target, components):
     """Defend one complete hit without mutating HP or the raw components."""
+    return resolve_typed_damage_resistance(target, components)['damage']
+
+
+def resolve_typed_damage_resistance(target, components):
+    """Keep raw and defended totals for every type, including cancelling adjustments."""
     defend = apply_enemy_damage_resistance if isinstance(target, dict) else apply_character_damage_resistance
-    return sum(defend(target, amount, kind)[0] for kind, amount in group_damage_components(components).items())
+    resolved = []
+    for kind, amount in group_damage_components(components).items():
+        final, changed = defend(target, amount, kind)
+        resolved.append({'damage_type': kind, 'damage_before_resistance': amount,
+            'damage_after_resistance': final, 'resistance_applied': changed})
+    return {'raw_damage': sum(item['damage_before_resistance'] for item in resolved),
+        'damage': sum(item['damage_after_resistance'] for item in resolved), 'components': resolved,
+        'resistance_applied': any(item['resistance_applied'] for item in resolved),
+        'resistance_sources': [item['damage_type'] for item in resolved if item['resistance_applied']]}
 
 
 def resolve_incoming_damage(character, pending, *, damage_prevented=0, reaction_type=None, hit_blocked=False):

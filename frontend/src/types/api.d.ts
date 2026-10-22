@@ -2936,6 +2936,14 @@ export interface components {
             combat_over?: boolean | null;
             /** Damage */
             damage?: number | null;
+            /** Damage Components */
+            damage_components?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Damage Resolution Components */
+            damage_resolution_components?: {
+                [key: string]: unknown;
+            }[] | null;
             /** Dice Result */
             dice_result?: {
                 [key: string]: unknown;
@@ -2975,6 +2983,8 @@ export interface components {
              * @default false
              */
             pending_save: boolean;
+            /** Raw Damage */
+            raw_damage?: number | null;
             /** Reaction Prompt */
             reaction_prompt?: {
                 [key: string]: unknown;

@@ -524,6 +524,7 @@ def resolve_damage_extras(
         damage_after_resistance=final_damage,
         resistance_applied=resistance_applied,
         resistance_sources=resistance_sources,
+        damage_components=sustained.damage_components + absorb.damage_components,
     )
 
 

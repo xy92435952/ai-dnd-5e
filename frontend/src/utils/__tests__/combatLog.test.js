@@ -7,6 +7,21 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it('shows each complete damage type even when resistance and vulnerability cancel in the total', () => {
+    const view = buildCombatLogView({ dice_result: { damage: 3, total_damage: 6,
+      damage_resolution_components: [
+        { damage_type: 'slashing', damage_before_resistance: 3, damage_after_resistance: 0, resistance_applied: true },
+        { damage_type: 'necrotic', damage_before_resistance: 3, damage_after_resistance: 6, resistance_applied: true },
+      ] } })
+    const dice = view.sections.find(section => section.kind === 'dice').items
+    expect(dice).toContain('挥砍：3 → 0')
+    expect(dice).toContain('黯蚀：3 → 6')
+  })
+  it('does not invent a zero adjustment from an absent or malformed damage component', () => {
+    const view = buildCombatLogView({ dice_result: { total_damage: 4,
+      damage_resolution_components: [null, {}, { damage_type: 'fire', damage_before_resistance: null, damage_after_resistance: 4 }] } })
+    expect(JSON.stringify(view)).not.toContain('→')
+  })
   it.each([true, false])('explains Protection as an attack modifier rather than fixed damage prevention (%s)', used => {
     const view = buildCombatLogView({ dice_result: { type: 'reaction', reaction_type: used ? 'protection' : 'decline',
       protection: { used, protected_name: '同伴' } } })
