@@ -414,13 +414,18 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
         if 'prone' not in normalize_conditions(context['target_conditions']):
             # Stop before another reactor is offered an attack for a cancelled step.
             movement_stop = {'reason': 'prone', 'to': dict(old_pos)}
+    from services.combat_movement_sweeping_service import start_movement_sweep
+    sweeping, sweeping_prompt = await start_movement_sweep(db, session=session, combat=combat, actor=actor,
+        pending=hit_pending)
     result_payload = {**result.to_dict(), 'actor_id': actor_id, 'target_id': target_id, 'narration': narration}
+    if sweeping:
+        result_payload['sweeping_attack'] = sweeping
     if hit_pending and hit_pending.get('maneuver'):
         result_payload.update(maneuver=deepcopy(hit_pending['maneuver']), maneuver_effect=maneuver_effect,
             maneuver_damage=deepcopy(hit_pending.get('maneuver_damage')))
     if movement_stop:
         result_payload['movement_stop'] = movement_stop
-    return {'attacker': actor.name, 'target': target['name'], 'result': result_payload,
+    return {'attacker': actor.name, 'target': target['name'], 'result': result_payload, 'reaction_prompt': sweeping_prompt,
         'extra_damage_notes': extra_damage_notes,
         'log': GameLog(session_id=session.id, role='player' if actor_id == str(session.player_character_id) else f'companion_{actor.name}',
             content=f'⚔️ 借机攻击！{narration}', log_type='combat', dice_result={'attack': result.attack_roll,

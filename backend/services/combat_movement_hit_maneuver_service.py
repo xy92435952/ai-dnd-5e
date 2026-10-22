@@ -11,8 +11,8 @@ from services.combat_death_save_service import turn_token
 from services.combat_movement_precision_service import FRAME, PROMPT
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 
-# These effects do not create a second target or a second movement parent.
-DIRECT_HIT_MANEUVERS = {'trip', 'goading', 'menacing', 'disarm', 'distracting'}
+# Each effect has a durable continuation under the original movement parent.
+DIRECT_HIT_MANEUVERS = {'trip', 'goading', 'menacing', 'disarm', 'distracting', 'sweeping'}
 
 
 async def save_movement_hit_offer(db, session, combat, actor, context, attack, *, ready=None):
@@ -92,6 +92,12 @@ async def resolve_movement_hit_maneuver(db, *, session, combat, character, req):
             raise HTTPException(409, '当前无法使用这项战技，可以不使用战技并完成原攻击。')
         if name == 'distracting':
             choose_distracting_attack(character, pending)
+        elif name == 'sweeping':
+            from services.combat_hit_maneuver_service import choose_sweeping_attack
+            from services.dnd_rules import roll_dice
+            await choose_sweeping_attack(db, session=session, combat=combat, character=character,
+                pending=pending, target_id=req.target_id)
+            pending['sweeping_damage_roll'] = roll_dice(pending['maneuver']['die'])
         else:
             next_prompt = await choose_saving_maneuver(db, session=session, combat=combat, character=character,
                 pending=pending, name=name, item_key=req.maneuver_item_key)
@@ -104,6 +110,10 @@ async def resolve_movement_hit_maneuver(db, *, session, combat, character, req):
     label = '准备攻击' if frame['source'] == 'ready' else '借机攻击'
     narration = f"{character.name}{'不使用命中战技' if declining else '已选择命中战技'}，{'等待目标豁免' if next_prompt else '继续结算原' + label}。"
     dice = pending.get('maneuver_damage')
+    if pending.get('sweeping_damage_roll'):
+        sweep = pending['sweeping_damage_roll']
+        dice = {'faces': int(pending['maneuver']['die'][2:]), 'count': 1, 'rolls': sweep['rolls'],
+            'result': sweep['total'], 'total': sweep['total'], 'label': '横扫攻击优势骰'}
     effect = {'type': 'hit_maneuver', 'accepted': not declining, 'target_id': context['target_id'],
         'maneuver': deepcopy(pending.get('maneuver')), 'class_resources': dict(character.class_resources or {})}
     result = {'action': 'reaction', 'actor_id': str(character.id), 'reaction_type': req.reaction_type,

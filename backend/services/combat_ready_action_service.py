@@ -574,6 +574,10 @@ async def _resolve_ready_attack(
         from services.combat_maneuver_save_service import apply_maneuver_condition
         maneuver_effect = await apply_maneuver_condition(db, session=session, combat=combat,
             pending=maneuver_pending, enemies=enemies, target_state=target_state)
+    from services.combat_movement_sweeping_service import start_movement_sweep
+    sweeping, sweeping_prompt = await start_movement_sweep(db, session=session, combat=combat, actor=actor,
+        pending=maneuver_pending, waiting_primary=bool(reaction_prompt or (incoming_result or {}).get('awaiting_damage')))
+    reaction_prompt = sweeping_prompt or reaction_prompt
 
     # Ready already paid an action when declared. This attack spends only the
     # reaction and must not consume/refresh an attack in the actor's own turn.
@@ -633,6 +637,7 @@ async def _resolve_ready_attack(
         "damage_components": list(prepared.damage_components),
         "reaction_used": True,
         "actor_state": actor_state,
+        **({'sweeping_attack': sweeping} if sweeping else {}),
         **({'maneuver': maneuver_pending['maneuver'], 'maneuver_damage': prepared.maneuver_damage,
             'maneuver_effect': maneuver_effect} if maneuver_pending else {}),
         **({'precision_unavailable': precision_unavailable} if precision_unavailable else {}),
@@ -649,6 +654,7 @@ async def _resolve_ready_attack(
         dice_result=dice_result,
     ))
 
+    from services.combat_move_continuation_service import public_move_state
     return {
         "type": "ready_action",
         "action_type": "attack",
@@ -661,6 +667,7 @@ async def _resolve_ready_attack(
         "target_id": prepared.target_id,
         "target_name": prepared.target_name,
         "attack_result": prepared.attack_result,
+        **({'sweeping_attack': sweeping} if sweeping else {}),
         **({'maneuver': maneuver_pending['maneuver'], 'maneuver_damage': prepared.maneuver_damage,
             'maneuver_effect': maneuver_effect} if maneuver_pending else {}),
         "actor_state": actor_state,
@@ -672,10 +679,11 @@ async def _resolve_ready_attack(
         "target_new_hp": target_new_hp,
         "target_state": target_state,
         "target_is_enemy": prepared.target_is_enemy,
-        "turn_state": updated_turn_state,
+        "turn_state": public_move_state(updated_turn_state),
         "narration": narration,
         **({'awaiting_damage': incoming_result['awaiting_damage'],
             'incoming_attack': incoming_result.get('incoming_attack'), 'reaction_prompt': reaction_prompt} if incoming_result else {}),
+        **({'reaction_prompt': reaction_prompt} if reaction_prompt else {}),
     }
 
 

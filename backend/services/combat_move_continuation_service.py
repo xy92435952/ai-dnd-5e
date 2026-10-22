@@ -18,7 +18,7 @@ from services.combat_movement_frame_service import (
 
 async def resolve_movement_hit(db, session, combat, character, *, attacker, result,
                                damage_components, movement_stop=None, is_ranged=False, source='opportunity',
-                               deferred_hit_effects=None, movement_owner_id=None):
+                               deferred_hit_effects=None, movement_owner_id=None, pending_metadata=None):
     movement_owner_id = str(movement_owner_id or character.id)
     if not result.attack_roll['hit']:
         from services.combat_riposte_service import offer_riposte
@@ -37,6 +37,7 @@ async def resolve_movement_hit(db, session, combat, character, *, attacker, resu
         damage_type=result.damage_type or damage_components[0]['damage_type'],
         damage_components=damage_components, is_ranged=is_ranged)
     pending['movement_owner_id'] = movement_owner_id
+    pending.update(deepcopy(pending_metadata or {}))
     if deferred_hit_effects:
         pending['deferred_hit_effects'] = deepcopy(deferred_hit_effects)
         pending['hit_confirmed'] = bool(deferred_hit_effects.get('hit_confirmed'))
@@ -53,7 +54,7 @@ async def resolve_movement_hit(db, session, combat, character, *, attacker, resu
         payload['movement_stop' if settled else 'pending_movement_stop'] = movement_stop
     if settled:
         payload['incoming_attack'] = {key: value for key, value in settled.items() if key != 'reaction_prompt'}
-    label = '借机攻击' if source == 'opportunity' else '准备攻击'
+    label = {'opportunity': '借机攻击', 'sweeping': '横扫攻击'}.get(source, '准备攻击')
     narration = (f"⚔️ {label}！{attacker['name']} 对 {character.name} 命中，等待防御反应。"
                  if not settled else f"⚔️ {label}！{attacker['name']} 对 {character.name} 造成 {settled['damage']} 点伤害。")
     payload['narration'] = narration
@@ -289,6 +290,8 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         if settled and str((settled.get('target_state') or {}).get('target_id')) == str(active_target):
             record_settled_movement_hit(combat, owner_id, settled)
         await refresh_movement_hit_state(db, combat, owner_id, req.character_id, response)
+        from services.combat_movement_sweeping_service import resume_movement_sweeps
+        await resume_movement_sweeps(db, session=session, combat=combat, owner_id=owner_id, settled=settled)
         state = get_turn_state(combat, owner_id)
         move_req = MoveRequest(**frame['request'])
         projected = await project_pending_reactions(db, combat)

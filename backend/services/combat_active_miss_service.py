@@ -37,7 +37,7 @@ async def stage_active_miss(db, *, session, combat, character, pending, origin, 
 
 def public_miss_state(state):
     frame = state.get(FRAME)
-    result = {key: value for key, value in state.items() if key not in {FRAME, 'ready_trigger_decision', 'opportunity_trigger_decision', 'movement_attack_continuation'}}
+    result = {key: value for key, value in state.items() if key not in {FRAME, 'ready_trigger_decision', 'opportunity_trigger_decision', 'movement_attack_continuation', 'movement_attack_aftermath'}}
     if frame:
         result['pending_attack_intent'] = deepcopy(frame['origin']['payload'])
         result['pending_attack'] = {**deepcopy(frame['pending']), 'pending_save': True, 'pending_riposte': True}

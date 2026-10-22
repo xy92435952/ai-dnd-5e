@@ -151,6 +151,7 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
         prompt = await offer_after_incoming_damage(db, session, combat, character, pending, damage)
     prompt = prompt or retaliation_prompt
     return {"damage": damage, "damage_before_reaction": int(event["damage"]),
+        **{key: pending[key] for key in ('movement_sweep_id', 'movement_sweep_actor_id') if key in pending},
         **({'maneuver_effect': maneuver_effect} if maneuver_effect else {}),
         "damage_basis": pending.get("damage_basis", "defended_legacy"),
         "hit_blocked": bool(hit_blocked), "damage_application": damage_result,

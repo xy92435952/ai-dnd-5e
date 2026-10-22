@@ -809,3 +809,9 @@ Goal3.1增量K26g（2026-10-23，本地未部署）：准备／借机武器攻�
 ### Goal 3.1 K26i 接续（2026-10-23，本地未部署）
 
 准备武器攻击接入与借机共用的五种直接命中战技：save_movement_hit_offer保存原武器骰、ready声明、movement_owner_id与depth。人工目标的Shield先以before_hit_confirmation确认命中，挡下不花优势骰；命中后选择战技／等待目标吟游激励与不屈，最后才进行伤害防御、伤害及条件结算。hit_confirmed阻止同一命中重复询问Shield，原反应与弹药只付一次。movement_attack来源的战技豁免从私有movement_attack_continuation恢复，不写普通pending_attack、不独立提交；所有选择归普通／推离／嵌套反应移动父事务提交。新增34HTTP与1前端，最终八文件266和前端113通过，strict lint/build/OpenAPI111/types/12文件compile/diff通过；原始夹具失败和范围见专项K26i。推离／机动／横扫等在反应攻击入口、突刺、AI战技与完整EK／战士终验继续，Goal3.1 active；仅本地，未部署推送或改真人档。
+
+
+### Goal 3.1 K26j 接续（2026-10-23，本地未部署）
+- 准备近战／借机横扫接入持久第二目标选择，复用原攻击检定和单次优势骰；原目标防御完成后，第二目标可护盾／格挡／专注不屈。新增私有aftermath及准确父移动深度，嵌套移动、最后敌人、故障重发及双人权限已验，公共快照隐藏恢复帧。
+- 新增26项HTTP；最终七文件196通过（97.05s），前端113、strict lint/build/OpenAPI111/types及12文件编译通过。原夹具失败及完整证据见专项文档，批次不累加；无线上、PG、浏览器画面或真实模型验收。
+- 普通横扫仅复用数学，第二目标完整防御仍待续；反应推离／机动与其危险豁免父链、突刺、AI主动战技、旧怪物准备入口及完整EK／战士终验尚未完成。Goal3.1 active，后续PHB及Xanathar／Tasha范围不变。
