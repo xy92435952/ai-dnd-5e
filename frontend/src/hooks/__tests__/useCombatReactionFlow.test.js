@@ -15,6 +15,25 @@ function props(overrides = {}) {
 }
 
 describe('reaction command lifecycle', () => {
+  it('applies the final pushed position and keeps the original attack recovery under player control', async () => {
+    useReaction.mockResolvedValue({ reaction_resolved: true, attack_roll_resumed: true,
+      pending_save: false, pending_pushing: false, pending_movement: false, reaction_prompt: null,
+      target_state: { target_id: 'hero', hp_current: 18, position: { x: 5, y: 9 } },
+      actor_state: { target_id: 'hero', hp_current: 18, class_resources: { indomitable_remaining: 1 } },
+      maneuver_effect: { name: 'pushing', distance_ft: 15 }, turn_state: { movement_used: 3, reaction_used: false } })
+    const deps = props({ reactionPrompt: { trigger: 'failed_saving_throw', reactor_character_id: 'hero',
+      pending_reaction_id: 'push-hazard' } })
+    const hook = renderHook(() => useCombatReactionFlow(deps))
+    await act(async () => hook.result.current.handleReaction('indomitable'))
+    const update = deps.setCombat.mock.calls[0][0]
+    const result = update({ entities: { hero: { hp_current: 20 } }, entity_positions: { hero: { x: 5, y: 7 } } })
+    expect(result.entity_positions.hero).toEqual({ x: 5, y: 9 })
+    expect(result.entities.hero.hp_current).toBe(18)
+    expect(deps.setClassResources).toHaveBeenCalledWith({ indomitable_remaining: 1 })
+    expect(deps.setTurnState).toHaveBeenCalledWith({ movement_used: 3, reaction_used: false })
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+  })
+
   it('keeps a reaction route waiting on the next hazard while showing only the current saver resources', async () => {
     const next = { trigger: 'failed_saving_throw', reactor_character_id: 'passenger', pending_reaction_id: 'hazard-2' }
     useReaction.mockResolvedValue({ pending_movement: true, pending_save: true, reaction_resolved: true,

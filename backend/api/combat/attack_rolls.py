@@ -560,7 +560,8 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
         db.add(conc_log)
 
     if aftermath_prompt:
-        followups = {'combat_over': False, 'outcome': None, 'can_smite': False, 'pending_movement': False,
+        followups = {'combat_over': False, 'outcome': None, 'can_smite': False,
+            'pending_movement': bool((maneuver_effect or {}).get('pending_movement')),
             'turn_state': _get_ts(combat, attacker_entity_id)}
     else:
         followups = await finish_attack_followups(db, session=session, combat=combat, player=player, pending=pending)
@@ -619,6 +620,7 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
         "can_smite":            followups["can_smite"],
         "pending_movement": followups["pending_movement"],
         "pending_save": bool(aftermath_prompt),
+        "pending_pushing": bool(aftermath_state.get("pending_pushing")),
         "pending_concentration": bool(aftermath_state.get("pending_concentration")),
         "pending_retaliation": bool(aftermath_state.get("pending_retaliation")),
         "pending_after_damage": bool(aftermath_state.get("pending_after_damage")),
@@ -680,6 +682,7 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
             weapon_resource=pending.get("weapon_resource"),
             concentration_check=conc_log.dice_result if conc_log else None,
             reaction_prompt=aftermath_prompt, pending_save=bool(aftermath_prompt),
+            pending_pushing=bool(aftermath_state.get("pending_pushing")),
             pending_concentration=bool(aftermath_state.get("pending_concentration")),
             pending_retaliation=bool(aftermath_state.get("pending_retaliation")),
             pending_after_damage=bool(aftermath_state.get("pending_after_damage")),

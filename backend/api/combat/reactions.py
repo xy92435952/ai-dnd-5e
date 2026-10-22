@@ -459,7 +459,7 @@ async def _use_reaction(
     from services.combat_reaction_spell_timing_service import SPELL_REACTIONS, require_reaction_spell_timing, record_reaction_spell
     if req.reaction_type in SPELL_REACTIONS:
         require_reaction_spell_timing(combat, player_id, ts)
-    if ((ts.get('pending_indomitable') or {}).get('continuation') or {}).get('source') == 'active_attack':
+    if ((ts.get('pending_indomitable') or {}).get('continuation') or {}).get('source') in {'active_attack', 'pushing'}:
         from services.combat_indomitable_decision_service import resolve_indomitable_decision
         return await resolve_indomitable_decision(db, session=session, combat=combat, character=player, req=req, user_id=user_id)
     if (ts.get('pending_attack_reaction') or {}).get('active_damage_owner_id'):

@@ -31,6 +31,38 @@ function setup(overrides = {}) {
 async function run(result) { await act(async () => result.current.handleAttack()) }
 
 describe('authoritative combat attacks', () => {
+  it('keeps settled pushing damage recoverable until the hazard choice finishes', async () => {
+    const prompt = { reactor_character_id: 'ward', trigger: 'failed_saving_throw', pending_reaction_id: 'push-hazard' }
+    damageRoll.mockResolvedValueOnce({ ...damage, pending_pushing: true, pending_movement: true,
+      pending_save: true, reaction_prompt: prompt })
+    const first = setup({ setReactionPrompt: vi.fn() })
+    await run(first.result)
+    expect(first.result.current.attackNeedsRecovery).toBe(true)
+    expect(first.deps.setSelectedTarget).not.toHaveBeenCalled()
+    expect(first.deps.setReactionPrompt).toHaveBeenCalledWith(prompt)
+    expect(first.deps.addLog).toHaveBeenCalledWith(expect.objectContaining({
+      rule_result: '实际伤害 10；原攻击已结算，等待推离途中的豁免',
+    }))
+    const intent = attackRoll.mock.calls[0][1]
+    first.unmount()
+    const next = setup()
+    await run(next.result)
+    expect(attackRoll.mock.calls[1][1]).toEqual(intent)
+    expect(damageRoll.mock.calls[1]).toEqual(['session', 'hit-1'])
+    expect(next.result.current.attackNeedsRecovery).toBe(false)
+  })
+
+  it('waits for a snapshot-recovered push without submitting weapon damage again', async () => {
+    const pending = { ...hit, pending_save: true, pending_pushing: true }
+    const hook = setup({ combat: { combat_id: 'battle', turn_states: { hero: { pending_attack: pending } } } })
+    expect(hook.result.current.attackWaitingForSave).toBe(true)
+    await run(hook.result)
+    expect(damageRoll).not.toHaveBeenCalled()
+    expect(attackRoll).not.toHaveBeenCalled()
+    expect(hook.deps.setError).toHaveBeenCalledWith(expect.stringContaining('等待推离途中的豁免'))
+    expect(hook.deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+  })
+
   it('keeps a missed attack recoverable until Riposte finishes without rolling its damage', async () => {
     const prompt = { reactor_character_id: 'ward', trigger: 'melee_attack_missed' }
     attackRoll.mockResolvedValueOnce({ ...hit, hit: false, pending_save: true, pending_riposte: true, reaction_prompt: prompt })
@@ -136,7 +168,7 @@ describe('authoritative combat attacks', () => {
     expect(attackRoll).not.toHaveBeenCalled()
     expect(hook.deps.setError).toHaveBeenCalledWith(expect.stringContaining('等待伤后反应'))
   })
-  it.each(['pending_concentration', 'pending_retaliation', 'pending_after_damage'])('does not show a late %s prompt on another selected actor', async flag => {
+  it.each(['pending_concentration', 'pending_retaliation', 'pending_after_damage', 'pending_pushing'])('does not show a late %s prompt on another selected actor', async flag => {
     let finish
     damageRoll.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
     const hook = setup({ setReactionPrompt: vi.fn() })

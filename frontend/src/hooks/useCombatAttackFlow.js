@@ -185,6 +185,7 @@ export function useCombatAttackFlow({
       }
       if (attack.pending_save || attack.maneuver?.save_pending) {
         setError(attack.pending_after_damage ? '原攻击伤害已经结算，正在等待伤后反应及豁免选择；可以刷新进度。'
+          : attack.pending_pushing ? '原攻击伤害已经结算，正在等待推离途中的豁免选择；可以刷新进度。'
           : attack.pending_riposte ? '原攻击未命中，正在等待反击及后续选择；可以刷新进度。'
           : attack.pending_retaliation ? '原攻击伤害已经结算，正在等待反伤减免选择；可以刷新进度。'
           : attack.pending_concentration ? '伤害已经结算，正在等待专注豁免选择；可以刷新进度。'
@@ -215,17 +216,18 @@ export function useCombatAttackFlow({
         }
         return
       }
-      if (damage.pending_concentration || damage.pending_retaliation || damage.pending_after_damage) {
+      const aftermathPending = damage.pending_concentration || damage.pending_retaliation || damage.pending_after_damage || damage.pending_pushing
+      if (aftermathPending) {
         remember({ ...saved, pending: { ...attack, pending_save: true,
           pending_concentration: Boolean(damage.pending_concentration), pending_retaliation: Boolean(damage.pending_retaliation),
-          pending_after_damage: Boolean(damage.pending_after_damage), pending_damage: false } })
+          pending_after_damage: Boolean(damage.pending_after_damage), pending_pushing: Boolean(damage.pending_pushing), pending_damage: false } })
       } else {
         remember(null)
         completed = true
       }
       needsRefresh = !damage.combat_over
       if (!stillActive()) return
-      if (damage.pending_concentration || damage.pending_retaliation || damage.pending_after_damage) setReactionPrompt?.(damage.reaction_prompt || null)
+      if (aftermathPending) setReactionPrompt?.(damage.reaction_prompt || null)
       if (damage.resolution === 'interrupted') {
         addLog({ role: 'system', content: damage.narration, log_type: 'combat',
           dice_result: damage.dice_result, rule_result: '攻击已取消' })
@@ -254,7 +256,7 @@ export function useCombatAttackFlow({
           ...(damage.maneuver_damage ? { maneuver_damage: damage.maneuver_damage } : {}),
           ...(damage.maneuver_effect ? { maneuver_effect: damage.maneuver_effect } : {}),
           ...(damage.sweeping_attack ? { sweeping_attack: damage.sweeping_attack } : {}) },
-        rule_result: `实际伤害 ${damage.total_damage}${damage.pending_after_damage ? '；原攻击已结算，等待伤后反应' : damage.pending_retaliation ? '；原攻击已结算，等待反伤减免' : damage.pending_concentration ? '；等待专注豁免，已扣除HP' : ''}`,
+        rule_result: `实际伤害 ${damage.total_damage}${damage.pending_after_damage ? '；原攻击已结算，等待伤后反应' : damage.pending_pushing ? '；原攻击已结算，等待推离途中的豁免' : damage.pending_retaliation ? '；原攻击已结算，等待反伤减免' : damage.pending_concentration ? '；等待专注豁免，已扣除HP' : ''}`,
         state_changes: buildCombatStateChangeSummary(damage, { targetName: attack.target_name }),
       })
       if (damage.sneak_attack_damage > 0) addLog({ role: 'system', log_type: 'system',
@@ -295,5 +297,5 @@ export function useCombatAttackFlow({
     setClassResources, setReactionPrompt, command, pendingAttack, pending, key, remember])
 
   return { handleAttack, onAttackManeuverResolved, attackNeedsRecovery: Boolean(command || pendingAttack),
-    attackWaitingForSave: Boolean(pending?.pending_defense || pending?.pending_damage || pending?.pending_concentration || pending?.pending_retaliation || pending?.pending_riposte || pending?.pending_after_damage || pending?.maneuver?.save_pending) }
+    attackWaitingForSave: Boolean(pending?.pending_defense || pending?.pending_damage || pending?.pending_concentration || pending?.pending_retaliation || pending?.pending_riposte || pending?.pending_after_damage || pending?.pending_pushing || pending?.maneuver?.save_pending) }
 }

@@ -45,6 +45,12 @@ def live_target_state(character):
 async def aftermath_prompts(db, combat, owner_id, attack_id):
     from services.combat_active_after_damage_service import active_after_prompts
     prompts = concentration_prompts(combat, owner_id, attack_id)
+    for state in (combat.turn_states or {}).values():
+        prompt = state.get('pending_indomitable') or {}
+        saved = prompt.get('continuation') or {}
+        if (saved.get('source') == 'pushing' and saved.get('owner_id') == str(owner_id)
+                and saved.get('pending_attack_id') == attack_id):
+            prompts.append(prompt)
     for state in (await project_pending_reactions(db, combat)).values():
         pending = state.get('pending_attack_reaction') or {}
         if pending.get('active_aftermath_owner_id') == str(owner_id) and pending.get('pending_attack_id') == attack_id:
@@ -55,16 +61,21 @@ async def aftermath_prompts(db, combat, owner_id, attack_id):
 def waiting_flags(prompts):
     from services.combat_active_after_damage_service import after_context, OWNER
     return {'pending_save': bool(prompts),
-        'pending_concentration': any(item.get('trigger') == 'failed_saving_throw' for item in prompts),
+        'pending_pushing': any((item.get('continuation') or {}).get('source') == 'pushing' for item in prompts),
+        'pending_concentration': any(item.get('trigger') == 'failed_saving_throw'
+            and (item.get('continuation') or {}).get('source') != 'pushing' for item in prompts),
         'pending_retaliation': any(item.get('active_aftermath_owner_id') for item in prompts),
         'pending_after_damage': any(after_context(item).get(OWNER) for item in prompts)}
 
 
 async def stage_active_aftermath(db, combat, actor, pending, *, session, damage, retaliation, hp_before):
     from services.combat_active_after_damage_service import after_events, advance_after_events
+    pushing = pending.pop('pushing_progress', None)
     frame = {'combat_id': str(combat.id), 'turn_token': turn_token(combat),
         'pending': deepcopy(pending), 'receipts': [],
         'after_damage_events': after_events(actor.id, pending, damage, retaliation, hp_before)}
+    if pushing:
+        frame['pushing'] = deepcopy(pushing)
     prompts = await aftermath_prompts(db, combat, actor.id, pending['pending_attack_id'])
     if not prompts:
         prompt = await advance_after_events(db, session, combat, actor, frame)
@@ -156,6 +167,7 @@ async def resume_active_concentration(db, *, session, combat, character, req, co
             target_id=str(character.id), target_state=updated, actor_state=updated, narration=log.content,
             concentration_check=log.dice_result, reaction_prompt=response['reaction_prompt'],
             pending_save=response['pending_save'], pending_concentration=response['pending_concentration'],
+            pending_pushing=response['pending_pushing'], pending_movement=response.get('pending_movement', False),
             pending_after_damage=response['pending_after_damage'],
             pending_retaliation=response['pending_retaliation'], combat_over=root.get('combat_over', False), outcome=root.get('outcome')), db=db)
     return await _project_combat_event_for_user(db, session, user_id, response)
@@ -176,6 +188,10 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
         retaliation.update(target_new_hp=source.hp_current,
             target_state={**retaliation.get('target_state', {}), **live_target_state(source)})
     prompts = await aftermath_prompts(db, combat, owner_id, pending['pending_attack_id'])
+    if not prompts and frame.get('pushing'):
+        from services.combat_pushing_hazard_service import advance_saved_push
+        await advance_saved_push(db, session=session, combat=combat, frame=frame, root=root)
+        prompts = await aftermath_prompts(db, combat, owner_id, pending['pending_attack_id'])
     if not prompts:
         offered = await advance_after_events(db, session, combat, source, frame, root)
         if offered:
@@ -197,6 +213,9 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
     waiting = {**waiting_flags(prompts),
         'reaction_prompt': prompt, 'combat_revision': combat_revision_after_commit(db, session),
         'combat_over': root.get('combat_over', False), 'outcome': root.get('outcome')}
+    if (root.get('maneuver_effect') or {}).get('name') == 'pushing':
+        from services.combat_pushing_hazard_service import refresh_pushing_states
+        refresh_pushing_states(combat, source, target, root)
     root.update(**waiting, turn_state=public_state(combat, owner_id), class_resources=dict(source.class_resources or {}))
     remember_combat_response(session, key=root_key, combat_id=str(combat.id), actor_id=owner_id,
         payload={'pending_attack_id': pending['pending_attack_id']}, response=root)
@@ -207,6 +226,15 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
     response_target = source if response_target_id == str(source.id) else target if response_target_id == str(target.id) else None
     if response_target:
         response['target_state'] = {**response['target_state'], **live_target_state(response_target)}
+    if (root.get('maneuver_effect') or {}).get('name') == 'pushing':
+        response.update(maneuver_effect=deepcopy(root['maneuver_effect']),
+            target_results=deepcopy(root.get('target_results', [])), entity_positions=deepcopy(combat.entity_positions))
+        response['narration'] += ' ' + root['maneuver_effect']['narration']
+        response['dice_result'] = {**(response.get('dice_result') or {}), 'maneuver_effect': deepcopy(root['maneuver_effect'])}
+        for field in ('actor_state', 'target_state'):
+            state = response.get(field) or {}
+            if state.get('target_id') in combat.entity_positions:
+                state['position'] = deepcopy(combat.entity_positions[state['target_id']])
     key = f'reaction:{req.pending_reaction_id}'
     for origin in frame['receipts']:
         old = combat_receipt(session, origin['key'])
@@ -215,9 +243,20 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
         actor = source if origin['actor_id'] == str(source.id) else target
         child = {**deepcopy(old.response), **waiting, 'actor_state': live_target_state(actor),
             'class_resources': dict(actor.class_resources or {}), 'turn_state': public_state(combat, actor.id)}
+        if (root.get('maneuver_effect') or {}).get('name') == 'pushing':
+            child.update(maneuver_effect=deepcopy(root['maneuver_effect']),
+                target_results=deepcopy(root.get('target_results', [])),
+                entity_positions=deepcopy(combat.entity_positions), pending_movement=bool(root.get('pending_movement')))
+            if (child.get('dice_result') or {}).get('maneuver_effect'):
+                child['dice_result']['maneuver_effect'] = deepcopy(root['maneuver_effect'])
         target_id = (child.get('target_state') or {}).get('target_id')
         current_target = source if target_id == str(source.id) else target if target_id == str(target.id) else actor
         child['target_state'] = {**(child.get('target_state') or {}), **live_target_state(current_target)}
+        if (root.get('maneuver_effect') or {}).get('name') == 'pushing':
+            for field in ('actor_state', 'target_state'):
+                state = child.get(field) or {}
+                if state.get('target_id') in combat.entity_positions:
+                    state['position'] = deepcopy(combat.entity_positions[state['target_id']])
         if 'target_new_hp' in child:
             child['target_new_hp'] = current_target.hp_current
         if (child.get('reaction_effect') or {}).get('retaliation'):

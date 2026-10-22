@@ -164,22 +164,64 @@ async def apply_pushing(db, *, session, combat, pending, enemies, target_state):
     plan = plan_push(combat, source_id=maneuver['source_id'], target_id=identity, distance_ft=maneuver['distance_ft'])
     result.update({k: v for k, v in plan.items() if k != 'distance_ft'})
     result['path'] = []
-    for point in plan['path']:
-        old = dict(combat.entity_positions[identity])
-        if terrain_kind((combat.grid_data or {}).get(f"{point['x']}_{point['y']}")) in WALL_TERRAIN | TOTAL_COVER_TERRAIN:
-            result['blocked_by'] = 'obstacle'
-            break
-        if any(str(other) != identity and pos == point for other, pos in combat.entity_positions.items()):
-            result['blocked_by'] = 'occupied'
-            break
-        combat.entity_positions = {**combat.entity_positions, identity: dict(point)}
-        flag_modified(combat, 'entity_positions')
-        result['path'].append(dict(point))
-        result['distance_ft'] += 5
-        result['target_results'].extend(await _release_separated_grapples(db, session, combat, enemies, identity))
-        hazard = await _hazard_damage(db, session, combat, enemies, identity, point)
-        if hazard:
-            result['hazards'].append(hazard)
+    progress = {'plan': plan, 'cursor': 0, 'phase': 'enter', 'result': result,
+        'position': deepcopy(plan['from'])}
+    # A weapon hit can already be waiting on concentration. Never overwrite
+    # that saved Indomitable prompt with the destination's environmental save.
+    from services.combat_active_aftermath_service import concentration_prompts
+    if concentration_prompts(combat, maneuver['source_id'], pending['pending_attack_id']):
+        result['pending_movement'] = True
+        await _summarize_push(db, session, combat, enemies, identity, result, target_state)
+    else:
+        await advance_pushing(db, session=session, combat=combat, pending=pending,
+            enemies=enemies, target_state=target_state, progress=progress)
+    if result.get('pending_movement'):
+        pending['pushing_progress'] = progress
+    return result
+
+
+async def advance_pushing(db, *, session, combat, pending, enemies, target_state, progress):
+    from services.combat_hazard_decision_service import hazard_with_choice
+    identity, result, plan = str(pending['target_id']), progress['result'], progress['plan']
+    result['pending_movement'] = False
+    position = (combat.entity_positions or {}).get(identity)
+    if position is None:
+        raise HTTPException(409, '推离目标已不在战场，请刷新。')
+    if position != progress['position']:
+        result['blocked_by'] = 'interrupted'
+        await _summarize_push(db, session, combat, enemies, identity, result, target_state)
+        return result
+    while progress['cursor'] < len(plan['path']):
+        point = plan['path'][progress['cursor']]
+        old = progress.get('old_position') if progress['phase'] != 'enter' else dict(combat.entity_positions[identity])
+        if progress['phase'] == 'enter':
+            from services.combat_movement_cost_service import movement_blocked_cells
+            if movement_blocked_cells(combat.grid_data, old, point):
+                result['blocked_by'] = 'obstacle'
+                break
+            if any(str(other) != identity and pos == point for other, pos in combat.entity_positions.items()):
+                result['blocked_by'] = 'occupied'
+                break
+            combat.entity_positions = {**combat.entity_positions, identity: dict(point)}
+            flag_modified(combat, 'entity_positions')
+            result['path'].append(dict(point))
+            result['distance_ft'] += 5
+            result['target_results'].extend(await _release_separated_grapples(db, session, combat, enemies, identity))
+            progress.update(phase='hazard', old_position=old, position=deepcopy(point))
+        if progress['phase'] == 'hazard':
+            async def damage_resolver(**resolved):
+                return await _hazard_damage(db, session, combat, enemies, identity, point, **resolved)
+            hazard, prompt = await hazard_with_choice(db, session=session, combat=combat,
+                entity_id=identity, position=point, continuation={'source': 'pushing',
+                    'owner_id': str(pending['maneuver']['source_id']),
+                    'pending_attack_id': pending['pending_attack_id'], 'cursor': progress['cursor']},
+                damage_resolver=damage_resolver)
+            if prompt:
+                result['pending_movement'] = True
+                break
+            if hazard:
+                result['hazards'].append(hazard)
+            progress['phase'] = 'ready'
         # Forced displacement itself never invokes opportunity attacks. Ready
         # actions still observe movement; a readied *voluntary* move can provoke.
         session.game_state = {**session.game_state, 'enemies': enemies}
@@ -200,6 +242,12 @@ async def apply_pushing(db, *, session, combat, pending, enemies, target_state):
         if combat.entity_positions.get(identity) != point:
             result['blocked_by'] = 'interrupted'
             break
+        progress.update(cursor=progress['cursor'] + 1, phase='enter', position=deepcopy(point))
+    await _summarize_push(db, session, combat, enemies, identity, result, target_state)
+    return result
+
+
+async def _summarize_push(db, session, combat, enemies, identity, result, target_state):
     entity = await _entity(db, session, enemies, identity)
     if target_state is not None:
         target_state.update(position=deepcopy(combat.entity_positions[identity]),
@@ -223,4 +271,5 @@ async def apply_pushing(db, *, session, combat, pending, enemies, target_state):
         result['narration'] += '路线受阻，停在最后可用位置。'
     if result['hazards']:
         result['narration'] += f"危险地形另造成{sum(h['final_damage'] for h in result['hazards'])}点伤害。"
-    return result
+    if result.get('pending_movement'):
+        result['narration'] += '等待途中效果结算后继续推离。'

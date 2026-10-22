@@ -65,6 +65,10 @@ async def hazard_with_choice(db, *, session, combat, entity_id, position, contin
 
 
 async def resume_hazard_save(db, *, session, combat, character, req, continuation, save):
+    if continuation.get('source') == 'pushing':
+        from services.combat_pushing_hazard_service import resume_pushing_hazard
+        return await resume_pushing_hazard(db, session=session, combat=combat, character=character,
+            req=req, continuation=continuation, save=save)
     if continuation.get('source') == 'arcane_charge':
         from services.arcane_charge_hazard_service import resume_arcane_charge_hazard
         return await resume_arcane_charge_hazard(db, session=session, combat=combat, character=character,
