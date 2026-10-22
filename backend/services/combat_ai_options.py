@@ -269,6 +269,11 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
         from services.combat_ai_bonus_maneuver_service import add_rally_options
         add_rally_options(options, actor=actor, friends=friends, positions=positions, grid_data=grid_data)
 
+    from services.combat_ai_budget_service import decision_allowed
+    options = [option for option in options if decision_allowed(actor.get('turn_state') or {}, option)]
+    if not options:
+        add('end_turn', reason='本回合已无可用行动，结束回合')
+
     # Survival and urgent rescue are priorities, not requests to make the model
     # role-play ignoring information it was given. Everyone uses the same pool.
     urgent = [o for o in options if o['_score'] >= 100]

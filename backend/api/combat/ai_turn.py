@@ -22,7 +22,6 @@ from api.combat._shared import (
     _get_ts,
     _get_turn_advance_lock,
     _project_combat_event_for_user,
-    _reset_ts,
 )
 from api.combat.ai_turn_utils import advance_ai_turn, resolve_ai_end_of_turn
 from api.combat.ai_turn_context import build_ai_turn_context
@@ -142,7 +141,19 @@ async def ai_combat_turn(
         # ordinary encounters. Intermediate legs must never publish partial turns.
         try:
             with atomic_combat_batch(db):
-                result = await _ai_combat_turn_locked(session_id, req, db, session, user_id)
+                from services.combat_ai_budget_service import merge_action_results
+                action_results = []
+                while True:
+                    step = await _ai_combat_turn_locked(session_id, req, db, session, user_id)
+                    action_results.append(step)
+                    if step.get('combat_over') or not step.get('ai_turn_continues'):
+                        break
+                    # A normal action, its paid Surge and an optional bonus spell.
+                    # Invalid legacy budgets roll back rather than loop indefinitely.
+                    if len(action_results) >= 4:
+                        raise HTTPException(409, "AI action budget did not settle; refresh combat state")
+                    await db.flush()
+                result = merge_action_results(action_results)
                 over, outcome = bool((result or {}).get('combat_over')), (result or {}).get('outcome')
                 if not over and automatic_objective(combat):
                     over, outcome = await check_and_cleanup_combat_outcome(
@@ -201,23 +212,16 @@ async def _ai_combat_turn_locked(
     positions  = dict(combat.entity_positions or {})
     is_enemy   = actor_id in [e["id"] for e in enemies]
 
-    # ── 回合开始：重置施动者回合状态 ────────────────────────
+    from services.combat_ai_budget_service import initialize_ai_budget, begin_ai_action, decision_allowed
     ai_atk_max, ai_move_max = await _calc_entity_turn_limits(db, session, actor_id)
     current_turn_state = _get_ts(combat, actor_id)
     resume_attack = current_turn_state.get("ai_attack_continuation")
-    # Paid attacks still need their log, turn-end and victory settlement even
-    # when a nested reaction incapacitates the source. No new attack is taken.
     paid_attack_complete = bool((resume_attack or {}).get('post_attack')
         or (resume_attack or {}).get('ai_aftermath_id')
         or ((resume_attack or {}).get('decision') or {}).get('_commanders_origin'))
-    current_confusion_turn = current_turn_state.get("confusion_turn") if isinstance(current_turn_state, dict) else None
-    confusion_already_started = (
-        isinstance(current_confusion_turn, dict)
-        and current_confusion_turn.get("turn_token") == current_token
-    )
-    if not confusion_already_started and not resume_attack:
-        _reset_ts(combat, actor_id, attacks_max=ai_atk_max, movement_max=ai_move_max)
-    if is_enemy and not resume_attack:
+    first_ai_entry = initialize_ai_budget(combat, actor_id,
+        attacks_max=ai_atk_max, movement_max=ai_move_max, token=current_token)
+    if is_enemy and first_ai_entry and not resume_attack:
         enemy = next((x for x in enemies if str(x.get("id")) == str(actor_id)), None)
         recharge_result = refresh_recharge_abilities_at_turn_start(enemy)
         legendary_action_result = refresh_legendary_actions_for_turn_start(enemy)
@@ -307,6 +311,7 @@ async def _ai_combat_turn_locked(
         }, user_id)
 
     if resume_attack:
+        begin_ai_action(combat, actor_id)
         if resume_attack.get('action_type') in {'dash', 'disengage'}:
             response = await handle_ai_simple_action(combat, session, db, turn_order, next_index,
                 actor_id, actor_name, resume_attack['action_type'], resume_attack.get('target_id'),
@@ -434,6 +439,15 @@ async def _ai_combat_turn_locked(
             positions=dict(combat.entity_positions or {}),
         )
 
+    # Revalidate the action budget even if a legacy/model adapter returns a free-form intent.
+    if not decision_allowed(_get_ts(combat, actor_id), decision):
+        from services.combat_ai_options import build_decision_options, select_decision
+        legal = build_decision_options(actor=actor_full, actor_is_enemy=is_enemy,
+            all_characters=all_characters, all_enemies=enemies_alive,
+            positions=dict(combat.entity_positions or {}), grid_data=dict(combat.grid_data or {}))
+        decision = select_decision(legal, fallback=True)
+    begin_ai_action(combat, actor_id)
+
     from services.combat_ai_bonus_maneuver_service import apply_ai_bonus_plan
     decision = await apply_ai_bonus_plan(db, session=session, combat=combat, actor=achar, decision=decision)
 
@@ -508,6 +522,13 @@ async def _ai_combat_turn_locked(
     )
     if spell_response is not None:
         return await _broadcast_ai_turn_result(session, combat, db, spell_response, user_id)
+
+    # A declined/unavailable bonus spell must not fall through to a free Attack action.
+    if not decision_allowed(_get_ts(combat, actor_id), {'action_type': 'attack'}):
+        response = await handle_ai_simple_action(combat, session, db, turn_order, next_index,
+            actor_id, actor_name, 'end_turn', None, '本回合动作已用尽', positions, is_enemy,
+            enemy=e, character=achar, enemies=enemies, session_id=session_id, user_id=user_id)
+        return await _broadcast_ai_turn_result(session, combat, db, response, user_id, decision=decision)
 
     attack_response = await handle_ai_attack_action(
         session_id,

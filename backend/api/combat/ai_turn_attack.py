@@ -115,7 +115,8 @@ async def handle_ai_attack_action(
     state = session.game_state or {}
     concentration_checks = []
     preserved_ready_states = (resume_attack or {}).get("preserved_ready_states") or {}
-    attack_offset = int((resume_attack or {}).get("attacks_completed", 0))
+    attack_offset = int(resume_attack["attacks_completed"] if resume_attack
+        else _get_ts(combat, actor_id).get("attacks_made", 0))
     if resume_attack:
         actor_state = _get_ts(combat, actor_id)
         actor_state.pop("ai_attack_continuation", None)
@@ -129,12 +130,15 @@ async def handle_ai_attack_action(
         ai_level = achar.level
         ai_class_res = dict(achar.class_resources or {})
 
-    if achar and ai_class == "Barbarian" and not ai_class_res.get("raging", False):
+    if achar and ai_class == "Barbarian" and not ai_class_res.get("raging", False) and not _get_ts(combat, actor_id).get("bonus_action_used"):
         rage_rem = ai_class_res.get("rage_remaining", svc.get_rage_uses(ai_level))
         if rage_rem > 0:
             ai_class_res["raging"] = True
             ai_class_res["rage_remaining"] = rage_rem - 1
             achar.class_resources = ai_class_res
+            rage_state = _get_ts(combat, actor_id)
+            rage_state["bonus_action_used"] = True
+            _save_ts(combat, actor_id, rage_state)
             all_narrations.append(f"🔥 {actor_name} 进入狂暴！")
 
     num_attacks = 1

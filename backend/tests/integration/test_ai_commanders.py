@@ -361,3 +361,77 @@ async def test_remaining_attack_movement_waits_for_ready_without_repeating_comma
     assert hero.equipment['weapons'][0]['ammo'] == 9
     assert 'ai_attack_continuation' not in combat.turn_states[actor.id]
     assert decision.await_count == 1
+
+
+@pytest.mark.parametrize('multiplayer', [False, True])
+async def test_manual_attack_then_ai_command_and_surge_survive_driver_handoff(client, db_session,
+        maneuver_battle, monkeypatch, combat_server_dice, multiplayer):
+    from datetime import datetime, timedelta
+    from uuid import uuid4
+    from unittest.mock import AsyncMock
+    from api.auth import create_token
+    from models import User, SessionMember
+    from services.character_control_service import set_character_control
+    from services.combat_turn_state_service import attacks_this_turn
+    from services.ws_manager import ws_manager
+    from tests.integration.test_ai_control_handoff_budget import attack
+    session, combat, hero, actor, headers, _, _ = maneuver_battle
+    url, body, decisions = await setup_command(db_session, maneuver_battle, monkeypatch)
+    actor.class_resources = {**actor.class_resources, 'action_surge_remaining': 1}
+    owner_headers = headers
+    host = None
+    if multiplayer:
+        now = datetime.utcnow()
+        guest = User(id=str(uuid4()), username=f'budget-owner-{uuid4()}', password_hash='unused')
+        db_session.add(guest)
+        session.is_multiplayer, session.host_user_id = True, hero.user_id
+        host = SessionMember(session_id=session.id, user_id=hero.user_id, character_id=hero.id, role='host', last_seen_at=now)
+        db_session.add_all([host, SessionMember(session_id=session.id, user_id=guest.id,
+            character_id=actor.id, role='player', last_seen_at=now)])
+        set_character_control(session, actor, user_id=guest.id)
+        owner_headers = {'Authorization': f'Bearer {create_token(guest.id, guest.username)}'}
+        monkeypatch.setattr(ws_manager, 'online_users', AsyncMock(return_value=[hero.user_id, guest.id]))
+    else:
+        set_character_control(session, actor, user_id=hero.user_id)
+    await db_session.commit()
+    combat_server_dice(d20=[15], damage=[3])
+    base = {**body, 'entity_id': actor.id, 'combat_id': combat.id}
+    await attack(client, url, base, owner_headers)
+    await db_session.refresh(session)
+    manual_damage = 100 - session.game_state['enemies'][0]['hp_current']
+    paid = await client.post(url + '/class-feature', headers=owner_headers,
+        json={**base, 'request_id': str(uuid4()), 'feature_name': 'action_surge'})
+    assert paid.status_code == 200, paid.text
+    changed = await client.post(f'/game/sessions/{session.id}/characters/{actor.id}/controller',
+        headers=owner_headers, json={'kind': 'ai', 'policy': 'automatic'})
+    assert changed.status_code == 200, changed.text
+    first = await client.post(url + '/ai-turn', headers=headers, json=body)
+    assert first.status_code == 200 and first.json()['pending_save'], first.text
+    await db_session.refresh(combat)
+    state = combat.turn_states[actor.id]
+    assert state['attacks_made'] == 2 and state['additional_actions_remaining'] == 1
+    assert state['ai_attack_continuation']['attacks_completed'] == 2
+    snapshot = await client.get(url, headers=headers)
+    assert all(private not in snapshot.text for private in ('ai_action_in_progress', 'ai_continue_turn', 'ai_start_token'))
+    prompt = snapshot.json()['turn_states'][hero.id]['pending_commanders_attack']
+    answer = choice(combat, hero, prompt)
+    reacted = await client.post(url + '/reaction', headers=headers, json=answer)
+    assert reacted.status_code == 200, reacted.text
+    assert (await client.post(url + '/reaction', headers=headers, json=answer)).json() == reacted.json()
+    if multiplayer:
+        host.last_seen_at = now - timedelta(minutes=10)
+        await db_session.commit()
+        assert (await client.post(url + '/ai-turn', headers=headers, json=body)).status_code == 403
+    final = await client.post(url + '/ai-turn', headers=owner_headers, json=body)
+    assert final.status_code == 200 and final.json()['damage'] == 18, final.text
+    assert final.json()['commanders_result']['actor_id'] == hero.id
+    await db_session.refresh(combat)
+    await db_session.refresh(session)
+    await db_session.refresh(actor)
+    assert attacks_this_turn(combat.turn_states[actor.id]) == 3
+    assert combat.turn_states[actor.id]['bonus_action_used']
+    assert actor.class_resources['action_surge_remaining'] == 0
+    assert actor.class_resources['superiority_dice_remaining'] == 2
+    assert decisions.await_count == 2
+    assert session.game_state['enemies'][0]['hp_current'] == 100 - manual_damage - 18 - final.json()['commanders_result']['reaction_effect']['damage']
+    assert (await client.post(url + '/ai-turn', headers=owner_headers, json=body)).status_code == 409

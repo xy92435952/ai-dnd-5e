@@ -49,6 +49,8 @@ def promote_additional_action(turn_state: dict[str, Any]) -> None:
     """
     if not turn_state.get("action_used") or not turn_state.get("additional_actions_remaining", 0):
         return
+    if turn_state.get("ai_action_in_progress") or turn_state.get("ai_attack_continuation"):
+        return
     if turn_state.get("pending_attack") or turn_state.get("pending_spell") or turn_state.get('pending_active_miss'):
         return
     smite = turn_state.get("pending_smite") or {}

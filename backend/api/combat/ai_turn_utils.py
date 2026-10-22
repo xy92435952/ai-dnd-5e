@@ -147,6 +147,8 @@ async def advance_ai_turn(
 ):
     """Advance combat state to the next turn and reset the next actor's turn state."""
     current_index = combat.current_turn_index or 0
+    if turn_order and _get_ts(combat, turn_order[current_index]['character_id']).get('ai_continue_turn'):
+        return {'next_turn_index': current_index, 'ai_turn_continues': True}
     if turn_order:
         from services.combat_source_maneuver_service import expire_source_maneuvers
         await expire_source_maneuvers(db, session, combat, source_id=turn_order[current_index]['character_id'])
@@ -319,6 +321,9 @@ async def _confusion_actor_for_turn(db, session, turn: dict | None, entity_id: s
 async def resolve_ai_end_of_turn(db, **kwargs):
     from services.eldritch_knight_service import load_spell_sources
     actor = kwargs.get('enemy') if kwargs.get('is_enemy') else kwargs.get('character')
+    from services.combat_ai_budget_service import finish_ai_action
+    if finish_ai_action(kwargs.get('combat'), actor):
+        return []
     sources = await load_spell_sources(db, kwargs['session'], actor, kwargs.get('enemies', []))
     return tick_ai_actor_conditions(**kwargs, spell_sources=sources)
 

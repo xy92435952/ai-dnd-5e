@@ -39,10 +39,11 @@ async def handle_ai_simple_action(
             actor=enemy if is_enemy else character, is_enemy=is_enemy, action=decided_action, target_id=decided_target_id,
             decision=decision, reason=decided_reason, user_id=user_id, resume_action=resume_action,
             turn_order=turn_order, next_index=next_index, enemies=enemies, session_id=session_id)
-    if decided_action == "dodge":
+    if decided_action in {"dodge", "end_turn"}:
         ts_dodge = _get_ts(combat, actor_id)
-        ts_dodge["action_used"] = True
-        ts_dodge["dodging"] = True
+        if decided_action == "dodge":
+            ts_dodge["action_used"] = True
+            ts_dodge["dodging"] = True
         _save_ts(combat, actor_id, ts_dodge)
         tick_logs = await resolve_ai_end_of_turn(db,
             session_id=session_id,
@@ -63,7 +64,8 @@ async def handle_ai_simple_action(
         return {
             "actor_name": actor_name,
             "actor_id": actor_id,
-            "narration": f"🛡️ {actor_name} 采取闪避动作。{decided_reason}",
+            "narration": (f"🛡️ {actor_name} 采取闪避动作。{decided_reason}" if decided_action == "dodge"
+                else f"{actor_name} 结束回合。{decided_reason}"),
             "attack_result": {},
             "damage": 0,
             "target_id": None,

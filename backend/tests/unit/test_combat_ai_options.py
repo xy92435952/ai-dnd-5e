@@ -177,3 +177,29 @@ async def test_malformed_legacy_context_yields_safe_defense(monkeypatch):
     result = await ai_combat_agent.get_ai_decision(**data)
     assert result['action_type'] == 'dodge' and result['_fallback']
     llm.assert_not_called()
+
+
+@pytest.mark.parametrize('state,can_heal', [
+    ({'action_used': True}, True),
+    ({'action_used': True, 'bonus_action_used': True}, False),
+    ({'action_used': True, 'leveled_action_spell_cast': True}, False),
+    ({'action_used': True, 'own_turn_reaction_spell_cast': True}, False),
+])
+def test_spent_main_action_preserves_only_legal_bonus_spell_candidates(state, can_heal):
+    data = scenario('rescue_downed')
+    data['actor']['turn_state'] = state
+    options = plan(data)
+    assert any(o['action_type'] == 'spell' for o in options) == can_heal
+    assert all(o['action_type'] in {'spell', 'end_turn'} for o in options)
+
+
+@pytest.mark.parametrize('made,used,expected', [(0, False, {'attack', 'dodge'}),
+    (1, False, {'attack'}), (2, True, {'end_turn'})])
+def test_partially_completed_attack_action_filters_other_main_actions(made, used, expected):
+    actor = {'id': 'fighter', 'name': 'Fighter', 'hp_current': 30,
+        'equipment': {'weapons': [{'name': 'Longsword', 'equipped': True}]},
+        'turn_state': {'attacks_made': made, 'attacks_max': 2, 'action_used': used, 'movement_max': 0}}
+    options = build_decision_options(actor=actor, actor_is_enemy=False, all_characters=[actor],
+        all_enemies=[{'id': 'foe', 'name': 'Foe', 'hp_current': 30}],
+        positions={'fighter': {'x': 1, 'y': 1}, 'foe': {'x': 2, 'y': 1}})
+    assert {o['action_type'] for o in options} == expected

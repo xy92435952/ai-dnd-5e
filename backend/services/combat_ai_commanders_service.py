@@ -89,7 +89,7 @@ async def start_ai_command(db, *, session, combat, actor, decision, total_attack
     state = get_turn_state(combat, actor.id)
     state[FRAME].update(ai_turn=True, maneuver_origin={'key': key, 'payload': payload})
     state['ai_attack_continuation'] = {'target_id': decision['target_id'], 'decision': saved_decision,
-        'reason': decision.get('reason', ''), 'attacks_completed': 1, 'total_attacks': total_attacks}
+        'reason': decision.get('reason', ''), 'attacks_completed': state['attacks_made'], 'total_attacks': total_attacks}
     save_turn_state(combat, actor.id, state)
     root = {**resolution.payload, 'actor_id': str(actor.id), 'attack_result': {}, 'damage': 0,
         'turn_state': public_move_state(state), 'next_turn_index': combat.current_turn_index,

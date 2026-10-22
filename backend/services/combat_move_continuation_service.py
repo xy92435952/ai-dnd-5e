@@ -118,7 +118,7 @@ def record_settled_movement_hit(combat, actor_id, settled):
 def public_move_state(state):
     from services.combat_active_miss_service import public_miss_state
     return {key: value for key, value in public_miss_state(state).items() if key not in {
-        PENDING_MOVE, 'ai_attack_continuation', 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution',
+        PENDING_MOVE, 'ai_attack_continuation', 'ai_action_in_progress', 'ai_continue_turn', 'ai_start_token', 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution',
         'pending_riposte_resolution', 'pending_active_hit', 'pending_spell_hit', 'pending_ready_spell_hit', 'pending_active_damage', 'pending_active_aftermath'}}
 
 
