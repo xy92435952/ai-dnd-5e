@@ -322,6 +322,12 @@ async def _execute_combat_move_segment(
             try:validate_can_take_action(mover)
             except CombatActionRuleError:
                 movement_stop={'reason':'incapacitated','to':dict(cur)}
+            from services.dnd_rules import normalize_conditions
+            if (not movement_stop and 'prone' in normalize_conditions(movement_value(mover, 'conditions', []) or [])
+                    and 'prone' not in normalize_conditions(stand_result.conditions)):
+                # Match the route's existing post-trigger interruption policy,
+                # but do not enter this square when the hit occurred before leaving.
+                movement_stop = {'reason': 'prone', 'to': dict(cur)}
             ts=await refresh_form_turn_limits(db,session,combat,req.entity_id,ts)
             if req.jump_mode and not movement_stop and not ((route_context or {}).get('air_step') or {}).get('index'):
                 from services.combat_jump_service import jump_profile

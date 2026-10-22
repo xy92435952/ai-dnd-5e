@@ -54,7 +54,10 @@ async def project_pending_reactions(db, combat, turn_states=None):
         if state.get('pending_movement_maneuver'):
             from services.battle_master_service import known_maneuvers
             actor = await db.get(Character, actor_id)
-            if not actor or 'precision' not in known_maneuvers(actor) or (actor.class_resources or {}).get('superiority_dice_remaining', 0) <= 0:
+            if state['pending_movement_maneuver'].get('maneuver_stage') == 'hit':
+                from services.combat_movement_hit_maneuver_service import project_movement_hit_options
+                project_movement_hit_options(actor, state['pending_movement_maneuver'])
+            elif not actor or 'precision' not in known_maneuvers(actor) or (actor.class_resources or {}).get('superiority_dice_remaining', 0) <= 0:
                 state['pending_movement_maneuver'].update(options=[],
                     context='当前无法使用精准攻击。可以放弃战技，按已保存的原攻击骰继续结算。')
         if not any(state.get(key) for key in REACTION_KEYS):

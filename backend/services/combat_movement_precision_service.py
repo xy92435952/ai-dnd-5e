@@ -90,6 +90,9 @@ async def resume_ready_attack(db, *, session, combat, actor, enemies, frame, com
 
 
 async def resolve_movement_precision(db, *, session, combat, character, req):
+    if (get_turn_state(combat, character.id).get(FRAME) or {}).get('maneuver_stage') == 'hit':
+        from services.combat_movement_hit_maneuver_service import resolve_movement_hit_maneuver
+        return await resolve_movement_hit_maneuver(db, session=session, combat=combat, character=character, req=req)
     from services.battle_master_service import known_maneuvers
     from services.combat_attack_maneuver_service import add_precision_bonus, spend_declared_maneuver
     from services.combat_movement_frame_service import movement_frame

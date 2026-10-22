@@ -45,8 +45,10 @@ async def sweeping_targets(db, *, session, combat, character, pending):
     return targets
 
 
-async def offer_hit_maneuver(db, *, session, combat, character, pending, origin):
+async def offer_hit_maneuver(db, *, session, combat, character, pending, origin, allowed_maneuvers=None):
     learned = set(known_maneuvers(character))
+    if allowed_maneuvers is not None:
+        learned &= set(allowed_maneuvers)
     if not pending.get('hit') or pending.get('maneuver') or (character.class_resources or {}).get('superiority_dice_remaining', 0) <= 0:
         return None
     targets = await sweeping_targets(db, session=session, combat=combat, character=character, pending=pending) if 'sweeping' in learned else []

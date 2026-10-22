@@ -315,13 +315,18 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
     from services.combat_death_save_service import turn_token
     from services.combat_movement_precision_service import FRAME, save_precision_offer
     actor_id, target_id = str(actor.id), str(target['id'])
+    hit_pending = None
     if frame:
         context = deepcopy(frame['context'])
         if (not frame.get('decision') or frame['turn_token'] != turn_token(combat)
                 or context['target_id'] != target_id or context['old_pos'] != old_pos or context['new_pos'] != new_pos):
             raise HTTPException(409, '已掷骰的借机攻击与当前移动不一致，请刷新。')
-        from services.combat_attack_service import resolve_rolled_attack_damage
-        result = resolve_rolled_attack_damage(context['attack_attacker_derived'], context['attack_target_derived'], frame['attack_roll'])
+        from services.combat_attack_service import resolve_rolled_attack_damage, AttackResult
+        if frame.get('maneuver_stage') == 'hit':
+            result = AttackResult(**deepcopy(frame['rolled_attack']))
+            hit_pending = deepcopy(frame['hit_pending'])
+        else:
+            result = resolve_rolled_attack_damage(context['attack_attacker_derived'], context['attack_target_derived'], frame['attack_roll'])
         state = get_turn_state(combat, actor_id)
         state.pop(FRAME)
         save_turn_state(combat, actor_id, state)
@@ -363,13 +368,21 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
                 old_pos=old_pos, new_pos=new_pos, attack_hit=True)})
         prompt = (save_precision_offer(session, combat, actor, context, result,
             source='opportunity', movement_owner_id=target_id) if allow_incoming_reactions else None)
+        if not prompt and allow_incoming_reactions:
+            from services.combat_movement_hit_maneuver_service import save_opportunity_hit_offer
+            prompt = await save_opportunity_hit_offer(db, session, combat, actor, context, result)
         if prompt:
             return {'attacker': actor.name, 'target': target['name'], 'reaction_prompt': prompt,
                 'result': {'actor_id': actor_id, 'target_id': target_id, 'attack_result': deepcopy(result.attack_roll),
                     'damage': 0, 'awaiting_attack': True, 'reaction_used': True,
-                    'narration': f'{actor.name}的借机攻击等待精准选择；目标尚未离开触及范围。'}}
+                    'narration': f'{actor.name}的借机攻击等待战技选择；目标尚未离开触及范围。'}}
     extra_damage_notes = []
+    maneuver_effect = None
     if result.attack_roll['hit']:
+        if hit_pending and hit_pending.get('maneuver_damage'):
+            dice = hit_pending['maneuver_damage']
+            result.damage += dice['total']
+            extra_damage_notes.append(f"{dice['label']}+{dice['total']}")
         await _add_sneak_attack(db, session, combat, actor, target, enemies, context['positions'], result, extra_damage_notes)
         record_eldritch_strike(actor, combat, target_id)
         sustained = apply_sustained_damage_effects(damage=result.damage, extra_damage_notes=extra_damage_notes,
@@ -383,21 +396,37 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
         from services.combat_core_spell_service import wake_magical_sleep
         wake_magical_sleep(target, result.damage)
         target['hp_current'] = svc.apply_damage(target.get('hp_current', 0), result.damage, target.get('derived', {}).get('hp_max', 10))
+        if hit_pending and hit_pending.get('maneuver'):
+            from services.combat_maneuver_save_service import apply_maneuver_condition
+            maneuver_effect = await apply_maneuver_condition(db, session=session, combat=combat,
+                pending=hit_pending, enemies=enemies, target_state=None)
         session.game_state = {**(session.game_state or {}), 'enemies': enemies}
         flag_modified(session, 'game_state')
     narration = svc._build_narration(actor.name, target['name'], result.attack_roll, result.damage)
     precision = result.attack_roll.get('precision_attack')
     if precision:
         narration += f" 精准攻击：{precision['original_total']}＋{precision['roll']}＝{result.attack_roll['attack_total']}。"
+    if maneuver_effect:
+        narration += f" {maneuver_effect['narration']}"
     movement_stop = context['sentinel_stop'] if result.attack_roll['hit'] else None
+    if not movement_stop and maneuver_effect and maneuver_effect.get('condition') == 'prone':
+        from services.dnd_rules import normalize_conditions
+        if 'prone' not in normalize_conditions(context['target_conditions']):
+            # Stop before another reactor is offered an attack for a cancelled step.
+            movement_stop = {'reason': 'prone', 'to': dict(old_pos)}
     result_payload = {**result.to_dict(), 'actor_id': actor_id, 'target_id': target_id, 'narration': narration}
+    if hit_pending and hit_pending.get('maneuver'):
+        result_payload.update(maneuver=deepcopy(hit_pending['maneuver']), maneuver_effect=maneuver_effect,
+            maneuver_damage=deepcopy(hit_pending.get('maneuver_damage')))
     if movement_stop:
         result_payload['movement_stop'] = movement_stop
     return {'attacker': actor.name, 'target': target['name'], 'result': result_payload,
         'extra_damage_notes': extra_damage_notes,
         'log': GameLog(session_id=session.id, role='player' if actor_id == str(session.player_character_id) else f'companion_{actor.name}',
             content=f'⚔️ 借机攻击！{narration}', log_type='combat', dice_result={'attack': result.attack_roll,
-                'damage': result.damage, 'opportunity': True, 'movement_stop': movement_stop})}
+                'damage': result.damage, 'opportunity': True, 'movement_stop': movement_stop,
+                'maneuver': deepcopy((hit_pending or {}).get('maneuver')), 'maneuver_effect': maneuver_effect,
+                'maneuver_damage': deepcopy((hit_pending or {}).get('maneuver_damage'))})}
 
 
 def _sentinel_movement_stop(
