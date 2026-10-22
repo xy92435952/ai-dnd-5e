@@ -298,6 +298,13 @@ async def _ai_combat_turn_locked(
         }, user_id)
 
     if resume_attack:
+        if resume_attack.get('action_type') in {'dash', 'disengage'}:
+            response = await handle_ai_simple_action(combat, session, db, turn_order, next_index,
+                actor_id, actor_name, resume_attack['action_type'], resume_attack.get('target_id'),
+                resume_attack.get('reason', ''), positions, is_enemy, enemy=e, character=achar,
+                enemies=enemies, session_id=session_id, decision=resume_attack.get('decision') or {},
+                user_id=user_id, resume_action=resume_attack)
+            return await _broadcast_ai_turn_result(session, combat, db, response, user_id)
         response = await handle_ai_attack_action(session_id, db, session, combat,
             turn_order, next_index, actor_id, actor_name, is_enemy, e, achar,
             actor_derived, player, companions_alive, enemies, enemies_alive,
@@ -440,6 +447,7 @@ async def _ai_combat_turn_locked(
         enemies=enemies,
         session_id=session_id,
         decision=decision,
+        user_id=user_id,
     )
     if simple_response is not None:
         return await _broadcast_ai_turn_result(session, combat, db, simple_response, user_id)

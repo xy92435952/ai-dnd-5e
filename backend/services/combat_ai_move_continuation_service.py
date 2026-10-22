@@ -1,4 +1,4 @@
-"""An AI approach uses ordinary movement and resumes its saved attack decision."""
+"""AI movement uses ordinary routes and resumes its saved action decision."""
 from copy import deepcopy
 from uuid import uuid4
 from fastapi import HTTPException
@@ -17,14 +17,25 @@ def record_ai_move_result(combat, actor_id, req, result, *, continue_attack=True
         state.pop('ai_attack_continuation', None)
         save_turn_state(combat, actor_id, state)
         return
-    movement.update(completed=not result.get('pending_movement'), result=deepcopy({key: result.get(key)
-        for key in ('movement', 'movement_stop', 'ready_action_results', 'opportunity_attacks', 'entity_positions')}))
+    movement.update(completed=not result.get('pending_movement'), result=ai_move_summary(result))
     parent['movement'] = movement
     save_turn_state(combat, actor_id, {**state, 'ai_attack_continuation': parent})
 
 
+def ai_move_summary(result):
+    return deepcopy({key: result.get(key) for key in ('movement', 'movement_stop',
+        'ready_action_results', 'opportunity_attacks', 'entity_positions', 'hazard_result', 'grapple_drag')})
+
+
 async def move_before_ai_attack(db, *, session, combat, actor, destination, user_id,
         target_id, decision, reason, attacks_completed, total_attacks):
+    return await move_for_ai_action(db, session=session, combat=combat, actor=actor,
+        destination=destination, user_id=user_id, continuation={
+            'target_id': target_id, 'decision': decision, 'reason': reason,
+            'attacks_completed': attacks_completed, 'total_attacks': total_attacks})
+
+
+async def move_for_ai_action(db, *, session, combat, actor, destination, user_id, continuation):
     from api.combat.movement import _execute_combat_move
     from api.combat.schemas import MoveRequest
     request = MoveRequest(entity_id=str(actor.id), to_x=destination['x'], to_y=destination['y'],
@@ -40,10 +51,11 @@ async def move_before_ai_attack(db, *, session, combat, actor, destination, user
             raise
         return {'entity_positions': deepcopy(combat.entity_positions),
             'movement_stop': {'reason': 'route_unavailable'},
-            'narration': f'{actor.name}无法沿计划路线接近目标：{exc.detail}'}
+            'narration': f'{actor.name}无法沿计划路线移动：{exc.detail}'}
     state = get_turn_state(combat, actor.id)
-    state['ai_attack_continuation'] = {'target_id': target_id, 'decision': deepcopy(decision), 'reason': reason,
-        'attacks_completed': attacks_completed, 'total_attacks': total_attacks,
+    # Keep the existing private storage key for saved games. action_type
+    # distinguishes a paid simple action from an attack still to execute.
+    state['ai_attack_continuation'] = {**deepcopy(continuation),
         'movement': {'request_id': request.request_id, 'completed': False}}
     save_turn_state(combat, actor.id, state)
     moved = await _execute_combat_move(str(session.id), request, db, user_id, ai_controlled=True)

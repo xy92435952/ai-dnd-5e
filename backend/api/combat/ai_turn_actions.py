@@ -31,9 +31,16 @@ async def handle_ai_simple_action(
     enemies: list | None = None,
     session_id: str | None = None,
     decision: dict | None = None,
+    user_id: str | None = None,
+    resume_action: dict | None = None,
 ):
     """Handle dodge / dash / disengage actions and return a response dict when handled."""
     tactical_decision = tactical_decision_metadata(decision)
+    if character is not None and not is_enemy and decided_action in {'dash', 'disengage'}:
+        return await _handle_companion_movement(db=db, session=session, combat=combat,
+            character=character, action=decided_action, target_id=decided_target_id,
+            decision=decision, reason=decided_reason, user_id=user_id, resume_action=resume_action,
+            turn_order=turn_order, next_index=next_index, enemies=enemies, session_id=session_id)
     if decided_action == "dodge":
         ts_dodge = _get_ts(combat, actor_id)
         ts_dodge["action_used"] = True
@@ -219,6 +226,65 @@ async def handle_ai_simple_action(
         }
 
     return None
+
+
+async def _handle_companion_movement(*, db, session, combat, character, action, target_id,
+        decision, reason, user_id, resume_action, turn_order, next_index, enemies, session_id):
+    from services.combat_ai_move_continuation_service import ai_move_summary, move_for_ai_action, paused_ai_move
+    from services.combat_turn_state_service import record_mobile_dash_difficult_terrain_ignore
+    movement = {}
+    if resume_action:
+        movement = (resume_action.get('movement') or {}).get('result') or {}
+    else:
+        state = _get_ts(combat, character.id)
+        state['action_used'] = True
+        if action == 'dash':
+            state['movement_max'] += state.get('base_movement_max', state['movement_max'])
+            state = record_mobile_dash_difficult_terrain_ignore(state, actor_derived=character.derived)
+        else:
+            state['disengaged'] = True
+        _save_ts(combat, character.id, state)
+        positions = dict(combat.entity_positions or {})
+        origin = positions.get(str(character.id))
+        destination = None
+        if action == 'dash' and origin and positions.get(str(target_id)):
+            try:
+                # Preview standing only; the ordinary route pays it once.
+                stand = apply_stand_up_from_prone(state, character.conditions or [], character.condition_durations or {})
+                proposed = _ai_move_toward(origin, positions[str(target_id)],
+                    stand.turn_state['movement_max'] - stand.turn_state['movement_used'],
+                    positions, character.id, grid_data=combat.grid_data)
+                if proposed:
+                    destination = {key: proposed[key] for key in ('x', 'y')}
+            except MovementRuleError:
+                pass
+        elif action == 'disengage' and decision and decision.get('_planned'):
+            destination = decision.get('_destination')
+        if origin and destination and destination != origin:
+            movement = await move_for_ai_action(db, session=session, combat=combat, actor=character,
+                destination=destination, user_id=user_id, continuation={'action_type': action,
+                    'target_id': target_id, 'decision': decision, 'reason': reason})
+            if movement.get('pending_movement') or movement.get('combat_over'):
+                return paused_ai_move(combat, character, movement)
+            movement = ai_move_summary(movement)
+    state = _get_ts(combat, character.id)
+    state.pop('ai_attack_continuation', None)
+    _save_ts(combat, character.id, state)
+    tick_logs = await resolve_ai_end_of_turn(db, session_id=session_id, session=session, combat=combat,
+        actor_name=character.name, is_enemy=False, enemy=None, character=character, enemies=enemies)
+    for log in tick_logs:
+        db.add(log)
+    advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index) or {}
+    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+    label = '全力冲刺' if action == 'dash' else '脱离接战'
+    return {**movement, 'actor_name': character.name, 'actor_id': str(character.id),
+        'narration': f'{character.name}{label}。{reason}', 'attack_result': {}, 'damage': 0,
+        'target_id': None, 'target_new_hp': None, 'next_turn_index': next_index,
+        'round_number': combat.round_number, 'combat_over': False, 'outcome': None,
+        'entity_positions': dict(combat.entity_positions or {}),
+        'confusion_end_save': _first_tick_log_result(tick_logs, 'confusion_end_save'),
+        'condition_end_saves': _tick_log_results(tick_logs, 'condition_end_save'),
+        'tactical_decision': tactical_decision_metadata(decision), **advance_result}
 
 
 def _tick_log_results(tick_logs, result_type: str) -> list[dict]:
