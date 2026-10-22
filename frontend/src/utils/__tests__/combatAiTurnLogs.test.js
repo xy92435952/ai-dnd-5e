@@ -515,3 +515,15 @@ it('keeps an automatically completed command in the first declaration response',
   expect(buildAiTurnDiceResult({ dice_result: { type: 'maneuver', maneuver: 'commanders' }, commanders_result: summary }))
     .toMatchObject({ type: 'maneuver', maneuver: 'commanders', commanders_result: summary })
 })
+
+
+it.each(['http', 'stored', 'after_surge'])('retains the War Magic bonus attack in %s logs', mode => {
+  const bonus = { attack: { d20: 14, hit: mode !== 'stored' }, damage: mode === 'stored' ? 0 : 7 }
+  const result = mode === 'stored' ? { dice_result: { war_magic_attack: bonus } }
+    : { attack_result: { d20: 15, hit: true }, damage: mode === 'after_surge' ? 21 : 7, war_magic_attack: bonus }
+  const dice = buildAiTurnDiceResult(result)
+  expect(dice.war_magic_attack).toEqual(bonus)
+  const view = buildCombatLogView({ log_type: 'combat', dice_result: dice })
+  expect(view.sections.find(section => section.kind === 'dice').items)
+    .toContain(`战争魔法（附赠动作）：${mode === 'stored' ? '未命中' : '命中，造成7点伤害'}`)
+})

@@ -264,13 +264,15 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
                     '使用已经充能的特殊能力')
 
     if not actor_is_enemy:
+        from services.eldritch_knight_ai_service import add_war_magic_options
+        add_war_magic_options(options, actor, targets)
         from services.combat_ai_commanders_service import commanded_options
         options.extend(commanded_options(actor, friends, hostiles, positions, grid_data))
         from services.combat_ai_bonus_maneuver_service import add_rally_options
         add_rally_options(options, actor=actor, friends=friends, positions=positions, grid_data=grid_data)
 
     from services.combat_ai_budget_service import decision_allowed
-    options = [option for option in options if decision_allowed(actor.get('turn_state') or {}, option)]
+    options = [option for option in options if decision_allowed(actor.get('turn_state') or {}, option, actor=actor)]
     if not options:
         add('end_turn', reason='本回合已无可用行动，结束回合')
 

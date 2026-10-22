@@ -42,6 +42,20 @@ describe('useCombatAiTurns', () => {
     return { deps, processingRef, ...renderHook(() => useCombatAiTurns(deps)) }
   }
 
+  it('keeps the bonus-action detail in the AI driver log', async () => {
+    getCombatMock.mockResolvedValueOnce({ round_number: 1, current_turn_index: 0,
+      turn_order: [{ character_id: 'knight', is_player: false }], turn_states: {} })
+    const bonus = { attack: { d20: 14, hit: true }, damage: 7 }
+    aiTurnMock.mockResolvedValueOnce({ actor_id: 'knight', actor_name: '奥法骑士',
+      narration: '战争魔法攻击', attack_result: bonus.attack, damage: 7,
+      war_magic_attack: bonus, combat_over: true, outcome: 'victory' })
+    const { result, deps } = renderAiTurns()
+    await act(async () => { await result.current.triggerAiTurn() })
+    expect(deps.addLog).toHaveBeenCalledWith(expect.objectContaining({
+      dice_result: expect.objectContaining({ war_magic_attack: bonus }),
+    }))
+  })
+
   it('does not fetch or submit AI turns while realtime synchronization is blocked', async () => {
     const { result, deps } = renderAiTurns({ isSyncBlocked: vi.fn(() => true) })
 

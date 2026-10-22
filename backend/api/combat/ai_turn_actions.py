@@ -41,6 +41,8 @@ async def handle_ai_simple_action(
             turn_order=turn_order, next_index=next_index, enemies=enemies, session_id=session_id)
     if decided_action in {"dodge", "end_turn"}:
         ts_dodge = _get_ts(combat, actor_id)
+        if decided_action == 'end_turn' and ts_dodge.get('ai_action_in_progress'):
+            ts_dodge['ai_action_in_progress'] = {**ts_dodge['ai_action_in_progress'], 'kind': 'end_turn'}
         if decided_action == "dodge":
             ts_dodge["action_used"] = True
             ts_dodge["dodging"] = True

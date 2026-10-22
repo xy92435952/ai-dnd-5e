@@ -80,15 +80,25 @@ async def handle_ai_attack_action(
     """Resolve the remaining AI turn as an attack/default action."""
     from services.combat_ai_maneuver_service import lunge_available, improve_ai_miss, prepare_ai_hit, finish_ai_maneuver, LABELS
     decision = deepcopy(decision)
+    from services.eldritch_knight_ai_service import record_ai_attack_budget, war_magic_summary
+    bonus_attack = decision.get('action_type') == 'war_magic'
     maneuver_results = []
     inventory_changed = False
     if is_enemy and e and initialize_enemy_weapons(e):
         persist_enemy_weapons(session, e)
         inventory_changed = True
+    if bonus_attack:
+        from services.eldritch_knight_ai_service import legal_war_magic_target
+        from services.combat_ai_perception import visible_targets
+        enemies_alive = [target for target in visible_targets(
+            {'id': actor_id, 'conditions': getattr(achar, 'conditions', [])}, enemies_alive, positions, combat.grid_data)
+            if legal_war_magic_target(achar, target, session=session)]
+        if str(decided_target_id) not in {str(target['id']) for target in enemies_alive}:
+            decided_target_id = None
     target_data = choose_ai_attack_target(
         decided_target_id=decided_target_id,
         enemies_alive=enemies_alive,
-        all_characters=all_characters,
+        all_characters=[] if bonus_attack else all_characters,
         actor_is_enemy=is_enemy,
         player=player,
         companions_alive=companions_alive,
@@ -116,7 +126,7 @@ async def handle_ai_attack_action(
     concentration_checks = []
     preserved_ready_states = (resume_attack or {}).get("preserved_ready_states") or {}
     attack_offset = int(resume_attack["attacks_completed"] if resume_attack
-        else _get_ts(combat, actor_id).get("attacks_made", 0))
+        else 0 if bonus_attack else _get_ts(combat, actor_id).get("attacks_made", 0))
     if resume_attack:
         actor_state = _get_ts(combat, actor_id)
         actor_state.pop("ai_attack_continuation", None)
@@ -147,6 +157,8 @@ async def handle_ai_attack_action(
     elif is_enemy and e:
         actor_ts = _get_ts(combat, actor_id)
         num_attacks = max(1, int(actor_ts.get("attacks_max") or e.get("multiattack") or e.get("attacks_max") or 1))
+    if bonus_attack:
+        num_attacks = 1
     if resume_attack:
         num_attacks = int(resume_attack["total_attacks"])
         if attack_offset >= num_attacks:
@@ -329,6 +341,12 @@ async def handle_ai_attack_action(
                 in_range = False
                 all_narrations.append(f'{actor_name}在移动中失去行动能力，停止攻击。')
 
+        if bonus_attack:
+            current = next((target for target in enemies if str(target['id']) == str(target_id)), None)
+            in_range = bool(in_range and current and current.get('hp_current', 0) > 0
+                and legal_war_magic_target(achar, current, session=session)
+                and visible_targets({'id': actor_id, 'conditions': achar.conditions or []},
+                    [current], positions, combat.grid_data))
         if not in_range:
             all_narrations.append(f"{actor_name} 无法到达目标（距离 {ai_dist*5}ft）")
             narrate_text = await narrate_batch(
@@ -513,6 +531,11 @@ async def handle_ai_attack_action(
                         enemies=enemies, positions=positions,
                         get_turn_state_func=_get_ts, save_turn_state_func=_save_ts)
             attacks_attempted = atk_idx + 1
+            if bonus_attack:
+                budget = _get_ts(combat, actor_id)
+                record_ai_attack_budget(budget, decision, attacks_attempted)
+                _save_ts(combat, actor_id, budget)
+                all_narrations.append('战争魔法：支付附赠动作进行一次武器攻击。')
             from services.combat_fear_service import fear_in_sight
             from services.combat_distracting_service import consume_distracting
             distracted = await consume_distracting(db, session=session, combat=combat, target_id=target_id, attacker_id=actor_id, enemies=enemies)
@@ -780,11 +803,7 @@ async def handle_ai_attack_action(
 
         if attacks_attempted:
             actor_ts_after_attack = _get_ts(combat, actor_id)
-            actor_ts_after_attack["attacks_made"] = max(
-                int(actor_ts_after_attack.get("attacks_made", 0) or 0),
-                attacks_attempted,
-            )
-            actor_ts_after_attack["action_used"] = True
+            record_ai_attack_budget(actor_ts_after_attack, decision, attacks_attempted)
             _save_ts(combat, actor_id, actor_ts_after_attack)
 
     reposition = (resume_attack or {}).get('reposition')
@@ -856,6 +875,8 @@ async def handle_ai_attack_action(
         enemies=enemies,
     )
 
+    war_magic = war_magic_summary(decision, actor_id, result_obj.attack_roll if result_obj else None,
+        total_damage, target_id, target_new_hp, target_state)
     role_key = "enemy" if is_enemy else f"companion_{actor_name}"
     sweeping_attack = next((entry['effect'] for entry in maneuver_results if entry['name'] == 'sweeping'), None)
     movement_attack = next((entry['effect'] for entry in maneuver_results if entry['name'] in {'pushing', 'maneuvering'}), None)
@@ -866,6 +887,7 @@ async def handle_ai_attack_action(
         log_type="combat",
         dice_result={"attack": result_obj.attack_roll, "damage": total_damage,
             **({'commanders_result': commanded} if commanded else {}),
+            **({'war_magic_attack': war_magic} if war_magic else {}),
             **({'sweeping_attack': sweeping_attack} if sweeping_attack else {}),
             **({'maneuver_effect': movement_attack} if movement_attack else {})} if result_obj else
                 {'commanders_result': commanded} if commanded else None,
@@ -930,6 +952,7 @@ async def handle_ai_attack_action(
         "actor_id": actor_id,
         "narration": narration,
         "attack_result": result_obj.attack_roll if result_obj else {},
+        **({'war_magic_attack': war_magic} if war_magic else {}),
         "maneuver_results": maneuver_results,
         **({'sweeping_attack': sweeping_attack} if sweeping_attack else {}),
         **({'maneuver_effect': movement_attack} if movement_attack else {}),
@@ -959,7 +982,9 @@ async def _pause_ai_protection(db, session, combat, actor_id, actor_name, target
                                protection, index, total, decision, reason, damage, narrations,
                                ready_results, opportunities, concentration_checks, preserved_ready_states):
     state = _get_ts(combat, actor_id)
-    state.update(action_used=True, attacks_made=index, ai_attack_continuation={
+    from services.eldritch_knight_ai_service import record_ai_attack_budget
+    record_ai_attack_budget(state, decision, index)
+    state.update(ai_attack_continuation={
         'attacks_completed': index, 'total_attacks': total, 'target_id': str(target.id),
         'decision': deepcopy(decision), 'reason': reason, 'protection': deepcopy(protection),
         'preserved_ready_states': {**preserved_ready_states, **_ready_action_preserved_turn_states(ready_results)}})
@@ -981,8 +1006,9 @@ async def _pause_ai_attack(db, session, combat, actor_id, actor_name, target, re
                           prompt, completed, total, decision, reason, damage, narrations,
                           ready_results, opportunities, concentration_checks, preserved_ready_states):
     actor_state = _get_ts(combat, actor_id)
-    actor_state.update({"action_used": True, "attacks_made": completed,
-        "ai_attack_continuation": {"attacks_completed": completed, "total_attacks": total,
+    from services.eldritch_knight_ai_service import record_ai_attack_budget
+    record_ai_attack_budget(actor_state, decision, completed)
+    actor_state.update({"ai_attack_continuation": {"attacks_completed": completed, "total_attacks": total,
             "target_id": target.id, "decision": decision, "reason": reason,
             "preserved_ready_states": {**preserved_ready_states, **_ready_action_preserved_turn_states(ready_results)}}})
     _save_ts(combat, actor_id, actor_state)

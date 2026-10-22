@@ -1,4 +1,10 @@
 export function buildAiTurnDiceResult(result = {}) {
+  const dice = buildBaseAiTurnDiceResult(result)
+  const warMagic = result.war_magic_attack || result.dice_result?.war_magic_attack || result.diceResult?.war_magic_attack
+  return warMagic ? { ...dice, war_magic_attack: warMagic } : dice
+}
+
+function buildBaseAiTurnDiceResult(result = {}) {
   if (result.confusion_end_save) {
     return result.confusion_end_save
   }

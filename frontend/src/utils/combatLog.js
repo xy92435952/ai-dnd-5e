@@ -450,6 +450,10 @@ function buildDiceSections(dice = null) {
     const sweeping = displayDice.sweeping_attack
     entries.push(`横扫 ${sweeping.target_name}：优势骰 ${sweeping.damage_roll.total}，实际伤害 ${sweeping.total_damage}`)
   }
+  if (displayDice.war_magic_attack) {
+    const bonus = displayDice.war_magic_attack
+    entries.push(`战争魔法（附赠动作）：${bonus.attack?.hit ? `命中，造成${bonus.damage ?? 0}点伤害` : '未命中'}`)
+  }
   if (displayDice.commanders_result) {
     const command = displayDice.commanders_result
     const effect = command.reaction_effect || {}

@@ -82,6 +82,7 @@ async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, us
             entity_positions=result.get("entity_positions"),
             player_targeted=result.get("player_targeted", False),
             attack_result=result.get("attack_result"),
+            war_magic_attack=result.get("war_magic_attack"),
             damage=result.get("damage"),
             damage_roll=result.get("damage_roll"),
             weapon_resource=result.get("weapon_resource"),
@@ -311,7 +312,7 @@ async def _ai_combat_turn_locked(
         }, user_id)
 
     if resume_attack:
-        begin_ai_action(combat, actor_id)
+        begin_ai_action(combat, actor_id, kind=(resume_attack.get('decision') or {}).get('action_type'))
         if resume_attack.get('action_type') in {'dash', 'disengage'}:
             response = await handle_ai_simple_action(combat, session, db, turn_order, next_index,
                 actor_id, actor_name, resume_attack['action_type'], resume_attack.get('target_id'),
@@ -440,13 +441,13 @@ async def _ai_combat_turn_locked(
         )
 
     # Revalidate the action budget even if a legacy/model adapter returns a free-form intent.
-    if not decision_allowed(_get_ts(combat, actor_id), decision):
+    if not decision_allowed(_get_ts(combat, actor_id), decision, actor=achar or e):
         from services.combat_ai_options import build_decision_options, select_decision
         legal = build_decision_options(actor=actor_full, actor_is_enemy=is_enemy,
             all_characters=all_characters, all_enemies=enemies_alive,
             positions=dict(combat.entity_positions or {}), grid_data=dict(combat.grid_data or {}))
         decision = select_decision(legal, fallback=True)
-    begin_ai_action(combat, actor_id)
+    begin_ai_action(combat, actor_id, kind=decision.get('action_type'))
 
     from services.combat_ai_bonus_maneuver_service import apply_ai_bonus_plan
     decision = await apply_ai_bonus_plan(db, session=session, combat=combat, actor=achar, decision=decision)
@@ -524,7 +525,8 @@ async def _ai_combat_turn_locked(
         return await _broadcast_ai_turn_result(session, combat, db, spell_response, user_id)
 
     # A declined/unavailable bonus spell must not fall through to a free Attack action.
-    if not decision_allowed(_get_ts(combat, actor_id), {'action_type': 'attack'}):
+    if not decision_allowed(_get_ts(combat, actor_id),
+            {'action_type': 'war_magic' if decided_action == 'war_magic' else 'attack'}, actor=achar or e):
         response = await handle_ai_simple_action(combat, session, db, turn_order, next_index,
             actor_id, actor_name, 'end_turn', None, '本回合动作已用尽', positions, is_enemy,
             enemy=e, character=achar, enemies=enemies, session_id=session_id, user_id=user_id)

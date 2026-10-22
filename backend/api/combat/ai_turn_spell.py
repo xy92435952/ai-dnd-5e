@@ -320,6 +320,11 @@ async def handle_ai_spell_action(
         spell_turn['bonus_spell_cast'] = True
     elif not spell_resolution.is_cantrip:
         spell_turn['leveled_action_spell_cast'] = True
+    if achar:
+        from services.eldritch_knight_service import record_war_magic
+        from services.combat_spell_roll_service import spell_action_cost
+        record_war_magic(achar, spell_turn, is_cantrip=spell_resolution.is_cantrip,
+            action_cost=spell_action_cost(spell_resolution.spell_data))
     _save_ts(combat, actor_id, spell_turn)
     spell_dice_result = _build_ai_spell_dice_result(spell_resolution, decision)
 
@@ -353,19 +358,6 @@ async def handle_ai_spell_action(
         reaction = resume_cast['hit_reaction']
         narration = f"{reaction['reactor_name']}{'施放' if reaction['reaction_type'] == 'shield' else '放弃'}护盾术。" + narration
         spell_dice_result.update(deepcopy(reaction))
-
-    war_magic_attack = None
-    if not is_enemy and achar:
-        from services.eldritch_knight_ai_service import resolve_companion_war_magic
-        war_magic_attack = await resolve_companion_war_magic(db, session=session, combat=combat,
-            character=achar, spell=spell_resolution.spell_data, enemies=enemies,
-            preferred_target_id=spell_resolution.spell_target)
-        if war_magic_attack:
-            narration += ' ' + war_magic_attack['narration']
-            spell_dice_result['war_magic_attack'] = war_magic_attack
-            if war_magic_attack['target_id'] == str(spell_resolution.spell_target) and war_magic_attack.get('target_state'):
-                spell_resolution.target_new_hp = war_magic_attack['target_new_hp']
-                spell_resolution.target_state = war_magic_attack['target_state']
 
     db.add(GameLog(
         session_id=session_id,
@@ -426,9 +418,8 @@ async def handle_ai_spell_action(
         "target_new_hp": spell_resolution.target_new_hp,
         "target_state": spell_resolution.target_state,
         "spell_result": spell_dice_result,
-        "war_magic_attack": war_magic_attack,
         **advance_result,
-        "target_results": [war_magic_attack['target_state']] if war_magic_attack and war_magic_attack.get('target_state') else [],
+        "target_results": [],
         "dice_result": spell_dice_result,
         "next_turn_index": next_index,
         "round_number": combat.round_number,
