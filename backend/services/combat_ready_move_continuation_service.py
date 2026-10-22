@@ -104,6 +104,15 @@ async def advance_movement_chain(db, *, session, combat, owner_id, frame, waitin
             movement = await execute_reaction_movement(db, session=session, combat=combat, actor=actor,
                 path=frame['plan']['path'], protected_target_id=frame['protected_target_id'], continuation=frame)
         source = frame['source']
+        if source.get('kind') == 'movement_hit':
+            from api.combat.schemas import ReactionRequest
+            from services.combat_maneuvering_service import finish_maneuver_movement
+            await finish_maneuver_movement(db, session=session, combat=combat, character=actor,
+                req=ReactionRequest(**source['request']), prompt=source['prompt'], movement=movement)
+            waiting = movement.get('reaction_prompt') if movement.get('pending_movement') else None
+            owner_id = source['parent_owner_id']
+            frame = movement_frame(combat, owner_id, source['parent_depth'])
+            continue
         if source.get('kind') != 'ready':
             return owner_id, frame, movement
         result = finish_character_ready_move(db, session=session, combat=combat, actor=actor,

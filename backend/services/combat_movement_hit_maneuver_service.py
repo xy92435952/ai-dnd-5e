@@ -12,7 +12,7 @@ from services.combat_movement_precision_service import FRAME, PROMPT
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 
 # Each effect has a durable continuation under the original movement parent.
-DIRECT_HIT_MANEUVERS = {'trip', 'goading', 'menacing', 'disarm', 'distracting', 'sweeping', 'pushing'}
+DIRECT_HIT_MANEUVERS = {'trip', 'goading', 'menacing', 'disarm', 'distracting', 'sweeping', 'pushing', 'maneuvering'}
 
 
 async def save_movement_hit_offer(db, session, combat, actor, context, attack, *, ready=None):
@@ -94,6 +94,10 @@ async def resolve_movement_hit_maneuver(db, *, session, combat, character, req):
             raise HTTPException(409, '当前无法使用这项战技，可以不使用战技并完成原攻击。')
         if name == 'distracting':
             choose_distracting_attack(character, pending)
+        elif name == 'maneuvering':
+            from services.combat_maneuvering_service import choose_maneuvering_attack
+            await choose_maneuvering_attack(db, session=session, combat=combat, character=character,
+                pending=pending, target_id=req.target_id)
         elif name == 'sweeping':
             from services.combat_hit_maneuver_service import choose_sweeping_attack
             from services.dnd_rules import roll_dice

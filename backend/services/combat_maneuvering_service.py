@@ -1,5 +1,6 @@
 """A weapon hit grants one owner-bound, persistent reaction movement choice."""
 from copy import deepcopy
+from contextlib import nullcontext
 
 from fastapi import HTTPException
 
@@ -65,6 +66,9 @@ async def offer_maneuver_movement(db, *, session, combat, character, pending):
         'context': f"{character.name}的机动攻击已结算伤害。{ally.name}可消耗反应移动至多半速；不引发{pending['target_name']}的借机攻击，其他敌人的借机攻击及危险地形照常生效。",
         'options': [{'type': 'maneuver_move', 'label': '选择移动路线', 'character_id': str(ally.id),
             'target_id': pending['target_id'], 'cost': '消耗反应；不占普通移动额度'}]}
+    origin = pending.get('attack_origin') or {}
+    if origin.get('kind') == 'movement_attack':
+        prompt.update(movement_owner_id=origin['movement_owner_id'], movement_depth=origin['movement_depth'])
     state = get_turn_state(combat, ally.id)
     state[KEY] = prompt
     save_turn_state(combat, ally.id, state)
@@ -93,17 +97,26 @@ async def preview_maneuver_movement(db, *, session, combat, character, req):
 async def resolve_maneuver_movement(db, *, session, combat, character, req):
     from services.state_revision_service import atomic_combat_batch
     prompt = require_movement_choice(combat, character, req)
-    with atomic_combat_batch(db):
+    source = {'kind': 'maneuver', 'request': req.model_dump(), 'prompt': deepcopy(prompt)}
+    linked = prompt.get('movement_owner_id') is not None
+    if linked:
+        from services.combat_movement_frame_service import movement_frame
+        if not movement_frame(combat, prompt['movement_owner_id'], prompt['movement_depth']):
+            raise HTTPException(409, '机动攻击所属的移动已经失效，请刷新。')
+        source.update(kind='movement_hit', parent_owner_id=prompt['movement_owner_id'],
+            parent_depth=prompt['movement_depth'], depth=prompt['movement_depth'] + 1)
+    with nullcontext() if linked else atomic_combat_batch(db):
         movement = None
         if req.reaction_type == 'maneuver_move':
             movement = await execute_reaction_movement(db, session=session, combat=combat, actor=character,
                 path=[point.model_dump() for point in req.maneuver_move_path],
                 protected_target_id=prompt['target_id'], stand_up=bool(req.maneuver_stand_up),
                 evasive_footwork=bool(req.evasive_footwork),
-                source={'kind': 'maneuver', 'request': req.model_dump(), 'prompt': deepcopy(prompt)})
+                source=source)
         result = await finish_maneuver_movement(db, session=session, combat=combat,
             character=character, req=req, prompt=prompt, movement=movement)
-    await publish_maneuver_movement(db, session, combat, character, result)
+    if not linked:
+        await publish_maneuver_movement(db, session, combat, character, result)
     return result
 
 
@@ -121,13 +134,14 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
     state.pop(KEY, None)
     save_turn_state(combat, character.id, state)
     pending = bool((movement or {}).get('pending_movement'))
+    linked = prompt.get('movement_owner_id') is not None
     if movement:
         # Executor state contains the still-open private trigger. Only the
         # command's final top-level turn_state may expose an owner's prompts.
         movement.pop('turn_state', None)
     from services.combat_outcome_service import check_and_cleanup_combat_outcome
     from services.combat_service import CombatService
-    combat_over, outcome = (False, None) if pending else await check_and_cleanup_combat_outcome(
+    combat_over, outcome = (False, None) if pending or linked else await check_and_cleanup_combat_outcome(
         db, session=session, session_id=session.id, enemies=list((session.game_state or {}).get('enemies') or []),
         check_combat_over=CombatService().check_combat_over)
     if combat_over:
@@ -160,7 +174,10 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
         'entity_positions': deepcopy(combat.entity_positions),
         'dice_result': {'type': 'maneuver_movement', 'declined': movement is None, 'movement': movement}}
     key = f"damage:{prompt['pending_attack_id']}"
-    original = combat_receipt(session, key)
+    if linked:
+        from services.combat_movement_maneuvering_service import attach_maneuver_movement
+        attach_maneuver_movement(combat, prompt, result)
+    original = None if linked else combat_receipt(session, key)
     if original and original.response is not None:
         origin_state = get_turn_state(combat, prompt['source_id'])
         response = {**original.response, 'pending_movement': pending, 'reaction_prompt': result['reaction_prompt'],

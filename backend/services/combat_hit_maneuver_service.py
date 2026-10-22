@@ -58,6 +58,10 @@ async def offer_hit_maneuver(db, *, session, combat, character, pending, origin,
     if 'maneuvering' in learned:
         from services.combat_maneuvering_service import movement_beneficiaries
         allies = await movement_beneficiaries(db, session=session, combat=combat, character=character)
+        if origin.get('kind') == 'movement_attack':
+            # This hit already uses the attacker's reaction, even while its
+            # release is still being staged. It cannot grant another to self.
+            allies = [ally for ally in allies if str(ally.id) != str(character.id)]
         options.extend({'type': 'maneuvering_attack', 'label': f'机动攻击：{ally.name}',
             'target_id': str(ally.id), 'character_id': str(character.id),
             'cost': '消耗1枚优势骰加入伤害；受益角色可用反应移动至多半速'} for ally in allies)

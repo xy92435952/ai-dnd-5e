@@ -424,6 +424,8 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
         narration += f" {pushing['narration']}"
         if pushing.get('distance_ft'):
             movement_stop = {'reason': 'displaced', 'to': deepcopy(combat.entity_positions[target_id])}
+    from services.combat_movement_maneuvering_service import start_movement_maneuvering
+    maneuvering_prompt = await start_movement_maneuvering(db, session=session, combat=combat, actor=actor, pending=hit_pending)
     result_payload = {**result.to_dict(), 'actor_id': actor_id, 'target_id': target_id, 'narration': narration}
     if sweeping:
         result_payload['sweeping_attack'] = sweeping
@@ -432,7 +434,8 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
             maneuver_damage=deepcopy(hit_pending.get('maneuver_damage')))
     if movement_stop:
         result_payload['movement_stop'] = movement_stop
-    return {'attacker': actor.name, 'target': target['name'], 'result': result_payload, 'reaction_prompt': pushing_prompt or sweeping_prompt,
+    return {'attacker': actor.name, 'target': target['name'], 'result': result_payload,
+        'reaction_prompt': maneuvering_prompt or pushing_prompt or sweeping_prompt,
         'extra_damage_notes': extra_damage_notes,
         'log': GameLog(session_id=session.id, role='player' if actor_id == str(session.player_character_id) else f'companion_{actor.name}',
             content=f'⚔️ 借机攻击！{narration}', log_type='combat', dice_result={'attack': result.attack_roll,

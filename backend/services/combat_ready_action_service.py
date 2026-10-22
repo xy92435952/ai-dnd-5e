@@ -590,6 +590,10 @@ async def _resolve_ready_attack(
             if (incoming_result or {}).get('incoming_attack'):
                 incoming_result['incoming_attack']['target_state'] = deepcopy(target_state)
     reaction_prompt = pushing_prompt or reaction_prompt
+    from services.combat_movement_maneuvering_service import start_movement_maneuvering
+    maneuvering_prompt = await start_movement_maneuvering(db, session=session, combat=combat, actor=actor,
+        pending=maneuver_pending, waiting_primary=bool(reaction_prompt or (incoming_result or {}).get('awaiting_damage')))
+    reaction_prompt = maneuvering_prompt or reaction_prompt
 
     # Ready already paid an action when declared. This attack spends only the
     # reaction and must not consume/refresh an attack in the actor's own turn.

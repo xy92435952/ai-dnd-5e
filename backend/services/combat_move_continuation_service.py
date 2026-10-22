@@ -133,7 +133,7 @@ def movement_waiting_prompt(states, owner_id, *, combat=None):
     ordered = [owner_id, *(actor_id for actor_id in states if actor_id != owner_id)]
     for actor_id in ordered:
         state = states.get(actor_id) or {}
-        for key in ('pending_ready_trigger', 'pending_opportunity_trigger', 'pending_movement_maneuver', 'pending_protection', 'pending_indomitable', 'pending_maneuver_save', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
+        for key in ('pending_ready_trigger', 'pending_opportunity_trigger', 'pending_movement_maneuver', 'pending_maneuver_move', 'pending_protection', 'pending_indomitable', 'pending_maneuver_save', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
             pending = state.get(key) or {}
             owner = movement_owner_for_prompt(pending)
             if combat is not None and owner is not None and owner != owner_id:
@@ -244,7 +244,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     riposte_origin = None
     protection_choice = False
     protection_trigger = None
-    for name in ('pending_ready_trigger', 'pending_opportunity_trigger', 'pending_movement_maneuver', 'pending_protection', 'pending_indomitable', 'pending_maneuver_save', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
+    for name in ('pending_ready_trigger', 'pending_opportunity_trigger', 'pending_movement_maneuver', 'pending_maneuver_move', 'pending_protection', 'pending_indomitable', 'pending_maneuver_save', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
         pending = state.get(name) or {}
         if pending.get('pending_reaction_id') == req.pending_reaction_id:
             owner_id = movement_owner_for_prompt(pending) or owner_id
@@ -302,6 +302,8 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         await resume_movement_sweeps(db, session=session, combat=combat, owner_id=owner_id, settled=settled)
         from services.combat_movement_pushing_service import resume_movement_pushes
         await resume_movement_pushes(db, session=session, combat=combat, owner_id=owner_id)
+        from services.combat_movement_maneuvering_service import resume_movement_maneuvering
+        await resume_movement_maneuvering(db, session=session, combat=combat, owner_id=owner_id)
         state = get_turn_state(combat, owner_id)
         move_req = MoveRequest(**frame['request'])
         projected = await project_pending_reactions(db, combat)

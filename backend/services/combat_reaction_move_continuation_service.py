@@ -51,6 +51,8 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
         await resume_movement_sweeps(db, session=session, combat=combat, owner_id=owner_id, settled=settled)
         from services.combat_movement_pushing_service import resume_movement_pushes
         await resume_movement_pushes(db, session=session, combat=combat, owner_id=owner_id)
+        from services.combat_movement_maneuvering_service import resume_movement_maneuvering
+        await resume_movement_maneuvering(db, session=session, combat=combat, owner_id=owner_id)
         frame = movement_frame(combat, owner_id)
         waiting = movement_waiting_prompt(await project_pending_reactions(db, combat), owner_id, combat=combat)
         root_owner, root_frame, movement = await advance_movement_chain(db, session=session, combat=combat,
