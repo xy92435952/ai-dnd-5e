@@ -4,6 +4,7 @@ import { applyActionResultEntityStates } from '../utils/combat'
 import { resolveReactionPromptTargetId } from '../utils/combatReactionPrompt'
 import { formatCombatError } from '../utils/combatErrors'
 import { buildCombatStateChangeSummary } from '../utils/combatLog'
+import { useAutomaticCombatReaction } from './useAutomaticCombatReaction'
 
 function readChoice(key) {
   try { return JSON.parse(sessionStorage.getItem(key)) } catch { return null }
@@ -44,6 +45,7 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
           ...(option.maneuver_move_path != null ? { maneuverMovePath: option.maneuver_move_path } : {}),
           ...(option.maneuver_stand_up != null ? { maneuverStandUp: option.maneuver_stand_up } : {}),
           ...(option.evasive_footwork != null ? { evasiveFootwork: option.evasive_footwork } : {}),
+          ...(option.automatic_reaction === true ? { automaticReaction: true } : {}),
         } }
     }
     const remember = value => {
@@ -116,6 +118,8 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
     loadCombatSnapshot, showDice, addLog, onAttackManeuverResolved])
   const handleCancelReaction = useCallback(prompt => handleReaction('decline',
     resolveReactionPromptTargetId(prompt), prompt?.reactor_character_id, { ...prompt, prompt }), [handleReaction])
+  useAutomaticCombatReaction({ sessionId, combatId: combat?.combat_id, reactionPrompt,
+    choice, handleReaction, isProcessing, processingRef })
   return { handleReaction, handleCancelReaction, reactionRetryPending: Boolean(choice),
     reactionRecoveryPrompt: choice?.prompt,
     reactionNeedsRecovery: Boolean(choice || reactionPrompt) }

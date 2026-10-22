@@ -456,6 +456,9 @@ async def _use_reaction(
 
     await assert_character_in_session(player, session, db)
     ts = _get_ts(combat, player_id)
+    if req.automatic_reaction:
+        from services.combat_ai_reaction_policy_service import require_automatic_riposte
+        await require_automatic_riposte(db, session, combat, player, req, ts.get('pending_riposte'))
     from services.combat_reaction_spell_timing_service import SPELL_REACTIONS, require_reaction_spell_timing, record_reaction_spell
     if req.reaction_type in SPELL_REACTIONS:
         require_reaction_spell_timing(combat, player_id, ts)

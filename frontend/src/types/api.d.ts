@@ -4401,6 +4401,8 @@ export interface components {
         ReactionRequest: {
             /** Attack Maneuver */
             attack_maneuver?: ("none" | "precision" | "lunging") | null;
+            /** Automatic Reaction */
+            automatic_reaction?: boolean | null;
             /** Bardic Inspiration Roll */
             bardic_inspiration_roll?: number | null;
             /** Character Id */

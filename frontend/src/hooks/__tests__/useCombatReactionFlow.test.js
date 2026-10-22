@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 const { useReaction } = vi.hoisted(() => ({ useReaction: vi.fn() }))
 vi.mock('../../api/client', () => ({ gameApi: { useReaction } }))
@@ -13,6 +13,43 @@ function props(overrides = {}) {
     setLairActionPrompt: vi.fn(), setLegendaryActionPrompt: vi.fn(),
     loadCombatSnapshot: vi.fn().mockResolvedValue({}), showDice: vi.fn(), addLog: vi.fn(), ...overrides }
 }
+
+describe('automatic AI reaction integration', () => {
+  beforeEach(() => { sessionStorage.clear(); useReaction.mockReset() })
+  const automatic = { trigger: 'melee_attack_missed', automatic_reaction: 'riposte',
+    pending_reaction_id: 'ai-event', reactor_character_id: 'ally', target_id: 'enemy', combat_id: 'battle' }
+  it('dispatches the server choice through the regular persisted command', async () => {
+    useReaction.mockResolvedValue({ reaction_resolved: true, reaction_prompt: null })
+    const deps = props({ reactionPrompt: automatic })
+    renderHook(() => useCombatReactionFlow(deps))
+    await waitFor(() => expect(deps.loadCombatSnapshot).toHaveBeenCalled())
+    expect(useReaction).toHaveBeenCalledTimes(1)
+    expect(useReaction).toHaveBeenCalledWith('session', 'riposte', 'enemy', 'ally', {
+      pendingReactionId: 'ai-event', combatId: 'battle', automaticReaction: true })
+  })
+  it('remount retries the same automatic command after a lost response', async () => {
+    useReaction.mockRejectedValueOnce(new Error('network'))
+    const first = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: automatic })))
+    await waitFor(() => expect(first.result.current.reactionRetryPending).toBe(true))
+    const original = useReaction.mock.calls[0]
+    first.unmount()
+    useReaction.mockResolvedValue({ reaction_resolved: true, reaction_prompt: null })
+    const restored = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: null })))
+    await waitFor(() => expect(restored.result.current.reactionRetryPending).toBe(false))
+    expect(useReaction.mock.calls[1]).toEqual(original)
+  })
+  it('leaves the guest defense prompt for a human after an automatic riposte', async () => {
+    const guest = { trigger: 'ally_attack_declared', reactor_character_id: 'guard', pending_reaction_id: 'guard-event' }
+    useReaction.mockResolvedValue({ reaction_resolved: true, pending_movement: true,
+      awaiting_attack: true, reaction_prompt: guest })
+    const deps = props({ reactionPrompt: automatic })
+    const hook = renderHook(value => useCombatReactionFlow(value), { initialProps: deps })
+    await waitFor(() => expect(deps.setReactionPrompt).toHaveBeenCalledWith(guest))
+    hook.rerender({ ...deps, reactionPrompt: guest })
+    expect(useReaction).toHaveBeenCalledTimes(1)
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+  })
+})
 
 describe('reaction command lifecycle', () => {
   it('updates a pushed target after a third party defends without replacing the selected character resources', async () => {

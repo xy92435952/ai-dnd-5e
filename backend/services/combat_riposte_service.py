@@ -71,6 +71,10 @@ async def offer_riposte(db, session, combat, character, *, attacker_id, attacker
         prompt['commanders_owner_id'] = str(commanders_owner_id)
     if active_miss_owner_id:
         prompt['active_miss_owner_id'] = str(active_miss_owner_id)
+    from services.combat_ai_reaction_policy_service import automatic_riposte_choice
+    automatic = await automatic_riposte_choice(db, session, combat, character, prompt)
+    if automatic:
+        prompt['automatic_reaction'] = automatic
     state = get_turn_state(combat, character.id)
     state[PENDING_RIPOSTE] = prompt
     save_turn_state(combat, character.id, state)

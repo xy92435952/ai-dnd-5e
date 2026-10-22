@@ -332,6 +332,7 @@ export const gameApi = {
   useReaction: (sessionId, reactionType, targetId = null, characterId = null, options = {}) =>
     api.post(`/game/combat/${sessionId}/reaction`, {
       reaction_type: reactionType,
+      ...(options.automaticReaction === true ? { automatic_reaction: true } : {}),
       ...(targetId ? { target_id: targetId } : {}),
       ...(characterId ? { character_id: characterId } : {}),
       ...(options.pendingReactionId ? { pending_reaction_id: options.pendingReactionId, combat_id: options.combatId } : {}),

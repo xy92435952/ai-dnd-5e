@@ -5597,6 +5597,17 @@
             ],
             "title": "Attack Maneuver"
           },
+          "automatic_reaction": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Automatic Reaction"
+          },
           "bardic_inspiration_roll": {
             "anyOf": [
               {

@@ -15,7 +15,7 @@ REACTION_KEYS = ("pending_attack_reaction", "pending_spell_reaction")
 
 def reaction_command_payload(req, *, spell_save=False):
     excluded = {'cutting_words_roll', 'bardic_inspiration_roll'}
-    for key in ('maneuver_move_path', 'maneuver_stand_up', 'evasive_footwork', 'spell_slot_level', 'attack_maneuver'):
+    for key in ('maneuver_move_path', 'maneuver_stand_up', 'evasive_footwork', 'spell_slot_level', 'attack_maneuver', 'automatic_reaction'):
         if getattr(req, key, None) is None:
             excluded.add(key)
     if getattr(req, 'maneuver_item_key', None) is None:
@@ -41,6 +41,16 @@ async def project_pending_reactions(db, combat, turn_states=None):
     from services.combat_reaction_spell_timing_service import reaction_spell_error
     states = deepcopy(turn_states if turn_states is not None else combat.turn_states or {})
     for actor_id, state in states.items():
+        if state.get('pending_riposte') and getattr(combat, 'session_id', None):
+            from models import Session
+            from services.combat_ai_reaction_policy_service import automatic_riposte_choice
+            session = await db.get(Session, combat.session_id)
+            actor = await db.get(Character, actor_id)
+            pending = state['pending_riposte']
+            automatic = await automatic_riposte_choice(db, session, combat, actor, pending)
+            pending.pop('automatic_reaction', None)
+            if automatic:
+                pending['automatic_reaction'] = automatic
         for key in ('pending_ready_trigger', 'pending_opportunity_trigger'):
             if state.get(key):
                 from services.combat_reaction_attack_maneuver_service import project_launch_options

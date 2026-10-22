@@ -370,7 +370,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                         db, session, combat, viewer_character_id=str(origin['actor_id']))
                     previous['movement_result']['combat'] = deepcopy(previous['combat'])
                     previous_actor = await db.get(Character, origin['actor_id'])
-                    previous['actor_state'] = build_character_target_state(previous_actor)
+                    previous['actor_state'] = build_character_target_state(previous_actor) if previous_actor else None
                     remember_combat_response(session, key=origin['key'], combat_id=str(combat.id),
                         actor_id=origin['actor_id'], payload=origin['payload'], response=previous)
         if (response.get('target_state') or {}).get('target_id') == req.character_id:

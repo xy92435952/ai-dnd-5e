@@ -44,7 +44,7 @@ export default function ReactionPrompt({
     return (
       <aside className="reaction-watch" role="status" aria-live="polite">
         <strong>{choosingSave ? '豁免选择' : choosingManeuver ? '战技选择' : '反应窗口'}</strong>
-        <span>{reactorLabel} 正在选择{choiceLabel}</span>
+        <span>{prompt.automatic_reaction ? `${reactorLabel} 正在处理托管反应` : `${reactorLabel} 正在选择${choiceLabel}`}</span>
       </aside>
     )
   }
@@ -79,7 +79,7 @@ export default function ReactionPrompt({
 
         <div id={statusId} className="reaction-prompt-status">
           <span>{optionCountLabel}</span>
-          <span>等待你的裁定</span>
+          <span>{prompt.automatic_reaction ? '托管角色正在自动处理反应' : '等待你的裁定'}</span>
         </div>
 
         {error && <p role="alert">{error}</p>}

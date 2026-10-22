@@ -6,6 +6,15 @@ vi.mock('axios', () => ({ default: { create: () => ({ post,
 import { gameApi } from '../client'
 
 describe('reaction API payload', () => {
+  it('marks only the explicit automatic command while preserving its event identity', async () => {
+    await gameApi.useReaction('s', 'riposte', 'enemy', 'ally', {
+      pendingReactionId: 'event', combatId: 'battle', automaticReaction: true })
+    expect(post).toHaveBeenLastCalledWith('/game/combat/s/reaction', {
+      reaction_type: 'riposte', target_id: 'enemy', character_id: 'ally',
+      pending_reaction_id: 'event', combat_id: 'battle', automatic_reaction: true })
+    await gameApi.useReaction('s', 'riposte', 'enemy', 'ally', { pendingReactionId: 'event', combatId: 'battle' })
+    expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('automatic_reaction')
+  })
   it.each(['none', 'precision'])('binds the %s launch choice to the reaction event', async attackManeuver => {
     await gameApi.useReaction('s', 'opportunity_attack', 'foe', 'fighter', {
       pendingReactionId: 'event', combatId: 'battle', attackManeuver,

@@ -46,13 +46,16 @@ async def move_for_ai_action(db, *, session, combat, actor, destination, user_id
     # an autonomous turn on an inadmissible route (fear, corners, dragging).
     from services.combat_move_route_service import _plan
     try:
-        await _plan(db, session, combat, request, actor)
+        route = await _plan(db, session, combat, request, actor)
     except HTTPException as exc:
         if exc.status_code != 400:
             raise
         return {'entity_positions': deepcopy(combat.entity_positions),
             'movement_stop': {'reason': 'route_unavailable'},
             'narration': f'{movement_value(actor, "name")}无法沿计划路线移动：{exc.detail}'}
+    from services.combat_ai_reaction_policy_service import use_evasive_for_ai_route
+    if use_evasive_for_ai_route(session, combat, actor, route):
+        request.evasive_footwork = True
     state = get_turn_state(combat, movement_value(actor, "id"))
     # Keep the existing private storage key for saved games. action_type
     # distinguishes a paid simple action from an attack still to execute.

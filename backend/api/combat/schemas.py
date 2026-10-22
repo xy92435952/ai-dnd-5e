@@ -107,6 +107,7 @@ class ReactionMovePoint(BaseModel):
 
 
 class ReactionRequest(BaseModel):
+    automatic_reaction: Optional[StrictBool] = None
     pending_reaction_id: Optional[str] = None
     combat_id: Optional[str] = None
     pending_spell_id: Optional[str] = None  # Bound Bardic spell-save decision.
@@ -126,6 +127,9 @@ class ReactionRequest(BaseModel):
 
     @model_validator(mode="after")
     def server_bardic_dice(self):
+        if self.automatic_reaction is not None and (self.automatic_reaction is not True
+                or self.reaction_type not in {'riposte', 'decline'} or not self.pending_reaction_id or not self.combat_id):
+            raise ValueError('自动反应必须绑定当前反击触发事件')
         if self.attack_maneuver is not None and self.reaction_type not in {'ready_attack', 'opportunity_attack'}:
             raise ValueError('只有发动准备或借机武器攻击时可以选择攻击前战技')
         if self.spell_slot_level is not None and self.reaction_type != 'shield':

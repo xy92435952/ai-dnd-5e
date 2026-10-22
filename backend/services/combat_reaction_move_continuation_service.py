@@ -114,7 +114,7 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
                 if normal:
                     previous[result_field]['combat'] = deepcopy(previous['combat'])
                 previous_actor = await db.get(Character, origin['actor_id'])
-                previous['actor_state'] = build_character_target_state(previous_actor)
+                previous['actor_state'] = build_character_target_state(previous_actor) if previous_actor else None
                 remember_combat_response(session, key=origin['key'], combat_id=str(combat.id),
                     actor_id=origin['actor_id'], payload=origin['payload'], response=previous)
         remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=req.character_id,
