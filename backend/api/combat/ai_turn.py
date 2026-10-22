@@ -54,9 +54,11 @@ class AITurnRequest(BaseModel):
     expected_turn_token: str | None = None
 
 
-async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, user_id: str | None = None) -> dict | None:
+async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, user_id: str | None = None, *, decision=None) -> dict | None:
     if result is None:
         return result
+    from services.combat_ai_bonus_maneuver_service import add_bonus_result
+    result = await add_bonus_result(db, result, decision)
     from services.state_revision_service import COMBAT_BATCH_KEY
     if db.sync_session.info.get(COMBAT_BATCH_KEY):
         # Keep every reactor's prompt until the outer transaction broadcasts to
@@ -304,14 +306,14 @@ async def _ai_combat_turn_locked(
                 resume_attack.get('reason', ''), positions, is_enemy, enemy=e, character=achar,
                 enemies=enemies, session_id=session_id, decision=resume_attack.get('decision') or {},
                 user_id=user_id, resume_action=resume_attack)
-            return await _broadcast_ai_turn_result(session, combat, db, response, user_id)
+            return await _broadcast_ai_turn_result(session, combat, db, response, user_id, decision=resume_attack.get('decision'))
         response = await handle_ai_attack_action(session_id, db, session, combat,
             turn_order, next_index, actor_id, actor_name, is_enemy, e, achar,
             actor_derived, player, companions_alive, enemies, enemies_alive,
             all_characters, positions, resume_attack.get("target_id"),
             resume_attack.get("reason", ""), resume_attack.get("decision") or {},
             resume_attack=resume_attack, user_id=user_id)
-        return await _broadcast_ai_turn_result(session, combat, db, response, user_id)
+        return await _broadcast_ai_turn_result(session, combat, db, response, user_id, decision=resume_attack.get('decision'))
 
     confusion_turn = apply_confusion_turn_start(combat, actor_id, actor_rule_state)
     if confusion_turn and confusion_turn.get("outcome") != "act_normally":
@@ -425,6 +427,9 @@ async def _ai_combat_turn_locked(
             positions=dict(combat.entity_positions or {}),
         )
 
+    from services.combat_ai_bonus_maneuver_service import apply_ai_bonus_plan
+    decision = await apply_ai_bonus_plan(db, session=session, combat=combat, actor=achar, decision=decision)
+
     # 从决策中获取目标
     decided_target_id = decision.get("target_id")
     decided_action = decision.get("action_type", "attack")
@@ -450,7 +455,7 @@ async def _ai_combat_turn_locked(
         user_id=user_id,
     )
     if simple_response is not None:
-        return await _broadcast_ai_turn_result(session, combat, db, simple_response, user_id)
+        return await _broadcast_ai_turn_result(session, combat, db, simple_response, user_id, decision=decision)
 
     special_response = await handle_ai_special_action(
         session_id,
@@ -522,7 +527,7 @@ async def _ai_combat_turn_locked(
         user_id=user_id,
     )
     if attack_response is not None:
-        return await _broadcast_ai_turn_result(session, combat, db, attack_response, user_id)
+        return await _broadcast_ai_turn_result(session, combat, db, attack_response, user_id, decision=decision)
 
 
 # ── 移动 ─────────────────────────────────────────────────

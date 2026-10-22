@@ -45,3 +45,35 @@ def resolve_parry(actor, pending):
         'parry': {**maneuver, 'faces': option['faces'], 'rolls': die['rolls'], 'total': die['total'],
             'dex_modifier': option['dex_modifier'], 'reduction': reduction,
             'superiority_dice_remaining': actor.class_resources['superiority_dice_remaining']}}
+
+
+def automatic_parry_option(session, combat, actor, pending):
+    from services.character_control_service import is_ai_controlled
+    from services.combat_turn_state_service import get_turn_state
+    from services.dnd_rules import get_temporary_hp
+    option = parry_option(actor, pending)
+    if not option or not is_ai_controlled(session, actor):
+        return None
+    state = get_turn_state(combat, actor.id)
+    if state.get('reaction_used'):
+        return None
+    if option['faces'] + option['dex_modifier'] <= 0:
+        return None
+    damage = resolve_incoming_damage(actor, pending)
+    # Conserve dice on scratches; protect concentration or a potentially lethal
+    # hit even when its absolute damage is small. The actual die remains random.
+    if (damage < max(3, option['faces'] // 2 + option['dex_modifier'])
+            and damage < actor.hp_current + get_temporary_hp(actor) and not actor.concentration):
+        return None
+    return option
+
+
+def automatic_parry(session, combat, actor, pending):
+    from services.combat_turn_state_service import get_turn_state, save_turn_state
+    if not automatic_parry_option(session, combat, actor, pending):
+        return None
+    effect = resolve_parry(actor, pending)
+    state = get_turn_state(combat, actor.id)
+    state['reaction_used'] = True
+    save_turn_state(combat, actor.id, state)
+    return effect

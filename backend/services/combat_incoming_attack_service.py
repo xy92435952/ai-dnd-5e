@@ -56,6 +56,14 @@ async def offer_incoming_reaction(db, session, combat, character, pending):
     _, available, prompt = build_reaction_prompt(character, state, character.id,
         pending["attacker_name"], pending["attacker_id"], pending["incoming_damage"],
         SimpleNamespace(attack_roll=pending["events"][0]), combat=combat)
+    if prompt and any(option.get('type') == 'parry' for option in prompt.get('options', [])):
+        from services.character_control_service import is_ai_controlled
+        if is_ai_controlled(session, character):
+            from services.combat_parry_service import automatic_parry_option
+            if automatic_parry_option(session, combat, character, pending):
+                return None  # The shared unapplied-hit settlement pays once.
+            prompt['options'] = [option for option in prompt['options'] if option.get('type') != 'parry']
+            available = bool(prompt['options'])
     if not available:
         return None
     save_turn_state(combat, character.id, state)
@@ -69,6 +77,17 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
     New triggers retain raw typed damage until the reaction is chosen. Old saves
     without damage_basis already applied defenses and retain their original basis.
     """
+    automatic = None
+    if reaction_type is None and not damage_prevented and not hit_blocked:
+        from services.combat_parry_service import automatic_parry
+        automatic = automatic_parry(session, combat, character, pending)
+        if automatic:
+            from models import GameLog
+            damage_prevented, reaction_type = automatic['damage_prevented'], 'parry'
+            db.add(GameLog(session_id=session.id, role='system',
+                content=f"{character.name}自动招架，消耗反应和1枚优势骰，减免{automatic['actual_damage_prevented']}点伤害。",
+                dice_result={'type': 'reaction', 'reaction_type': 'parry', 'character_id': character.id,
+                    'attacker_id': pending['attacker_id'], **automatic}))
     event = pending["events"][0]
     damage = resolve_incoming_damage(character, pending, damage_prevented=damage_prevented,
         reaction_type=reaction_type, hit_blocked=hit_blocked)
@@ -160,6 +179,7 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
         prompt = await offer_after_incoming_damage(db, session, combat, character, pending, damage)
     prompt = prompt or retaliation_prompt
     return {"damage": damage, "damage_before_reaction": int(event["damage"]),
+        **({'automatic_reaction': {'reaction_type': 'parry', **automatic}} if automatic else {}),
         **{key: pending[key] for key in ('movement_sweep_id', 'movement_sweep_actor_id',
             'active_sweep_id', 'active_sweep_retaliation') if key in pending},
         **({'maneuver_effect': maneuver_effect} if maneuver_effect else {}),

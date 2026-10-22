@@ -446,6 +446,13 @@ async def handle_ai_attack_action(
                 if recovery is not None:
                     session.game_state = recovery
                     flag_modified(session, 'game_state')
+            from services.combat_ai_maneuver_service import prepare_ai_feint
+            feint = await prepare_ai_feint(db, session=session, combat=combat, actor=achar,
+                decision=decision, target_id=target_id)
+            if feint:
+                paid_maneuver = feint
+                decision['_maneuver_spent'] = True
+                actor_ts = _get_ts(combat, actor_id)
             if attacks_attempted == attack_offset:
                 if actor_ts.get('being_helped'):
                     actor_ts['being_helped'] = False
@@ -494,7 +501,8 @@ async def handle_ai_attack_action(
                 enemies = list((session.game_state or {}).get('enemies', enemies))
             if paid_maneuver:
                 info = {**deepcopy(paid_maneuver), 'attack_index': atk_idx, 'target_id': target_id,
-                    'damage_roll': deepcopy((maneuver_pending or {}).get('maneuver_damage'))}
+                    'damage_roll': deepcopy((maneuver_pending or {}).get('maneuver_damage') or
+                        (getattr(result_obj, 'damage_roll', None) or {}).get('maneuver_damage'))}
                 maneuver_results.append(info)
                 result_obj.attack_roll['maneuver'] = info
                 all_narrations.append(f"{actor_name}使用{LABELS[paid_maneuver['name']]}，消耗1枚{paid_maneuver['die']}优势骰。")
@@ -629,6 +637,10 @@ async def handle_ai_attack_action(
                             settled = await settle_incoming_hit(db, session, combat, tchar, pending_hit)
                             applied_damage = settled["damage"]
                             target_state = settled["target_state"]
+                            if settled.get('automatic_reaction'):
+                                reaction = settled['automatic_reaction']
+                                result_obj.attack_roll['defender_reaction'] = deepcopy(reaction)
+                                all_narrations.append(f"{tchar.name}自动招架，减免{reaction['actual_damage_prevented']}点伤害。")
                             if settled["concentration_check"]:
                                 concentration_checks.append(settled["concentration_check"])
                             if settled["reaction_prompt"]:

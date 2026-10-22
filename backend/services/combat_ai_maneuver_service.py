@@ -14,7 +14,8 @@ from services.dnd_rules import normalize_conditions
 
 HIT_MANEUVERS = {'trip', 'goading', 'menacing', 'disarm', 'distracting'}
 LABELS = {'precision': '精准攻击', 'lunging': '突刺攻击', 'trip': '绊摔攻击',
-    'goading': '挑衅攻击', 'menacing': '威吓攻击', 'disarm': '缴械攻击', 'distracting': '扰乱攻击'}
+    'goading': '挑衅攻击', 'menacing': '威吓攻击', 'disarm': '缴械攻击', 'distracting': '扰乱攻击',
+    'feinting': '佯攻攻击'}
 
 
 def available_maneuvers(actor):
@@ -24,13 +25,17 @@ def available_maneuvers(actor):
     return set(known_maneuvers(actor)) & set(LABELS)
 
 
-def attack_plan_options(actor, target, *, is_ranged):
+def attack_plan_options(actor, target, *, is_ranged, distance=0):
     """Visible circumstances influence priorities; no rolls or resource writes."""
     from services.combat_grapple_rules_service import entity_size
     from services.combat_held_item_service import held_items
     conditions = set(normalize_conditions(target.get('conditions', [])))
     options = []
     for name in sorted(available_maneuvers(actor) - {'lunging'}):
+        if name == 'feinting':
+            from services.combat_ai_bonus_maneuver_service import available_bonus
+            if distance > 1 or not available_bonus(actor, 'feinting'):
+                continue
         if name == 'trip' and (is_ranged or entity_size(target) > 3 or 'prone' in conditions):
             continue
         if (name == 'goading' and 'goaded' in conditions or name == 'menacing' and 'frightened' in conditions
@@ -41,8 +46,22 @@ def attack_plan_options(actor, target, *, is_ranged):
         options.append({'attack_maneuver': name,
             'bonus': 3 if name == 'precision' else 6 if name == 'trip' else 4,
             'reason': f'{LABELS[name]}：本轮首个符合条件的攻击至多使用1枚优势骰；' +
-                ('未中且优势骰可能补足差值时使用' if name == 'precision' else '确认命中后使用，豁免与伤害由规则结算')})
+                ('先支付附赠动作，下一次对此目标攻击具有优势；未中也消耗' if name == 'feinting' else
+                 '未中且优势骰可能补足差值时使用' if name == 'precision' else '确认命中后使用，豁免与伤害由规则结算')})
     return options
+
+
+async def prepare_ai_feint(db, *, session, combat, actor, decision, target_id):
+    if actor is None or decision.get('_maneuver_spent') or decision.get('attack_maneuver') != 'feinting':
+        return None
+    from services.combat_maneuver_service import resolve_maneuver, CombatManeuverError
+    from services.combat_feinting_service import eligible_feint
+    try:
+        await resolve_maneuver(db, session=session, combat=combat,
+            maneuver_name='feinting', target_id=target_id)
+    except CombatManeuverError:
+        return None
+    return eligible_feint(actor, target_id, combat)
 
 
 def lunge_available(actor, combat, decision, target_id, *, is_ranged, distance, reach):

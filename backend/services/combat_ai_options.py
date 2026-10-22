@@ -117,7 +117,8 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
                 _approach=bool(can_approach))
             if not actor_is_enemy:
                 from services.combat_ai_maneuver_service import attack_plan_options
-                for maneuver in attack_plan_options(actor, target, is_ranged=ranged):
+                for maneuver in attack_plan_options(actor, target, is_ranged=ranged,
+                        distance=chebyshev_distance(moved, pos) if can_approach else distance):
                     add('attack', target, score=score + maneuver['bonus'], reason=maneuver['reason'],
                         attack_maneuver=maneuver['attack_maneuver'], _approach=bool(can_approach))
         elif can_approach:
@@ -236,6 +237,10 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
                 add('special', target, ability['name'], (68 if profile['archetype'] == 'leader' else 58) if difficulty != 'easy' else 35,
                     '使用已经充能的特殊能力')
 
+    if not actor_is_enemy:
+        from services.combat_ai_bonus_maneuver_service import add_rally_options
+        add_rally_options(options, actor=actor, friends=friends, positions=positions, grid_data=grid_data)
+
     # Survival and urgent rescue are priorities, not requests to make the model
     # role-play ignoring information it was given. Everyone uses the same pool.
     urgent = [o for o in options if o['_score'] >= 100]
@@ -246,13 +251,14 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
     best_by_action = {}
     for option in options:
         # A Fighter can always conserve resources by choosing a plain attack.
-        category = (option['action_type'], bool(option.get('attack_maneuver')))
+        category = (option['action_type'], bool(option.get('attack_maneuver')), bool(option.get('bonus_maneuver')))
         best_by_action.setdefault(category, option)
     chosen = list(best_by_action.values())
     seen = set()
     for option in options:
         key = (option['action_type'], option.get('action_name'), option.get('target_id'),
-            option.get('attack_maneuver'), str(option.get('_destination')))
+            option.get('attack_maneuver'), option.get('bonus_maneuver'), option.get('bonus_target_id'),
+            str(option.get('_destination')))
         if key not in seen and option not in chosen:
             chosen.append(option)
         seen.add(key)

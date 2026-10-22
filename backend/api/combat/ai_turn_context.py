@@ -6,7 +6,7 @@ api.combat.ai_turn_context — AI 回合决策所需上下文的准备器。
 from models import Character, Session, CombatState
 from services.character_roster import CharacterRoster
 from services.character_control_service import is_ai_controlled
-from services.dnd_rules import _normalize_class, get_effective_derived, get_effective_hp_max, get_life_state
+from services.dnd_rules import _normalize_class, get_effective_derived, get_effective_hp_max, get_life_state, get_temporary_hp
 
 
 async def build_ai_turn_context(db, session: Session, combat: CombatState, actor_id: str, actor_name: str, enemies: list):
@@ -44,6 +44,7 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
             "known_spells": c.known_spells or [], "cantrips": c.cantrips or [],
             "spell_slots": c.spell_slots or {}, "is_player": not is_ai_controlled(session, c),
             "equipment": c.equipment or {},
+            "temporary_hp": get_temporary_hp(c),
         })
     companions_alive = [c for c in party_alive if str(c["id"]) != str(session.player_character_id) and c['hp_current'] > 0]
 
