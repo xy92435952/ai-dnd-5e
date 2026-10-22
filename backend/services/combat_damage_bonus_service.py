@@ -301,13 +301,12 @@ def apply_basic_damage_bonuses(
         feat_name = "巨武器大师" if not is_ranged else "神射手"
         extra_damage_notes.append(f"{feat_name}+{feat_power_bonus_dmg}")
 
-    dueling_bonus = 0
-    if not is_ranged and not (pending.get('weapon_profile') or {}).get('unarmed'):
-        melee_bonus = attacker_derived.get("melee_damage_bonus", 0)
-        if melee_bonus > 0:
-            damage += melee_bonus
-            dueling_bonus = melee_bonus
-            extra_damage_notes.append(f"决斗+{melee_bonus}")
+    # Snapshot eligibility at the attack, before thrown inventory changes.
+    # A style flag alone cannot establish the grip of an old pending attack.
+    dueling_bonus = (pending.get('weapon_profile') or {}).get('dueling_bonus', 0)
+    if dueling_bonus:
+        damage += dueling_bonus
+        extra_damage_notes.append(f"决斗+{dueling_bonus}")
 
     rage_bonus = 0
     if pending.get("is_raging") and not is_ranged and (pending.get('weapon_profile') or {}).get('ability', 'str') == 'str':
@@ -315,7 +314,7 @@ def apply_basic_damage_bonuses(
         damage += rage_bonus
         extra_damage_notes.append(f"狂暴+{rage_bonus}")
 
-    return damage, extra_damage_notes, dueling_bonus, rage_bonus, feat_power_bonus_dmg
+    return max(0, damage), extra_damage_notes, dueling_bonus, rage_bonus, feat_power_bonus_dmg
 
 
 def apply_divine_fury(

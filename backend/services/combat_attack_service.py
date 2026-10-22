@@ -126,6 +126,9 @@ def resolve_melee_attack(
         else:
             damage_roll = roll_dice(f"1d{hit_die}+{dmg_mod}")
         damage = damage_roll["total"]
+        if profile and profile.get('dueling_bonus') and damage_roll.get('rolls'):
+            # Apply the flat style modifier before the final zero minimum.
+            damage = sum(damage_roll['rolls']) + profile['modifier']
         if attack_roll["is_crit"]:
             if profile:
                 extra = {'total': 0}
@@ -145,6 +148,10 @@ def resolve_melee_attack(
             else:
                 extra = roll_dice(f"1d{hit_die}")
             damage += extra["total"]
+        dueling_bonus = (profile or {}).get('dueling_bonus', 0)
+        if dueling_bonus:
+            damage += dueling_bonus
+            damage_roll['dueling_bonus'] = dueling_bonus
         maneuver_damage = feint_damage(attack_roll)
         if maneuver_damage:
             damage += maneuver_damage['total']

@@ -107,7 +107,8 @@ async def resolve_pending_attack_damage(
     )
 
     damage, extra_damage_notes, dueling_bonus, rage_bonus, feat_power_bonus_dmg = apply_basic_damage_bonuses(
-        base_damage=pending_damage.damage,
+        base_damage=(sum(pending_damage.damage_rolls) + dmg_mod + pending_damage.crit_extra
+            if (pending.get('weapon_profile') or {}).get('dueling_bonus') else pending_damage.damage),
         pending=pending,
         attacker_derived=player_derived,
         level=player_level,

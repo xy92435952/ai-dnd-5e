@@ -4,6 +4,7 @@ from typing import Any, Callable
 from sqlalchemy.orm.attributes import flag_modified
 
 from models import Character
+from services.dnd_rules import get_effective_derived
 from services.combat_attack_damage_service import apply_attack_damage_to_target
 from services.combat_attack_roll_service import CombatAttackRollError
 from services.combat_damage_bonus_service import (
@@ -82,7 +83,8 @@ async def resolve_offhand_attack(
     from services.combat_fear_service import fear_in_sight
     from services.combat_two_weapon_service import select_offhand_weapon
     from services.combat_weapon_profile_service import with_weapon_profile
-    attack_derived = with_weapon_profile(player.derived or {}, select_offhand_weapon(player, turn_state), is_offhand=True)
+    attack_derived = with_weapon_profile(get_effective_derived(player), select_offhand_weapon(player, turn_state),
+        is_offhand=True, equipment=player.equipment or {})
     from services.combat_distracting_service import consume_distracting
     if await consume_distracting(db, session=session, combat=combat, target_id=target['id'], attacker_id=player_id, enemies=enemies):
         advantage = True

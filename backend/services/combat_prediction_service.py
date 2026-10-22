@@ -145,12 +145,17 @@ def build_combat_prediction(
     if weapon_profile is not None:
         # Same selected-weapon expression as attack preparation, without spending
         # ammunition or rolling dice. Later hit effects are deliberately excluded.
-        damage_min, damage_max = get_damage_range(weapon_profile["dice"])
+        dueling_bonus = weapon_profile.get('dueling_bonus', 0)
+        damage_min, damage_max = get_damage_range(weapon_profile["dice"], dueling_bonus)
         damage_average = (damage_min + damage_max) / 2
-        dice_average = damage_average - weapon_profile["modifier"]
+        dice_average = damage_average - weapon_profile["modifier"] - dueling_bonus
         expected_damage = round(hit_rate * damage_average + crit_rate * dice_average, 1)
         damage_types = {"slashing": "切割", "piercing": "穿刺", "bludgeoning": "钝击"}
-        info = {**info, "dice": weapon_profile["dice"],
+        expression = weapon_profile['dice']
+        if dueling_bonus:
+            base_dice = re.match(r'\d+d\d+', expression).group()
+            expression = f"{base_dice}{weapon_profile['modifier'] + dueling_bonus:+}"
+        info = {**info, "dice": expression,
                 "type": damage_types.get(weapon_profile["type"], weapon_profile["type"])}
 
     modifiers = []
@@ -171,6 +176,7 @@ def build_combat_prediction(
 
     return {
         **({"weapon_name": weapon_profile["name"],
+            "dueling_bonus": weapon_profile.get('dueling_bonus', 0),
             "preview_note": "基础武器预览；额外伤害、目标抗性和反应以实际结算为准"} if weapon_profile else {}),
         "target": {
             "name": target["name"],

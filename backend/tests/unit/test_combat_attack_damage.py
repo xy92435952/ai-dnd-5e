@@ -69,6 +69,7 @@ def test_apply_basic_damage_bonuses_collects_notes():
         pending={
             "feat_power_attack": True,
             "feat_power_bonus_dmg": 10,
+            "weapon_profile": {"dueling_bonus": 2},
             "is_raging": True,
         },
         attacker_derived={"melee_damage_bonus": 2},

@@ -38,5 +38,5 @@ def subclass_coverage_catalog():
         'complete': False,
         'summary': ('本轮逐项补齐：已有部分效果，全部等级能力尚未验收完成。'
                     if name in PHB_SUBCLASSES[cls] else
-                    '保留现有扩展选项；完整能力不在当前PHB验收范围。'),
+                    '已纳入Xanathar/Tasha后续专项；已有部分效果，完整能力待逐项验收。'),
     } for name in names} for cls, names in SUBCLASS_OPTIONS.items()}

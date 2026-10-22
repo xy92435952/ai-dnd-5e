@@ -252,7 +252,7 @@ SKILL_ABILITY_MAP: dict[str, str] = {
 FIGHTING_STYLES = {
     "Archery":               {"zh": "射箭", "desc": "远程武器攻击检定+2", "ranged_attack_bonus": 2},
     "Defense":               {"zh": "防御", "desc": "穿着护甲时AC+1", "ac_bonus": 1},
-    "Dueling":               {"zh": "决斗", "desc": "单手持近战武器时伤害+2", "melee_damage_bonus": 2},
+    "Dueling":               {"zh": "决斗", "desc": "单手持一件近战武器且未持其他武器时，该武器伤害+2；可同时持盾", "melee_damage_bonus": 2},
     "Great Weapon Fighting": {"zh": "巨武器战斗", "desc": "双手武器伤害骰1或2可重掷（取新值）", "reroll_low": True},
     "Protection":            {"zh": "护卫", "desc": "持盾时用反应使相邻敌人攻击盟友劣势", "reaction_protection": True},
     "Two-Weapon Fighting":   {"zh": "双武器战斗", "desc": "双持时副手攻击也加属性修正", "two_weapon_fighting": True},

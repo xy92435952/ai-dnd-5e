@@ -1,5 +1,6 @@
 from services.dnd_rules import get_effective_derived
 from dataclasses import dataclass
+from copy import deepcopy
 from typing import Any, Callable
 from uuid import uuid4
 
@@ -179,6 +180,7 @@ async def prepare_attack_roll(
     if not in_range:
         raise CombatAttackRollError(400, range_error or "目标不在攻击范围内")
 
+    weapon_equipment = deepcopy(player.equipment or {})
     if form:
         natural = natural_weapon(player, int(turn_state.get('attacks_made',0)))
         weapon_resource_use = WeaponResourceUse(weapon=natural, weapon_name=natural['name'])
@@ -306,7 +308,7 @@ async def prepare_attack_roll(
         build_martial_arts_attack_derived(player, player_derived)
         if is_martial_arts
         else with_weapon_profile(player_derived, weapon_resource_use.weapon if weapon_resource_use else None,
-            is_ranged=is_ranged, is_offhand=is_offhand)
+            is_ranged=is_ranged, is_offhand=is_offhand, equipment=weapon_equipment)
     )
     attack_attacker_derived, attack_target_derived = build_attack_deriveds(
         attacker_derived=attack_source_derived,

@@ -13,7 +13,38 @@ def weapon_data(weapon):
     return {**catalog, **weapon}
 
 
-def build_weapon_profile(derived, weapon, *, is_ranged=False, is_offhand=False):
+def dueling_damage_bonus(derived, weapon, equipment):
+    """Capture the single one-handed melee weapon before a throw removes it.
+
+    A shield or held nonweapon does not disqualify Dueling. Stowed weapons do
+    not count; natural weapons, unarmed strikes and unknown grips do not gain
+    a bonus merely because the character has a cached fighting-style flag.
+    """
+    if not weapon or equipment is None:
+        return 0
+    data = weapon_data(weapon)
+    kind = str(data.get('type', '')).lower()
+    properties = data.get('properties') or []
+    if isinstance(properties, str):
+        properties = [properties]
+    two_handed = any('two-handed' in str(prop).lower() or 'two handed' in str(prop).lower()
+        or '双手' in str(prop) for prop in properties)
+    if (data.get('natural') or ('melee' not in kind and '近战' not in kind)
+            or two_handed or data.get('grip', 'one_handed') != 'one_handed'):
+        return 0
+    held = [item for item in equipment.get('weapons', []) if isinstance(item, dict) and item.get('equipped')]
+    if len(held) != 1:
+        return 0
+    selected = held[0]
+    quantity = selected.get('quantity', 1)
+    if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:
+        return 0  # An invalid legacy inventory record cannot establish a grip.
+    same_weapon = (selected.get('instance_id') == weapon['instance_id'] if weapon.get('instance_id')
+        else selected.get('name') == weapon.get('name'))
+    return max(0, int(derived.get('melee_damage_bonus', 0))) if same_weapon else 0
+
+
+def build_weapon_profile(derived, weapon, *, is_ranged=False, is_offhand=False, equipment=None):
     """Snapshot dice, flat damage, damage type and ability for the chosen attack.
 
     Missing melee equipment is a normal unarmed strike (1 + Strength), never
@@ -60,12 +91,13 @@ def build_weapon_profile(derived, weapon, *, is_ranged=False, is_offhand=False):
         'base_dice': base, 'hit_die': int(match.group(2)), 'modifier': flat + modifier,
         'attack_bonus': attack_bonus, 'ability': ability,
         'damage_type': data.get('damage_type', 'bludgeoning'), 'unarmed': False,
+        'dueling_bonus': dueling_damage_bonus(derived, weapon, equipment),
         'sneak_attack_eligible': finesse or 'ranged' in weapon_type or '远程' in weapon_type,
         'two_handed': any('two-handed' in prop or '双手' in prop for prop in properties)}
 
 
-def with_weapon_profile(derived, weapon, *, is_ranged=False, is_offhand=False):
-    profile = build_weapon_profile(derived, weapon, is_ranged=is_ranged, is_offhand=is_offhand)
+def with_weapon_profile(derived, weapon, *, is_ranged=False, is_offhand=False, equipment=None):
+    profile = build_weapon_profile(derived, weapon, is_ranged=is_ranged, is_offhand=is_offhand, equipment=equipment)
     return {**derived, 'ranged_attack_bonus' if is_ranged else 'attack_bonus': profile['attack_bonus'],
         'damage_type': profile['damage_type'], '_weapon_profile': profile}
 
@@ -75,4 +107,4 @@ def character_attack_profile(actor, derived, *, is_ranged=False, is_offhand=Fals
     from services.combat_ammunition_service import choose_attack_weapon
     equipment = getattr(actor, 'equipment', None) or {}
     weapon = choose_attack_weapon(equipment, is_ranged=is_ranged)
-    return with_weapon_profile(derived, weapon, is_ranged=is_ranged, is_offhand=is_offhand)
+    return with_weapon_profile(derived, weapon, is_ranged=is_ranged, is_offhand=is_offhand, equipment=equipment)

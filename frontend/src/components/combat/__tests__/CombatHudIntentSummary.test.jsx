@@ -3,6 +3,12 @@ import { render, screen, within } from '@testing-library/react'
 import CombatHudIntentSummary from '../CombatHudIntentSummary'
 
 describe('CombatHudIntentSummary', () => {
+  it('identifies the Dueling bonus already included in server damage prediction', () => {
+    render(<CombatHudIntentSummary prediction={{ weapon_name: '长剑', damage_dice: '1d8+5', damage_min: 6, damage_max: 13,
+      damage_type: '切割', dueling_bonus: 2 }} />)
+    expect(screen.getByLabelText('当前武器伤害预览')).toHaveTextContent('已含决斗 +2：单手持一件近战武器')
+    expect(screen.getByLabelText('当前武器伤害预览')).toHaveTextContent('1d8+5 · 基础伤害 6–13')
+  })
   it('keeps selected weapon damage visible before committing an attack', () => {
     render(<CombatHudIntentSummary prediction={{ weapon_name: '轻弩', damage_dice: '1d8+2', damage_min: 3, damage_max: 10, damage_type: '穿刺' }} />)
     expect(screen.getByLabelText('当前武器伤害预览')).toHaveTextContent('轻弩1d8+2 · 基础伤害 3–10 穿刺')

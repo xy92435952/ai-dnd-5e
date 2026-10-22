@@ -139,6 +139,7 @@ async def prepare_direct_attack(
         attack_advantage = True
         turn_state["being_helped"] = False
 
+    weapon_equipment = deepcopy(getattr(player, 'equipment', None) or {})
     weapon_resource_use = consume_attack_weapon_resource(player, is_ranged=is_ranged)
     weapon_resource = weapon_resource_use.to_dict() or None
 
@@ -212,7 +213,8 @@ async def prepare_direct_attack(
         attack_advantage = True
 
     from services.combat_weapon_profile_service import with_weapon_profile
-    attack_attacker_derived = with_weapon_profile(attack_attacker_derived, weapon_resource_use.weapon, is_ranged=is_ranged)
+    attack_attacker_derived = with_weapon_profile(attack_attacker_derived, weapon_resource_use.weapon,
+        is_ranged=is_ranged, equipment=weapon_equipment)
     from services.combat_distracting_service import consume_distracting
     if await consume_distracting(db, session=session, combat=combat, target_id=resolved_target_id, attacker_id=player_id, enemies=enemies):
         attack_advantage = True
@@ -265,11 +267,10 @@ async def prepare_direct_attack(
         feat_name = "巨武器大师" if not is_ranged else "神射手"
         extra_damage_notes.append(f"{feat_name}+{feat_power.bonus_damage}")
 
-    if attack_result["hit"] and not is_ranged and not attack_attacker_derived['_weapon_profile']['unarmed']:
-        melee_bonus = player_derived.get("melee_damage_bonus", 0)
-        if melee_bonus > 0:
-            damage += melee_bonus
-            extra_damage_notes.append(f"决斗+{melee_bonus}")
+    dueling_bonus = attack_attacker_derived['_weapon_profile'].get('dueling_bonus', 0)
+    if attack_result["hit"] and dueling_bonus:
+        # The common weapon resolver already included this flat bonus once.
+        extra_damage_notes.append(f"决斗+{dueling_bonus}")
 
     if attack_result["hit"] and is_raging and not is_ranged and attack_attacker_derived['_weapon_profile']['ability'] == 'str':
         rage_bonus = combat_service.get_rage_bonus(player_level)
