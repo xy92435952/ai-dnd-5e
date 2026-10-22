@@ -26,6 +26,14 @@ class SpellHitPending(Exception):
 
 
 async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_state):
+    if cast_state['origin'].get('source') == 'ready_spell':
+        from services.combat_ready_spell_hit_service import stage_ready_spell_hit
+        pending['slot_already_consumed'] = True
+        return await stage_ready_spell_hit(db, session=session, combat=combat,
+            caster_id=str(caster.id), caster_name=caster.name, ready_action=cast_state['origin']['ready_action'],
+            spell=spell, spell_name=pending['spell_name'], target_id=pending['target_ids'][0],
+            attack_roll=pending.get('attack_roll'), context={'pending': pending, 'cast_state': cast_state},
+            engine='character')
     from services.combat_magic_missile_service import (
         is_magic_missile, magic_missile_trigger, shield_blocks_magic_missile,
     )

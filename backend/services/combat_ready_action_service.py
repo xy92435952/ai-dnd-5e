@@ -16,7 +16,6 @@ from services.combat_direct_attack_service import (
 from services.combat_direct_spell_service import CombatDirectSpellError, cast_direct_spell
 from services.combat_hazard_service import apply_movement_hazard, hazard_result_to_log_text
 from services.combat_movement_rules_service import MovementRuleError, validate_displacement_allowed
-from services.combat_outcome_service import check_and_cleanup_combat_outcome
 from services.combat_spell_confirm_service import confirm_pending_spell
 from services.combat_spell_prepare_service import prepare_spell_roll
 from services.combat_spell_resolution_service import CombatSpellResolutionError
@@ -335,6 +334,7 @@ async def resolve_ready_actions_for_movement(
                 ready_action=ready,
                 enemies=enemies,
                 combat_service=combat_service,
+                allow_incoming_reactions=allow_incoming_reactions,
             )
         elif ready.get("action_type") == "move":
             result = await _resolve_ready_move(
@@ -1407,6 +1407,7 @@ async def _resolve_enemy_ready_spell(
     enemy_actor: dict[str, Any],
     enemies: list[dict[str, Any]],
     combat_service,
+    allow_incoming_reactions=False,
 ) -> dict[str, Any] | None:
     actor_name = enemy_actor.get("name") or str(actor_id)
     spell_name = str(ready_action.get("spell_name") or "")
@@ -1521,10 +1522,8 @@ async def _resolve_enemy_ready_spell(
         return fail_ready_spell(getattr(exc, "detail", str(exc)))
 
     effective_spell_level = int(spell_level or spell.get("level", 0) or 0)
-    if effective_spell_level > 0:
+    if effective_spell_level > 0 and not ready_action.get('slot_already_consumed'):
         return fail_ready_spell("enemy_ready_spell_slots_not_supported")
-    if spell_requires_attack_roll(spell_name, spell):
-        return fail_ready_spell("enemy_ready_spell_attack_not_supported")
 
     target_character = await db.get(Character, moving_id)
     if not target_character or int(target_character.hp_current or 0) <= 0:
@@ -1532,37 +1531,53 @@ async def _resolve_enemy_ready_spell(
 
     state = session.game_state or {}
     actor_derived = dict(enemy_actor.get("derived") or {})
-    resolution = await resolve_ai_spell_action(
-        db,
-        session=session,
-        actor_name=actor_name,
-        is_enemy=True,
-        caster=enemy_actor,
-        actor_derived=actor_derived,
-        decided_target_id=moving_id,
-        decided_reason="enemy ready spell trigger",
-        decision={
-            "action_type": "spell",
-            "action_name": spell_name,
-            "spell_level": effective_spell_level,
-        },
-        state=state,
-        enemies=enemies,
-        enemies_alive=[
-            enemy
-            for enemy in enemies
-            if int(enemy.get("hp_current") or 0) > 0
-        ],
-        all_characters=[_character_ai_spell_snapshot(target_character)],
-        spell_service_obj=spell_service,
-        combat_service=combat_service,
-        positions=dict(combat.entity_positions or {}),
-        grid_data=dict(combat.grid_data or {}),
-        turn_states=dict(combat.turn_states or {}),
-    )
+    from services.combat_ready_spell_hit_service import ReadySpellHitPending
+    try:
+        resolution = await resolve_ai_spell_action(
+            db,
+            session=session,
+            actor_name=actor_name,
+            is_enemy=True,
+            caster=enemy_actor,
+            actor_derived=actor_derived,
+            decided_target_id=moving_id,
+            decided_reason="enemy ready spell trigger",
+            decision={
+                "action_type": "spell",
+                "action_name": spell_name,
+                "spell_level": effective_spell_level,
+            },
+            state=state,
+            enemies=enemies,
+            enemies_alive=[
+                enemy
+                for enemy in enemies
+                if int(enemy.get("hp_current") or 0) > 0
+            ],
+            all_characters=[_character_ai_spell_snapshot(target_character)],
+            spell_service_obj=spell_service,
+            combat_service=combat_service,
+            positions=dict(combat.entity_positions or {}),
+            grid_data=dict(combat.grid_data or {}),
+            turn_states=dict(combat.turn_states or {}),
+            combat=combat, ready_cast=ready_action, allow_hit_reactions=allow_incoming_reactions,
+        )
+    except ReadySpellHitPending as waiting:
+        return waiting.result
     if resolution is None:
         return fail_ready_spell("enemy_ready_spell_resolution_failed")
 
+    return finish_enemy_ready_spell(db=db, session=session, combat=combat, actor_id=actor_id,
+        moving_id=moving_id, ready_action=ready_action, spell=spell, enemy_actor=enemy_actor,
+        target_character=target_character, resolution=resolution, turn_state=turn_state)
+
+
+def finish_enemy_ready_spell(*, db, session, combat, actor_id, moving_id, ready_action,
+        spell, enemy_actor, target_character, resolution, turn_state):
+    actor_name = enemy_actor.get('name') or str(actor_id)
+    spell_name = ready_action['spell_name']
+    effective_spell_level = int(ready_action.get('spell_level') or spell.get('level', 0) or 0)
+    concentration_marker = ready_action.get('concentration_spell_name') or build_ready_spell_concentration_name(spell_name)
     actor_state = (
         _ready_enemy_actor_state(enemy_actor, actor_id)
         if spell.get("concentration")
@@ -1602,6 +1617,8 @@ async def _resolve_enemy_ready_spell(
         "actor_is_enemy": True,
         "target_state": target_state,
         "save_result": save_result,
+        'attack': resolution.attack_roll,
+        'hit': (resolution.attack_roll or {}).get('hit'),
         **({"actor_state": actor_state} if actor_state else {}),
         **concentration_transition,
     }
@@ -1614,6 +1631,8 @@ async def _resolve_enemy_ready_spell(
         f"{ready_action.get('target_name') or target_name} moves: "
         f"{spell_name}{damage_text}{heal_text}."
     )
+    if (resolution.dice_detail or {}).get('mechanical_summary'):
+        narration += resolution.dice_detail['mechanical_summary']
     dice_result = {
         "type": "ready_action",
         "action_type": "spell",
@@ -1630,6 +1649,7 @@ async def _resolve_enemy_ready_spell(
         "spell_name": spell_name,
         "spell_level": effective_spell_level,
         "dice": resolution.dice_detail,
+        'attack': resolution.attack_roll,
         "damage": resolution.damage,
         "heal": resolution.heal,
         "target_state": target_state,
@@ -1664,6 +1684,8 @@ async def _resolve_enemy_ready_spell(
         "damage": resolution.damage,
         "heal": resolution.heal,
         "dice_detail": resolution.dice_detail,
+        'attack_result': resolution.attack_roll,
+        'hit': (resolution.attack_roll or {}).get('hit'),
         "target_new_hp": resolution.target_new_hp,
         "target_state": target_state,
         "save_result": save_result,
@@ -1685,6 +1707,7 @@ async def _resolve_ready_spell(
     ready_action: dict[str, Any],
     enemies: list[dict[str, Any]],
     combat_service,
+    allow_incoming_reactions=False,
 ) -> dict[str, Any] | None:
     if turn_state.get("reaction_used"):
         return _ready_action_reaction_already_used_result(
@@ -1713,6 +1736,7 @@ async def _resolve_ready_spell(
                 enemy_actor=enemy_actor,
                 enemies=enemies,
                 combat_service=combat_service,
+                allow_incoming_reactions=allow_incoming_reactions,
             )
         return None
     if int(actor.hp_current or 0) <= 0:
@@ -1789,9 +1813,11 @@ async def _resolve_ready_spell(
             "reaction_used": False,
         }
 
+    from services.combat_ready_spell_hit_service import ReadySpellHitPending
     try:
         spell = validate_ready_spell(spell_name, spell_level)
-        if spell_requires_attack_roll(spell_name, spell):
+        from services.combat_magic_missile_service import is_magic_missile
+        if spell_requires_attack_roll(spell_name, spell) or is_magic_missile(spell_name, spell):
             result = await _resolve_ready_spell_attack(
                 db=db,
                 session=session,
@@ -1805,6 +1831,7 @@ async def _resolve_ready_spell(
                 enemies=enemies,
                 slot_already_consumed=bool(ready_action.get("slot_already_consumed")),
                 character_level=ready_action.get('character_level'),
+                ready_action=ready_action, allow_incoming_reactions=allow_incoming_reactions,
             )
         else:
             result = await cast_direct_spell(
@@ -1823,6 +1850,8 @@ async def _resolve_ready_spell(
                 skip_slot_consumption=bool(ready_action.get("slot_already_consumed")),
                 character_level=ready_action.get('character_level'),
             )
+    except ReadySpellHitPending as waiting:
+        return waiting.result
     except (CombatDirectSpellError, CombatSpellRollError, CombatSpellResolutionError, HTTPException) as exc:
         detail = getattr(exc, "detail", str(exc))
         turn_state.pop("ready_action", None)
@@ -1860,6 +1889,16 @@ async def _resolve_ready_spell(
             "reason": detail,
         }
 
+    return finish_character_ready_spell(db=db, session=session, combat=combat, actor=actor,
+        actor_id=actor_id, moving_id=moving_id, ready_action=ready_action, spell=spell,
+        result=result, turn_state=turn_state, enemies=enemies)
+
+
+def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving_id,
+        ready_action, spell, result, turn_state, enemies):
+    spell_name = ready_action['spell_name']
+    spell_level = int(ready_action.get('spell_level') or 0)
+    concentration_marker = ready_action.get('concentration_spell_name') or build_ready_spell_concentration_name(spell_name)
     for concentration_log in result.concentration_logs:
         db.add(concentration_log)
     for wild_magic_log in getattr(result, "wild_magic_logs", []):
@@ -2000,6 +2039,8 @@ async def _resolve_ready_spell_attack(
     enemies: list[dict[str, Any]],
     slot_already_consumed: bool = False,
     character_level: int | None = None,
+    ready_action=None,
+    allow_incoming_reactions=False,
 ):
     prepared = await prepare_spell_roll(
         db,
@@ -2022,6 +2063,7 @@ async def _resolve_ready_spell_attack(
         store_pending_spell_result=False,
     )
     pending_spell = dict(prepared.pending_spell)
+    pending_spell['action_cost'] = 'none'  # Ready paid its action at declaration; release is a reaction.
     if character_level is not None:
         pending_spell['character_level'] = character_level
     if slot_already_consumed:
@@ -2039,7 +2081,8 @@ async def _resolve_ready_spell_attack(
         damage_values=None,
         session=session,
         spell_service_obj=spell_service,
-        check_combat_outcome_func=check_and_cleanup_combat_outcome,
+        check_combat_outcome_func=None,  # The parent movement completes its remaining triggers first.
+        save_origin={'source': 'ready_spell', 'ready_action': ready_action} if allow_incoming_reactions else None,
     )
 
 

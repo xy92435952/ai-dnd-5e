@@ -108,7 +108,7 @@ def public_move_state(state):
     from services.combat_active_miss_service import public_miss_state
     return {key: value for key, value in public_miss_state(state).items() if key not in {
         PENDING_MOVE, 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution',
-        'pending_riposte_resolution', 'pending_active_hit', 'pending_spell_hit', 'pending_active_damage', 'pending_active_aftermath'}}
+        'pending_riposte_resolution', 'pending_active_hit', 'pending_spell_hit', 'pending_ready_spell_hit', 'pending_active_damage', 'pending_active_aftermath'}}
 
 
 def movement_owner_for_prompt(pending):
@@ -185,7 +185,7 @@ async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, e
         'pending_save': bool(state.get('pending_indomitable')) or pending_prompt.get('trigger') == 'failed_saving_throw',
         'turn_state': public_move_state(state), 'movement_used': state['movement_used'], 'movement_max': state['movement_max'],
         'narration': (f'{entity_name} 的移动暂停，等待反击选择。' if pending_prompt.get('trigger') == 'melee_attack_missed'
-            else f"{entity_name} {'已进入当前格，等待准备攻击结算' if moved else '的移动等待反应结算，尚未离开当前格'}。"),
+            else f"{entity_name} {'已进入当前格，等待准备动作结算' if moved else '的移动等待反应结算，尚未离开当前格'}。"),
         'movement': {'type': 'movement', 'pending': True, 'from': frame_args.get('movement_start') or current,
             'to': current, 'attempted_to': {'x': req.to_x, 'y': req.to_y},
             **({'jump': {**jump, 'landed': moved and current == jump['landing']}} if jump else {}),

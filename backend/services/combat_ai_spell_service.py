@@ -342,11 +342,13 @@ async def resolve_ai_spell_action(
     combat=None,
     resume_save=None,
     resume_hit=None,
+    ready_cast=None,
+    allow_hit_reactions=True,
 ) -> AiSpellResolution | None:
     """Resolve the AI spell branch and mutate combat state like the legacy endpoint did."""
     from services.cantrip_scaling_service import spell_damage_level
     resumed = resume_hit or resume_save
-    character_level = (resumed or {}).get('character_level') or spell_damage_level(caster)
+    character_level = (resumed or ready_cast or {}).get('character_level') or spell_damage_level(caster)
     if resumed:
         spell_name = resumed['spell_name']
         spell_target = resumed['spell_target']
@@ -390,7 +392,7 @@ async def resolve_ai_spell_action(
         bonus_healing = actor_derived.get("bonus_healing", False)
         is_cantrip = spell_data.get("level", 0) == 0
         spell_type = spell_data.get("type", "damage")
-        if combat is not None:
+        if combat is not None and not ready_cast:
             from services.combat_spell_roll_service import validate_spell_turn_state, spell_action_cost, CombatSpellRollError
             try:
                 validate_spell_turn_state((turn_states or {}).get(_caster_id(caster), {}),
@@ -457,7 +459,7 @@ async def resolve_ai_spell_action(
         ):
             return None
 
-        if not is_cantrip and caster:
+        if not is_cantrip and caster and not (ready_cast or {}).get('slot_already_consumed'):
             if not consume_ai_spell_slot(caster, spell_level):
                 return None
             _persist_enemy_caster_state(
@@ -486,7 +488,7 @@ async def resolve_ai_spell_action(
             )
 
     resolved_saves = None
-    if combat is not None and spell_data.get('save') and not core_kind and spell_type in {'damage', 'control', 'utility'}:
+    if combat is not None and not ready_cast and spell_data.get('save') and not core_kind and spell_type in {'damage', 'control', 'utility'}:
         from services.combat_spell_save_phase_service import (
             advance_spell_save_phase, needs_human_spell_save_phase, SpellSavePending,
         )
@@ -548,15 +550,22 @@ async def resolve_ai_spell_action(
                 enemies=enemies, all_characters=all_characters, positions=positions,
                 grid_data=grid_data, turn_states=turn_states, roll_dice_func=roll_dice_func,
             )
-            from services.combat_ai_spell_hit_service import stage_ai_spell_hit
-            await stage_ai_spell_hit(db, session=session, combat=combat,
-                caster_id=caster_id, caster_name=actor_name, context={
-                    'spell_name': spell_name, 'spell_target': spell_target, 'spell_data': spell_data,
-                    'spell_level': spell_level, 'spell_mod': spell_mod, 'spell_save_dc': spell_save_dc,
-                    'character_level': character_level, 'bonus_healing': bonus_healing,
-                    'planned_area': list(planned_area) if planned_area is not None else None,
-                    'attack_roll': attack_roll, 'attack_target_name': attack_target_name,
-                })
+            context = {
+                'spell_name': spell_name, 'spell_target': spell_target, 'spell_data': spell_data,
+                'spell_level': spell_level, 'spell_mod': spell_mod, 'spell_save_dc': spell_save_dc,
+                'character_level': character_level, 'bonus_healing': bonus_healing,
+                'planned_area': list(planned_area) if planned_area is not None else None,
+                'attack_roll': attack_roll, 'attack_target_name': attack_target_name,
+            }
+            if ready_cast and allow_hit_reactions:
+                from services.combat_ready_spell_hit_service import stage_ready_spell_hit
+                await stage_ready_spell_hit(db, session=session, combat=combat, caster_id=caster_id,
+                    caster_name=actor_name, ready_action=ready_cast, spell=spell_data, spell_name=spell_name,
+                    target_id=spell_target, attack_roll=attack_roll, context=context, engine='enemy')
+            elif not ready_cast and allow_hit_reactions:
+                from services.combat_ai_spell_hit_service import stage_ai_spell_hit
+                await stage_ai_spell_hit(db, session=session, combat=combat,
+                    caster_id=caster_id, caster_name=actor_name, context=context)
         if attack_roll is not None:
             resolution.attack_roll = attack_roll
             resolution.spell_attack_required = True

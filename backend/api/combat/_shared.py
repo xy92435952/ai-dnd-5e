@@ -381,7 +381,7 @@ def _project_turn_states_for_viewer(
         from services.combat_active_miss_service import public_miss_state
         state = public_miss_state(state)
         state = {key: value for key, value in state.items() if key not in {
-            'pending_movement_continuation', 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution', 'pending_attack_declaration', 'pending_riposte_resolution', 'pending_active_hit', 'pending_spell_hit', 'pending_active_damage', 'pending_active_aftermath'}}
+            'pending_movement_continuation', 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution', 'pending_attack_declaration', 'pending_riposte_resolution', 'pending_active_hit', 'pending_spell_hit', 'pending_ready_spell_hit', 'pending_active_damage', 'pending_active_aftermath'}}
         if _viewer_matches_character(viewer_character_id, entity_id):
             if declaration:
                 state['pending_attack_intent'] = declaration['payload']

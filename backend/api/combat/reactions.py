@@ -467,6 +467,10 @@ async def _use_reaction(
         from services.combat_active_retaliation_service import resolve_active_retaliation
         response = await resolve_active_retaliation(db, session=session, combat=combat, character=player, req=req)
         return await _project_ai_control_prompts_for_user(db, session, user_id, response)
+    if (ts.get('pending_attack_reaction') or {}).get('ready_spell_hit_owner_id'):
+        from services.combat_ready_spell_hit_service import resolve_ready_spell_hit
+        response = await resolve_ready_spell_hit(db, session=session, combat=combat, character=player, req=req)
+        return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     if (ts.get('pending_attack_reaction') or {}).get('ai_spell_hit_owner_id'):
         from services.combat_ai_spell_hit_service import resolve_ai_spell_hit
         response = await resolve_ai_spell_hit(db, session=session, combat=combat, character=player, req=req, user_id=user_id)

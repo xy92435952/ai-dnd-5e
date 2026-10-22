@@ -100,6 +100,19 @@ async def ready_action(
     if req.action_type == "spell":
         spell = validate_ready_spell(req.spell_name, req.spell_level)
         effective_spell_level = int(req.spell_level or int(spell.get("level", 0) or 0) or 0)
+        from services.third_caster_learning_service import third_caster_spell_access_error
+        from services.rule_support_service import spell_admission_error
+        from services.metamagic_service import tune_spell
+        from services.combat_spell_roll_service import validate_spell_turn_state, CombatSpellRollError
+        error = spell_admission_error(req.spell_name, spell) or third_caster_spell_access_error(
+            actor, req.spell_name, spell, effective_spell_level)
+        if error:
+            raise HTTPException(400, error)
+        tune_spell(actor, spell)
+        try:
+            validate_spell_turn_state(turn_state, is_cantrip=spell.get('level', 0) == 0)
+        except CombatSpellRollError as exc:
+            raise HTTPException(exc.status_code, exc.detail) from exc
         slot_already_consumed = False
         slot_key = None
         slots_remaining = None
@@ -172,6 +185,8 @@ async def ready_action(
         )
         narration = f"{actor.name} 准备攻击：{ready_payload['condition_text']}。"
     turn_state["action_used"] = True
+    if req.action_type == 'spell' and effective_spell_level > 0:
+        turn_state['leveled_action_spell_cast'] = True
     turn_state["ready_action"] = ready_payload
     _save_ts(combat, req.entity_id, turn_state)
 

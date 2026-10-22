@@ -714,3 +714,6 @@ Goal3.1增量K23b：普通真人魔法飞弹接独立护盾／放弃触发，无
 
 > Goal3.1 K23c（2026-10-22，本地未部署）：AI攻击型法术命中或魔法飞弹指向角色后可等待护盾／放弃；冻结原决策／命中／施法上下文，共用原子恢复，反应费用／伤害／回合推进／回执共同提交。新增30项HTTP含并发、提交前后故障、初次响应丢失、原上下文冻结、双人控制转移／私有WS；发现并修复防御者紧接下一回合时响应仍带已到期护盾。regression五文件182、前端108、strict lint/build/OpenAPI111/types通过；完整HTTP／WS／遭遇目标以专项文档追加结果为准。护盾和飞弹仍simplified，准备法术、怪物护盾决策、其他防御与资源／逐弹结算未完成。Goal3.1保持active，后续PHB及Xanathar／Tasha规划不变；无线上／真人档／API变更。详见docs/dnd-complete-experience-program.md K23c及workspace outputs/dnd-complete-20261021/goal31-k23c-*.log。
 > K23c最终门禁：final-http四文件259项全部通过（146.01秒），包含新增30项、完整战斗HTTP／联机WS／遭遇目标；与182项重叠。Python编译、diff及schema／types无差异检查通过。仍仅本地，Goal3.1未完成。
+
+> Goal3.1 K23d（2026-10-22，本地未部署）：普通移动触发的准备攻击法术／魔法飞弹可等待护盾，私有续算帧接入原移动事务，保留原命中／施法属性／已付费资源；角色与怪物攻击戏法、服务端已有预付记录的怪物有环法术均覆盖。新AI准备宣告／支付入口未实现。修正释放重复消费动作／开启战争魔法，并提前校验准备宣告的第三施法者已知法术、支持状态、野性变身与附赠施法冲突。新增43项HTTP；regression六文件115、前端108、strict lint/build/OpenAPI111/types通过，完整HTTP／WS门禁见专项文档追加结果。普通移动后的陷阱、倒地停步、连续法术、提交故障、控制交接／私有投影已验；AI自主移动／反应移动及其他施法防御仍待续作。Goal3.1 active，仅本地，无线上／真人档／API改动。详见docs/dnd-complete-experience-program.md K23d及workspace outputs/dnd-complete-20261021/goal31-k23d-*.log。
+> K23d最终门禁：final-http七文件318项全部通过（157.10秒），含新增43项、完整战斗HTTP／联机WS及施法相关单元；与115、132项重叠。前端108、build3.34秒、编译／diff／schema类型同步通过。仅本地，Goal3.1继续active。
