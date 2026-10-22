@@ -70,14 +70,15 @@ async def advance_after_events(db, session, combat, owner, frame, root=None):
         prompt = await offer_after_incoming_damage(db, session, combat, target, incoming, event['damage'])
         if prompt:
             return (await project_pending_reactions(db, combat))[str(target.id)]['pending_attack_reaction']
-    return None
+    from services.combat_active_sweeping_service import advance_active_sweep
+    return await advance_active_sweep(db, session, combat, owner, frame)
 
 
 async def finish_active_after_damage(db, *, session_id, req, user_id, resolve_reaction, resolve_other):
     from api.deps import get_session_or_404, assert_session_access
     from api.combat._shared import _broadcast_combat, _project_combat_event_for_user
     from schemas.ws_events import CombatUpdate
-    from services.combat_active_aftermath_service import FRAME, refresh_aftermath
+    from services.combat_active_aftermath_service import FRAME, refresh_aftermath, live_target_state
     from services.combat_temporary_hp_service import build_character_target_state
     session = await get_session_or_404(session_id, db)
     await assert_session_access(session, user_id, db)
@@ -99,8 +100,10 @@ async def finish_active_after_damage(db, *, session_id, req, user_id, resolve_re
             or frame.get('turn_token') != turn_token(combat)
             or context.get('pending_attack_id') != pending.get('pending_attack_id')):
         raise HTTPException(409, '伤后反应所属原攻击已经改变，请刷新。')
-    character, source, target = [await db.get(Character, identity) for identity in (req.character_id, owner_id, pending['target_id'])]
-    if any(actor is None or str(actor.session_id) != str(session.id) for actor in (character, source, target)):
+    character, source = [await db.get(Character, identity) for identity in (req.character_id, owner_id)]
+    from services.combat_incoming_attack_service import incoming_damage_source
+    target = await incoming_damage_source(db, session, pending['target_id'])
+    if target is None or any(actor is None or str(actor.session_id) != str(session.id) for actor in (character, source)):
         raise HTTPException(409, '伤后反应参与角色已不属于当前战役。')
     if selected.get('resolution_stage') in {'before_damage', 'after_damage'} and req.reaction_type != 'decline':
         projected = (await project_pending_reactions(db, combat))[str(character.id)]['pending_attack_reaction']
@@ -123,6 +126,9 @@ async def finish_active_after_damage(db, *, session_id, req, user_id, resolve_re
                         actor_id=str(character.id), payload=origin['payload'], response=child)
         event = selected.get('active_rebuke_event')
         settled = (response.get('reaction_effect') or {}).get('incoming_attack')
+        from services.combat_active_sweeping_service import record_sweep_damage, record_sweep_concentration
+        record_sweep_damage(frame, settled)
+        record_sweep_concentration(frame, context, response.get('concentration_check'))
         if event and settled:
             from services.combat_reaction_spell_save_service import finish_rebuke_damage
             if req.reaction_type == 'cutting_words_damage':
@@ -138,7 +144,7 @@ async def finish_active_after_damage(db, *, session_id, req, user_id, resolve_re
             raise HTTPException(409, '原伤害回执不存在，请刷新。')
         root = deepcopy(record.response)
         root['actor_state'] = build_character_target_state(source)
-        root['target_state'] = {**root['target_state'], **build_character_target_state(target)}
+        root['target_state'] = {**root['target_state'], **live_target_state(target)}
         response['attack_roll_resumed'] = True
         response = await refresh_aftermath(db, session=session, combat=combat, character=character, req=req,
             source=source, target=target, frame=frame, root=root, response=response)
@@ -147,6 +153,7 @@ async def finish_active_after_damage(db, *, session_id, req, user_id, resolve_re
         actor_id=req.character_id, reaction_type=req.reaction_type, narration=response.get('narration'),
         target_state=response.get('target_state'), actor_state=response.get('actor_state'),
         reaction_effect=response.get('reaction_effect'), dice_result=response.get('dice_result'),
+        sweeping_attack=response.get('sweeping_attack'), target_results=response.get('target_results', []),
         reaction_prompt=response.get('reaction_prompt'), pending_save=response['pending_save'],
         pending_after_damage=response['pending_after_damage'], pending_concentration=response['pending_concentration'],
         pending_retaliation=response['pending_retaliation'], combat_over=root.get('combat_over'), outcome=root.get('outcome')), db=db)

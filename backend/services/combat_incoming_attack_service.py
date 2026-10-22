@@ -115,12 +115,21 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
             returned['movement_owner_id'] = pending['movement_owner_id']
         if pending.get('riposte_origin'):
             returned['riposte_origin'] = deepcopy(pending['riposte_origin'])
-        reflected = await settle_incoming_hit(db, session, combat, source_character, returned)
+        if pending.get('active_sweep_id'):
+            returned.update(active_after_damage_owner_id=pending['active_after_damage_owner_id'],
+                pending_attack_id=pending['pending_attack_id'], active_sweep_retaliation=pending['active_sweep_id'])
+            retaliation_prompt = await offer_incoming_reaction(db, session, combat, source_character, returned)
+        if retaliation_prompt:
+            reflected = {'damage': None, 'target_state': build_character_target_state(source_character),
+                'concentration_check': None, 'reaction_prompt': retaliation_prompt}
+        else:
+            reflected = await settle_incoming_hit(db, session, combat, source_character, returned)
         retaliation_prompt = reflected.pop('reaction_prompt')
         retaliation = {'source': 'armor_of_agathys', 'defender_id': character.id,
             'defender_name': character.name, 'target_id': source_character.id,
             'target_name': source_character.name, 'damage_type': 'cold', 'damage': reflected['damage'],
             'base_damage': retaliation_amount, 'target_new_hp': source_character.hp_current,
+            **({'pending_damage': reflected['damage'] is None} if pending.get('active_sweep_id') else {}),
             'target_state': reflected['target_state'], 'concentration_check': reflected['concentration_check']}
 
     concentration_log = await do_concentration_check(character, damage, session.id, session=session,
@@ -151,7 +160,8 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
         prompt = await offer_after_incoming_damage(db, session, combat, character, pending, damage)
     prompt = prompt or retaliation_prompt
     return {"damage": damage, "damage_before_reaction": int(event["damage"]),
-        **{key: pending[key] for key in ('movement_sweep_id', 'movement_sweep_actor_id') if key in pending},
+        **{key: pending[key] for key in ('movement_sweep_id', 'movement_sweep_actor_id',
+            'active_sweep_id', 'active_sweep_retaliation') if key in pending},
         **({'maneuver_effect': maneuver_effect} if maneuver_effect else {}),
         "damage_basis": pending.get("damage_basis", "defended_legacy"),
         "hit_blocked": bool(hit_blocked), "damage_application": damage_result,

@@ -134,7 +134,8 @@ async def test_sweeping_can_explicitly_choose_companion_and_uses_its_damage_defe
     assert damage.json()['target_results'][0]['temporary_hp'] == 4
     await db_session.refresh(ally)
     await db_session.refresh(hero)
-    assert ally.hp_current == 10 and hero.hp_current == before_hp
+    assert ally.hp_current == 10 and hero.hp_current == before_hp - 5
+    assert damage.json()['sweeping_attack']['target_state']['retaliation']['damage'] == 5
     assert ally.class_resources['temporary_hp'] == 4
 
 

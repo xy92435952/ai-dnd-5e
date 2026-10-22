@@ -474,20 +474,16 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
         concentration_continuation={'source': 'active_attack', 'owner_id': str(player.id),
             'pending_attack_id': pending['pending_attack_id'], 'damage_source_id': str(player.id)},
     )
-    from services.combat_hit_maneuver_service import apply_sweeping_damage
-    sweeping = await apply_sweeping_damage(db, session=session, combat=combat, character=player, pending=pending, enemies=enemies)
     from services.combat_maneuver_save_service import apply_maneuver_condition
     maneuver_effect = await apply_maneuver_condition(db, session=session, combat=combat, pending=pending, enemies=enemies, target_state=target_state)
     if maneuver_effect:
         narration += f" {maneuver_effect['narration']}"
         if maneuver_effect['name'] == 'pushing' and target_state:
             target_new_hp = target_state.get('hp_current', target_new_hp)
-    target_results = [sweeping['target_state']] if sweeping and sweeping.get('target_state') else []
+    target_results = []
     if maneuver_effect and maneuver_effect['name'] == 'pushing':
         target_results.extend(maneuver_effect.get('target_results', []))
-    if sweeping:
-        narration += f" {sweeping['narration']}"
-    if damage_resolution.target_is_enemy or sweeping:
+    if damage_resolution.target_is_enemy:
         session.game_state = {**(session.game_state or {}), 'enemies': enemies}
         flag_modified(session, "game_state")
 
@@ -508,6 +504,11 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
     aftermath_prompt = await stage_active_aftermath(db, combat, player, pending,
         session=session, damage=damage_resolution.total_damage,
         retaliation=(target_state or {}).get('retaliation'), hp_before=hp_before)
+    sweeping = pending.pop('sweeping_result', None)
+    if sweeping:
+        narration += f" {sweeping['narration']}"
+        if sweeping.get('target_state'):
+            target_results.append(sweeping['target_state'])
     aftermath_state = _get_ts(combat, player.id).get("pending_attack") or {}
     ts = _get_ts(combat, attacker_entity_id)
     if not aftermath_prompt:
@@ -632,6 +633,9 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
         ),
         "turn_state":           {k: v for k, v in followups["turn_state"].items() if k != "pending_active_aftermath"},
     }
+    if sweeping:
+        from services.combat_temporary_hp_service import build_character_target_state
+        response['actor_state'] = build_character_target_state(player)
     remember_combat_response(session, key=receipt_key, combat_id=str(combat.id), actor_id=attacker_entity_id,
                              payload=payload, response=response)
 
@@ -677,6 +681,7 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
             maneuver_damage=damage_resolution.maneuver_damage,
             maneuver_effect=maneuver_effect,
             sweeping_attack=sweeping,
+            actor_state=response.get('actor_state'),
             target_results=target_results,
             defender_interception=damage_resolution.attack_roll_result.get("defender_interception"),
             weapon_resource=pending.get("weapon_resource"),

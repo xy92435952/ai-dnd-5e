@@ -87,11 +87,13 @@ async def stage_active_aftermath(db, combat, actor, pending, *, session, damage,
         prompt = await advance_after_events(db, session, combat, actor, frame)
         if prompt:
             prompts = [prompt]
+    from services.combat_active_sweeping_service import sweep_result
+    pending['sweeping_result'] = await sweep_result(db, session, frame)
     if not prompts:
         return None
     state = get_turn_state(combat, actor.id)
     state[FRAME] = frame
-    state['pending_attack'] = {**deepcopy(pending), **waiting_flags(prompts)}
+    state['pending_attack'] = {**deepcopy(frame['pending']), **waiting_flags(prompts)}
     save_turn_state(combat, actor.id, state)
     return prompts[0]
 
@@ -204,6 +206,11 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
         offered = await advance_after_events(db, session, combat, source, frame, root)
         if offered:
             prompts = [offered]
+    from services.combat_active_sweeping_service import sweep_result, attach_sweep
+    sweeping = await sweep_result(db, session, frame)
+    attach_sweep(root, sweeping)
+    # Starting the second hit can also reflect damage onto the original actor.
+    root['actor_state'] = {**(root.get('actor_state') or {}), **live_target_state(source)}
     prompt = next((item for item in prompts if item.get('reactor_character_id') == str(character.id)), None)
     prompt = prompt or next(iter(prompts), None)
     state = get_turn_state(combat, owner_id)
@@ -230,6 +237,7 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
         payload={'pending_attack_id': pending['pending_attack_id']}, response=root)
     response.update(**waiting, pending_movement=root.get('pending_movement', False),
         turn_state=public_state(combat, character.id))
+    attach_sweep(response, sweeping)
     response['actor_state'] = {**(response.get('actor_state') or {}), **live_target_state(character)}
     response_target_id = (response.get('target_state') or {}).get('target_id')
     async def current_entity(identity):
@@ -265,6 +273,7 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
             continue
         child = {**deepcopy(old.response), **waiting, 'actor_state': live_target_state(actor),
             'class_resources': dict(actor.class_resources or {}), 'turn_state': public_state(combat, actor.id)}
+        attach_sweep(child, sweeping)
         if (root.get('maneuver_effect') or {}).get('name') == 'pushing':
             child.update(maneuver_effect=deepcopy(root['maneuver_effect']),
                 target_results=deepcopy(root.get('target_results', [])),
