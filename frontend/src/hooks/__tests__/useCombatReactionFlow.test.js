@@ -419,6 +419,27 @@ it('recovers the exact movement route and stand-up choice after reload', async (
   expect(useReaction.mock.calls[1]).toEqual(original)
 })
 
+it('retries the same Ready hit maneuver after reload and waits for a private target save', async () => {
+  sessionStorage.clear()
+  useReaction.mockReset().mockRejectedValueOnce(new Error('network')).mockResolvedValue({
+    reaction_resolved: true, pending_movement: true, pending_save: true, reaction_prompt: null,
+  })
+  const deps = props({ reactionPrompt: { trigger: 'weapon_attack_roll', resolution_stage: 'before_attack_effect',
+    maneuver_stage: 'hit', attack_source: 'ready', pending_reaction_id: 'ready-hit',
+    reactor_character_id: 'hero', target_id: 'ally', movement_owner_id: 'carrier', combat_id: 'battle' } })
+  const first = renderHook(() => useCombatReactionFlow(deps))
+  await act(async () => first.result.current.handleReaction('trip_attack', 'ally', 'hero'))
+  const original = useReaction.mock.calls[0]
+  first.unmount()
+  const restoredDeps = props({ reactionPrompt: null })
+  const restored = renderHook(() => useCombatReactionFlow(restoredDeps))
+  await act(async () => restored.result.current.handleReaction('decline'))
+  expect(useReaction.mock.calls[1]).toEqual(original)
+  expect(restoredDeps.setReactionPrompt).toHaveBeenCalledWith(null)
+  expect(restoredDeps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+  expect(restored.result.current.reactionRetryPending).toBe(false)
+})
+
 it('waits for another player’s defense after Protection even when that prompt is private', async () => {
   sessionStorage.clear()
   useReaction.mockReset().mockResolvedValue({ reaction_resolved: true, pending_save: true,

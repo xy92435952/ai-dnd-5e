@@ -39,6 +39,7 @@ async def resolve_movement_hit(db, session, combat, character, *, attacker, resu
     pending['movement_owner_id'] = movement_owner_id
     if deferred_hit_effects:
         pending['deferred_hit_effects'] = deepcopy(deferred_hit_effects)
+        pending['hit_confirmed'] = bool(deferred_hit_effects.get('hit_confirmed'))
     prompt = await offer_incoming_reaction(db, session, combat, character, pending)
     settled = None
     if not prompt:
@@ -93,6 +94,8 @@ def record_settled_movement_hit(combat, actor_id, settled):
     if not result.get('awaiting_damage'):
         return
     result.update(awaiting_damage=False, damage=settled['damage'], incoming_attack=deepcopy(settled))
+    if settled.get('maneuver_effect'):
+        result['maneuver_effect'] = deepcopy(settled['maneuver_effect'])
     result.pop('reaction_prompt', None)
     stop = result.pop('pending_movement_stop', None)
     if stop and not settled.get('hit_blocked'):
@@ -129,7 +132,7 @@ def movement_waiting_prompt(states, owner_id):
     ordered = [owner_id, *(actor_id for actor_id in states if actor_id != owner_id)]
     for actor_id in ordered:
         state = states.get(actor_id) or {}
-        for key in ('pending_ready_trigger', 'pending_opportunity_trigger', 'pending_movement_maneuver', 'pending_protection', 'pending_indomitable', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
+        for key in ('pending_ready_trigger', 'pending_opportunity_trigger', 'pending_movement_maneuver', 'pending_protection', 'pending_indomitable', 'pending_maneuver_save', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
             pending = state.get(key) or {}
             owner = movement_owner_for_prompt(pending)
             if owner != owner_id and not (actor_id == owner_id and owner is None):
@@ -232,7 +235,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     riposte_origin = None
     protection_choice = False
     protection_trigger = None
-    for name in ('pending_ready_trigger', 'pending_opportunity_trigger', 'pending_movement_maneuver', 'pending_protection', 'pending_indomitable', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
+    for name in ('pending_ready_trigger', 'pending_opportunity_trigger', 'pending_movement_maneuver', 'pending_protection', 'pending_indomitable', 'pending_maneuver_save', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
         pending = state.get(name) or {}
         if pending.get('pending_reaction_id') == req.pending_reaction_id:
             owner_id = movement_owner_for_prompt(pending) or owner_id
@@ -297,7 +300,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             receipt = combat_receipt(session, f'move:{move_req.request_id}') if move_req.request_id else None
             moved = deepcopy(receipt.response) if receipt else {
                 'entity_id': owner_id, **(combat.entity_positions or {}).get(owner_id, {})}
-            moved.update(pending_movement=True, pending_save=waiting.get('trigger') in {'failed_saving_throw', 'reaction_saving_throw'},
+            moved.update(pending_movement=True, pending_save=waiting.get('trigger') in {'failed_saving_throw', 'reaction_saving_throw', 'maneuver_saving_throw'},
                 reaction_prompt=waiting, turn_state=public_move_state(state))
             saved = state[PENDING_MOVE]
             completed = (saved.get('route') or {}).get('completed') or []

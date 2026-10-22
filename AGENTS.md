@@ -804,3 +804,8 @@ Goal3.1增量K26g（2026-10-23，本地未部署）：准备／借机武器攻�
 ### Goal 3.1 K26h 接续（2026-10-23，本地未部署）
 
 人工角色对敌人的持久借机攻击在命中后可选择绊摔、挑衅、威吓、缴械、扰乱或放弃。pending_movement_maneuver以maneuver_stage=hit区分，私有movement_attack_continuation保存原攻击与武器伤害骰；不得恢复时重掷，也不得与精准／佯攻叠加同次战技。选择、成长优势骰、敌人豁免、原伤害／效果及移动回执由原移动事务一次提交。绊摔新倒地沿既有路线中断策略停在原格；借机结果必须立即携带movement_stop，避免向第二名角色发出已取消移动步的借机机会。普通放弃／非停步战技仍允许下一名角色响应。新增34项HTTP；最终四文件121通过，之前移动／跳跃／绊摔／缴械回归129通过（集合重叠），前端112、strict lint/build/OpenAPI111/types/7文件compile/diff通过。多角色夹具位置变化409及实际绊摔提示错误的原始失败保留于专项证据。准备攻击命中后战技、横扫／推离／机动等多目标或移动父链、真人目标豁免、AI主动战技及完整EK／战士终验仍待续；Goal3.1 active，后续PHB和Xanathar/Tasha规划不变。仅本地，无推送部署或真人档改动。
+
+
+### Goal 3.1 K26i 接续（2026-10-23，本地未部署）
+
+准备武器攻击接入与借机共用的五种直接命中战技：save_movement_hit_offer保存原武器骰、ready声明、movement_owner_id与depth。人工目标的Shield先以before_hit_confirmation确认命中，挡下不花优势骰；命中后选择战技／等待目标吟游激励与不屈，最后才进行伤害防御、伤害及条件结算。hit_confirmed阻止同一命中重复询问Shield，原反应与弹药只付一次。movement_attack来源的战技豁免从私有movement_attack_continuation恢复，不写普通pending_attack、不独立提交；所有选择归普通／推离／嵌套反应移动父事务提交。新增34HTTP与1前端，最终八文件266和前端113通过，strict lint/build/OpenAPI111/types/12文件compile/diff通过；原始夹具失败和范围见专项K26i。推离／机动／横扫等在反应攻击入口、突刺、AI战技与完整EK／战士终验继续，Goal3.1 active；仅本地，未部署推送或改真人档。

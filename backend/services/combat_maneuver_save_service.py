@@ -48,7 +48,9 @@ def _store_prompt(combat, target, key, prompt):
 def _continuation(character, combat, pending):
     return {'kind': 'maneuver_save', 'turn_token': turn_token(combat),
         'attacker_id': str(character.id), 'target_id': str(pending['target_id']),
-        'pending_attack_id': pending['pending_attack_id'], 'origin': deepcopy(pending['attack_origin'])}
+        'pending_attack_id': pending['pending_attack_id'], 'origin': deepcopy(pending['attack_origin']),
+        **({key: pending['attack_origin'][key] for key in ('movement_owner_id', 'movement_depth')}
+           if pending['attack_origin'].get('kind') == 'movement_attack' else {})}
 
 
 async def start_maneuver_save(db, *, session, combat, character, pending):
@@ -121,6 +123,15 @@ def _roll_save(session, combat, target, enemy, pending, continuation, *, use_bar
 def _find_continuation(combat, character, continuation):
     state = get_turn_state(combat, continuation['attacker_id'])
     pending = deepcopy(state.get('pending_attack') or {})
+    if continuation['origin'].get('kind') == 'movement_attack':
+        from services.combat_movement_precision_service import FRAME
+        from services.combat_movement_frame_service import movement_frame
+        frame = state.get(FRAME) or {}
+        if (not movement_frame(combat, continuation['movement_owner_id'], continuation['movement_depth'])
+                or frame.get('actor_position') != (combat.entity_positions or {}).get(continuation['attacker_id'])
+                or frame.get('target_position') != (combat.entity_positions or {}).get(str(character.id))):
+            raise HTTPException(409, '战技豁免所属移动已经改变，请刷新。')
+        pending = deepcopy(frame.get('hit_pending') or {})
     if (continuation['turn_token'] != turn_token(combat) or str(character.id) != continuation['target_id']
             or pending.get('pending_attack_id') != continuation['pending_attack_id']
             or str(pending.get('target_id')) != str(character.id)
@@ -157,7 +168,12 @@ async def resume_maneuver_save(db, *, session, combat, character, req, continuat
 async def _finish_choice(db, session, combat, character, req, continuation, pending, next_prompt):
     attacker_id = continuation['attacker_id']
     state = get_turn_state(combat, attacker_id)
-    state['pending_attack'] = pending
+    movement = continuation['origin'].get('kind') == 'movement_attack'
+    if movement:
+        from services.combat_movement_precision_service import FRAME
+        state[FRAME] = {**state[FRAME], 'hit_pending': pending}
+    else:
+        state['pending_attack'] = pending
     save_turn_state(combat, attacker_id, state)
     save = pending['maneuver']['save_result']
     label, ability = SAVE_MANEUVERS[pending['maneuver']['name']]
@@ -179,6 +195,13 @@ async def _finish_choice(db, session, combat, character, req, continuation, pend
             'rolls': [save['d20']] + ([save['other_roll']] if save.get('other_roll') is not None else []),
             'result': save['d20'], 'label': f'{label}：{"力量" if ability == "str" else "感知"}豁免'}
     origin = continuation['origin']
+    if movement:
+        from services.combat_move_continuation_service import public_move_state
+        result['turn_state'] = public_move_state(get_turn_state(combat, character.id))
+        remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
+            actor_id=str(character.id), payload=reaction_command_payload(req), response=result)
+        db.add(GameLog(session_id=session.id, role='player', log_type='combat', content=narration, dice_result=result['dice_result']))
+        return result
     record = combat_receipt(session, origin['key'])
     if not record or record.response is None:
         raise HTTPException(409, '缺少原攻击回执，请刷新战斗状态。')

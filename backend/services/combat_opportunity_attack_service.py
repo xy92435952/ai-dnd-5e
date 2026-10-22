@@ -369,8 +369,8 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
         prompt = (save_precision_offer(session, combat, actor, context, result,
             source='opportunity', movement_owner_id=target_id) if allow_incoming_reactions else None)
         if not prompt and allow_incoming_reactions:
-            from services.combat_movement_hit_maneuver_service import save_opportunity_hit_offer
-            prompt = await save_opportunity_hit_offer(db, session, combat, actor, context, result)
+            from services.combat_movement_hit_maneuver_service import save_movement_hit_offer
+            prompt = await save_movement_hit_offer(db, session, combat, actor, context, result)
         if prompt:
             return {'attacker': actor.name, 'target': target['name'], 'reaction_prompt': prompt,
                 'result': {'actor_id': actor_id, 'target_id': target_id, 'attack_result': deepcopy(result.attack_roll),

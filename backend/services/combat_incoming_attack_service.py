@@ -89,6 +89,12 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
             from services.combat_absorb_elements_service import consume_absorb_rider
             consume_absorb_rider(source_character, effects['absorb_elements'])
     damage_result = apply_character_damage(character, damage, is_critical=bool(event.get("is_crit")))
+    maneuver_effect = None
+    maneuver = (pending.get('deferred_hit_effects') or {}).get('movement_hit_maneuver')
+    if maneuver and not hit_blocked:
+        from services.combat_maneuver_save_service import apply_maneuver_condition
+        maneuver_effect = await apply_maneuver_condition(db, session=session, combat=combat,
+            pending=maneuver, enemies=enemies, target_state=None)
     retaliation = None
     retaliation_prompt = None
     if retaliation_amount and attacker:
@@ -145,6 +151,7 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
         prompt = await offer_after_incoming_damage(db, session, combat, character, pending, damage)
     prompt = prompt or retaliation_prompt
     return {"damage": damage, "damage_before_reaction": int(event["damage"]),
+        **({'maneuver_effect': maneuver_effect} if maneuver_effect else {}),
         "damage_basis": pending.get("damage_basis", "defended_legacy"),
         "hit_blocked": bool(hit_blocked), "damage_application": damage_result,
         "target_state": target, "reaction_prompt": prompt,

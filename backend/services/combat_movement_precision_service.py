@@ -75,13 +75,22 @@ def saved_ready_attack(combat, actor_id, ready, target_id):
 
 
 async def resume_ready_attack(db, *, session, combat, actor, enemies, frame, combat_service):
-    from services.combat_attack_service import resolve_rolled_attack_damage
+    from services.combat_attack_service import resolve_rolled_attack_damage, AttackResult
     from services.combat_direct_attack_service import finish_direct_attack
     if not frame.get('decision'):
-        raise HTTPException(409, '请先完成本次攻击的精准选择。')
-    context = frame['context']
-    result = resolve_rolled_attack_damage(context['attack_attacker_derived'], context['attack_target_derived'],
-        frame['attack_roll'], is_ranged=context['is_ranged'])
+        raise HTTPException(409, '请先完成本次准备攻击的选择。')
+    context = deepcopy(frame['context'])
+    if frame.get('maneuver_stage') == 'hit':
+        pending = frame['hit_pending']
+        if (pending.get('maneuver') or {}).get('save_pending'):
+            raise HTTPException(409, '请先完成准备攻击的战技豁免。')
+        result = AttackResult(**deepcopy(frame['rolled_attack']))
+        if pending.get('maneuver'):
+            context.update(attack_maneuver=deepcopy(pending['maneuver']),
+                maneuver_damage=deepcopy(pending['maneuver_damage']), movement_hit_maneuver=deepcopy(pending))
+    else:
+        result = resolve_rolled_attack_damage(context['attack_attacker_derived'], context['attack_target_derived'],
+            frame['attack_roll'], is_ranged=context['is_ranged'])
     state = get_turn_state(combat, actor.id)
     state.pop(FRAME, None)
     save_turn_state(combat, actor.id, state)

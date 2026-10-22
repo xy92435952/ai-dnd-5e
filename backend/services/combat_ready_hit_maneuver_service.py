@@ -1,0 +1,117 @@
+"""A readied weapon hit confirms Shield before offering its saved hit maneuver."""
+from copy import deepcopy
+from types import SimpleNamespace
+
+from fastapi import HTTPException
+
+from models import Character, GameLog
+from services.combat_death_save_service import turn_token
+from services.combat_movement_precision_service import FRAME, PROMPT, MovementPrecisionPending, offer_ready_precision
+from services.combat_turn_state_service import get_turn_state, save_turn_state
+
+
+async def stage_ready_roll(db, session, combat, actor, ready, context, attack, precision_unavailable):
+    await offer_ready_precision(session, combat, actor, ready, context, attack, precision_unavailable)
+    from services.combat_movement_hit_maneuver_service import save_movement_hit_offer
+    prompt = await save_movement_hit_offer(db, session, combat, actor, context, attack, ready=ready)
+    if not prompt:
+        return
+    state = get_turn_state(combat, actor.id)
+    frame = state[FRAME]
+    frame['precision_unavailable'] = precision_unavailable
+    frame['context']['hit_confirmed'] = True
+    if not context['target_is_enemy']:
+        from services.combat_incoming_attack_service import capture_incoming_hit, offer_incoming_reaction
+        target = await db.get(Character, context['target_id'])
+        incoming = capture_incoming_hit(target, attacker_id=actor.id, attacker_name=actor.name,
+            attack_roll=attack.attack_roll, damage=0, damage_type=attack.damage_type, is_ranged=context['is_ranged'])
+        incoming.update(resolution_stage='before_hit_confirmation', movement_owner_id=frame['movement_owner_id'],
+            movement_hit_confirmation=str(actor.id))
+        defense = await offer_incoming_reaction(db, session, combat, target, incoming)
+        if defense:
+            frame.update(maneuver_stage='hit_confirmation', defense_id=incoming['pending_reaction_id'])
+            state.pop(PROMPT, None)
+            prompt = defense
+    state[FRAME] = frame
+    save_turn_state(combat, actor.id, state)
+    raise MovementPrecisionPending({'type': 'ready_action', 'action_type': 'attack', 'applied': False,
+        'actor_id': str(actor.id), 'actor_name': actor.name, 'target_id': context['target_id'],
+        'target_name': context['target_name'], 'target_is_enemy': context['target_is_enemy'],
+        'awaiting_attack': True, 'reaction_prompt': deepcopy(prompt), 'attack_result': deepcopy(attack.attack_roll),
+        'narration': f'{actor.name}的准备攻击等待命中确认或战技选择；原骰点和反应消耗已保存。'})
+
+
+async def resolve_ready_hit_confirmation(db, *, session, combat, character, req):
+    from services.combat_reaction_command_service import require_reaction_trigger, reaction_command_payload
+    from services.combat_reaction_prompt_service import build_reaction_prompt
+    from services.combat_reaction_service import apply_shield_spell, calculate_shield_prevention
+    from services.combat_reaction_spell_timing_service import record_reaction_spell
+    from services.combat_command_service import remember_combat_response
+    from services.combat_move_continuation_service import public_move_state
+    from services.combat_movement_frame_service import movement_frame
+    target_state = get_turn_state(combat, character.id)
+    incoming, _ = require_reaction_trigger(combat, character.id, req, target_state)
+    actor_id = incoming.get('movement_hit_confirmation')
+    state = get_turn_state(combat, actor_id)
+    frame = deepcopy(state.get(FRAME) or {})
+    if (frame.get('source') != 'ready' or frame.get('maneuver_stage') != 'hit_confirmation'
+            or frame.get('defense_id') != req.pending_reaction_id or req.pending_spell_id
+            or req.reaction_type not in {'shield', 'decline'} or req.target_id not in {None, actor_id}
+            or frame.get('turn_token') != turn_token(combat)
+            or frame.get('context', {}).get('target_id') != str(character.id)
+            or frame.get('actor_position') != (combat.entity_positions or {}).get(actor_id)
+            or frame.get('target_position') != (combat.entity_positions or {}).get(str(character.id))
+            or not movement_frame(combat, frame.get('movement_owner_id'), frame.get('movement_depth', 0))):
+        raise HTTPException(409, '准备攻击的命中确认已经改变，请刷新。')
+    roll = frame['rolled_attack']['attack_roll']
+    source = await db.get(Character, actor_id)
+    if source is None or str(source.session_id) != str(session.id):
+        raise HTTPException(409, '原准备攻击者已不存在，请刷新。')
+    effect = {'hit_blocked': False}
+    if req.reaction_type == 'shield':
+        from services.combat_action_rules_service import can_take_reaction
+        from services.metamagic_service import tune_spell
+        _, _, available = build_reaction_prompt(character, target_state, character.id,
+            incoming['attacker_name'], actor_id, 0, SimpleNamespace(attack_roll=incoming['events'][0]), combat=combat)
+        if not can_take_reaction(character) or not available or not any(opt['type'] == 'shield' for opt in available['options']):
+            raise HTTPException(409, '当前无法施放护盾术，可放弃本次选择。')
+        tune_spell(character, {})
+        slot = apply_shield_spell(character, combat, slot_level=req.spell_slot_level)
+        record_reaction_spell(combat, character.id, target_state)
+        effect = {**calculate_shield_prevention(incoming), **slot}
+        effect['hit_blocked'] = bool(effect['blocked_attacks'])
+        roll['target_ac'] += 0 if 'shield_spell' in incoming.get('target_conditions_before_damage', []) else 5
+        effect['new_ac'] = roll['target_ac']
+        if effect['hit_blocked']:
+            roll.update(hit=False, is_crit=False, forced_crit=None)
+            frame['rolled_attack'].update(damage=0, damage_roll=None)
+    target_state.pop('pending_attack_reaction', None)
+    save_turn_state(combat, character.id, target_state)
+    pending = frame['hit_pending']
+    pending.update(hit=roll['hit'], is_crit=bool(roll.get('is_crit')), attack_roll=deepcopy(roll))
+    frame.update(maneuver_stage='hit', attack_roll=deepcopy(roll))
+    # Refresh availability and held-item identities after the defender's choice.
+    from services.combat_hit_maneuver_service import offer_hit_maneuver
+    from services.combat_movement_hit_maneuver_service import DIRECT_HIT_MANEUVERS
+    prompt = await offer_hit_maneuver(db, session=session, combat=combat, character=source,
+        pending=pending, origin=pending['attack_origin'], allowed_maneuvers=DIRECT_HIT_MANEUVERS)
+    state = get_turn_state(combat, actor_id)
+    if prompt:
+        prompt.update(movement_owner_id=frame['movement_owner_id'], attack_source='ready', maneuver_stage='hit',
+            attack_result=deepcopy(roll))
+        state[PROMPT] = prompt
+    else:
+        frame['decision'] = 'decline'
+    state[FRAME] = frame
+    save_turn_state(combat, actor_id, state)
+    narration = f"{character.name}{'施放护盾术' if req.reaction_type == 'shield' else '放弃护盾术'}，" + (
+        '挡下准备攻击。' if effect['hit_blocked'] else '原准备攻击仍命中。')
+    response = {'action': 'reaction', 'actor_id': str(character.id), 'reaction_type': req.reaction_type,
+        'pending_reaction_id': req.pending_reaction_id, 'reaction_resolved': True, 'reaction_effect': effect,
+        'remaining_slots': dict(character.spell_slots or {}), 'narration': narration,
+        'dice_result': {'type': 'attack_hit_confirmation', 'attack': deepcopy(roll), 'reaction_effect': effect},
+        'turn_state': public_move_state(get_turn_state(combat, character.id))}
+    remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
+        actor_id=str(character.id), payload=reaction_command_payload(req), response=response)
+    db.add(GameLog(session_id=session.id, role='player', log_type='combat', content=narration, dice_result=response['dice_result']))
+    return response  # The movement parent commits the defense and resumed attack together.

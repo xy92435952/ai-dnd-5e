@@ -403,7 +403,7 @@ async def _resolve_ready_attack(
     allow_incoming_reactions: bool = False,
 ) -> dict[str, Any] | None:
     from services.combat_movement_precision_service import (
-        saved_ready_attack, resume_ready_attack, offer_ready_precision, MovementPrecisionPending,
+        saved_ready_attack, resume_ready_attack, MovementPrecisionPending,
     )
     saved_attack = saved_ready_attack(combat, actor_id, ready_action, moving_id)
     if turn_state.get("reaction_used") and not saved_attack:
@@ -460,6 +460,7 @@ async def _resolve_ready_attack(
     from services.combat_movement_protection_service import MovementProtectionPending
     from services.combat_ready_trigger_service import ready_attack_before_roll, ReadyTriggerPending, clear_ready_trigger
     from services.combat_ready_precision_service import ready_precision_choice
+    from services.combat_ready_hit_maneuver_service import stage_ready_roll
     use_precision, precision_unavailable = ready_precision_choice(actor, combat, ready_action)
     try:
         is_ranged = bool(ready_action.get("is_ranged"))
@@ -482,7 +483,7 @@ async def _resolve_ready_attack(
                 reaction_attack=True,
                 declared_precision=use_precision,
                 defer_hit_effects=allow_incoming_reactions,
-                after_roll=(lambda context, result: offer_ready_precision(session, combat, actor, ready_action,
+                after_roll=(lambda context, result: stage_ready_roll(db, session, combat, actor, ready_action,
                     context, result, precision_unavailable)) if allow_incoming_reactions else None,
                 before_roll=(lambda target: ready_attack_before_roll(db, session, combat, actor, target,
                     ready_action, old_pos)) if allow_incoming_reactions else None,
@@ -567,6 +568,13 @@ async def _resolve_ready_attack(
         if concentration_log:
             db.add(concentration_log)
 
+    maneuver_pending = prepared.deferred_hit_effects.get('movement_hit_maneuver')
+    maneuver_effect = None
+    if maneuver_pending and prepared.target_is_enemy and prepared.attack_result['hit']:
+        from services.combat_maneuver_save_service import apply_maneuver_condition
+        maneuver_effect = await apply_maneuver_condition(db, session=session, combat=combat,
+            pending=maneuver_pending, enemies=enemies, target_state=target_state)
+
     # Ready already paid an action when declared. This attack spends only the
     # reaction and must not consume/refresh an attack in the actor's own turn.
     updated_turn_state = {**prepared.turn_state, **get_turn_state(combat, actor_id)}
@@ -597,6 +605,9 @@ async def _resolve_ready_attack(
     )
     if incoming_result:
         narration = incoming_result['narration']
+        maneuver_effect = (incoming_result.get('incoming_attack') or {}).get('maneuver_effect')
+    if maneuver_effect:
+        narration += ' ' + maneuver_effect['narration']
     precision = prepared.attack_result.get('precision_attack')
     if precision:
         narration += f" 精准攻击：{precision['original_total']}＋{precision['roll']}＝{prepared.attack_result['attack_total']}。"
@@ -622,6 +633,8 @@ async def _resolve_ready_attack(
         "damage_components": list(prepared.damage_components),
         "reaction_used": True,
         "actor_state": actor_state,
+        **({'maneuver': maneuver_pending['maneuver'], 'maneuver_damage': prepared.maneuver_damage,
+            'maneuver_effect': maneuver_effect} if maneuver_pending else {}),
         **({'precision_unavailable': precision_unavailable} if precision_unavailable else {}),
         **({'awaiting_damage': incoming_result['awaiting_damage']} if incoming_result else {}),
     }
@@ -648,6 +661,8 @@ async def _resolve_ready_attack(
         "target_id": prepared.target_id,
         "target_name": prepared.target_name,
         "attack_result": prepared.attack_result,
+        **({'maneuver': maneuver_pending['maneuver'], 'maneuver_damage': prepared.maneuver_damage,
+            'maneuver_effect': maneuver_effect} if maneuver_pending else {}),
         "actor_state": actor_state,
         **({'precision_unavailable': precision_unavailable} if precision_unavailable else {}),
         "damage": damage,

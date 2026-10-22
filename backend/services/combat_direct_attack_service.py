@@ -305,7 +305,8 @@ async def finish_direct_attack(db, *, combat, player, player_id, enemies, contex
     weapon_resource, defender_interception = context['weapon_resource'], context['defender_interception']
     max_attacks, positions = context['attacks_max'], context['positions']
     defer_hit_effects, attack_maneuver = context['defer_hit_effects'], context['attack_maneuver']
-    deferred_hit_effects = {}
+    deferred_hit_effects = {key: deepcopy(context[key]) for key in ('hit_confirmed', 'movement_hit_maneuver') if key in context}
+    saved_maneuver_damage = deepcopy(context.get('maneuver_damage'))
     turn_state = get_turn_state_func(combat, player_id)
     attack_result = attack_result_obj.attack_roll
     if attack_result.get('hit'):
@@ -377,7 +378,7 @@ async def finish_direct_attack(db, *, combat, player, player_id, enemies, contex
     maneuver_damage = None
     if attack_result['hit'] and attack_maneuver:
         from services.combat_attack_maneuver_service import roll_attack_maneuver_damage
-        maneuver_damage = roll_attack_maneuver_damage({'maneuver': attack_maneuver,
+        maneuver_damage = saved_maneuver_damage or roll_attack_maneuver_damage({'maneuver': attack_maneuver,
             'is_crit': bool(attack_result.get('is_crit'))})
         if maneuver_damage:
             damage += maneuver_damage['total']
