@@ -4201,6 +4201,15 @@ async def test_ready_action_trigger_broadcasts_multiplayer_resolution(
         if event["type"] == "combat_update" and event.get("actor_id") == enemy["id"]
     ]
     assert ai_updates
+    assert ai_updates[-1]['ready_action_results'][0]['awaiting_attack']
+    prompt = ai_response.json()['reaction_prompt']
+    accepted = await client.post(f'/game/combat/{sample_session.id}/reaction', headers=headers, json={
+        'character_id': sample_character.id, 'combat_id': prompt['combat_id'],
+        'pending_reaction_id': prompt['pending_reaction_id'], 'reaction_type': 'ready_attack', 'target_id': enemy['id']})
+    assert accepted.status_code == 200, accepted.text
+    resumed = await client.post(f'/game/combat/{sample_session.id}/ai-turn', headers=headers)
+    assert resumed.status_code == 200, resumed.text
+    ai_updates = [event for event in broadcasts if event['type'] == 'combat_update' and event.get('actor_id') == enemy['id']]
     event = ai_updates[-1]
     assert event["ready_action_results"][0]["applied"] is True
     assert event["ready_action_results"][0]["trigger"] == "target_moves"
@@ -6078,6 +6087,15 @@ async def test_ready_attack_triggers_when_target_moves_on_ai_turn(
     assert ai_response.status_code == 200, ai_response.text
     body = ai_response.json()
     assert body["entity_positions"][enemy["id"]] == {"x": 6, "y": 5}
+    assert body['ready_action_results'][0]['awaiting_attack']
+    prompt = body['reaction_prompt']
+    accepted = await client.post(f'/game/combat/{sample_session.id}/reaction', headers=headers, json={
+        'character_id': sample_character.id, 'combat_id': prompt['combat_id'],
+        'pending_reaction_id': prompt['pending_reaction_id'], 'reaction_type': 'ready_attack', 'target_id': enemy['id']})
+    assert accepted.status_code == 200, accepted.text
+    resumed = await client.post(f'/game/combat/{sample_session.id}/ai-turn', headers=headers)
+    assert resumed.status_code == 200, resumed.text
+    body = resumed.json()
     assert body["ready_action_results"][0]["applied"] is True
     assert body["ready_action_results"][0]["trigger"] == "target_moves"
     assert body["ready_action_results"][0]["actor_id"] == sample_character.id

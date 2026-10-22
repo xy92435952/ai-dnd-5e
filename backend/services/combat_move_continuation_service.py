@@ -129,7 +129,7 @@ def movement_waiting_prompt(states, owner_id):
     ordered = [owner_id, *(actor_id for actor_id in states if actor_id != owner_id)]
     for actor_id in ordered:
         state = states.get(actor_id) or {}
-        for key in ('pending_protection', 'pending_indomitable', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
+        for key in ('pending_ready_trigger', 'pending_protection', 'pending_indomitable', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
             pending = state.get(key) or {}
             owner = movement_owner_for_prompt(pending)
             if owner != owner_id and not (actor_id == owner_id and owner is None):
@@ -232,7 +232,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     riposte_origin = None
     protection_choice = False
     protection_trigger = None
-    for name in ('pending_protection', 'pending_indomitable', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
+    for name in ('pending_ready_trigger', 'pending_protection', 'pending_indomitable', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
         pending = state.get(name) or {}
         if pending.get('pending_reaction_id') == req.pending_reaction_id:
             owner_id = movement_owner_for_prompt(pending) or owner_id

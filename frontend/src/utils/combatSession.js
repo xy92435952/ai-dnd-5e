@@ -139,6 +139,10 @@ function getCombatLogKeys(log = {}) {
 
 export function getPendingReactionPrompt(turnState, playerId) {
   if (!turnState || !playerId) return null
+  if (turnState.pending_ready_trigger) return {
+    ...turnState.pending_ready_trigger,
+    reactor_character_id: turnState.pending_ready_trigger.reactor_character_id || playerId,
+  }
   if (turnState.pending_protection) return {
     ...turnState.pending_protection,
     reactor_character_id: turnState.pending_protection.reactor_character_id || playerId,

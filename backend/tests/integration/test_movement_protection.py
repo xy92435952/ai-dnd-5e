@@ -349,6 +349,12 @@ async def test_ready_retaliation_save_preserves_protection_and_move_receipts(cli
     await db_session.commit()
     url = f'/game/combat/{session.id}'
     first = (await client.post(url + '/move', headers=headers, json=body)).json()
+    assert first['reaction_prompt']['trigger'] == 'readied_attack'
+    ready = await client.post(url + '/reaction', headers=headers, json={
+        'character_id': actor.id, 'combat_id': combat.id, 'reaction_type': 'ready_attack',
+        'target_id': ward.id, 'pending_reaction_id': first['reaction_prompt']['pending_reaction_id']})
+    assert ready.status_code == 200, ready.text
+    first = ready.json()
     guard_body = choice(guard, combat, first['reaction_prompt'])
     combat_server_dice(d20=[18, 18, 1], damage=[4])
     accepted = await client.post(url + '/reaction', headers=headers, json=guard_body)

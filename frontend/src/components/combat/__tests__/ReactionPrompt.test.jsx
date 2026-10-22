@@ -2,6 +2,21 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 
+it('offers a Ready trigger before dice and explains that ignoring it preserves the reaction', () => {
+  const onReact = vi.fn(), onCancel = vi.fn()
+  const prompt = { trigger: 'readied_attack', resolution_stage: 'before_attack', reactor_character_id: 'hero',
+    pending_reaction_id: 'ready-1', combat_id: 'battle', target_id: 'foe',
+    options: [{ type: 'ready_attack', label: '发动准备攻击', cost: '消耗反应' }] }
+  render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onReact={onReact} onCancel={onCancel} />)
+  expect(screen.getByText('准备攻击机会')).toBeInTheDocument()
+  expect(screen.getByText('尚未掷攻击骰')).toBeInTheDocument()
+  expect(screen.queryByLabelText('反应结果预览')).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /发动准备攻击/ }))
+  expect(onReact).toHaveBeenCalledWith('ready_attack', 'foe', 'hero', expect.objectContaining({ pending_reaction_id: 'ready-1' }))
+  fireEvent.click(screen.getByRole('button', { name: '忽略这次触发，保留反应' }))
+  expect(onCancel).toHaveBeenCalledWith(prompt)
+})
+
 it('submits the explicit Magic Missile Shield trigger and offers decline without an attack comparison', () => {
   const onReact = vi.fn()
   const onCancel = vi.fn()

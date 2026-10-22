@@ -8,6 +8,10 @@ import {
 import { buildCombatLogView } from '../combatLog'
 
 describe('applyCombatSessionSnapshot', () => {
+  it('restores a Ready trigger even when only ignoring the opportunity remains legal', () => {
+    const prompt = { trigger: 'readied_attack', pending_reaction_id: 'ready-1', reactor_character_id: 'hero' }
+    expect(getPendingReactionPrompt({ reaction_used: true, pending_ready_trigger: prompt }, 'hero')).toEqual(prompt)
+  })
   it('restores Protection before a roll, including the decline path if eligibility changed', () => {
     const prompt = { trigger: 'ally_attack_declared', pending_reaction_id: 'guard-1', reactor_character_id: 'hero' }
     expect(getPendingReactionPrompt({ reaction_used: true, pending_protection: prompt }, 'hero')).toEqual(prompt)

@@ -14,7 +14,7 @@ from tests.integration.test_protection_style import protection_battle  # noqa: F
 pytestmark = pytest.mark.integration
 
 
-async def setup_ready(db, battle, *, level=10, ranged=False):
+async def setup_ready(db, battle, *, level=10, ranged=False, human=False):
     session, hero, combat, headers, _ = battle
     move = await prepare_ready(db, battle)
     hero.derived = {**hero.derived, 'ac': 20, 'hp_max': 50}
@@ -30,7 +30,9 @@ async def setup_ready(db, battle, *, level=10, ranged=False):
     db.add(actor)
     await db.flush()
     session.game_state = {**session.game_state, 'companion_ids': [actor.id]}
-    set_character_control(session, actor, user_id=session.user_id)
+    # This suite exercises automatic attack math. Human trigger decisions have
+    # their own full HTTP suite, using this fixture with human=True.
+    set_character_control(session, actor, user_id=session.user_id if human else None)
     combat.turn_order = [*combat.turn_order, {'character_id': actor.id, 'name': actor.name, 'is_enemy': False}]
     combat.entity_positions = {**combat.entity_positions, actor.id: {'x': 5, 'y': 4}}
     combat.turn_states = {**combat.turn_states, 'enemy': {}, actor.id: {}}

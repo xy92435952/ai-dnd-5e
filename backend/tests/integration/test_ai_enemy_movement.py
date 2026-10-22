@@ -304,6 +304,14 @@ async def test_unreachable_ready_attack_remains_held_until_target_enters_reach(c
     done = await client.post(url + '/ai-turn', headers=headers, json=request)
     assert done.status_code == 200, done.text
     assert len(done.json()['ready_action_results']) == 1
+    assert done.json()['ready_action_results'][0]['awaiting_attack']
+    prompt = done.json()['reaction_prompt']
+    accepted = await client.post(url + '/reaction', headers=headers, json={
+        'character_id': caster.id, 'combat_id': combat.id, 'reaction_type': 'ready_attack',
+        'pending_reaction_id': prompt['pending_reaction_id'], 'target_id': 'target'})
+    assert accepted.status_code == 200, accepted.text
+    done = await client.post(url + '/ai-turn', headers=headers, json=request)
+    assert done.status_code == 200, done.text
     assert done.json()['ready_action_results'][0]['applied']
     await db_session.refresh(combat)
     assert combat.entity_positions['target'] == {'x': 6, 'y': 5}

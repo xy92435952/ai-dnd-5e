@@ -450,7 +450,8 @@ async def _resolve_ready_attack(
         bool(ready_action.get('is_ranged')), melee_reach=character_melee_reach(actor))
     if not in_range:
         return None
-    from services.combat_movement_protection_service import ready_character_protection, MovementProtectionPending
+    from services.combat_movement_protection_service import MovementProtectionPending
+    from services.combat_ready_trigger_service import ready_attack_before_roll, ReadyTriggerPending, clear_ready_trigger
     from services.combat_ready_precision_service import ready_precision_choice
     use_precision, precision_unavailable = ready_precision_choice(actor, combat, ready_action)
     try:
@@ -469,12 +470,14 @@ async def _resolve_ready_attack(
             reaction_attack=True,
             declared_precision=use_precision,
             defer_hit_effects=allow_incoming_reactions,
-            before_roll=(lambda target: ready_character_protection(db, session, combat, actor, target,
-                movement_owner_id=ready_action.get('_movement_owner_id'))) if allow_incoming_reactions else None,
+            before_roll=(lambda target: ready_attack_before_roll(db, session, combat, actor, target,
+                ready_action, old_pos)) if allow_incoming_reactions else None,
         )
-    except MovementProtectionPending as waiting:
+    except (MovementProtectionPending, ReadyTriggerPending) as waiting:
         return waiting.result
     except CombatAttackRollError as exc:
+        clear_ready_trigger(combat, actor_id)
+        turn_state = get_turn_state(combat, actor_id)
         turn_state.pop("ready_action", None)
         turn_state["ready_action_failed"] = {
             "reason": exc.detail,
@@ -506,6 +509,7 @@ async def _resolve_ready_attack(
             "reason": exc.detail,
         }
 
+    clear_ready_trigger(combat, actor_id)
     target_new_hp = None
     target_state = None
     concentration_log = None
@@ -552,6 +556,9 @@ async def _resolve_ready_attack(
     # Ready already paid an action when declared. This attack spends only the
     # reaction and must not consume/refresh an attack in the actor's own turn.
     updated_turn_state = {**prepared.turn_state, **get_turn_state(combat, actor_id)}
+    # PreparedDirectAttack captured state before the accepted trigger was
+    # cleared. Do not reintroduce that private continuation while merging it.
+    updated_turn_state.pop('ready_trigger_decision', None)
     updated_turn_state["reaction_used"] = True
     updated_turn_state.pop("ready_action", None)
     updated_turn_state["ready_action_resolved"] = {
