@@ -30,11 +30,15 @@ async def movement_hazard_with_choice(db, *, session, combat, entity_id, positio
         position=position, continuation={'source': 'ordinary_move', 'movement_owner_id': str(owner_id)})
 
 
-async def hazard_with_choice(db, *, session, combat, entity_id, position, continuation):
+async def hazard_with_choice(db, *, session, combat, entity_id, position, continuation, damage_resolver=None):
+    # Movement families can preserve their own damage/concentration handler.
+    # A resolver receives the already rolled hazard and completed save together.
     if not movement_contacts_ground(combat, entity_id):
         return None, None
     character = await db.get(Character, entity_id)
     if character is None:
+        if damage_resolver:
+            return await damage_resolver(), None
         result = await apply_movement_hazard(db=db, session=session, combat_state=combat,
             entity_id=entity_id, position=position)
         if result and continuation['source'] == 'turn_start':
@@ -55,10 +59,16 @@ async def hazard_with_choice(db, *, session, combat, entity_id, position, contin
         state[PENDING_INDOMITABLE] = prompt
         save_turn_state(combat, entity_id, state)
         return None, public_hazard_choices(prompt)
+    if damage_resolver:
+        return await damage_resolver(hazard=hazard, saving_throw=save), None
     return apply_hazard_damage_to_character(character, hazard, saving_throw=save), None
 
 
 async def resume_hazard_save(db, *, session, combat, character, req, continuation, save):
+    if continuation.get('source') == 'reaction_move':
+        from services.combat_reaction_hazard_service import resume_reaction_hazard
+        return await resume_reaction_hazard(db, session=session, combat=combat, character=character,
+            req=req, continuation=continuation, save=save)
     if continuation.get('source') == 'turn_start':
         from services.combat_turn_start_hazard_service import resume_turn_start_hazard
         return await resume_turn_start_hazard(db, session=session, combat=combat, character=character,

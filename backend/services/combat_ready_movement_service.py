@@ -88,7 +88,7 @@ def finish_character_ready_move(db, *, session, combat, actor, source, movement)
     save_turn_state(combat, actor.id, state)
     narration = f"准备动作触发：{actor.name}移动{movement['distance_ft']:g}尺，消耗本次反应移动额度{movement['cost_ft']:g}尺。"
     if pending:
-        narration += '等待途中反应结算。'
+        narration += '等待途中效果结算。'
     elif movement.get('evasive_footwork'):
         narration += f"闪避步法AC+{movement['evasive_footwork']['ac_bonus']}已随停步结束。"
     if not pending:

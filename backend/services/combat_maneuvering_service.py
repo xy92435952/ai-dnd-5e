@@ -147,10 +147,11 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
         f"{character.name}使用机动攻击的反应移动了{movement['distance_ft']}尺。"
         + ('途中触发效果，移动已停止。' if movement['stop_reason'] else ''))
     if pending:
-        narration = f"{character.name}已移动{movement['distance_ft']}尺，等待途中反应后继续。"
+        narration = f"{character.name}已移动{movement['distance_ft']}尺，等待途中效果结算后继续。"
     from services.combat_move_continuation_service import public_move_state
     state = public_move_state(state)
     result = {'action': 'reaction_movement', 'reaction_type': req.reaction_type, 'reaction_resolved': not pending, 'pending_movement': pending,
+        'pending_save': ((movement or {}).get('reaction_prompt') or {}).get('trigger') in {'failed_saving_throw', 'reaction_saving_throw'},
         'pending_reaction_id': req.pending_reaction_id, 'reaction_prompt': (movement or {}).get('reaction_prompt'),
         'actor_id': str(character.id), 'combat_id': str(combat.id),
         'combat_revision': combat_revision_after_commit(db, session), 'combat_over': combat_over, 'outcome': outcome,
@@ -163,6 +164,7 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
     if original and original.response is not None:
         origin_state = get_turn_state(combat, prompt['source_id'])
         response = {**original.response, 'pending_movement': pending, 'reaction_prompt': result['reaction_prompt'],
+            'pending_save': result['pending_save'],
             'turn_state': public_move_state(origin_state), 'combat_over': combat_over, 'outcome': outcome,
             'can_smite': bool(origin_state.get('pending_smite') and not combat_over and not pending),
             'combat_revision': result['combat_revision']}

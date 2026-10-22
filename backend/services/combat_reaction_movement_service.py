@@ -187,7 +187,7 @@ def _pause_reaction_move(combat, actor, *, source, plan, result, cursor, phase, 
     frame = {'kind': 'reaction', 'depth': source.get('depth', 0), 'source': deepcopy(source), 'plan': deepcopy(plan),
         'result': deepcopy(result), 'cursor': cursor, 'phase': phase, 'step': deepcopy(step),
         'opportunity_index': opportunity_index, 'ready_trigger_index': trigger_index,
-        'ready_triggers': deepcopy(step.get('triggers')) if phase == 'ready' else None,
+        'ready_triggers': deepcopy(step.get('triggers')) if phase in {'ready', 'hazard'} else None,
         'ready_actions': deepcopy(result['ready_action_results']),
         'opportunities': deepcopy(result['opportunity_results']),
         'origin': deepcopy(combat.entity_positions[str(actor.id)]), 'turn_token': turn_token(combat),
@@ -241,8 +241,8 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
     for index in range(cursor, len(plan['path'])):
         point = plan['path'][index]
         resuming = continuation if index == cursor else None
-        resume_ready = resuming and resuming['phase'] == 'ready'
-        if resume_ready:
+        resume_entered = resuming and resuming['phase'] in {'ready', 'hazard'}
+        if resume_entered:
             step = deepcopy(resuming['step'])
         else:
             positions = deepcopy(combat.entity_positions or {})
@@ -334,15 +334,26 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
             step['triggers'] = [{'target_id': str(actor.id), 'from': old, 'to': point},
                 *[{'target_id': t['target_id'], 'from': t['from'], 'to': t['to']}
                     for t in (drag or {}).get('targets', []) if t.get('applied')]]
-        trigger_index = resuming['ready_trigger_index'] if resume_ready else 0
+        trigger_index = resuming['ready_trigger_index'] if resume_entered else 0
         for participant in range(trigger_index, len(step['triggers'])):
             trigger = step['triggers'][participant]
             identity, before, destination = trigger['target_id'], trigger['from'], trigger['to']
             if (combat.entity_positions or {}).get(identity) != destination:
                 continue
-            if not (resume_ready and participant == trigger_index):
-                enemies = list((session.game_state or {}).get('enemies') or [])
-                hazard = await _hazard_damage(db, session, combat, enemies, identity, destination)
+            if not (resume_entered and participant == trigger_index):
+                if source:
+                    from services.combat_reaction_hazard_service import reaction_hazard_with_choice
+                    hazard, prompt = await reaction_hazard_with_choice(db, session=session, combat=combat,
+                        entity_id=identity, position=destination, owner_id=str(actor.id),
+                        depth=source.get('depth', 0), participant=participant)
+                    if prompt:
+                        return _pause_reaction_move(combat, actor, source=source, plan=plan, result=result,
+                            cursor=index, phase='hazard', step=step, opportunity_index=0, trigger_index=participant,
+                            evasive=evasive, protected_target_id=protected_target_id, speed_fraction=speed_fraction,
+                            prompt=prompt)
+                else:
+                    enemies = list((session.game_state or {}).get('enemies') or [])
+                    hazard = await _hazard_damage(db, session, combat, enemies, identity, destination)
                 if hazard:
                     result['hazards'].append({**hazard, 'trigger': 'reaction_movement', 'target_id': identity})
             ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,

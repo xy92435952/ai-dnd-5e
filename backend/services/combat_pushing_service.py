@@ -8,6 +8,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from models import Character
 from services.combat_grid_service import chebyshev_distance
 from services.combat_tactical_service import terrain_kind, WALL_TERRAIN, TOTAL_COVER_TERRAIN
+from services.combat_hazard_service import _UNROLLED_SAVE
 
 
 def plan_push(combat, *, source_id, target_id, distance_ft):
@@ -120,19 +121,22 @@ async def _release_separated_grapples(db, session, combat, enemies, moved_id):
     return updates
 
 
-async def _hazard_damage(db, session, combat, enemies, target_id, point):
-    from services.combat_hazard_service import resolve_movement_hazard, _resolve_hazard_saving_throw, _damage_after_hazard_save, _character_rule_snapshot, movement_contacts_ground
+async def _hazard_damage(db, session, combat, enemies, target_id, point, *, hazard=None, saving_throw=_UNROLLED_SAVE):
+    from services.combat_hazard_service import resolve_movement_hazard, resolve_hazard_entity_save, _damage_after_hazard_save, movement_contacts_ground
     from services.combat_resistance_service import apply_character_damage_resistance, apply_enemy_damage_resistance
     from services.combat_attack_damage_service import apply_attack_damage_to_target
     if not movement_contacts_ground(combat, target_id):
         return None
-    hazard = resolve_movement_hazard(combat.grid_data, point)
+    hazard = hazard if hazard is not None else resolve_movement_hazard(combat.grid_data, point)
     if not hazard:
         return None
     target = await _entity(db, session, enemies, target_id)
+    if target is None:
+        return None
     is_enemy = isinstance(target, dict)
     hp_before = target.get('hp_current', 0) if is_enemy else target.hp_current
-    save = _resolve_hazard_saving_throw(target if is_enemy else _character_rule_snapshot(target), hazard)
+    save = (resolve_hazard_entity_save(target, hazard, session=session, is_enemy=is_enemy)
+        if saving_throw is _UNROLLED_SAVE else saving_throw)
     after_save = _damage_after_hazard_save(hazard['rolled_damage'], hazard, save)
     resist = apply_enemy_damage_resistance if is_enemy else apply_character_damage_resistance
     damage, resisted = resist(target, after_save, hazard['damage_type'])

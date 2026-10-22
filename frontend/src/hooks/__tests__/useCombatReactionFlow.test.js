@@ -15,6 +15,24 @@ function props(overrides = {}) {
 }
 
 describe('reaction command lifecycle', () => {
+  it('keeps a reaction route waiting on the next hazard while showing only the current saver resources', async () => {
+    const next = { trigger: 'failed_saving_throw', reactor_character_id: 'passenger', pending_reaction_id: 'hazard-2' }
+    useReaction.mockResolvedValue({ pending_movement: true, pending_save: true, reaction_resolved: true,
+      reaction_prompt: next, actor_state: { class_resources: { indomitable_remaining: 1 } },
+      turn_state: { reaction_used: false },
+      reaction_movement_result: { actor_id: 'carrier', cost_ft: 5,
+        actor_state: { class_resources: { indomitable_remaining: 2 } } } })
+    const deps = props({ reactionPrompt: { trigger: 'failed_saving_throw', reactor_character_id: 'hero',
+      pending_reaction_id: 'hazard-1' } })
+    const hook = renderHook(() => useCombatReactionFlow(deps))
+    await act(async () => hook.result.current.handleReaction('indomitable'))
+    expect(deps.setReactionPrompt).toHaveBeenCalledWith(next)
+    expect(deps.setClassResources).toHaveBeenCalledWith({ indomitable_remaining: 1 })
+    expect(deps.setTurnState).toHaveBeenCalledWith({ reaction_used: false })
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(hook.result.current.reactionRetryPending).toBe(false)
+  })
+
   it('keeps a maneuver move suspended while another character must defend', async () => {
     const next = { trigger: 'incoming_attack', reactor_character_id: 'passenger', pending_reaction_id: 'passenger-hit' }
     useReaction.mockResolvedValue({ pending_movement: true, reaction_resolved: false, reaction_prompt: next,
