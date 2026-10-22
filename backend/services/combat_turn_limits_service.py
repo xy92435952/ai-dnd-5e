@@ -33,7 +33,7 @@ async def calculate_entity_turn_limits(db, session, entity_id: str) -> tuple[int
             speed = _parse_speed(enemy.get("speed", 30))
             attacks_max = _parse_attacks_max(enemy)
             return attacks_max, _movement_squares_for_speed(
-                max(speed, 20),
+                speed,
                 exhaustion_level=get_exhaustion_level(enemy),
                 speed_zero=has_speed_zero_condition(enemy),
             )

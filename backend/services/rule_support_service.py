@@ -61,12 +61,12 @@ def spell_support(name, spell):
             combat_mode='action', limitations=['5／11／17级的2／3／4束射线必须分别选目标和掷攻击，不能合并为一次伤害。'])
     if canonical == 'Shield':
         return support_entry('simplified', '普通真人、AI施法及正常移动触发的准备法术，可在伤害前等待角色选择护盾术；已有护盾免疫魔法飞弹。',
-            combat_mode='reaction', limitations=['准备法术的暂停覆盖普通移动及AI同伴接近攻击、冲刺和脱离接战；怪物自主移动、拖拽第三者的防御及怪物护盾决策仍待完善。',
+            combat_mode='reaction', limitations=['准备法术的暂停覆盖普通移动及AI同伴接近攻击、冲刺和脱离接战；怪物移动已逐格触发准备动作，拖拽第三者的防御及怪物护盾决策仍待完善。',
                 '当前使用1环普通法术位；更高环、契约、种族资源与施法成分尚未完整接入。'])
     if canonical == 'Magic Missile':
         return support_entry('simplified', '当前将全部飞弹集中到一个目标，不掷攻击骰；护盾术可以抵消飞弹伤害。',
             combat_mode='action', limitations=['逐弹分配目标、逐弹专注与濒死伤害事件仍待完善；当前每枚骰子合并为一次伤害事件。',
-                '普通真人、AI施法、普通移动及AI同伴接近攻击、冲刺或脱离接战触发的准备法术可等待护盾选择；怪物自主移动、拖拽第三者及怪物护盾决策仍待完善。'])
+                '普通真人、AI施法、普通移动及AI同伴接近攻击、冲刺或脱离接战触发的准备法术可等待护盾选择；怪物移动已逐格触发准备动作，拖拽第三者及怪物护盾决策仍待完善。'])
     if canonical in REACTIONS:
         return support_entry('simplified', '通过对应反应提示使用；不能作为普通行动直接施放。',
                              combat_mode='reaction', limitations=['仅覆盖已实现的触发条件与目标。'])

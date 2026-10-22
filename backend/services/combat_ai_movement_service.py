@@ -131,7 +131,8 @@ def _best_reposition_step(
             from services.combat_movement_cost_service import build_movement_cost_breakdown, movement_blocked_cells
             from services.combat_tactical_service import terrain_kind
             cost = build_movement_cost_breakdown(grid_data, start, candidate_pos)
-            if (movement_blocked_cells(grid_data, start, candidate_pos)
+            if (movement_blocked_cells(grid_data, start, candidate_pos, include_corners=True)
+                    or any((cell['x'], cell['y']) in occupied for cell in cost['path'])
                     or cost['movement_cost'] > move_budget
                     or any(terrain_kind((grid_data or {}).get(c['cell'])) == 'hazard' for c in cost['path'])):
                 continue

@@ -74,7 +74,8 @@ def ai_move_toward(
                 from services.combat_tactical_service import terrain_kind
                 destination = {'x': next_x, 'y': next_y}
                 cost = build_movement_cost_breakdown(grid_data, actor_position, destination)
-                if (movement_blocked_cells(grid_data, actor_position, destination)
+                if (movement_blocked_cells(grid_data, actor_position, destination, include_corners=True)
+                        or any((cell['x'], cell['y']) in occupied for cell in cost['path'])
                         or cost['movement_cost'] > move_budget
                         or any(terrain_kind((grid_data or {}).get(c['cell'])) == 'hazard' for c in cost['path'])):
                     continue

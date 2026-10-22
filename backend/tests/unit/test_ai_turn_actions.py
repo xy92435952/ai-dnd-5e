@@ -1,4 +1,5 @@
 import pytest
+from unittest.mock import AsyncMock
 
 
 @pytest.fixture(autouse=True)
@@ -10,8 +11,21 @@ def _patch_revision_commit(patch_revisioned_commit_for_fake_db):
     return spy
 
 
+@pytest.fixture(autouse=True)
+def movement_executor(monkeypatch):
+    from services import combat_ai_move_continuation_service, combat_movement_actor_service
+    from api.combat import ai_turn_actions
+    monkeypatch.setattr(ai_turn_actions, 'resolve_ai_end_of_turn', AsyncMock(return_value=[]))
+    executor = AsyncMock(return_value={'movement': {'distance_ft': 15}})
+    monkeypatch.setattr(combat_ai_move_continuation_service, 'move_for_ai_action', executor)
+    monkeypatch.setattr(combat_movement_actor_service, 'load_movement_actor',
+        AsyncMock(return_value={'id': 'enemy-1', 'name': 'Goblin', 'conditions': []}))
+    return executor
+
+
 class FakeCombat:
     def __init__(self):
+        self.grid_data = {}
         self.turn_states = {
             "enemy-1": {
                 "action_used": False,
@@ -133,7 +147,7 @@ async def test_ai_dash_consumes_action_even_without_target(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_ai_dash_consumes_action_and_tracks_movement(monkeypatch):
+async def test_ai_dash_pays_action_and_delegates_route(monkeypatch, movement_executor):
     import api.combat.ai_turn_actions as actions
 
     async def fake_advance_ai_turn(combat, *_args):
@@ -164,5 +178,7 @@ async def test_ai_dash_consumes_action_and_tracks_movement(monkeypatch):
     turn_state = combat.turn_states["enemy-1"]
     assert result["actor_id"] == "enemy-1"
     assert turn_state["action_used"] is True
-    assert turn_state["movement_used"] > 0
-    assert combat.entity_positions["enemy-1"] != {"x": 0, "y": 0}
+    assert turn_state['movement_max'] == 12
+    movement_executor.assert_awaited_once()
+    assert movement_executor.await_args.kwargs['destination'] == {'x': 3, 'y': 0}
+    assert movement_executor.await_args.kwargs['continuation']['action_type'] == 'dash'

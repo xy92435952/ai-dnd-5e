@@ -6,10 +6,19 @@ from typing import Any
 from services.combat_tactical_service import DIFFICULT_TERRAIN, terrain_kind
 
 
-def movement_blocked_cells(grid_data, from_pos, to_pos):
+def movement_blocked_cells(grid_data, from_pos, to_pos, *, include_corners=False):
     from services.combat_tactical_service import WALL_TERRAIN, TOTAL_COVER_TERRAIN
-    return [cell for cell in build_movement_path_cells(from_pos, to_pos)
-            if terrain_kind((grid_data or {}).get(cell['cell'])) in WALL_TERRAIN | TOTAL_COVER_TERRAIN]
+    path = build_movement_path_cells(from_pos, to_pos)
+    cells = list(path)
+    if include_corners:
+        previous = from_pos
+        for cell in path:
+            if cell['x'] != previous['x'] and cell['y'] != previous['y']:
+                cells.extend({'x': x, 'y': y, 'cell': f'{x}_{y}'} for x, y in (
+                    (cell['x'], previous['y']), (previous['x'], cell['y'])))
+            previous = cell
+    return [cell for cell in cells
+        if terrain_kind((grid_data or {}).get(cell['cell'])) in WALL_TERRAIN | TOTAL_COVER_TERRAIN]
 
 
 def build_movement_path_cells(

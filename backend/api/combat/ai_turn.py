@@ -236,7 +236,7 @@ async def _ai_combat_turn_locked(
     actor_full = ai_ctx["actor_full"]
 
     # 已死亡：跳过
-    if actor_hp <= 0:
+    if actor_hp <= 0 and not (resume_attack or {}).get('post_attack'):
         if resume_attack:
             from services.combat_turn_state_service import save_turn_state
             state = _get_ts(combat, actor_id)
@@ -272,7 +272,7 @@ async def _ai_combat_turn_locked(
             "conditions": getattr(achar, "conditions", None) or [],
         }
     )
-    if is_incapacitated(actor_rule_state):
+    if is_incapacitated(actor_rule_state) and not (resume_attack or {}).get('post_attack'):
         if resume_attack:
             from services.combat_turn_state_service import save_turn_state
             state = _get_ts(combat, actor_id)

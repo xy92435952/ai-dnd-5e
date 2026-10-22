@@ -14,6 +14,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from database import get_db
 from models import Character, Session, GameLog, CombatState, Module
+from services.combat_movement_actor_service import load_movement_actor, movement_value
 from api.deps import (
     get_session_or_404, entity_snapshot, serialize_combat,
     get_user_id, assert_can_act, broadcast_to_session, current_turn_user_id,
@@ -181,8 +182,8 @@ async def _execute_combat_move_segment(
     if continuation:
         from services.combat_movement_rules_service import StandUpResult
         saved_stand = continuation['stand']
-        mover = await db.get(Character, req.entity_id)
-        stand_result = StandUpResult(turn_state=ts, conditions=list(mover.conditions or []),
+        mover = await load_movement_actor(db, session, req.entity_id)
+        stand_result = StandUpResult(turn_state=ts, conditions=list(movement_value(mover, 'conditions', []) or []),
             stood_up=saved_stand['stood_up'], movement_cost=saved_stand['movement_cost'])
     else:
         stand_result = await _apply_stand_up_for_moving_entity(db, session, req.entity_id, ts)
@@ -267,10 +268,12 @@ async def _execute_combat_move_segment(
             old_pos=cur,
             new_pos=destination,
         )
-        mover = await db.get(Character, req.entity_id)
+        mover = await load_movement_actor(db, session, req.entity_id)
+        from services.combat_ai_movement_service import actor_ignores_opportunity_attacks
+        ignores_opportunities = isinstance(mover, dict) and actor_ignores_opportunity_attacks(mover)
         from services.combat_action_rules_service import incapacitating_reasons
         previously_stopped = any((entry.get('result') or {}).get('movement_stop') for entry in opp_results)
-        if dist > 0 and not ts.get("disengaged") and not previously_stopped and not incapacitating_reasons(mover):
+        if dist > 0 and not ts.get("disengaged") and not ignores_opportunities and not previously_stopped and not incapacitating_reasons(mover):
             new_opportunities = await _resolve_opportunity_attacks(
                 db       = db,
                 session  = session,
@@ -313,7 +316,7 @@ async def _execute_combat_move_segment(
         )
         if movement_stop and movement_stop.get('type') == 'sentinel':
             ts['sentinel_stop_turn_token'] = turn_token(combat)
-        mover=await db.get(Character,req.entity_id)
+        mover=await load_movement_actor(db,session,req.entity_id)
         if mover:
             from services.combat_action_rules_service import validate_can_take_action, CombatActionRuleError
             try:validate_can_take_action(mover)

@@ -2,6 +2,7 @@
 api.combat.ai_turn_attack — AI combat attack branch.
 """
 from copy import deepcopy
+from types import SimpleNamespace
 from sqlalchemy import select
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -9,7 +10,6 @@ from models import Character, GameLog, CombatState
 from api.combat._shared import (
     _get_ts, _save_ts, _ai_move_toward,
     _check_attack_range, _has_ally_adjacent_to,
-    _resolve_opportunity_attacks,
     svc,
 )
 from api.combat.ai_turn_utils import advance_ai_turn, resolve_ai_end_of_turn
@@ -21,7 +21,6 @@ from services.combat_ai_attack_service import (
     pack_tactics_advantage,
 )
 from services.combat_ai_movement_service import (
-    actor_ignores_opportunity_attacks,
     choose_skirmisher_reposition,
 )
 from services.combat_damage_bonus_service import apply_sustained_damage_effects
@@ -33,10 +32,6 @@ from services.combat_movement_rules_service import (
     validate_displacement_allowed,
 )
 from services.combat_narrator import narrate_batch
-from services.combat_ready_action_service import (
-    matching_ready_action_actor_ids_for_movement,
-    resolve_ready_actions_for_movement,
-)
 from services.combat_incoming_attack_service import (
     capture_incoming_hit, offer_incoming_reaction, settle_incoming_hit,
 )
@@ -153,6 +148,18 @@ async def handle_ai_attack_action(
 
     result_obj = None
     first_attack_roll = None
+    post_attack = (resume_attack or {}).get('post_attack')
+    if post_attack:
+        target_data = None
+        target_id, target_name = post_attack['target_id'], post_attack['target_name']
+        target_new_hp, target_state = post_attack['target_new_hp'], post_attack['target_state']
+        total_damage = post_attack['damage']
+        all_narrations = list(post_attack['narrations'])
+        concentration_checks = post_attack['concentration_checks']
+        ready_action_results = [*post_attack['ready_results'], *ready_action_results]
+        opportunity_attacks = [*post_attack['opportunities'], *opportunity_attacks]
+        if post_attack['attack_result']:
+            first_attack_roll = SimpleNamespace(attack_roll=post_attack['attack_result'])
 
     if target_data:
         target_id = target_data["id"]
@@ -232,92 +239,28 @@ async def handle_ai_attack_action(
                 move_result = None
                 all_narrations.append(f"{actor_name} 的速度为 0，无法接近目标")
             if move_result:
-                if achar:
-                    from services.combat_ai_move_continuation_service import move_before_ai_attack, paused_ai_move
-                    _save_ts(combat, actor_id, actor_ts_pre)
-                    moved = await move_before_ai_attack(db, session=session, combat=combat, actor=achar,
-                        destination={'x': move_result['x'], 'y': move_result['y']}, user_id=user_id,
-                        target_id=str(target_id), decision=decision, reason=decided_reason,
-                        attacks_completed=attack_offset, total_attacks=num_attacks)
-                    if moved.get('pending_movement') or moved.get('combat_over'):
-                        return paused_ai_move(combat, achar, moved)
-                    own = _get_ts(combat, actor_id)
-                    own.pop('ai_attack_continuation', None)
-                    _save_ts(combat, actor_id, own)
-                    ready_action_results.extend(moved.get('ready_action_results') or [])
-                    opportunity_attacks.extend({'attacker': item.get('attacker'), 'target': item.get('target'), 'result': item}
-                        for item in moved.get('opportunity_attacks') or [])
-                    positions = dict(combat.entity_positions or {})
-                    new_pos = positions[str(actor_id)]
-                    in_range, ai_dist, _ = _check_attack_range(new_pos, ai_tgt_pos, ai_is_ranged, **reach_kwargs)
-                    ai_cover = svc.get_cover_bonus(ai_grid, new_pos, ai_tgt_pos)
-                    ai_target_derived['ac'] = target_derived.get('ac', 10) + ai_cover
-                    all_narrations.append(moved.get('narration') or f'{actor_name}接近目标。')
-                else:
-                    old_pos = dict(ai_atk_pos)
-                    new_pos = {"x": move_result["x"], "y": move_result["y"]}
-                    ready_reaction_actor_ids = matching_ready_action_actor_ids_for_movement(
-                        combat,
-                        moving_id=str(actor_id),
-                        old_pos=old_pos,
-                        new_pos=new_pos,
-                    )
-                    move_opportunity_attacks = []
-                    movement_stop = None
-                    ignores_opportunity_attacks = bool(is_enemy and e and actor_ignores_opportunity_attacks(e))
-                    if not actor_ts_pre.get("disengaged") and not ignores_opportunity_attacks:
-                        move_opportunity_attacks = await _resolve_opportunity_attacks(
-                            db=db,
-                            session=session,
-                            combat=combat,
-                            moving_id=str(actor_id),
-                            old_pos=old_pos,
-                            new_pos=new_pos,
-                            positions=positions,
-                            excluded_actor_ids=ready_reaction_actor_ids,
-                        )
-                        for opportunity in move_opportunity_attacks:
-                            if opportunity.get("log"):
-                                db.add(opportunity["log"])
-                        if move_opportunity_attacks:
-                            opportunity_attacks.extend(move_opportunity_attacks)
-                        movement_stop = _first_movement_stop(move_opportunity_attacks)
-                    if movement_stop:
-                        new_pos = dict(movement_stop.get("to") or old_pos)
-                    positions[str(actor_id)] = new_pos
-                    combat.entity_positions = positions
-                    if movement_stop:
-                        actor_ts_pre["movement_used"] = max(
-                            int(actor_ts_pre.get("movement_used", 0) or 0),
-                            int(actor_ts_pre.get("movement_max", 0) or 0),
-                        )
-                    else:
-                        actor_ts_pre["movement_used"] += move_result["steps"]
-                    _save_ts(combat, actor_id, actor_ts_pre)
-                    moved_distance = max(abs(old_pos["x"] - new_pos["x"]), abs(old_pos["y"] - new_pos["y"]))
-                    if moved_distance > 0:
-                        move_ready_results = await resolve_ready_actions_for_movement(
-                            db=db,
-                            session=session,
-                            combat=combat,
-                            moving_id=str(actor_id),
-                            old_pos=old_pos,
-                            new_pos=new_pos,
-                            combat_service=svc,
-                            has_ally_adjacent_to=_has_ally_adjacent_to,
-                            resolve_opportunity_attacks=_resolve_opportunity_attacks,
-                        )
-                        if move_ready_results:
-                            ready_action_results.extend(move_ready_results)
-                            positions = dict(combat.entity_positions or positions)
-                    all_narrations.append(f"🏃 {actor_name} 向目标移动了 {move_result['steps']*5}ft")
-                    in_range, ai_dist, _ = _check_attack_range(new_pos, ai_tgt_pos, ai_is_ranged, **reach_kwargs)
-                    if enemy_action:
-                        in_range = enemy_action_in_range(enemy_action, ai_dist)
-                    if in_range:
-                        ai_cover = svc.get_cover_bonus(ai_grid, new_pos, ai_tgt_pos)
-                        if ai_cover > 0:
-                            ai_target_derived["ac"] = target_derived.get("ac", 10) + ai_cover
+                from services.combat_ai_move_continuation_service import move_before_ai_attack, paused_ai_move
+                _save_ts(combat, actor_id, actor_ts_pre)
+                moved = await move_before_ai_attack(db, session=session, combat=combat, actor=achar if achar else e,
+                    destination={'x': move_result['x'], 'y': move_result['y']}, user_id=user_id,
+                    target_id=str(target_id), decision=decision, reason=decided_reason,
+                    attacks_completed=attack_offset, total_attacks=num_attacks)
+                if moved.get('pending_movement') or moved.get('combat_over'):
+                    return paused_ai_move(combat, achar if achar else e, moved)
+                own = _get_ts(combat, actor_id)
+                own.pop('ai_attack_continuation', None)
+                _save_ts(combat, actor_id, own)
+                ready_action_results.extend(moved.get('ready_action_results') or [])
+                opportunity_attacks.extend({'attacker': item.get('attacker'), 'target': item.get('target'), 'result': item}
+                    for item in moved.get('opportunity_attacks') or [])
+                positions = dict(combat.entity_positions or {})
+                new_pos = positions[str(actor_id)]
+                in_range, ai_dist, _ = _check_attack_range(new_pos, ai_tgt_pos, ai_is_ranged, **reach_kwargs)
+                if enemy_action:
+                    in_range = enemy_action_in_range(enemy_action, ai_dist)
+                ai_cover = svc.get_cover_bonus(ai_grid, new_pos, ai_tgt_pos)
+                ai_target_derived['ac'] = target_derived.get('ac', 10) + ai_cover
+                all_narrations.append(moved.get('narration') or f'{actor_name}接近目标。')
 
         # Movement can trigger readied damage, death, or inventory changes.
         # Equipment persistence copies JSON, so re-read the authoritative actor
@@ -326,8 +269,10 @@ async def handle_ai_attack_action(
         enemies = list(state.get('enemies', enemies))
         if is_enemy:
             e = next((entry for entry in enemies if str(entry.get('id')) == str(actor_id)), e)
-            if e and int(e.get('hp_current', 0)) <= 0:
+            from services.combat_action_rules_service import incapacitating_reasons
+            if e and (int(e.get('hp_current', 0)) <= 0 or incapacitating_reasons(e)):
                 enemy_weapon_ready = False
+                in_range = False
 
         if achar:
             from services.combat_action_rules_service import incapacitating_reasons
@@ -683,29 +628,48 @@ async def handle_ai_attack_action(
             actor_ts_after_attack["action_used"] = True
             _save_ts(combat, actor_id, actor_ts_after_attack)
 
-    if target_id and (not is_enemy or not e or int(e.get("hp_current", 0)) > 0):
-        reposition = choose_skirmisher_reposition(
-            actor=e if is_enemy else None,
-            party=all_characters,
-            positions=positions,
-            turn_state=_get_ts(combat, actor_id),
-            target_id=target_id,
-            grid_data=combat.grid_data,
-        )
-        if reposition:
-            positions[str(actor_id)] = {"x": reposition["x"], "y": reposition["y"]}
-            combat.entity_positions = positions
-            flag_modified(combat, "entity_positions")
-            actor_ts_after = _get_ts(combat, actor_id)
-            actor_ts_after["movement_used"] = int(actor_ts_after.get("movement_used", 0) or 0) + reposition["steps"]
-            actor_ts_after["skirmisher_reposition"] = {
-                "from": reposition["from"],
-                "to": {"x": reposition["x"], "y": reposition["y"]},
-                "steps": reposition["steps"],
-            }
-            skirmisher_reposition = dict(actor_ts_after["skirmisher_reposition"])
-            _save_ts(combat, actor_id, actor_ts_after)
-            all_narrations.append(f"↩ {actor_name} 游击撤步 {reposition['steps'] * 5}ft，拉开距离")
+    reposition = (resume_attack or {}).get('reposition')
+    if not reposition and target_id and e and not post_attack:
+        from services.combat_action_rules_service import incapacitating_reasons
+        if int(e.get('hp_current', 0)) > 0 and not incapacitating_reasons(e):
+            reposition = choose_skirmisher_reposition(actor=e, party=all_characters,
+                positions=positions, turn_state=_get_ts(combat, actor_id), target_id=target_id,
+                grid_data=combat.grid_data)
+    if reposition:
+        from services.combat_ai_move_continuation_service import move_for_ai_action, paused_ai_move
+        if post_attack:
+            moved = saved_movement
+        else:
+            moved = await move_for_ai_action(db, session=session, combat=combat, actor=e,
+                destination={key: reposition[key] for key in ('x', 'y')}, user_id=user_id,
+                continuation={'target_id': target_id, 'reason': decided_reason, 'decision': decision,
+                    'attacks_completed': num_attacks, 'total_attacks': num_attacks,
+                    'preserved_ready_states': preserved_ready_states, 'reposition': reposition,
+                    'post_attack': {'target_id': target_id, 'target_name': target_name,
+                        'target_new_hp': target_new_hp, 'target_state': target_state, 'damage': total_damage,
+                        'attack_result': first_attack_roll.attack_roll if first_attack_roll else {},
+                        'narrations': all_narrations, 'concentration_checks': concentration_checks,
+                        'ready_results': ready_action_results,
+                        'opportunities': [{key: value for key, value in item.items() if key != 'log'}
+                            for item in opportunity_attacks]}})
+            if moved.get('pending_movement') or moved.get('combat_over'):
+                return {**paused_ai_move(combat, e, moved), 'damage': total_damage,
+                    'target_id': target_id, 'target_state': target_state, 'target_new_hp': target_new_hp,
+                    'attack_result': first_attack_roll.attack_roll if first_attack_roll else {}}
+            ready_action_results.extend(moved.get('ready_action_results') or [])
+            opportunity_attacks.extend({'attacker': item.get('attacker'), 'target': item.get('target'), 'result': item}
+                for item in moved.get('opportunity_attacks') or [])
+        positions = dict(combat.entity_positions or {})
+        actor_ts_after = _get_ts(combat, actor_id)
+        actor_ts_after.pop('ai_attack_continuation', None)
+        distance = int((moved.get('movement') or {}).get('distance_ft', 0))
+        skirmisher_reposition = {'from': reposition['from'], 'to': positions[str(actor_id)],
+            'steps': distance // 5}
+        actor_ts_after['skirmisher_reposition'] = skirmisher_reposition
+        _save_ts(combat, actor_id, actor_ts_after)
+        enemies = list((session.game_state or {}).get('enemies') or [])
+        e = next((enemy for enemy in enemies if str(enemy.get('id')) == str(actor_id)), e)
+        all_narrations.append(f'↩ {actor_name} 游击撤步 {distance}ft。')
 
     if not all_narrations:
         all_narrations.append(f"{actor_name} 的攻击已结算。" if resume_attack else f"{actor_name} 没有找到目标，跳过回合。")
@@ -866,14 +830,6 @@ async def _pause_ai_attack(db, session, combat, actor_id, actor_name, target, re
         "ready_action_results": ready_results, "opportunity_attacks": _flatten_opportunity_attacks(opportunities),
         "concentration_checks": concentration_checks,
         "concentration_check": concentration_checks[-1] if concentration_checks else None}
-
-
-def _first_movement_stop(opportunity_attacks: list[dict]) -> dict | None:
-    for opportunity in opportunity_attacks:
-        movement_stop = (opportunity.get("result") or {}).get("movement_stop")
-        if movement_stop:
-            return movement_stop
-    return None
 
 
 def _ready_action_preserved_turn_states(ready_action_results: list[dict]) -> dict[str, dict]:

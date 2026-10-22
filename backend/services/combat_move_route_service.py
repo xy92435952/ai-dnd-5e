@@ -11,7 +11,8 @@ from copy import deepcopy
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from models import Character, CombatState, GameLog
+from models import CombatState, GameLog
+from services.combat_movement_actor_service import load_movement_actor, movement_value, movement_occupants
 from services.combat_movement_cost_service import build_movement_cost_breakdown, movement_blocked_cells
 from services.combat_move_continuation_service import PENDING_MOVE
 from services.combat_turn_state_service import get_turn_state, save_turn_state
@@ -26,11 +27,10 @@ async def _plan(db, session, combat, req, actor):
     from services.combat_grapple_drag_service import build_grapple_drag_result, apply_grapple_drag_positions
     from services.combat_movement_rules_service import apply_stand_up_from_prone, MovementRuleError, validate_displacement_allowed, validate_frightened_movement
     from services.combat_turn_limits_service import refresh_form_turn_limits
-    from services.combat_reaction_movement_service import _context, _terrain_error
+    from services.combat_reaction_movement_service import _terrain_error
     from services.combat_grapple_rules_service import entity_size
     from services.weapon_bond_service import plane_of
     from services.combat_jump_service import plan_long_jump
-    from fractions import Fraction
 
     positions = deepcopy(combat.entity_positions or {})
     start, end = positions[req.entity_id], {'x': req.to_x, 'y': req.to_y}
@@ -39,8 +39,8 @@ async def _plan(db, session, combat, req, actor):
         raise HTTPException(400, '移动路线超出地图或被障碍阻挡。')
     ts = await refresh_form_turn_limits(db, session, combat, req.entity_id, get_turn_state(combat, req.entity_id))
     try:
-        stand = apply_stand_up_from_prone(ts, actor.conditions or [], actor.condition_durations or {})
-        validate_displacement_allowed(stand.conditions, max(abs(end['x'] - start['x']), abs(end['y'] - start['y'])), actor.condition_durations or {})
+        stand = apply_stand_up_from_prone(ts, movement_value(actor, 'conditions', []) or [], movement_value(actor, 'condition_durations', {}) or {})
+        validate_displacement_allowed(stand.conditions, max(abs(end['x'] - start['x']), abs(end['y'] - start['y'])), movement_value(actor, 'condition_durations', {}) or {})
     except MovementRuleError as exc:
         raise HTTPException(400, '当前状态或移动力不足以完成移动及起身。') from exc
     targets = await _get_grapple_drag_candidates(db, session, req.entity_id, positions)
@@ -55,7 +55,7 @@ async def _plan(db, session, combat, req, actor):
             ignore_difficult=bool(ts.get('mobile_ignores_difficult_terrain')), dragging=bool(drag))
     jump = plan.get('jump')
     ground_count = (2 if req.jump_mode == 'running' else 0) if jump else len(plan['path'])
-    context = await _context(db, session, combat, actor, positions, Fraction(1))
+    context = await movement_occupants(db, session, combat, actor, positions)
     legs, old, occupied_extra = [], start, 0
     for index, cell in enumerate(plan['path'][:ground_count]):
         point = _point(cell)
@@ -63,7 +63,7 @@ async def _plan(db, session, combat, req, actor):
         if error:
             raise HTTPException(400, error)
         try:
-            validate_frightened_movement(stand.conditions, actor.condition_durations or {}, old, point, positions)
+            validate_frightened_movement(stand.conditions, movement_value(actor, 'condition_durations', {}) or {}, old, point, positions)
         except MovementRuleError as exc:
             raise HTTPException(400, '恐惧状态下不能主动靠近恐惧来源。') from exc
         occupied = False
@@ -173,7 +173,7 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
 
     session = await get_session_or_404(session_id, db)
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
-    actor = await db.get(Character, req.entity_id)
+    actor = await load_movement_actor(db, session, req.entity_id)
     if ai_controlled:
         from api.combat._shared import _assert_ai_combat_driver
         from services.character_control_service import is_ai_controlled
@@ -181,8 +181,8 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
         await assert_session_access(session, user_id, db)
         await _assert_ai_combat_driver(db, session, user_id)
         current = (combat.turn_order or [])[combat.current_turn_index or 0] if combat else {}
-        if not actor or not is_ai_controlled(session, actor) or str(current.get('character_id')) != str(actor.id):
-            raise HTTPException(409, 'AI移动必须属于当前AI控制的角色。')
+        if not actor or (not isinstance(actor, dict) and not is_ai_controlled(session, actor)) or str(current.get('character_id')) != str(movement_value(actor, 'id', None)):
+            raise HTTPException(409, 'AI移动必须属于当前AI控制的实体。')
     start = (combat.entity_positions or {}).get(req.entity_id) if combat else None
     # Legacy paused frames retain their original coarse movement interpretation.
     # No-id callers have no durable root receipt and use the existing endpoint.
@@ -216,8 +216,9 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
             continuation = None
         response = await execute_segment(session_id, segment_req, db, user_id, continuation=saved,
             route_context={**leg, 'evasive': route['evasive'], 'authorized_resume': authorized_resume})
-        response['conditions'] = list(actor.conditions or [])
-        response['movement']['conditions'] = list(actor.conditions or [])
+        actor = await load_movement_actor(db, session, req.entity_id)
+        response['conditions'] = list(movement_value(actor, 'conditions', []) or [])
+        response['movement']['conditions'] = list(movement_value(actor, 'conditions', []) or [])
         paid = (response.get('movement') or {}).get('evasive_footwork')
         if paid:
             route['evasive'] = {key: value for key, value in paid.items() if key != 'ended'}
@@ -232,11 +233,11 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
             from services.combat_movement_rules_service import StandUpResult
             entered = frame['phase'] == 'ready'
             detail = frame['movement_cost_breakdown'] if entered else {}
-            response['movement'] = {**_build_movement_payload(entity_id=req.entity_id, entity_name=actor.name,
+            response['movement'] = {**_build_movement_payload(entity_id=req.entity_id, entity_name=movement_value(actor, 'name', '未知'),
                 start=frame['movement_start'], destination=_point(combat.entity_positions[req.entity_id]),
                 moved_distance=frame['moved_distance'] if entered else 0,
                 movement_cost=frame['movement_cost'] if entered else 0, movement_cost_breakdown=detail,
-                movement_stop=None, stand_result=StandUpResult(turn_state=state, conditions=list(actor.conditions or []),
+                movement_stop=None, stand_result=StandUpResult(turn_state=state, conditions=list(movement_value(actor, 'conditions', []) or []),
                     stood_up=frame['stand']['stood_up'], movement_cost=frame['stand']['movement_cost']),
                 turn_state=state, grapple_drag=frame['grapple_drag']), **response['movement']}
             merged = _merge(response, route, req)
@@ -265,8 +266,8 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
             response.update(x=at['x'], y=at['y'])
             response['movement'].update(to=deepcopy(at), position=deepcopy(at))
         stop = ('displaced' if at != leg['to'] else
-            'incapacitated' if incapacitating_reasons(actor) or int(actor.hp_current or 0) <= 0 else
-            'prone' if 'prone' in normalize_conditions(actor.conditions or []) else None)
+            'incapacitated' if incapacitating_reasons(actor) or int(movement_value(actor, 'hp_current', 0) or 0) <= 0 else
+            'prone' if 'prone' in normalize_conditions(movement_value(actor, 'conditions', []) or []) else None)
         if stop and route['cursor'] < len(route['legs']) - 1:
             response['movement_stop'] = {'reason': stop, 'to': deepcopy(at)}
             response['movement']['movement_stop'] = response['movement_stop']
@@ -290,8 +291,8 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
             merged['movement']['jump'], merged.get('movement_stop'))
         response['movement']['jump'] = landed['jump']
         response['hazard_result'] = landed['hazard_result']
-        response['conditions'] = list(actor.conditions or [])
-        response['movement']['conditions'] = list(actor.conditions or [])
+        response['conditions'] = list(movement_value(actor, 'conditions', []) or [])
+        response['movement']['conditions'] = list(movement_value(actor, 'conditions', []) or [])
         merged = _merge(response, route, req)
     state = get_turn_state(combat, req.entity_id)
     state.pop('jump_in_flight', None)
@@ -319,11 +320,11 @@ async def _next_leg_error(db, session, combat, actor, leg):
     from services.combat_jump_service import jump_profile
     from services.combat_reaction_movement_service import _terrain_error
     positions = combat.entity_positions or {}
-    old, point = positions[str(actor.id)], leg['to']
-    ts = await refresh_form_turn_limits(db, session, combat, actor.id, get_turn_state(combat, actor.id))
+    old, point = positions[str(movement_value(actor, 'id', None))], leg['to']
+    ts = await refresh_form_turn_limits(db, session, combat, movement_value(actor, 'id', None), get_turn_state(combat, movement_value(actor, 'id', None)))
     try:
-        validate_displacement_allowed(actor.conditions or [], 1, actor.condition_durations or {})
-        validate_frightened_movement(actor.conditions or [], actor.condition_durations or {}, old, point, positions)
+        validate_displacement_allowed(movement_value(actor, 'conditions', []) or [], 1, movement_value(actor, 'condition_durations', {}) or {})
+        validate_frightened_movement(movement_value(actor, 'conditions', []) or [], movement_value(actor, 'condition_durations', {}) or {}, old, point, positions)
     except MovementRuleError:
         return 'conditions_changed'
     if movement_blocked_cells(combat.grid_data, old, point):
@@ -331,13 +332,12 @@ async def _next_leg_error(db, session, combat, actor, leg):
     if not leg.get('jump_breakdown') and _terrain_error(combat.grid_data or {}, old, point):
         return 'route_changed'
     if leg.get('pass_through'):
-        from services.combat_reaction_movement_service import _context
         from services.combat_grapple_rules_service import entity_size
         from services.weapon_bond_service import plane_of
-        context = await _context(db, session, combat, actor, positions)
+        context = await movement_occupants(db, session, combat, actor, positions)
         occupied = False
         for identity, pos in positions.items():
-            if identity == str(actor.id) or pos != point:
+            if identity == str(movement_value(actor, 'id', None)) or pos != point:
                 continue
             entity = context['entities'].get(str(identity))
             if entity is not None and plane_of(actor, session) != plane_of(entity, session):
@@ -346,10 +346,10 @@ async def _next_leg_error(db, session, combat, actor, leg):
                 return 'route_changed'
             occupied = True
         leg.update(pass_through=occupied, occupied_difficult=occupied)
-    if not leg.get('pass_through') and any(identity != str(actor.id) and pos == point for identity, pos in positions.items()):
+    if not leg.get('pass_through') and any(identity != str(movement_value(actor, 'id', None)) and pos == point for identity, pos in positions.items()):
         return 'route_changed'
-    drag = build_grapple_drag_result(actor_id=str(actor.id), actor_from=old, actor_to=point, positions=positions,
-        targets=await _get_grapple_drag_candidates(db, session, actor.id, positions), grid_data=combat.grid_data or {})
+    drag = build_grapple_drag_result(actor_id=str(movement_value(actor, 'id', None)), actor_from=old, actor_to=point, positions=positions,
+        targets=await _get_grapple_drag_candidates(db, session, movement_value(actor, 'id', None), positions), grid_data=combat.grid_data or {})
     if drag and not drag.get('applied'):
         return 'route_changed'
     detail = leg.get('jump_breakdown') or build_movement_cost_breakdown(combat.grid_data, old, point,

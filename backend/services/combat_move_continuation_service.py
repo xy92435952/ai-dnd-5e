@@ -279,7 +279,8 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         from services.character_control_service import is_ai_controlled
         mover = await db.get(Character, owner_id)
         record_ai_move_result(combat, owner_id, move_req, moved,
-            continue_attack=bool(mover and is_ai_controlled(session, mover)))
+            continue_attack=bool((mover and is_ai_controlled(session, mover)) or (not mover and any(
+                str(enemy.get('id')) == str(owner_id) for enemy in (session.game_state or {}).get('enemies', [])))))
         stamp = combat_revision_after_commit(db, session)
         state = get_turn_state(combat, req.character_id)
         actor = await db.get(Character, req.character_id)

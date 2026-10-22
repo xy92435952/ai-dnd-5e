@@ -431,6 +431,15 @@ async def _resolve_ready_attack(
         save_turn_state(combat, actor_id, turn_state)
         return None
 
+    # A trigger may be ignored while the target is out of reach. Keep the
+    # held action for a later legal step, as the monster Ready path does.
+    from services.combat_grid_service import check_attack_range
+    from services.combat_ammunition_service import character_melee_reach
+    positions = combat.entity_positions or {}
+    in_range, _, _ = check_attack_range(positions.get(str(actor_id)), positions.get(str(moving_id)),
+        bool(ready_action.get('is_ranged')), melee_reach=character_melee_reach(actor))
+    if not in_range:
+        return None
     from services.combat_movement_protection_service import ready_character_protection, MovementProtectionPending
     try:
         is_ranged = bool(ready_action.get("is_ranged"))

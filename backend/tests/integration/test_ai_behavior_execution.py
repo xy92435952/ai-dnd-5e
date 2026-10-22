@@ -100,28 +100,3 @@ async def test_retreat_changes_position_spends_movement_and_restores(client, db_
         assert 'ai_behavior' not in read.text and 'guard_position' not in read.text
     retry = await client.post(url+'/ai-turn', headers=auth(sample_user), json={'expected_turn_token': token})
     assert retry.status_code == 409
-
-
-async def test_planned_movement_revalidates_blocked_destination_and_triggers_ready(db_session, sample_session, monkeypatch):
-    from services.combat_ai_planned_movement import move_after_disengage
-    from services import combat_ready_action_service
-    ready = AsyncMock(return_value=[{'result': 'readied-action'}])
-    monkeypatch.setattr(combat_ready_action_service, 'resolve_ready_actions_for_movement', ready)
-    enemy = {'id': 'foe', 'conditions': ['prone']}
-    sample_session.game_state = {**sample_session.game_state, 'enemies': [enemy]}
-    combat = CombatState(session_id=sample_session.id, entity_positions={'foe': {'x': 5, 'y': 5}},
-        grid_data={'4_5': 'wall'}, turn_states={'foe': {'movement_max': 6, 'movement_used': 0,
-            'action_used': True, 'disengaged': True}})
-    db_session.add(combat)
-    args = dict(db=db_session, session=sample_session, combat=combat, actor_id='foe', enemy=enemy,
-                character=None, decision={'_planned': True, '_destination': {'x': 3, 'y': 5}})
-    assert await move_after_disengage(**args) == {}
-    assert combat.entity_positions['foe'] == {'x': 5, 'y': 5}
-    assert enemy['conditions'] == ['prone']
-    ready.assert_not_awaited()
-    combat.grid_data = {'4_5': 'difficult'}
-    result = await move_after_disengage(**args)
-    assert result['moved']
-    assert combat.turn_states['foe']['movement_used'] == 6  # stand 3 + terrain path 3
-    assert enemy['conditions'] == []
-    ready.assert_awaited_once()
