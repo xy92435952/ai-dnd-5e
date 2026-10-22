@@ -460,12 +460,11 @@ async def _resolve_legendary_attack(
                 rolled_damage,
                 damage_type,
             )
-            target_enemy["hp_current"] = svc.apply_damage(
-                int(target_enemy.get("hp_current", 0) or 0),
-                applied_damage,
-                int((target_enemy.get("derived") or {}).get("hp_max", target_enemy.get("hp_max", 10)) or 10),
-            )
-            target_state = _enemy_target_state(target_enemy)
+            from services.combat_enemy_damage_service import apply_enemy_injury
+            injury = await apply_enemy_injury(db, session=session, session_id=session_id,
+                enemy=target_enemy, enemies=enemies, damage=applied_damage, combat=combat)
+            target_state = injury['target_state']
+            concentration_check = injury['concentration_check']
 
     if not attack_roll.get('hit') and target_character:
         from services.combat_riposte_service import offer_riposte
@@ -763,12 +762,11 @@ async def _resolve_legendary_save_target(
                 damage_after_save,
                 damage_type,
             )
-            target_enemy["hp_current"] = svc.apply_damage(
-                int(target_enemy.get("hp_current", 0) or 0),
-                applied_damage,
-                int((target_enemy.get("derived") or {}).get("hp_max", target_enemy.get("hp_max", 10)) or 10),
-            )
-            target_state = _enemy_target_state(target_enemy)
+            from services.combat_enemy_damage_service import apply_enemy_injury
+            injury = await apply_enemy_injury(db, session=session, session_id=session_id,
+                enemy=target_enemy, enemies=enemies, damage=applied_damage, combat=combat)
+            target_state = injury['target_state']
+            concentration_check = injury['concentration_check']
     elif target_character:
         target_state = build_character_target_state(target_character)
         target_state["target_name"] = target_name
@@ -1358,16 +1356,8 @@ def _enemy_attack_target_snapshot(enemy: dict) -> dict:
 
 
 def _enemy_target_state(enemy: dict) -> dict:
-    return {
-        "target_id": str(enemy.get("id") or ""),
-        "target_name": enemy.get("name") or "Enemy",
-        "hp_current": enemy.get("hp_current", 0),
-        "new_hp": enemy.get("hp_current", 0),
-        "conditions": enemy.get("conditions") or [],
-        "condition_durations": enemy.get("condition_durations") or {},
-        "life_state": "dead" if int(enemy.get("hp_current", 0) or 0) <= 0 else "alive",
-        "is_enemy": True,
-    }
+    from services.combat_enemy_damage_service import enemy_target_state
+    return enemy_target_state(enemy)
 
 
 def _normalize_target_ids(value: Any) -> list[str]:

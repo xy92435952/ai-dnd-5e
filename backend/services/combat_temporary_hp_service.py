@@ -179,13 +179,8 @@ def apply_armor_of_agathys_retaliation_to_enemy(
         enemy.get("immunities", []),
         enemy.get("vulnerabilities", []),
     )
-    from services.combat_core_spell_service import wake_magical_sleep
-    wake_magical_sleep(enemy, final_damage)
-    enemy["hp_current"] = svc.apply_damage(
-        enemy.get("hp_current", 0),
-        final_damage,
-        enemy.get("derived", {}).get("hp_max", enemy.get("hp_max", 10)),
-    )
+    from services.combat_enemy_damage_service import apply_enemy_hit_points
+    injury = apply_enemy_hit_points(enemy, final_damage)
 
     return {
         "source": "armor_of_agathys",
@@ -195,6 +190,7 @@ def apply_armor_of_agathys_retaliation_to_enemy(
         "target_name": enemy.get("name", "敌人"),
         "damage_type": "cold",
         "damage": final_damage,
+        "damage_result": injury,
         "base_damage": locked_damage,
         "target_new_hp": enemy.get("hp_current", 0),
     }

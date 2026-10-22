@@ -119,7 +119,7 @@ async def apply_movement_hazard(
     if not movement_contacts_ground(combat_state, entity_id):
         return None
     character = await db.get(Character, entity_id)
-    return apply_movement_hazard_to_known_entity(
+    result = apply_movement_hazard_to_known_entity(
         session=session,
         combat_state=combat_state,
         entity_id=str(entity_id),
@@ -127,6 +127,12 @@ async def apply_movement_hazard(
         character=character,
         combat_service=combat_service,
     )
+
+    if result and result.get('target_type') == 'enemy':
+        from services.combat_enemy_damage_service import finish_enemy_injury_result
+        await finish_enemy_injury_result(db, session, list((session.game_state or {}).get('enemies') or []),
+            result, combat=combat_state)
+    return result
 
 
 async def apply_turn_start_hazard(
@@ -174,11 +180,9 @@ def apply_hazard_damage_to_enemy(
         enemy.get("immunities", []),
         enemy.get("vulnerabilities", []),
     )
-    hp_max = _enemy_hp_max(enemy, hp_before)
-    hp_after = service.apply_damage(hp_before, final_damage, hp_max)
-    enemy["hp_current"] = hp_after
-    if hp_after <= 0:
-        enemy["dead"] = True
+    from services.combat_enemy_damage_service import apply_enemy_hit_points
+    injury = apply_enemy_hit_points(enemy, final_damage)
+    hp_after = injury['hp_after']
 
     return {
         **hazard,
@@ -189,6 +193,7 @@ def apply_hazard_damage_to_enemy(
         "hp_before": hp_before,
         "hp_after": hp_after,
         "damage": final_damage,
+        "damage_result": injury,
         "damage_after_save": damage_after_save,
         "final_damage": final_damage,
         "saving_throw": saving_throw,
@@ -498,13 +503,3 @@ def _find_enemy(enemies: list[dict[str, Any]], entity_id: str) -> dict[str, Any]
         if str(enemy.get("id")) == str(entity_id):
             return enemy
     return None
-
-
-def _enemy_hp_max(enemy: dict[str, Any], fallback: int) -> int:
-    derived = enemy.get("derived") or {}
-    for value in (derived.get("hp_max"), enemy.get("hp_max"), enemy.get("max_hp"), fallback):
-        try:
-            return max(1, int(value or 1))
-        except (TypeError, ValueError):
-            continue
-    return max(1, fallback)

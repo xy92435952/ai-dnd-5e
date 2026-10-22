@@ -467,6 +467,11 @@ async def test_apply_attack_damage_to_enemy_updates_enemy_hp(db_session):
     assert conc_log is None
     assert target_state == {
         "target_id": "goblin-1",
+        "target_name": "哥布林",
+        "condition_durations": {},
+        "temporary_hp": 0,
+        "concentration": None,
+        "is_enemy": True,
         "hp_current": 3,
         "new_hp": 3,
         "conditions": [],
@@ -594,6 +599,12 @@ async def test_melee_hit_against_armor_of_agathys_character_retaliates_to_enemy(
         "damage": 5,
         "base_damage": 5,
         "target_new_hp": 7,
+        "damage_result": {"damage": 5, "hp_before": 12, "hp_after": 7,
+            "temporary_hp_before": 0, "temporary_hp_after": 0, "damage_to_temporary_hp": 0, "damage_to_hp": 5},
+        "target_state": {"target_id": "wolf-1", "target_name": "Wolf", "hp_current": 7, "new_hp": 7,
+            "conditions": [], "condition_durations": {}, "temporary_hp": 0, "concentration": None,
+            "life_state": "alive", "is_enemy": True},
+        "concentration_check": None,
     }
     assert "armor_of_agathys" not in sample_character.conditions
     assert "temporary_hp" not in sample_character.class_resources

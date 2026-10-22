@@ -394,3 +394,33 @@ async def test_player_sentinel_feat_hit_stops_enemy_movement(monkeypatch):
     }
     assert results[0]["log"].dice_result["movement_stop"] == results[0]["result"]["movement_stop"]
     assert combat.turn_states["hero-1"]["reaction_used"] is True
+
+
+@pytest.mark.parametrize('succeeds', [False, True])
+async def test_legacy_opportunity_keeps_bless_on_successful_concentration(db_session, sample_session,
+        sample_character, combat_server_dice, succeeds):
+    from models import CombatState
+    from services.combat_concentration_effect_service import track_concentration_condition
+    from services.combat_opportunity_attack_service import resolve_opportunity_attacks
+    hero = sample_character
+    hero.hp_current, hero.concentration = 30, 'Bless'
+    hero.conditions, hero.condition_durations = ['blessed'], {'blessed': 10}
+    hero.derived = {'hp_max': 30, 'ac': 10, 'saving_throws': {'con': 0}}
+    track_concentration_condition(hero, 'blessed', caster_id=hero.id, spell_name='Bless', condition_preexisting=False)
+    enemy = {'id': 'guard', 'name': 'Guard', 'hp_current': 20, 'derived': {'hp_max': 20,
+        'attack_bonus': 5, 'damage_dice': '1d4', 'damage_type': 'slashing'}, 'conditions': []}
+    sample_session.player_character_id = hero.id
+    sample_session.game_state = {**sample_session.game_state, 'enemies': [enemy]}
+    combat = CombatState(session_id=sample_session.id, round_number=1, current_turn_index=0,
+        turn_states={}, turn_order=[{'character_id': hero.id}], entity_positions={})
+    db_session.add(combat)
+    await db_session.commit()
+    combat_server_dice(d20=[15, 20 if succeeds else 1], damage=[3])
+    result = await resolve_opportunity_attacks(db_session, sample_session, combat, hero.id,
+        {'x': 5, 'y': 5}, {'x': 4, 'y': 5}, {hero.id: {'x': 5, 'y': 5}, 'guard': {'x': 6, 'y': 5}})
+    assert len(result) == 1 and hero.hp_current < 30
+    assert hero.concentration == ('Bless' if succeeds else None)
+    assert ('blessed' in hero.conditions) is succeeds
+    await db_session.commit()
+    await db_session.refresh(hero)
+    assert ('blessed' in hero.conditions) is succeeds

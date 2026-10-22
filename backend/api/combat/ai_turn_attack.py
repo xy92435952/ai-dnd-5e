@@ -632,11 +632,14 @@ async def handle_ai_attack_action(
                 if target_is_enemy:
                     for enemy in enemies:
                         if enemy["id"] == target_id:
-                            enemy["hp_current"] = svc.apply_damage(enemy.get("hp_current", 0), atk_damage, enemy.get("derived", {}).get("hp_max", 10))
+                            from services.combat_enemy_damage_service import apply_enemy_injury
+                            injury = await apply_enemy_injury(db, session=session, enemy=enemy,
+                                enemies=enemies, damage=atk_damage, combat=combat)
                             target_new_hp = enemy["hp_current"]
+                            target_state = injury['target_state']
+                            if injury['concentration_check']:
+                                concentration_checks.append(injury['concentration_check'])
                             if maneuver_pending:
-                                from api.combat.legendary_actions import _enemy_target_state
-                                target_state = _enemy_target_state(enemy)
                                 info = await finish_ai_maneuver(db, session=session, combat=combat,
                                     pending=maneuver_pending, enemies=enemies, target_state=target_state, result=result_obj, actor=achar)
                                 maneuver_results[-1].update(info)

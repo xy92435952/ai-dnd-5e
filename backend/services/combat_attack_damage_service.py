@@ -236,26 +236,13 @@ async def apply_attack_damage_to_target(
 ):
     """Apply final weapon damage to an enemy dict or Character."""
     if target_is_enemy:
-        target_new_hp = None
-        target_state = None
-        for enemy in enemies:
-            if enemy.get("id") == target_id:
-                from services.combat_core_spell_service import wake_magical_sleep
-                wake_magical_sleep(enemy, damage)
-                enemy["hp_current"] = svc.apply_damage(
-                    enemy.get("hp_current", 0),
-                    damage,
-                    enemy.get("derived", {}).get("hp_max", 10),
-                )
-                target_new_hp = enemy["hp_current"]
-                target_state = {
-                    "target_id": target_id,
-                    "hp_current": target_new_hp,
-                    "new_hp": target_new_hp,
-                    "conditions": enemy.get("conditions", []),
-                    "life_state": "dead" if target_new_hp <= 0 else "alive",
-                }
-        return target_new_hp, None, target_state
+        enemy = next((item for item in enemies if str(item.get('id')) == str(target_id)), None)
+        if enemy is None:
+            return None, None, None
+        from services.combat_enemy_damage_service import apply_enemy_injury
+        settled = await apply_enemy_injury(db, session=session, session_id=session_id,
+            enemy=enemy, enemies=enemies, damage=damage, combat=combat)
+        return enemy['hp_current'], settled['concentration_log'], settled['target_state']
 
     target_character = await db.get(Character, target_id)
     if not target_character:
@@ -337,6 +324,8 @@ async def apply_attack_damage_to_target(
                 melee_hit=True,
                 retaliation_damage=armor_retaliation_damage,
             )
+            from services.combat_enemy_damage_service import finish_enemy_injury_result
+            await finish_enemy_injury_result(db, session, enemies, retaliation)
         else:
             retaliation = await apply_armor_of_agathys_retaliation_to_character(
                 db,

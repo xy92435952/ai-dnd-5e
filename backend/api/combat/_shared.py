@@ -183,7 +183,10 @@ async def _build_combat_snapshot(
         derived = enemy.get("derived") or {}
         hp_max = derived.get("hp_max", enemy.get("hp_max", 10))
         ac = derived.get("ac", enemy.get("ac", 10))
+        from services.dnd_rules import get_temporary_hp
         enemy_snapshot = {
+            "temporary_hp": get_temporary_hp(enemy),
+            "concentration": enemy.get('concentration'),
             "id": str(enemy_id),
             "name": enemy.get("name", "Enemy"),
             "is_player": False,

@@ -854,3 +854,19 @@ it('applies authoritative push positions together with HP without mutating the o
   expect(after.entities.target.hp_current).toBe(8)
   expect(before.entity_positions.target.x).toBe(5)
 })
+
+
+it('applies monster concentration cleanup and cold retaliation with the same HP update', () => {
+  const combat = { entities: {
+    caster: { hp_current: 30, temporary_hp: 8, concentration: 'Bless', conditions: ['blessed'] },
+    ally: { hp_current: 20, conditions: ['blessed'], condition_durations: { blessed: 10 } },
+    warrior: { hp_current: 30 },
+  } }
+  const result = applyEntityStateUpdate(combat, { target_id: 'warrior', hp_current: 25,
+    retaliation: { target_state: { target_id: 'caster', hp_current: 30, temporary_hp: 0, concentration: null,
+      conditions: [], concentration_effect_updates: [{ target_id: 'ally', conditions: [], condition_durations: {} }] } } })
+  expect(result.entities.caster).toMatchObject({ hp_current: 30, temporary_hp: 0, concentration: null, conditions: [] })
+  expect(result.entities.ally).toMatchObject({ hp_current: 20, conditions: [], condition_durations: {} })
+  expect(result.entities.warrior.hp_current).toBe(25)
+  expect(combat.entities.ally.conditions).toEqual(['blessed'])
+})

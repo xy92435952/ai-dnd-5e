@@ -6,6 +6,7 @@ from unittest.mock import Mock
 import pytest
 
 from services.dnd_rules import calc_derived
+from services.character_control_service import set_character_control
 from tests.integration.test_incoming_attack_timing import incoming_battle  # noqa: F401
 from tests.integration.test_protection_style import protection_battle, choice  # noqa: F401
 
@@ -90,6 +91,7 @@ async def test_roll_only_after_choice_and_replay_latest_result(client, db_sessio
 async def test_protection_then_defense_updates_original_and_guard_receipts(client, db_session, battle,
         boss_window_intent, combat_server_dice, defense):
     session, guard, combat, headers, _, ward = battle
+    set_character_control(session, ward, user_id=guard.user_id)
     if defense == 'parry':
         ward.char_class, ward.subclass, ward.level = 'Fighter', 'Battle Master', 3
         ward.class_resources = {'maneuvers_known': ['parry'], 'superiority_dice_remaining': 3}

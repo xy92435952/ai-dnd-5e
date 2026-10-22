@@ -86,8 +86,16 @@ async def apply_ai_damage_spell(
     if resolution.spell_data.get("aoe", False):
         resolution.aoe_results = []
         targets = all_characters if is_enemy else enemies_alive
+        # Resolve this spell's saves before any injury can end a shared buff.
+        # Keep authoritative enemy objects for resource use, even when the AI
+        # observation list contains copies.
+        planned = []
         for target in [item for item in targets if item.get("hp_current", 0) > 0][:4]:
             target_id = str(target.get("id", ""))
+            if not is_enemy:
+                target = next((item for item in enemies if str(item.get('id')) == target_id), None)
+                if target is None:
+                    continue
             target_for_evasion = target
             if is_enemy and target_id:
                 target_character = await db.get(Character, target_id)
@@ -111,17 +119,19 @@ async def apply_ai_damage_spell(
                 half_on_save=save_damage["half_on_save"],
                 target=target_for_evasion,
             )
+            planned.append((target_id, save_damage, target_components))
+        for target_id, save_damage, target_components in planned:
             if not is_enemy:
-                damage_this = damage_enemy(
-                    enemies,
-                    target_id,
-                    save_damage["damage"],
-                    combat_service,
-                    damage_type=damage_type,
-                    damage_components=target_components,
-                )
-                resolution.aoe_results.append(_enemy_damage_target_state(target,
-                    damage=damage_this, save_result=save_damage['save_result']))
+                victim = next((item for item in enemies if str(item.get('id')) == target_id), None)
+                if victim is None:
+                    continue
+                damage_this = apply_enemy_spell_damage(victim, save_damage['damage'], combat_service,
+                    damage_type=damage_type, damage_components=target_components)
+                from services.combat_enemy_damage_service import apply_enemy_injury
+                injured = await apply_enemy_injury(db, session=session, enemy=victim, enemies=enemies,
+                    damage=damage_this, combat=combat)
+                resolution.aoe_results.append({**_enemy_damage_target_state(victim,
+                    damage=damage_this, save_result=save_damage['save_result']), **injured['target_state']})
             else:
                 target_character = await db.get(Character, target_id)
                 damage_this = save_damage["damage"]
@@ -182,20 +192,13 @@ async def apply_ai_damage_spell(
             damage_type=damage_type,
             damage_components=target_components,
         )
-        from services.combat_core_spell_service import wake_magical_sleep
-        wake_magical_sleep(target_enemy, total_damage)
-        target_enemy["hp_current"] = combat_service.apply_damage(
-            target_enemy.get("hp_current", 0),
-            total_damage,
-            target_enemy.get("derived", {}).get("hp_max", 10),
-        )
-        resolution.target_new_hp = target_enemy["hp_current"]
-        resolution.save_result = save_damage["save_result"]
-        resolution.target_state = _enemy_damage_target_state(
-            target_enemy,
-            damage=total_damage,
-            save_result=save_damage["save_result"],
-        )
+        from services.combat_enemy_damage_service import apply_enemy_injury
+        injured = await apply_enemy_injury(db, session=session, enemy=target_enemy, enemies=enemies,
+            damage=total_damage, combat=combat)
+        resolution.target_new_hp = target_enemy['hp_current']
+        resolution.save_result = save_damage['save_result']
+        resolution.target_state = {**_enemy_damage_target_state(target_enemy,
+            damage=total_damage, save_result=save_damage['save_result']), **injured['target_state']}
         resolution.target_name = target_enemy.get("name", "敌人")
         state["enemies"] = enemies
         session.game_state = dict(state)
@@ -493,32 +496,3 @@ def apply_character_spell_damage(
         damage_type,
     )
     return applied_damage
-
-
-def damage_enemy(
-    enemies: list[dict[str, Any]],
-    target_id: str,
-    damage: int,
-    combat_service: CombatService,
-    *,
-    damage_type: str | None = None,
-    damage_components: list[dict[str, Any]] | None = None,
-) -> int:
-    for enemy in enemies:
-        if str(enemy.get("id")) == target_id:
-            applied_damage = apply_enemy_spell_damage(
-                enemy,
-                damage,
-                combat_service,
-                damage_type=damage_type,
-                damage_components=damage_components,
-            )
-            from services.combat_core_spell_service import wake_magical_sleep
-            wake_magical_sleep(enemy, applied_damage)
-            enemy["hp_current"] = combat_service.apply_damage(
-                enemy.get("hp_current", 0),
-                applied_damage,
-                enemy.get("derived", {}).get("hp_max", 10),
-            )
-            return applied_damage
-    return damage

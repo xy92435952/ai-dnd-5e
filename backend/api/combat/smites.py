@@ -127,14 +127,11 @@ async def divine_smite(
     player.spell_slots = current_slots
     flag_modified(player, "spell_slots")
 
-    target_enemy["hp_current"] = svc.apply_damage(
-        target_enemy.get("hp_current", 0),
-        smite["damage"],
-        (target_enemy.get("derived") or {}).get("hp_max", target_enemy.get("hp_max", 10)),
-    )
-    target_new_hp = target_enemy["hp_current"]
-    target_name = target_enemy.get("name", "Enemy")
-    target_state = _enemy_smite_target_state(target_enemy, smite_target_id)
+    from services.combat_enemy_damage_service import apply_enemy_injury
+    injury = await apply_enemy_injury(db, session=session, enemy=target_enemy, enemies=enemies, damage=smite['damage'], combat=combat)
+    target_new_hp = target_enemy['hp_current']
+    target_name = target_enemy.get('name', 'Enemy')
+    target_state = injury['target_state']
     damage_roll = smite.get("roll")
 
     dice_result = {

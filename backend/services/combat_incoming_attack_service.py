@@ -120,6 +120,8 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
         retaliation = apply_armor_of_agathys_retaliation_to_enemy(defender=character,
             attacker_enemy=attacker, enemies=enemies, melee_hit=True,
             retaliation_damage=retaliation_amount)
+        from services.combat_enemy_damage_service import finish_enemy_injury_result
+        await finish_enemy_injury_result(db, session, enemies, retaliation)
         if retaliation:
             session.game_state = {**(session.game_state or {}), "enemies": enemies}
             flag_modified(session, "game_state")

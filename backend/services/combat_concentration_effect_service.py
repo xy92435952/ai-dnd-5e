@@ -36,6 +36,7 @@ def _set_conditions(target: Any, conditions: list[str]) -> None:
         target["conditions"] = conditions
     else:
         target.conditions = conditions
+        if hasattr(target, "_sa_instance_state"): flag_modified(target, "conditions")
 
 
 def _durations(target: Any) -> dict[str, Any]:
@@ -49,6 +50,7 @@ def _set_durations(target: Any, durations: dict[str, Any]) -> None:
         target["condition_durations"] = durations
     else:
         target.condition_durations = durations
+        if hasattr(target, "_sa_instance_state"): flag_modified(target, "condition_durations")
 
 
 def _source_map(target: Any) -> dict[str, list[dict[str, Any]]]:
@@ -85,6 +87,7 @@ def _set_source_map(target: Any, sources: dict[str, list[dict[str, Any]]]) -> No
     else:
         resources.pop(CONDITION_SOURCES_KEY, None)
     target.class_resources = resources
+    if hasattr(target, "_sa_instance_state"): flag_modified(target, "class_resources")
 
 
 def _same_source(record: dict[str, Any], *, caster_id: str, spell_name: str | None,
@@ -271,6 +274,7 @@ async def clear_concentration_effects_for_caster(
     *,
     spell_name: str | None = None,
     characters: list[Any] | None = None,
+    enemies: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Remove tracked concentration spell conditions for a caster across the session."""
     if not caster_id or session is None:
@@ -278,7 +282,7 @@ async def clear_concentration_effects_for_caster(
 
     removed: list[dict[str, Any]] = []
     state = dict(getattr(session, "game_state", None) or {})
-    enemies = list(state.get("enemies") or [])
+    enemies = list(state.get("enemies") or []) if enemies is None else enemies
     enemies_changed = False
 
     for enemy in enemies:

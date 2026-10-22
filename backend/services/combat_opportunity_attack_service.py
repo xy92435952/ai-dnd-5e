@@ -179,12 +179,11 @@ async def resolve_opportunity_attacks(
                         session.id,
                     )
                     if concentration_log:
-                        await clear_concentration_effects_for_caster(
-                            db,
-                            session,
-                            moving_char.id,
-                            spell_name=(concentration_log.dice_result or {}).get("spell_name"),
-                        )
+                        if (concentration_log.dice_result or {}).get('broke'):
+                            await clear_concentration_effects_for_caster(
+                                db, session, moving_char.id,
+                                spell_name=concentration_log.dice_result.get("spell_name"),
+                            )
                         db.add(concentration_log)
                     retaliation = apply_armor_of_agathys_retaliation_to_enemy(
                         defender=moving_char,
@@ -193,6 +192,8 @@ async def resolve_opportunity_attacks(
                         melee_hit=True,
                         retaliation_damage=armor_retaliation_damage,
                     )
+                    from services.combat_enemy_damage_service import finish_enemy_injury_result
+                    await finish_enemy_injury_result(db, session, enemies, retaliation)
                     if retaliation:
                         state["enemies"] = enemies
                         session.game_state = dict(state)

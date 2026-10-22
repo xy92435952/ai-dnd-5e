@@ -9,7 +9,6 @@ from services.combat_ai_spell_damage_service import (
     apply_ai_damage_spell as _apply_ai_damage_spell,
     damage_after_ai_enemy_save as _damage_after_ai_enemy_save,
     damage_after_ai_save as _damage_after_ai_save,
-    damage_enemy as _damage_enemy,
 )
 from services.combat_ai_spell_effect_service import (
     apply_ai_control_spell as _apply_ai_control_spell,
@@ -645,7 +644,6 @@ __all__ = [
     "_apply_ai_heal_spell",
     "_damage_after_ai_enemy_save",
     "_damage_after_ai_save",
-    "_damage_enemy",
     "_spell_modifier",
     "build_ai_spell_narration",
     "consume_ai_spell_slot",

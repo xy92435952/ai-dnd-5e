@@ -303,11 +303,9 @@ async def _apply_recharge_damage_to_target(
         target_enemy.get("immunities", []),
         target_enemy.get("vulnerabilities", []),
     )
-    target_enemy["hp_current"] = svc.apply_damage(
-        target_enemy.get("hp_current", 0),
-        applied_damage,
-        target_enemy.get("derived", {}).get("hp_max", target_enemy.get("hp_max", 10)),
-    )
+    from services.combat_enemy_damage_service import apply_enemy_injury
+    injury = await apply_enemy_injury(db, session=session, session_id=session_id,
+        enemy=target_enemy, enemies=enemies, damage=applied_damage, combat=combat)
     condition_result = await _apply_recharge_condition_to_target(
         db,
         session_id=session_id,
@@ -316,7 +314,7 @@ async def _apply_recharge_damage_to_target(
         ability=ability,
         save_detail=save_detail,
     )
-    target_state = _enemy_target_state(target_enemy)
+    target_state = {**injury['target_state'], **_enemy_target_state(target_enemy)}
     forced_movement = _apply_recharge_forced_movement(
         combat=combat,
         actor_id=actor_id,

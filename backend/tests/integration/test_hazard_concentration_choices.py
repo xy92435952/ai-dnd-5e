@@ -13,6 +13,7 @@ from tests.integration.test_turn_start_indomitable_hazards import turn_hazard_ba
 from tests.integration.test_battle_master_trip import battle, trip_battle  # noqa: F401
 from tests.integration.test_battle_master_maneuvering import maneuver_battle  # noqa: F401
 from tests.integration.test_reaction_move_indomitable_hazards import prepare_root
+from tests.ready_trigger_helpers import post_with_ready_release
 from tests.integration.test_pushing_indomitable_hazards import pushing_battle, prepare_hit  # noqa: F401
 from tests.integration.test_movement_incoming_reactions import incoming_battle  # noqa: F401
 from tests.integration.test_jump_landing_indomitable import landing_battle  # noqa: F401
@@ -86,7 +87,7 @@ async def test_hazard_concentration_resumes_original_action_once(client, db_sess
         combat_server_dice, environment_save=environment_save)
     hp_before = actor.hp_current
     combat_server_dice(d20=[18, 1] if kind == 'pushing' else [1], damage=[5])
-    first = await client.post(url + endpoint, headers=headers, json=command)
+    first = await post_with_ready_release(client, url, endpoint, headers=headers, json=command)
     assert first.status_code == 200 and first.json()['pending_save'], first.text
     original = current = first.json()
     weapon_damage = original['total_damage'] if kind == 'pushing' else 0
@@ -154,7 +155,7 @@ async def test_concentration_commit_recovery_preserves_damage_and_parent(client,
     _, actor, combat, headers, url, endpoint, command = await prepare_family(client, db_session,
         family_context, combat_server_dice)
     combat_server_dice(d20=[18, 1] if kind == 'pushing' else [1], damage=[5])
-    first = await client.post(url + endpoint, headers=headers, json=command)
+    first = await post_with_ready_release(client, url, endpoint, headers=headers, json=command)
     assert first.status_code == 200 and first.json()['pending_save'], first.text
     await db_session.refresh(actor)
     hp_after = actor.hp_current
@@ -188,7 +189,7 @@ async def test_stale_concentration_choice_does_not_repeat_injury(client, db_sess
     _, actor, combat, headers, url, endpoint, command = await prepare_family(client, db_session,
         ('ordinary', hazard_battle), combat_server_dice)
     combat_server_dice(d20=[1], damage=[5])
-    first = await client.post(url + endpoint, headers=headers, json=command)
+    first = await post_with_ready_release(client, url, endpoint, headers=headers, json=command)
     assert first.status_code == 200 and first.json()['pending_save'], first.text
     await db_session.refresh(actor)
     await db_session.refresh(combat)
@@ -226,7 +227,7 @@ async def test_environment_damage_concentration_boundaries(client, db_session, h
     if mode == 'ai': set_character_control(session, actor, user_id=None)
     await db_session.commit()
     combat_server_dice(d20=[1, 18], damage=[5])
-    first = await client.post(url + endpoint, headers=headers, json=command)
+    first = await post_with_ready_release(client, url, endpoint, headers=headers, json=command)
     assert first.status_code == 200, first.text
     if mode == 'temporary_hp':
         assert first.json()['pending_save']
@@ -278,7 +279,7 @@ async def test_hazard_concentration_cleans_linked_effects_and_held_spell(client,
         session.game_state = {**session.game_state, 'enemies': enemies}
     await db_session.commit()
     combat_server_dice(d20=[1], damage=[5])
-    first = await client.post(url + endpoint, headers=headers, json=command)
+    first = await post_with_ready_release(client, url, endpoint, headers=headers, json=command)
     assert first.status_code == 200 and first.json()['pending_save'], first.text
     combat_server_dice(d20=[18], damage=[1])
     done = await client.post(url + '/reaction', headers=headers,
@@ -305,7 +306,7 @@ async def test_consecutive_hazards_keep_distinct_checks_and_current_receipts(cli
     combat.grid_data = {**combat.grid_data, '3_1': {**combat.grid_data['2_1'], 'label': 'Second flame'}}
     await db_session.commit()
     combat_server_dice(d20=[1], damage=[5])
-    first = await client.post(url + endpoint, headers=headers, json=command)
+    first = await post_with_ready_release(client, url, endpoint, headers=headers, json=command)
     assert first.status_code == 200 and first.json()['pending_save'], first.text
     previous = choice(actor, combat, first.json()['reaction_prompt'])
     combat_server_dice(d20=[18, 1], damage=[4])
@@ -419,7 +420,7 @@ async def test_environment_concentration_replaces_only_selected_advantage_die(cl
     actor.derived = calc_derived('Fighter', 13, actor.ability_scores, actor.subclass, feats=actor.feats)
     await db_session.commit()
     combat_server_dice(d20=[1, 2], damage=[5])
-    first = await client.post(url + endpoint, headers=headers, json=command)
+    first = await post_with_ready_release(client, url, endpoint, headers=headers, json=command)
     assert first.status_code == 200 and first.json()['pending_save'], first.text
     prompt = first.json()['reaction_prompt']
     assert prompt['save_result']['advantage'] and prompt['save_result']['d20'] == 2

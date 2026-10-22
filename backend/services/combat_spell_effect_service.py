@@ -496,16 +496,13 @@ async def apply_spell_damage_to_target(
                 target_enemy.get("vulnerabilities", []),
             )
             resistance_applied = applied_damage != damage_before_resistance
-        from services.combat_core_spell_service import wake_magical_sleep
-        wake_magical_sleep(target_enemy, applied_damage)
-        target_enemy["hp_current"] = svc.apply_damage(
-            target_enemy.get("hp_current", 0),
-            applied_damage,
-            target_enemy.get("derived", {}).get("hp_max", 10),
-        )
+        from services.combat_enemy_damage_service import apply_enemy_injury
+        injury = await apply_enemy_injury(db, session=session, session_id=session_id,
+            enemy=target_enemy, enemies=enemies, damage=applied_damage)
         if _is_guiding_bolt(spell_name):
             _apply_condition_to_enemy(target_enemy, "guiding_bolt", 1)
         result = {
+            **injury['target_state'],
             "target_id": target_id,
             "target_name": target_enemy.get("name", "敌人"),
             "damage": applied_damage,
@@ -522,7 +519,7 @@ async def apply_spell_damage_to_target(
             })
         if component_results:
             result["damage_components"] = component_results
-        return result, None
+        return result, injury['concentration_log']
 
     target_character = await db.get(Character, target_id)
     if not target_character:
