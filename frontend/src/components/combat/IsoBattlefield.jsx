@@ -2,6 +2,7 @@ import IsoBattlefieldCell from './IsoBattlefieldCell'
 import { useRef, useState } from 'react'
 import TerrainMark from './TerrainMark'
 import IsoUnit from './IsoUnit'
+import { buildLongJumpPreview } from '../../utils/jumpRules'
 import { isCombatEntityDead } from '../../utils/combat'
 import { buildCombatRuleTags } from '../../utils/combatRuleTags'
 import {
@@ -16,6 +17,7 @@ export default function IsoBattlefield({
   cam,
   zoom = 1,
   previewMovement = false,
+  jumpMode = null,
   feedback,
   walls,
   hazards,
@@ -45,12 +47,12 @@ export default function IsoBattlefield({
   const [selectedMove, setSelectedMove] = useState(null)
   const [hoveredMove, setHoveredMove] = useState(null)
   const confirming = useRef(false)
-  const movementContext = JSON.stringify([currentTurnCharacterId, entityPositions, turnState])
+  const movementContext = JSON.stringify([currentTurnCharacterId, entityPositions, turnState, jumpMode])
   const picked = selectedMove?.context === movementContext ? selectedMove : null
   const hovered = hoveredMove?.context === movementContext ? hoveredMove : null
   const preview = previewMovement && moveMode ? (picked || hovered) : null
   const previewState = preview ? buildMovementCellState({ ...preview, terrainDetails, walls,
-    entityPositions, entities, currentTurnCharacterId, playerId, turnState }) : null
+    entityPositions, entities, currentTurnCharacterId, playerId, turnState, jumpMode }) : null
   const route = new Set((previewState?.path || []).map(p => `${p.x}_${p.y}`))
   const risk = previewState?.path?.some(p => hazards.has(`${p.x}_${p.y}`)
     && !['difficult', 'difficult_terrain'].includes(terrainDetails[`${p.x}_${p.y}`]?.terrain))
@@ -100,6 +102,7 @@ export default function IsoBattlefield({
     const coverPathHint = buildCoverPathHintForCell(key, prediction)
     const movementState = moveMode && !isWall && !ent
       ? buildMovementCellState({
+        jumpMode,
           x,
           y,
           terrainDetail,
@@ -184,6 +187,7 @@ export default function IsoBattlefield({
     {previewMovement && moveMode && <div className="movement-preview" role="status" aria-live="polite">
       <div><strong>{preview ? `路线预览 · ${previewState?.totalCost ?? '—'} 格移动力` : '选择目的地，查看路线后确认移动'}</strong>
         {preview && <p>{previewState?.disabledReason || `${previewState?.totalCost} 格 / 剩余 ${movementRemaining(turnState)} 格`}
+          {previewState?.jumpNotice && ` · ${previewState.jumpNotice}`}
           {risk && ' · 路线经过危险格，请分段移动并留意伤害'}
           {leavesReach && ' · 离开近战范围可能触发借机攻击'}
         </p>}
@@ -215,6 +219,7 @@ export default function IsoBattlefield({
 }
 
 function buildMovementCellState({
+  jumpMode = null,
   x,
   y,
   terrainDetail,
@@ -261,6 +266,15 @@ function buildMovementCellState({
     return { disabledReason: '路线被障碍阻挡，请分段绕行', title: '路线被障碍阻挡，请分段绕行', path }
   }
   const baseCost = path.length
+  if (jumpMode) {
+    const jump = buildLongJumpPreview({ profile: actor?.derived?.jump, mode: jumpMode, from: actorPosition,
+      to: destination, terrainDetails, turnState, reservedMovementCost: standUp?.cost || 0,
+      dragging: Boolean(findDraggedEntity({ actorId, entities }) || actor?.class_resources?.rescue_target) })
+    const occupied = path.slice(jumpMode === 'running' ? 2 : 0).some(cell => Object.entries(entityPositions)
+      .some(([id, pos]) => id !== actorId && pos.x === cell.x && pos.y === cell.y))
+    const reason = jump.blockedReason || (occupied ? '跳跃路线有其他生物，无法确认跨越高度。' : '')
+    return { disabledReason: reason, title: reason || jump.notice, path, totalCost: jump.totalCost, jumpNotice: jump.notice }
+  }
   const difficultExtra = turnState.mobile_ignores_difficult_terrain ? 0 : difficultTerrainExtra(path, terrainDetails)
   const dragged = findDraggedEntity({ actorId, entities })
   const dragCost = dragged ? baseCost * 2 + difficultExtra : null

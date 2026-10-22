@@ -53,6 +53,7 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
         if (intent.kind === 'move') {
           Object.assign(body,{entity_id:actorId,to_x:intent.x,to_y:intent.y})
           if (intent.evasiveFootwork) body.evasive_footwork = true
+          if (intent.jumpMode) body.jump_mode = intent.jumpMode
         } else if (['rescue_drag','release_rescue'].includes(intent.kind)) {
           Object.assign(body,{entity_id:actorId,action_text:intent.kind,target_id:intent.targetId || null})
         } else if (intent.kind === 'inspect') {
@@ -77,7 +78,8 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
       const result = command.kind === 'move'
         ? await gameApi.move(sessionId,command.body.entity_id,command.body.to_x,command.body.to_y,command.body.expected_turn_token,
           {request_id:command.body.request_id,combat_id:command.body.combat_id,
-            ...(command.body.evasive_footwork != null ? { evasive_footwork: command.body.evasive_footwork } : {})})
+            ...(command.body.evasive_footwork != null ? { evasive_footwork: command.body.evasive_footwork } : {}),
+            ...(command.body.jump_mode ? { jump_mode: command.body.jump_mode } : {})})
         : ['rescue_drag','release_rescue'].includes(command.kind)
         ? await gameApi.rescueAlly(sessionId,command.body)
         : command.kind === 'inspect'

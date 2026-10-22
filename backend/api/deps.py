@@ -145,7 +145,8 @@ def assert_module_access(module: Module, user_id: str) -> None:
 def char_brief(char: Character) -> dict:
     """返回角色的简要信息（用于 DM 上下文构建 + 前端面板渲染）"""
     base_derived = char.derived or {}
-    derived = get_effective_derived(char)
+    from services.character_serializer import with_character_action_options
+    derived = with_character_action_options(char, get_effective_derived(char))
     base_hp_max = get_effective_hp_base(char, base_derived)
     return {
         **appearance_fields(char),
@@ -187,7 +188,8 @@ def char_brief(char: Character) -> dict:
 def entity_snapshot(char: Character, is_enemy: bool = False) -> dict:
     """战斗地图上的实体快照"""
     base_derived = char.derived or {}
-    derived = get_effective_derived(char)
+    from services.character_serializer import with_character_action_options
+    derived = with_character_action_options(char, get_effective_derived(char))
     base_hp_max = get_effective_hp_base(char, base_derived)
     return {
         **appearance_fields(char),

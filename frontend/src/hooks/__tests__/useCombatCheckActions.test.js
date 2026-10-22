@@ -28,6 +28,17 @@ beforeEach(() => {
 afterEach(() => sessionStorage.clear())
 
 describe('persistent combat checks', () => {
+  it('keeps jump mode and the original actor when recovering a lost movement response', async () => {
+    gameApi.move.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({ movement: { jump: { mode: 'running' } } })
+    const first = mount()
+    await act(async () => first.result.current.handleCheckAction({ kind: 'move', x: 7, y: 1, jumpMode: 'running' }))
+    const original = gameApi.move.mock.calls[0]
+    expect(original[5]).toMatchObject({ jump_mode: 'running', request_id: expect.any(String) })
+    first.unmount()
+    const restored = mount({ canActThisTurn: false, actorId: 'other' })
+    await act(async () => restored.result.current.handleCheckAction())
+    expect(gameApi.move.mock.calls[1]).toEqual(original)
+  })
   it('accepts movement already completed before a readied hit and waits on the saved reaction', async () => {
     gameApi.move.mockResolvedValue({ pending_movement: true, x: 6, y: 5,
       ready_action_results: [{ awaiting_damage: true }], movement: { from: { x: 7, y: 5 }, to: { x: 6, y: 5 } } })

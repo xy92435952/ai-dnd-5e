@@ -58,10 +58,14 @@ export default function CombatStage({
 }) {
   const [focus, setFocus] = useState(null)
   const [evasiveChoice, setEvasiveChoice] = useState(null)
+  const [jumpChoice, setJumpChoice] = useState(null)
+  const jumpProfile = entities?.[playerId]?.derived?.jump
+  const jumpMode = !readyMove && jumpChoice?.actorId === playerId ? jumpChoice.mode : null
   const useEvasive = evasiveAvailable && evasiveChoice === playerId
   const moveTo = (x, y) => {
     setEvasiveChoice(null)
-    return useEvasive ? onMoveTo?.(x, y, { evasiveFootwork: true }) : onMoveTo?.(x, y)
+    const options = { ...(useEvasive ? { evasiveFootwork: true } : {}), ...(jumpMode ? { jumpMode } : {}) }
+    return Object.keys(options).length ? onMoveTo?.(x, y, options) : onMoveTo?.(x, y)
   }
   const [manualCamera, setManualCamera] = useState(null)
   const [zoom, setZoom] = useState(1)
@@ -105,6 +109,16 @@ export default function CombatStage({
       </div>
 
       <CombatTacticalContextPanel context={tacticalContext} />
+      {moveMode && !readyMove && jumpProfile && <div className="battlefield-toolbar">
+        <label>移动方式 <select aria-label="移动方式" value={jumpMode || 'walk'} disabled={inspectBusy}
+          onChange={event => setJumpChoice({ actorId: playerId, mode: event.target.value === 'walk' ? null : event.target.value })}>
+          <option value="walk">步行</option>
+          <option value="standing">立定跳远 · 最远 {jumpProfile.standing_long_jump_feet} 尺</option>
+          <option value="running">助跑跳远 · 最远 {jumpProfile.running_long_jump_feet} 尺</option>
+        </select></label>
+        {jumpMode && <span>{jumpMode === 'running' ? '从当前位置先走10尺再起跳，助跑计入路线与移动力。' : '从当前位置直接起跳。'}
+          按5尺格选择落点；困难地形落地可能倒地。</span>}
+      </div>}
       {moveMode && readyMove && <p className="battlefield-toolbar" role="status">
         选择准备移动的目的地：现在消耗动作，选定目标移动时自动使用反应；独立计算速度，不扣普通移动力。倒伏时先起身。
       </p>}
@@ -117,6 +131,7 @@ export default function CombatStage({
         feedback={feedback}
         key={`${moveMode}:${currentTurnCharacterId}`}
         previewMovement
+        jumpMode={jumpMode}
         viewWidth={viewWidth}
         viewHeight={viewHeight}
         cam={camera}

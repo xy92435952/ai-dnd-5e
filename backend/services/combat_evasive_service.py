@@ -65,4 +65,4 @@ def restore_evasive(actor_id, paid_die):
 
 def move_command_payload(req):
     # Omitted optional options must not change fingerprints of existing receipts.
-    return req.model_dump(exclude={'evasive_footwork'} if req.evasive_footwork is None else set())
+    return req.model_dump(exclude={key for key in ('evasive_footwork', 'jump_mode') if getattr(req, key, None) is None})

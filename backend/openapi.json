@@ -4790,6 +4790,21 @@
             ],
             "title": "Expected Turn Token"
           },
+          "jump_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "standing",
+                  "running"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jump Mode"
+          },
           "request_id": {
             "anyOf": [
               {

@@ -4038,6 +4038,8 @@ export interface components {
             evasive_footwork?: boolean | null;
             /** Expected Turn Token */
             expected_turn_token?: string | null;
+            /** Jump Mode */
+            jump_mode?: ("standing" | "running") | null;
             /** Request Id */
             request_id?: string | null;
             /** To X */

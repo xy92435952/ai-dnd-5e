@@ -141,7 +141,7 @@ async def _execute_combat_move(
         raise HTTPException(404, "战斗状态不存在")
     if continuation:
         from services.combat_death_save_service import turn_token
-        if (continuation['request'] != req.model_dump() or continuation['turn_token'] != turn_token(combat)
+        if (MoveRequest.model_validate(continuation['request']).model_dump() != req.model_dump() or continuation['turn_token'] != turn_token(combat)
                 or continuation['origin'] != (combat.entity_positions or {}).get(req.entity_id)):
             raise HTTPException(409, '待恢复移动的请求、位置或回合已经改变，请刷新。')
 
@@ -176,6 +176,8 @@ async def _execute_combat_move(
         stand_result = await _apply_stand_up_for_moving_entity(db, session, req.entity_id, ts)
     ts = stand_result.turn_state
     cur = positions.get(str(req.entity_id))
+    if req.jump_mode and not cur:
+        raise HTTPException(400, '缺少角色起点，无法跳远。')
     resume_ready = bool(continuation and continuation.get('phase') == 'ready')
     if resume_ready:
         cur = continuation['movement_start']
@@ -219,6 +221,14 @@ async def _execute_combat_move(
             movement_cost_breakdown = build_movement_cost_breakdown(
                 dict(combat.grid_data or {}), cur, destination, base_cost=base_movement_cost,
                 ignore_difficult_terrain=bool(ts.get('mobile_ignores_difficult_terrain')))
+            if req.jump_mode:
+                from services.combat_jump_service import plan_long_jump
+                mover = await db.get(Character, req.entity_id)
+                if not mover:
+                    raise HTTPException(400, '当前跳远入口需要角色实体。')
+                movement_cost_breakdown = plan_long_jump(mover, req.jump_mode, cur, destination,
+                    dict(combat.grid_data or {}), positions,
+                    ignore_difficult=bool(ts.get('mobile_ignores_difficult_terrain')), dragging=bool(grapple_drag))
             movement_cost = int(movement_cost_breakdown.get('movement_cost', base_movement_cost) or base_movement_cost)
             remaining = ts['movement_max'] - ts['movement_used']
             if movement_cost > remaining:
@@ -286,15 +296,24 @@ async def _execute_combat_move(
             except CombatActionRuleError:
                 movement_stop={'reason':'incapacitated','to':dict(cur)}
             ts=await refresh_form_turn_limits(db,session,combat,req.entity_id,ts)
+            if req.jump_mode and not movement_stop:
+                from services.combat_jump_service import jump_profile
+                latest_jump = jump_profile(mover)
+                planned_jump = movement_cost_breakdown['jump']
+                if (not latest_jump or planned_jump['jump_distance_feet'] > latest_jump[f'{req.jump_mode}_long_jump_feet']):
+                    movement_stop = {'reason': 'jump_capacity_changed', 'to': dict(cur)}
             if not movement_stop and movement_cost > ts['movement_max']-ts['movement_used']:
                 movement_stop={'reason':'speed_changed','to':dict(cur)}
         if movement_stop:
             destination = dict(movement_stop.get("to") or cur)
             grapple_drag = None
-            ts["movement_used"] = max(
-                int(ts.get("movement_used", 0) or 0),
-                int(ts.get("movement_max", 0) or 0),
-            )
+            if movement_stop.get('reason') != 'jump_capacity_changed':
+                ts["movement_used"] = max(
+                    int(ts.get("movement_used", 0) or 0),
+                    int(ts.get("movement_max", 0) or 0),
+                )
+            else:
+                movement_cost = 0
             moved_distance = 0
         else:
             ts["movement_used"] += movement_cost
@@ -319,6 +338,11 @@ async def _execute_combat_move(
         positions = apply_grapple_drag_positions(positions, grapple_drag)
         positions[str(req.entity_id)] = destination
         combat.entity_positions = positions
+        if req.jump_mode and moved_distance > 0:
+            from services.combat_jump_service import settle_jump_landing
+            mover = await db.get(Character, req.entity_id)
+            await settle_jump_landing(db, session, combat, mover, movement_cost_breakdown['jump'])
+            stand_result.conditions = list(mover.conditions or [])
 
     if moved_distance > 0 and cur:
         new_ready_results = await resolve_ready_actions_for_movement(
@@ -412,7 +436,17 @@ async def _execute_combat_move(
     )
     if evasive:
         movement_payload['evasive_footwork'] = {**evasive, 'ended': True}
+    if (movement_cost_breakdown or {}).get('jump'):
+        movement_payload['jump'] = {**movement_cost_breakdown['jump'], 'landed': moved_distance > 0}
     movement_narration = _format_movement_narration(movement_payload)
+    jump = movement_payload.get('jump')
+    if jump and jump['landed']:
+        movement_narration += f" {'助跑' if jump['mode'] == 'running' else '立定'}跳远{jump['jump_distance_feet']}尺。"
+        landing = jump.get('landing_check')
+        if landing:
+            movement_narration += f" 落地杂技{landing['total']}对DC10，{'站稳' if landing['success'] else '倒地'}。"
+    elif jump and (movement_stop or {}).get('reason') == 'jump_capacity_changed':
+        movement_narration += ' 跳跃能力已改变，起跳取消；未消耗本段移动力。'
     if evasive:
         movement_narration += f" 闪避步法：本次移动期间AC+{evasive['ac_bonus']}，现已随停步结束。"
     if moved_distance > 0 or stand_result.stood_up or movement_stop or grapple_drag:

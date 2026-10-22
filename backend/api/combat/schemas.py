@@ -16,11 +16,14 @@ class MoveRequest(BaseModel):
     to_y: int
     expected_turn_token: Optional[str] = None
     evasive_footwork: Optional[StrictBool] = None
+    jump_mode: Optional[Literal['standing', 'running']] = None
 
     @model_validator(mode='after')
     def require_evasive_intent(self):
         if self.evasive_footwork and not (self.request_id and self.combat_id and self.expected_turn_token):
             raise ValueError('闪避步法需要绑定本次移动、战斗与回合')
+        if self.jump_mode and not (self.request_id and self.combat_id and self.expected_turn_token):
+            raise ValueError('跳远需要绑定本次移动、战斗与回合')
         return self
 
 

@@ -172,6 +172,7 @@ async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, e
     current = positions[req.entity_id]
     evasive = frame_args.get('evasive')
     moved = frame_args.get('phase') == 'ready'
+    jump = (frame_args.get('movement_cost_breakdown') or {}).get('jump')
     return {'entity_id': req.entity_id, 'x': current['x'], 'y': current['y'],
         'positions': positions, 'entity_positions': positions, 'combat': snapshot,
         'combat_revision': int(session.combat_revision or 0), 'session_revision': int(session.session_revision or 0),
@@ -182,6 +183,7 @@ async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, e
             else f"{entity_name} {'已移动至目标格，等待准备攻击结算' if moved else '的移动等待反应结算，尚未离开当前格'}。"),
         'movement': {'type': 'movement', 'pending': True, 'from': frame_args.get('movement_start') or current,
             'to': current, 'attempted_to': {'x': req.to_x, 'y': req.to_y},
+            **({'jump': {**jump, 'landed': moved}} if jump else {}),
             **({'evasive_footwork': {**evasive, 'ended': False}} if evasive else {})},
         'opportunity_attacks': [{'attacker': entry['attacker'], 'target': entry['target'], **entry['result']}
             for entry in frame_args['opp_results']], 'ready_action_results': frame_args.get('ready_action_results') or [],

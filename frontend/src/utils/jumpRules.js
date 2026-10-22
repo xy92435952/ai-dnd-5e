@@ -1,0 +1,25 @@
+import { buildMovementPathCells } from './movementCost'
+
+export function buildLongJumpPreview({ profile, mode, from, to, terrainDetails = {}, gridData = {},
+  turnState = {}, reservedMovementCost = 0, dragging = false } = {}) {
+  const path = buildMovementPathCells(from, to)
+  const approach = mode === 'running' ? 2 : 0
+  const distance = (path.length - approach) * 5
+  const maximum = profile?.[`${mode}_long_jump_feet`]
+  const terrain = cell => gridData[cell.cell]?.hazard ? 'hazard' : String(terrainDetails[cell.cell]?.terrain || gridData[cell.cell]?.terrain
+    || gridData[cell.cell]?.type || gridData[cell.cell] || '').toLowerCase().replaceAll('-', '_')
+  const difficult = cell => ['difficult', 'difficult_terrain'].includes(terrain(cell))
+  const extra = turnState.mobile_ignores_difficult_terrain ? 0 : path.slice(0, approach).filter(difficult).length
+  const totalCost = path.length + extra + reservedMovementCost
+  const remaining = (turnState.movement_max ?? 6) - (turnState.movement_used ?? 0)
+  let blockedReason = ''
+  if (!profile || !from) blockedReason = '请先同步角色的跳远数据。'
+  else if (dragging) blockedReason = '当前跳远入口暂不支持拖拽或救援同行。'
+  else if (distance <= 0) blockedReason = approach ? '助跑跳远需要先前进10尺再起跳。' : '请选择不同的落点。'
+  else if (distance > maximum) blockedReason = `本次跳远${distance}尺，超过${maximum}尺上限。`
+  else if (path.slice(0, approach).some(cell => terrain(cell) === 'hazard')) blockedReason = '助跑段有危险地形，请选择安全路线。'
+  else if (totalCost > remaining) blockedReason = `跳远与助跑需要${totalCost}格移动力，剩余${remaining}格。`
+  const landingCheck = path.length > 0 && difficult(path.at(-1))
+  return { path, totalCost, blockedReason, jumpDistance: distance,
+    notice: `${approach ? '先助跑10尺，再' : '立定'}跳远${distance}尺${landingCheck ? '；困难地形落地需DC10杂技，失败倒地' : ''}` }
+}

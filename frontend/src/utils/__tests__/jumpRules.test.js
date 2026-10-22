@@ -1,0 +1,23 @@
+import { describe, it, expect } from 'vitest'
+import { buildLongJumpPreview } from '../jumpRules'
+
+const base = { profile: { standing_long_jump_feet: 9, running_long_jump_feet: 22 },
+  from: { x: 1, y: 1 }, to: { x: 7, y: 1 }, mode: 'running', turnState: { movement_max: 6, movement_used: 0 } }
+
+describe('long jump previews', () => {
+  it('includes ten feet of approach and ignores airborne difficult terrain', () => {
+    const result = buildLongJumpPreview({ ...base, terrainDetails: { '4_1': { terrain: 'difficult' }, '7_1': { terrain: 'difficult' } } })
+    expect(result.totalCost).toBe(6)
+    expect(result.jumpDistance).toBe(20)
+    expect(result.blockedReason).toBe('')
+    expect(result.notice).toContain('DC10杂技')
+  })
+  it('charges approach terrain and standing up against remaining movement', () => {
+    expect(buildLongJumpPreview({ ...base, gridData: { '2_1': 'difficult' } }).blockedReason).toContain('7格')
+    expect(buildLongJumpPreview({ ...base, reservedMovementCost: 3 }).blockedReason).toContain('9格')
+  })
+  it('does not use running distance for a standing jump or omit the approach', () => {
+    expect(buildLongJumpPreview({ ...base, mode: 'standing', to: { x: 3, y: 1 } }).blockedReason).toContain('9尺上限')
+    expect(buildLongJumpPreview({ ...base, to: { x: 3, y: 1 } }).blockedReason).toContain('10尺')
+  })
+})

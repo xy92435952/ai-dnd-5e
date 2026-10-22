@@ -22,6 +22,7 @@ import {
 } from '../utils/conditionRules'
 import { buildGrappleDragMovePreview } from '../utils/grappleDrag'
 import { buildDifficultTerrainMovePreview, readyMovementTurnState } from '../utils/movementCost'
+import { buildLongJumpPreview } from '../utils/jumpRules'
 import { formatConditionEndSaveLog, formatDelayedTurnLog, formatReadyActionExpiryLog } from '../utils/turnLogs'
 import { mergeRealtimeRoomEvent } from './useRoomRealtime'
 
@@ -653,7 +654,11 @@ export function useCombatPageActions({
         setMoveMode(false)
         return
       }
-      const difficultTerrainPreview = buildDifficultTerrainMovePreview({
+      const difficultTerrainPreview = options.jumpMode ? buildLongJumpPreview({
+        profile: actor?.derived?.jump, mode: options.jumpMode, from: playerPos || combat?.entity_positions?.[entityId],
+        to: { x, y }, gridData: combat?.grid_data || {}, turnState: movementPreviewState,
+        reservedMovementCost: standUpNotice?.cost || 0, dragging: Boolean(grappleDragPreview),
+      }) : buildDifficultTerrainMovePreview({
         actorPosition: playerPos || combat?.entity_positions?.[entityId],
         destination: { x, y },
         gridData: combat?.grid_data || {},
@@ -681,7 +686,8 @@ export function useCombatPageActions({
           expectedTurnToken: getCombatTurnToken(combat),
           ...(options.evasiveFootwork ? { evasiveFootwork: true, combatId: combat?.combat_id } : {}),
         })
-        : await handleCheckAction({ kind: 'move', x, y, ...(options.evasiveFootwork ? { evasiveFootwork: true } : {}) })
+        : await handleCheckAction({ kind: 'move', x, y, ...(options.evasiveFootwork ? { evasiveFootwork: true } : {}),
+          ...(options.jumpMode ? { jumpMode: options.jumpMode } : {}) })
       if (result) {
         playCombatResult(sessionId, result)
         if (result.combat_over) {

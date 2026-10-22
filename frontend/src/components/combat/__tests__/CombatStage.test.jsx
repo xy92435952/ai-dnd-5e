@@ -7,6 +7,27 @@ vi.mock('../../Sprite', () => ({
 }))
 
 describe('CombatStage', () => {
+  it('previews and submits a running jump with its explicit approach and movement budget', () => {
+    const onMoveTo = vi.fn()
+    const { container } = render(<CombatStage viewWidth={8} viewHeight={2} cam={{ x0: 0, y0: 0 }}
+      walls={new Set()} hazards={new Set()} objectives={new Set()} threatCells={new Set()}
+      aoeCells={{ center: null, ring: new Set() }} tacticalContext={{ hasContext: false }}
+      entities={{ hero: { id: 'hero', name: 'Hero', hp_current: 20, is_enemy: false,
+        derived: { jump: { standing_long_jump_feet: 9, running_long_jump_feet: 22 } } } }}
+      entityPositions={{ hero: { x: 1, y: 1 } }} playerId="hero" currentTurnCharacterId="hero"
+      turnState={{ movement_used: 0, movement_max: 6 }} floats={[]} moveMode onMoveTo={onMoveTo} />)
+    fireEvent.change(screen.getByRole('combobox', { name: '移动方式' }), { target: { value: 'running' } })
+    fireEvent.click(container.querySelector('[data-grid-key="7_1"]'))
+    expect(screen.getByText('路线预览 · 6 格移动力')).toBeInTheDocument()
+    expect(screen.getByText(/先助跑10尺，再跳远20尺/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '确认移动' }))
+    expect(onMoveTo).toHaveBeenCalledWith(7, 1, { jumpMode: 'running' })
+    fireEvent.change(screen.getByRole('combobox', { name: '移动方式' }), { target: { value: 'standing' } })
+    expect(screen.queryByRole('button', { name: '确认移动' })).not.toBeInTheDocument()
+    fireEvent.click(container.querySelector('[data-grid-key="3_1"]'))
+    expect(container.querySelector('[data-grid-key="3_1"]')).toHaveAttribute('aria-disabled', 'true')
+    expect(onMoveTo).toHaveBeenCalledTimes(1)
+  })
   it('passes evasive footwork only for the selected next movement', () => {
     const onMoveTo = vi.fn()
     const { container } = render(<CombatStage viewWidth={2} viewHeight={1} cam={{ x0: 5, y0: 5 }}

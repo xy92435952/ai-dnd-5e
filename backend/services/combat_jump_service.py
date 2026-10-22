@@ -1,0 +1,74 @@
+"""2014 level-ground long jumps, with an explicit ten-foot approach in this move."""
+from copy import deepcopy
+
+from fastapi import HTTPException
+from sqlalchemy.orm.attributes import flag_modified
+
+from services.combat_movement_cost_service import build_movement_path_cells, build_movement_cost_breakdown
+from services.combat_tactical_service import terrain_kind, DIFFICULT_TERRAIN
+from services.dnd_rules import get_effective_derived, roll_skill_check, normalize_conditions
+from services.wild_shape_service import active_form
+
+
+def jump_profile(actor, derived=None):
+    read = actor.get if isinstance(actor, dict) else lambda key, default=None: getattr(actor, key, default)
+    derived = derived if derived is not None else get_effective_derived(actor)
+    form = active_form(actor)
+    score = (form or read('ability_scores', {}) or {}).get('str')
+    if isinstance(score, bool) or not isinstance(score, int) or score < 1:
+        return None
+    modifier = (score - 10) // 2
+    bonus = int((derived.get('subclass_effects') or {}).get('running_long_jump_bonus_feet', 0))
+    return {'strength': score, 'running_long_jump_feet': max(0, score + bonus),
+        'standing_long_jump_feet': score / 2, 'champion_running_bonus_feet': bonus,
+        'running_high_jump_feet': max(0, 3 + modifier), 'standing_high_jump_feet': max(0, 3 + modifier) / 2,
+        'run_up_feet': 10, 'grid_feet': 5}
+
+
+def plan_long_jump(actor, mode, start, destination, grid, positions, *, ignore_difficult=False, dragging=False):
+    profile = jump_profile(actor)
+    if not profile or not start:
+        raise HTTPException(400, '缺少角色力量或起点，无法计算跳远。')
+    if dragging:
+        raise HTTPException(400, '当前跳远入口暂不支持拖拽或救援同行，请先解除拖拽。')
+    path = build_movement_path_cells(start, destination)
+    approach_steps = 2 if mode == 'running' else 0
+    if len(path) <= approach_steps:
+        raise HTTPException(400, '助跑跳远需要先前进10尺再起跳。' if approach_steps else '请选择不同的落点。')
+    distance = (len(path) - approach_steps) * 5
+    maximum = profile[f'{mode}_long_jump_feet']
+    if distance > maximum:
+        raise HTTPException(400, f'本次跳远{distance}尺，超过{maximum:g}尺上限；跳远仍消耗移动力。')
+    takeoff = {k: path[approach_steps - 1][k] for k in ('x', 'y')} if approach_steps else dict(start)
+    # No invented clearance over creatures or hazardous run-up cells in a 2D map.
+    airborne = {(cell['x'], cell['y']) for cell in path[approach_steps:]}
+    if any(str(identity) != str(actor.id) and (pos.get('x'), pos.get('y')) in airborne for identity, pos in positions.items()):
+        raise HTTPException(400, '跳跃路线有其他生物，当前地图无法确认跨越高度。')
+    if any(terrain_kind(grid.get(cell['cell'])) == 'hazard' for cell in path[:approach_steps]):
+        raise HTTPException(400, '助跑段有危险地形，请选择安全的助跑路线。')
+    approach = build_movement_cost_breakdown(grid, start, takeoff, ignore_difficult_terrain=ignore_difficult)
+    landing_difficult = terrain_kind(grid.get(path[-1]['cell'])) in DIFFICULT_TERRAIN
+    # Landing does not add a second foot of walking; it calls for Acrobatics.
+    return {**approach, 'steps': len(path), 'path': path, 'base_cost': len(path),
+        'movement_cost': len(path) + approach['difficult_terrain_extra'],
+        'jump': {**profile, 'mode': mode, 'takeoff': takeoff, 'landing': dict(destination),
+            'jump_distance_feet': distance, 'approach_feet': approach_steps * 5,
+            'landing_difficult': landing_difficult}}
+
+
+async def settle_jump_landing(db, session, combat, actor, jump):
+    if not jump.get('landing_difficult'):
+        return None
+    from services.combat_fear_service import fear_in_sight
+    derived = get_effective_derived(actor)
+    check = roll_skill_check({'derived': derived, 'char_class': actor.char_class, 'subclass': actor.subclass,
+        'level': actor.level, 'class_resources': actor.class_resources or {}, 'fighting_style': actor.fighting_style,
+        'equipment': actor.equipment or {}, 'ability_scores': actor.ability_scores,
+        'proficient_skills': actor.proficient_skills or [], 'conditions': actor.conditions or [],
+        'condition_durations': actor.condition_durations or {},
+        '_fear_visible': await fear_in_sight(db, actor, combat=combat, session=session)}, 'Acrobatics', 10)
+    if not check['success'] and 'prone' not in normalize_conditions(actor.conditions or []):
+        actor.conditions = [*(actor.conditions or []), 'prone']
+        flag_modified(actor, 'conditions')
+    jump['landing_check'] = deepcopy(check)
+    return check
