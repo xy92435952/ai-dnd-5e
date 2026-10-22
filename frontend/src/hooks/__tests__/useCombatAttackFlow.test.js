@@ -31,6 +31,39 @@ function setup(overrides = {}) {
 async function run(result) { await act(async () => result.current.handleAttack()) }
 
 describe('authoritative combat attacks', () => {
+  it('waits for hit defense without damage, then reloads the cancelled hit receipt', async () => {
+    attackRoll.mockResolvedValueOnce({ ...hit, pending_defense: true, pending_save: true,
+      reaction_prompt: null, narration: '等待目标选择护盾术。' })
+    const first = setup({ setReactionPrompt: vi.fn() })
+    await run(first.result)
+    const intent = attackRoll.mock.calls[0][1]
+    expect(damageRoll).not.toHaveBeenCalled()
+    expect(playAudio).not.toHaveBeenCalled()
+    expect(first.deps.showDice).toHaveBeenCalledTimes(1)
+    expect(first.deps.addLog).toHaveBeenCalledWith(expect.objectContaining({ rule_result: '等待目标防御选择' }))
+    first.unmount()
+    attackRoll.mockResolvedValueOnce({ ...hit, hit: false, pending_save: false, pending_defense: false,
+      narration: '护盾术挡下攻击。' })
+    const recovered = setup()
+    await run(recovered.result)
+    expect(attackRoll.mock.calls[1][1]).toEqual(intent)
+    expect(damageRoll).not.toHaveBeenCalled()
+    expect(recovered.result.current.attackNeedsRecovery).toBe(false)
+  })
+  it('restores the wait from the server and resumes the same damage after defense', async () => {
+    const pending = { ...hit, pending_defense: true, pending_save: true }
+    const hook = setup({ combat: { combat_id: 'battle', turn_states: { hero: { pending_attack: pending } } } })
+    expect(hook.result.current.attackWaitingForSave).toBe(true)
+    await run(hook.result)
+    expect(attackRoll).not.toHaveBeenCalled()
+    expect(damageRoll).not.toHaveBeenCalled()
+    expect(hook.deps.setError).toHaveBeenCalledWith(expect.stringContaining('选择护盾术'))
+    hook.rerender({ ...hook.deps, combat: { combat_id: 'battle',
+      turn_states: { hero: { pending_attack: hit } } } })
+    expect(hook.result.current.attackWaitingForSave).toBe(false)
+    await run(hook.result)
+    expect(damageRoll).toHaveBeenCalledExactlyOnceWith('session', 'hit-1')
+  })
   it('clears a cancelled damage step without announcing a hit or rolling damage', async () => {
     damageRoll.mockResolvedValue({ resolution: 'interrupted', total_damage: 0, damage_rolls: [],
       narration: '原目标已不存在，未掷伤害骰。', dice_result: { damage_rolled: false } })

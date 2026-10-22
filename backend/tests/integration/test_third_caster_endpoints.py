@@ -115,7 +115,7 @@ async def test_war_magic_after_confirmed_spell_costs_only_bonus_and_survives_rel
     hero, headers, _ = created_knight
     hero.level = level
     hero.derived = calc_derived('Fighter', level, hero.ability_scores, 'Eldritch Knight')
-    hero.equipment = {'weapons': [{'name': 'Longbow', 'damage': '1d8', 'type': 'ranged', 'ammo': 20, 'properties': ['ammunition']}]}
+    hero.equipment = {'weapons': [{'name': 'Longbow', 'equipped': True, 'damage': '1d8', 'type': 'ranged', 'ammo': 20, 'properties': ['ammunition']}]}
     session = sample_session
     combat = await _prepare_battle(db_session, hero, session, sample_user, multiplayer)
     combat_server_dice(d20=[12] * 12, damage=[4] * 12)
@@ -169,7 +169,7 @@ async def test_weapon_hit_marks_only_next_spell_save_until_next_turn_end(client,
     hero.level = 10
     hero.derived = calc_derived('Fighter', 10, hero.ability_scores, 'Eldritch Knight')
     hero.cantrips = ['酸液飞溅', '法师之手', '光亮术']
-    hero.equipment = {'weapons': [{'name': 'Longbow', 'damage': '1d8', 'type': 'ranged'}]}
+    hero.equipment = {'weapons': [{'name': 'Longbow', 'equipped': True, 'damage': '1d8', 'type': 'ranged'}]}
     session = sample_session
     combat = await _prepare_battle(db_session, hero, session, sample_user, multiplayer)
     combat.turn_order = [combat.turn_order[0]]
@@ -204,16 +204,17 @@ async def test_weapon_hit_marks_only_next_spell_save_until_next_turn_end(client,
     assert not hero.condition_durations.get(STRIKE_KEY)
 
 
+@pytest.mark.parametrize('level', [7, 10])
 async def test_ai_knight_casts_then_takes_one_bonus_weapon_attack(client, db_session, created_knight,
-        sample_session, sample_character, sample_user, combat_server_dice, monkeypatch):
+        sample_session, sample_character, sample_user, combat_server_dice, monkeypatch, level):
     import services.ai_combat_agent as ai_agent
     from services.dnd_rules import calc_derived
     hero, headers, _ = created_knight
-    hero.level = 7
-    hero.derived = calc_derived('Fighter', 7, hero.ability_scores, 'Eldritch Knight')
+    hero.level = level
+    hero.derived = calc_derived('Fighter', level, hero.ability_scores, 'Eldritch Knight')
     hero.is_player = False
     hero.user_id = None
-    hero.equipment = {'weapons': [{'name': 'Longbow', 'damage': '1d8', 'type': 'ranged', 'ammo': 20, 'properties': ['ammunition']}]}
+    hero.equipment = {'weapons': [{'name': 'Longbow', 'equipped': True, 'damage': '1d8', 'type': 'ranged', 'ammo': 20, 'properties': ['ammunition']}]}
     session = sample_session
     combat = await _prepare_battle(db_session, hero, session, sample_user, False)
     session.player_character_id = sample_character.id
@@ -240,3 +241,4 @@ async def test_ai_knight_casts_then_takes_one_bonus_weapon_attack(client, db_ses
     await db_session.refresh(hero)
     assert hero.equipment['weapons'][0]['ammo'] == 19
     assert hero.spell_slots == {'1st': 2}
+    assert bool((hero.condition_durations or {}).get('eldritch_strike_targets')) == (level >= 10)

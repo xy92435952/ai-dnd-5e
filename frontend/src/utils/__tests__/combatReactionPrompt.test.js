@@ -9,6 +9,16 @@ import {
   resolveReactionPromptTargetId,
 } from '../combatReactionPrompt'
 
+it('describes hit confirmation without inventing zero damage or HP predictions', () => {
+  const prompt = { resolution_stage: 'before_hit_confirmation', attacker_name: 'Knight',
+    attack_roll: 17, player_ac: 14, incoming_damage: 0, damage_without_reaction: 0,
+    target_hp_before_damage: 30, damage_basis: 'raw_v1' }
+  expect(getReactionPromptContext(prompt)).toContain('尚未掷伤害骰')
+  expect(getReactionPromptContext(prompt)).not.toContain('0 点')
+  expect(getReactionPromptMeta(prompt)).toEqual(['攻击 17 vs AC14', '尚未掷伤害骰'])
+  expect(getReactionOptionOutcome(prompt, { damage_prevented: 6 })).toBe(null)
+})
+
 it('uses server resistance settlement for raw-damage HP previews', () => {
   const prompt = { resolution_stage: 'before_damage', damage_basis: 'raw_v1',
     incoming_damage: 12, damage_without_reaction: 6, target_hp_before_damage: 5,

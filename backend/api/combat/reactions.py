@@ -447,6 +447,10 @@ async def _use_reaction(
 
     await assert_character_in_session(player, session, db)
     ts = _get_ts(combat, player_id)
+    if (ts.get('pending_attack_reaction') or {}).get('resolution_stage') == 'before_hit_confirmation':
+        from services.combat_active_hit_service import resolve_active_hit
+        response = await resolve_active_hit(db, session=session, combat=combat, character=player, req=req)
+        return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     if ts.get('pending_protection') or req.reaction_type == 'protection':
         from services.combat_protection_service import resolve_protection
         response = await resolve_protection(db, session=session, combat=combat, character=player, req=req)
@@ -470,7 +474,8 @@ async def _use_reaction(
     assert_no_pending_smite(combat)
     if (ts.get('pending_attack') or {}).get('maneuver_prompt') or req.reaction_type in {'maneuvering_attack', 'precision_attack', 'sweeping_attack', 'distracting_attack', 'trip_attack', 'goading_attack', 'menacing_attack', 'pushing_attack', 'disarm_attack'}:
         from services.combat_precision_attack_service import resolve_precision_attack
-        return await resolve_precision_attack(db, session=session, combat=combat, character=player, req=req)
+        response = await resolve_precision_attack(db, session=session, combat=combat, character=player, req=req)
+        return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     if ts.get('pending_maneuver_save') or req.reaction_type == 'bardic_maneuver_save':
         from services.combat_maneuver_save_service import resolve_maneuver_bardic_choice
         return await resolve_maneuver_bardic_choice(db, session=session, combat=combat, character=player, req=req)
@@ -637,22 +642,9 @@ async def _use_reaction(
         slots = dict(player.spell_slots or {})
         if slots.get("1st", 0) <= 0:
             raise HTTPException(400, "没有可用的1环法术位")
-        slots["1st"] -= 1
-        player.spell_slots = slots
-
+        from services.combat_reaction_service import apply_shield_spell
+        apply_shield_spell(player, combat)
         ts["reaction_used"] = True
-
-        # Temporarily boost AC (tracked in conditions until next turn)
-        conditions = list(player.conditions or [])
-        if "shield_spell" not in conditions:
-            conditions.append("shield_spell")
-        player.conditions = conditions
-        durations = dict(player.condition_durations or {})
-        from services.combat_death_save_service import turn_token
-        durations["shield_spell"] = {
-            "rounds": 1, "expires_on": "turn_start", "applied_turn_token": turn_token(combat),
-        }
-        player.condition_durations = durations
 
         old_ac = derived.get("ac", 10)
         new_ac = old_ac + 5

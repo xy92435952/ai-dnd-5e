@@ -2033,6 +2033,11 @@
             ],
             "title": "Outcome"
           },
+          "pending_defense": {
+            "default": false,
+            "title": "Pending Defense",
+            "type": "boolean"
+          },
           "pending_maneuver": {
             "default": false,
             "title": "Pending Maneuver",

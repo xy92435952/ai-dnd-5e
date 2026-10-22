@@ -282,6 +282,8 @@ def build_pending_attack_reaction(
             "hit": bool(event.get("hit", True)),
             "is_crit": bool(event.get("is_crit", False)),
             "is_fumble": bool(event.get("is_fumble", False)),
+            "selected_d20": event.get("selected_d20") or event.get("d20"),
+            "forced_crit": event.get("forced_crit"),
         }
         for key in (
             "temporary_hp_before",
@@ -587,16 +589,33 @@ def calculate_counterspell_result(
 def calculate_shield_prevention(pending_reaction: dict[str, Any] | None) -> dict[str, Any]:
     """Return how much already-applied damage Shield turns back into a miss."""
     events = (pending_reaction or {}).get("events") or []
+    bonus = 0 if 'shield_spell' in (pending_reaction or {}).get('target_conditions_before_damage', []) else 5
     blocked = [
         event
         for event in events
-        if event.get("hit") and int(event.get("attack_total") or 0) < int(event.get("target_ac") or 10) + 5
+        if event.get("hit") and event.get('selected_d20') != 20
+        and not (event.get('is_crit') and not event.get('forced_crit'))
+        and int(event.get("attack_total") or 0) < int(event.get("target_ac") or 10) + bonus
     ]
     prevented = sum(int(event.get("damage") or 0) for event in blocked)
     return {
         "damage_prevented": prevented,
         "blocked_attacks": len(blocked),
     }
+
+
+def apply_shield_spell(character, combat):
+    """Apply the existing first-level Shield resource and duration contract."""
+    from services.combat_death_save_service import turn_token
+    slots = dict(character.spell_slots or {})
+    slots['1st'] -= 1
+    character.spell_slots = slots
+    conditions = list(character.conditions or [])
+    if 'shield_spell' not in conditions:
+        conditions.append('shield_spell')
+    character.conditions = conditions
+    character.condition_durations = {**(character.condition_durations or {}), 'shield_spell': {
+        'rounds': 1, 'expires_on': 'turn_start', 'applied_turn_token': turn_token(combat)}}
 
 
 def calculate_uncanny_dodge_prevention(pending_reaction: dict[str, Any] | None) -> dict[str, Any]:

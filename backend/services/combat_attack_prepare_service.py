@@ -450,10 +450,6 @@ async def prepare_attack_roll(
             session=session,
         )
 
-    if attack_roll_result.get('hit'):
-        from services.eldritch_knight_service import record_eldritch_strike
-        record_eldritch_strike(player, combat, resolved_target_id)
-
     if is_martial_arts:
         martial_damage_dice, martial_hit_die, martial_dmg_mod = build_martial_arts_damage_dice(player)
         weapon_damage = WeaponDamageDice(

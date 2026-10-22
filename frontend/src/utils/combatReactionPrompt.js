@@ -62,7 +62,7 @@ export function getReactionOptionHpPreview(prompt = {}, option = {}) {
 }
 
 export function getReactionOptionOutcome(prompt = {}, option = {}) {
-  if (prompt.resolution_stage === 'after_damage') return null
+  if (['after_damage', 'before_hit_confirmation'].includes(prompt.resolution_stage)) return null
   const prevented = toNumber(option.damage_prevented)
   if (!prevented || prevented <= 0) return null
 
@@ -103,6 +103,9 @@ export function getReactionOptionOutcome(prompt = {}, option = {}) {
 
 export function getReactionPromptContext(prompt = {}) {
   if (prompt.context) return prompt.context
+  if (prompt.resolution_stage === 'before_hit_confirmation') {
+    return `${prompt.attacker_name || '攻击者'} 的攻击已达到你的 AC；选择是否施放护盾术，尚未掷伤害骰。`
+  }
   if ((prompt.trigger === 'spell_save' || prompt.trigger === 'bardic_spell_save') && prompt.spell_name) {
     const save = prompt.save_ability ? `${String(prompt.save_ability).toUpperCase()} save` : 'saving throw'
     const dc = prompt.save_dc !== undefined && prompt.save_dc !== null ? ` DC${prompt.save_dc}` : ''
@@ -129,6 +132,7 @@ export function getReactionPromptMeta(prompt = {}) {
   if (prompt.attack_roll !== undefined && prompt.player_ac !== undefined) {
     items.push(`攻击 ${prompt.attack_roll} vs AC${prompt.player_ac}`)
   }
+  if (prompt.resolution_stage === 'before_hit_confirmation') return [...items, '尚未掷伤害骰']
   if (prompt.incoming_damage !== undefined) {
     items.push(`伤害 ${prompt.incoming_damage}`)
   }

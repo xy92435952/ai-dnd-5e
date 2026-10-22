@@ -63,7 +63,7 @@ async def project_pending_reactions(db, combat, turn_states=None):
                             "target_id": pending.get("caster_id"), "character_id": actor_id}]}
             # An unapplied hit must always expose a decline path even if its
             # optional resources disappeared through an older save/update path.
-            fallback = {"can_react": pending.get("resolution_stage") == "before_damage", "options": []}
+            fallback = {"can_react": pending.get("resolution_stage") in {"before_damage", "before_hit_confirmation"}, "options": []}
             state[key] = {**pending, **(prompt or fallback),
                 "pending_reaction_id": identity, "combat_id": str(combat.id),
                 "reactor_character_id": str(actor_id)}
@@ -72,13 +72,13 @@ async def project_pending_reactions(db, combat, turn_states=None):
 
 def has_pending_reaction(states):
     return any(any((state.get(key) or {}).get("can_react")
-                   or (state.get(key) or {}).get("resolution_stage") == "before_damage" for key in REACTION_KEYS)
+                   or (state.get(key) or {}).get("resolution_stage") in {"before_damage", "before_hit_confirmation"} for key in REACTION_KEYS)
                or state.get("pending_bardic_spell_save_reaction") or state.get('pending_indomitable')
                or state.get('pending_maneuver_save') or state.get('pending_reaction_save') or state.get('pending_riposte') or state.get('pending_maneuver_move')
                or state.get('pending_protection') or state.get('pending_commanders_attack') or state.get('pending_commanders_resolution')
                or state.get('pending_legendary_resolution')
                or state.get('pending_movement_attack')
-               or state.get('pending_attack_declaration')
+               or state.get('pending_attack_declaration') or state.get('pending_active_hit')
                or state.get('pending_riposte_resolution')
                or state.get('pending_movement_continuation') for state in states.values())
 
@@ -97,6 +97,7 @@ def require_reaction_trigger(combat, actor_id, req, state):
     if req.reaction_type != "decline":
         stage = pending.get("resolution_stage")
         if ((stage == "before_damage" and req.reaction_type == "hellish_rebuke")
+                or (stage == 'before_hit_confirmation' and req.reaction_type != 'shield')
                 or (stage == "after_damage" and req.reaction_type != "hellish_rebuke")):
             raise HTTPException(409, "所选反应不属于当前伤害阶段")
     if req.reaction_type != "decline" and (req.reaction_type == "counterspell") != (trigger == "spell_cast"):

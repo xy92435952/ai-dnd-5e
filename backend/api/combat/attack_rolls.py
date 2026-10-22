@@ -149,13 +149,14 @@ async def _execute_attack_roll(session_id, req, db, user_id, *, continuation=Non
     from services.combat_precision_attack_service import offer_precision_attack
     maneuver_prompt = offer_precision_attack(player, combat, prepared.pending_attack,
         origin={'key': receipt_key, 'payload': payload})
+    defense_prompt = None
+    from services.combat_active_hit_service import stage_active_hit, save_active_attack
     if not maneuver_prompt:
-        from services.combat_hit_maneuver_service import offer_hit_maneuver
-        maneuver_prompt = await offer_hit_maneuver(db, session=session, combat=combat, character=player,
+        defense_prompt, maneuver_prompt = await stage_active_hit(db, session=session, combat=combat, character=player,
             pending=prepared.pending_attack, origin={'key': receipt_key, 'payload': payload})
     if not prepared.attack_roll_result["hit"] and not maneuver_prompt:
         prepared.turn_state.pop("pending_attack", None)
-    _save_ts(combat, player_id, prepared.turn_state)
+    prepared.turn_state = save_active_attack(combat, player_id, prepared.turn_state, prepared.pending_attack)
     if prepared.weapon_resource and prepared.weapon_resource.get("recoverable"):
         from services.weapon_bond_service import plane_of
         recovery_state = record_recoverable_thrown_weapon(
@@ -223,6 +224,8 @@ async def _execute_attack_roll(session_id, req, db, user_id, *, continuation=Non
         )
     else:
         narration = maneuver_prompt['context'] if maneuver_prompt else miss_narration
+    if defense_prompt:
+        narration += ' 等待目标选择护盾术，尚未确认命中效果或掷伤害。'
 
     db.add(GameLog(
         session_id=session_id, role="player",
@@ -231,6 +234,7 @@ async def _execute_attack_roll(session_id, req, db, user_id, *, continuation=Non
     ))
 
     response = {
+        "actor_id": str(player_id),
         "combat_id": str(combat.id),
         "combat_revision": combat_revision_after_commit(db, session),
         "action":           "attack_roll",
@@ -262,8 +266,10 @@ async def _execute_attack_roll(session_id, req, db, user_id, *, continuation=Non
         "damage_dice":      prepared.damage_dice,
         "pending_attack_id": prepared.pending_attack_id,
         "pending_maneuver": bool(maneuver_prompt),
+        "pending_save": bool(defense_prompt),
+        "pending_defense": bool(defense_prompt),
         "maneuver": prepared.pending_attack.get('maneuver'),
-        "reaction_prompt": maneuver_prompt,
+        "reaction_prompt": defense_prompt or maneuver_prompt,
         "defender_interception": prepared.defender_interception,
         "weapon_resource":  prepared.weapon_resource,
         "lucky":            attack_roll_result.get("lucky"),
@@ -295,7 +301,7 @@ async def _execute_attack_roll(session_id, req, db, user_id, *, continuation=Non
             dice_result=attack_prepare_result,
             special_action=attack_prepare_result,
             weapon_resource=prepared.weapon_resource,
-            reaction_prompt=maneuver_prompt,
+            reaction_prompt=defense_prompt or maneuver_prompt,
         ),
         db=db,
     )

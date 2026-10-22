@@ -8,7 +8,7 @@ from services.battle_master_service import battle_master_level, known_maneuvers
 from services.combat_death_save_service import turn_token
 from services.combat_reaction_command_service import reaction_command_payload
 from services.combat_command_service import remember_combat_response
-from services.combat_turn_state_service import get_turn_state, save_turn_state
+from services.combat_turn_state_service import get_turn_state
 from services.dnd_rules import roll_dice
 from services.state_revision_service import commit_revisioned, combat_revision_after_commit
 
@@ -86,12 +86,18 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
             item_key=req.maneuver_item_key)
     origin = pending.pop('attack_origin')
     pending.pop('maneuver_prompt', None)
+    defense_prompt = None
+    from services.combat_active_hit_service import stage_active_hit, save_active_attack
+    if req.reaction_type == 'precision_attack' and pending['hit']:
+        defense_prompt, _ = await stage_active_hit(db, session=session, combat=combat, character=character,
+            pending=pending, origin=origin, receipts=[{'key': f'reaction:{req.pending_reaction_id}',
+                'payload': reaction_command_payload(req)}])
     state = get_turn_state(combat, character.id)  # A self-targeted save may have installed a prompt.
     if pending['hit']:
         state['pending_attack'] = pending
     else:
         state.pop('pending_attack', None)
-    save_turn_state(combat, character.id, state)
+    state = save_active_attack(combat, character.id, state, pending)
     roll = pending['attack_roll']
     narration = f"{character.name}的攻击{'命中' if pending['hit'] else '未命中'}（{roll['attack_total']} vs AC{roll['target_ac']}）。"
     if req.reaction_type == 'maneuvering_attack':
@@ -115,11 +121,14 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
         'reaction_resolved': True, 'reaction_prompt': None, 'pending_maneuver': False,
         'narration': narration, 'dice_roll': dice,
         'maneuver': pending.get('maneuver'),
-        'pending_save': bool(save_prompt),
+        'pending_save': bool(save_prompt or defense_prompt), 'pending_defense': bool(defense_prompt),
         'dice_result': {'type': 'attack_maneuver', 'attack': deepcopy(roll), 'maneuver': pending.get('maneuver')}}
     if save_prompt and str(save_prompt['reactor_character_id']) == str(character.id):
         from services.combat_maneuver_save_service import public_save_prompt
         result['reaction_prompt'] = public_save_prompt(save_prompt)
+    if defense_prompt:
+        result['reaction_prompt'] = defense_prompt
+        result['narration'] += ' 等待目标选择护盾术。'
     remember_combat_response(session, key=origin['key'], combat_id=str(combat.id), actor_id=str(character.id),
         payload=origin['payload'], response=result)
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
@@ -131,5 +140,5 @@ async def resolve_precision_attack(db, *, session, combat, character, req):
     await _broadcast_combat(session, combat, CombatUpdate(action='attack_roll', actor_id=str(character.id),
         actor_name=character.name, target_id=pending['target_id'], target_name=pending['target_name'],
         attack_result=roll, narration=narration, dice_result=result['dice_result'],
-        class_resources=dict(character.class_resources or {})), db=db)
+        class_resources=dict(character.class_resources or {}), reaction_prompt=defense_prompt), db=db)
     return result

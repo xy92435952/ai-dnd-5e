@@ -304,6 +304,19 @@ it('waits for another player’s defense after Protection even when that prompt 
   expect(hook.result.current.reactionRetryPending).toBe(false)
 })
 
+it('returns active hit confirmation to its attacker without advancing AI or inventing damage', async () => {
+  sessionStorage.clear()
+  useReaction.mockReset().mockResolvedValue({ reaction_resolved: true, attack_roll_resumed: true,
+    reaction_prompt: null, remaining_slots: { '1st': 2 }, reaction_effect: { hit_blocked: false } })
+  const deps = props({ reactionPrompt: { trigger: 'incoming_attack', resolution_stage: 'before_hit_confirmation',
+    pending_reaction_id: 'active-hit', reactor_character_id: 'hero', target_id: 'ally', combat_id: 'battle' } })
+  const hook = renderHook(() => useCombatReactionFlow(deps))
+  await act(async () => hook.result.current.handleReaction('shield'))
+  expect(deps.showDice).not.toHaveBeenCalled()
+  expect(deps.setPlayerSpellSlots).toHaveBeenCalledWith({ '1st': 2 })
+  expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+})
+
 it('shows only the resumed attack die while another player must finish an interrupted move', async () => {
   sessionStorage.clear()
   const dice = { faces: 20, result: 12, rolls: [12, 18], count: 2, label: '移动触发的攻击' }

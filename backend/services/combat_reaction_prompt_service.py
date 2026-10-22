@@ -76,7 +76,7 @@ def build_reaction_prompt(
             "slot_level": "1st",
             "slots_remaining": p_slots.get("1st", 0),
             "effect": "+5 AC（持续到你的下个回合开始）",
-            "resulting_ac": incoming_ac + 5,
+            "resulting_ac": incoming_ac + (0 if 'shield_spell' in pending_reaction.get('target_conditions_before_damage', []) else 5),
             "damage_prevented": shield_preview["damage_prevented"],
             "blocked_attacks": shield_preview["blocked_attacks"],
         })
@@ -162,7 +162,11 @@ def build_reaction_prompt(
         })
 
     stage = pending_reaction.get("resolution_stage")
-    if stage == "before_damage":
+    if stage == "before_hit_confirmation":
+        available_reactions = [item for item in available_reactions if item['type'] == 'shield']
+        for item in available_reactions:
+            item['effect'] += '；' + ('可挡下本次攻击' if item['blocked_attacks'] else '本次攻击仍会命中')
+    elif stage == "before_damage":
         available_reactions = [item for item in available_reactions if item["type"] != "hellish_rebuke"]
     elif stage == "after_damage":
         available_reactions = [item for item in available_reactions if item["type"] == "hellish_rebuke"]
@@ -174,7 +178,7 @@ def build_reaction_prompt(
         return True, False, None
 
     damage_without_reaction = total_damage
-    if pending_reaction.get("damage_basis") == "raw_v1":
+    if pending_reaction.get("damage_basis") == "raw_v1" and stage != 'before_hit_confirmation':
         damage_without_reaction = resolve_incoming_damage(player_check, pending_reaction)
         for reaction in available_reactions:
             if reaction["type"] not in {"shield", "uncanny_dodge", "absorb_elements"}:

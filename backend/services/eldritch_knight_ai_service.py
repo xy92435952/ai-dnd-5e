@@ -50,6 +50,10 @@ async def resolve_companion_war_magic(db, *, session, combat, character, spell, 
         'target_id': prepared.pending_attack['target_id'], 'attack': prepared.attack_roll_result,
         'damage': 0, 'weapon_resource': prepared.weapon_resource}
     if prepared.attack_roll_result['hit']:
+        # This branch selects enemy stat blocks only; character defenses use
+        # the active-hit confirmation phase before committing this rider.
+        from services.eldritch_knight_service import record_eldritch_strike
+        record_eldritch_strike(character, combat, prepared.pending_attack['target_id'])
         resolved = await resolve_pending_attack_damage(db, session=session, combat=combat, player=character,
             attacker_entity_id=str(character.id), pending=prepared.pending_attack, enemies=enemies,
             damage_values=None, has_ally_adjacent_to=lambda *_args: False)

@@ -160,7 +160,7 @@ export function useCombatAttackFlow({
         addLog({ role: 'player', content: result.narration || (
           `${result.attacker_name} 攻击 ${result.target_name}：${result.hit ? '命中' : '未命中'}（${result.attack_total} vs AC${result.target_ac}）`
         ), log_type: 'combat', dice_result: { attack: buildAttackLogDice(result, result.hit) },
-        rule_result: result.pending_maneuver ? '等待战技选择' : result.hit ? (result.is_crit ? '暴击命中' : '攻击命中') : '攻击未命中',
+        rule_result: result.pending_defense ? '等待目标防御选择' : result.pending_maneuver ? '等待战技选择' : result.hit ? (result.is_crit ? '暴击命中' : '攻击命中') : '攻击未命中',
         state_changes: buildCombatStateChangeSummary(result),
         })
         if (result.pending_maneuver) {
@@ -168,6 +168,10 @@ export function useCombatAttackFlow({
           return
         }
         if (!result.hit) return
+        if (result.pending_defense) {
+          setReactionPrompt?.(result.reaction_prompt || null)
+          return
+        }
       }
 
       if (attack.maneuver_prompt || attack.pending_maneuver) {
@@ -176,7 +180,8 @@ export function useCombatAttackFlow({
         return
       }
       if (attack.pending_save || attack.maneuver?.save_pending) {
-        setError('正在等待目标完成战技豁免；选择完成后可继续结算本次攻击。')
+        setError(attack.pending_defense ? '正在等待目标选择护盾术；选择完成后可继续结算本次攻击。'
+          : '正在等待目标完成战技豁免；选择完成后可继续结算本次攻击。')
         needsRefresh = true
         return
       }
@@ -259,5 +264,5 @@ export function useCombatAttackFlow({
     setClassResources, setReactionPrompt, command, pendingAttack, pending, key, remember])
 
   return { handleAttack, onAttackManeuverResolved, attackNeedsRecovery: Boolean(command || pendingAttack),
-    attackWaitingForSave: Boolean(pending?.maneuver?.save_pending) }
+    attackWaitingForSave: Boolean(pending?.pending_defense || pending?.maneuver?.save_pending) }
 }

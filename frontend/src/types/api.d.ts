@@ -2969,6 +2969,11 @@ export interface components {
             /** Outcome */
             outcome?: string | null;
             /**
+             * Pending Defense
+             * @default false
+             */
+            pending_defense: boolean;
+            /**
              * Pending Maneuver
              * @default false
              */
