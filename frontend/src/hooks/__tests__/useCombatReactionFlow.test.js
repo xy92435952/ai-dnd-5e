@@ -52,6 +52,18 @@ describe('automatic AI reaction integration', () => {
 })
 
 describe('reaction command lifecycle', () => {
+  it.each([false, true])('resumes the saved AI turn only after all pushing choices finish (%s)', pending => {
+    sessionStorage.clear()
+    useReaction.mockReset().mockResolvedValue({ reaction_resolved: true, attack_roll_resumed: true,
+      ai_turn_resumable: !pending, pending_save: pending, pending_movement: pending,
+      reaction_prompt: pending ? { trigger: 'readied_attack', pending_reaction_id: 'next' } : null })
+    const deps = props()
+    const hook = renderHook(() => useCombatReactionFlow(deps))
+    return act(async () => {
+      await hook.result.current.handleReaction('decline')
+      expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: !pending })
+    })
+  })
   it('updates a pushed target after a third party defends without replacing the selected character resources', async () => {
     const next = { trigger: 'failed_saving_throw', reactor_character_id: 'pushed', pending_reaction_id: 'next-hazard' }
     useReaction.mockResolvedValue({ reaction_resolved: true, attack_roll_resumed: true,

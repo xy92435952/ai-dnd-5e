@@ -216,6 +216,7 @@ async def test_hazard_finishes_before_ready_and_next_push_step(client, db_sessio
         'actions': [{'name': 'Bow', 'damage': '1d6', 'attack_bonus': 5, 'range': 60}]}
     session.game_state = {**session.game_state, 'enemies': [*session.game_state['enemies'], enemy]}
     combat.entity_positions = {**combat.entity_positions, 'archer': {'x': 6, 'y': 8}}
+    combat.turn_order = [*combat.turn_order, {'character_id': 'archer', 'is_enemy': True}]
     combat.turn_states = {**combat.turn_states, 'archer': {'movement_max': 6, 'ready_action': {
         'action_type': kind, 'trigger': 'target_moves', 'target_id': ward.id, 'is_ranged': True,
         **({'move_to': {'x': 5, 'y': 8}} if kind == 'move' else {})}}}
@@ -239,8 +240,9 @@ async def test_hazard_finishes_before_ready_and_next_push_step(client, db_sessio
     if kind == 'move':
         assert effect['distance_ft'] == 5 and effect['blocked_by'] == 'occupied'
         assert combat.entity_positions[ward.id] == {'x': 5, 'y': 7}
-        oa.assert_awaited_once()
-        assert oa.call_args.kwargs['moving_id'] == 'archer'
+        assert effect['ready_action_results'][0]['distance_ft'] == 5
+        assert combat.entity_positions['archer'] == {'x': 5, 'y': 8}
+        oa.assert_not_called()  # The archer stays within the ward's reach.
     else:
         assert effect['distance_ft'] == 15
         oa.assert_not_called()

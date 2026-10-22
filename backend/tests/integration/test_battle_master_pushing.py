@@ -59,6 +59,7 @@ async def test_pushing_moves_only_after_damage_and_replays_once(client, db_sessi
             'derived': {'ac': 12, 'hp_max': 30, 'attack_bonus': 5, 'damage_dice': '1d6', 'damage_modifier': 0},
             'actions': [{'name': 'Bow', 'damage': '1d6', 'attack_bonus': 5, 'range': 60}]})
         combat.entity_positions = {**combat.entity_positions, 'archer': {'x': 8, 'y': 7}}
+        combat.turn_order = [*combat.turn_order, {'character_id': 'archer', 'is_enemy': True}]
         combat.turn_states = {**combat.turn_states, 'archer': {'movement_max': 6, 'ready_action': {
             'action_type': 'attack', 'trigger': 'target_moves', 'target_id': 'target', 'is_ranged': True}}}
         if mode == 'ready_block':
@@ -110,8 +111,11 @@ async def test_pushing_moves_only_after_damage_and_replays_once(client, db_sessi
     await db_session.refresh(session)
     assert hero.class_resources['superiority_dice_remaining'] == 2
     if mode == 'ready_block':
-        oa.assert_awaited_once()
-        assert oa.call_args.kwargs['moving_id'] == 'archer'
+        # Ready now uses the shared per-cell reaction movement executor. This
+        # route never leaves a hostile creature's reach, so it provokes no OA.
+        oa.assert_not_called()
+        assert combat.turn_states['archer']['reaction_used']
+        assert effect['ready_action_results'][0]['distance_ft'] == 10
         assert combat.entity_positions['archer'] == {'x': 8, 'y': 5}
         assert any(s.get('target_id') == 'archer' and s.get('position') == {'x': 8, 'y': 5} for s in result['target_results'])
     else:

@@ -122,6 +122,9 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
                     distance=chebyshev_distance(moved, pos) if can_approach else distance)
                 maneuvers.extend(sweeping_plans(actor, target, candidates=targets, positions=positions,
                     origin=moved if can_approach else origin, grid_data=grid_data, is_ranged=ranged))
+                from services.combat_ai_pushing_service import pushing_plans
+                maneuvers.extend(pushing_plans(actor, target, positions=positions,
+                    origin=moved if can_approach else origin, grid_data=grid_data))
                 for maneuver in maneuvers:
                     add('attack', target, score=score + maneuver['bonus'], reason=maneuver['reason'],
                         **{key: value for key, value in maneuver.items() if key not in {'bonus', 'reason'}},

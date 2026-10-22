@@ -3,6 +3,14 @@ import { buildAiTurnDiceResult } from '../combatAiTurnLogs'
 import { buildCombatLogView } from '../combatLog'
 
 describe('combatAiTurnLogs', () => {
+  it('keeps the final AI push effect in the readable dice log', () => {
+    const maneuver = { name: 'pushing', distance_ft: 15, requested_distance_ft: 15,
+      save: { total: 8, dc: 15, success: false }, hazards: [] }
+    const dice = buildAiTurnDiceResult({ attack_result: { d20: 15, hit: true }, damage: 21, maneuver_effect: maneuver })
+    expect(dice.maneuver_effect).toEqual(maneuver)
+    const view = buildCombatLogView({ role: 'companion', log_type: 'combat', dice_result: dice })
+    expect(view.sections.find(section => section.kind === 'dice').items.some(item => item.includes('15尺'))).toBe(true)
+  })
   it('shows the second target sweep even when the first AI attack missed', () => {
     const sweeping = { target_id: 'second', target_name: '相邻敌人', damage_roll: { total: 3 }, total_damage: 1 }
     const dice = buildAiTurnDiceResult({ attack_result: { d20: 1, hit: false }, damage: 9,

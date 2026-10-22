@@ -12,10 +12,10 @@ from services.combat_attack_maneuver_service import (
 )
 from services.dnd_rules import normalize_conditions
 
-HIT_MANEUVERS = {'trip', 'goading', 'menacing', 'disarm', 'distracting', 'sweeping'}
+HIT_MANEUVERS = {'trip', 'goading', 'menacing', 'disarm', 'distracting', 'sweeping', 'pushing'}
 LABELS = {'precision': '精准攻击', 'lunging': '突刺攻击', 'trip': '绊摔攻击',
     'goading': '挑衅攻击', 'menacing': '威吓攻击', 'disarm': '缴械攻击', 'distracting': '扰乱攻击',
-    'feinting': '佯攻攻击', 'sweeping': '横扫攻击'}
+    'feinting': '佯攻攻击', 'sweeping': '横扫攻击', 'pushing': '推离攻击'}
 
 
 def available_maneuvers(actor):
@@ -31,7 +31,7 @@ def attack_plan_options(actor, target, *, is_ranged, distance=0):
     from services.combat_held_item_service import held_items
     conditions = set(normalize_conditions(target.get('conditions', [])))
     options = []
-    for name in sorted(available_maneuvers(actor) - {'lunging', 'sweeping'}):
+    for name in sorted(available_maneuvers(actor) - {'lunging', 'sweeping', 'pushing'}):
         if name == 'feinting':
             from services.combat_ai_bonus_maneuver_service import available_bonus
             if distance > 1 or not available_bonus(actor, 'feinting'):
@@ -102,6 +102,10 @@ async def prepare_ai_hit(db, *, session, combat, actor, decision, target_id, res
         if str(enemy.get('id')) == str(target_id)), None)
     if actor is None or target is None or not result.attack_roll.get('hit'):
         return None
+    if name == 'pushing':
+        from services.combat_ai_pushing_service import can_prepare_push
+        if not can_prepare_push(actor, combat, decision, target_id):
+            return None
     pending = {'pending_attack_id': str(uuid4()), 'target_id': str(target_id), 'target_name': target['name'],
         'hit': True, 'is_crit': bool(result.attack_roll.get('is_crit')), 'is_ranged': is_ranged,
         'attack_roll': deepcopy(result.attack_roll), 'attack_origin': {'kind': 'ai_attack'},
@@ -127,7 +131,7 @@ async def prepare_ai_hit(db, *, session, combat, actor, decision, target_id, res
                     return None
                 item_key = choices[0]['key']
             await choose_saving_maneuver(db, session=session, combat=combat, character=actor,
-                pending=pending, name=name, item_key=item_key)
+                pending=pending, name=name, item_key=item_key, distance_ft=decision.get('maneuver_distance_ft'))
     pending['maneuver_damage'] = roll_attack_maneuver_damage(pending)
     result.damage += pending['maneuver_damage']['total']
     return pending

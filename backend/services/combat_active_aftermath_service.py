@@ -221,7 +221,12 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
         state.pop(FRAME, None)
         state.pop('pending_attack', None)
         save_turn_state(combat, owner_id, state)
-        root.update(await finish_attack_followups(db, session=session, combat=combat, player=source, pending=pending))
+        if (pending.get('attack_origin') or {}).get('kind') == 'ai_attack':
+            # The original AI turn performs its own turn-end and victory checks
+            # after this paid attack's displacement has finished.
+            root.update(combat_over=False, outcome=None, pending_movement=False)
+        else:
+            root.update(await finish_attack_followups(db, session=session, combat=combat, player=source, pending=pending))
         if root['combat_over']:
             from services.combat_source_maneuver_service import refresh_goading_snapshots
             await refresh_goading_snapshots(db, session, root['target_state'], root.get('target_results'))
@@ -229,6 +234,8 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
         'awaiting_attack': (prompt or {}).get('resolution_stage') == 'before_attack',
         'reaction_prompt': prompt, 'combat_revision': combat_revision_after_commit(db, session),
         'combat_over': root.get('combat_over', False), 'outcome': root.get('outcome')}
+    if (pending.get('attack_origin') or {}).get('kind') == 'ai_attack':
+        waiting['ai_turn_resumable'] = not prompts
     if (root.get('maneuver_effect') or {}).get('name') == 'pushing':
         from services.combat_pushing_hazard_service import refresh_pushing_states
         await refresh_pushing_states(db, session, combat, source, target, root)

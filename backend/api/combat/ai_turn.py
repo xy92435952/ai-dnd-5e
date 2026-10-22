@@ -203,6 +203,10 @@ async def _ai_combat_turn_locked(
     ai_atk_max, ai_move_max = await _calc_entity_turn_limits(db, session, actor_id)
     current_turn_state = _get_ts(combat, actor_id)
     resume_attack = current_turn_state.get("ai_attack_continuation")
+    # Paid attacks still need their log, turn-end and victory settlement even
+    # when a nested reaction incapacitates the source. No new attack is taken.
+    paid_attack_complete = bool((resume_attack or {}).get('post_attack')
+        or (resume_attack or {}).get('ai_aftermath_id'))
     current_confusion_turn = current_turn_state.get("confusion_turn") if isinstance(current_turn_state, dict) else None
     confusion_already_started = (
         isinstance(current_confusion_turn, dict)
@@ -238,7 +242,7 @@ async def _ai_combat_turn_locked(
     actor_full = ai_ctx["actor_full"]
 
     # 已死亡：跳过
-    if actor_hp <= 0 and not (resume_attack or {}).get('post_attack'):
+    if actor_hp <= 0 and not paid_attack_complete:
         if resume_attack:
             from services.combat_turn_state_service import save_turn_state
             state = _get_ts(combat, actor_id)
@@ -274,7 +278,7 @@ async def _ai_combat_turn_locked(
             "conditions": getattr(achar, "conditions", None) or [],
         }
     )
-    if is_incapacitated(actor_rule_state) and not (resume_attack or {}).get('post_attack'):
+    if is_incapacitated(actor_rule_state) and not paid_attack_complete:
         if resume_attack:
             from services.combat_turn_state_service import save_turn_state
             state = _get_ts(combat, actor_id)
