@@ -7,6 +7,8 @@ from services.dnd_rules import get_effective_derived, get_effective_hp_base, get
 
 def serialize_character(char: Any) -> dict:
     derived = get_effective_derived(char)
+    from services.weapon_grip_service import grip_options
+    derived = {**derived, 'weapon_grip_options': grip_options(char)}
     from services.dnd_rules import SPELL_PREPARATION_TYPE, _normalize_class
     base_hp_max = get_effective_hp_base(char, char.derived or {})
     return {

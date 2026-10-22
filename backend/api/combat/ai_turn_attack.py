@@ -351,9 +351,6 @@ async def handle_ai_attack_action(
 
         actor_ts = _get_ts(combat, actor_id)
         extra_adv = actor_ts.get("being_helped", False)
-        if extra_adv:
-            actor_ts["being_helped"] = False
-            _save_ts(combat, actor_id, actor_ts)
         target_dodging = target_is_dodging(
             combat=combat,
             target_id=target_id,
@@ -375,16 +372,6 @@ async def handle_ai_attack_action(
         ):
             extra_adv = True
         defender_interception = None
-        if target_is_enemy and not target_dodging:
-            defender_interception = apply_defender_interception(
-                combat=combat,
-                attacker_id=actor_id,
-                target_id=target_id,
-                enemies=enemies,
-                positions=positions,
-                get_turn_state_func=_get_ts,
-                save_turn_state_func=_save_ts,
-            )
 
         attacks_attempted = attack_offset
         for atk_idx in range(attack_offset, num_attacks):
@@ -416,14 +403,29 @@ async def handle_ai_attack_action(
                 inventory_changed = True
             # Continuations resume an authored sequence slot, including slots
             # skipped because their weapon was lost. Never repeat a later hit.
-            attacks_attempted = atk_idx + 1
             if achar:
                 from services.wild_shape_service import natural_weapon
                 natural = natural_weapon(achar, atk_idx)
                 if natural: attack_derived = {**actor_derived, 'natural_weapon_damage':natural['damage'],'damage_type':natural['damage_type']}
                 else:
                     from services.combat_weapon_profile_service import character_attack_profile
-                    attack_derived = character_attack_profile(achar, attack_derived, is_ranged=ai_is_ranged)
+                    from services.weapon_grip_service import attack_hand_extras
+                    attack_derived = {**attack_derived, '_attack_extra_hands': await attack_hand_extras(db, session, combat, achar)}
+                    try:
+                        attack_derived = character_attack_profile(achar, attack_derived, is_ranged=ai_is_ranged)
+                    except CombatAttackRollError as exc:
+                        all_narrations.append(f'{actor_name}：{exc.detail}')
+                        break
+            if attacks_attempted == attack_offset:
+                if actor_ts.get('being_helped'):
+                    actor_ts['being_helped'] = False
+                    _save_ts(combat, actor_id, actor_ts)
+                if target_is_enemy and not target_dodging:
+                    defender_interception = apply_defender_interception(
+                        combat=combat, attacker_id=actor_id, target_id=target_id,
+                        enemies=enemies, positions=positions,
+                        get_turn_state_func=_get_ts, save_turn_state_func=_save_ts)
+            attacks_attempted = atk_idx + 1
             from services.combat_fear_service import fear_in_sight
             from services.combat_distracting_service import consume_distracting
             distracted = await consume_distracting(db, session=session, combat=combat, target_id=target_id, attacker_id=actor_id, enemies=enemies)

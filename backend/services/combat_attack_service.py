@@ -104,12 +104,10 @@ def resolve_melee_attack(
         mods = attacker_derived.get("ability_modifiers", {})
         raw_mod = mods.get("dex", 0) if is_ranged else mods.get("str", 0)
         dmg_mod = 0 if is_offhand and not attacker_derived.get("two_weapon_fighting", False) else raw_mod
-        style_effects = attacker_derived.get("style_effects", {})
-        use_gwf = not is_ranged and not is_offhand and style_effects.get("reroll_low", False)
         natural_damage = attacker_derived.get('natural_weapon_damage')
         profile = attacker_derived.get('_weapon_profile')
+        use_gwf = bool((profile or {}).get('great_weapon_fighting'))
         if profile:
-            use_gwf = use_gwf and profile.get('two_handed', False)
             if use_gwf:
                 from services.dnd_rules import roll_dice_gwf
                 damage_roll = roll_dice_gwf(profile['dice'])
@@ -120,14 +118,11 @@ def resolve_melee_attack(
                 damage_roll = roll_dice(profile['dice'])
         elif natural_damage:
             damage_roll = roll_dice(natural_damage)
-        elif use_gwf:
-            from services.dnd_rules import roll_dice_gwf
-            damage_roll = roll_dice_gwf(f"1d{hit_die}+{dmg_mod}")
         else:
             damage_roll = roll_dice(f"1d{hit_die}+{dmg_mod}")
         damage = damage_roll["total"]
-        if profile and profile.get('dueling_bonus') and damage_roll.get('rolls'):
-            # Apply the flat style modifier before the final zero minimum.
+        if profile and damage_roll.get('rolls'):
+            # Combine weapon, critical and flat modifiers before the zero minimum.
             damage = sum(damage_roll['rolls']) + profile['modifier']
         if attack_roll["is_crit"]:
             if profile:
@@ -139,12 +134,12 @@ def resolve_melee_attack(
                     else:
                         extra = roll_dice(profile['base_dice'])
                     damage_roll['critical_rolls'] = extra.get('rolls', [])
+                    if use_gwf:
+                        damage_roll['critical_gwf_rerolls'] = extra.get('gwf_rerolls', [])
+                        damage_roll['critical_gwf_original_rolls'] = extra.get('gwf_original_rolls', extra.get('rolls', []))
             elif natural_damage:
                 import re
                 extra = roll_dice(re.match(r'\d+d\d+', natural_damage).group())
-            elif use_gwf:
-                from services.dnd_rules import roll_dice_gwf
-                extra = roll_dice_gwf(f"1d{hit_die}")
             else:
                 extra = roll_dice(f"1d{hit_die}")
             damage += extra["total"]

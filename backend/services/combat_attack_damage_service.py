@@ -104,6 +104,7 @@ async def resolve_pending_attack_damage(
         is_crit=is_crit,
         damage_values=damage_values,
         damage_dice=pending.get("damage_dice"),
+        great_weapon_fighting=bool((pending.get('weapon_profile') or {}).get('great_weapon_fighting')),
     )
 
     damage, extra_damage_notes, dueling_bonus, rage_bonus, feat_power_bonus_dmg = apply_basic_damage_bonuses(

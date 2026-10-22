@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import CharacterCommandRecovery from '../inventory/CharacterCommandRecovery'
+import WeaponGripControls from '../inventory/WeaponGripControls'
 import { getCombatTurnToken } from '../../utils/combat'
 import { charactersApi } from '../../api/client'
 import {
@@ -83,6 +84,10 @@ export default function CombatQuickInventory({
   const statusReason = busy ? '正在使用物品' : disabledReason
   const controlsDisabled = disabled || actionUsed || waitingTurn || busy
   const objectCostsAction = Boolean(turnState?.object_interaction_used)
+  const gripDisabled = disabled || waitingTurn || busy || Boolean(pendingCommand)
+    || Boolean(turnState?.pending_attack && !turnState.pending_attack.used)
+    || Boolean(turnState?.pending_spell && !turnState.pending_spell.used)
+    || Boolean(turnState?.pending_smite && !turnState.pending_smite.used)
   const equipmentDisabled = disabled || waitingTurn || busy || Boolean(pendingCommand) || (objectCostsAction && actionUsed)
   const handlePickup = async item => {
     if (equipmentDisabled || busyRef.current) return
@@ -105,14 +110,16 @@ export default function CombatQuickInventory({
       if (activeGeneration === generation.current) { busyRef.current = false; setBusyName('') }
     }
   }
-  const handleHeldItem = async (item, index) => {
-    if (equipmentDisabled || busyRef.current) return
+  const handleHeldItem = async (item, index, gripSelection = null) => {
+    if ((gripSelection ? gripDisabled : equipmentDisabled) || busyRef.current) return
     busyRef.current = true
     const activeGeneration = generation.current
     setBusyName(item.name)
     setMessage('')
     try {
-      const payload = await charactersApi.changeHeldItem(player.id, {
+      const payload = gripSelection ? await charactersApi.changeWeaponGrip(player.id, {
+        ...gripSelection, combat_id: combat?.combat_id || combat?.id, expected_turn_token: getCombatTurnToken(combat),
+      }) : await charactersApi.changeHeldItem(player.id, {
         item_name: item.name, item_index: index, item_category: 'weapon', item_snapshot: item,
         held: !item.equipped, allow_action: objectCostsAction,
         combat_id: combat?.combat_id || combat?.id, expected_turn_token: getCombatTurnToken(combat),
@@ -191,6 +198,8 @@ export default function CombatQuickInventory({
           </button>)}
         </div>
       </details>}
+      <WeaponGripControls character={player} disabled={gripDisabled}
+        onChange={selection => handleHeldItem(selection.item_snapshot, selection.item_index, selection)} />
       {groundItems.length > 0 && <details className="combat-held-equipment" open>
         <summary>地面物品 · {groundItems.length}</summary>
         <p className="combat-quick-inventory-hint">需要一只空手，并在物品5尺内。{objectCostsAction ? '本次拾取需要一个动作。' : '本回合可免费拾取一件物品。'}</p>

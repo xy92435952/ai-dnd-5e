@@ -223,8 +223,10 @@ async def resolve_opportunity_attacks(
         moving_turn_state = dict(moving_turn_state_override) if moving_turn_state_override is not None else get_turn_state(combat, moving_id)
 
         player = await db.get(Character, session.player_character_id)
+        player_attack_derived = await _available_character_attack(db, session, combat, player) if player else None
         if (
             player
+            and player_attack_derived is not None
             and player.hp_current > 0
             and can_take_reaction(player)
             and not mobile_blocks_opportunity_from(moving_turn_state, session.player_character_id)
@@ -258,7 +260,7 @@ async def resolve_opportunity_attacks(
                         advantage = True
                     result = svc.resolve_melee_attack(
                         combat=combat,
-                        attacker_derived=player.derived or {},
+                        attacker_derived=player_attack_derived,
                         attacker_entity=player, target_id=moving_id,
                         fear_visible=await fear_in_sight(db, player, combat=combat, session=session, positions=positions),
                         target_derived=moving_enemy.get("derived", {}),
@@ -345,6 +347,9 @@ async def resolve_opportunity_attacks(
                 continue
             if not can_take_reaction(companion):
                 continue
+            companion_attack_derived = await _available_character_attack(db, session, combat, companion)
+            if companion_attack_derived is None:
+                continue
             companion_position = positions.get(str(companion_id))
             if not companion_position:
                 continue
@@ -377,7 +382,7 @@ async def resolve_opportunity_attacks(
                     advantage = True
                 result = svc.resolve_melee_attack(
                     combat=combat,
-                    attacker_derived=get_effective_derived(companion),
+                    attacker_derived=companion_attack_derived,
                     attacker_entity=companion, target_id=moving_id,
                     fear_visible=await fear_in_sight(db, companion, combat=combat, session=session, positions=positions),
                     target_derived=moving_enemy.get("derived", {}),
@@ -524,6 +529,19 @@ def _actor_field(actor: Any, key: str) -> Any:
 
 def _actor_name(actor: Any) -> str:
     return str(_actor_field(actor, "name") or "Sentinel")
+
+
+async def _available_character_attack(db, session, combat, actor):
+    from services.weapon_grip_service import attack_hand_extras
+    from services.combat_weapon_profile_service import character_attack_profile
+    from services.combat_attack_roll_service import CombatAttackRollError
+    derived = {**get_effective_derived(actor), '_attack_extra_hands': await attack_hand_extras(db, session, combat, actor)}
+    if derived.get('natural_weapon_damage'):
+        return derived
+    try:
+        return character_attack_profile(actor, derived)
+    except CombatAttackRollError:
+        return None  # No illegal attack or spent reaction when the second hand is occupied.
 
 
 async def _add_sneak_attack(db, session, combat, actor, target, enemies, positions, result, notes):

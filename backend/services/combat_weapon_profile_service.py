@@ -1,16 +1,8 @@
 """Selected physical weapon statistics, independent of a class's Hit Die."""
 import re
 
-from services.dnd_data import WEAPONS
 from services.combat_attack_roll_service import CombatAttackRollError
-
-
-def weapon_data(weapon):
-    if not weapon:
-        return {}
-    name = weapon.get('name')
-    catalog = WEAPONS.get(name) or next((row for row in WEAPONS.values() if row.get('zh') == name), {})
-    return {**catalog, **weapon}
+from services.weapon_grip_service import weapon_data, attack_grip, two_handed_damage
 
 
 def dueling_damage_bonus(derived, weapon, equipment):
@@ -78,6 +70,11 @@ def build_weapon_profile(derived, weapon, *, is_ranged=False, is_offhand=False, 
             'modifier': value, 'attack_bonus': attack_bonus, 'ability': 'str',
             'damage_type': 'bludgeoning', 'unarmed': True, 'sneak_attack_eligible': False}
     damage = str(data.get('damage') or '').strip().lower().replace(' ', '')
+    grip = attack_grip(data, is_ranged=is_ranged, equipment=equipment,
+        extra_hands=derived.get('_attack_extra_hands', 0))
+    if grip == 'two_handed' and two_handed_damage(data) and not is_ranged:
+        # Preserve authored magic flat modifiers while replacing the weapon die.
+        damage = two_handed_damage(data)
     match = re.fullmatch(r'(\d+)d(\d+)([+-]\d+)?', damage)
     if not match or int(match.group(1)) < 1 or int(match.group(2)) < 2:
         raise CombatAttackRollError(400, '该武器缺少有效伤害数据，请先修复装备记录。')
@@ -91,9 +88,12 @@ def build_weapon_profile(derived, weapon, *, is_ranged=False, is_offhand=False, 
         'base_dice': base, 'hit_die': int(match.group(2)), 'modifier': flat + modifier,
         'attack_bonus': attack_bonus, 'ability': ability,
         'damage_type': data.get('damage_type', 'bludgeoning'), 'unarmed': False,
-        'dueling_bonus': dueling_damage_bonus(derived, weapon, equipment),
+        'dueling_bonus': dueling_damage_bonus(derived, {**weapon, 'grip': grip}, equipment),
         'sneak_attack_eligible': finesse or 'ranged' in weapon_type or '远程' in weapon_type,
-        'two_handed': any('two-handed' in prop or '双手' in prop for prop in properties)}
+        'grip': grip, 'two_handed': grip == 'two_handed',
+        'great_weapon_fighting': bool(grip == 'two_handed' and not is_ranged and not data.get('natural')
+            and ('melee' in weapon_type or '近战' in weapon_type)
+            and (derived.get('style_effects') or {}).get('reroll_low'))}
 
 
 def with_weapon_profile(derived, weapon, *, is_ranged=False, is_offhand=False, equipment=None):

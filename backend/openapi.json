@@ -8018,6 +8018,89 @@
         },
         "title": "WeaponBondRequest",
         "type": "object"
+      },
+      "WeaponGripRequest": {
+        "properties": {
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_session_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Session Revision"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
+          "grip": {
+            "enum": [
+              "one_handed",
+              "two_handed"
+            ],
+            "title": "Grip",
+            "type": "string"
+          },
+          "item_index": {
+            "minimum": 0.0,
+            "title": "Item Index",
+            "type": "integer"
+          },
+          "item_name": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Item Name",
+            "type": "string"
+          },
+          "item_snapshot": {
+            "additionalProperties": true,
+            "title": "Item Snapshot",
+            "type": "object"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          }
+        },
+        "required": [
+          "item_name",
+          "item_index",
+          "item_snapshot",
+          "grip"
+        ],
+        "title": "WeaponGripRequest",
+        "type": "object"
       }
     }
   },
@@ -9375,6 +9458,56 @@
           }
         },
         "summary": "Bind Weapon",
+        "tags": [
+          "characters"
+        ]
+      }
+    },
+    "/characters/{character_id}/weapon-grip": {
+      "post": {
+        "operationId": "set_weapon_grip_characters__character_id__weapon_grip_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WeaponGripRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Weapon Grip",
         "tags": [
           "characters"
         ]

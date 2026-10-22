@@ -32,11 +32,27 @@ from schemas.character_requests import (
     RecallWeaponRequest,
     HeldItemRequest,
     GroundItemRequest,
+    WeaponGripRequest,
 )
 from schemas.game_responses import AmmoUpdateResult, GoldUpdateResult
 from services.shop_pricing_service import build_shop_inventory
 
 router = APIRouter(prefix="/characters", tags=["characters"])
+
+
+@router.post('/{character_id}/weapon-grip')
+@campaign_character_write('item')
+async def set_weapon_grip(character_id: str, req: WeaponGripRequest,
+        db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    from models import Session, CombatState
+    from sqlalchemy import select
+    from services.weapon_grip_service import attack_hand_extras, change_weapon_grip
+    char = await _load_character_or_404(db, character_id, user_id=user_id, write=True)
+    session = await db.get(Session, char.session_id) if char.session_id else None
+    combat = (await db.scalar(select(CombatState).where(CombatState.session_id == session.id)
+        .order_by(CombatState.created_at.desc()))) if session and session.combat_active else None
+    extras = await attack_hand_extras(db, session, combat, char)
+    return change_weapon_grip(char, req, extra_hands=extras)
 
 
 @router.post('/{character_id}/ground-item')

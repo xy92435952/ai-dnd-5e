@@ -12,6 +12,29 @@ ACTION_PREDICTION_MAP = {
 }
 
 
+def weapon_damage_average(expression, flat_bonus=0, *, great_weapon_fighting=False, critical=False):
+    """Mean of the same weapon dice, including one reroll and the zero floor."""
+    match = re.fullmatch(r'(\d+)d(\d+)([+-]\d+)?', expression)
+    if not match:
+        return max(0, int(expression) + flat_bonus)
+    count, sides = int(match[1]) * (2 if critical else 1), int(match[2])
+    modifier = int(match[3] or 0) + flat_bonus
+    mean = (sides + 1) / 2 + ((sides - 2) / sides if great_weapon_fighting else 0)
+    if modifier >= -count:
+        return count * mean + modifier
+    # Only the lower tail needs enumeration when a negative modifier can clamp
+    # the sum. Track sums below -modifier; all higher sums keep their raw mean.
+    distribution = {0: 1.0}
+    for _ in range(count):
+        updated = {}
+        for total, probability in distribution.items():
+            for value in range(1, min(sides, -modifier - total - 1) + 1):
+                weight = (2 / sides**2 + (1 / sides if value > 2 else 0)) if great_weapon_fighting else 1 / sides
+                updated[total + value] = updated.get(total + value, 0) + probability * weight
+        distribution = updated
+    return count * mean + modifier + sum(-(total + modifier) * p for total, p in distribution.items())
+
+
 def get_damage_range(damage_dice: str, flat_bonus: int = 0) -> tuple[int, int]:
     notation = str(damage_dice or "").strip().lower().replace(" ", "")
     if not notation or notation == "—":
@@ -147,9 +170,11 @@ def build_combat_prediction(
         # ammunition or rolling dice. Later hit effects are deliberately excluded.
         dueling_bonus = weapon_profile.get('dueling_bonus', 0)
         damage_min, damage_max = get_damage_range(weapon_profile["dice"], dueling_bonus)
-        damage_average = (damage_min + damage_max) / 2
-        dice_average = damage_average - weapon_profile["modifier"] - dueling_bonus
-        expected_damage = round(hit_rate * damage_average + crit_rate * dice_average, 1)
+        damage_average = weapon_damage_average(weapon_profile['dice'], dueling_bonus,
+            great_weapon_fighting=weapon_profile.get('great_weapon_fighting', False))
+        critical_average = weapon_damage_average(weapon_profile['dice'], dueling_bonus,
+            great_weapon_fighting=weapon_profile.get('great_weapon_fighting', False), critical=True)
+        expected_damage = round((hit_rate - crit_rate) * damage_average + crit_rate * critical_average, 1)
         damage_types = {"slashing": "切割", "piercing": "穿刺", "bludgeoning": "钝击"}
         expression = weapon_profile['dice']
         if dueling_bonus:
@@ -177,6 +202,8 @@ def build_combat_prediction(
     return {
         **({"weapon_name": weapon_profile["name"],
             "dueling_bonus": weapon_profile.get('dueling_bonus', 0),
+            "weapon_grip": weapon_profile.get('grip'),
+            "great_weapon_fighting": weapon_profile.get('great_weapon_fighting', False),
             "preview_note": "基础武器预览；额外伤害、目标抗性和反应以实际结算为准"} if weapon_profile else {}),
         "target": {
             "name": target["name"],

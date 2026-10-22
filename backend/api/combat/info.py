@@ -236,12 +236,15 @@ async def predict_action_endpoint(
         if req.weapon_name and (not weapon or weapon.get("name") != req.weapon_name):
             raise HTTPException(400, "所选武器不可用，请刷新角色装备")
         try:
+            from services.weapon_grip_service import attack_hand_extras
+            a_derived = {**a_derived, '_attack_extra_hands': await attack_hand_extras(db, session, combat, attacker)}
             a_derived = with_weapon_profile(a_derived, weapon, is_ranged=req.is_ranged, equipment=attacker.equipment or {})
         except CombatAttackRollError as exc:
             raise HTTPException(exc.status_code, exc.detail) from exc
         profile = a_derived['_weapon_profile']
         weapon_profile = {'name': profile['name'], 'dice': profile['dice'],
-            'modifier': profile['modifier'], 'type': profile['damage_type'], 'dueling_bonus': profile.get('dueling_bonus', 0)}
+            'modifier': profile['modifier'], 'type': profile['damage_type'], 'dueling_bonus': profile.get('dueling_bonus', 0),
+            'grip': profile.get('grip'), 'great_weapon_fighting': profile.get('great_weapon_fighting', False)}
         if not req.is_ranged:
             from services.combat_ammunition_service import melee_weapon_reach
             from services.combat_grid_service import check_attack_range

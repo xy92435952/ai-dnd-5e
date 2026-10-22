@@ -239,6 +239,7 @@ def roll_pending_damage(
     is_crit: bool,
     damage_values: list[int] | None = None,
     damage_dice: str | None = None,
+    great_weapon_fighting: bool = False,
 ) -> PendingDamageRoll:
     """Roll the saved weapon dice, then all its dice again on a critical hit.
 
@@ -266,9 +267,19 @@ def roll_pending_damage(
         damage_roll_result["total"] = sum(damage_values) + dmg_mod
         damage = damage_roll_result["total"]
 
+    if great_weapon_fighting:
+        from services.dnd_dice import reroll_low_weapon_dice
+        damage_roll_result = reroll_low_weapon_dice(damage_roll_result, sides)
+        damage_rolls = damage_roll_result['rolls']
+        damage = damage_roll_result['total']
+
     crit_extra = 0
     if is_crit:
         extra = roll_dice(base_dice)
+        if great_weapon_fighting:
+            extra = reroll_low_weapon_dice(extra, sides)
+            damage_roll_result['critical_gwf_rerolls'] = extra.get('gwf_rerolls', [])
+            damage_roll_result['critical_gwf_original_rolls'] = extra.get('gwf_original_rolls', extra['rolls'])
         crit_extra = extra["total"]
         damage_roll_result["critical_rolls"] = extra.get("rolls", [])
         damage = max(0, sum(damage_rolls) + dmg_mod + crit_extra)

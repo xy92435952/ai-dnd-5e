@@ -135,6 +135,13 @@ class HeldItemRequest(CharacterCommand):
     allow_action: bool = False
 
 
+class WeaponGripRequest(CharacterCommand):
+    item_name: str = Field(min_length=1, max_length=160)
+    item_index: int = Field(ge=0)
+    item_snapshot: dict
+    grip: Literal['one_handed', 'two_handed']
+
+
 class GroundItemRequest(CharacterCommand):
     ground_item_id: str = Field(min_length=1, max_length=100)
     allow_action: bool = False

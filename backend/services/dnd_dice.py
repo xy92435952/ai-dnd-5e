@@ -158,20 +158,28 @@ def roll_dice_gwf(notation: str) -> dict:
     match = re.match(r"^(\d*)d(\d+)([+-]\d+)?$", notation.strip().lower())
     if not match:
         return result
-    sides = int(match.group(2))
+    return reroll_low_weapon_dice(result, int(match.group(2)))
+
+
+def reroll_low_weapon_dice(result, sides):
+    """Reroll each original 1/2 once and retain an auditable dice history."""
+    result = {**result}
+    original = list(result['rolls'])
     new_rolls = []
-    rerolled = False
-    for r in result["rolls"]:
+    rerolls = []
+    for index, r in enumerate(original):
         if r <= 2:
             new_r = random.randint(1, sides)
             new_rolls.append(new_r)
-            rerolled = True
+            rerolls.append({'index': index, 'original': r, 'result': new_r})
         else:
             new_rolls.append(r)
-    if rerolled:
+    if rerolls:
         result["rolls"] = new_rolls
         result["total"] = max(0, sum(new_rolls) + result["bonus"])
         result["gwf_rerolled"] = True
+        result['gwf_original_rolls'] = original
+        result['gwf_rerolls'] = rerolls
     return result
 
 

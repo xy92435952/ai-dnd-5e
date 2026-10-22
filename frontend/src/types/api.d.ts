@@ -536,6 +536,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/characters/{character_id}/weapon-grip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Weapon Grip */
+        post: operations["set_weapon_grip_characters__character_id__weapon_grip_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/game/action": {
         parameters: {
             query?: never;
@@ -5249,6 +5266,30 @@ export interface components {
             /** Request Id */
             request_id?: string | null;
         };
+        /** WeaponGripRequest */
+        WeaponGripRequest: {
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Session Revision */
+            expected_session_revision?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
+            /**
+             * Grip
+             * @enum {string}
+             */
+            grip: "one_handed" | "two_handed";
+            /** Item Index */
+            item_index: number;
+            /** Item Name */
+            item_name: string;
+            /** Item Snapshot */
+            item_snapshot: {
+                [key: string]: unknown;
+            };
+            /** Request Id */
+            request_id?: string | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -6208,6 +6249,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["WeaponBondRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_weapon_grip_characters__character_id__weapon_grip_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WeaponGripRequest"];
             };
         };
         responses: {

@@ -7,6 +7,7 @@ vi.mock('../../../api/client', () => ({
   charactersApi: {
     useItem: vi.fn(),
     changeHeldItem: vi.fn(),
+    changeWeaponGrip: vi.fn(),
     pickupGroundItem: vi.fn(),
     pendingCommand: vi.fn(() => null),
     recoverCommand: vi.fn(),
@@ -19,6 +20,35 @@ beforeEach(() => {
   })
 
 describe('CombatQuickInventory', () => {
+  it('switches versatile grip after spending actions with the exact item and turn snapshot', async () => {
+    const item = { name: 'Longsword', equipped: true, grip: 'one_handed', quantity: 1 }
+    const player = { id: 'hero', equipment: { weapons: [item] }, derived: { weapon_grip_options: [{
+      item_name: 'Longsword', item_index: 0, grip: 'one_handed', one_handed_dice: '1d8', two_handed_dice: '1d10',
+    }] } }
+    const onRefresh = vi.fn().mockResolvedValue({})
+    charactersApi.changeWeaponGrip.mockResolvedValue({ narration: '改用双手攻击' })
+    render(<CombatQuickInventory session={{ player }}
+      combat={{ combat_id: 'battle', round_number: 1, current_turn_index: 0, turn_order: [{ character_id: 'hero' }] }}
+      turnState={{ action_used: true, object_interaction_used: true }} onRefresh={onRefresh} />)
+    const selector = screen.getByRole('combobox', { name: 'Longsword攻击持握方式' })
+    expect(selector).not.toBeDisabled()
+    fireEvent.change(selector, { target: { value: 'two_handed' } })
+    await waitFor(() => expect(charactersApi.changeWeaponGrip).toHaveBeenCalledExactlyOnceWith('hero', {
+      item_name: 'Longsword', item_index: 0, item_snapshot: item, grip: 'two_handed',
+      combat_id: 'battle', expected_turn_token: '1:0:hero',
+    }))
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false }))
+  })
+
+  it('blocks grip selection while an attack still awaits damage', () => {
+    const item = { name: 'Longsword', equipped: true }
+    render(<CombatQuickInventory session={{ player: { id: 'hero', equipment: { weapons: [item] },
+      derived: { weapon_grip_options: [{ item_name: 'Longsword', item_index: 0, grip: 'one_handed',
+        one_handed_dice: '1d8', two_handed_dice: '1d10' }] } } }}
+      turnState={{ pending_attack: { used: false, hit: true } }} />)
+    expect(screen.getByRole('combobox', { name: 'Longsword攻击持握方式' })).toBeDisabled()
+  })
+
   it('offers visible ground items and binds pickup to the current actor and turn', async () => {
     const onRefresh = vi.fn().mockResolvedValue({})
     charactersApi.pickupGroundItem.mockResolvedValue({ narration: '拾起匕首' })

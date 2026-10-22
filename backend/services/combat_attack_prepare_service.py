@@ -180,7 +180,11 @@ async def prepare_attack_roll(
     if not in_range:
         raise CombatAttackRollError(400, range_error or "目标不在攻击范围内")
 
+    from services.weapon_grip_service import attack_hand_extras, attack_grip, weapon_data
+    player_derived = {**player_derived, '_attack_extra_hands': await attack_hand_extras(db, session, combat, player)}
     weapon_equipment = deepcopy(player.equipment or {})
+    attack_grip(weapon_data(range_weapon), is_ranged=is_ranged, equipment=weapon_equipment,
+        extra_hands=player_derived['_attack_extra_hands'])
     if form:
         natural = natural_weapon(player, int(turn_state.get('attacks_made',0)))
         weapon_resource_use = WeaponResourceUse(weapon=natural, weapon_name=natural['name'])

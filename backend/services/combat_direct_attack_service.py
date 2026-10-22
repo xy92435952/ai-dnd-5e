@@ -139,7 +139,13 @@ async def prepare_direct_attack(
         attack_advantage = True
         turn_state["being_helped"] = False
 
+    from services.weapon_grip_service import attack_hand_extras, attack_grip, weapon_data
+    from services.combat_ammunition_service import choose_attack_weapon
+    from services.wild_shape_service import natural_weapon
+    player_derived = {**player_derived, '_attack_extra_hands': await attack_hand_extras(db, session, combat, player)}
     weapon_equipment = deepcopy(getattr(player, 'equipment', None) or {})
+    attack_grip(weapon_data(natural_weapon(player) or choose_attack_weapon(weapon_equipment, is_ranged=is_ranged)),
+        is_ranged=is_ranged, equipment=weapon_equipment, extra_hands=player_derived['_attack_extra_hands'])
     weapon_resource_use = consume_attack_weapon_resource(player, is_ranged=is_ranged)
     weapon_resource = weapon_resource_use.to_dict() or None
 

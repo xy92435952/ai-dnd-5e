@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import CharacterCommandRecovery from './CharacterCommandRecovery'
 import WeaponBondPanel from './WeaponBondPanel'
 import BattleMasterObservationPanel from './BattleMasterObservationPanel'
+import WeaponGripControls from './WeaponGripControls'
 import { charactersApi } from '../../api/client'
 import {
   canSellInventoryItem,
@@ -241,6 +242,8 @@ export default function InventoryPanel({ character, partyMembers = [], onCharact
       </div>
 
       {renderEquippable(sections.weapons, <SwordIcon size={11} color="var(--red-light)" />)}
+      <WeaponGripControls character={character} disabled={Boolean(busyKey) || !canTrade}
+        onChange={params => runAction('weapon-grip', () => charactersApi.changeWeaponGrip(character.id, params), payload => payload.narration)} />
       {renderEquippable(sections.armor, <ShieldIcon size={11} color="var(--blue-light)" />)}
       {renderEquippable(sections.shield, <DefendIcon size={11} color="var(--blue-light)" />)}
 

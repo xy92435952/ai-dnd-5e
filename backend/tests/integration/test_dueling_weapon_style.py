@@ -17,7 +17,7 @@ def duelist(hero, name='Longsword', other=False):
     hero.fighting_style = 'Dueling'
     hero.ability_scores = dict(str=16, dex=12, con=14, int=10, wis=10, cha=10)
     hero.equipment = {'weapons': [{'name': name, 'equipped': True, 'quantity': 1}],
-        'shield': {'equipped': not other}}
+        'shield': {'equipped': not other and name != 'Greatsword'}}
     if other: hero.equipment['weapons'].append({'name': 'Dagger', 'equipped': True})
     hero.class_resources = {}
     hero.derived = calc_derived('Fighter', 3, hero.ability_scores, 'Champion',
