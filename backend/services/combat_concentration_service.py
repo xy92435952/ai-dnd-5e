@@ -46,7 +46,7 @@ async def do_concentration_check(
     char,
     damage: int,
     session_id: str,
-    *, session=None, combat=None, continuation=None,
+    *, session=None, combat=None, continuation=None, context='专注豁免',
 ) -> Optional[GameLog]:
     """
     受伤后的专注中断检定。
@@ -88,7 +88,7 @@ async def do_concentration_check(
         check['broke'] = not check['roll_result'].get('success', not check['broke'])
         if (combat is not None and continuation and not is_ai_controlled(session, char)
                 and can_reroll_save(char, check['roll_result'])):
-            prompt = build_indomitable_prompt(char, combat, check['roll_result'], context='专注豁免',
+            prompt = build_indomitable_prompt(char, combat, check['roll_result'], context=context,
                 continuation={**continuation, 'kind': 'concentration', 'turn_token': turn_token(combat), 'check': check})
             state = get_turn_state(combat, char.id)
             state[PENDING_INDOMITABLE] = prompt

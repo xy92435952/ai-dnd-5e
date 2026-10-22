@@ -78,6 +78,25 @@ describe('combatHazards', () => {
     )
   })
 
+  it.each([false, true])('shows the injury and its separate concentration result (broken=%s)', broke => {
+    const check = { type: 'concentration', spell_name: 'Bless', dc: 10, total: broke ? 8 : 20, broke }
+    const hazard = { ...savedHazard, concentration_check: check }
+    const text = formatHazardLog(hazard)
+    expect(text).toContain('敏捷豁免 17 vs DC13 成功')
+    expect(text).toContain('受到 4 闪电伤害（HP 10→6）')
+    expect(text).toContain(`专注豁免 ${check.total} vs DC10，${broke ? '专注中断' : '维持专注'}【Bless】`)
+    expect(buildHazardDiceResult(hazard).concentration_check).toEqual(check)
+    expect(buildHazardDiceResult(hazard).total_damage).toBe(4)
+  })
+
+  it('explains automatic concentration loss without inventing a roll', () => {
+    const hazard = { ...savedHazard, hp_after: 0,
+      concentration_check: { automatic: true, broke: true, spell_name: 'Web', reason: 'incapacitated' } }
+    expect(formatHazardLog(hazard)).toContain('失去行动能力，专注中断【Web】')
+    expect(formatHazardLog(hazard)).not.toContain('专注豁免')
+    expect(buildHazardDiceResult(hazard).concentration_check.automatic).toBe(true)
+  })
+
   it('builds combat-log dice payloads that expose hazard saves, damage dice, and final damage', () => {
     const dice = buildHazardDiceResult(savedHazard)
 

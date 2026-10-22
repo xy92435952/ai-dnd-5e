@@ -6,7 +6,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from models import GameLog
 from services.combat_hazard_decision_service import hazard_with_choice, hazard_choice_response
-from services.combat_hazard_service import apply_hazard_damage_to_character, hazard_result_to_log_text
+from services.combat_hazard_service import hazard_result_to_log_text
 
 
 async def begin_turn_start_hazard(db, *, session, combat, entity_id, after):
@@ -82,28 +82,37 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
     if (str(current.get('character_id')) != str(character.id)
             or (combat.entity_positions or {}).get(str(character.id)) != continuation['position']):
         raise HTTPException(409, '回合开始危险豁免的角色或位置已经改变，请刷新。')
-    result = apply_hazard_damage_to_character(character, continuation['hazard'], saving_throw=save)
+    from services.combat_hazard_concentration_service import apply_hazard_with_concentration
+    result, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
+        character=character, continuation=continuation, save=save, req=req)
     narration = hazard_result_to_log_text(result)
-    db.add(GameLog(session_id=session.id, role='system', content=narration,
-        log_type='combat', dice_result={'hazard': result}))
-    over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
-        enemies=list((session.game_state or {}).get('enemies') or []), check_combat_over=CombatService().check_combat_over)
+    over, outcome = False, None
+    if not prompt:
+        db.add(GameLog(session_id=session.id, role='system', content=narration,
+            log_type='combat', dice_result={'hazard': result}))
+        over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
+            enemies=list((session.game_state or {}).get('enemies') or []), check_combat_over=CombatService().check_combat_over)
     windows = {'lair_action_prompt': None, 'legendary_action_prompt': None}
-    if not over:
+    if not over and not prompt:
         windows = await _finish_windows(db, session, combat, continuation['after'])
-    response = {**hazard_choice_response(character, req, result, save, narration), **windows,
-        'player_can_react': False, 'turn_state': get_turn_state(combat, character.id),
+    turn_hazard = {**result, 'pending_save': True, 'pending_reaction_id': prompt['pending_reaction_id']} if prompt else result
+    response = {**hazard_choice_response(character, req, result, save, narration, prompt=prompt,
+        concentration=bool(continuation.get('completed_hazard'))), **windows,
+        'player_can_react': bool(prompt), 'turn_state': get_turn_state(combat, character.id),
         'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
-        'turn_start_hazard': result, 'turn_start_hazard_log': narration, 'combat_over': over, 'outcome': outcome,
+        'turn_start_hazard': turn_hazard, 'turn_start_hazard_log': narration, 'combat_over': over, 'outcome': outcome,
         'combat_revision': combat_revision_after_commit(db, session),
         'combat': None if over else await _build_combat_snapshot(db, session, combat, viewer_character_id=str(character.id))}
     _refresh_origin_receipts(session, req.pending_reaction_id, response)
+    from services.combat_hazard_concentration_service import refresh_hazard_receipts
+    refresh_hazard_receipts(session, combat, continuation, response)
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
         actor_id=str(character.id), payload=reaction_command_payload(req), response=response)
     await commit_revisioned(db, session, session_changed=over, combat_changed=True)
     await _broadcast_combat(session, None if over else combat, CombatUpdate(action='saving_throw',
         actor_id=str(character.id), actor_name=character.name, target_id=str(character.id),
         target_state=response['target_state'], narration=narration, dice_result=response['dice_result'],
-        turn_start_hazard=result, turn_start_hazard_log=narration, round_number=combat.round_number,
+        turn_start_hazard=turn_hazard, turn_start_hazard_log=narration, round_number=combat.round_number,
+        reaction_prompt=prompt, pending_save=bool(prompt), concentration_check=result.get('concentration_check'),
         next_turn_index=combat.current_turn_index, combat_over=over, outcome=outcome, **windows), db=db)
     return response

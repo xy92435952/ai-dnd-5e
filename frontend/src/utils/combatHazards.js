@@ -84,6 +84,15 @@ function hazardDcTrigger(hazard = {}) {
   return 'movement_hazard'
 }
 
+function formatHazardConcentration(check) {
+  if (!check || typeof check !== 'object') return ''
+  const outcome = check.broke ? '专注中断' : '维持专注'
+  const spell = check.spell_name ? `【${check.spell_name}】` : ''
+  if (check.automatic) return `；失去行动能力，${outcome}${spell}`
+  const roll = check.total != null && check.dc != null ? ` ${check.total} vs DC${check.dc}` : ''
+  return `；专注豁免${roll}，${outcome}${spell}`
+}
+
 export function formatHazardLog(hazard = {}) {
   const target = hazard.target_name || hazard.target_id || '目标'
   const label = hazard.label || '危险地形'
@@ -93,7 +102,7 @@ export function formatHazardLog(hazard = {}) {
   const hpBefore = hazard.hp_before
   const hpAfter = hazard.hp_after
   const hpText = hpBefore != null && hpAfter != null ? `（HP ${hpBefore}→${hpAfter}）` : ''
-  return `${target} 触发 ${label}${saveText}，受到 ${damage}${damageType ? ` ${damageType}` : ''}伤害${hpText}`
+  return `${target} 触发 ${label}${saveText}，受到 ${damage}${damageType ? ` ${damageType}` : ''}伤害${hpText}${formatHazardConcentration(hazard.concentration_check)}`
 }
 
 export function buildHazardDiceResult(hazard = null) {
@@ -149,6 +158,7 @@ export function buildHazardDiceResult(hazard = null) {
     resistance_applied: resistanceApplied || undefined,
     resistance_sources: resistanceSources.length ? resistanceSources : undefined,
     saving_throw: save || undefined,
+    concentration_check: hazard.concentration_check || undefined,
     save_success: hazard.save_success ?? save?.success,
     dc_source: save?.dc || hazard.save_dc ? compactObject({
       type: 'environment',

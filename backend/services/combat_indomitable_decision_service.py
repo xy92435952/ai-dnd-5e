@@ -40,6 +40,12 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
         return await resume_maneuver_save(db, session=session, combat=combat, character=character,
             req=req, continuation=continuation, save=save)
     if continuation['kind'] == 'concentration':
+        if continuation.get('hazard_concentration'):
+            from services.combat_hazard_concentration_service import resume_hazard_concentration
+            from api.combat._shared import _project_ai_control_prompts_for_user
+            response = await resume_hazard_concentration(db, session=session, combat=combat, character=character,
+                req=req, continuation=continuation, save=save)
+            return await _project_ai_control_prompts_for_user(db, session, user_id, response)
         if continuation.get('source') == 'active_attack':
             from services.combat_active_aftermath_service import resume_active_concentration
             return await resume_active_concentration(db, session=session, combat=combat, character=character,

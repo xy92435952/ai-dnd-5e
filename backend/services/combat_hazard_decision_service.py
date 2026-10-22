@@ -5,7 +5,7 @@ from fastapi import HTTPException
 
 from models import Character, GameLog
 from services.combat_hazard_service import (
-    apply_movement_hazard, apply_hazard_damage_to_character, movement_contacts_ground,
+    apply_movement_hazard, movement_contacts_ground,
     resolve_movement_hazard, resolve_hazard_entity_save, hazard_result_to_log_text,
 )
 from services.combat_death_save_service import turn_token
@@ -20,7 +20,8 @@ def public_hazard_choices(value):
         return [public_hazard_choices(item) for item in value]
     if not isinstance(value, dict):
         return value
-    private = (value.get('continuation') or {}).get('kind') == 'hazard_save'
+    saved = value.get('continuation') or {}
+    private = saved.get('kind') == 'hazard_save' or saved.get('hazard_concentration')
     return {key: public_hazard_choices(item) for key, item in value.items()
         if not (private and key == 'continuation')}
 
@@ -31,8 +32,8 @@ async def movement_hazard_with_choice(db, *, session, combat, entity_id, positio
 
 
 async def hazard_with_choice(db, *, session, combat, entity_id, position, continuation, damage_resolver=None):
-    # Movement families can preserve their own damage/concentration handler.
-    # A resolver receives the already rolled hazard and completed save together.
+    # Legacy monster handlers remain available. Durable character hazards share
+    # damage and concentration so every movement family offers the same choice.
     if not movement_contacts_ground(combat, entity_id):
         return None, None
     character = await db.get(Character, entity_id)
@@ -59,9 +60,10 @@ async def hazard_with_choice(db, *, session, combat, entity_id, position, contin
         state[PENDING_INDOMITABLE] = prompt
         save_turn_state(combat, entity_id, state)
         return None, public_hazard_choices(prompt)
-    if damage_resolver:
-        return await damage_resolver(hazard=hazard, saving_throw=save), None
-    return apply_hazard_damage_to_character(character, hazard, saving_throw=save), None
+    from services.combat_hazard_concentration_service import apply_hazard_with_concentration
+    result, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat, character=character,
+        continuation={**deepcopy(continuation), 'hazard': hazard, 'position': deepcopy(position)}, save=save)
+    return (None if prompt else result), prompt
 
 
 async def resume_hazard_save(db, *, session, combat, character, req, continuation, save):
@@ -87,26 +89,39 @@ async def resume_hazard_save(db, *, session, combat, character, req, continuatio
             or (combat.entity_positions or {}).get(str(character.id)) != continuation['position']
             or str(character.id) not in (frame.get('hazard_targets') or [])):
         raise HTTPException(409, '危险地形豁免的移动或位置已经改变，请刷新。')
-    result = apply_hazard_damage_to_character(character, continuation['hazard'], saving_throw=save)
-    frame['hazard_results'] = {**frame.get('hazard_results', {}), str(character.id): deepcopy(result)}
-    save_movement_frame(combat, owner, frame)
+    from services.combat_hazard_concentration_service import apply_hazard_with_concentration
+    result, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
+        character=character, continuation=continuation, save=save, req=req)
+    if not prompt:
+        frame['hazard_results'] = {**frame.get('hazard_results', {}), str(character.id): deepcopy(result)}
+        save_movement_frame(combat, owner, frame)
     narration = hazard_result_to_log_text(result)
-    db.add(GameLog(session_id=session.id, role='system', content=narration,
-        log_type='combat', dice_result={'hazard': result}))
-    return hazard_choice_response(character, req, result, save, narration)
+    if not prompt:
+        db.add(GameLog(session_id=session.id, role='system', content=narration,
+            log_type='combat', dice_result={'hazard': result}))
+    response = hazard_choice_response(character, req, result, save, narration, prompt=prompt,
+        concentration=bool(continuation.get('completed_hazard')))
+    from services.combat_hazard_concentration_service import refresh_hazard_receipts
+    refresh_hazard_receipts(session, combat, continuation, response)
+    return response
 
 
-def hazard_choice_response(character, req, result, save, narration):
+def hazard_choice_response(character, req, result, save, narration, *, prompt=None, concentration=False):
     from services.combat_temporary_hp_service import build_character_target_state
     target = {**build_character_target_state(character), 'class_resources': dict(character.class_resources or {})}
+    if prompt:
+        narration += ' 本次伤害已结算，等待专注豁免选择。'
     response = {'action': 'saving_throw', 'reaction_type': req.reaction_type,
         'pending_reaction_id': req.pending_reaction_id, 'reaction_resolved': True,
-        'pending_save': False, 'reaction_prompt': None, 'narration': narration,
+        'pending_save': bool(prompt), 'reaction_prompt': prompt, 'narration': narration,
         'target_id': str(character.id), 'target_state': target, 'actor_state': target,
         'class_resources': dict(character.class_resources or {}),
         'reaction_effect': {'save': save, 'hazard': result}, 'dice_result': {'hazard': result}}
-    if save.get('indomitable'):
+    if result.get('concentration_check'):
+        response['concentration_check'] = deepcopy(result['concentration_check'])
+        response['dice_result']['concentration_check'] = deepcopy(result['concentration_check'])
+    if save and save.get('indomitable'):
         reroll = save['indomitable']
         response['dice_roll'] = {'faces': 20, 'result': reroll['rolled_result'], 'rolls': reroll['rolls'],
-            'count': 1, 'label': '不屈：环境豁免'}
+            'count': len(reroll['rolls']), 'label': '不屈：专注豁免' if concentration else '不屈：环境豁免'}
     return response

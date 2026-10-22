@@ -271,7 +271,14 @@ def hazard_result_to_log_text(hazard: dict[str, Any] | None) -> str:
     hp_before = hazard.get("hp_before")
     hp_after = hazard.get("hp_after")
     hp_text = f" HP {hp_before}->{hp_after}" if hp_before is not None and hp_after is not None else ""
-    return f"{target} triggers {label}, taking {damage} {damage_type} damage.{save_text}{hp_text}"
+    check = hazard.get('concentration_check') or {}
+    concentration_text = ''
+    if check:
+        outcome = '专注中断' if check.get('broke') else '维持专注'
+        concentration_text = f"；{outcome}：{check.get('spell_name') or ''}"
+        if not check.get('automatic'):
+            concentration_text += f"（专注豁免 {check.get('total')} vs DC{check.get('dc')}）"
+    return f"{target} triggers {label}, taking {damage} {damage_type} damage.{save_text}{hp_text}{concentration_text}"
 
 
 def _hazard_save_log_text(hazard: dict[str, Any]) -> str:

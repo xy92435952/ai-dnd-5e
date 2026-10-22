@@ -68,7 +68,8 @@ def waiting_flags(prompts):
         'pending_pushing': any(item.get('pending_pushing') or
             (item.get('continuation') or {}).get('source') == 'pushing' for item in prompts),
         'pending_concentration': any(item.get('trigger') == 'failed_saving_throw'
-            and (item.get('continuation') or {}).get('source') != 'pushing' for item in prompts),
+            and ((item.get('continuation') or {}).get('source') != 'pushing'
+                or (item.get('continuation') or {}).get('hazard_concentration')) for item in prompts),
         'pending_retaliation': any(item.get('active_aftermath_owner_id') for item in prompts),
         'pending_after_damage': any(after_context(item).get(OWNER) for item in prompts)}
 

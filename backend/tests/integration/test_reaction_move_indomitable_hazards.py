@@ -328,6 +328,14 @@ async def test_hazard_preserves_movement_limits_and_existing_damage_effects(clie
         await db_session.refresh(actor)
         assert actor.hp_current == 60 and actor.class_resources['indomitable_remaining'] == 0
         result = await client.post(url + '/reaction', headers=headers, json={**request, 'reaction_type': 'decline'})
+    if mode == 'concentration':
+        assert result.status_code == 200 and result.json()['pending_movement'], result.text
+        await db_session.refresh(actor)
+        assert actor.hp_current == 58 and actor.concentration == 'Bless'
+        prompt = result.json()['reaction_prompt']
+        assert prompt['save_result']['ability'] == 'con'
+        result = await client.post(url + '/reaction', headers=headers,
+            json=choice(actor, combat, prompt, 'decline'))
     assert result.status_code == 200 and not result.json()['pending_movement'], result.text
     await db_session.refresh(actor)
     await db_session.refresh(combat)

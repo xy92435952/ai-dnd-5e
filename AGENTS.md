@@ -765,3 +765,6 @@ Goal3.1增量K23b：普通真人魔法飞弹接独立护盾／放弃触发，无
 
 
 > Goal3.1增量K25f（2026-10-22，本地）：推离Ready接持久护卫／护盾／招架／不屈／反击与嵌套角色准备移动；kind=pushing的depth0帧以被推目标为owner，按深度恢复到原攻击。环境选择继续K25e帧，原伤害／资源不重复；内层合法位移停止旧路线。仅经父链和原攻击验证的子选择作用域可越过pending_attack；保留原req指纹。第三者／敌人状态及旧子回执同步，movement_hit关联刷新后续专注日志。新增25HTTP＋3前端，扩大334通过、末次相关75通过（重叠）；前端四文件170、strict lint/build3.70秒/OpenAPI111/types/9文件compile/diff通过。首次指纹失败、夹具修正及第三者汇总遗漏见专项K25f原始证据。怪物Ready移动仍旧分支，环境伤后完整防御、跨入口主动战技、完整奥法施法／战士终验继续；Goal3.1 active，后续PHB高环及Xanathar／Tasha Goal9–13不变。仅本地，未推送／部署／改真人档或API配置。
+
+
+> Goal3.1增量K25g（2026-10-22，本地）：持久角色环境入口统一伤后专注／不屈。hazard_concentration＋completed_hazard存在私有concentration continuation，完成选择后沿原普通／反应／推离／回合开始／奥能冲锋／落地父流程续算，严禁再次扣环境HP或重掷首骰。清关联效果和准备法术，临时HP仍检查、零伤害不检查、昏迷自动中断；旧环境选择回执同步专注结果。新增57HTTP＋3前端，扩大298及最终57通过（重叠），规则单元45、前端149、strict lint/build3.86秒/OpenAPI111/types/13文件compile/diff通过；旧即时专注预期、夹具及历史指纹测试修正详见专项K25g证据。吸收元素等伤前反应／旧入口／怪物专注、跨入口主动战技、完整奥法施法与战士终验继续；Goal3.1 active，后续PHB高环及Xanathar／Tasha Goal9–13不变。仅本地未推送／部署／改真人档或API配置。

@@ -29,11 +29,17 @@ async def resume_reaction_hazard(db, *, session, combat, character, req, continu
             or triggers[participant]['to'] != continuation['position']
             or (combat.entity_positions or {}).get(str(character.id)) != continuation['position']):
         raise HTTPException(409, '反应移动的危险豁免或受害者位置已经改变，请刷新。')
-    result = await _hazard_damage(db, session, combat, list((session.game_state or {}).get('enemies') or []),
-        str(character.id), continuation['position'], hazard=continuation['hazard'], saving_throw=save)
+    from services.combat_hazard_concentration_service import apply_hazard_with_concentration
+    result, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
+        character=character, continuation=continuation, save=save, req=req)
     result['trigger'] = 'reaction_movement'
-    frame['result']['hazards'].append(deepcopy(result))
-    save_movement_frame(combat, owner, frame)
+    if not prompt:
+        frame['result']['hazards'].append(deepcopy(result))
+        save_movement_frame(combat, owner, frame)
     # The existing movement parent persists the completed route and all receipts;
     # Ready's finisher writes its hazard logs once after the chain finishes.
-    return hazard_choice_response(character, req, result, save, hazard_result_to_log_text(result))
+    response = hazard_choice_response(character, req, result, save, hazard_result_to_log_text(result), prompt=prompt,
+        concentration=bool(continuation.get('completed_hazard')))
+    from services.combat_hazard_concentration_service import refresh_hazard_receipts
+    refresh_hazard_receipts(session, combat, continuation, response)
+    return response

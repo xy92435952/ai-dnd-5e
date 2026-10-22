@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from models import GameLog
 from services.combat_command_service import combat_receipt, remember_combat_response
 from services.combat_hazard_decision_service import hazard_choice_response
-from services.combat_hazard_service import apply_hazard_damage_to_character, hazard_result_to_log_text
+from services.combat_hazard_service import hazard_result_to_log_text
 from services.combat_turn_state_service import get_turn_state
 from services.combat_reaction_command_service import reaction_command_payload
 from services.state_revision_service import commit_revisioned, combat_revision_after_commit
@@ -23,14 +23,19 @@ async def resume_arcane_charge_hazard(db, *, session, combat, character, req, co
     if (not state.get('arcane_charge_used') or str(current.get('character_id')) != str(character.id)
             or (combat.entity_positions or {}).get(str(character.id)) != continuation['position']):
         raise HTTPException(409, '奥能冲锋的落点或所属回合已经改变，请刷新。')
-    hazard = apply_hazard_damage_to_character(character, continuation['hazard'], saving_throw=save)
+    from services.combat_hazard_concentration_service import apply_hazard_with_concentration, refresh_hazard_receipts
+    hazard, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
+        character=character, continuation=continuation, save=save, req=req)
     narration = hazard_result_to_log_text(hazard)
-    db.add(GameLog(session_id=session.id, role='system', log_type='combat', content=narration,
-        dice_result={'hazard': hazard}))
-    over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
-        enemies=list((session.game_state or {}).get('enemies') or []), check_combat_over=CombatService().check_combat_over)
+    over, outcome = False, None
+    if not prompt:
+        db.add(GameLog(session_id=session.id, role='system', log_type='combat', content=narration,
+            dice_result={'hazard': hazard}))
+        over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
+            enemies=list((session.game_state or {}).get('enemies') or []), check_combat_over=CombatService().check_combat_over)
     target = {**_class_feature_entity_state(character), 'position': deepcopy(continuation['position'])}
-    response = {**hazard_choice_response(character, req, hazard, save, narration),
+    response = {**hazard_choice_response(character, req, hazard, save, narration, prompt=prompt,
+        concentration=bool(continuation.get('completed_hazard'))),
         'actor_id': str(character.id), 'actor_state': target, 'target_state': target,
         'turn_state': get_turn_state(combat, character.id), 'combat_over': over, 'outcome': outcome,
         'combat_revision': combat_revision_after_commit(db, session),
@@ -50,11 +55,13 @@ async def resume_arcane_charge_hazard(db, *, session, combat, character, req, co
                     **{key: deepcopy(feature[key]) for key in ('actor_state', 'target_state', 'turn_state', 'class_resources', 'narration')}}
             remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=str(character.id),
                 payload=command, response=feature)
+    refresh_hazard_receipts(session, combat, continuation, response)
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
         actor_id=str(character.id), payload=reaction_command_payload(req), response=response)
     await commit_revisioned(db, session, session_changed=over, combat_changed=True)
     await _broadcast_combat(session, None if over else combat, CombatUpdate(action='saving_throw',
         actor_id=str(character.id), actor_name=character.name, target_id=str(character.id),
         target_state=target, actor_state=target, narration=narration, dice_result=response['dice_result'],
+        reaction_prompt=prompt, pending_save=bool(prompt), concentration_check=hazard.get('concentration_check'),
         combat_over=over, outcome=outcome), db=db)
     return response

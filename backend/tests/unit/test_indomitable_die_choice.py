@@ -58,7 +58,10 @@ def test_prompt_identifies_both_original_dice_and_does_not_change_save():
 
 def test_absent_choice_preserves_legacy_receipt_fingerprint():
     req = ReactionRequest(character_id='hero', reaction_type='indomitable', combat_id='combat', pending_reaction_id='save')
-    legacy = req.model_dump(exclude={'cutting_words_roll', 'bardic_inspiration_roll', 'indomitable_die'})
+    # Freeze the historical payload, independent of optional fields subsequently
+    # added to ReactionRequest for maneuvers and spell slot selection.
+    legacy = {'character_id': 'hero', 'reaction_type': 'indomitable', 'combat_id': 'combat',
+        'pending_reaction_id': 'save', 'target_id': None, 'pending_spell_id': None}
     assert reaction_command_payload(req) == legacy
     assert reaction_command_payload(req, spell_save=True) == {k: v for k, v in legacy.items() if k not in {'pending_reaction_id', 'combat_id'}}
     explicit = req.model_copy(update={'indomitable_die': 'other'})

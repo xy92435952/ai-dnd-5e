@@ -9,7 +9,7 @@ from services.combat_command_service import combat_receipt
 from services.combat_death_save_service import turn_token
 from services.combat_hazard_decision_service import hazard_choice_response
 from services.combat_hazard_service import hazard_result_to_log_text
-from services.combat_pushing_service import _hazard_damage, advance_pushing
+from services.combat_pushing_service import advance_pushing
 from services.combat_turn_state_service import get_turn_state
 from services.state_revision_service import atomic_combat_batch, commit_revisioned
 
@@ -75,17 +75,23 @@ async def resume_pushing_hazard(db, *, session, combat, character, req, continua
         raise HTTPException(409, '推离攻击的参与角色或伤害回执已经改变，请刷新。')
     root = deepcopy(record.response)
     with atomic_combat_batch(db):
-        hazard = await _hazard_damage(db, session, combat, list((session.game_state or {}).get('enemies', [])),
-            str(character.id), continuation['position'], hazard=continuation['hazard'], saving_throw=save)
-        progress['result']['hazards'].append(hazard)
-        progress['phase'] = 'ready'
+        from services.combat_hazard_concentration_service import apply_hazard_with_concentration
+        hazard, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
+            character=character, continuation=continuation, save=save, req=req)
+        if not prompt:
+            progress['result']['hazards'].append(hazard)
+            progress['phase'] = 'ready'
         narration = hazard_result_to_log_text(hazard)
-        response = {**hazard_choice_response(character, req, hazard, save, narration),
+        response = {**hazard_choice_response(character, req, hazard, save, narration, prompt=prompt,
+            concentration=bool(continuation.get('completed_hazard'))),
             'actor_id': str(character.id), 'attack_roll_resumed': True, 'combat_id': str(combat.id)}
         response = await refresh_aftermath(db, session=session, combat=combat, character=character,
             req=req, source=source, target=character, frame=frame, root=root, response=response)
-        db.add(GameLog(session_id=session.id, role='system', log_type='combat', content=response['narration'],
-            dice_result=response['dice_result']))
+        from services.combat_hazard_concentration_service import refresh_hazard_receipts
+        refresh_hazard_receipts(session, combat, continuation, response)
+        if not prompt:
+            db.add(GameLog(session_id=session.id, role='system', log_type='combat', content=response['narration'],
+                dice_result=response['dice_result']))
         # refresh_aftermath owns both the root damage receipt and all child receipts.
     await commit_revisioned(db, session, session_changed=bool(root.get('combat_over')), combat_changed=True)
     await _broadcast_combat(session, None if root.get('combat_over') else combat,

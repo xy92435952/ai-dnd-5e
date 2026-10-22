@@ -1,0 +1,94 @@
+"""A saved environmental injury checks concentration once before its parent resumes."""
+from copy import deepcopy
+
+from fastapi import HTTPException
+
+from services.combat_concentration_service import do_concentration_check, finish_concentration_check
+from services.combat_hazard_service import apply_hazard_damage_to_character
+from services.combat_temporary_hp_service import build_character_target_state
+from services.combat_turn_state_service import get_turn_state
+
+
+async def finish_hazard_concentration(db, session, character, result, log):
+    if log:
+        db.add(log)
+        result['concentration_check'] = deepcopy(log.dice_result)
+        if log.dice_result.get('broke'):
+            from services.combat_concentration_effect_service import clear_concentration_effects_for_caster
+            from services.combat_ready_spell_concentration_service import clear_ready_spell_for_lost_concentration
+            spell = log.dice_result['spell_name']
+            updates = await clear_concentration_effects_for_caster(db, session, character.id, spell_name=spell)
+            cleared = await clear_ready_spell_for_lost_concentration(db, session, character,
+                concentration_spell_name=spell, reason='concentration_lost', triggered_by='environment')
+            if updates:
+                result['concentration_effect_updates'] = updates
+            if cleared and cleared.ready_action_failed:
+                result['ready_action_failed'] = cleared.ready_action_failed
+    result['target_state'] = {**build_character_target_state(character),
+        'class_resources': deepcopy(character.class_resources or {})}
+    for key in ('concentration_effect_updates', 'ready_action_failed'):
+        if result.get(key):
+            result['target_state'][key] = deepcopy(result[key])
+
+
+async def apply_hazard_with_concentration(db, *, session, combat, character, continuation, save, req=None):
+    from services.combat_hazard_decision_service import public_hazard_choices
+    from services.combat_core_spell_service import wake_magical_sleep
+    from services.combat_reaction_command_service import reaction_command_payload
+    if continuation.get('completed_hazard') is not None:
+        return deepcopy(continuation['completed_hazard']), None
+    hazard = continuation['hazard']
+    result = apply_hazard_damage_to_character(character, hazard, saving_throw=save)
+    wake_magical_sleep(character, result['final_damage'])
+    result['conditions'] = list(character.conditions or [])
+    if continuation['source'] in {'pushing', 'reaction_move', 'turn_start'}:
+        result['trigger'] = {'pushing': 'forced_movement', 'reaction_move': 'reaction_movement',
+            'turn_start': 'turn_start'}[continuation['source']]
+    saved = {**deepcopy(continuation), 'hazard_concentration': True, 'completed_hazard': deepcopy(result)}
+    if req:
+        saved['hazard_receipts'] = [*saved.get('hazard_receipts', []),
+            {'key': f'reaction:{req.pending_reaction_id}', 'actor_id': str(character.id),
+                'payload': reaction_command_payload(req)}]
+    log = await do_concentration_check(character, result['final_damage'], str(session.id),
+        session=session, combat=combat, continuation=saved, context=f"{result['label']}伤害后的专注豁免")
+    await finish_hazard_concentration(db, session, character, result, log)
+    pending = get_turn_state(combat, character.id).get('pending_indomitable') or {}
+    if (pending.get('continuation') or {}).get('hazard_concentration'):
+        return result, public_hazard_choices(pending)
+    return result, None
+
+
+async def resume_hazard_concentration(db, *, session, combat, character, req, continuation, save):
+    from services.combat_hazard_decision_service import resume_hazard_save
+    if (continuation.get('source') not in {'ordinary_move', 'reaction_move', 'pushing', 'turn_start', 'arcane_charge'}
+            or not continuation.get('completed_hazard')
+            or character.concentration != continuation['check']['spell_name']
+            or req.target_id not in {None, str(character.id)} or req.pending_spell_id
+            or (combat.entity_positions or {}).get(str(character.id)) != continuation['position']):
+        raise HTTPException(409, '环境伤害的专注选择、法术或位置已经改变，请刷新。')
+    check = {**deepcopy(continuation['check']), 'roll_result': deepcopy(save), 'broke': not save['success']}
+    result = deepcopy(continuation['completed_hazard'])
+    log = finish_concentration_check(character, check, str(session.id))
+    await finish_hazard_concentration(db, session, character, result, log)
+    # The same family validates and updates its saved parent. completed_hazard
+    # bypasses both damage and the first concentration roll on this second visit.
+    continuation = {**deepcopy(continuation), 'completed_hazard': result}
+    return await resume_hazard_save(db, session=session, combat=combat, character=character,
+        req=req, continuation=continuation, save=save)
+
+
+def refresh_hazard_receipts(session, combat, continuation, response):
+    """Standalone parents also refresh the earlier environmental-save receipt."""
+    from services.combat_command_service import combat_receipt, remember_combat_response
+    fields = ('pending_save', 'reaction_prompt', 'actor_state', 'target_state', 'turn_state', 'class_resources',
+        'combat_over', 'outcome', 'combat_revision', 'combat', 'concentration_check')
+    for origin in continuation.get('hazard_receipts', []):
+        record = combat_receipt(session, origin['key'])
+        if not record or not record.response:
+            continue
+        old = deepcopy(record.response)
+        old.update({key: deepcopy(response[key]) for key in fields if key in response})
+        for field in ('reaction_effect', 'dice_result'):
+            old[field] = {**old.get(field, {}), 'hazard': deepcopy(response['reaction_effect']['hazard'])}
+        remember_combat_response(session, key=origin['key'], combat_id=str(combat.id),
+            actor_id=origin['actor_id'], payload=origin['payload'], response=old)
