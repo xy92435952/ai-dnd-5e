@@ -273,7 +273,8 @@ async def test_lost_initial_ai_response_recovers_saved_prompt_without_redeciding
     session, combat, headers, ward, decision = ai_shield_battle
     decision.return_value['action_name'] = '魔法飞弹'
     combat_server_dice(damage=[3])
-    import api.combat.ai_turn_spell as endpoint
+    # The outer AI command now owns the real commit for all its movement/action stages.
+    import api.combat.ai_turn as endpoint
     commit = endpoint.commit_revisioned
     async def lost(db, session, **kwargs):
         await commit(db, session, **kwargs)

@@ -107,7 +107,7 @@ def record_settled_movement_hit(combat, actor_id, settled):
 def public_move_state(state):
     from services.combat_active_miss_service import public_miss_state
     return {key: value for key, value in public_miss_state(state).items() if key not in {
-        PENDING_MOVE, 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution',
+        PENDING_MOVE, 'ai_attack_continuation', 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution',
         'pending_riposte_resolution', 'pending_active_hit', 'pending_spell_hit', 'pending_ready_spell_hit', 'pending_active_damage', 'pending_active_aftermath'}}
 
 
@@ -275,6 +275,11 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                 *[{'attacker': entry['attacker'], 'target': entry['target'], **entry['result']} for entry in saved['opportunities']]]
             moved['ready_action_results'] = [*[ready for piece in completed for ready in piece.get('ready_action_results') or []],
                 *[{key: value for key, value in entry.items() if key != 'reaction_prompt'} for entry in saved.get('ready_actions', [])]]
+        from services.combat_ai_move_continuation_service import record_ai_move_result
+        from services.character_control_service import is_ai_controlled
+        mover = await db.get(Character, owner_id)
+        record_ai_move_result(combat, owner_id, move_req, moved,
+            continue_attack=bool(mover and is_ai_controlled(session, mover)))
         stamp = combat_revision_after_commit(db, session)
         state = get_turn_state(combat, req.character_id)
         actor = await db.get(Character, req.character_id)

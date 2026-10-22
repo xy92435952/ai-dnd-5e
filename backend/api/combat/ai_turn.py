@@ -57,6 +57,11 @@ class AITurnRequest(BaseModel):
 async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, user_id: str | None = None) -> dict | None:
     if result is None:
         return result
+    from services.state_revision_service import COMBAT_BATCH_KEY
+    if db.sync_session.info.get(COMBAT_BATCH_KEY):
+        # Keep every reactor's prompt until the outer transaction broadcasts to
+        # each viewer. Projecting for the AI driver here would discard guest prompts.
+        return result
     await _broadcast_combat(
         session,
         combat,
@@ -129,18 +134,18 @@ async def ai_combat_turn(
         from services.combat_outcome_service import check_and_cleanup_combat_outcome
         from services.combat_service import CombatService
         combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
-        if not automatic_objective(combat):
-            return await _ai_combat_turn_locked(session_id, req, db, session, user_id)
-        # Every AI branch (including dodge/death saves) and the objective receipt
-        # commit together. Suppress intermediate broadcasts from branch handlers.
+        # Movement, its saved decision and the action commit together, including
+        # ordinary encounters. Intermediate legs must never publish partial turns.
         try:
             with atomic_combat_batch(db):
                 result = await _ai_combat_turn_locked(session_id, req, db, session, user_id)
-                over, outcome = await check_and_cleanup_combat_outcome(
-                    db, session=session, session_id=session_id,
-                    enemies=list((session.game_state or {}).get('enemies', [])),
-                    check_combat_over=CombatService().check_combat_over,
-                )
+                over, outcome = bool((result or {}).get('combat_over')), (result or {}).get('outcome')
+                if not over and automatic_objective(combat):
+                    over, outcome = await check_and_cleanup_combat_outcome(
+                        db, session=session, session_id=session_id,
+                        enemies=list((session.game_state or {}).get('enemies', [])),
+                        check_combat_over=CombatService().check_combat_over,
+                    )
                 result = {**(result or {}), 'combat_over': over, 'outcome': outcome}
                 if over:
                     result.update(combat=None, lair_action_prompt=None, legendary_action_prompt=None)
@@ -232,6 +237,11 @@ async def _ai_combat_turn_locked(
 
     # 已死亡：跳过
     if actor_hp <= 0:
+        if resume_attack:
+            from services.combat_turn_state_service import save_turn_state
+            state = _get_ts(combat, actor_id)
+            state.pop('ai_attack_continuation', None)
+            save_turn_state(combat, actor_id, state)
         next_index = (combat.current_turn_index + 1) % max(len(turn_order), 1)
         advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index)
         await commit_revisioned(db, session, session_changed=False, combat_changed=True)
@@ -263,6 +273,11 @@ async def _ai_combat_turn_locked(
         }
     )
     if is_incapacitated(actor_rule_state):
+        if resume_attack:
+            from services.combat_turn_state_service import save_turn_state
+            state = _get_ts(combat, actor_id)
+            state.pop('ai_attack_continuation', None)
+            save_turn_state(combat, actor_id, state)
         skipped_reasons = get_incapacitating_reasons(actor_rule_state)
         advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index)
         await commit_revisioned(db, session, session_changed=False, combat_changed=True)
@@ -288,7 +303,7 @@ async def _ai_combat_turn_locked(
             actor_derived, player, companions_alive, enemies, enemies_alive,
             all_characters, positions, resume_attack.get("target_id"),
             resume_attack.get("reason", ""), resume_attack.get("decision") or {},
-            resume_attack=resume_attack)
+            resume_attack=resume_attack, user_id=user_id)
         return await _broadcast_ai_turn_result(session, combat, db, response, user_id)
 
     confusion_turn = apply_confusion_turn_start(combat, actor_id, actor_rule_state)
@@ -496,6 +511,7 @@ async def _ai_combat_turn_locked(
         decided_target_id,
         decided_reason,
         decision,
+        user_id=user_id,
     )
     if attack_response is not None:
         return await _broadcast_ai_turn_result(session, combat, db, attack_response, user_id)

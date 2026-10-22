@@ -118,10 +118,11 @@ async def combat_move(session_id: str, req: MoveRequest,
 async def _execute_combat_move(
     session_id: str, req: MoveRequest, db: AsyncSession, user_id: str,
     continuation: dict | None = None,
+    *, ai_controlled: bool = False,
 ):
     from services.combat_move_route_service import execute_move_route
     return await execute_move_route(session_id, req, db, user_id,
-        continuation=continuation, execute_segment=_execute_combat_move_segment)
+        continuation=continuation, execute_segment=_execute_combat_move_segment, ai_controlled=ai_controlled)
 
 
 @movement_scope

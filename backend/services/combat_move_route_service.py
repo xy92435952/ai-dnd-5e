@@ -164,7 +164,7 @@ def _merge(response, route, req):
     return merged
 
 
-async def execute_move_route(session_id, req, db, user_id, *, continuation, execute_segment):
+async def execute_move_route(session_id, req, db, user_id, *, continuation, execute_segment, ai_controlled=False):
     from api.deps import get_session_or_404, assert_can_act
     from api.combat._shared import _assert_expected_turn_token
     from services.combat_death_save_service import turn_token
@@ -174,6 +174,15 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
     session = await get_session_or_404(session_id, db)
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
     actor = await db.get(Character, req.entity_id)
+    if ai_controlled:
+        from api.combat._shared import _assert_ai_combat_driver
+        from services.character_control_service import is_ai_controlled
+        from api.deps import assert_session_access
+        await assert_session_access(session, user_id, db)
+        await _assert_ai_combat_driver(db, session, user_id)
+        current = (combat.turn_order or [])[combat.current_turn_index or 0] if combat else {}
+        if not actor or not is_ai_controlled(session, actor) or str(current.get('character_id')) != str(actor.id):
+            raise HTTPException(409, 'AI移动必须属于当前AI控制的角色。')
     start = (combat.entity_positions or {}).get(req.entity_id) if combat else None
     # Legacy paused frames retain their original coarse movement interpretation.
     # No-id callers have no durable root receipt and use the existing endpoint.
@@ -188,12 +197,13 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
     else:
         if not session.combat_active:
             raise HTTPException(400, '当前不在战斗中')
-        await assert_can_act(session, user_id, req.entity_id, db)
+        if not ai_controlled:
+            await assert_can_act(session, user_id, req.entity_id, db)
         _assert_expected_turn_token(combat, req.expected_turn_token, detail_prefix='Move')
         if get_turn_state(combat, req.entity_id).get('sentinel_stop_turn_token') == turn_token(combat):
             raise HTTPException(400, '哨兵攻击令你的速度降为0，持续至当前回合结束。')
         route = await _plan(db, session, combat, req, actor)
-    authorized_resume = bool(continuation)
+    authorized_resume = bool(continuation or ai_controlled)
     response = None
     while route['cursor'] < len(route['legs']):
         leg = route['legs'][route['cursor']]
