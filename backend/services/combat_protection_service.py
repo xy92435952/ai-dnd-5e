@@ -75,6 +75,7 @@ async def offer_protection(db, session, combat, attacker, target, context):
         prompt = {'trigger': 'ally_attack_declared', 'resolution_stage': 'before_attack',
             'parent_kind': context.get('parent_kind', 'ai'),
             **({'movement_owner_id': context['movement_owner_id']} if context.get('movement_owner_id') else {}),
+            **({'commanders_owner_id': context['commanders_owner_id']} if context.get('commanders_owner_id') else {}),
             'pending_reaction_id': f'protection_{uuid4().hex}', 'combat_id': str(combat.id),
             'turn_token': turn_token(combat), 'attack_index': context['attack_index'],
             'reactor_character_id': identity, 'reactor_name': character.name,
@@ -97,9 +98,12 @@ async def offer_protection(db, session, combat, attacker, target, context):
 async def resolve_protection(db, *, session, combat, character, req):
     state = get_turn_state(combat, character.id)
     pending = state.get(PENDING_PROTECTION) or {}
-    attacker_state = get_turn_state(combat, pending.get('attacker_id', ''))
+    owner_id = (pending.get('commanders_owner_id') if pending.get('parent_kind') == 'commanders'
+        else pending.get('attacker_id', ''))
+    attacker_state = get_turn_state(combat, owner_id)
     parent_key = {'ai': 'ai_attack_continuation', 'legendary': 'pending_legendary_resolution',
-        'movement': 'pending_movement_attack', 'active_attack': 'pending_attack_declaration'}.get(
+        'movement': 'pending_movement_attack', 'active_attack': 'pending_attack_declaration',
+        'commanders': 'pending_commanders_resolution'}.get(
         pending.get('parent_kind', 'ai'))
     parent = deepcopy(attacker_state.get(parent_key) or {})
     context = parent.get('protection') or {}
@@ -108,6 +112,7 @@ async def resolve_protection(db, *, session, combat, character, req):
             or context.get('pending_id') != req.pending_reaction_id
             or context.get('attack_index') != pending.get('attack_index')
             or parent.get('target_id') != pending.get('protected_id')
+            or (pending.get('parent_kind') == 'commanders' and parent.get('actor_id') != pending.get('attacker_id'))
             or req.reaction_type not in {'protection', 'decline'}
             or (req.target_id is not None and req.target_id != pending['attacker_id'])):
         raise HTTPException(409, '护卫触发事件已改变，请刷新战斗。')
@@ -131,8 +136,11 @@ async def resolve_protection(db, *, session, combat, character, req):
     if not attacker or not target:
         context['resolved'] = True
     parent['protection'] = context
+    # The commander can also be the protector. Preserve their just-spent
+    # reaction and cleared prompt, or the next protector's newly installed one.
+    attacker_state = get_turn_state(combat, owner_id)
     attacker_state[parent_key] = parent
-    save_turn_state(combat, pending['attacker_id'], attacker_state)
+    save_turn_state(combat, owner_id, attacker_state)
     narration = (f'{character.name} 举盾护卫 {pending["protected_name"]}，本次攻击加入劣势。' if used
         else f'{character.name} 放弃本次护卫，保留反应。')
     dice_result = {'type': 'reaction', 'reaction_type': req.reaction_type, 'protection': effect}

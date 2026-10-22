@@ -80,6 +80,7 @@ async def prepare_direct_attack(
     defer_hit_effects: bool = False,
     attack_maneuver: dict[str, Any] | None = None,
     before_roll: Callable | None = None,
+    allow_auto_enemy: bool = True,
 ) -> PreparedDirectAttack:
     """Prepare and roll the legacy immediate-damage /action attack path."""
     turn_state = get_turn_state_func(combat, player_id)
@@ -101,7 +102,7 @@ async def prepare_direct_attack(
             raise CombatAttackRollError(400, "本回合行动已用尽，请使用「结束回合」")
         raise CombatAttackRollError(400, "本回合攻击次数已达上限")
 
-    target = await resolve_attack_target(db, target_id, enemies, allow_auto_enemy=True, session=session)
+    target = await resolve_attack_target(db, target_id, enemies, allow_auto_enemy=allow_auto_enemy, session=session)
     if not target:
         raise CombatAttackRollError(400, "没有可攻击的目标")
     defer_hit_effects = defer_hit_effects and not target.is_enemy
