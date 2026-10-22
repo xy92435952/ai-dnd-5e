@@ -316,6 +316,15 @@ async def apply_confirmed_spell_effects(
 
     target_id = target_ids[0] if target_ids else None
     if spell_type == "damage" and target_id:
+        from services.combat_magic_missile_service import is_magic_missile, shield_blocks_magic_missile, blocked_missile_result
+        if is_magic_missile(spell_name, spell):
+            target = next((enemy for enemy in enemies if str(enemy.get('id')) == str(target_id)), None)
+            if target is None:
+                target = await db.get(Character, target_id)
+            if shield_blocks_magic_missile(spell_name, spell, target):
+                result.target_state, result.dice_detail = blocked_missile_result(target)
+                result.target_new_hp = result.target_state['new_hp']
+                return result
         if attack_hit is False:
             result.dice_detail = {
                 "attack_roll": attack_roll or {},

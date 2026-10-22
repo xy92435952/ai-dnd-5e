@@ -1,4 +1,4 @@
-"""Persist a paid attack spell before Shield and resume its original hit once."""
+"""Persist a paid spell before Shield and resume its hit or missile once."""
 from copy import deepcopy
 from types import SimpleNamespace
 
@@ -26,17 +26,25 @@ class SpellHitPending(Exception):
 
 
 async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_state):
+    from services.combat_magic_missile_service import (
+        is_magic_missile, magic_missile_trigger, shield_blocks_magic_missile,
+    )
+    missile = is_magic_missile(pending['spell_name'], spell)
     if (cast_state['origin'].get('source') != 'spell_confirm' or pending.get('is_aoe')
-            or not spell_requires_attack_roll(pending['spell_name'], spell)
-            or not (pending.get('attack_roll') or {}).get('hit')
+            or (not missile and (not spell_requires_attack_roll(pending['spell_name'], spell)
+                or not (pending.get('attack_roll') or {}).get('hit')))
             or len(pending.get('target_ids') or []) != 1):
         return
     target = await db.get(Character, pending['target_ids'][0])
-    if not target or str(target.session_id) != str(session.id):
+    if (not target or str(target.session_id) != str(session.id)
+            or shield_blocks_magic_missile(pending['spell_name'], spell, target)):
         return
-    incoming = capture_incoming_hit(target, attacker_id=caster.id, attacker_name=caster.name,
-        attack_roll=pending['attack_roll'], damage=0, damage_type=None,
-        is_ranged=spell_attack_is_ranged(spell))
+    if missile:
+        incoming = magic_missile_trigger(caster, target, spell_name=pending['spell_name'])
+    else:
+        incoming = capture_incoming_hit(target, attacker_id=caster.id, attacker_name=caster.name,
+            attack_roll=pending['attack_roll'], damage=0, damage_type=None,
+            is_ranged=spell_attack_is_ranged(spell))
     incoming.update(resolution_stage=STAGE, spell_hit_owner_id=str(caster.id))
     prompt = await offer_incoming_reaction(db, session, combat, target, incoming)
     if not prompt:
@@ -70,6 +78,7 @@ async def resolve_spell_hit(db, *, session, combat, character, req):
         raise HTTPException(409, '请先完成本次法术的护盾术选择。')
     caster = await db.get(Character, caster_id)
     cancelled = not caster or str(caster.session_id) != str(session.id)
+    missile = incoming.get('trigger') == 'magic_missile'
     effect = {'hit_blocked': False}
     if req.reaction_type == 'shield' and not cancelled:
         from services.combat_action_rules_service import can_take_reaction
@@ -82,14 +91,17 @@ async def resolve_spell_hit(db, *, session, combat, character, req):
         tune_spell(character, {})
         apply_shield_spell(character, combat)
         target_state['reaction_used'] = True
-        effect = {**calculate_shield_prevention(incoming), 'slot_used': '1st'}
-        effect['hit_blocked'] = bool(effect['blocked_attacks'])
-        roll = pending['attack_roll']
-        roll['target_ac'] += 0 if 'shield_spell' in incoming.get('target_conditions_before_damage', []) else 5
-        effect['new_ac'] = roll['target_ac']
-        if effect['hit_blocked']:
-            pending.update(hit=False, is_crit=False)
-            roll.update(hit=False, is_crit=False, forced_crit=None)
+        if missile:
+            effect.update(spell_blocked=True, blocked_by='shield', slot_used='1st')
+        else:
+            effect = {**calculate_shield_prevention(incoming), 'slot_used': '1st'}
+            effect['hit_blocked'] = bool(effect['blocked_attacks'])
+            roll = pending['attack_roll']
+            roll['target_ac'] += 0 if 'shield_spell' in incoming.get('target_conditions_before_damage', []) else 5
+            effect['new_ac'] = roll['target_ac']
+            if effect['hit_blocked']:
+                pending.update(hit=False, is_crit=False)
+                roll.update(hit=False, is_crit=False, forced_crit=None)
     target_state.pop('pending_attack_reaction', None)
     save_turn_state(combat, character.id, target_state)
     state = get_turn_state(combat, caster_id)
@@ -122,8 +134,10 @@ async def resolve_spell_hit(db, *, session, combat, character, req):
     confirmed.log_dice_result.update(target_state=confirmed.target_state,
         reaction_type=req.reaction_type, reaction_effect=deepcopy(effect))
     if not cancelled:
+        outcome = ('抵消本次魔法飞弹。' if effect.get('spell_blocked') else '继续结算魔法飞弹伤害。') if missile else (
+            '挡下本次法术攻击。' if effect['hit_blocked'] else '原法术攻击仍命中。')
         confirmed.narration = (f"{character.name}{'施放护盾术' if req.reaction_type == 'shield' else '放弃护盾术'}，"
-            + ('挡下本次法术攻击。' if effect['hit_blocked'] else '原法术攻击仍命中。')
+            + outcome
             + '\n' + confirmed.narration)
     caster_response, event = build_confirmed_spell_response(db, session=session, combat=combat,
         caster=caster, confirmed=confirmed)

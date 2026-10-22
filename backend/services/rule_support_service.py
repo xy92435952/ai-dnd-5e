@@ -60,9 +60,13 @@ def spell_support(name, spell):
         return support_entry('simplified', '当前仅结算一条1d10射线；高等级多束攻击尚未接通。',
             combat_mode='action', limitations=['5／11／17级的2／3／4束射线必须分别选目标和掷攻击，不能合并为一次伤害。'])
     if canonical == 'Shield':
-        return support_entry('simplified', '通过命中后的护盾术提示使用；真人攻击型法术在伤害前等待选择，保留原命中骰。',
-            combat_mode='reaction', limitations=['仅覆盖已接通的攻击入口；魔法飞弹专用触发、AI和准备法术的完整反应续行尚未完成。',
+        return support_entry('simplified', '通过命中或魔法飞弹指向后的护盾术提示使用；真人施法在伤害前等待选择，已有护盾免疫魔法飞弹。',
+            combat_mode='reaction', limitations=['仅覆盖已接通的入口；AI和准备法术的完整反应选择续行尚未完成。',
                 '当前使用1环普通法术位；更高环、契约、种族资源与施法成分尚未完整接入。'])
+    if canonical == 'Magic Missile':
+        return support_entry('simplified', '当前将全部飞弹集中到一个目标，不掷攻击骰；护盾术可以抵消飞弹伤害。',
+            combat_mode='action', limitations=['逐弹分配目标、逐弹专注与濒死伤害事件仍待完善；当前每枚骰子合并为一次伤害事件。',
+                '普通真人施法可选择护盾术；AI和准备法术目前仅识别目标已有护盾。'])
     if canonical in REACTIONS:
         return support_entry('simplified', '通过对应反应提示使用；不能作为普通行动直接施放。',
                              combat_mode='reaction', limitations=['仅覆盖已实现的触发条件与目标。'])

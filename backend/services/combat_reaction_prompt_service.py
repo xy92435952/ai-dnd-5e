@@ -10,7 +10,7 @@ from services.combat_reaction_service import (
 )
 
 def _actor_snapshot_for_attack_reaction(player, pending_reaction: dict):
-    if not pending_reaction or pending_reaction.get("trigger") != "incoming_attack":
+    if not pending_reaction or pending_reaction.get("trigger") not in {"incoming_attack", "magic_missile"}:
         return player
     hp_before = pending_reaction.get("target_hp_before_damage")
     if not isinstance(hp_before, int):
@@ -44,6 +44,7 @@ def build_reaction_prompt(
     if player_ts.get("reaction_used"):
         return True, False, None
     pending_reaction = player_ts.get("pending_attack_reaction") or {}
+    missile = pending_reaction.get('trigger') == 'magic_missile'
     if not can_take_reaction(_actor_snapshot_for_attack_reaction(player_check, pending_reaction)):
         return True, False, None
 
@@ -165,7 +166,8 @@ def build_reaction_prompt(
     if stage == "before_hit_confirmation":
         available_reactions = [item for item in available_reactions if item['type'] == 'shield']
         for item in available_reactions:
-            item['effect'] += '；' + ('可挡下本次攻击' if item['blocked_attacks'] else '本次攻击仍会命中')
+            item['effect'] += '；' + ('抵消本次魔法飞弹的全部伤害' if missile else
+                '可挡下本次攻击' if item['blocked_attacks'] else '本次攻击仍会命中')
     elif stage == "before_damage":
         available_reactions = [item for item in available_reactions if item["type"] != "hellish_rebuke"]
         if pending_reaction.get('hit_confirmed'):
@@ -208,14 +210,15 @@ def build_reaction_prompt(
                     f"下一回合首次近战命中附加 {reaction['slot_level_number']}d6 同类伤害")
 
     return True, True, {
+        **({'trigger': 'magic_missile', 'spell_name': pending_reaction.get('spell_name')} if missile else {}),
         "is_attack": pending_reaction.get('is_attack', True),
         "damage_source": pending_reaction.get('damage_source'),
         "pending_reaction_id": pending_reaction.get("pending_reaction_id"),
         "resolution_stage": stage,
         "can_react": True,
         "reaction_used": player_ts.get("reaction_used", False),
-        "attack_roll": result_obj.attack_roll.get("attack_total", 0) if result_obj else 0,
-        "player_ac": incoming_ac,
+        **({} if missile else {"attack_roll": result_obj.attack_roll.get("attack_total", 0) if result_obj else 0,
+            "player_ac": incoming_ac}),
         "incoming_damage": total_damage,
         "damage_basis": pending_reaction.get("damage_basis"),
         "damage_without_reaction": damage_without_reaction,

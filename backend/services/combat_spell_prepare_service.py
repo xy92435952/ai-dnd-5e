@@ -125,6 +125,9 @@ async def prepare_spell_roll(
         target_ids=raw_ids, aoe_center=aoe_center, destination=destination)
     if spell.get("type") == "damage" and not is_aoe and not raw_ids:
         raise CombatSpellRollError(400, "请选择一个法术目标")
+    from services.combat_spell_target_service import single_target_damage_error
+    if target_error := single_target_damage_error(spell, raw_ids):
+        raise CombatSpellRollError(400, target_error)
     blocked_charmer_id = charmed_harmful_spell_target_id(
         getattr(caster, "conditions", None) or [],
         getattr(caster, "condition_durations", None) or {},

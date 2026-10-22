@@ -1912,6 +1912,8 @@ async def _resolve_ready_spell(
         f"{damage_text}{heal_text}。"
     )
     target_state = result.target_state
+    if (result.dice_detail or {}).get('mechanical_summary'):
+        narration += result.dice_detail['mechanical_summary']
     dice_result = {
         "type": "ready_action",
         "action_type": "spell",

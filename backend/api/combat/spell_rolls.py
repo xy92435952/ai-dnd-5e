@@ -379,7 +379,7 @@ async def spell_confirm(
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     # LLM vivid narration for spells
-    vivid = None if confirmed.cancelled else await narrate_action(
+    vivid = None if confirmed.cancelled or confirmed.dice_detail.get('spell_blocked') else await narrate_action(
         actor_name=caster.name,
         actor_class=spell_actor_class(caster),
         target_name=confirmed.spell_target,

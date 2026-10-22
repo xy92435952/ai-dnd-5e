@@ -102,6 +102,9 @@ export function getReactionOptionOutcome(prompt = {}, option = {}) {
 }
 
 export function getReactionPromptContext(prompt = {}) {
+  if (prompt.trigger === 'magic_missile') {
+    return `${prompt.attacker_name || '施法者'} 的魔法飞弹以你为目标；可施放护盾术抵消这些飞弹，尚未掷伤害骰。`
+  }
   if (prompt.damage_source === 'armor_of_agathys' && prompt.resolution_stage === 'before_damage') {
     return `${prompt.attacker_name || '对方'} 的寒冰护甲触发 ${prompt.incoming_damage} 点固定冷冻反伤；不使用反应时承受 ${prompt.damage_without_reaction ?? prompt.incoming_damage} 点，尚未扣除这次反伤。`
   }
@@ -136,6 +139,7 @@ export function getReactionPromptContext(prompt = {}) {
 
 export function getReactionPromptMeta(prompt = {}) {
   const items = []
+  if (prompt.trigger === 'magic_missile') items.push('魔法飞弹 · 无攻击检定')
   if (prompt.resolution_stage === 'before_attack') items.push('尚未掷攻击骰')
   if (prompt.is_attack !== false && prompt.attack_roll !== undefined && prompt.player_ac !== undefined) {
     items.push(`攻击 ${prompt.attack_roll} vs AC${prompt.player_ac}`)

@@ -315,7 +315,7 @@ async def handle_ai_spell_action(
             spell_attack_detail = "结果：法术攻击命中"
         else:
             spell_attack_detail = "结果：法术攻击未命中"
-    vivid = None if resume_cast else await narrate_action(
+    vivid = None if resume_cast or (spell_resolution.dice_detail or {}).get('spell_blocked') else await narrate_action(
         actor_name=actor_name,
         actor_class=ai_class,
         target_name=spell_resolution.target_name or "目标",

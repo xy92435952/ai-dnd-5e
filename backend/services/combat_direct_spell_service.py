@@ -215,6 +215,9 @@ async def cast_direct_spell(
         target_ids=resolved_target_ids, aoe_center=aoe_center, destination=destination)
     if spell_type == "damage" and not is_aoe and not resolved_target_ids:
         raise CombatDirectSpellError(400, "请选择一个法术目标")
+    from services.combat_spell_target_service import single_target_damage_error
+    if target_error := single_target_damage_error(spell, resolved_target_ids):
+        raise CombatDirectSpellError(400, target_error)
     blocked_charmer_id = charmed_harmful_spell_target_id(
         getattr(caster, "conditions", None) or [],
         getattr(caster, "condition_durations", None) or {},
@@ -359,9 +362,9 @@ async def cast_direct_spell(
         condition_name=None,
     )
 
+    if dice_detail.get('mechanical_summary'):
+        narration = f"{caster.name}施放{spell_name}。{dice_detail['mechanical_summary']}"
     if combat_obj and not skip_turn_state_consumption:
-        if dice_detail.get('mechanical_summary'):
-            narration = f"{caster.name}施放{spell_name}。{dice_detail['mechanical_summary']}"
         if action_cost == "bonus":
             spell_turn_state["bonus_action_used"] = True
             spell_turn_state['bonus_spell_cast'] = True

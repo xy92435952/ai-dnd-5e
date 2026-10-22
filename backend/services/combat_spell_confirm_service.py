@@ -112,6 +112,10 @@ async def confirm_pending_spell(
     from services.combat_core_spell_service import validate_core_spell
     resolved_core_targets = pending.get('target_ids', [])
     core_error = None
+    from services.combat_spell_target_service import single_target_damage_error
+    if not support_error:
+        core_error = single_target_damage_error(spell, resolved_core_targets)
+        support_error = core_error
     if not support_error:
         try:
             from services.metamagic_service import tune_spell

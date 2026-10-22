@@ -2,6 +2,24 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 
+it('submits the explicit Magic Missile Shield trigger and offers decline without an attack comparison', () => {
+  const onReact = vi.fn()
+  const onCancel = vi.fn()
+  const prompt = { trigger: 'magic_missile', is_attack: false, resolution_stage: 'before_hit_confirmation',
+    reactor_character_id: 'hero', pending_reaction_id: 'missile-1', combat_id: 'battle',
+    attacker_id: 'mage', attacker_name: '法师', incoming_damage: 0,
+    available_reactions: [{ type: 'shield', name: '护盾术', effect: '抵消本次魔法飞弹的全部伤害' }] }
+  render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onReact={onReact} onCancel={onCancel} />)
+  expect(screen.getByText('魔法飞弹 · 无攻击检定')).toBeInTheDocument()
+  expect(screen.queryByLabelText('反应结果预览')).not.toBeInTheDocument()
+  expect(screen.queryByText(/vs AC/)).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /护盾术/ }))
+  expect(onReact).toHaveBeenCalledWith('shield', 'mage', 'hero', expect.objectContaining({
+    pending_reaction_id: 'missile-1', combat_id: 'battle' }))
+  fireEvent.click(screen.getByRole('button', { name: '放弃反应' }))
+  expect(onCancel).toHaveBeenCalledWith(prompt)
+})
+
 it('offers Protection before the attack roll without inventing a damage preview', () => {
   const onReact = vi.fn()
   const onCancel = vi.fn()

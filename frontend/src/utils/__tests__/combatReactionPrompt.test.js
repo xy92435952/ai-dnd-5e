@@ -9,6 +9,17 @@ import {
   resolveReactionPromptTargetId,
 } from '../combatReactionPrompt'
 
+it('describes the explicit Magic Missile trigger without an attack roll or AC comparison', () => {
+  const prompt = { trigger: 'magic_missile', resolution_stage: 'before_hit_confirmation',
+    is_attack: false, damage_source: 'magic_missile', attacker_name: '法师', incoming_damage: 0,
+    target_hp_before_damage: 20, available_reactions: [{ type: 'shield', name: '护盾术',
+      effect: '抵消本次魔法飞弹的全部伤害', damage_prevented: 0 }] }
+  expect(getReactionPromptContext(prompt)).toContain('魔法飞弹以你为目标')
+  expect(getReactionPromptContext(prompt)).not.toMatch(/攻击|AC|0 点/)
+  expect(getReactionPromptMeta(prompt)).toEqual(['魔法飞弹 · 无攻击检定', '尚未掷伤害骰'])
+  expect(normalizeReactionOptions(prompt)[0].hp_preview).toBeUndefined()
+})
+
 it('describes hit confirmation without inventing zero damage or HP predictions', () => {
   const prompt = { resolution_stage: 'before_hit_confirmation', attacker_name: 'Knight',
     attack_roll: 17, player_ac: 14, incoming_damage: 0, damage_without_reaction: 0,

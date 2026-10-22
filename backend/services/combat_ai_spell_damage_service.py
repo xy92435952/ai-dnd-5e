@@ -41,6 +41,18 @@ async def apply_ai_damage_spell(
     flag_modified_func: Callable[[Any, str], None] = flag_modified,
     roll_dice_func: Callable[[str], dict[str, Any]] = roll_dice,
 ) -> None:
+    from services.combat_magic_missile_service import is_magic_missile, shield_blocks_magic_missile, blocked_missile_result
+    if not resolution.spell_data.get('aoe') and is_magic_missile(resolution.spell_name, resolution.spell_data):
+        target = next((enemy for enemy in enemies if str(enemy.get('id')) == str(resolution.spell_target)), None)
+        if target is None and resolution.spell_target:
+            target = await db.get(Character, resolution.spell_target)
+        if shield_blocks_magic_missile(resolution.spell_name, resolution.spell_data, target):
+            resolution.target_state, resolution.dice_detail = blocked_missile_result(target)
+            resolution.damage = 0
+            resolution.target_new_hp = resolution.target_state['new_hp']
+            resolution.target_name = resolution.target_state['target_name']
+            resolution.narration_parts.append(resolution.dice_detail['mechanical_summary'])
+            return
     total_damage, dice_detail = spell_service_obj.resolve_damage(
         resolution.spell_name,
         resolution.spell_level,
