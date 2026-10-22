@@ -218,7 +218,8 @@ def calculate_cutting_words_damage_prevention(
     cutting_words_roll: int,
 ) -> dict[str, Any]:
     for index, event in enumerate((pending_reaction or {}).get("events") or []):
-        original_damage = _coerce_non_negative_int(event.get("damage", 0))
+        rebuke = (pending_reaction or {}).get('active_rebuke_event') or {}
+        original_damage = _coerce_non_negative_int((rebuke.get('damage_roll') or {}).get('total', event.get("damage", 0)))
         if not event.get("hit", True) or original_damage <= 0:
             continue
         roll = max(0, int(cutting_words_roll or 0))

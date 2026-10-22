@@ -45,6 +45,7 @@ class CombatActionResult(BaseModel):
     pending_concentration: bool = False
     pending_retaliation: bool = False
     pending_riposte: bool = False
+    pending_after_damage: bool = False
     pending_movement: bool = False
     pending_maneuver: bool = False
     awaiting_attack: bool = False

@@ -32,6 +32,13 @@ it('uses server resistance settlement for raw-damage HP previews', () => {
 })
 
 describe('combatReactionPrompt', () => {
+  it.each([['armor_of_agathys', '寒冰护甲反伤'], ['hellish_rebuke', '地狱斥责']])('names the real after-damage source %s', (damage_source, label) => {
+    const prompt = { resolution_stage: 'after_damage', is_attack: false, damage_source,
+      attacker_name: 'Mage', incoming_damage: 4, attack_roll: 0, player_ac: 15 }
+    expect(getReactionPromptContext(prompt)).toBe(`Mage 的${label}已造成 4 点伤害，可选择受伤后的反应`)
+    expect(getReactionPromptMeta(prompt)).toEqual(['伤害 4'])
+    expect(getReactionOptionOutcome(prompt, { damage_prevented: 4 })).toBeNull()
+  })
   it('accounts for temporary HP before predicting a prevented knockout', () => {
     const result = getReactionOptionOutcome({ target_hp_before_damage: 4,
       target_temporary_hp_before_damage: 3, incoming_damage: 9 }, { damage_prevented: 4 })

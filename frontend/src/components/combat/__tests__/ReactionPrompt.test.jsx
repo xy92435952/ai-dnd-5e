@@ -45,6 +45,19 @@ it('keeps two same-name objects as separate disarm choices', () => {
 })
 
 describe('ReactionPrompt', () => {
+  it('shows rebuke damage after its save without a fictional attack roll', () => {
+    const onReact = vi.fn()
+    render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={{
+      trigger: 'incoming_attack', is_attack: false, damage_source: 'hellish_rebuke',
+      resolution_stage: 'before_damage', reactor_character_id: 'hero', attacker_id: 'ward', attacker_name: '法师',
+      pending_reaction_id: 'fire', attack_roll: 0, player_ac: 15, incoming_damage: 4, damage_without_reaction: 4,
+      target_hp_before_damage: 30, options: [{ type: 'absorb_elements', label: '吸收元素', damage_after_reaction: 2 }],
+    }} />)
+    expect(screen.getByText(/地狱斥责在豁免后造成 4 点火焰伤害/)).toBeInTheDocument()
+    expect(screen.queryByText(/攻击 0 vs AC/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /吸收元素/ }))
+    expect(onReact).toHaveBeenCalledWith('absorb_elements', 'ward', 'hero', expect.objectContaining({ pending_reaction_id: 'fire' }))
+  })
   it('shows fixed armor retaliation without inventing an attack roll', () => {
     const onReact = vi.fn()
     render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={{

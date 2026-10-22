@@ -175,7 +175,10 @@ def build_reaction_prompt(
 
     if pending_reaction.get('is_attack') is False and stage == 'before_damage':
         # Fixed retaliation is damage, not a new attack or a damage roll.
-        available_reactions = [item for item in available_reactions if item['type'] == 'absorb_elements']
+        allowed = {'absorb_elements'}
+        if pending_reaction.get('damage_rolled'):
+            allowed.add('cutting_words_damage')
+        available_reactions = [item for item in available_reactions if item['type'] in allowed]
 
     if (getattr(player_check,'class_resources',None) or {}).get('wild_shape_active') and (getattr(player_check,'level',1) or 1) < 18:
         available_reactions = [item for item in available_reactions if item['type'] not in {'shield', 'absorb_elements', 'hellish_rebuke', 'counterspell', 'feather_fall'}]

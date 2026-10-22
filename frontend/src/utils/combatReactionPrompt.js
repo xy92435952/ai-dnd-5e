@@ -105,6 +105,9 @@ export function getReactionPromptContext(prompt = {}) {
   if (prompt.damage_source === 'armor_of_agathys' && prompt.resolution_stage === 'before_damage') {
     return `${prompt.attacker_name || '对方'} 的寒冰护甲触发 ${prompt.incoming_damage} 点固定冷冻反伤；不使用反应时承受 ${prompt.damage_without_reaction ?? prompt.incoming_damage} 点，尚未扣除这次反伤。`
   }
+  if (prompt.damage_source === 'hellish_rebuke' && prompt.resolution_stage === 'before_damage') {
+    return `${prompt.attacker_name || '对方'} 的地狱斥责在豁免后造成 ${prompt.incoming_damage} 点火焰伤害；不使用反应时承受 ${prompt.damage_without_reaction ?? prompt.incoming_damage} 点，尚未扣除这次伤害。`
+  }
   if (prompt.context) return prompt.context
   if (prompt.resolution_stage === 'before_hit_confirmation') {
     return `${prompt.attacker_name || '攻击者'} 的攻击已达到你的 AC；选择是否施放护盾术，尚未掷伤害骰。`
@@ -119,7 +122,9 @@ export function getReactionPromptContext(prompt = {}) {
   }
   if (prompt.incoming_damage !== undefined) {
     if (prompt.resolution_stage === 'after_damage') {
-      return `${prompt.attacker_name || '敌人'} 的攻击已造成 ${prompt.incoming_damage} 点伤害，可选择受伤后的反应`
+      const source = prompt.damage_source === 'armor_of_agathys' ? '寒冰护甲反伤'
+        : prompt.damage_source === 'hellish_rebuke' ? '地狱斥责' : '攻击'
+      return `${prompt.attacker_name || '敌人'} 的${source}已造成 ${prompt.incoming_damage} 点伤害，可选择受伤后的反应`
     }
     if (prompt.damage_basis === 'raw_v1') {
       return `${prompt.attacker_name || '敌人'} 的攻击掷出 ${prompt.incoming_damage} 点伤害；不使用反应时，抗性结算后为 ${prompt.damage_without_reaction} 点`

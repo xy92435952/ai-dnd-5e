@@ -454,6 +454,11 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
     narration = vivid if vivid else mechanical_narration
 
     # ── Apply HP ──
+    hp_before = {str(player.id): player.hp_current}
+    if not damage_resolution.target_is_enemy:
+        target_character = await db.get(Character, damage_resolution.target_id)
+        if target_character:
+            hp_before[str(target_character.id)] = target_character.hp_current
     target_new_hp, conc_log, target_state = await apply_attack_damage_to_target(
         db,
         session_id=session_id,
@@ -499,11 +504,13 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
             damage_resolution.extra_damage_notes.append(f"黑暗祝福+{temp_hp}临时HP")
 
     # ── Clear pending_attack ──
-    from services.combat_active_aftermath_service import stage_active_concentration
-    concentration_prompt = await stage_active_concentration(db, combat, player, pending)
+    from services.combat_active_aftermath_service import stage_active_aftermath
+    aftermath_prompt = await stage_active_aftermath(db, combat, player, pending,
+        session=session, damage=damage_resolution.total_damage,
+        retaliation=(target_state or {}).get('retaliation'), hp_before=hp_before)
     aftermath_state = _get_ts(combat, player.id).get("pending_attack") or {}
     ts = _get_ts(combat, attacker_entity_id)
-    if not concentration_prompt:
+    if not aftermath_prompt:
         ts.pop("pending_attack", None)
     ts["last_attack_target"] = damage_resolution.target_id
     ts["last_attack_is_crit"] = bool(damage_resolution.is_crit)
@@ -552,7 +559,7 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
     if conc_log:
         db.add(conc_log)
 
-    if concentration_prompt:
+    if aftermath_prompt:
         followups = {'combat_over': False, 'outcome': None, 'can_smite': False, 'pending_movement': False,
             'turn_state': _get_ts(combat, attacker_entity_id)}
     else:
@@ -611,10 +618,11 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
         "outcome":              outcome,
         "can_smite":            followups["can_smite"],
         "pending_movement": followups["pending_movement"],
-        "pending_save": bool(concentration_prompt),
+        "pending_save": bool(aftermath_prompt),
         "pending_concentration": bool(aftermath_state.get("pending_concentration")),
         "pending_retaliation": bool(aftermath_state.get("pending_retaliation")),
-        "reaction_prompt": concentration_prompt,
+        "pending_after_damage": bool(aftermath_state.get("pending_after_damage")),
+        "reaction_prompt": aftermath_prompt,
         "is_crit":              damage_resolution.is_crit,
         "concentration_check":  conc_log.dice_result if conc_log else None,
         "thrown_weapon_recovery_pool": public_thrown_recovery_pool(
@@ -671,9 +679,10 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
             defender_interception=damage_resolution.attack_roll_result.get("defender_interception"),
             weapon_resource=pending.get("weapon_resource"),
             concentration_check=conc_log.dice_result if conc_log else None,
-            reaction_prompt=concentration_prompt, pending_save=bool(concentration_prompt),
+            reaction_prompt=aftermath_prompt, pending_save=bool(aftermath_prompt),
             pending_concentration=bool(aftermath_state.get("pending_concentration")),
             pending_retaliation=bool(aftermath_state.get("pending_retaliation")),
+            pending_after_damage=bool(aftermath_state.get("pending_after_damage")),
             combat_over=combat_over,
             outcome=outcome,
         ),

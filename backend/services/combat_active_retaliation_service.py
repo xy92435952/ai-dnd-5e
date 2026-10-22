@@ -85,6 +85,7 @@ async def resolve_active_retaliation(db, *, session, combat, character, req):
             reaction_type=req.reaction_type, reaction_effect=effect, narration=narration,
             reaction_prompt=response['reaction_prompt'], pending_save=response['pending_save'],
             pending_concentration=response['pending_concentration'], pending_retaliation=response['pending_retaliation'],
+            pending_after_damage=response['pending_after_damage'],
             concentration_check=retaliation['concentration_check'], dice_result=response['dice_result'],
             combat_over=root.get('combat_over', False), outcome=root.get('outcome')), db=db)
     return response

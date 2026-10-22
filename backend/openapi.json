@@ -2033,6 +2033,11 @@
             ],
             "title": "Outcome"
           },
+          "pending_after_damage": {
+            "default": false,
+            "title": "Pending After Damage",
+            "type": "boolean"
+          },
           "pending_concentration": {
             "default": false,
             "title": "Pending Concentration",

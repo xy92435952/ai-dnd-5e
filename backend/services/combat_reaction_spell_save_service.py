@@ -45,6 +45,9 @@ async def start_character_rebuke(db, *, session, combat, caster, target, req, pe
         'pending_reaction_id': req.pending_reaction_id, 'damage_roll': roll_dice('2d10'),
         'dc': int(get_effective_derived(caster).get('spell_save_dc') or 13),
         'movement_owner_id': pending.get('movement_owner_id')}
+    for key in ('active_after_damage_owner_id', 'pending_attack_id'):
+        if key in pending:
+            event[key] = pending[key]
     save = await roll_spell_save(db, [], target.id, save_ability='dex', spell_save_dc=event['dc'],
         caster_id=caster.id, combat=combat, session=session)
     event['save'] = save
@@ -112,11 +115,22 @@ async def _apply_damage(db, session, combat, target, event):
     hit = capture_incoming_hit(target, attacker_id=caster.id, attacker_name=caster.name,
         attack_roll={'hit': True}, damage=reduction['damage'], damage_type='fire', is_ranged=True)
     hit.update(is_attack=False, damage_source='hellish_rebuke', movement_owner_id=event.get('movement_owner_id'))
-    # The source readied attacker has already spent its reaction. Its new save
-    # and any resulting concentration choice still belong to its controller.
+    event = {**event, 'save_damage': reduction}
+    if event.get('active_after_damage_owner_id'):
+        from services.combat_incoming_attack_service import offer_incoming_reaction
+        hit.update(active_after_damage_owner_id=event['active_after_damage_owner_id'],
+            pending_attack_id=event['pending_attack_id'], damage_rolled=True, active_rebuke_event=deepcopy(event))
+        prompt = await offer_incoming_reaction(db, session, combat, target, hit)
+        if prompt:
+            return await _caster_response(db, session, combat, {**event, 'awaiting_damage': True}, prompt=prompt)
+    # A source that already spent its reaction still owns its saving throws.
     settled = await settle_incoming_hit(db, session, combat, target, hit)
-    event = {**event, 'settled': {key: deepcopy(value) for key, value in settled.items() if key != 'reaction_prompt'},
-        'save_damage': reduction}
+    return await finish_rebuke_damage(db, session, combat, target, event, settled)
+
+
+async def finish_rebuke_damage(db, session, combat, target, event, settled):
+    event = {**event, 'awaiting_damage': False,
+        'settled': {key: deepcopy(value) for key, value in settled.items() if key != 'reaction_prompt'}}
     concentration = get_turn_state(combat, target.id).get('pending_indomitable')
     if concentration and concentration['continuation']['kind'] == 'concentration':
         concentration = deepcopy(concentration)
@@ -143,12 +157,14 @@ async def _caster_response(db, session, combat, event, *, prompt=None):
     effect = {'type': 'reaction', 'reaction_type': 'hellish_rebuke',
         'damage_roll': event['damage_roll'], 'rolled_damage': event['damage_roll']['total'],
         'damage_dealt': settled['damage'] if settled else 0, 'damage_type': 'fire',
-        'awaiting_save': settled is None, 'save': event['save'], 'target': target.name,
+        'awaiting_save': settled is None and not event.get('awaiting_damage'),
+        'awaiting_damage': bool(event.get('awaiting_damage')), 'save': event['save'], 'target': target.name,
         'target_id': str(target.id), 'save_success': event['save']['success']}
     if settled:
         effect.update(concentration_check=settled.get('concentration_check'),
             damage_before_resistance=event['save_damage']['damage'], **event['save_damage'])
-    narration = (f'{caster.name} 使用地狱斥责，等待 {target.name} 完成豁免选择。' if not settled else
+    narration = (f'{caster.name} 使用地狱斥责，等待 {target.name} 选择伤害减免。' if event.get('awaiting_damage') else
+        f'{caster.name} 使用地狱斥责，等待 {target.name} 完成豁免选择。' if not settled else
         f'{caster.name} 使用地狱斥责，对 {target.name} 造成 {settled["damage"]} 点火焰伤害。')
     response = {'action': 'reaction', 'actor_id': str(caster.id), 'combat_id': str(combat.id),
         'reaction_type': 'hellish_rebuke', 'pending_reaction_id': event['pending_reaction_id'],

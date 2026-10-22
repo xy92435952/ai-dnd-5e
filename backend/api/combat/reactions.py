@@ -391,14 +391,18 @@ async def use_reaction(
     """Resolve a saved combat reaction or saving throw and continue its interrupted action."""
     from services.combat_active_protection_service import finish_active_protection
     from services.combat_active_miss_service import finish_active_miss
+    from services.combat_active_after_damage_service import finish_active_after_damage
     from services.combat_riposte_protection_service import finish_riposte_protection
     async def resolve_with_riposte(session_id, req, db, user_id):
         return await finish_riposte_protection(session_id, req, db, user_id, resolve_reaction=_use_reaction)
     async def resolve_with_protection(session_id, req, db, user_id):
         return await finish_active_protection(db, session_id=session_id, req=req,
             user_id=user_id, resolve_reaction=resolve_with_riposte)
-    return await finish_active_miss(db, session_id=session_id, req=req,
-        user_id=user_id, resolve_reaction=resolve_with_protection)
+    async def resolve_with_miss(session_id, req, db, user_id):
+        return await finish_active_miss(db, session_id=session_id, req=req,
+            user_id=user_id, resolve_reaction=resolve_with_protection)
+    return await finish_active_after_damage(db, session_id=session_id, req=req,
+        user_id=user_id, resolve_reaction=_use_reaction, resolve_other=resolve_with_miss)
 
 
 async def _use_reaction(
@@ -406,6 +410,7 @@ async def _use_reaction(
     req: ReactionRequest,
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
+    *, active_after_damage=False,
 ):
     """
     Player uses reaction during enemy turn.
@@ -497,7 +502,8 @@ async def _use_reaction(
     if ((ts.get('pending_indomitable') or {}).get('continuation') or {}).get('kind') == 'maneuver_save':
         from services.combat_indomitable_decision_service import resolve_indomitable_decision
         return await resolve_indomitable_decision(db, session=session, combat=combat, character=player, req=req, user_id=user_id)
-    assert_no_pending_attack(combat)
+    if not active_after_damage:
+        assert_no_pending_attack(combat)
     if ts.get('pending_indomitable') or req.reaction_type == 'indomitable':
         from services.combat_indomitable_decision_service import resolve_indomitable_decision
         return await resolve_indomitable_decision(db, session=session, combat=combat, character=player, req=req, user_id=user_id)
@@ -525,7 +531,7 @@ async def _use_reaction(
         _, bound_target_id = require_reaction_trigger(combat, player_id, req, ts)
         req.target_id = bound_target_id
 
-    if ts.get("reaction_used") and not (is_bardic_spell_save or is_bardic_spell_save_decline):
+    if ts.get("reaction_used") and not (is_bardic_spell_save or is_bardic_spell_save_decline or (active_after_damage and req.reaction_type == 'decline')):
         raise HTTPException(409, "反应已经结束，请使用原触发事件的选择取回回执")
 
     p_class = _normalize_class(player.char_class)

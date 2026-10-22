@@ -63,7 +63,8 @@ async def project_pending_reactions(db, combat, turn_states=None):
                             "target_id": pending.get("caster_id"), "character_id": actor_id}]}
             # An unapplied hit must always expose a decline path even if its
             # optional resources disappeared through an older save/update path.
-            fallback = {"can_react": pending.get("resolution_stage") in {"before_damage", "before_hit_confirmation"}, "options": []}
+            fallback = {"can_react": pending.get("resolution_stage") in {"before_damage", "before_hit_confirmation"}
+                or bool(pending.get('active_after_damage_owner_id')), "options": []}
             state[key] = {**pending, **(prompt or fallback),
                 "pending_reaction_id": identity, "combat_id": str(combat.id),
                 "reactor_character_id": str(actor_id)}

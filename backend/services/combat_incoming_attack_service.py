@@ -172,6 +172,9 @@ async def offer_after_incoming_damage(db, session, combat, character, pending, d
         attacker_name=pending['attacker_name'], target_id=character.id,
         attack_events=[{**pending['events'][0], 'damage': damage, 'hp_after': character.hp_current}])
     after.update(resolution_stage='after_damage', is_ranged=pending.get('is_ranged', False))
+    for key in ('active_after_damage_owner_id', 'pending_attack_id', 'is_attack', 'damage_source'):
+        if key in pending:
+            after[key] = deepcopy(pending[key])
     if pending.get('movement_owner_id'):
         after['movement_owner_id'] = pending['movement_owner_id']
     if pending.get('deferred_lair_action'):
