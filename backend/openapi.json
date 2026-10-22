@@ -5586,7 +5586,8 @@
               {
                 "enum": [
                   "none",
-                  "precision"
+                  "precision",
+                  "lunging"
                 ],
                 "type": "string"
               },
@@ -5784,7 +5785,10 @@
           "attack_maneuver": {
             "anyOf": [
               {
-                "const": "precision",
+                "enum": [
+                  "precision",
+                  "lunging"
+                ],
                 "type": "string"
               },
               {

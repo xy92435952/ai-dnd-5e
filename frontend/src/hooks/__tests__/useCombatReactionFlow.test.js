@@ -278,7 +278,7 @@ describe('reaction command lifecycle', () => {
     expect(useReaction.mock.calls[1]).toEqual(original)
   })
 
-  it.each(['none', 'precision'])('retains the %s launch choice after a lost response and remount', async attackManeuver => {
+  it.each(['none', 'precision', 'lunging'])('retains the %s launch choice after a lost response and remount', async attackManeuver => {
     useReaction.mockRejectedValueOnce(new Error('network'))
     const first = renderHook(() => useCombatReactionFlow(props()))
     await act(async () => first.result.current.handleReaction('ready_attack', null, 'hero', { attack_maneuver: attackManeuver }))

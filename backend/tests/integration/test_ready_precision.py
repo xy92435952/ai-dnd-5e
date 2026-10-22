@@ -136,7 +136,7 @@ async def test_trigger_boundaries(client, db_session, incoming_battle, combat_se
 
 
 @pytest.mark.parametrize('mode,status', [('no_dice', 400), ('unknown', 400), ('spell', 422),
-    ('move', 422), ('lunging', 422), ('stale', 409), ('no_token', 422)])
+    ('move', 422), ('lunging', 400), ('stale', 409), ('no_token', 422)])
 async def test_rejects_invalid_declaration_without_paying_action(client, db_session, incoming_battle, mode, status):
     session, _, combat, headers, _ = incoming_battle
     actor, body, _ = await setup_ready(db_session, incoming_battle)

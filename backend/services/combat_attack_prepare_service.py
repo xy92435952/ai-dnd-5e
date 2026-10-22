@@ -159,7 +159,7 @@ async def prepare_attack_roll(
         raise CombatAttackRollError(400, '攻击战技需要武器攻击。')
     from services.combat_attack_maneuver_service import validate_declared_maneuver, spend_declared_maneuver, add_precision_bonus
     from services.combat_ammunition_service import melee_weapon_reach
-    validate_declared_maneuver(player, maneuver, is_ranged=is_ranged)
+    validate_declared_maneuver(player, maneuver, is_ranged=is_ranged, combat=combat)
     from services.combat_feinting_service import eligible_feint, consume_feint, attach_feint, REASON as FEINT_REASON
     if maneuver and eligible_feint(player, resolved_target_id, combat):
         raise CombatAttackRollError(400, '这次攻击已受佯攻战技影响，不能叠加另一项战技。')

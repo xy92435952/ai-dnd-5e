@@ -261,7 +261,7 @@ async def resolve_opportunity_attacks(
             if frame and frame.get('source') != 'opportunity':
                 frame = None
             derived = None
-            declared_precision = False
+            declared_maneuver = None
             if not frame:
                 derived = await eligible_character_opportunity(db, session, combat, actor, moving_enemy,
                     old_pos, new_pos, positions, moving_turn_state)
@@ -275,12 +275,12 @@ async def resolve_opportunity_attacks(
                     if not accepted:
                         continue
                     launch = get_turn_state(combat, actor_id).get(TRIGGER_FRAME) or {}
-                    declared_precision = launch.get('attack_maneuver') == 'precision'
+                    declared_maneuver = launch.get('attack_maneuver')
                     if launch:
                         clear_opportunity_trigger(combat, actor_id)
             entry = await _resolve_character_opportunity(db, session, combat, actor, moving_enemy, enemies,
                 old_pos=old_pos, new_pos=new_pos, positions=positions, derived=derived, frame=frame,
-                allow_incoming_reactions=allow_incoming_reactions, declared_precision=declared_precision)
+                allow_incoming_reactions=allow_incoming_reactions, declared_maneuver=declared_maneuver)
             results.append(entry)
             if entry.get('reaction_prompt') or entry['result'].get('movement_stop'):
                 break
@@ -310,7 +310,7 @@ async def eligible_character_opportunity(db, session, combat, actor, target, old
 
 
 async def _resolve_character_opportunity(db, session, combat, actor, target, enemies, *,
-        old_pos, new_pos, positions, derived, frame, allow_incoming_reactions, declared_precision=False):
+        old_pos, new_pos, positions, derived, frame, allow_incoming_reactions, declared_maneuver=None):
     from fastapi import HTTPException
     from services.combat_death_save_service import turn_token
     from services.combat_movement_precision_service import FRAME, save_precision_offer
@@ -331,12 +331,13 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
         state.pop(FRAME)
         save_turn_state(combat, actor_id, state)
     else:
-        precision = None
-        if declared_precision:
+        precision, paid = None, None
+        if declared_maneuver in {'precision', 'lunging'}:
             from services.combat_reaction_attack_maneuver_service import validate_launch_maneuver
             from services.combat_attack_maneuver_service import spend_declared_maneuver
-            validate_launch_maneuver(actor, combat, target_id, 'precision')
-            precision = spend_declared_maneuver(actor, 'precision')
+            validate_launch_maneuver(actor, combat, target_id, declared_maneuver)
+            paid = spend_declared_maneuver(actor, declared_maneuver)
+            precision = paid if declared_maneuver == 'precision' else None
         moving_conditions = list(target.get('conditions', []))
         if get_turn_state(combat, target_id).get('dodging') and 'dodging' not in moving_conditions:
             moving_conditions.append('dodging')
@@ -361,6 +362,7 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
         state['reaction_used'] = True
         save_turn_state(combat, actor_id, state)
         context = deepcopy({'target_id': target_id, 'target_name': target['name'], 'target_is_enemy': True,
+            'attack_maneuver': paid,
             'attack_attacker_derived': derived, 'attack_target_derived': target.get('derived', {}),
             'target_conditions': moving_conditions, 'is_ranged': False,
             'positions': {**positions, target_id: old_pos}, 'old_pos': old_pos, 'new_pos': new_pos,
@@ -376,6 +378,11 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
                 'result': {'actor_id': actor_id, 'target_id': target_id, 'attack_result': deepcopy(result.attack_roll),
                     'damage': 0, 'awaiting_attack': True, 'reaction_used': True,
                     'narration': f'{actor.name}的借机攻击等待战技选择；目标尚未离开触及范围。'}}
+        if paid and paid['name'] == 'lunging':
+            from services.combat_attack_maneuver_service import roll_attack_maneuver_damage
+            hit_pending = {'maneuver': paid, 'is_crit': bool(result.attack_roll.get('is_crit'))}
+            if result.attack_roll['hit']:
+                hit_pending['maneuver_damage'] = roll_attack_maneuver_damage(hit_pending)
     extra_damage_notes = []
     maneuver_effect = None
     if result.attack_roll['hit']:

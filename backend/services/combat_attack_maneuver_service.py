@@ -6,13 +6,21 @@ from services.combat_attack_roll_service import CombatAttackRollError
 from services.dnd_rules import roll_dice
 
 
-def validate_declared_maneuver(actor, name, *, is_ranged):
+def is_actor_turn(actor, combat):
+    order = combat.turn_order or []
+    index = combat.current_turn_index or 0
+    return bool(0 <= index < len(order) and str(order[index].get('character_id')) == str(actor.id))
+
+
+def validate_declared_maneuver(actor, name, *, is_ranged, combat=None):
     if name is None:
         return
     if name not in {'precision', 'lunging'} or name not in known_maneuvers(actor):
         raise CombatAttackRollError(400, '本角色未学会这项攻击战技。')
     if name == 'lunging' and is_ranged:
         raise CombatAttackRollError(400, '突刺攻击需要一次近战武器攻击。')
+    if name == 'lunging' and combat is not None and not is_actor_turn(actor, combat):
+        raise CombatAttackRollError(400, '突刺攻击只能在自己的回合用于一次近战武器攻击。')
     if (actor.class_resources or {}).get('superiority_dice_remaining', 0) <= 0:
         raise CombatAttackRollError(400, '没有剩余优势骰。')
 

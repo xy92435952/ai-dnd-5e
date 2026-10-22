@@ -38,7 +38,7 @@ export const DEFAULT_SKILL_BAR = [
 export const MANEUVERS = [
   { id: 'commanders', name: '指挥官突击', desc: '放弃攻击动作中的一次攻击，消耗附赠动作和优势骰；同伴可用反应攻击，命中加入你的优势骰伤害', icon: '📣', needsTarget: true },
   { id: 'precision', name: '精准攻击', desc: '以当前武器攻击所选目标，将优势骰加入本次攻击检定；也可普通攻击未命中后再决定', icon: '🎯', needsTarget: true, attackManeuver: true },
-  { id: 'lunging', name: '突刺攻击', desc: '以当前近战武器攻击所选目标，本次触及增加5尺；命中后额外造成优势骰伤害', icon: '🗡️', needsTarget: true, attackManeuver: true },
+  { id: 'lunging', name: '突刺攻击', desc: '限自己回合的一次近战武器攻击，触及增加5尺；命中加优势骰伤害，未命中也消耗优势骰', icon: '🗡️', needsTarget: true, attackManeuver: true },
   { id: 'sweeping', name: '横扫攻击', desc: '近战命中后选择：以原检定横扫相邻且在武器触及内的另一目标，仅造成一枚优势骰伤害', icon: '⚔️', needsTarget: true, triggerOnly: true },
   { id: 'feinting', name: '佯攻攻击', desc: '附赠动作：选择5尺内目标，本回合对此目标的下一次攻击具有优势；命中追加优势骰，未命中也消耗机会', icon: '🎭', needsTarget: true },
   { id: 'evasive', name: '闪避步法', desc: '在移动模式或机动反应路线中勾选：移动时消耗1枚优势骰加入AC，停步即结束，不消耗额外动作', icon: '👣', triggerOnly: true },

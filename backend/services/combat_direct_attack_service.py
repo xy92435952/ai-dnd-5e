@@ -83,6 +83,8 @@ async def prepare_direct_attack(
     after_roll: Callable | None = None,
     allow_auto_enemy: bool = True,
     declared_precision: bool = False,
+    declared_maneuver: str | None = None,
+    allow_launch_choice: bool = False,
 ) -> PreparedDirectAttack:
     """Prepare and roll the legacy immediate-damage /action attack path."""
     turn_state = get_turn_state_func(combat, player_id)
@@ -118,12 +120,25 @@ async def prepare_direct_attack(
     ):
         raise CombatAttackRollError(400, CHARMED_ATTACK_ERROR)
 
+    declaration = declared_maneuver or ('precision' if declared_precision else None)
+    if declaration:
+        from services.combat_attack_maneuver_service import validate_declared_maneuver
+        from services.combat_feinting_service import eligible_feint
+        validate_declared_maneuver(player, declaration, is_ranged=is_ranged, combat=combat)
+        if attack_maneuver or eligible_feint(player, resolved_target_id, combat):
+            raise CombatAttackRollError(400, '一次攻击只能使用一项战技。')
     positions = dict(positions_override or combat.entity_positions or {})
     in_range, _, range_error = check_attack_range(
         positions.get(str(player_id)), positions.get(str(resolved_target_id)), is_ranged,
-        melee_reach=character_melee_reach(player),
+        melee_reach=character_melee_reach(player) + (5 if declaration == 'lunging' else 0),
     )
-    if not in_range:
+    launch_in_range = False
+    if not in_range and allow_launch_choice and before_roll is not None and declaration != 'lunging':
+        from services.combat_reaction_attack_maneuver_service import lunging_unavailable
+        launch_in_range = not lunging_unavailable(player, combat, resolved_target_id, is_ranged=is_ranged) and check_attack_range(
+            positions.get(str(player_id)), positions.get(str(resolved_target_id)), is_ranged,
+            melee_reach=character_melee_reach(player) + 5)[0]
+    if not in_range and not launch_in_range:
         raise CombatAttackRollError(400, range_error)
 
     player_conditions = list(player.conditions or []) if player else []
@@ -145,18 +160,16 @@ async def prepare_direct_attack(
     attack_grip(weapon_data(natural_weapon(player) or choose_attack_weapon(weapon_equipment, is_ranged=is_ranged)),
         is_ranged=is_ranged, equipment=weapon_equipment, extra_hands=player_derived['_attack_extra_hands'])
     protection = None
-    if declared_precision:
-        from services.combat_attack_maneuver_service import validate_declared_maneuver
-        from services.combat_feinting_service import eligible_feint
-        validate_declared_maneuver(player, 'precision', is_ranged=is_ranged)
-        if attack_maneuver or eligible_feint(player, resolved_target_id, combat):
-            raise CombatAttackRollError(400, '一次攻击只能使用一项战技。')
     if before_roll is not None:
         # Validate ammunition on a detached resource view before offering a reaction.
         from types import SimpleNamespace
         preview = SimpleNamespace(equipment=deepcopy(weapon_equipment), class_resources=deepcopy(player.class_resources or {}))
         consume_attack_weapon_resource(preview, is_ranged=is_ranged)
         protection = await before_roll(target)
+        if not in_range:
+            # A human launch choice unwinds before this point. AI or stale
+            # declarations cannot borrow reach without spending the maneuver.
+            raise CombatAttackRollError(400, range_error)
         turn_state = get_turn_state_func(combat, player_id)
         attack_disadvantage = attack_disadvantage or bool(protection)
     if turn_state.get("being_helped"):
@@ -241,9 +254,13 @@ async def prepare_direct_attack(
     if await consume_distracting(db, session=session, combat=combat, target_id=resolved_target_id, attacker_id=player_id, enemies=enemies):
         attack_advantage = True
     precision = None
-    if declared_precision:
+    if declaration:
         from services.combat_attack_maneuver_service import spend_declared_maneuver
-        precision = spend_declared_maneuver(player, 'precision')
+        paid = spend_declared_maneuver(player, declaration)
+        if declaration == 'precision':
+            precision = paid
+        else:
+            attack_maneuver = paid
     attack_result_obj = combat_service.resolve_melee_attack(
         combat=combat,
         attacker_derived=attack_attacker_derived,

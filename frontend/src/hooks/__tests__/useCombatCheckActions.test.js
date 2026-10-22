@@ -29,6 +29,17 @@ beforeEach(() => {
 afterEach(() => sessionStorage.clear())
 
 describe('persistent combat checks', () => {
+  it('retains a declared lunge through a lost Ready response', async () => {
+    gameApi.readyAction.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({ narration: '已准备突刺' })
+    const first = mount()
+    await act(async () => first.result.current.handleCheckAction({ kind: 'ready_attack', targetId: 'foe', isRanged: false, attackManeuver: 'lunging' }))
+    const call = gameApi.readyAction.mock.calls[0]
+    expect(call).toEqual(['room', 'hero', 'foe', expect.objectContaining({ attackManeuver: 'lunging' })])
+    first.unmount()
+    const second = mount()
+    await act(async () => second.result.current.handleRecoverCheck())
+    expect(gameApi.readyAction.mock.calls[1]).toEqual(call)
+  })
   it('recovers the same Ready attack and precision intent after remount and a changed turn', async () => {
     gameApi.readyAction.mockRejectedValueOnce(new Error('network')).mockResolvedValueOnce({ narration: '已准备攻击' })
     const first = mount()

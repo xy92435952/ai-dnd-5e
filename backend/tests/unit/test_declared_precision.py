@@ -24,11 +24,11 @@ def test_precision_changes_hit_before_damage_without_replacing_d20(combat_server
 
 
 def test_ready_does_not_stack_precision_with_a_paid_feint():
-    actor = SimpleNamespace(char_class='Fighter', subclass='Battle Master', level=10,
+    actor = SimpleNamespace(id='actor', char_class='Fighter', subclass='Battle Master', level=10,
         class_resources={'maneuvers_known': ['precision'], 'superiority_dice_remaining': 3},
         condition_durations={'feinting_attack': {'combat_id': 'battle', 'turn_token': '1:0:actor',
             'target_id': 'target', 'maneuver': {'name': 'feinting', 'die': '1d10'}}})
-    combat = SimpleNamespace(id='battle', round_number=1, current_turn_index=0,
+    combat = SimpleNamespace(id='battle', round_number=1, current_turn_index=0, turn_states={},
         turn_order=[{'character_id': 'actor'}])
     chosen, reason = ready_precision_choice(actor, combat, {'attack_maneuver': 'precision', 'target_id': 'target'})
     assert not chosen and '佯攻' in reason

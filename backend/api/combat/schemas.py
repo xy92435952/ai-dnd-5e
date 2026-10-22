@@ -117,7 +117,7 @@ class ReactionRequest(BaseModel):
     bardic_inspiration_roll: Optional[int] = None
     indomitable_die: Optional[Literal['used', 'other']] = None
     spell_slot_level: Optional[StrictInt] = Field(default=None, ge=1, le=9)
-    attack_maneuver: Optional[Literal['none', 'precision']] = None
+    attack_maneuver: Optional[Literal['none', 'precision', 'lunging']] = None
     maneuver_distance_ft: Optional[Literal[0, 5, 10, 15]] = None
     maneuver_item_key: Optional[str] = Field(default=None, min_length=1, max_length=100)
     maneuver_move_path: Optional[list[ReactionMovePoint]] = Field(default=None, max_length=240)
@@ -164,7 +164,7 @@ class ReadyActionRequest(BaseModel):
     expected_turn_token: Optional[str] = None
     combat_id: Optional[str] = None
     evasive_footwork: Optional[StrictBool] = None
-    attack_maneuver: Optional[Literal['precision']] = None
+    attack_maneuver: Optional[Literal['precision', 'lunging']] = None
     request_id: Optional[str] = Field(default=None, min_length=1, max_length=128)
 
     @model_validator(mode='after')

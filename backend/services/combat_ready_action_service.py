@@ -452,16 +452,20 @@ async def _resolve_ready_attack(
     # held action for a later legal step, as the monster Ready path does.
     from services.combat_grid_service import check_attack_range
     from services.combat_ammunition_service import character_melee_reach
+    from services.combat_ready_precision_service import ready_maneuver_choice
+    from services.combat_reaction_attack_maneuver_service import lunging_unavailable
+    from services.character_control_service import is_ai_controlled
+    declared_maneuver, precision_unavailable = ready_maneuver_choice(actor, combat, ready_action)
+    can_lunge = (not lunging_unavailable(actor, combat, moving_id, is_ranged=bool(ready_action.get('is_ranged')))
+        and (declared_maneuver == 'lunging' or (allow_incoming_reactions and not is_ai_controlled(session, actor))))
     positions = combat.entity_positions or {}
     in_range, _, _ = check_attack_range(positions.get(str(actor_id)), positions.get(str(moving_id)),
-        bool(ready_action.get('is_ranged')), melee_reach=character_melee_reach(actor))
+        bool(ready_action.get('is_ranged')), melee_reach=character_melee_reach(actor) + (5 if can_lunge else 0))
     if not saved_attack and not in_range:
         return None
     from services.combat_movement_protection_service import MovementProtectionPending
     from services.combat_ready_trigger_service import ready_attack_before_roll, ReadyTriggerPending, clear_ready_trigger
-    from services.combat_ready_precision_service import ready_precision_choice
     from services.combat_ready_hit_maneuver_service import stage_ready_roll
-    use_precision, precision_unavailable = ready_precision_choice(actor, combat, ready_action)
     try:
         is_ranged = bool(ready_action.get("is_ranged"))
         if saved_attack:
@@ -481,7 +485,8 @@ async def _resolve_ready_attack(
                 combat_service=combat_service,
                 has_ally_adjacent_to=has_ally_adjacent_to,
                 reaction_attack=True,
-                declared_precision=use_precision,
+                declared_maneuver=declared_maneuver,
+                allow_launch_choice=allow_incoming_reactions,
                 defer_hit_effects=allow_incoming_reactions,
                 after_roll=(lambda context, result: stage_ready_roll(db, session, combat, actor, ready_action,
                     context, result, precision_unavailable)) if allow_incoming_reactions else None,

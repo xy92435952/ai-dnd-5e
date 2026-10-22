@@ -4400,7 +4400,7 @@ export interface components {
         /** ReactionRequest */
         ReactionRequest: {
             /** Attack Maneuver */
-            attack_maneuver?: ("none" | "precision") | null;
+            attack_maneuver?: ("none" | "precision" | "lunging") | null;
             /** Bardic Inspiration Roll */
             bardic_inspiration_roll?: number | null;
             /** Character Id */
@@ -4440,7 +4440,7 @@ export interface components {
              */
             action_type: string;
             /** Attack Maneuver */
-            attack_maneuver?: "precision" | null;
+            attack_maneuver?: ("precision" | "lunging") | null;
             /** Combat Id */
             combat_id?: string | null;
             /** Condition Text */

@@ -188,7 +188,7 @@ async def ready_action(
             from services.combat_attack_maneuver_service import validate_declared_maneuver
             from services.combat_attack_roll_service import CombatAttackRollError
             try:
-                validate_declared_maneuver(actor, req.attack_maneuver, is_ranged=req.is_ranged)
+                validate_declared_maneuver(actor, req.attack_maneuver, is_ranged=req.is_ranged, combat=combat)
             except CombatAttackRollError as exc:
                 raise HTTPException(exc.status_code, exc.detail) from exc
         ready_payload = build_ready_attack_payload(
@@ -202,7 +202,9 @@ async def ready_action(
             attack_maneuver=req.attack_maneuver,
         )
         narration = f"{actor.name} 准备攻击：{ready_payload['condition_text']}。"
-        if req.attack_maneuver:
+        if req.attack_maneuver == 'lunging':
+            narration += '仅在自己回合触发时使用突刺；其他回合或优势骰耗尽时按普通触及攻击。'
+        elif req.attack_maneuver:
             narration += '触发攻击时预先使用精准攻击；届时无可用优势骰则进行普通攻击。'
     turn_state["action_used"] = True
     if req.action_type == 'spell' and effective_spell_level > 0:

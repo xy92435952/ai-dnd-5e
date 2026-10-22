@@ -689,7 +689,7 @@ it('offers distinct Shield slot buttons and submits the chosen level', () => {
   }))
 })
 
-it('keeps plain and pre-roll Precision choices distinct for the same attack', () => {
+it('keeps plain, Precision and Lunging choices distinct for the same attack', () => {
   const onReact = vi.fn()
   render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={{
     trigger: 'readied_attack', resolution_stage: 'before_attack', reactor_character_id: 'hero',
@@ -697,6 +697,7 @@ it('keeps plain and pre-roll Precision choices distinct for the same attack', ()
     options: [
       { type: 'ready_attack', attack_maneuver: 'none', label: '发动准备攻击' },
       { type: 'ready_attack', attack_maneuver: 'precision', label: '准备攻击 · 预先精准', cost: '实际攻击时消耗1枚优势骰' },
+      { type: 'ready_attack', attack_maneuver: 'lunging', label: '准备攻击 · 突刺', cost: '仅在自己的回合增加本次触及' },
     ],
   }} />)
   fireEvent.click(screen.getByRole('button', { name: /预先精准/ }))
@@ -705,4 +706,6 @@ it('keeps plain and pre-roll Precision choices distinct for the same attack', ()
   }))
   fireEvent.click(screen.getByRole('button', { name: '发动准备攻击' }))
   expect(onReact).toHaveBeenLastCalledWith('ready_attack', 'enemy', 'hero', expect.objectContaining({ attack_maneuver: 'none' }))
+  fireEvent.click(screen.getByRole('button', { name: /突刺/ }))
+  expect(onReact).toHaveBeenLastCalledWith('ready_attack', 'enemy', 'hero', expect.objectContaining({ attack_maneuver: 'lunging' }))
 })

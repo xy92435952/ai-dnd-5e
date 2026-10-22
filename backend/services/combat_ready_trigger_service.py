@@ -137,7 +137,18 @@ async def resolve_ready_trigger(db, *, session, combat, character, req):
         raise HTTPException(409, '当前无法发动准备动作，可以放弃这次机会。')
     if accepted:
         from services.combat_reaction_attack_maneuver_service import validate_launch_maneuver
-        validate_launch_maneuver(character, combat, ready['target_id'], req.attack_maneuver)
+        validate_launch_maneuver(character, combat, ready['target_id'], req.attack_maneuver,
+            is_ranged=bool(ready.get('is_ranged')))
+        if action_type == 'attack':
+            from services.combat_reaction_attack_maneuver_service import launch_options
+            from services.combat_ready_precision_service import ready_maneuver_choice
+            selected = req.attack_maneuver
+            if selected is None:
+                selected, _ = ready_maneuver_choice(character, combat, ready)
+            options = launch_options(character, combat, reaction_type='ready_attack',
+                target_id=ready['target_id'], is_ranged=bool(ready.get('is_ranged')))
+            if (selected or 'none') not in {option['attack_maneuver'] for option in options}:
+                raise HTTPException(409, '该攻击方式当前无法触及目标，请选择可用战技或忽略这次机会。')
     frame['decision'] = req.reaction_type
     frame['attack_maneuver'] = req.attack_maneuver
     state[FRAME] = frame

@@ -54,6 +54,7 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
           Object.assign(body, { entity_id: actorId, target_id: intent.targetId,
             is_ranged: Boolean(intent.isRanged) })
           if (intent.precision) body.attack_maneuver = 'precision'
+          else if (intent.attackManeuver === 'lunging' && !intent.isRanged) body.attack_maneuver = 'lunging'
         } else if (intent.kind === 'move') {
           Object.assign(body,{entity_id:actorId,to_x:intent.x,to_y:intent.y})
           if (intent.evasiveFootwork) body.evasive_footwork = true
