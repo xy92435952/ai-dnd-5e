@@ -172,14 +172,16 @@ async def prepare_attack_roll(
     else:
         range_weapon = choose_attack_weapon(player.equipment, is_ranged=is_ranged, weapon_name=weapon_name)
     reach = melee_weapon_reach(range_weapon) + (5 if maneuver == 'lunging' else 0)
-    in_range, distance, range_error = check_attack_range_func(
+    from services.combat_weapon_range_service import check_weapon_range, weapon_range_details, weapon_ranges
+    in_range, distance, range_error = check_weapon_range(
         attacker_position,
         target_position,
         is_ranged,
-        **({'melee_reach': reach} if not is_ranged and reach != 5 else {}),
+        weapon=range_weapon, melee_reach=reach, check_range=check_attack_range_func,
     )
     if not in_range:
         raise CombatAttackRollError(400, range_error or "目标不在攻击范围内")
+    range_details = weapon_range_details(player, *weapon_ranges(range_weapon), distance, derived=player_derived) if is_ranged else None
 
     from services.weapon_grip_service import attack_hand_extras, attack_grip, weapon_data
     player_derived = {**player_derived, '_attack_extra_hands': await attack_hand_extras(db, session, combat, player)}
@@ -298,6 +300,10 @@ async def prepare_attack_roll(
             attacker_disadvantage_sources,
             "attacker ranged close",
         )
+
+    if range_details and range_details['disadvantage']:
+        attacker_disadvantage = True
+        attacker_disadvantage_sources = _append_unique(attacker_disadvantage_sources, 'long range')
 
     cover_bonus = calculate_cover_bonus(
         grid_data=dict(combat.grid_data or {}),
@@ -428,6 +434,8 @@ async def prepare_attack_roll(
         "disadvantage_sources": disadvantage_sources,
         "roll_state": roll_state,
     }
+    if range_details:
+        attack_roll_result['weapon_range'] = range_details
     attach_feint(attack_roll_result, feint)
     if protection:
         attack_roll_result['protection'] = deepcopy(protection)

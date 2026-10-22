@@ -69,6 +69,14 @@ def resolve_melee_attack(
     own_adv, own_dis = get_attack_modifier_sources(attacker_conditions or [], attacker_entity,
         target_id=target_id, fear_visible=fear_visible)
     target_adv, target_dis = get_defense_modifier_sources(target_conditions or [])
+    weapon_range = None
+    profile_range = (attacker_derived.get('_weapon_profile') or {}).get('range')
+    if is_ranged and profile_range and not isinstance(attacker_entity, dict):
+        from services.combat_weapon_range_service import weapon_range_details
+        weapon_range = weapon_range_details(attacker_entity, profile_range['normal'], profile_range['long'],
+            distance, derived=attacker_derived)
+        if weapon_range['disadvantage']:
+            own_dis.append('long range')
     # Prone grants advantage only within 5 feet, regardless of weapon type.
     if distance > 1 and 'target prone' in target_adv:
         target_adv.remove('target prone')
@@ -100,6 +108,8 @@ def resolve_melee_attack(
     )
     attack_roll.update(advantage=advantage and not disadvantage, disadvantage=disadvantage and not advantage,
         advantage_sources=advantage_sources, disadvantage_sources=disadvantage_sources)
+    if weapon_range:
+        attack_roll['weapon_range'] = weapon_range
     if goaded:
         attack_roll['goading_attack'] = True
     if forced_crit and attack_roll["hit"] and not attack_roll["is_crit"]:

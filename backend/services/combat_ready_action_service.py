@@ -402,8 +402,8 @@ async def _resolve_ready_attack(
 
     # A trigger may be ignored while the target is out of reach. Keep the
     # held action for a later legal step, as the monster Ready path does.
-    from services.combat_grid_service import check_attack_range
-    from services.combat_ammunition_service import character_melee_reach
+    from services.combat_weapon_range_service import check_weapon_range
+    from services.combat_ammunition_service import character_melee_reach, choose_attack_weapon
     from services.combat_ready_precision_service import ready_maneuver_choice
     from services.combat_reaction_attack_maneuver_service import lunging_unavailable
     from services.character_control_service import is_ai_controlled
@@ -411,8 +411,9 @@ async def _resolve_ready_attack(
     can_lunge = (not lunging_unavailable(actor, combat, moving_id, is_ranged=bool(ready_action.get('is_ranged')))
         and (declared_maneuver == 'lunging' or (allow_incoming_reactions and not is_ai_controlled(session, actor))))
     positions = combat.entity_positions or {}
-    in_range, _, _ = check_attack_range(positions.get(str(actor_id)), positions.get(str(moving_id)),
-        bool(ready_action.get('is_ranged')), melee_reach=character_melee_reach(actor) + (5 if can_lunge else 0))
+    in_range, _, _ = check_weapon_range(positions.get(str(actor_id)), positions.get(str(moving_id)),
+        bool(ready_action.get('is_ranged')), weapon=choose_attack_weapon(actor.equipment, is_ranged=bool(ready_action.get('is_ranged'))),
+        melee_reach=character_melee_reach(actor) + (5 if can_lunge else 0))
     if not saved_attack and not in_range:
         return None
     from services.combat_movement_protection_service import MovementProtectionPending

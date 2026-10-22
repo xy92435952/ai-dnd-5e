@@ -132,3 +132,9 @@ describe('combatRuleTags', () => {
     expect(buildCombatRuleTags(null)).toEqual([])
   })
 })
+
+
+it('explains why a prone target is harder to hit beyond five feet', () => {
+  const tags = buildCombatRuleTags({ disadvantage: true, disadvantage_sources: ['target prone at range'] })
+  expect(tags.find(tag => tag.key === 'disadvantage').title).toContain('目标倒地：超过5尺的攻击劣势')
+})

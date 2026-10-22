@@ -20,7 +20,7 @@ def check_attack_range(
 ) -> tuple[bool, int, str | None]:
     distance = chebyshev_distance(attacker_position, target_position)
     if is_ranged:
-        max_range = max(weapon_range // 5, 24) if weapon_range else 24
+        max_range = max(0, weapon_range // 5) if weapon_range else 24
         if distance < 1:
             return True, distance, None
         if distance > max_range:

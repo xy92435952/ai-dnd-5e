@@ -517,7 +517,6 @@ async def handle_ai_attack_action(
                 paid_maneuver = spend_declared_maneuver(achar, 'lunging')
                 decision['_maneuver_spent'] = True
             other_disadvantage = target_dodging or bool(protection.get('effect')) or (bool(defender_interception) and atk_idx == 0)
-            range_disadvantage = bool(character_range and character_range['long_range_disadvantage'])
             result_obj = svc.resolve_melee_attack(
                 combat=combat,
                 attacker_derived=attack_derived,
@@ -526,7 +525,7 @@ async def handle_ai_attack_action(
                 target_id=target_id,
                 target_derived=ai_target_derived,
                 advantage=distracted or (extra_adv if atk_idx == 0 else False),
-                disadvantage=other_disadvantage or range_disadvantage,
+                disadvantage=other_disadvantage,
                 is_ranged=ai_is_ranged,
                 attacker_conditions=(
                     list(e.get("conditions", []))
@@ -536,15 +535,6 @@ async def handle_ai_attack_action(
                 target_conditions=ai_target_conditions,
                 distance=ai_dist,
             )
-            if range_disadvantage:
-                sources = result_obj.attack_roll.get('disadvantage_sources') or []
-                if not other_disadvantage:
-                    sources = [source for source in sources if source != 'external disadvantage']
-                result_obj.attack_roll['disadvantage_sources'] = [*sources, 'long range']
-            if character_range and character_range['is_ranged']:
-                result_obj.attack_roll['weapon_range'] = {
-                    'normal': character_range['normal_range'], 'long': character_range['long_range'],
-                    'distance': ai_dist * 5, 'disadvantage': character_range['long_range_disadvantage']}
             result_obj, precision = improve_ai_miss(achar, decision, result_obj,
                 attack_derived=attack_derived, target_derived=ai_target_derived, is_ranged=ai_is_ranged)
             if precision:

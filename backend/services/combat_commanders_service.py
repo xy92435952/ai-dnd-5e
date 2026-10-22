@@ -111,7 +111,7 @@ async def offer_commanders_strike(db, *, session, combat, actor, target_id):
     save_turn_state(combat, actor.id, state)
     options = []
     from services.combat_ammunition_service import choose_attack_weapon, character_melee_reach
-    from services.combat_grid_service import check_attack_range
+    from services.combat_weapon_range_service import check_weapon_range
     from services.combat_charmed_service import is_charmed_by_target
     positions = combat.entity_positions or {}
     ranged_weapon = choose_attack_weapon(ally.equipment, is_ranged=True)
@@ -125,8 +125,8 @@ async def offer_commanders_strike(db, *, session, combat, actor, target_id):
         for ranged in (False, True):
             if ranged and not ranged_weapon:
                 continue
-            if not check_attack_range(positions.get(str(ally.id)), positions.get(target), ranged,
-                    melee_reach=character_melee_reach(ally))[0]:
+            if not check_weapon_range(positions.get(str(ally.id)), positions.get(target), ranged,
+                    weapon=ranged_weapon if ranged else None, melee_reach=character_melee_reach(ally))[0]:
                 continue
             if is_charmed_by_target(ally.conditions or [], ally.condition_durations or {}, target):
                 continue

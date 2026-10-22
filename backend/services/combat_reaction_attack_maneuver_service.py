@@ -42,12 +42,12 @@ def launch_options(actor, combat, *, reaction_type, target_id, default_maneuver=
     if not lunging_unavailable(actor, combat, target_id, is_ranged=is_ranged):
         options.append({**base, 'attack_maneuver': 'lunging', 'label': f'{label} · 突刺',
             'cost': '限自己回合；本次近战触及增加5尺，命中加优势骰伤害，未命中也消耗1枚'})
-    from services.combat_ammunition_service import character_melee_reach
-    from services.combat_grid_service import check_attack_range
+    from services.combat_ammunition_service import character_melee_reach, choose_attack_weapon
+    from services.combat_weapon_range_service import check_weapon_range
     positions = combat.entity_positions or {}
-    options = [option for option in options if check_attack_range(positions.get(str(actor.id)),
+    options = [option for option in options if check_weapon_range(positions.get(str(actor.id)),
         positions.get(str(target_id)), is_ranged,
-        melee_reach=character_melee_reach(actor) + (5 if option['attack_maneuver'] == 'lunging' else 0))[0]]
+        weapon=choose_attack_weapon(actor.equipment, is_ranged=is_ranged), melee_reach=character_melee_reach(actor) + (5 if option['attack_maneuver'] == 'lunging' else 0))[0]]
     return sorted(options, key=lambda option: option['attack_maneuver'] != default_maneuver)
 
 

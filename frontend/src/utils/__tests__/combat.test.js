@@ -870,3 +870,12 @@ it('applies monster concentration cleanup and cold retaliation with the same HP 
   expect(result.entities.warrior.hp_current).toBe(25)
   expect(combat.entities.ally.conditions).toEqual(['blessed'])
 })
+
+
+it('shows real ranged weapon limits without reporting a hit chance outside maximum range', () => {
+  const rows = buildCombatPreviewRows({ prediction: { weapon_range: { normal: 20, long: 60 },
+    distance_ft: 65, in_range: false, hit_rate: 0.8 } })
+  expect(rows).toContainEqual({ label: '武器射程', value: '20 / 60 尺' })
+  expect(rows).toContainEqual({ label: '目标距离', value: '65 尺', tone: 'bad' })
+  expect(rows).toContainEqual({ label: '命中率', value: '超出武器射程', tone: 'bad' })
+})

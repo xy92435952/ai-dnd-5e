@@ -128,9 +128,12 @@ async def prepare_direct_attack(
         if attack_maneuver or eligible_feint(player, resolved_target_id, combat):
             raise CombatAttackRollError(400, '一次攻击只能使用一项战技。')
     positions = dict(positions_override or combat.entity_positions or {})
-    in_range, _, range_error = check_attack_range(
+    from services.combat_ammunition_service import choose_attack_weapon
+    from services.combat_weapon_range_service import check_weapon_range, weapon_range_details, weapon_ranges
+    range_weapon = choose_attack_weapon(getattr(player, 'equipment', None), is_ranged=is_ranged)
+    in_range, _, range_error = check_weapon_range(
         positions.get(str(player_id)), positions.get(str(resolved_target_id)), is_ranged,
-        melee_reach=character_melee_reach(player) + (5 if declaration == 'lunging' else 0),
+        weapon=range_weapon, melee_reach=character_melee_reach(player) + (5 if declaration == 'lunging' else 0),
     )
     launch_in_range = False
     if not in_range and allow_launch_choice and before_roll is not None and declaration != 'lunging':
@@ -198,6 +201,9 @@ async def prepare_direct_attack(
         positions=positions,
         attacker_derived=player_derived,
     )
+
+    range_details = weapon_range_details(player, *weapon_ranges(range_weapon), target_distance, derived=player_derived) if is_ranged else None
+    attack_disadvantage = attack_disadvantage or bool(range_details and range_details['disadvantage'])
 
     cover_bonus = calculate_cover_bonus(
         grid_data=dict(combat.grid_data or {}),

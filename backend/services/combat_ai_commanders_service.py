@@ -11,8 +11,8 @@ def commanded_options(actor, friends, enemies, positions, grid_data):
     from services.combat_action_rules_service import can_take_reaction
     from services.combat_rally_service import can_perceive_rally
     from services.combat_ai_perception import visible_targets
-    from services.combat_grid_service import check_attack_range
-    from services.combat_ammunition_service import consume_attack_weapon_resource, character_melee_reach
+    from services.combat_weapon_range_service import check_weapon_range
+    from services.combat_ammunition_service import consume_attack_weapon_resource, character_melee_reach, choose_attack_weapon
     from services.combat_attack_roll_service import CombatAttackRollError
     from services.combat_charmed_service import is_charmed_by_target
     if not available_bonus(actor, 'commanders'):
@@ -33,8 +33,8 @@ def commanded_options(actor, friends, enemies, positions, grid_data):
             if is_charmed_by_target(ally.get('conditions') or [], ally.get('condition_durations') or {}, target['id']):
                 continue
             for ranged in (False, True):
-                if not check_attack_range(positions.get(str(ally['id'])), positions.get(str(target['id'])), ranged,
-                        melee_reach=character_melee_reach(ally))[0]:
+                if not check_weapon_range(positions.get(str(ally['id'])), positions.get(str(target['id'])), ranged,
+                        weapon=choose_attack_weapon(ally.get('equipment'), is_ranged=ranged), melee_reach=character_melee_reach(ally))[0]:
                     continue
                 probe = SimpleNamespace(equipment=deepcopy(ally.get('equipment') or {}),
                     class_resources=deepcopy(ally.get('class_resources') or {}))

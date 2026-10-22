@@ -224,6 +224,7 @@ async def predict_action_endpoint(
         attack_advantage_sources.append(FEINT_REASON)
         attack_modifiers = (True, bool(attack_disadvantage))
     defense_modifiers = svc.get_defense_modifiers(target_conditions)
+    defense_sources = get_defense_modifier_sources(target_conditions)
 
     weapon_profile = None
     reach_preview = {}
@@ -245,17 +246,26 @@ async def predict_action_endpoint(
         weapon_profile = {'name': profile['name'], 'dice': profile['dice'],
             'modifier': profile['modifier'], 'type': profile['damage_type'], 'dueling_bonus': profile.get('dueling_bonus', 0),
             'grip': profile.get('grip'), 'great_weapon_fighting': profile.get('great_weapon_fighting', False)}
+        from services.combat_ammunition_service import melee_weapon_reach
+        from services.combat_weapon_range_service import check_weapon_range, weapon_range_details, weapon_ranges
+        reach = melee_weapon_reach(weapon)
         if not req.is_ranged:
-            from services.combat_ammunition_service import melee_weapon_reach
-            from services.combat_grid_service import check_attack_range
-            from services.wild_shape_service import natural_weapon
-            reach = melee_weapon_reach(natural_weapon(attacker) or weapon)
             reach_preview['melee_reach_ft'] = reach
-            positions = (combat.entity_positions or {}) if combat else {}
-            origin, destination = positions.get(str(req.attacker_id)), positions.get(str(req.target_id))
-            if origin is not None and destination is not None:
-                in_range, distance, _ = check_attack_range(origin, destination, False, melee_reach=reach)
-                reach_preview.update(in_range=in_range, distance_ft=distance * 5)
+        positions = (combat.entity_positions or {}) if combat else {}
+        origin, destination = positions.get(str(req.attacker_id)), positions.get(str(req.target_id))
+        if origin is not None and destination is not None:
+            in_range, distance, _ = check_weapon_range(origin, destination, req.is_ranged, weapon=weapon, melee_reach=reach)
+            reach_preview.update(in_range=in_range, distance_ft=distance * 5)
+            if distance > 1 and 'target prone' in defense_sources[0]:
+                defense_sources = ([source for source in defense_sources[0] if source != 'target prone'],
+                    [*defense_sources[1], 'target prone at range'])
+                defense_modifiers = (bool(defense_sources[0]), bool(defense_sources[1]))
+            if req.is_ranged:
+                details = weapon_range_details(attacker, *weapon_ranges(weapon), distance, derived=a_derived)
+                reach_preview['weapon_range'] = details
+                if details['disadvantage']:
+                    attack_disadvantage_sources.append('long range')
+                    attack_modifiers = (attack_modifiers[0], True)
 
     prediction = build_combat_prediction(
         attacker_derived=a_derived,
@@ -271,7 +281,7 @@ async def predict_action_endpoint(
         attack_modifiers=attack_modifiers,
         defense_modifiers=defense_modifiers,
         attack_modifier_sources=(attack_advantage_sources, attack_disadvantage_sources),
-        defense_modifier_sources=get_defense_modifier_sources(target_conditions),
+        defense_modifier_sources=defense_sources,
         cover_bonus=cover_info.bonus,
         cover_detail=cover_info.to_prediction_detail(),
         weapon_profile=weapon_profile,

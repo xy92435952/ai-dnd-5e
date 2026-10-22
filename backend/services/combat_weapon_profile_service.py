@@ -83,8 +83,11 @@ def build_weapon_profile(derived, weapon, *, is_ranged=False, is_offhand=False, 
         modifier = 0  # The form's authored damage already contains its ability.
     elif is_offhand and not derived.get('two_weapon_fighting'):
         modifier = min(0, modifier)
+    from services.combat_weapon_range_service import weapon_ranges
+    normal_range, maximum_range = weapon_ranges(weapon) if is_ranged else (None, None)
     base = f'{match.group(1)}d{match.group(2)}'
-    return {'name': weapon.get('zh') or weapon.get('name'), 'dice': f'{base}{flat + modifier:+}',
+    return {**({'range': {'normal': normal_range, 'long': maximum_range}} if is_ranged else {}),
+        'name': weapon.get('zh') or weapon.get('name'), 'dice': f'{base}{flat + modifier:+}',
         'base_dice': base, 'hit_die': int(match.group(2)), 'modifier': flat + modifier,
         'attack_bonus': attack_bonus, 'ability': ability,
         'damage_type': data.get('damage_type', 'bludgeoning'), 'unarmed': False,
