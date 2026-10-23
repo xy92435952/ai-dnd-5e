@@ -84,12 +84,12 @@ async def validate_mage_armor(db, *, session, caster, caster_id, target_ids, pos
     return [str(ids[0])]
 
 
-def apply_mage_armor(target, caster_id, *, duration_rounds=4800):
+def apply_mage_armor(target, caster_id, *, duration_rounds=4800, spell_level=1):
     # Recasting refreshes one instance; equal spell effects never stack.
     put(target, 'conditions', list(dict.fromkeys([*(field(target, 'conditions', []) or []), 'mage_armor'])))
     put(target, 'condition_durations', {**(field(target, 'condition_durations', {}) or {}),
         'mage_armor': {'source_id': str(caster_id), 'duration_rounds': duration_rounds,
-                       'spell_name': 'Mage Armor', 'effect_id': str(uuid4())}})
+                       'spell_name': 'Mage Armor', 'spell_level': spell_level, 'effect_id': str(uuid4())}})
     return mage_armor_target_state(target)
 
 

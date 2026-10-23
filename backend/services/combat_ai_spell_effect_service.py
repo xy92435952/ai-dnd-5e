@@ -122,6 +122,7 @@ async def apply_ai_control_spell(
         duration_rounds=resolve_spell_condition_duration(resolution.spell_name, resolution.spell_data),
         caster_id=caster_id, spell_name=resolution.spell_name,
         is_concentration=bool(resolution.spell_data.get('concentration')),
+        spell_level=resolution.spell_level,
         d20_roller=roll_dice_func, session=session, combat=combat, resolved_saves=resolved_saves)
     resolution.target_state = applied['target_state']
     resolution.save_result = applied['save_detail']

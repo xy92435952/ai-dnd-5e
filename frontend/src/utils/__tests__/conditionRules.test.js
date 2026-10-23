@@ -4,10 +4,16 @@ import {
   buildConditionFrightenedMoveBlockedReason,
   buildConditionSummaries,
   formatConditionLabel,
+  formatConditionWithDuration,
   getEndOfTurnRepeatSaveConditions,
 } from '../conditionRules'
 
 describe('buildConditionSummaries', () => {
+  it('formats duration metadata without showing internal spell provenance', () => {
+    const durations = { blessed: { duration_rounds: 7, source_id: 'private-caster', spell_name: 'Bless', spell_level: 4 } }
+    expect(formatConditionWithDuration('blessed', durations)).toBe(formatConditionWithDuration('blessed', { blessed: 7 }))
+    expect(formatConditionWithDuration('blessed', durations)).not.toContain('private-caster')
+  })
   it('explains the next other-attacker opening and its source-start expiry', () => {
     const [summary] = buildConditionSummaries(['distracted'])
     expect(summary.label).toBe('破绽暴露')

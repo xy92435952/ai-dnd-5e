@@ -729,10 +729,12 @@ async def test_resolve_enemy_ai_control_spell_tracks_character_condition_source(
     assert enemy_caster["spell_slots"] == {"1st": 0}
     assert enemy_caster["concentration"] == "Hex"
     assert character.conditions == ["hexed"]
-    assert character.condition_durations == {"hexed": 600}
+    assert character.condition_durations == {'hexed': {'duration_rounds': 600,
+        'source_id': 'enemy-mage', 'spell_name': 'Hex', 'spell_level': 1}}
     sources = character.class_resources["condition_sources"]["hexed"]
     assert sources[0]["caster_id"] == "enemy-mage"
     assert sources[0]["spell_name"] == "Hex"
+    assert sources[0]['spell_level'] == 1
     assert sources[0]["added_condition"] is True
 
 

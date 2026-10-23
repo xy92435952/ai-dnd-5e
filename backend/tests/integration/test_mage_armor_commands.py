@@ -34,16 +34,19 @@ async def command(client, url, headers, **intent):
     return await client.post(url, headers=headers, json=body)
 
 
-async def test_exploration_cast_and_replay_keep_one_slot_one_clock_step(client, db_session, fighter_battle):
+@pytest.mark.parametrize('level', [1, 2])
+async def test_exploration_cast_and_replay_keep_one_slot_one_clock_step(client, db_session, fighter_battle, level):
     session, hero, combat, headers = fighter_battle
     url, body = await setup(client, db_session, fighter_battle)
     hero.conditions, hero.condition_durations = ['blessed'], {'blessed': 8}
+    body['spell_level'] = level
     await db_session.commit()
     first, again = await asyncio.gather(*(client.post(url, headers=headers, json=body) for _ in range(2)))
     assert first.status_code == again.status_code == 200, (first.text, again.text)
     await db_session.refresh(hero)
     await db_session.refresh(session)
-    assert hero.spell_slots['1st'] == 2
+    assert hero.spell_slots == ({'1st': 2, '2nd': 2} if level == 1 else {'1st': 3, '2nd': 1})
+    assert hero.condition_durations['mage_armor']['spell_level'] == level
     assert hero.condition_durations['blessed'] == 7
     assert hero.condition_durations['mage_armor']['duration_rounds'] == 4800
     clock = read_gameplay_state(session).world.clock

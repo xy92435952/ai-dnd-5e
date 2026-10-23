@@ -135,7 +135,7 @@ async def resolve_armor_command(db, session, caster, req, *, combat=None):
                 raise HTTPException(400, error)
             caster.spell_slots = slots
         await advance_exploration_action(db, session, f'armor:{req.request_id}')
-        target_state = apply_mage_armor(target, caster.id)
+        target_state = apply_mage_armor(target, caster.id, spell_level=req.spell_level)
         narration = f'{caster.name}触及{target.name}并施放魔法护甲，当前 AC {target_state["ac"]}；持续8小时，无需专注。'
     else:
         effect = active_mage_armor(target)

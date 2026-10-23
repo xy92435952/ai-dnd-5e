@@ -156,20 +156,22 @@ async def test_invalidated_proposal_cancels_without_payment(client, db_session, 
     assert hero.spell_slots['1st'] == 3 and 'mage_armor' not in hero.conditions
 
 
-async def test_ai_cast_uses_same_effect_and_turn_budget(client, db_session, fighter_battle, monkeypatch):
+@pytest.mark.parametrize('level', [1, 2])
+async def test_ai_cast_uses_same_effect_and_turn_budget(client, db_session, fighter_battle, monkeypatch, level):
     from tests.integration.test_ai_control_handoff_budget import setup, control
     session, hero, combat, headers = fighter_battle
     url, body = await knight(db_session, fighter_battle)
     _, base, decisions = await setup(client, db_session, fighter_battle, monkeypatch)
-    decisions.return_value = {'action_type': 'spell', 'action_name': '魔法护甲', 'spell_level': 1,
+    decisions.return_value = {'action_type': 'spell', 'action_name': '魔法护甲', 'spell_level': level,
         'target_id': hero.id, '_planned': True}
     await control(client, fighter_battle, 'ai')
     result = await client.post(url+'/ai-turn', headers=headers, json={'expected_turn_token': base['expected_turn_token']})
     assert result.status_code == 200, result.text
     await db_session.refresh(hero)
     await db_session.refresh(combat)
-    assert hero.spell_slots['1st'] == 2
+    assert hero.spell_slots == ({'1st': 2, '2nd': 2} if level == 1 else {'1st': 3, '2nd': 1})
     assert get_effective_derived(hero)['ac'] == 16
+    assert hero.condition_durations['mage_armor']['spell_level'] == level
     assert hero.condition_durations['mage_armor']['duration_rounds'] == 4799
     assert combat.turn_states[hero.id]['action_used']
 
@@ -238,6 +240,7 @@ async def test_upcasting_does_not_raise_ac_or_duration_or_break_concentration(cl
     assert result.status_code == 200, result.text
     await db_session.refresh(hero)
     assert hero.spell_slots == {'1st': 3, '2nd': 1}
+    assert hero.condition_durations['mage_armor']['spell_level'] == 2
     assert hero.concentration == 'Bless'
     assert get_effective_derived(hero)['ac'] == 18
     assert hero.condition_durations['mage_armor']['duration_rounds'] == 4800

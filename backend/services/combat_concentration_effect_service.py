@@ -119,6 +119,7 @@ def track_concentration_condition(
     previous_duration: Any = None,
     had_previous_duration: bool = False,
     source_type: str = CONCENTRATION_SOURCE_TYPE,
+    spell_level: int | None = None,
 ) -> None:
     """Track a condition source; the default keeps existing spell callers stable."""
     if not caster_id or not spell_name or not condition:
@@ -136,6 +137,7 @@ def track_concentration_condition(
         "source_type": source_type,
         "caster_id": str(caster_id),
         "spell_name": spell_name,
+        **({'spell_level': spell_level} if type(spell_level) is int and 0 <= spell_level <= 9 else {}),
         "target_id": _target_id(target),
         "added_condition": previous.get('added_condition', not condition_preexisting) if previous else not condition_preexisting,
         "had_previous_duration": previous.get('had_previous_duration', False) if previous else had_previous_duration,

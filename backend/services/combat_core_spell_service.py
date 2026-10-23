@@ -145,7 +145,7 @@ async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_
     if kind == 'mage_armor':
         from services.mage_armor_service import apply_mage_armor
         target = await resolve_target(db, enemies, target_ids[0])
-        result.target_state = apply_mage_armor(target, caster_id)
+        result.target_state = apply_mage_armor(target, caster_id, spell_level=spell_level)
         result.target_new_hp = field(target, 'hp_current')
         result.condition_name = 'mage_armor'
         result.dice_detail = {'mechanical_summary': f"{field(target, 'name')}获得魔法护甲，当前 AC {result.target_state['ac']}；持续 8 小时，穿甲时结束。"}
@@ -215,7 +215,8 @@ async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_
             from services.wild_shape_service import end_form
             if get_wild_shape_hp(target): end_form(target)
             durations = dict(field(target, 'condition_durations', {}) or {})
-            durations.update({'unconscious': 10, 'magical_sleep': {'source_id': str(caster_id)}})
+            durations.update({'unconscious': 10, 'magical_sleep': {'source_id': str(caster_id),
+                'spell_name': 'Sleep', 'spell_level': spell_level}})
             put(target, 'condition_durations', durations)
             from services.combat_concentration_effect_service import set_concentration_with_cleanup
             if session is not None and field(target, 'concentration'):

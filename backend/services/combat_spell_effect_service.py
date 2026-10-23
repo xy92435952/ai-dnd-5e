@@ -197,6 +197,7 @@ def _apply_condition_to_enemy(
     caster_id: str | None = None,
     spell_name: str | None = None,
     is_concentration: bool = False,
+    spell_level: int | None = None,
 ) -> None:
     conditions = list(enemy.get("conditions", []))
     condition_preexisting = condition_name in conditions
@@ -207,7 +208,9 @@ def _apply_condition_to_enemy(
         conditions.append(condition_name)
     enemy["conditions"] = conditions
     if duration_rounds is not None:
-        durations[condition_name] = duration_rounds
+        durations[condition_name] = ({'duration_rounds': duration_rounds, 'source_id': str(caster_id),
+            'spell_name': spell_name, 'spell_level': spell_level}
+            if caster_id and spell_name and spell_level is not None else duration_rounds)
         enemy["condition_durations"] = durations
     if is_concentration:
         track_concentration_condition(
@@ -218,6 +221,7 @@ def _apply_condition_to_enemy(
             condition_preexisting=condition_preexisting,
             previous_duration=previous_duration,
             had_previous_duration=had_previous_duration,
+            spell_level=spell_level,
         )
 
 
@@ -229,6 +233,7 @@ def _apply_condition_to_character(
     caster_id: str | None = None,
     spell_name: str | None = None,
     is_concentration: bool = False,
+    spell_level: int | None = None,
 ) -> None:
     conditions = list(character.conditions or [])
     condition_preexisting = condition_name in conditions
@@ -239,7 +244,9 @@ def _apply_condition_to_character(
         conditions.append(condition_name)
     character.conditions = conditions
     if duration_rounds is not None:
-        durations[condition_name] = duration_rounds
+        durations[condition_name] = ({'duration_rounds': duration_rounds, 'source_id': str(caster_id),
+            'spell_name': spell_name, 'spell_level': spell_level}
+            if caster_id and spell_name and spell_level is not None else duration_rounds)
         character.condition_durations = durations
     if is_concentration:
         track_concentration_condition(
@@ -250,6 +257,7 @@ def _apply_condition_to_character(
             condition_preexisting=condition_preexisting,
             previous_duration=previous_duration,
             had_previous_duration=had_previous_duration,
+            spell_level=spell_level,
         )
 
 
@@ -685,6 +693,7 @@ async def apply_control_spell_to_target(
     caster_id: str | None = None,
     spell_name: str | None = None,
     is_concentration: bool = False,
+    spell_level: int | None = None,
     use_bardic_inspiration: bool = False,
     bardic_inspiration_roll: int | None = None,
     bardic_target_id: str | None = None,
@@ -734,6 +743,7 @@ async def apply_control_spell_to_target(
                     caster_id=caster_id,
                     spell_name=spell_name,
                     is_concentration=is_concentration,
+                    spell_level=spell_level,
                 )
         elif target_character:
             if is_condition_immune(target_character, condition_name):
@@ -746,6 +756,7 @@ async def apply_control_spell_to_target(
                     caster_id=caster_id,
                     spell_name=spell_name,
                     is_concentration=is_concentration,
+                    spell_level=spell_level,
                 )
                 concentration_log = break_concentration_if_incapacitated(target_character, session_id)
 
@@ -764,6 +775,8 @@ async def apply_control_spell_to_target(
         metadata = build_repeat_save_condition_metadata(condition_name, save_ability=save_ability,
             spell_save_dc=spell_save_dc, caster_id=caster_id, spell_name=spell_name)
         if metadata:
+            if spell_level is not None:
+                metadata['spell_level'] = spell_level
             target = target_enemy if target_enemy is not None else target_character
             from services.combat_core_spell_service import field, put
             durations = dict(field(target, 'condition_durations', {}) or {})
