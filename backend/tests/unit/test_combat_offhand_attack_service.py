@@ -8,10 +8,11 @@ class FakeDb:
         return None
 
 
-class FakeSession:
-    id = "sess-1"
-    player_character_id = "char-1"
-    combat_active = True
+from models import Session
+
+
+def FakeSession():
+    return Session(id="sess-1", player_character_id="char-1", combat_active=True, game_state={})
 
 
 class FakeCombat:

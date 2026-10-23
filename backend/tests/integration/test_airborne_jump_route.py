@@ -2,6 +2,7 @@
 from copy import deepcopy
 
 import pytest
+from tests.ready_trigger_helpers import post_with_ready_release
 
 from services.combat_move_continuation_service import PENDING_MOVE
 from services.combat_ready_action_service import build_ready_attack_payload
@@ -232,7 +233,7 @@ async def test_guest_retaliation_save_resumes_hosts_midair_route_and_clears_publ
     await db_session.commit()
     combat_server_dice(d20=[19, 1], damage=[3])
     url = f'/game/combat/{session.id}'
-    first = (await client.post(url + '/move', headers=host, json=body)).json()
+    first = (await post_with_ready_release(client, url, '/move', headers=host, ready_headers=guest, json=body)).json()
     assert first['x'] == 4 and first['movement']['jump']['in_flight']
     combat_server_dice(d20=[1], damage=[10])
     defended = await client.post(url + '/reaction', headers=host, json=choice(hero, combat, first['reaction_prompt']))

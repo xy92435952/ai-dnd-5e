@@ -8,6 +8,7 @@
   - ws_manager.broadcast 接受 Pydantic 实例能正确序列化
 """
 import json
+from types import SimpleNamespace
 import pytest
 import pytest_asyncio
 
@@ -668,7 +669,7 @@ class TestSampleEvents:
         result = await ai_turn_module._broadcast_ai_turn_result(
             DummySession(),
             DummyCombat(),
-            object(),
+            SimpleNamespace(sync_session=SimpleNamespace(info={})),
             {
                 "actor_id": "enemy-1",
                 "actor_name": "Goblin Guard",

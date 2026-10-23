@@ -224,22 +224,28 @@ async def test_protection_does_not_spend_ammunition_early_or_protect_remaining_a
 @pytest.mark.parametrize('stage', ['before', 'after'])
 async def test_pause_and_choice_commit_faults_are_recoverable(client, db_session, protection_battle,
         monkeypatch, combat_server_dice, phase, stage):
-    from api.combat import ai_turn_attack
     from services import combat_protection_service
     session, guard, combat, headers, _, ward = protection_battle
     url = f'/game/combat/{session.id}'
     first = await ai_turn(client, protection_battle[:5]) if phase == 'choice' else None
-    owner = combat_protection_service if phase == 'choice' else ai_turn_attack
-    original = owner.commit_revisioned
-    async def fail(db, session, **kwargs):
+    from sqlalchemy.ext.asyncio import AsyncSession
+    owner = combat_protection_service if phase == 'choice' else AsyncSession
+    method = 'commit_revisioned' if phase == 'choice' else 'commit'
+    original = getattr(owner, method)
+
+    async def fail(db, *args, **kwargs):
+        from models import CombatState
+        active = await db.get(CombatState, combat.id)
+        if phase == 'pause' and not active.turn_states.get(guard.id, {}).get('pending_protection'):
+            return await original(db, *args, **kwargs)
         if stage == 'after':
-            await original(db, session, **kwargs)
+            await original(db, *args, **kwargs)
         raise RuntimeError('protection commit fault')
-    monkeypatch.setattr(owner, 'commit_revisioned', fail)
+    monkeypatch.setattr(owner, method, fail)
     body = choice(guard, combat, first['reaction_prompt']) if first else None
     with pytest.raises(RuntimeError, match='protection commit fault'):
         await client.post(url + ('/reaction' if first else '/ai-turn'), headers=headers, json=body or {})
-    monkeypatch.setattr(owner, 'commit_revisioned', original)
+    monkeypatch.setattr(owner, method, original)
     await db_session.refresh(combat)
     await db_session.refresh(ward)
     assert ward.hp_current == 30

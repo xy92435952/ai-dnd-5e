@@ -1,0 +1,174 @@
+# 战士专项：当前能力矩阵与顺序执行清单
+
+2026-10-23，用户确认按 R0 → R1 → R2 → R3 执行。审计代码基线 `9007638`（实现等同 `e24342f`）。本页是当前有效清单；历史 K 系列记录保留作证据，不再按其最后一行自动扩展工作。
+
+原完整战士 Goal 的必交项和 PHB／Xanathar／Tasha 总范围不变。本页的内部里程碑不替代总目标；完成盘点或一个子职业不得关闭完整战士 Goal。工具最近读取仍为 paused，用户本次已授权继续执行；接口没有恢复状态或改写 objective 的操作，不虚报工具已切换状态。
+
+## 顺序与退出条件
+
+| 里程碑 | 状态 | 退出条件 |
+| --- | --- | --- |
+| R0 盘点与基线 | 已完成 | 本页逐能力矩阵、有限阻塞清单、同版本全量回归报告；失败也须如实记录。R0 不以实现全部缺口为前提 |
+| R1 基础／冠军／战斗大师 | 执行中 | B01–B04 完成；逐能力记录通过证据及仍依赖的共享边界。未解决的规则偏差不得标完整 |
+| R2 公共法术依赖 | 等待 R1 | 按 B05、B06、B07 的固定批次推进；每批先写输入、状态结束和验收场景，再实施 |
+| R3 奥法骑士／战士整体 | 等待 R2 | B08、B09 通过；矩阵全部必交项有证据、剩余简化明确且不冒充 RAW；才评定是否满足原 Goal |
+
+所有阶段仅本地，不部署、不改真人存档、不改 API 配置。新发现的问题先归入以下现有编号；需要新的共享系统时列明影响和归属，不直接追加到正在执行的法术批次。
+
+## 阅读矩阵
+
+- `已有实现，待签收`：已找到真实执行器和测试，尚未取得本轮完整生命周期证据；不是“未实现”，也不是“已完成”。
+- `存在缺口`：已能指明未接入入口或未完成依赖。
+- 表中代码／测试路径以仓库根为基准；`S/` = `backend/services/`，`I/` = `backend/tests/integration/`，`U/` = `backend/tests/unit/`，`F/` = `frontend/src/`。测试文件存在不自动等于通过；本轮结果见下方报告。
+- 规则来源：基础／冠军按 [2014 Basic Rules](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/classes)；战斗大师按 PHB2014 战士章节及项目既有实现审计，[官方介绍](https://www.dndbeyond.com/posts/641-fighter-101-battle-master)只核对能力构成；奥法骑士另参照[官方介绍](https://www.dndbeyond.com/posts/874-fighter-101-eldritch-knight)与[2014 勘误](https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014)。本次未取得付费 PHB 全文，不将介绍文章标为全部规则正文已核验。
+
+## 基础职业与冠军
+
+每项均需核验实际等级、合法操作者、旧缓存读取；有资源的能力需核验使用／休息／重复请求，不通过模型修改数学结果。
+
+| ID／能力／等级 | 玩家入口与生命周期 | 实现／现有证据 | 当前判断 |
+| --- | --- | --- | --- |
+| F01 生命、熟练与装备，1–20 | 建角、升级、角色面板；生命骰和属性成长不能免费恢复消耗 | S/dnd_character_rules.py、S/character_leveling_service.py；I/test_character_leveling_progression_endpoints.py、I/test_fighter_progression_lifecycle.py | 冠军／战斗大师真实成长路线通过；奥法骑士归R3，不提前签收三路线 |
+| F02 子职业选择，3 | 创建／升级选择，持久保存；不得借升级重新选择既定子职业 | S/dnd_subclass_progression.py；I/test_character_progression_endpoints.py | 已有实现，待 B03 |
+| F03 属性提升，4/6/8/12/14/16/19 | 升级表单，属性上限／专长互斥；重复请求不重复成长 | S/character_leveling_service.py；U/test_character_leveling_asi_service.py、I/test_earned_progression.py | 已有实现，待 B03 |
+| F04 活力恢复，1 | 战斗技能栏／探索背包；附赠动作／每次休息间一次／真实治疗 | S/combat_class_feature_service.py、S/character_rest_resources.py、backend/api/character_features.py；I/test_exploration_second_wind.py；F/components/inventory/SecondWindPanel.jsx | B02 已实现，17项HTTP及生产组件恢复验证通过；战斗与探索共享次数 |
+| F05 动作如潮，2/17 | 技能栏；额外动作队列／每回合限次／短休恢复 | S/combat_class_feature_service.py、S/combat_turn_state_service.py；I/test_fighter_advanced_endpoints.py、I/test_fighter_high_level_acceptance.py | 本轮全量及11/20级真实攻击次数、启用时机、重放和同回合限次通过 |
+| F06 额外攻击，5/11/20 | 普通攻击动作预算；附赠／借机攻击不套用本人攻击动作次数 | S/combat_attack_roll_service.py、S/combat_turn_state_service.py；U/test_fighter_advanced_rules.py、I/test_fighter_high_level_acceptance.py | 本轮全量与高等级联合HTTP通过；11/20级配合动作如潮实际6/8次攻击 |
+| F07 不屈，9/13/17 | 失败豁免待选；保存原骰、替骰选择、父流程／长休恢复 | S/indomitable_service.py、S/combat_indomitable_decision_service.py；U/test_indomitable_die_choice.py、I/test_indomitable_concentration.py、I/test_indomitable_hazards.py | 已有多入口实现；非战斗豁免和共享边界归 B04，不因此重做所有法术 |
+| S01 射箭，1／冠军10 | 风格选择；实际远程武器命中加值 | S/combat_weapon_profile_service.py、S/fighting_style_service.py；U/test_real_weapon_profiles.py | 已有实现，待 B03 |
+| S02 防御，1／冠军10 | 风格选择／换甲；实际穿甲时有效 | S/fighting_style_service.py、S/dnd_character_rules.py；U/test_fighter_advanced_rules.py | 已有实现，待 B03 装备变化验证 |
+| S03 决斗，1／冠军10 | 单手实际武器／盾／空手条件；平值伤害不随暴击翻倍 | S/combat_weapon_profile_service.py；U/test_dueling_weapon_style.py、I/test_dueling_weapon_style.py | 已有实现，待签收 |
+| S04 巨武器战斗，1／冠军10 | 真实双手握持；仅武器伤害骰重掷，不重掷所有附伤 | S/combat_damage_bonus_service.py、S/combat_weapon_profile_service.py；U/test_real_weapon_profiles.py | 已有实现；自动重掷的选择边界归 B04 |
+| S05 护卫，1／冠军10 | 攻击掷骰前由护卫者选择／消耗反应；护盾丢失可放弃恢复原攻击 | S/combat_protection_service.py、S/combat_active_protection_service.py；I/test_protection_style.py、I/test_active_protection.py、I/test_commanders_protection.py | 已有多入口实现，待 B01/B04 |
+| S06 双武器战斗，1／冠军10 | 副手攻击按钮／附赠动作；保留武器与属性来源 | S/combat_offhand_attack_service.py、S/fighting_style_service.py；U/test_real_weapon_profiles.py | 已有实现，待 B03 |
+| C01 精通重击，3 | 武器攻击自动处理阈值；法术攻击仍使用自身阈值 | S/dnd_subclass_effects.py、S/combat_attack_roll_service.py、S/combat_spell_prepare_service.py；I/test_fighter_high_level_acceptance.py | 3级18/19点正反例、高AC自动命中及额外武器骰通过 |
+| C02 卓越运动家，7 | 身体检定／先攻；不与已有熟练重复叠加 | S/dnd_subclass_effects.py；U/test_fighter_advanced_rules.py | 已有实现，待签收 |
+| C03 卓越运动家跳远，7 | 棋盘跳远预览／实际移动／中断落地 | S/combat_jump_service.py；U/test_combat_jump.py、I/test_airborne_jump_route.py、I/test_jump_landing_indomitable.py | 已有实现；二维网格、整格与拖拽限制记录在 B04 |
+| C04 第二风格，10 | 创建／升级独立选择／休息保留／与第一风格去重 | S/subclass_choice_service.py、S/fighting_style_service.py；U/test_fighter_advanced_rules.py | 已有实现，待 B03 |
+| C05 高等重击，15 | 依实际子职业等级刷新武器重击阈值 | S/dnd_subclass_effects.py；I/test_fighter_high_level_acceptance.py | 14/15/20级阈值、高AC自动命中、法术攻击18/19排除及20正常重击通过 |
+| C06 生存者，18 | 回合开始按生命状态恢复；同回合刷新不重复治疗 | S/combat_death_save_service.py；U/test_fighter_advanced_rules.py、I/test_fighter_advanced_endpoints.py | 已有实现；半血／零生命／有效上限已有测试，待整体验收 |
+
+## 战斗大师
+
+本节来源 PHB2014；全部战技共享已学列表、真实职业等级、优势骰成长、每次攻击战技互斥、短／长休恢复及当前控制者校验。普通攻击、借机、准备、AI 入口的共用恢复证据复用，不逐招重新发明状态机。
+
+| ID／能力／等级 | 入口／状态结束 | 实现／现有证据 | 当前判断 |
+| --- | --- | --- | --- |
+| BMF01 战技学习与替换，3/7/10/15 | 建角／升级、有限已学列表；旧回执不改变选择 | S/battle_master_service.py、S/character_leveling_service.py；U/test_battle_master_learning.py、I/test_battle_master_foundation.py | 已有实现，待 B03 |
+| BMF02 优势骰容量／骰型，3/7/10/15/18 | 使用真实成长骰；短休恢复、升级仅增容量差 | S/dnd_subclass_effects.py、S/character_rest_resources.py；U/test_battle_master_foundation.py | 已有实现，待 B03 |
+| BMF03 战争学徒，3 | 工匠工具选择，真实熟练与休息持久化 | S/battle_master_service.py、S/subclass_choice_service.py；I/test_battle_master_foundation.py | 已有实现，待签收 |
+| BMF04 了解敌人，7 | 背包观察面板；世界时间、可中断观察、私有报告 | S/know_your_enemy_service.py；I/test_know_your_enemy.py；F/components/inventory/BattleMasterObservationPanel.jsx | 已有实现，未知属性不编造；待 B04 来源核验 |
+| BMF05 百折不挠，15 | 新先攻且资源耗尽时恢复；GET／回合推进不恢复 | S/battle_master_service.py；I/test_battle_master_foundation.py | 已有实现，待 B03 |
+| M01 精准攻击，3+ | 攻击前／检定后选择，沿用原 d20 | S/combat_precision_attack_service.py；U/test_precision_attack.py、I/test_ready_postroll_precision.py | 全量回归通过，待 R1 联合签收 |
+| M02 绊摔，3+ | 命中后豁免与倒地／体型条件 | S/combat_hit_maneuver_service.py；I/test_battle_master_trip.py | 全量回归通过，待 R1 联合签收 |
+| M03 缴械，3+ | 命中后选手持物品，真实掉落、拾取／绑定保护 | S/combat_disarm_service.py；I/test_battle_master_disarm.py | 全量回归通过，待 R1 联合签收 |
+| M04 反击，3+ | 敌方近战未命中后反应攻击；结束返回父攻击 | S/combat_riposte_service.py；I/test_battle_master_riposte.py、I/test_active_riposte.py | 全量回归通过，待 R1 联合签收 |
+| M05 威吓，3+ | 命中后恐惧豁免，来源到期／免疫 | S/combat_hit_maneuver_service.py；I/test_battle_master_menacing.py | 已有实现；感官边界 B04 |
+| M06 推离，3+ | 命中后豁免／距离选择，逐格移动与危险 | S/combat_pushing_service.py；I/test_battle_master_pushing.py | 已有实现；二维碰撞边界 B04 |
+| M07 挑衅，3+ | 命中后豁免，按攻击目标决定劣势／来源到期 | S/combat_hit_maneuver_service.py；I/test_battle_master_goading.py | 已有实现；同名多来源裁定 B04 |
+| M08 横扫，3+ | 原命中后选择邻近第二目标／独立防御与伤害 | S/combat_active_sweeping_service.py；I/test_battle_master_sweeping.py、I/test_reaction_sweeping.py | 全量回归通过，待 R1 联合签收 |
+| M09 招架，3+ | 近战受伤前反应选择，原始伤害减免／抗性 | S/combat_parry_service.py；I/test_battle_master_parry.py | 全量回归通过，待 R1 联合签收 |
+| M10 指挥官突击，3+ | 放弃一次攻击＋附赠动作；同伴反应攻击 | S/combat_commanders_service.py；I/test_commanders_strike.py | 全量回归通过，待 B03 跨操作者联合签收 |
+| M11 扰乱，3+ | 命中附伤／他人下一次攻击优势／来源回合到期 | S/combat_distracting_service.py；I/test_battle_master_distracting.py | 全量回归通过，待 R1 联合签收 |
+| M12 闪避步法，3+ | 发起实际移动时使用／停止移动结束；预览不消费 | S/combat_evasive_service.py；I/test_battle_master_evasive.py | 全量回归通过，待 R1 联合签收 |
+| M13 机动攻击，3+ | 命中后同伴反应半速移动／跨操作者接续 | S/combat_maneuvering_service.py；I/test_battle_master_maneuvering.py、I/test_reaction_maneuvering.py | 全量回归通过，待 R1 联合签收 |
+| M14 佯攻，3+ | 附赠动作／指定目标／本回合下一次攻击后消费 | S/combat_feinting_service.py；I/test_battle_master_feinting.py | 全量回归通过，勘误时限已核对；待 R1 联合签收 |
+| M15 突刺，3+ | 单次近战攻击触及，原攻击结束后不遗留 | S/combat_attack_maneuver_service.py；U/test_lunging_timing.py、I/test_reaction_lunging.py | 全量回归通过，待 R1 联合签收 |
+| M16 振奋，3+ | 附赠动作／同伴临时生命池，短休恢复骰而不叠池 | S/combat_rally_service.py；I/test_battle_master_rally.py | 已有实现；临时生命自主选池边界 B04 |
+
+## 奥法骑士
+
+本节来源 PHB2014 与上述2014勘误。法术执行依赖单列在 R2；实现职业选择框架不等于完整法术体验。
+
+| ID／能力／等级 | 入口／生命周期 | 实现／现有证据 | 当前判断 |
+| --- | --- | --- | --- |
+| E01 施法成长，3–20 | 建角／升级；独立法术位、INT、已知数量，长休恢复 | S/third_caster_service.py；I/test_third_caster_endpoints.py | 有实现；B07/B08 待完整路线 |
+| E02 学派／替换，3/8/14/20例外 | 原不限学派槽身份随法术替换保留，不能借升级挪槽 | S/third_caster_learning_service.py；U/test_third_caster_learning.py | 有实现；B07 目录不足，含扩展来源混用待清点 |
+| E03 武器绑定，3 | 背包仪式／替换／休息安排／召回；真实物品、位面、空手与附赠动作 | S/weapon_bond_service.py；I/test_weapon_bond_endpoints.py；F/components/inventory/WeaponBondPanel.jsx | 已有实现，待 B08 |
+| E04 战争魔法，7 | 动作戏法完成后一次附赠武器攻击；旧请求不能重复授予 | S/eldritch_knight_service.py；I/test_third_caster_endpoints.py | 已有实现，待 B08 |
+| E05 奥能打击，10 | 武器命中按施法者记录，对其后续法术豁免消费／到期 | S/eldritch_knight_service.py；U/test_eldritch_knight_features.py、I/test_third_caster_endpoints.py | 已有实现；新增法术须复用，待 B05–B08 |
+| E06 奥能冲锋，15 | 动作如潮后选择落点；免费瞬移、落点危险、原回执 | S/arcane_charge_service.py；I/test_fighter_advanced_endpoints.py、I/test_arcane_charge_indomitable.py | 已有实现，待 B08 |
+| E07 高等战争魔法，18 | 动作法术完成后附赠攻击；不重复攻击动作预算 | S/eldritch_knight_service.py；U/test_eldritch_knight_features.py、I/test_third_caster_endpoints.py | 已有实现，待 B08 |
+
+## 固定阻塞清单
+
+| 编号／归属 | 缺口与有限交付 | 完成判据 | 状态 |
+| --- | --- | --- | --- |
+| B01／R1 | 当前版本综合回归失败；先按根因聚类，不逐失败新增专项 | 每组有根因、修复／复验；同版本相关测试全部通过；保留首轮原始失败 | 本批完成；最终后端6417通过／9环境跳过，前端2149通过 |
+| B02／R1 | 活力恢复仅有战斗内入口 | 探索入口可用，真实生命／次数持久化；休息恢复、非法状态拒绝、丢响应重试、当前操作者校验和前端恢复有证据 | 本批完成；17项HTTP、生产组件恢复及全量门禁通过 |
+| B03／R1 | 冠军／战斗大师完整成长及基础闭环证据不齐 | 1→20两条真实HTTP路线覆盖能力解锁、战士额外ASI、升级不免费恢复、短／长休差异、第二风格／战技／工具保存；关键能力实际使用与重连 | 两条成长路线与10项高等级实际攻击验收通过；待逐能力联合签收 |
+| B04／R1 | 已有简化与缺入口的归属未固定 | 逐项确认：二维跳跃／拖拽、临时HP选池、自动巨武器重掷、非战斗不屈、感官与同名多来源；列出证据、处理方式及是否阻碍完整性，不将“已声明”当“已实现” | 审计已固定为a–e；a/b/c仍缺真实选择入口，不得关闭R1 |
+| B05／R2.1 | 驱散魔法执行器缺失 | 按法术来源逐个判定／真实环级、未知旧来源、施法属性检定、仅结束目标上的效果；费用、刷新、并发、操作者与前端入口 | 未实现，来源环级基础已有 |
+| B06／R2.2 | 放逐术执行器缺失 | 本位面／异位面、持续专注、完整时限、升环目标、返回位置／结束战斗／原请求恢复与权限 | 未实现 |
+| B07／R2.3 | 合法选法覆盖不足及来源不清 | 先固化0–4环法师法术缺口与版本清单，再分批实现；Hold Person目录缺项；不能只添加菜单占位 | 待目录审计；不得把两项法术当作全部依赖 |
+| B08／R3 | 奥法骑士完整成长及依赖联合验收 | 1→20学习／替换／例外槽／消耗后升级／绑定武器／战争魔法／奥能打击／冲锋／长休与重放 | 等待 R2 |
+| B09／R3 | 本次增量缺最终玩家流程验证 | 本地桌面／窄屏、两名操作者交接／断线续行、单人／AI；最终后端／前端／lint／构建／契约，逐能力签收并列明未验证环境 | 等待 R1/R2；线上及真实模型不冒充已验证 |
+
+R0目录实测：共有101项法术，64简化／6叙事／31未支持；奥法骑士可执行的防护／塑能候选（包含现有扩展来源）一至四环分别6/2/3/1。各等级“最少受限学派名额”有数量候选，但20级把全部13个已知法术都选为受限学派时，目前总共只有12个可执行候选。这纠正了历史文档“中等级必然耗尽”的笼统描述；候选数量足够仍不等于完整PHB目录或每条替换路线已验。Absorb Elements来自扩展书，不能被计成PHB新增覆盖。
+
+### B04 已确认边界（固定子项，不自动扩展整个共享系统）
+
+| 子项 | 当前代码证据 | 处理与验收边界 |
+| --- | --- | --- |
+| B04a 临时生命选择 | `combat_rally_service.resolve_rally`自动保留高值／等值旧来源 | 振奋受益人仍缺保留／替换选择；作为战技依赖处理，不能以保留高值标完整RAW |
+| B04b 巨武器重掷选择 | `dnd_dice.reroll_low_weapon_dice`自动重掷每颗1/2 | 默认自动选择可保留，但完整可操作性须允许玩家决定；限武器骰及原攻击，不扩展所有幸运／预兆系统 |
+| B04c 探索不屈 | `exploration_rules_service.resolve_trap_trigger`直接取得豁免结果；现有不屈待选服务依赖战斗对象 | 先限定已有探索豁免流程的失败重掷，使用既有裁定／回执；不新建任意冒险检定系统 |
+| B04d 二维跳跃 | `combat_jump_service`明确拒绝拖拽跳远及无法确认高度的生物跨越；按5尺格取落点 | 记录为地图表达边界，完整高度／攀爬系统单列后续依赖；冠军增加跳远距离必须在现有地图正确生效，不能声称全套空间规则完整 |
+| B04e 感官／多来源 | 振奋按双方状态、遮挡／声音阻隔判断；同名挑衅等已有项目裁定 | 本轮逐能力列明实际依赖及边界，不为一项战技重做全感官模型；规则偏差继续保留simplified，不自动签成完整 |
+
+### R1 后续执行顺序与验收场景
+
+本批 B01/B02 的全量门禁通过后，先完成 B04a → B04b → B04c，再做 B03/B04d/e 的逐能力签收；不能先跳到驱散魔法或继续追加新法术。每项必须形成可完成的一次真实操作与恢复流程。
+
+1. **B04a，振奋的临时生命选择。** 已有临时生命时，由受益角色的当前操作者在已掷出的新值与旧池之间选择，包含新值更低、相等、更高三种情况；旧来源的持续时间随保留／替换正确保存。振奋者只付一次优势骰与附赠动作；等待期间不得重新掷骰或越过结算。目标交接控制、刷新、双人确认、提交前／后故障、原请求重放和AI默认策略都要覆盖。不把“自动保留高值”算作真人选择。
+2. **B04b，巨武器战斗逐骰选择。** 保存本次武器伤害的原骰，真人可对每颗原值1或2选择重掷或保留；可只重掷其中一颗，新结果必须保留，即使再次出现1／2。包含暴击增加的武器骰，排除神圣惩击等额外伤害骰及平值加值。选择发生在实际掷骰之后；仅提供攻击前总开关不足以签收。普通攻击、准备／借机、AI共用本次攻击身份，刷新不得重复伤害或重掷。
+3. **B04c，探索失败豁免的不屈。** 限定已有陷阱／探索豁免入口，保存原豁免、已掷伤害及后续状态；真人可放弃或按现有优势／劣势两骰语义选择替骰，再一次性继续原陷阱结算。覆盖成功无提示、失败但无资源、使用后仍失败、资源扣一次、长休恢复、刷新、控制者交接与提交故障；不新建任意模型自定义检定系统。
+4. **B03/B04d/e，联合签收。** 将已有真实成长路线、装备／风格、战技／反应／AI和断线证据逐项挂回矩阵；二维地图与现有感官／同名效果偏差仍标简化。检查旧角色读取不自动改变规则版本。B04a/b/c未接通或仍有失败时，R1继续保持执行中。
+
+规则核对依据：[2014战斗规则的临时生命](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/combat)与[2014战士能力](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/classes)。这里列的是本项目下一批验收条件，不代表已经实现。
+
+### B01 根因记录
+
+- 真实缺陷：AI战斗大师承受两步主动攻击时，`offer_incoming_reaction`将招架交给自动结算，但调用方`stage_active_damage`直接返回普通伤害流程，遗漏自动扣骰／反应／减伤。新增`test_fighter_milestone_regressions.py`两项审计用例，真人待选通过、AI实际结算失败（8.39秒）；测试补入时原全量已完成收集，不能计入原6406项基线。
+- 旧测试身份：`test_active_damage_reactions.py`希望真人选择，却沿用默认AI同伴；必须显式设置当前真人控制，同时保留上述AI真实回归。
+- 旧准备动作预期：跳跃／戏法测试跳过后来新增的Ready释放确认；改为操作者实际确认后继续原测试断言，不能删除断线／伤害断言。
+- 旧角色快照预期：12职业升级测试将只读`jump`／`weapon_grip_options`投影当作数据库字段要求全相等；应分别校验持久值与只读派生值，不修改生产序列化以迁就旧断言。
+- 跨存档旧战技入口：原独立绊摔入口现在在目标解析前拒绝；保持无扣费／无外存档写入断言。同一用例中的实际攻击、施法、擒抱和预览入口仍验证跨存档403；旧入口的400不能冒充命中后战技的权限验收。
+
+本批按以下根因处理全部76项基线失败，不将它们描述为76个生产缺陷：
+
+| 根因组 | 基线失败数 | 修复和保留的验收意图 |
+| --- | ---: | --- |
+| 真人／AI控制夹具未明确 | 15 | 原人工招架用例显式设真人；额外增加AI自动招架真实回归，不能靠全部改真人隐藏生产缺陷 |
+| 准备动作已增加释放确认 | 20 | 跳跃／拖拽／戏法／护盾测试由实际控制者确认后继续；原伤害、位置和重放断言保留 |
+| 派生快照和效果来源字段扩展 | 17 | 12项升级校验区分持久字段与只读投影；4项法术断言检查来源／环级；孤立旧反应可放弃但仍无非法法术选项 |
+| 测试没有拿出其声称使用的武器 | 5 | 单人／多人种子明确选远程装备；实际流程拿出已有弩，伤害／回滚测试明确手持武器；不放宽生产手持条件 |
+| 模拟对象或函数签名陈旧 | 10 | 补齐实际Session／事务上下文和新增参数；保留伤害、资源与WebSocket载荷断言 |
+| 旧入口和路由契约 | 4 | 已退役独立战技先拒绝、未学突刺409、当前路由数与新增预览端点；跨存档无写入仍须验证 |
+| 回合状态和提交故障注入位置变化 | 4 | Mobile放入真实当回合状态；哨兵在停步时为0、回合结束恢复；护卫故障注入真正提交边界，保留提交前／后恢复校验 |
+| AI远程武器被错误提供突刺 | 1 | 生产候选增加近战条件，原非法候选测试不改断言 |
+
+除基线中的AI突刺外，审计还复现并修复了AI招架漏结算。两处生产修复共用已有规则服务；未改模型/API配置。`r0-failure-index.json`保留逐项原始失败索引。
+
+## R1 首批实现与验收记录
+
+本批范围为B01回归修复、B02探索活力恢复，以及B03成长与高等级攻击证据；不包含B04a/b/c的后续实现，R1仍在执行中。
+
+- **活力恢复。** 新增探索背包入口和`POST /characters/{id}/second-wind`，沿用角色命令的操作者、版本、事务、回执和重连链路。服务端掷1d10+战士等级，按有效生命上限实际治疗，与战斗能力共享`second_wind_used`并由短／长休恢复。请求不接受客户端治疗量；战斗、倒地／死亡／失能、满血、用尽次数、过期版本和错误控制者均在扣费前拒绝。
+- **专项结果。** 活力恢复17项HTTP通过（11.96秒，`r1-second-wind-final.log`），含并发重复、提交前／后故障、休息后旧回执、有效上限、实际第二用户授权。两条成长路线与共享回归64项通过（26.83秒，`r1-lifecycle-final.log`）。高等级攻击先10项通过（9.72秒），补充法术排除后最终13项HTTP通过（10.70秒，`r1-high-level-contract.log`）：冠军3/15级重击阈值正反例、极高AC自动命中和额外武器骰；11/20级动作如潮实际6/8次攻击、启用时机、同回合只能用一次与原回执；高等精灵冠军20级的戏法18/19点不借用武器重击范围，20点正常法术重击。
+- **前端全量。** 最终230文件／2149项通过（178.97秒），strict lint与构建通过（4.14秒）；`r1-frontend-final.*`、`r1-lint-final.log`、`r1-build-final.log`。OpenAPI由112增至113路径，生成TypeScript契约通过；`r1-openapi.log`、`r1-types.log`。
+- **浏览器恢复。** 使用生产InventoryPanel与真实角色命令客户端、本地模拟HTTP回执账本，在1280×900和390×844验证服务器已付款但响应丢失→刷新→确认原操作→读取当前角色。最终只付一次、当前HP18/60，等待确认时按钮不可重复使用，390px无横向溢出。`second-wind-desktop.png`、`second-wind-mobile.png`和`browser-recovery-receipt.json`保存结果；`fighter-qa.html`／`fighter-qa.jsx`保存夹具来源。该项是生产组件＋模拟网络验证，不冒充浏览器连真实后端端到端；真实后端HTTP恢复由上述集成测试覆盖。临时入口、测试标签页与开发服务已清理。
+- **原始失败保留。** 25个受影响文件首轮595通过／4失败（`r1-affected.log`），后续护卫故障注入和种子装备等复验记录不覆盖。活力恢复首轮死亡夹具仅设非规则死亡标签、成长首轮0颗生命骰请求、高等级首轮未手持武器均按真实模型修正夹具。法术排除追加测试两轮请求未使用当前端点的目录名称，改为目录中的“火焰射线”后通过；不把测试请求拼写错误当生产缺陷。所有原始日志保留，未放宽生产规则或删除付款／伤害／权限断言。
+- **最终后端全量。** 6426项，6417通过／9项PostgreSQL迁移环境跳过，1817.95秒；`r1-backend-full.log`／`r1-backend-full.xml`。开始后冻结后端生产代码，生产文件摘要保存为`r1-production-sha256.json`。收集之后新增的3项活力恢复边界与13项高等级攻击已由单独专项通过；这16项不能冒充已由本轮全量收集，也不将重叠专项再次相加。
+- **本批结论。** R0、B01、B02完成；B03已有两条成长路线与13项高等级攻击证据，待逐能力联合签收；B04a/b/c仍未实现。没有将任何子职业改为complete，没有部署、改真人档或改API配置。PostgreSQL迁移、公网与真实模型没有在本批验证。下一项固定为B04a，完成B04a→b→c及R1联合验收后才进入R2。
+
+## R0 同版本验证报告
+
+证据目录：工作区 `outputs/fighter-milestones-20261023/`。后端全量运行使用测试SQLite与既有LLM模拟；不读取真人数据库。后端执行期间不修改生产代码。
+
+- 后端：6406项，6321通过／76失败／9项PostgreSQL环境跳过，1869.30秒。原始证据`r0-backend.log`、`r0-backend.xml`永久保留；这些失败作为R1输入，不能将后续复验替换为首轮通过。
+- 前端：首轮229文件／2140项，2139通过、1失败（159.62秒）。唯一失败为 `Combat.smoke.test.jsx` 等待结束回合按钮超时；未修改代码，单文件复验27项通过（12.55秒）。随后将测试进程限制为4个worker，整套229文件／2140项全部通过（184.26秒），证据`r0-frontend-bounded.*`。未放宽任何等待时限；保留首轮失败，不能据此保证永不波动。
+- strict lint／构建／OpenAPI／types：均通过；构建4.74秒、OpenAPI112路径，生成契约无差异。证据`r0-lint.log`、`r0-build.log`、`r0-openapi.log`、`r0-types.log`。
+- 此基线报告不等于R1或完整战士验收，不更新任何子职业的complete标记。
+
+成长审计另增2项：冠军、战斗大师由1级逐级升至20级的HTTP路线，消耗后升级、七次ASI、第二风格、工具／战技／骰型、短长休差异和重复请求通过（6.14秒，`r0-lifecycle-audit-fixed.log`）。首轮发送无效0颗生命骰请求的夹具失败保留。该证据不是完整战斗玩法验收，也不属于原6406项基线。

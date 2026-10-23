@@ -457,6 +457,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/characters/{character_id}/second-wind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Use Second Wind */
+        post: operations["use_second_wind_characters__character_id__second_wind_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/characters/{character_id}/shop/buy": {
         parameters: {
             query?: never;
@@ -4781,6 +4798,17 @@ export interface components {
              */
             version: 1;
         };
+        /** SecondWindCommand */
+        SecondWindCommand: {
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Session Revision */
+            expected_session_revision?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
+            /** Request Id */
+            request_id?: string | null;
+        };
         /** SelectEncounterTemplateRequest */
         SelectEncounterTemplateRequest: {
             /** Template Id */
@@ -6247,6 +6275,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RecallWeaponRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    use_second_wind_characters__character_id__second_wind_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SecondWindCommand"];
             };
         };
         responses: {

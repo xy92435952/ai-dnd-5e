@@ -265,7 +265,8 @@ async def test_maneuver_selection_is_restricted_to_supported_launches(client, db
     first = await client.post(url + '/ai-turn', headers=headers, json=request)
     command = {**choice(actor, combat, first.json()['reaction_prompt'], reaction), 'attack_maneuver': maneuver}
     response = await client.post(url + '/reaction', headers=headers, json=command)
-    assert response.status_code == 422, response.text
+    # Lunging is supported, but this actor has only learned Precision.
+    assert response.status_code == (409 if maneuver == 'lunging' else 422), response.text
     await db_session.refresh(actor)
     await db_session.refresh(combat)
     assert actor.class_resources['superiority_dice_remaining'] == 3 and not combat.turn_states[actor.id].get('reaction_used')

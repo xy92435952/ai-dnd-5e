@@ -921,7 +921,8 @@ async def test_same_owner_cannot_mix_combat_actor_or_target_ids_between_sessions
         headers=headers,
         json={"maneuver_name": "trip", "target_id": char_b.id},
     )
-    assert maneuver.status_code == 403, maneuver.text
+    # Retired standalone hit maneuver rejects before resolving any target.
+    assert maneuver.status_code == 400, maneuver.text
 
     await db_session.refresh(char_a)
     await db_session.refresh(char_b)

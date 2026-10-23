@@ -22,17 +22,11 @@ async def test_opportunity_immunities_and_sentinel_share_live_validation(client,
         shield_battle, combat_turn_intent, monkeypatch, action='disengage' if disengage else 'dash')
     actor.feats = ['Sentinel'] if sentinel else []
     if mobile:
-        from api.combat import ai_turn
         from services.combat_turn_state_service import get_turn_state, save_turn_state
-        reset = ai_turn._reset_ts
-
-        def with_mobile(combat, actor_id, **kwargs):
-            reset(combat, actor_id, **kwargs)
-            state = get_turn_state(combat, actor_id)
-            state['mobile_opportunity_safe_targets'] = [actor.id]
-            save_turn_state(combat, actor_id, state)
-
-        monkeypatch.setattr(ai_turn, '_reset_ts', with_mobile)
+        # Mobile was already earned this turn. AI entry preserves paid state.
+        state = get_turn_state(combat, 'target')
+        state['mobile_opportunity_safe_targets'] = [actor.id]
+        save_turn_state(combat, 'target', state)
     if flyby:
         game = deepcopy(session.game_state)
         game['enemies'][0]['traits'] = ['Flyby']

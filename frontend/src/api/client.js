@@ -449,6 +449,7 @@ export const roomsApi = {
 // ── 角色额外操作 ─────────────────────────────────────────
 Object.assign(charactersApi, {
   pendingCommand: characterCommands.pending,
+  secondWind: charId => characterCommands.run(charId, 'post', 'second-wind', {}),
   observationOptions: charId => api.get(`/characters/${charId}/know-your-enemy`),
   knowYourEnemy: (charId, params) => characterCommands.run(charId, 'post', 'know-your-enemy', params),
   bindWeapon: (charId, params) => characterCommands.run(charId, 'post', 'weapon-bond', params),

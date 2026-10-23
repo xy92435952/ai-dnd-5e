@@ -121,6 +121,16 @@ async def test_stage7_5_seed_action_starts_combat_without_llm(combat_turn_intent
     assert login.status_code == 200, login.text
     headers = _h(login.json()["token"])
 
+    # Ready the existing crossbow during exploration, paying no phantom
+    # combat draw or shield doff; each request uses the current campaign revision.
+    for item_name, category, equip in [('Longsword', 'weapon', False),
+            ('Shield', 'shield', False), ('Light Crossbow', 'weapon', True)]:
+        actor = (await client.get(f'/characters/{result.character_id}', headers=headers)).json()
+        changed = await client.patch(f'/characters/{result.character_id}/equipment', headers=headers,
+            json={'item_name': item_name, 'item_category': category, 'equip': equip,
+                'request_id': f'seed-equip-{item_name}', **actor['command_context']})
+        assert changed.status_code == 200, changed.text
+
     restored = await client.get(f"/game/sessions/{result.session_id}", headers=headers)
     assert restored.status_code == 200, restored.text
     restored_data = restored.json()

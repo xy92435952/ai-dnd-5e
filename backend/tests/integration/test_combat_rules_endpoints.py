@@ -430,7 +430,7 @@ async def test_grapple_shove_can_spend_cutting_words_on_target_contested_check(
         }
     }
 
-    def fake_resolve_grapple(*_args):
+    def fake_resolve_grapple(*_args, **_kwargs):
         return {
             "success": False,
             "attacker_roll": {"total": 18},
@@ -828,6 +828,7 @@ async def test_confirmed_attack_finishes_if_attacker_later_incapacitated(
     combat_attack_intent, combat_server_dice, client, db_session, sample_session, sample_character, sample_user, dying_combat,
 ):
     headers = await _auth_headers(client, sample_user)
+    sample_character.equipment = {"weapons": [{"name": "Longsword", "equipped": True}]}
     sample_character.hp_current = 12
     sample_character.death_saves = None
     await db_session.commit()

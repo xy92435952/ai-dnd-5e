@@ -292,11 +292,11 @@ def test_import_split_multiplayer_dm_agent_modules():
 
 
 def test_combat_routes_registered():
-    """combat 子包对外应暴露 33 个路由（拆分不能漏路由）。"""
+    """combat 子包对外应暴露 34 个路由（拆分不能漏路由）。"""
     from api.combat import router
 
     routes = list(iter_effective_routes(router))
-    assert len(routes) == 33, f"期望 33 个 combat 路由，实际 {len(routes)}"
+    assert len(routes) == 34, f"期望 34 个 combat 路由，实际 {len(routes)}"
 
 
 def test_all_app_routes_have_path():
@@ -337,6 +337,7 @@ def test_combat_route_paths_unchanged():
         "/game/combat/{session_id}/move",
         "/game/combat/{session_id}/predict",
         "/game/combat/{session_id}/reaction",
+        "/game/combat/{session_id}/reaction-move-preview",
         "/game/combat/{session_id}/ready-action",
         "/game/combat/{session_id}/recover-thrown-weapons",
         "/game/combat/{session_id}/skill-bar",

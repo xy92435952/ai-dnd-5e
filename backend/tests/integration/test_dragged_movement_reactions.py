@@ -5,6 +5,7 @@ from uuid import uuid4
 from unittest.mock import AsyncMock
 
 import pytest
+from tests.ready_trigger_helpers import post_with_ready_release
 
 from models import Character
 from services.character_control_service import set_character_control
@@ -59,7 +60,7 @@ async def test_passenger_shield_resumes_carrier_and_hazards_once(client, db_sess
     await db_session.commit()
     monkeypatch.setattr('services.combat_hazard_service.roll_dice', lambda _: {'total': 2, 'rolls': [2]})
     combat_server_dice(d20=[10], damage=[3])
-    waiting = await client.post(url + '/move', headers=headers, json=body)
+    waiting = await post_with_ready_release(client, url, '/move', headers=headers, json=body)
     assert waiting.status_code == 200, waiting.text
     paused = waiting.json()
     assert paused['pending_movement'] and paused['x'] == 7 and paused['movement_used'] == 2
@@ -103,7 +104,7 @@ async def test_changed_passenger_position_does_not_resume_stale_move(client, db_
     _, _, combat, headers, _, ward = shield_battle
     url, body, _, carrier = await prepare_drag(client, db_session, shield_battle, combat_turn_intent)
     combat_server_dice(d20=[10], damage=[3])
-    waiting = await client.post(url + '/move', headers=headers, json=body)
+    waiting = await post_with_ready_release(client, url, '/move', headers=headers, json=body)
     assert waiting.status_code == 200, waiting.text
     await db_session.refresh(combat)
     combat.entity_positions = {**combat.entity_positions, ward.id: {'x': 9, 'y': 9}}
@@ -146,7 +147,7 @@ async def test_passenger_weapon_defense_records_actual_defender_hp(client, db_se
         combat_turn_intent, caster_kind=caster_kind)
     await arm_ready_weapon(db_session, shield_battle, source)
     combat_server_dice(d20=[11], damage=[3])
-    waiting = await client.post(url + '/move', headers=headers, json=body)
+    waiting = await post_with_ready_release(client, url, '/move', headers=headers, json=body)
     assert waiting.status_code == 200 and waiting.json()['pending_movement'], waiting.text
     answer = choice(ward, combat, waiting.json()['reaction_prompt'], kind)
     response = await client.post(url + '/reaction', headers=headers, json=answer)
@@ -180,7 +181,7 @@ async def test_guard_protects_passenger_then_passenger_can_shield(client, db_ses
     combat.entity_positions = {**combat.entity_positions, guard.id: {'x': 8, 'y': 7}}
     await db_session.commit()
     combat_server_dice(d20=[11, 11], damage=[3])
-    waiting = await client.post(url + '/move', headers=headers, json=body)
+    waiting = await post_with_ready_release(client, url, '/move', headers=headers, json=body)
     assert waiting.status_code == 200, waiting.text
     prompt = waiting.json()['reaction_prompt']
     assert prompt['trigger'] == 'ally_attack_declared' and prompt['protected_id'] == ward.id
@@ -238,7 +239,7 @@ async def test_multiple_participants_keep_trigger_cursor_and_single_damage(clien
     combat.turn_states = {**combat.turn_states, second['id']: {'ready_action': ready, 'action_used': True}}
     await db_session.commit()
     combat_server_dice(damage=[3])
-    waiting = await client.post(url + '/move', headers=headers, json=body)
+    waiting = await post_with_ready_release(client, url, '/move', headers=headers, json=body)
     assert waiting.status_code == 200, waiting.text
     for defender in ([carrier, ward] if first_target == 'carrier' else [ward, other]):
         prompt = waiting.json()['reaction_prompt']
@@ -261,7 +262,7 @@ async def test_passenger_reaction_commit_fault_preserves_route_receipt(client, d
     _, _, combat, headers, _, ward = shield_battle
     url, body, _, carrier = await prepare_drag(client, db_session, shield_battle, combat_turn_intent, missile=True)
     combat_server_dice(damage=[3])
-    waiting = await client.post(url + '/move', headers=headers, json=body)
+    waiting = await post_with_ready_release(client, url, '/move', headers=headers, json=body)
     assert waiting.status_code == 200, waiting.text
     answer = choice(ward, combat, waiting.json()['reaction_prompt'], 'decline')
     from services import state_revision_service
@@ -389,7 +390,7 @@ async def test_child_concentration_save_keeps_actual_hit_target(client, db_sessi
         apply_armor_of_agathys_to_character(ward, spell_level=1)
     await db_session.commit()
     combat_server_dice(d20=[18, 1], damage=[8])
-    waiting = await client.post(url + '/move', headers=headers, json=body)
+    waiting = await post_with_ready_release(client, url, '/move', headers=headers, json=body)
     assert waiting.status_code == 200, waiting.text
     prompt = waiting.json()['reaction_prompt']
     assert prompt['trigger'] == 'failed_saving_throw' and prompt['reactor_character_id'] == defender.id
@@ -429,7 +430,7 @@ async def test_dragged_enemy_receives_ready_attack_and_each_cell_hazard(client, 
     await db_session.commit()
     monkeypatch.setattr('services.combat_hazard_service.roll_dice', lambda _: {'total': 2, 'rolls': [2]})
     combat_server_dice(d20=[18], damage=[3])
-    done = await client.post(url + '/move', headers=headers, json=body)
+    done = await post_with_ready_release(client, url, '/move', headers=headers, json=body)
     assert done.status_code == 200, done.text
     moved = done.json()
     assert not moved['pending_movement'] and moved['movement_used'] == 4
@@ -455,7 +456,7 @@ async def test_forced_passenger_does_not_provoke_own_opportunity_attack(client, 
     combat.entity_positions = {**combat.entity_positions, source: {'x': 9, 'y': 7}}
     await db_session.commit()
     combat_server_dice(d20=[20], damage=[6])
-    done = await client.post(url + '/move', headers=headers, json=body)
+    done = await post_with_ready_release(client, url, '/move', headers=headers, json=body)
     assert done.status_code == 200, done.text
     assert not done.json()['opportunity_attacks'] and not done.json()['pending_movement']
     await db_session.refresh(combat)
@@ -516,7 +517,7 @@ async def test_rescue_passenger_triggers_ready_spell_without_own_reaction(client
         'request_id': str(uuid4()), 'action_text': 'rescue_drag', 'target_id': ward.id})
     assert started.status_code == 200, started.text
     combat_server_dice(damage=[3])
-    done = await client.post(url + '/move', headers=headers, json=body)
+    done = await post_with_ready_release(client, url, '/move', headers=headers, json=body)
     assert done.status_code == 200, done.text
     result = done.json()
     assert not result['pending_movement'] and result['movement_used'] == 4

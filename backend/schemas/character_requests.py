@@ -58,6 +58,10 @@ class CharacterCommand(BaseModel):
     expected_turn_token: Optional[str] = None
 
 
+class SecondWindCommand(CharacterCommand):
+    model_config = ConfigDict(extra='forbid')
+
+
 class MageArmorCommand(CharacterCommand):
     model_config = ConfigDict(extra='forbid')
     operation: Literal['cast', 'dismiss']

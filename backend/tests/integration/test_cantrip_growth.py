@@ -3,6 +3,7 @@ from unittest.mock import AsyncMock
 from uuid import uuid4
 
 import pytest
+from tests.ready_trigger_helpers import post_with_ready_release
 
 from models import Character
 from services.dnd_rules import calc_derived
@@ -122,7 +123,7 @@ async def test_readied_cantrip_uses_saved_level_when_target_moves(client, db_ses
     combat_server_dice(d20=[15 if spell_name == '电击抓握' else 1], damage=[3])
     body = {'entity_id': target.id, 'to_x': 6, 'to_y': 5, 'combat_id': combat.id,
         'expected_turn_token': f'1:1:{target.id}', 'request_id': str(uuid4())}
-    moved = await client.post(url + '/move', headers=headers, json=body)
+    moved = await post_with_ready_release(client, url, '/move', headers=headers, json=body)
     assert moved.status_code == 200, moved.text
     assert moved.json()['ready_action_results'][0].get('damage') == 12, moved.text
     assert (await client.post(url + '/move', headers=headers, json=body)).json() == moved.json()

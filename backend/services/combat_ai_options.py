@@ -152,7 +152,7 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
             # phantom attack after an unreachable target or free extra action.
             add('disengage', score=score-12, reason='谨慎接近可见对手',
                 _destination={'x': moved['x'], 'y': moved['y']})
-        if not actor_is_enemy and not cover['blocks_target'] and reach < distance * 5 <= reach + 5:
+        if not actor_is_enemy and not ranged and not cover['blocks_target'] and reach < distance * 5 <= reach + 5:
             from services.combat_ai_maneuver_service import available_maneuvers
             if 'lunging' in available_maneuvers(actor):
                 add('attack', target, score=score + 5, attack_maneuver='lunging',

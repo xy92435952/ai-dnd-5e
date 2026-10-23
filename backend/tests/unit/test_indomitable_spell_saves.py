@@ -37,7 +37,7 @@ async def test_common_spell_path_auto_rerolls_only_ai_defender(db_session, sampl
         spell_name='Hold Person' if spell_type == 'control' else 'Fireball', spell_level=3,
         spell_mod=0, bonus_healing=False, spell={'type': spell_type, 'save': 'wis', 'half_on_save': True},
         damage_values=None, spell_save_dc=15,
-        resolve_damage=lambda *_: (20, {'total': 20}), resolve_heal=lambda *_: (0, {}))
+        resolve_damage=lambda *_, **__: (20, {'total': 20}), resolve_heal=lambda *_: (0, {}))
     actual = actor if kind == 'enemy' else hero.__dict__
     assert actual['class_resources']['indomitable_remaining'] == (1 if kind == 'human_character' else 0)
     if spell_type == 'damage':
@@ -69,7 +69,7 @@ async def test_ai_damage_path_keeps_actual_resource_and_save_results(db_session,
         enemies_alive=enemies, all_characters=[{'id': hero.id, 'hp_current': 50,
             'derived': {'saving_throws': {'wis': 0}}}], is_enemy=kind != 'enemy', spell_mod=0,
         spell_save_dc=15, state=session.game_state or {}, combat_service=CombatService(),
-        spell_service_obj=SimpleNamespace(resolve_damage=lambda *_: (20, {'total': 20})))
+        spell_service_obj=SimpleNamespace(resolve_damage=lambda *_, **__: (20, {'total': 20})))
     actual = actor if kind == 'enemy' else hero.__dict__
     assert actual['hp_current'] == (30 if kind == 'human_character' else 40)
     assert actual['class_resources']['indomitable_remaining'] == (1 if kind == 'human_character' else 0)

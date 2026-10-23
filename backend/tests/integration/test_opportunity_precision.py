@@ -134,6 +134,9 @@ async def test_precision_hit_applies_stop_damage_and_resistance_once(client, db_
     combat_server_dice(d20=[1], damage=[5, 3])
     response = await client.post(url + '/reaction', headers=headers, json=choice(actor, combat, first.json()['reaction_prompt']))
     assert response.status_code == 200 and not response.json()['pending_movement'], response.text
+    await db_session.refresh(combat)
+    if mode == 'sentinel':
+        assert combat.turn_states['target']['movement_max'] == 0
     combat_server_dice(d20=[2], damage=[1])
     done = await post_ai_with_opportunity_release(client, url, headers=headers, json=request)
     assert done.status_code == 200 and decision.await_count == 1, done.text
@@ -142,7 +145,8 @@ async def test_precision_hit_applies_stop_damage_and_resistance_once(client, db_
     enemy = session.game_state['enemies'][0]
     assert enemy['hp_current'] == (0 if mode == 'lethal' else 97 if mode == 'resistance' else 94)
     assert combat.entity_positions['target'] == {'x': 6 if mode == 'resistance' else 7, 'y': 5}
-    if mode == 'sentinel': assert combat.turn_states['target']['movement_max'] == 0
+    # The resumed AI turn has ended; Sentinel's stop expires at that boundary.
+    if mode == 'sentinel': assert combat.turn_states['target']['movement_max'] == 6
 
 
 @pytest.mark.parametrize('after_commit', [False, True])

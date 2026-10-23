@@ -113,6 +113,13 @@ async def test_text_move_then_attack_uses_grid_and_damage_commands(client, db_se
 async def test_invalid_followup_rolls_back_move_and_logs(client, db_session, battle, monkeypatch):
     session, combat, headers, body, calls = battle
     sid, cid = session.id, combat.id
+    from copy import deepcopy
+    game = deepcopy(session.game_state)
+    game['enemies'][0]['equipment'] = {'weapons': [{'name': 'Longsword', 'equipped': True}]}
+    game['enemies'][0]['actions'] = [{'name': 'Longsword', 'type': 'melee',
+        'attack_bonus': 8, 'damage_dice': '1d8+3', 'damage_type': 'slashing'}]
+    session.game_state = game
+    await db_session.commit()
     parse_as(monkeypatch, [{'type': 'move', 'target_pos': {'x': 4, 'y': 5}}, {'type': 'attack', 'target_id': 'missing'}])
     response = await client.post('/game/action', headers=headers, json=declaration(battle))
     assert response.status_code == 400, response.text

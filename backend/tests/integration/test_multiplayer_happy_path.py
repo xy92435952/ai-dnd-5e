@@ -55,7 +55,7 @@ async def _create_character(client, user: dict, module_id: str, *, name: str, cl
         "ability_scores": {"str": 15, "dex": 13, "con": 14, "int": 13, "wis": 12, "cha": 10},
         "proficient_skills": ["运动", "感知"] if class_name == "Fighter" else ["奥秘", "调查"],
         "fighting_style": "Defense" if class_name == "Fighter" else None,
-        "equipment_choice": 0,
+        "equipment_choice": 1 if name == "Host Sentinel" else 0,
         "known_spells": (
             ["护盾", "魔法飞弹", "魔法护甲", "灼热之手", "睡眠", "侦测魔法"]
             if class_name == "Wizard"

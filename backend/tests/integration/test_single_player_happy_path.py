@@ -81,7 +81,7 @@ async def test_single_player_happy_path_login_module_character_adventure_combat_
         "ability_scores": {"str": 15, "dex": 13, "con": 14, "int": 10, "wis": 12, "cha": 10},
         "proficient_skills": ["运动", "感知"],
         "fighting_style": "Defense",
-        "equipment_choice": 0,
+        "equipment_choice": 1,
         "personality": "Patient and protective.",
         "backstory": "A veteran hired to stabilize the crossing.",
     })

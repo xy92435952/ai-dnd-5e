@@ -10,12 +10,13 @@ const intent = { item_name: 'Healing Potion', target_character_id: 'ally' }
 describe('campaign character command recovery', () => {
   beforeEach(() => sessionStorage.clear())
 
-  it('retries the same saved request after remount, returns current character rather than historical state', async () => {
+  it.each(['use-item', 'second-wind'])('recovers %s after remount using the original request and current character', async path => {
     const api = { get: vi.fn().mockResolvedValue(snapshot), post: vi.fn().mockRejectedValue(new Error('connection lost')) }
     const commands = createCharacterCommands(api)
-    await expect(commands.run('hero', 'post', 'use-item', intent)).rejects.toThrow('connection lost')
+    const selected = path === 'second-wind' ? {} : intent
+    await expect(commands.run('hero', 'post', path, selected)).rejects.toThrow('connection lost')
     const original = api.post.mock.calls[0]
-    expect(original[1]).toMatchObject({ ...intent, ...snapshot.command_context, request_id: expect.any(String) })
+    expect(original[1]).toMatchObject({ ...selected, ...snapshot.command_context, request_id: expect.any(String) })
     api.get.mockResolvedValue({ ...snapshot, hp_current: 1 })
     api.post.mockResolvedValue({ hp_after: 10, turn_state: { action_used: true }, equipment: { gear: [] } })
     const reloaded = createCharacterCommands(api)

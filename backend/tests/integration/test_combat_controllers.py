@@ -89,9 +89,9 @@ async def test_snapshot_restores_second_hero_private_state_and_unions_only_owned
     assert {key: restored[key] for key in prompt} == prompt
     assert restored["pending_reaction_id"].startswith("legacy-")
     assert restored["combat_id"] == str(combat.id)
-    # A fighter's orphaned legacy trigger stays visible to its owner without
-    # presenting an unavailable spell or blocking everyone else's actions.
-    assert restored["can_react"] is False and restored["options"] == []
+    # Its owner can decline the orphaned legacy trigger, but cannot cast an
+    # unavailable reaction spell. Reading the projection must not mutate it.
+    assert restored["can_react"] is True and restored["options"] == []
     await db_session.refresh(combat)
     assert combat.turn_states[hero.id]["pending_spell_reaction"] == prompt
     assert "pending_attack" not in snapshot["turn_states"]["foreign"]

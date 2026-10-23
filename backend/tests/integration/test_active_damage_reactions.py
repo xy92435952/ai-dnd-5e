@@ -18,6 +18,8 @@ pytestmark = pytest.mark.integration
 @pytest.fixture
 async def damage_battle(db_session, hit_battle, monkeypatch):
     session, _, _, _, ward, _, _ = hit_battle
+    from services.character_control_service import set_character_control
+    set_character_control(session, ward, user_id=session.user_id)
     ward.char_class, ward.subclass, ward.level = 'Fighter', 'Battle Master', 10
     ward.derived = {**calc_derived('Fighter', 10, ward.ability_scores, 'Battle Master'), 'ac': 14, 'hp_max': 30,
         'resistances': ['slashing']}

@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
+from tests.ready_trigger_helpers import post_with_ready_release
 
 from services.dnd_rules import calc_derived
 from tests.integration.test_authoritative_combat_spells import spell_battle  # noqa: F401
@@ -166,7 +167,7 @@ async def test_readied_missile_uses_live_shield_when_target_moves(client, db_ses
     await db_session.commit()
     import services.spell_service as service
     monkeypatch.setattr(service, 'roll_dice', Mock(side_effect=AssertionError('blocked prepared missile damage')))
-    moved = await client.post(url + '/move', headers=headers, json={
+    moved = await post_with_ready_release(client, url, '/move', headers=headers, json={
         'entity_id': ward.id, 'to_x': 7, 'to_y': 5, 'combat_id': combat.id,
         'expected_turn_token': f'1:1:{ward.id}', 'request_id': str(uuid4())})
     assert moved.status_code == 200, moved.text

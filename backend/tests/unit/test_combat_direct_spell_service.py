@@ -641,8 +641,8 @@ async def test_cast_direct_control_spell_applies_condition_and_duration():
 
     enemy = session.game_state["enemies"][0]
     assert enemy["conditions"] == ["commanded"]
-    assert enemy["condition_durations"] == {"commanded": 1}
-    assert result.target_state["condition_durations"] == {"commanded": 1}
+    assert enemy["condition_durations"] == {"commanded": {"duration_rounds": 1, "source_id": caster.id, "spell_name": "命令术", "spell_level": 1}}
+    assert result.target_state["condition_durations"] == {"commanded": {"duration_rounds": 1, "source_id": caster.id, "spell_name": "命令术", "spell_level": 1}}
     assert result.remaining_slots == {"1st": 0}
 
 
@@ -692,9 +692,9 @@ async def test_cast_direct_aoe_control_defaults_to_alive_enemies():
     )
 
     assert [item["target_id"] for item in result.aoe_results] == ["goblin-1", "orc-1"]
-    assert session.game_state["enemies"][0]["condition_durations"] == {"restrained": 600}
+    assert session.game_state["enemies"][0]["condition_durations"] == {"restrained": {"duration_rounds": 600, "source_id": caster.id, "spell_name": "网", "spell_level": 2}}
     assert session.game_state["enemies"][1].get("condition_durations") is None
-    assert session.game_state["enemies"][2]["condition_durations"] == {"restrained": 600}
+    assert session.game_state["enemies"][2]["condition_durations"] == {"restrained": {"duration_rounds": 600, "source_id": caster.id, "spell_name": "网", "spell_level": 2}}
     assert result.remaining_slots == {"2nd": 0}
     assert caster.concentration == "网"
 
@@ -770,7 +770,7 @@ async def test_cast_direct_concentration_spell_clears_previous_tracked_effects()
 
     assert bless.target_state["conditions"] == ["blessed"]
     assert session.game_state["enemies"][0]["conditions"] == ["blessed"]
-    assert session.game_state["enemies"][0]["condition_durations"] == {"blessed": 10}
+    assert session.game_state["enemies"][0]["condition_durations"] == {"blessed": {"duration_rounds": 10, "source_id": caster.id, "spell_name": "Bless", "spell_level": 1}}
     assert "condition_sources" in session.game_state["enemies"][0]
     assert "restrained" not in session.game_state["enemies"][0]["condition_sources"]
     assert session.game_state["enemies"][2].get("conditions", []) == []

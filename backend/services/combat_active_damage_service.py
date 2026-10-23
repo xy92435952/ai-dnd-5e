@@ -32,6 +32,25 @@ async def stage_active_damage(db, *, session, combat, character, pending, resolu
         is_ranged=bool(pending.get('is_ranged')))
     incoming.update(active_damage_owner_id=str(character.id), pending_attack_id=pending['pending_attack_id'],
         hit_confirmed=True)
+    from services.combat_parry_service import automatic_parry
+    automatic = automatic_parry(session, combat, target, incoming)
+    if automatic:
+        # This two-step attack owns HP settlement, so apply the shared AI
+        # defense before continuing the saved roll, within the same transaction.
+        settled = resolve_incoming_damage_details(target, incoming,
+            damage_prevented=automatic['damage_prevented'], reaction_type='parry')
+        note = f"{target.name}招架减免{automatic['damage_prevented']}点原始伤害"
+        resolution = replace(resolution, total_damage=settled['damage'],
+            damage_before_resistance=settled['raw_damage'], damage_after_resistance=settled['damage'],
+            resistance_applied=settled['resistance_applied'], resistance_sources=tuple(settled['resistance_sources']),
+            damage_resolution_components=tuple(settled['components']),
+            extra_damage_notes=[*resolution.extra_damage_notes, note])
+        db.add(GameLog(session_id=session.id, role='system', log_type='combat', content=note,
+            dice_result={'type': 'reaction', 'reaction_type': 'parry', 'actor_id': str(target.id),
+                'pending_attack_id': pending['pending_attack_id'], **automatic}))
+        from api.combat.attack_rolls import finish_attack_damage
+        return await finish_attack_damage(db, session=session, combat=combat, player=character,
+            pending=pending, damage_resolution=resolution)
     prompt = await offer_incoming_reaction(db, session, combat, target, incoming)
     if not prompt:
         return None

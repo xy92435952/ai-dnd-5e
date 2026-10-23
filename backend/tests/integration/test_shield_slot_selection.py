@@ -2,6 +2,7 @@
 import asyncio
 
 import pytest
+from tests.ready_trigger_helpers import post_with_ready_release
 
 from services.dnd_rules import calc_derived
 from tests.integration.test_active_hit_confirmation import hit_battle, attack  # noqa: F401
@@ -109,7 +110,7 @@ async def test_readied_spell_shield_slot(client, db_session, shield_battle, comb
     await db_session.refresh(ward)
     await set_slots(db_session, ward, mode)
     combat_server_dice(d20=[10], damage=[3])
-    waiting = await client.post(url + '/move', headers=headers, json=move)
+    waiting = await post_with_ready_release(client, url, '/move', headers=headers, json=move)
     assert waiting.status_code == 200 and waiting.json()['pending_movement'], waiting.text
     done = await choose_and_check(client, db_session, url, headers, combat, ward, mode)
     assert done['reaction_effect']['spell_blocked' if missile else 'hit_blocked']
