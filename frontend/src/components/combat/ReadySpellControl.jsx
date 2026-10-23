@@ -1,3 +1,4 @@
+import { isBanishment, isBanished } from '../../utils/banishment'
 import { spellRayCount } from '../../utils/spellRays'
 
 export default function ReadySpellControl({ spell, level, targetId, playerId, combat, slots,
@@ -9,6 +10,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const rays = spellRayCount(spell, level)
   const slot = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'][level - 1]
   const reason = disabled ? '请先完成当前操作'
+    : isBanished(actor) || isBanished(target) ? '离场生物不能准备或成为触发目标'
     : !target || targetId === playerId ? '先在棋盘选择另一名生物作为移动触发目标'
     : spell.support?.combat_mode === 'unavailable' ? '此法术尚未接入战斗效果'
     : spell.aoe || spell.teleport_range || spell.hp_pool_dice || /self|自身/i.test(String(spell.range)) ? '当前准备法术使用单个触发目标'
@@ -27,6 +29,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
       {reason || `等待${target.name || '目标'}移动时选择释放。${rays ? (rayTargeting === 'sequential' ? `第一束射向触发目标，剩余 ${rays - 1} 束可逐束另选目标。` : `全部 ${rays} 束射线集中该目标。`) : ''}`}
       {' '}现在消耗动作{spell.level > 0 ? '和一个所选环级法术位' : ''}，并开始专注；触发时消耗反应。
       射程在释放时检查；未释放或失去专注不会退还法术位。
+      {isBanishment(spell) && ' 当前准备放逐只作用于移动触发目标，升环不会自动追加目标。'}
       {actor?.concentration && ' 这会结束当前专注。'}
     </div>
   </div>

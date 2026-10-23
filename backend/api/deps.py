@@ -295,7 +295,8 @@ async def assert_can_act(
         raise HTTPException(403, "这不是你当前控制的角色")
 
     if not allow_incapacitated:
-        reasons = get_incapacitating_reasons(char)
+        from services.combat_action_rules_service import action_blocking_reasons
+        reasons = action_blocking_reasons(char)
         if reasons:
             raise HTTPException(400, f"Character cannot act while {', '.join(reasons)}")
 

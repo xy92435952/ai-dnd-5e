@@ -40,7 +40,8 @@ def objective_progress(combat, entities):
     if phase == 'hold':
         target = objective.rounds
         current = min(target, completed_rounds)
-        condition_met = current >= target and any(entities[i].get('hp_current', 0) > 0 for i in ids)
+        from services.combat_banishment_service import is_banished
+        condition_met = current >= target and any(entities[i].get('hp_current', 0) > 0 and not is_banished(entities[i]) for i in ids)
     else:
         cells = {(c.x, c.y) for c in objective.cells}
         positions = combat.entity_positions or {}
@@ -123,6 +124,10 @@ async def settle_objective(db, session, combat, *, aborted=False):
               else 'succeeded' if progress['condition_met'] else None)
     if status is None:
         return None
+    from services.combat_banishment_service import finish_combat_banishments
+    if not await finish_combat_banishments(db, session=session, combat=combat):
+        return None
+    state = deepcopy(session.game_state or {})
     reason = ('aborted' if aborted else 'participant_dead' if party_lost
               else 'deadline' if expired else 'objective_met')
     outcome = {'succeeded': 'objective_success', 'failed': 'objective_failed', 'aborted': 'ended'}[status]

@@ -154,7 +154,7 @@ def _summary(cast_id, cast):
 
 
 async def begin_banishment(db, *, session, combat, caster_id, target_ids, spell_level, cast_id):
-    """Apply only FINAL failed saves. The public spell gate remains closed in B06a."""
+    """Apply only FINAL failed saves. The public spell gate stays closed until joint acceptance."""
     _assert_session(session, combat)
     caster_id, target_ids = str(caster_id), [str(key) for key in target_ids]
     if not cast_id or not isinstance(cast_id, str) or type(spell_level) is not int or not 4 <= spell_level <= 9:
@@ -354,10 +354,12 @@ async def finish_combat_banishments(db, *, session, combat):
     """Explicit combat-end simplification: end unfinished spells; never fake a minute.
 
     A false return requires keeping the combat until a pending placement is solved.
-    B06b must call this BEFORE deleting a combat, in the same command transaction.
+    Call this BEFORE deleting a combat, in the same command transaction.
     """
     _assert_session(session, combat)
     ledger = _ledger(combat)
+    if not ledger['casts']:
+        return True
     for caster_id in dict.fromkeys(c['caster_id'] for c in ledger['casts'].values()):
         await end_banishments_for_caster(db, session=session, combat=combat,
             caster_id=caster_id, reason='combat_end')

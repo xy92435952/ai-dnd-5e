@@ -43,7 +43,8 @@ def apply_confusion_turn_start(
     rng: random.Random | None = None,
 ) -> dict[str, Any] | None:
     """Roll and apply the start-of-turn Confusion table to a combat actor."""
-    if not is_confused(actor):
+    from services.combat_banishment_service import is_banished
+    if is_banished(actor) or not is_confused(actor):
         return None
 
     rng = rng or random

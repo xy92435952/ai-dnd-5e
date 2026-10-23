@@ -277,22 +277,25 @@ async def _ai_combat_turn_locked(
         {
             "hp_current": e.get("hp_current", actor_hp),
             "death_saves": e.get("death_saves"),
+            "class_resources": e.get("class_resources") or {},
             "conditions": e.get("conditions", []),
         }
         if is_enemy and e
         else {
             "hp_current": getattr(achar, "hp_current", actor_hp),
             "death_saves": getattr(achar, "death_saves", None),
+            "class_resources": getattr(achar, "class_resources", None) or {},
             "conditions": getattr(achar, "conditions", None) or [],
         }
     )
-    if is_incapacitated(actor_rule_state) and not paid_attack_complete:
+    from services.combat_action_rules_service import action_blocking_reasons
+    if action_blocking_reasons(actor_rule_state) and not paid_attack_complete:
         if resume_attack:
             from services.combat_turn_state_service import save_turn_state
             state = _get_ts(combat, actor_id)
             state.pop('ai_attack_continuation', None)
             save_turn_state(combat, actor_id, state)
-        skipped_reasons = get_incapacitating_reasons(actor_rule_state)
+        skipped_reasons = action_blocking_reasons(actor_rule_state)
         advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index)
         await commit_revisioned(db, session, session_changed=False, combat_changed=True)
         return await _broadcast_ai_turn_result(session, combat, db, {

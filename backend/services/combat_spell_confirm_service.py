@@ -143,7 +143,7 @@ async def confirm_pending_spell(
             resolved_core_targets = await validate_core_spell(db, session=session, name=spell_name, spell=spell, caster=caster,
                 caster_id=caster_entity_id, positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
                 grid=dict(getattr(combat_obj, 'grid_data', None) or {}), enemies=enemies,
-                target_ids=resolved_core_targets, aoe_center=pending.get('aoe_center'), destination=pending.get('destination'))
+                target_ids=resolved_core_targets, aoe_center=pending.get('aoe_center'), destination=pending.get('destination'), spell_level=pending['spell_level'])
         except HTTPException as exc:
             core_error = str(exc.detail)
             support_error = core_error
@@ -250,6 +250,7 @@ async def confirm_pending_spell(
         if resolution or await needs_human_spell_save_phase(db, session, target_ids):
             if not resolution:
                 resolution = {'origin': deepcopy(save_origin), 'phase': None, 'spell_resource': spell_resource,
+                    'spell_context': deepcopy(spell_context),
                     'spell': deepcopy(spell),
                     'concentration_effect_updates': concentration_effect_updates,
                     'bardic': {'use': use_bardic_inspiration, 'roll': bardic_inspiration_roll,

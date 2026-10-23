@@ -1,4 +1,6 @@
 import SpellRayPicker from './SpellRayPicker'
+import BanishmentTargetPicker from './BanishmentTargetPicker'
+import { isBanishment, banishmentTargetError } from '../../utils/banishment'
 import { spellRayCount, spellRayTargets, spellRayDisabledReason } from '../../utils/spellRays'
 /**
  * SpellModal — 战斗中的法术选择弹窗。
@@ -60,6 +62,11 @@ export default function SpellModal({
   const [metaChoice, setMetaChoice] = useState(null)
   const [rayChoice, setRayChoice] = useState(null)
   const [rayMode, setRayMode] = useState('sequential')
+  const [banishChoice, setBanishChoice] = useState(null)
+  const banishing = isBanishment(selectedSpell)
+  const banishKey = `${selectedSpell?.name}:${level}`
+  const banishIds = banishChoice?.key === banishKey ? banishChoice.ids : selectedTarget ? [selectedTarget] : []
+  const primaryTarget = banishing ? banishIds[0] || null : selectedTarget
   const rayCount = spellRayCount(selectedSpell, level)
   const rayKey = `${selectedSpell?.name}:${level}`
   const rayTargets = spellRayTargets(selectedSpell, level, rayChoice?.key === rayKey ? rayChoice.targets : null, selectedTarget)
@@ -99,19 +106,19 @@ export default function SpellModal({
   const isSorcerer = ['Sorcerer', '术士'].includes(caster?.char_class) && caster?.level >= 3
   const sorceryPoints = caster?.class_resources?.sorcery_points ?? (caster?.level || 0)
   const metamagicCost = metamagic === 'quickened' ? 2 : metamagic === 'extended' ? 1 : 0
-  const castDisabledReason = (metamagicCost > sorceryPoints ? '术法点不足' : '') || (rayCount ? spellRayDisabledReason({spell: effectiveSpell, level, available: selectedAvailable, playerId, combat}, submittedRayTargets) : getSpellCastDisabledReason({
+  const castDisabledReason = (banishing ? banishmentTargetError({ ids: banishIds, level, playerId, combat }) : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || (rayCount ? spellRayDisabledReason({spell: effectiveSpell, level, available: selectedAvailable, playerId, combat}, submittedRayTargets) : getSpellCastDisabledReason({
     spell: effectiveSpell,
     level,
     cantrips,
     available: selectedAvailable,
-    selectedTarget,
+    selectedTarget: primaryTarget,
     playerId,
     combat,
     aoeHover: effectiveAoe,
     destination: teleport ? selectedPoint : null,
   }))
   const canCast = !castDisabledReason
-  const selectedTargetEntity = selectedTarget ? combat?.entities?.[selectedTarget] : null
+  const selectedTargetEntity = primaryTarget ? combat?.entities?.[primaryTarget] : null
   const selectedTargetBardic = getBardicInspiration(selectedTargetEntity)
   const showBardicSpellSave = Boolean(selectedSpell?.save && selectedTargetBardic)
   const castPlan = useMemo(() => buildSpellCastPlan({
@@ -119,14 +126,14 @@ export default function SpellModal({
     level,
     cantrips,
     slots,
-    selectedTarget,
+    selectedTarget: primaryTarget,
     playerId,
     combat,
     aoeHover: effectiveAoe,
     destination: teleport ? selectedPoint : null,
     aoeLockedCenter: selectedPoint || aoeLockedCenter,
     disabledReason: castDisabledReason,
-  }), [effectiveAoe, aoeLockedCenter, cantrips, castDisabledReason, combat, level, playerId, effectiveSpell, selectedTarget, slots, teleport, selectedPoint])
+  }), [effectiveAoe, aoeLockedCenter, cantrips, castDisabledReason, combat, level, playerId, effectiveSpell, primaryTarget, slots, teleport, selectedPoint])
   const castPlanId = 'spell-modal-cast-plan'
 
   return (
@@ -185,6 +192,8 @@ export default function SpellModal({
           </select>
           <small>{metamagic ? `确认施法时消耗 ${metamagicCost} 点，剩余 ${sorceryPoints-metamagicCost} 点。` : '基础版提供瞬发与已接入持续效果的延时；其余超魔待扩展。'}</small>
         </label>}
+        {banishing && <BanishmentTargetPicker combat={combat} ids={banishIds} level={level}
+          onChange={ids => setBanishChoice({ key: banishKey, ids })} />}
         {needsPoint && <SpellPointPicker key={selectedSpell.name} combat={combat} playerId={playerId}
           teleport={teleport} value={teleport ? selectedPoint : effectiveAoe}
           onChange={key => setPointChoice({ spell: selectedSpell.name, key })} />}
@@ -213,12 +222,12 @@ export default function SpellModal({
           disabledReason={castDisabledReason}
           selectedSpell={selectedSpell}
           level={level}
-          onCast={(spell, castLevel) => needsPoint || metamagic || rayCount
-            ? onCast(spell, castLevel, { ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(metamagic ? { metamagic } : {}) })
+          onCast={(spell, castLevel) => needsPoint || metamagic || rayCount || banishing
+            ? onCast(spell, castLevel, { ...(banishing ? { target_ids: banishIds } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(metamagic ? { metamagic } : {}) })
             : onCast(spell, castLevel)}
           onClose={onClose}
         />
-        <ReadySpellControl spell={selectedSpell} level={level} targetId={selectedTarget} playerId={playerId}
+        <ReadySpellControl spell={selectedSpell} level={level} targetId={primaryTarget} playerId={playerId}
           rayTargeting={rayMode}
           combat={combat} slots={slots} metamagic={metamagic} disabled={readyDisabled} onReady={onReady} />
       </section>

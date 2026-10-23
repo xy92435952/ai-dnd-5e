@@ -272,10 +272,11 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
         if at:
             response.update(x=at['x'], y=at['y'])
             response['movement'].update(to=deepcopy(at), position=deepcopy(at))
-        stop = ('displaced' if at != leg['to'] else
+        from services.combat_banishment_service import is_banished
+        stop = ('banished' if is_banished(actor) else 'displaced' if at != leg['to'] else
             'incapacitated' if incapacitating_reasons(actor) or int(movement_value(actor, 'hp_current', 0) or 0) <= 0 else
             'prone' if 'prone' in normalize_conditions(movement_value(actor, 'conditions', []) or []) else None)
-        if stop and route['cursor'] < len(route['legs']) - 1:
+        if stop and (at is None or route['cursor'] < len(route['legs']) - 1):
             response['movement_stop'] = {'reason': stop, 'to': deepcopy(at)}
             response['movement']['movement_stop'] = response['movement_stop']
             break

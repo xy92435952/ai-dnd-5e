@@ -237,3 +237,21 @@ it('retains the first target and sequential mode after a lost spell-roll respons
   expect(spellRoll.mock.calls[1][1]).toEqual(intent)
   expect(p.loadCombatSnapshot).toHaveBeenCalled()
 })
+
+
+it('persists the selected banishment targets through a lost preparation response', async () => {
+  const spell = { name: '驱逐术', name_en: 'Banishment', type: 'utility', save: 'cha', level: 4, range: 12 }
+  const p = props()
+  p.combat.entities.f = { id: 'f', hp_current: 30 }
+  p.combat.entity_positions = { p: { x: 1, y: 1 }, e: { x: 5, y: 1 }, f: { x: 6, y: 1 } }
+  spellRoll.mockRejectedValueOnce(new Error('Failed to fetch'))
+  const mounted = renderHook(() => useCombatSpellFlow(p))
+  await act(() => mounted.result.current.handleCastSpell(spell, 5, { target_ids: ['e', 'f'] }))
+  const original = spellRoll.mock.calls[0][1]
+  expect(original.target_ids).toEqual(['e', 'f'])
+  mounted.unmount()
+  const restored = renderHook(() => useCombatSpellFlow({ ...p, selectedTarget: null }))
+  await act(() => restored.result.current.handleCastSpell())
+  expect(spellRoll.mock.calls[1][1]).toEqual(original)
+  expect(rollDice3D).not.toHaveBeenCalled()
+})

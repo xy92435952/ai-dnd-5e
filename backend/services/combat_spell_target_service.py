@@ -38,14 +38,19 @@ async def collect_spell_target_names(
     session=None,
 ) -> list[str]:
     target_names = []
+    from services.combat_banishment_service import is_banished
     for target_id in target_ids:
         enemy = next((item for item in enemies if item["id"] == target_id), None)
         if enemy:
+            if is_banished(enemy):
+                raise HTTPException(400, '目标已被放逐，不在当前战场。')
             target_names.append(enemy.get("name", "Enemy"))
             continue
 
         target_character = await db.get(Character, target_id)
         if target_character:
+            if is_banished(target_character):
+                raise HTTPException(400, '目标已被放逐，不在当前战场。')
             if session is not None:
                 await assert_character_in_session(target_character, session, db)
             target_names.append(target_character.name)

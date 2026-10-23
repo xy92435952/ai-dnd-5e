@@ -44,6 +44,9 @@ async def check_and_cleanup_combat_outcome(
     combat_over, outcome = check_combat_over(enemies, player_hp)
 
     if combat_over:
+        from services.combat_banishment_service import finish_combat_banishments
+        if combat and not await finish_combat_banishments(db, session=session, combat=combat):
+            return False, None
         from services.combat_source_maneuver_service import expire_source_maneuvers
         await expire_source_maneuvers(db, session, combat, clear=True)
         from services.combat_rescue_service import clear_rescue_links

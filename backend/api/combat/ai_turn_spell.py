@@ -417,6 +417,10 @@ async def handle_ai_spell_action(
         all_characters,
     )
     if combat_over:
+        from services.combat_banishment_service import finish_combat_banishments
+        if not await finish_combat_banishments(db, session=session, combat=combat):
+            combat_over, outcome = False, None
+    if combat_over:
         from services.combat_source_maneuver_service import expire_source_maneuvers
         await expire_source_maneuvers(db, session, combat, clear=True)
         session.combat_active = False

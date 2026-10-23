@@ -188,7 +188,9 @@ async def apply_confirmed_spell_effects(
     if core_kind:
         return await apply_core_spell(db, kind=core_kind, caster_id=caster_id, spell_level=spell_level,
             enemies=enemies, target_ids=target_ids, session=session, combat=combat, destination=destination,
-            spell_mod=spell_mod)
+            spell_mod=spell_mod, spell_save_dc=spell_save_dc, resolved_saves=resolved_saves,
+            use_bardic_inspiration=use_bardic_inspiration, bardic_inspiration_roll=bardic_inspiration_roll,
+            bardic_target_id=bardic_target_id)
     bardic_spend_state: dict[str, Any] | None = {"spent": False} if use_bardic_inspiration else None
 
     if is_aoe:

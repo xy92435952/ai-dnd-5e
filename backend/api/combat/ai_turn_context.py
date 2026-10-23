@@ -34,7 +34,10 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
     from services.combat_turn_state_service import get_turn_state
     from services.weapon_bond_service import plane_of
     combatants = {str(entry.get('character_id')) for entry in (combat.turn_order or [])} if combat else set()
+    from services.combat_banishment_service import is_banished
     for c in await _roster.party():
+        if is_banished(c):
+            continue
         derived = get_effective_derived(c)
         party_alive.append({
             "id": c.id, "name": c.name, "char_class": c.char_class, "level": c.level,
@@ -54,7 +57,7 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
         })
     companions_alive = [c for c in party_alive if str(c["id"]) != str(session.player_character_id) and c['hp_current'] > 0]
 
-    enemies_alive = [x for x in enemies if x.get("hp_current", 0) > 0]
+    enemies_alive = [x for x in enemies if x.get("hp_current", 0) > 0 and not is_banished(x)]
 
     all_characters = []
     all_characters.extend(party_alive)

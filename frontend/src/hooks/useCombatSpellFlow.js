@@ -1,3 +1,4 @@
+import { isBanishment, banishmentTargetError } from '../utils/banishment'
 import { spellRayCount, spellRayTargets, spellRayDisabledReason } from '../utils/spellRays'
 import { useCombatAudio } from '../audio/useCombatAudio'
 import { useCallback, useRef, useState } from 'react'
@@ -57,10 +58,12 @@ export function useCombatSpellFlow({
       const plannedRays = spellRayCount(spell, level) ? spellRayTargets(spell, level, placement.target_ids, selectedTarget) : null
       const rays = placement.ray_targeting === 'sequential' ? plannedRays?.slice(0, 1) : plannedRays
       const rayError = rays ? spellRayDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...spell, casting_time: 'bonus_action' } : spell, level, available, playerId, combat }, rays) : ''
-      const blocked = rayError || getSpellCastDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...spell, casting_time: 'bonus_action' } : spell, level, available, selectedTarget: rays?.[0] || selectedTarget, playerId, combat,
+      const banishIds = isBanishment(spell) ? placement.target_ids || (selectedTarget ? [selectedTarget] : []) : null
+      const banishError = banishIds ? banishmentTargetError({ ids: banishIds, level, playerId, combat }) : ''
+      const blocked = banishError || rayError || getSpellCastDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...spell, casting_time: 'bonus_action' } : spell, level, available, selectedTarget: banishIds?.[0] || rays?.[0] || selectedTarget, playerId, combat,
         aoeHover: center, destination: placement.destination })
       if (blocked) { setError(blocked); return }
-      const targetIds = rays || collectSpellCastTargetIds({ spell, selectedTarget, playerId, combat, aoeHover: center, level })
+      const targetIds = banishIds || rays || collectSpellCastTargetIds({ spell, selectedTarget, playerId, combat, aoeHover: center, level })
       const bardicTarget = targetIds.includes(selectedTarget) ? selectedTarget : (targetIds.length === 1 ? targetIds[0] : null)
       const bardicEntity = combat?.entities?.[bardicTarget] || (caster?.id === bardicTarget ? caster : null)
       const useBardic = Boolean(useBardicSpellSave && (spell.save || spell.save_ability || spell.saving_throw)

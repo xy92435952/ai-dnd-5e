@@ -219,6 +219,10 @@ async def _build_combat_snapshot(
         if str(character.id) in viewer_ids:
             ground.update({entry['id']: entry for entry in public_ground_items(session, combat, viewer=character)})
     from services.encounter_objectives import objective_progress
+    from services.combat_banishment_hooks import public_banishments
+    for entity_id, status in public_banishments(combat).items():
+        if entity_id in entities:
+            entities[entity_id]["banishment"] = status
     return {
         **serialize_combat(combat),
         'objective_progress': objective_progress(combat, entities),

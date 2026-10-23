@@ -1,3 +1,4 @@
+import { isBanished, banishmentLabel } from '../../utils/banishment'
 import { formatTacticalRole, getTacticalRoleHint } from '../../utils/combatTacticalContext'
 import { buildConditionSummaries } from '../../utils/conditionRules'
 import EntityMedallion from '../EntityMedallion'
@@ -12,6 +13,8 @@ export default function InitiativeRibbon({ initiativeChips = [], onSelectTarget 
       <div className="init-ribbon-track" role="list" aria-label="行动顺序">
         {initiativeChips.map(({ ent, t, pct, isCur, dead, low, lifeState }, index) => {
           const name = ent?.name || t.name || '?'
+          const away = isBanished(ent)
+          const awayLabel = banishmentLabel(ent)
           const isNext = index === nextIndex && !isCur
           const sideLabel = t.is_enemy ? '敌方' : '友方'
           const turnLabel = isCur ? '当前' : isNext ? '下个' : sideLabel
@@ -36,11 +39,11 @@ export default function InitiativeRibbon({ initiativeChips = [], onSelectTarget 
               <button
                 type="button"
                 className={`unit-chip ${t.is_enemy ? 'enemy' : ''} ${isCur ? 'active' : ''} ${isNext ? 'next' : ''} ${dead ? 'dead' : ''} ${low ? 'low' : ''} life-${lifeState || 'alive'}`}
-                onClick={() => !dead && onSelectTarget(t.character_id)}
-                disabled={dead}
+                onClick={() => !dead && !away && onSelectTarget(t.character_id)}
+                disabled={dead || away}
                 aria-current={isCur ? 'true' : undefined}
                 aria-pressed={selectedTarget === t.character_id}
-                aria-label={`${name}，先攻 ${t.initiative ?? '?'}，${turnStateLabel}${roleAria}${conditionAria}${lowLabel}${deadLabel}${tokenLabels[t.character_id] ? `，棋子 ${tokenLabels[t.character_id]}` : ''}`}
+                aria-label={`${name}，先攻 ${t.initiative ?? '?'}，${turnStateLabel}${roleAria}${conditionAria}${lowLabel}${deadLabel}${awayLabel ? `，${awayLabel}` : ''}${tokenLabels[t.character_id] ? `，棋子 ${tokenLabels[t.character_id]}` : ''}`}
               >
                 <div className="init-no" aria-label={`先攻值 ${t.initiative ?? '?'}`}>{t.initiative ?? '?'}</div>
                 <div className="turn-order-meta">
@@ -55,6 +58,7 @@ export default function InitiativeRibbon({ initiativeChips = [], onSelectTarget 
                   {tokenLifeLabel(lifeState) && <span className="unit-life-label">{tokenLifeLabel(lifeState)}</span>}
                 </div>
                 <div className="unit-name">{name.slice(0, 4)}</div>
+                {awayLabel && <small>{awayLabel}</small>}
                 <div className="hp-tick">
                   <div
                     className="hp-tick-fill"

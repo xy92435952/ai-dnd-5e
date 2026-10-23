@@ -14,6 +14,7 @@ from services.combat_movement_cost_service import build_movement_path_cells
 from services.combat_tactical_service import terrain_kind, WALL_TERRAIN, TOTAL_COVER_TERRAIN
 
 CORE_NAMES = {
+    'banishment': 'banishment', '驱逐术': 'banishment', '放逐术': 'banishment',
     'dispel magic': 'dispel', '消除魔法': 'dispel', '驱散魔法': 'dispel',
     'mage armor': 'mage_armor', '魔法护甲': 'mage_armor', '法师护甲': 'mage_armor',
     'sleep': 'sleep', '睡眠': 'sleep', '睡眠术': 'sleep',
@@ -73,10 +74,14 @@ def validate_teleport(*, caster, caster_id, positions, grid, destination):
 
 
 async def validate_core_spell(db, *, name, spell, caster, caster_id, positions, grid,
-                              enemies, target_ids, aoe_center=None, destination=None, session=None):
+                              enemies, target_ids, aoe_center=None, destination=None, session=None, spell_level=None):
     kind = core_spell_kind(name, spell)
     if kind and 'silenced' in (field(caster, 'conditions', []) or []):
         raise HTTPException(400, '此法术需要言语成分，沉默中无法施放。')
+    if kind == 'banishment':
+        from services.combat_banishment_cast_service import validate_banishment_targets
+        return await validate_banishment_targets(db, session=session, caster=caster, caster_id=caster_id,
+            target_ids=target_ids, spell_level=spell_level, enemies=enemies, positions=positions, grid=grid)
     if kind == 'dispel':
         from services.dispel_magic_service import validate_dispel_target
         return await validate_dispel_target(db, session=session, caster=caster, caster_id=caster_id,
@@ -143,10 +148,17 @@ def wake_magical_sleep(entity, damage=1):
 
 
 async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_ids,
-                           session=None, combat=None, destination=None, roller=None, caster=None, spell_mod=0):
+                           session=None, combat=None, destination=None, roller=None, caster=None, spell_mod=0, spell_save_dc=13, resolved_saves=None,
+                           use_bardic_inspiration=False, bardic_inspiration_roll=None, bardic_target_id=None):
     from services.combat_spell_application_service import SpellApplicationResult
     from services.dnd_rules import roll_dice, default_death_saves
     result = SpellApplicationResult()
+    if kind == 'banishment':
+        from services.combat_banishment_cast_service import apply_banishment_cast
+        return await apply_banishment_cast(db, session=session, combat=combat, caster_id=caster_id,
+            spell_level=spell_level, enemies=enemies, target_ids=target_ids, spell_save_dc=spell_save_dc,
+            resolved_saves=resolved_saves, roller=roller, use_bardic_inspiration=use_bardic_inspiration,
+            bardic_inspiration_roll=bardic_inspiration_roll, bardic_target_id=bardic_target_id)
     if kind == 'dispel':
         from services.dispel_magic_service import apply_dispel_magic
         return await apply_dispel_magic(db, caster=caster or await resolve_target(db, enemies, caster_id),

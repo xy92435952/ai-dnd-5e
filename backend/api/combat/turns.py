@@ -273,6 +273,8 @@ async def _end_player_turn_locked(
     combat.current_turn_index = next_index
     if round_started:
         combat.round_number += 1
+    from services.combat_banishment_hooks import on_banishment_turn_start
+    await on_banishment_turn_start(db, session, combat)
 
     # ── 重置下一实体的回合状态（根据角色实际数据）────────
     next_entity_id = None

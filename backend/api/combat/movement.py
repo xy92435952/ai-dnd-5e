@@ -437,14 +437,14 @@ async def _execute_combat_move_segment(
     hazard_results = dict((continuation or {}).get('hazard_results') or {})
     if hazard_targets is None:
         hazard_targets = []
-        if (moved_distance > 0 and positions[str(req.entity_id)] == destination
+        if (moved_distance > 0 and positions.get(str(req.entity_id)) == destination
                 and ((route_context or {}).get('air_step') or {}).get('last', True)):
             hazard_targets.append(str(req.entity_id))
         if moved_distance > 0:
             hazard_targets.extend(dragged['target_id'] for dragged in (grapple_drag or {}).get('targets', [])
                 if dragged.get('applied') and positions.get(dragged['target_id']) == dragged['to'])
     for identity in hazard_targets:
-        if identity in hazard_results:
+        if identity in hazard_results or identity not in positions:
             continue
         hazard, prompt = await movement_hazard_with_choice(db, session=session, combat=combat,
             entity_id=identity, position=positions[identity], owner_id=str(req.entity_id))

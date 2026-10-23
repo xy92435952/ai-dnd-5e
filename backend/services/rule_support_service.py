@@ -46,6 +46,8 @@ def spell_support(name, spell):
         return support_entry('unsupported', MISSING[canonical])
     from services.combat_core_spell_service import core_spell_kind
     core = core_spell_kind(canonical, spell)
+    if core == 'banishment':
+        return support_entry('unsupported', '放逐术正在进行施法与生命周期联合验收，暂不能在战斗中施放。')
     if core == 'dispel':
         return support_entry('simplified', '选择120尺内一名战场生物；按每个持续法术的实际环级分别驱散。低于或等于所用法术位自动结束，更高环级进行施法属性检定（DC 10＋环级）。',
             combat_mode='action', limitations=['仅结束选中目标上的法术，包括有益效果；不清除其他目标或非法术能力。旧来源环级未知时保留并提示。',

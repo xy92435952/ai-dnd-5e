@@ -33,6 +33,16 @@ async def end_combat(
     if not was_combat_active and combat is None:
         return {"ok": True}
 
+    from services.combat_banishment_service import finish_combat_banishments
+    if combat and not await finish_combat_banishments(db, session=session, combat=combat):
+        # Ending concentration is durable even if every return square is occupied.
+        # Keep the battle and signal failure so the client stays on this board.
+        await commit_revisioned(db, session, session_changed=True, combat_changed=True)
+        from api.combat._shared import _build_combat_snapshot
+        snapshot = await _build_combat_snapshot(db, session, combat)
+        await _broadcast_combat(session, combat, CombatUpdate(combat=snapshot), db=db)
+        from fastapi import HTTPException
+        raise HTTPException(409, '专注已结束，仍有放逐目标等待返场空格，请先腾出位置。')
     from services.encounter_objectives import settle_objective
     encounter_result = await settle_objective(db, session, combat, aborted=True) if combat else None
     from services.combat_rescue_service import clear_rescue_links

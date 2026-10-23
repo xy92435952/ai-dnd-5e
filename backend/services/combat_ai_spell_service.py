@@ -375,7 +375,9 @@ async def resolve_ai_spell_action(
         spell_type = spell_data.get('type', 'damage')
         planned_area = resumed['planned_area']
         caster_id = _caster_id(caster)
-        core_kind, core_targets = None, []
+        from services.combat_core_spell_service import core_spell_kind
+        core_kind = core_spell_kind(spell_name, spell_data)
+        core_targets = resumed.get('target_ids', [])
     else:
         if not (decision.get("action_type") == "spell" and decision.get("action_name")):
             return None
@@ -425,7 +427,7 @@ async def resolve_ai_spell_action(
                 core_targets = await validate_core_spell(db, session=session, name=spell_name, spell=spell_data,
                     caster=caster, caster_id=_caster_id(caster), positions=positions or {}, grid=grid_data or {},
                     enemies=enemies, target_ids=[str(spell_target)] if spell_target else [],
-                    aoe_center=center, destination=decision.get('_spell_destination'))
+                    aoe_center=center, destination=decision.get('_spell_destination'), spell_level=spell_level)
             except HTTPException:
                 return None
         planned_area = None
@@ -525,7 +527,7 @@ async def resolve_ai_spell_action(
             spell_service_obj=spell_service_obj, roll_dice_func=roll_dice_func, resume_hit=resume_hit)
 
     resolved_saves = None
-    if combat is not None and not ready_cast and spell_data.get('save') and not core_kind and spell_type in {'damage', 'control', 'utility'}:
+    if combat is not None and not ready_cast and spell_data.get('save') and core_kind in {None, 'banishment'} and spell_type in {'damage', 'control', 'utility'}:
         from services.combat_spell_save_phase_service import (
             advance_spell_save_phase, needs_human_spell_save_phase, SpellSavePending,
         )
@@ -566,7 +568,8 @@ async def resolve_ai_spell_action(
         from services.combat_core_spell_service import apply_core_spell
         applied = await apply_core_spell(db, kind=core_kind, caster_id=caster_id, spell_level=spell_level,
             enemies=enemies, target_ids=core_targets, session=session, combat=combat,
-            destination=decision.get('_spell_destination'), roller=roll_dice_func, caster=caster, spell_mod=spell_mod)
+            destination=decision.get('_spell_destination'), roller=roll_dice_func, caster=caster, spell_mod=spell_mod,
+            spell_save_dc=spell_save_dc, resolved_saves=resolved_saves)
         resolution.dice_detail = applied.dice_detail
         resolution.aoe_results = applied.aoe_results
         resolution.target_state = applied.target_state

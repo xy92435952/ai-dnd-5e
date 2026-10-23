@@ -156,6 +156,8 @@ async def advance_ai_turn(
     combat.current_turn_index = next_index
     if round_started:
         combat.round_number += 1
+    from services.combat_banishment_hooks import on_banishment_turn_start
+    await on_banishment_turn_start(db, session, combat)
     turn_start_hazard = None
     hazard_prompt = None
     turn_start_hazard_log = ""

@@ -1,3 +1,4 @@
+import { isBanished } from './banishment'
 import { DEFAULT_SKILL_BAR } from '../data/combat'
 
 /**
@@ -247,6 +248,8 @@ export function getSpellCastDisabledReason({
 } = {}) {
   if (!spell) return '请选择法术'
   const caster = combat?.entities?.[playerId] || combat?.player
+  if (isBanished(caster)) return '你已被放逐，当前只能等待或结束回合'
+  if (isBanished(combat?.entities?.[selectedTarget])) return '目标已被放逐，不在当前战场'
   if (caster?.class_resources?.wild_shape_active && (caster.level || 1) < 18) return '野性变身中不能施法，请先恢复原形'
 
   if (spell.support?.combat_mode === 'unavailable') {
@@ -350,6 +353,7 @@ function normalizeEntityStateUpdate(targetId, update = {}) {
   if ('concentration' in update) normalized.concentration = update.concentration
   if ('temporary_hp' in update) normalized.temporary_hp = update.temporary_hp || 0
   if ('wild_shape_hp' in update) normalized.wild_shape_hp = update.wild_shape_hp || 0
+  if ('banishment' in update) normalized.banishment = update.banishment || null
   if ('class_resources' in update) normalized.class_resources = update.class_resources || {}
   if (Array.isArray(update.concentration_effect_updates)) normalized.concentration_effect_updates = update.concentration_effect_updates
   if (update.retaliation?.target_state) normalized.retaliation_target_state = update.retaliation.target_state
@@ -385,6 +389,7 @@ export function applyEntityStateUpdate(combat, targetIdOrUpdate, maybeUpdate) {
   if ('concentration' in update) nextEntity.concentration = update.concentration
   if ('temporary_hp' in update) nextEntity.temporary_hp = update.temporary_hp
   if ('wild_shape_hp' in update) nextEntity.wild_shape_hp = update.wild_shape_hp
+  if ('banishment' in update) nextEntity.banishment = update.banishment
   if ('class_resources' in update) nextEntity.class_resources = update.class_resources
   entities[update.target_id] = nextEntity
   let updated = { ...combat, entities, ...(update.position ? {

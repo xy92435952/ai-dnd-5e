@@ -401,6 +401,15 @@ function buildDiceSections(dice = null) {
   if (!dice || typeof dice !== 'object') return []
   const displayDice = normalizeHazardDice(dice) || dice
   const entries = []
+  const banished = displayDice.banishment_results || displayDice.dice?.banishment_results || displayDice.dice_detail?.banishment_results
+  const banishmentLabels = { active: '暂时离场', returned: '已返场', return_pending: '等待返场空格', departed: '已完整放逐离场', saved: '未被放逐' }
+  for (const target of banished || []) {
+    const save = target.save
+    entries.push(`${target.target_name || target.target_id}：魅力豁免 ${save?.total ?? '?'} / DC ${save?.dc ?? '?'}，${save?.success ? '成功' : '失败'}；${banishmentLabels[target.banishment_status] || ''}${target.native_plane_assumed ? '（按当前位面原生处理）' : ''}`)
+  }
+  for (const cast of displayDice.banishment_events || []) {
+    for (const target of cast.targets || []) entries.push(`放逐目标 ${target.target_id}：${banishmentLabels[target.status] || target.status}`)
+  }
   const dispel = displayDice.dispel_results || displayDice.dice?.dispel_results || displayDice.dice_detail?.dispel_results
   for (const effect of dispel || []) {
     const name = effect.spell_name || '持续法术'

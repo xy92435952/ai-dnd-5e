@@ -305,7 +305,8 @@ async def clear_concentration_effects_for_caster(
         except Exception:
             pass
 
-    for character in characters if characters is not None else await _session_characters(db, session):
+    characters = characters if characters is not None else await _session_characters(db, session)
+    for character in characters:
         target_removed = clear_concentration_sources_from_target(
             character,
             caster_id=str(caster_id),
@@ -314,6 +315,9 @@ async def clear_concentration_effects_for_caster(
         if target_removed:
             removed.append(_concentration_effect_update(character, target_removed, is_enemy=False))
 
+    from services.combat_banishment_hooks import on_banishment_concentration_end
+    removed.extend(await on_banishment_concentration_end(db, session, caster_id, spell_name,
+        characters=characters, enemies=enemies))
     return removed
 
 
