@@ -386,8 +386,8 @@ def _project_turn_states_for_viewer(
             projected[entity_id] = state
             continue
         declaration = state.get('pending_attack_declaration')
-        from services.combat_active_miss_service import public_miss_state
-        state = public_miss_state(state)
+        from services.combat_move_continuation_service import public_move_state
+        state = public_move_state(state)
         state = {key: value for key, value in state.items() if key not in {
             'ai_attack_continuation', 'ai_action_in_progress', 'ai_continue_turn', 'ai_start_token', 'pending_movement_continuation', 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution', 'pending_attack_declaration', 'pending_riposte_resolution', 'pending_active_hit', 'pending_spell_hit', 'pending_ready_spell_hit', 'pending_active_damage', 'pending_active_aftermath'}}
         if _viewer_matches_character(viewer_character_id, entity_id):

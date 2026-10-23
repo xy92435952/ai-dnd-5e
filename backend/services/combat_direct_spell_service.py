@@ -161,6 +161,9 @@ async def cast_direct_spell(
     if not spell:
         raise CombatDirectSpellError(400, f"未知法术：{spell_name}")
 
+    from services.combat_ray_spell_service import is_ray_spell
+    if is_ray_spell(spell):
+        raise CombatDirectSpellError(400, '灼热射线需要逐束结算，请使用两段施法入口。')
     from services.rule_support_service import spell_admission_error
     from services.third_caster_learning_service import third_caster_spell_access_error
     support_error = spell_admission_error(spell_name, spell) or third_caster_spell_access_error(caster, spell_name, spell, spell_level)

@@ -200,3 +200,26 @@ describe('authoritative spell flow', () => {
     expect(spellRoll).not.toHaveBeenCalled()
   })
 })
+
+it('retries the same ordered ray allocation and displays server dice per ray', async () => {
+  const rays = { name: '灼热射线', name_en: 'Scorching Ray', level: 2, type: 'damage', damage_dice: '2d6' }
+  const p = props()
+  p.combat.entities.b = { id: 'b', hp_current: 20, is_enemy: true }
+  spellRoll.mockRejectedValueOnce(new Error('network'))
+  const { result } = renderHook(() => useCombatSpellFlow(p))
+  await act(() => result.current.handleCastSpell(rays, 2, { target_ids: ['e', 'b', 'e'] }))
+  const intent = spellRoll.mock.calls[0][1]
+  expect(intent.target_ids).toEqual(['e', 'b', 'e'])
+  spellConfirm.mockResolvedValueOnce({ narration: '射线完成', dice_detail: { rays: [
+    { index: 1, attack_roll: { d20: 14 }, dice_detail: { base_roll: { rolls: [2, 3], total: 5 } } },
+    { index: 2, attack_roll: { d20: 1 }, dice_detail: {} },
+    { index: 3, attack_roll: { d20: 20 }, dice_detail: { base_roll: { rolls: [3, 3], total: 6 }, crit_rolls: [{ rolls: [2, 2], total: 4 }] } },
+  ] } })
+  await act(() => result.current.handleCastSpell(rays, 2, { target_ids: ['b', 'b', 'b'] }))
+  expect(spellRoll.mock.calls[1][1]).toEqual(intent)
+  expect(p.showDice.mock.calls.map(([die]) => die.label)).toEqual([
+    '第 1 束法术攻击', '第 1 束火焰伤害', '第 2 束法术攻击',
+    '第 3 束法术攻击', '第 3 束火焰伤害', '第 3 束火焰伤害',
+  ])
+  expect(rollDice3D).not.toHaveBeenCalled()
+})

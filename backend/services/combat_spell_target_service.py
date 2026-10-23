@@ -12,7 +12,8 @@ from services.session_access_service import assert_character_in_session
 def single_target_damage_error(spell, target_ids):
     # Until per-ray/dart allocation exists, extra targets must not bypass the
     # single-target defense continuation or be silently discarded after payment.
-    if spell.get('type') == 'damage' and not spell.get('aoe') and len(target_ids) > 1:
+    from services.combat_ray_spell_service import is_ray_spell
+    if spell.get('type') == 'damage' and not spell.get('aoe') and not is_ray_spell(spell) and len(target_ids) > 1:
         return '此法术当前仅支持一个目标，请重新选择；多束或逐弹分配尚未接通。'
     return None
 

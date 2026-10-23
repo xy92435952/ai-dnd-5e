@@ -374,7 +374,8 @@ async def resolve_ai_spell_action(
         if not spell_data:
             return None
         from services.rule_support_service import spell_admission_error
-        if spell_admission_error(spell_name, spell_data):
+        from services.combat_ray_spell_service import is_ray_spell
+        if is_ray_spell(spell_data) or spell_admission_error(spell_name, spell_data):
             return None
         if not isinstance(caster, dict):
             from services.metamagic_service import tune_spell

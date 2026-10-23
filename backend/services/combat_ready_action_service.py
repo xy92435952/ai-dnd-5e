@@ -225,6 +225,9 @@ def validate_ready_spell(spell_name: str | None, spell_level: int) -> dict[str, 
     spell = spell_service.get(spell_name)
     if not spell:
         raise HTTPException(400, f"未知法术：{spell_name}")
+    from services.combat_ray_spell_service import is_ray_spell
+    if is_ray_spell(spell):
+        raise HTTPException(400, '灼热射线暂不支持准备动作，请在自己的回合施放。')
     base_level = int(spell.get("level", 0) or 0)
     effective_spell_level = int(spell_level or base_level or 0)
     slot_error = spell_service.validate_slot_level(spell_name, effective_spell_level)

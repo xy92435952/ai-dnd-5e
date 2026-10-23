@@ -401,6 +401,12 @@ function buildDiceSections(dice = null) {
   if (!dice || typeof dice !== 'object') return []
   const displayDice = normalizeHazardDice(dice) || dice
   const entries = []
+  for (const ray of displayDice.rays || displayDice.dice?.rays || []) {
+    const target = ray.target_state?.target_name || ray.target_id
+    entries.push(`第${ray.index}束 → ${target}：${formatAttackRule(ray.attack_roll) || ''}；${ray.damage || 0}点火焰伤害`)
+    const roll = formatAttackDice(ray.attack_roll)
+    if (roll) entries.push(`第${ray.index}束 ${roll}`)
+  }
   const evasive = displayDice.evasive_footwork || displayDice.movement?.evasive_footwork
   if (evasive) entries.push(`闪避步法 1d${evasive.faces} (${evasive.rolls.join('+')}) = ${evasive.total}；移动期间AC+${evasive.ac_bonus}${evasive.ended ? '，停步后已结束' : ''}`)
   const parry = displayDice.parry || displayDice.reaction_effect?.parry

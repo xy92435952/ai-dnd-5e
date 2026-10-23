@@ -1,0 +1,199 @@
+"""Ordered, durable attacks belonging to one paid Scorching Ray cast."""
+from copy import deepcopy
+
+from fastapi import HTTPException
+
+
+def is_ray_spell(spell):
+    return spell.get('name_en') == 'Scorching Ray'
+
+
+def ray_target_results(results):
+    """Latest HP/conditions, with total damage from this cast for each target."""
+    targets = {}
+    for ray in results:
+        if ray.get('target_state'):
+            key = ray['target_id']
+            total = targets.get(key, {}).get('damage', 0) + ray['damage']
+            targets[key] = {**deepcopy(ray['target_state']), 'damage': total}
+    return list(targets.values())
+
+
+def ray_targets(spell, level, targets):
+    if not is_ray_spell(spell):
+        return None
+    if type(level) is not int or not 2 <= level <= 9:
+        raise HTTPException(400, '灼热射线需要 2–9 环法术位。')
+    count = level + 1
+    if len(targets) == 1:
+        return list(targets) * count
+    if len(targets) != count:
+        raise HTTPException(400, f'请按顺序为全部 {count} 束射线选择目标，或选择一个集火目标。')
+    return list(targets)
+
+
+async def validate_ray_targets(db, *, caster, caster_id, session, combat, enemies, targets):
+    from services.combat_core_spell_service import resolve_target, field, sight_blocked
+    from services.weapon_bond_service import plane_of
+    from services.combat_spell_target_service import validate_spell_range
+    if 'silenced' in (caster.conditions or []):
+        raise HTTPException(400, '灼热射线需要言语成分，沉默中无法施放。')
+    positions = dict(combat.entity_positions or {}) if combat else {}
+    validate_spell_range(target_ids=targets, positions=positions, caster_id=caster_id, spell_range_ft=24)
+    for target_id in dict.fromkeys(targets):
+        target = await resolve_target(db, enemies, target_id)
+        if target is None:
+            raise HTTPException(400, '射线目标已不在战场。')
+        if ('dead' in (field(target, 'conditions', []) or [])
+                or int((field(target, 'death_saves', {}) or {}).get('failures', 0)) >= 3
+                or isinstance(target, dict) and field(target, 'hp_current', 0) <= 0):
+            raise HTTPException(400, '不能将射线分配给已经死亡的目标。')
+        origin, point = positions.get(str(caster_id)), positions.get(str(target_id))
+        if not origin or not point or sight_blocked(combat.grid_data or {}, origin, point):
+            raise HTTPException(400, '射线目标需要在战场内，且没有实体障碍完全挡住。')
+        if plane_of(caster, session) != plane_of(target, session):
+            raise HTTPException(400, '射线目标必须位于同一位面。')
+
+
+async def confirm_ray_spell(db, **kwargs):
+    from services.combat_spell_confirm_service import confirm_pending_spell, finish_pending_spell, ConfirmedSpellResult
+    from services.combat_spell_prepare_service import roll_spell_attack
+    from services.combat_spell_application_service import SpellApplicationResult
+    from services.combat_turn_state_service import get_turn_state, save_turn_state
+
+    pending, spell = kwargs['pending'], kwargs['spell']
+    session, combat, caster = kwargs['session'], kwargs['combat_obj'], kwargs['caster']
+    seq = pending.get('ray_sequence')
+    origin = kwargs.get('save_origin') or (pending.get('hit_resolution') or {}).get('origin')
+    if not seq or not origin or origin.get('source') != 'spell_confirm':
+        raise HTTPException(400, '灼热射线请使用战斗施法面板；准备法术与自动施法尚未接通。')
+    if not pending.get('cast_costs_paid'):
+        await validate_ray_targets(db, caster=caster, caster_id=kwargs['caster_entity_id'],
+            session=session, combat=combat, enemies=kwargs['enemies'], targets=seq['targets'])
+    kwargs['save_origin'] = origin
+    targets, results = seq['targets'], seq['results']
+    while seq['index'] < len(targets):
+        index = seq['index']
+        target_id = targets[index]
+        pending['target_ids'] = [target_id]
+        if pending.get('attack_roll') is None:
+            pending['attack_roll'] = await roll_spell_attack(db, combat_obj=combat,
+                session=session, caster=caster, caster_id=kwargs['caster_entity_id'],
+                spell=spell, target_id=target_id, enemies=kwargs['enemies'])
+            pending.update(hit=pending['attack_roll']['hit'], is_crit=pending['attack_roll']['is_crit'])
+        # The ordinary single-hit path stages Shield with this entire sequence.
+        # No next ray is rolled until the previous ray has applied its damage.
+        application = await confirm_pending_spell(db, **kwargs, defer_cast_completion=True)
+        if isinstance(application, ConfirmedSpellResult):
+            return application  # Existing saved-proposal cancellation, before new payment.
+        for log in application.concentration_logs:
+            db.add(log)
+        # Misses still publish Shield/slot changes and the target's latest state.
+        if application.target_state is None:
+            from models import Character
+            from services.combat_temporary_hp_service import build_character_target_state
+            from services.combat_enemy_damage_service import enemy_target_state
+            target = await db.get(Character, target_id)
+            if target:
+                application.target_state = {**build_character_target_state(target),
+                    'target_id': target_id, 'target_name': target.name, 'new_hp': target.hp_current,
+                    'spell_slots': dict(target.spell_slots or {}),
+                    'condition_durations': dict(target.condition_durations or {}), 'damage': 0}
+            else:
+                enemy = next((e for e in kwargs['enemies'] if e.get('id') == target_id), None)
+                if enemy is not None:
+                    application.target_state = {**enemy_target_state(enemy), 'damage': 0}
+        results.append({'index': index + 1, 'target_id': target_id,
+            'attack_roll': deepcopy(pending['attack_roll']),
+            'damage': (application.target_state or {}).get('damage', 0),
+            'raw_damage': application.result_damage, 'dice_detail': deepcopy(application.dice_detail),
+            'target_state': deepcopy(application.target_state)})
+        seq['index'] += 1
+        pending.pop('hit_resolution', None)
+        pending.pop('attack_roll', None)
+        kwargs['state'] = session.game_state or {}
+        kwargs['enemies'] = list(kwargs['state'].get('enemies', []))
+        state = get_turn_state(combat, caster.id)
+        state['pending_spell'] = deepcopy(pending)
+        save_turn_state(combat, caster.id, state)
+
+    latest = {r['target_id']: r for r in ray_target_results(results)}
+    summary = '；'.join(f"第{r['index']}束 → {(r['target_state'] or {}).get('target_name', r['target_id'])}："
+        + ('未命中' if not r['attack_roll']['hit'] else str(r['damage']) + '点火焰伤害') for r in results)
+    application = SpellApplicationResult(result_damage=sum(r['raw_damage'] for r in results),
+        dice_detail={'rays': deepcopy(results), 'total': sum(r['raw_damage'] for r in results),
+            'mechanical_summary': summary},
+        target_state=latest.get(targets[-1]),
+        target_new_hp=(latest.get(targets[-1]) or {}).get('new_hp'))
+    final = await finish_pending_spell(db, session_id=kwargs['session_id'], session=session,
+        combat_obj=combat, caster=caster, caster_entity_id=kwargs['caster_entity_id'],
+        pending=pending, spell=spell, spell_application=application, enemies=kwargs['enemies'],
+        new_slots=dict(caster.spell_slots or {}),
+        complete_pending_spell_func=kwargs['complete_pending_spell_func'],
+        roll_dice_func=kwargs['roll_dice_func'], roll_wild_magic_surge_func=kwargs['roll_wild_magic_surge_func'],
+        check_combat_outcome_func=kwargs['check_combat_outcome_func'])
+    final.target_results = list(latest.values())
+    final.log_dice_result['rays'] = deepcopy(results)
+    final.log_dice_result['target_results'] = deepcopy(final.target_results)
+    return final
+
+
+async def resume_ray_reaction(db, *, session, combat, caster, character, pending, req, effect, cast_state):
+    """Resolve one Shield decision, then continue the original cast/receipts."""
+    from models import Character, GameLog
+    from services.combat_spell_confirm_service import confirm_pending_spell
+    from services.combat_spell_hit_reaction_service import SpellHitPending
+    from services.combat_confirmed_spell_response_service import build_confirmed_spell_response, build_waiting_spell_response
+    from services.combat_command_service import remember_combat_response
+    from services.combat_reaction_command_service import reaction_command_payload
+    from services.combat_outcome_service import check_and_cleanup_combat_outcome
+    from services.combat_move_continuation_service import public_move_state
+    from services.combat_turn_state_service import get_turn_state
+    from services.state_revision_service import commit_revisioned
+    from api.combat._shared import _broadcast_combat
+
+    origin = cast_state['origin']
+    seq = pending['ray_sequence']
+    seq['reactions'].append({'actor_id': str(character.id), 'key': f'reaction:{req.pending_reaction_id}',
+        'payload': reaction_command_payload(req), 'pending_reaction_id': req.pending_reaction_id,
+        'effect': deepcopy(effect), 'kind': req.reaction_type})
+    text = f"{character.name}{'施放护盾术' if req.reaction_type == 'shield' else '放弃护盾术'}，继续结算第{seq['index'] + 1}束射线。"
+    db.add(GameLog(session_id=session.id, role='system', content=text, log_type='combat',
+        dice_result={'reaction_type': req.reaction_type, 'reaction_effect': deepcopy(effect)}))
+    confirmed = None
+    try:
+        confirmed = await confirm_pending_spell(db, session_id=session.id, session=session, combat_obj=combat,
+            caster=caster, caster_entity_id=str(caster.id), pending=pending, spell=cast_state['spell'],
+            state=session.game_state or {}, enemies=list((session.game_state or {}).get('enemies', [])),
+            damage_values=None, check_combat_outcome_func=check_and_cleanup_combat_outcome)
+        caster_response, event = build_confirmed_spell_response(db, session=session, combat=combat,
+            caster=caster, confirmed=confirmed)
+        caster_response.update(pending_save=False, pending_defense=False, reaction_prompt=None,
+            pending_spell_id=pending['pending_spell_id'])
+    except SpellHitPending as waiting:
+        caster_response, event = build_waiting_spell_response(session=session, combat=combat, caster=caster,
+            pending=pending, prompt=waiting.prompt)
+    remember_combat_response(session, key=origin['receipt_key'], combat_id=str(combat.id),
+        actor_id=str(caster.id), payload=origin['payload'], response=caster_response)
+    response = None
+    for receipt in seq['reactions']:
+        reactor = await db.get(Character, receipt['actor_id'])
+        slots = dict(reactor.spell_slots or {}) if reactor else {}
+        resources = dict(reactor.class_resources or {}) if reactor else {}
+        answer = {**caster_response, 'reaction_type': receipt['kind'],
+            'pending_reaction_id': receipt['pending_reaction_id'], 'reaction_resolved': True,
+            'reaction_effect': {**receipt['effect'], 'class_resources': resources},
+            'remaining_slots': slots, 'class_resources': resources,
+            'caster_turn_state': caster_response.get('turn_state'),
+            'turn_state': public_move_state(get_turn_state(combat, receipt['actor_id']))}
+        if not confirmed:
+            answer['reaction_prompt'] = event.reaction_prompt if (
+                event.reaction_prompt or {}).get('reactor_character_id') == receipt['actor_id'] else None
+            answer['player_can_react'] = bool(answer['reaction_prompt'])
+        remember_combat_response(session, key=receipt['key'], combat_id=str(combat.id),
+            actor_id=receipt['actor_id'], payload=receipt['payload'], response=answer)
+        if receipt['pending_reaction_id'] == req.pending_reaction_id:
+            response = answer
+    await commit_revisioned(db, session, session_changed=bool(confirmed and confirmed.combat_over), combat_changed=True)
+    await _broadcast_combat(session, combat, event, db=db)
+    return response

@@ -693,3 +693,15 @@ describe('AI command result summaries', () => {
     expect(view.sections.flatMap(section => section.items || [])).toContain(expected)
   })
 })
+
+it('retains independent ray hits, misses and target damage in replay logs', () => {
+  const view = buildCombatLogView({ dice_result: { rays: [
+    { index: 1, target_id: 'a', target_state: { target_name: '守卫' }, damage: 6,
+      attack_roll: { d20: 16, attack_total: 21, target_ac: 15, hit: true } },
+    { index: 2, target_id: 'b', target_state: { target_name: '盗贼' }, damage: 0,
+      attack_roll: { d20: 1, attack_total: 6, target_ac: 15, hit: false, is_fumble: true } },
+  ] } })
+  const items = view.sections.find(section => section.kind === 'dice').items
+  expect(items.some(text => text.includes('第1束 → 守卫') && text.includes('6点火焰伤害'))).toBe(true)
+  expect(items.some(text => text.includes('第2束 → 盗贼') && text.includes('0点火焰伤害'))).toBe(true)
+})

@@ -1,3 +1,5 @@
+import SpellRayPicker from './SpellRayPicker'
+import { spellRayCount, spellRayTargets, spellRayDisabledReason } from '../../utils/spellRays'
 /**
  * SpellModal — 战斗中的法术选择弹窗。
  *
@@ -12,7 +14,7 @@
  *   onClose      - () => void
  *   onSpellHover - (spell|null) => void  可选，用于地图上预览 AoE 半径
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { SpellIcon } from '../Icons'
 import SpellModalTabs from './SpellModalTabs'
 import SpellModalList from './SpellModalList'
@@ -49,9 +51,14 @@ export default function SpellModal({
   onToggleBardicSpellSave,
 }) {
   const [selectedSpell, setSelectedSpell] = useState(null)
+  const appliedQuickPick = useRef(null)
   const [level, setLevel] = useState(0)  // 0 = 戏法标签页
   const [pointChoice, setPointChoice] = useState(null)
   const [metaChoice, setMetaChoice] = useState(null)
+  const [rayChoice, setRayChoice] = useState(null)
+  const rayCount = spellRayCount(selectedSpell, level)
+  const rayKey = `${selectedSpell?.name}:${level}`
+  const rayTargets = spellRayTargets(selectedSpell, level, rayChoice?.key === rayKey ? rayChoice.targets : null, selectedTarget)
   const metamagic = metaChoice?.spell === selectedSpell?.name ? (metaChoice?.value || '') : ''
   const effectiveSpell = useMemo(() => metamagic === 'quickened' ? { ...selectedSpell, casting_time: 'bonus_action' } : selectedSpell, [selectedSpell, metamagic])
   const teleport = Boolean(selectedSpell?.teleport_range)
@@ -74,9 +81,11 @@ export default function SpellModal({
   const shownSpells = level === 0 ? cantripList : spellList.filter(s => s.level <= level)
 
   useEffect(() => {
-    if (!quickPick) return
+    if (!quickPick) { appliedQuickPick.current = null; return }
+    if (appliedQuickPick.current === quickPick) return
     const picked = spells.find(spell => spellNameMatches(spell, quickPick))
     if (!picked) return
+    appliedQuickPick.current = quickPick
     setSelectedSpell(picked)
     setLevel(isCantripSpell(picked, cantrips) ? 0 : picked.level)
     onSpellHover?.(picked)
@@ -85,7 +94,7 @@ export default function SpellModal({
   const isSorcerer = ['Sorcerer', '术士'].includes(caster?.char_class) && caster?.level >= 3
   const sorceryPoints = caster?.class_resources?.sorcery_points ?? (caster?.level || 0)
   const metamagicCost = metamagic === 'quickened' ? 2 : metamagic === 'extended' ? 1 : 0
-  const castDisabledReason = (metamagicCost > sorceryPoints ? '术法点不足' : '') || getSpellCastDisabledReason({
+  const castDisabledReason = (metamagicCost > sorceryPoints ? '术法点不足' : '') || (rayCount ? spellRayDisabledReason({spell: effectiveSpell, level, available: selectedAvailable, playerId, combat}, rayTargets) : getSpellCastDisabledReason({
     spell: effectiveSpell,
     level,
     cantrips,
@@ -95,7 +104,7 @@ export default function SpellModal({
     combat,
     aoeHover: effectiveAoe,
     destination: teleport ? selectedPoint : null,
-  })
+  }))
   const canCast = !castDisabledReason
   const selectedTargetEntity = selectedTarget ? combat?.entities?.[selectedTarget] : null
   const selectedTargetBardic = getBardicInspiration(selectedTargetEntity)
@@ -174,7 +183,10 @@ export default function SpellModal({
         {needsPoint && <SpellPointPicker key={selectedSpell.name} combat={combat} playerId={playerId}
           teleport={teleport} value={teleport ? selectedPoint : effectiveAoe}
           onChange={key => setPointChoice({ spell: selectedSpell.name, key })} />}
-        <SpellCastPlan id={castPlanId} plan={castPlan} onResetAoeCenter={onResetAoeCenter} />
+        {rayCount ? <SpellRayPicker id={castPlanId} targets={rayTargets} combat={combat}
+          bonus={metamagic === 'quickened'} onChange={(index, value) => setRayChoice({key: rayKey,
+            targets: rayTargets.map((target, i) => i === index ? value : target)})} />
+          : <SpellCastPlan id={castPlanId} plan={castPlan} onResetAoeCenter={onResetAoeCenter} />}
 
         {showBardicSpellSave && (
           <div className="spell-modal-bardic-row" aria-label="Bardic spell save">
@@ -195,8 +207,8 @@ export default function SpellModal({
           disabledReason={castDisabledReason}
           selectedSpell={selectedSpell}
           level={level}
-          onCast={(spell, castLevel) => needsPoint || metamagic
-            ? onCast(spell, castLevel, { ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(metamagic ? { metamagic } : {}) })
+          onCast={(spell, castLevel) => needsPoint || metamagic || rayCount
+            ? onCast(spell, castLevel, { ...(rayCount ? { target_ids: rayTargets } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(metamagic ? { metamagic } : {}) })
             : onCast(spell, castLevel)}
           onClose={onClose}
         />

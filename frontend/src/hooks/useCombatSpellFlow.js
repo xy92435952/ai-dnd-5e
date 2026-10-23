@@ -1,3 +1,4 @@
+import { spellRayCount, spellRayTargets, spellRayDisabledReason } from '../utils/spellRays'
 import { useCombatAudio } from '../audio/useCombatAudio'
 import { useCallback, useRef, useState } from 'react'
 import { gameApi } from '../api/client'
@@ -53,10 +54,12 @@ export function useCombatSpellFlow({
       const available = playerSpellSlots ? lvl => (playerSpellSlots[slotLabel(lvl)] || 0)
         + (getMagicInitiateSpellCastInfo({ spell, character: caster, castLevel: lvl }).canUse ? 1 : 0) : null
       const center = placement.aoe_center || aoeHover
-      const blocked = getSpellCastDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...spell, casting_time: 'bonus_action' } : spell, level, available, selectedTarget, playerId, combat,
+      const rays = spellRayCount(spell, level) ? spellRayTargets(spell, level, placement.target_ids, selectedTarget) : null
+      const rayError = rays ? spellRayDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...spell, casting_time: 'bonus_action' } : spell, level, available, playerId, combat }, rays) : ''
+      const blocked = rayError || getSpellCastDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...spell, casting_time: 'bonus_action' } : spell, level, available, selectedTarget: rays?.[0] || selectedTarget, playerId, combat,
         aoeHover: center, destination: placement.destination })
       if (blocked) { setError(blocked); return }
-      const targetIds = collectSpellCastTargetIds({ spell, selectedTarget, playerId, combat, aoeHover: center, level })
+      const targetIds = rays || collectSpellCastTargetIds({ spell, selectedTarget, playerId, combat, aoeHover: center, level })
       const bardicTarget = targetIds.includes(selectedTarget) ? selectedTarget : (targetIds.length === 1 ? targetIds[0] : null)
       const bardicEntity = combat?.entities?.[bardicTarget] || (caster?.id === bardicTarget ? caster : null)
       const useBardic = Boolean(useBardicSpellSave && (spell.save || spell.save_ability || spell.saving_throw)
@@ -88,7 +91,7 @@ export function useCombatSpellFlow({
         remember(saved)
         if (!stillActive()) return
         const attack = prepared.attack_roll
-        if (attack) showDice?.({ source: 'server', faces: 20, result: attack.d20,
+        if (attack && saved?.intent?.spell_name !== '灼热射线' && saved?.intent?.spell_name !== 'Scorching Ray') showDice?.({ source: 'server', faces: 20, result: attack.d20,
           rolls: attack.d20_rolls || [attack.d20], count: attack.d20_rolls?.length || 1, label: '法术攻击检定' })
       }
       saved = { ...saved, pending: prepared, options: saved?.options || confirmationOptions(prepared) }
@@ -113,6 +116,15 @@ export function useCombatSpellFlow({
       playResult(result, { recovery: Boolean(command || pending),
         eventId: `${sessionId}:spell:${prepared.pending_spell_id}`, fallback: 'spell' })
       const detail = result.dice_detail || {}
+      for (const ray of detail.rays || []) {
+        const attack = ray.attack_roll
+        if (attack) showDice?.({ source: 'server', faces: 20, result: attack.d20,
+          rolls: attack.d20_rolls || [attack.d20], count: attack.d20_rolls?.length || 1, label: `第 ${ray.index} 束法术攻击` })
+        for (const die of [ray.dice_detail?.base_roll, ...(ray.dice_detail?.crit_rolls || [])].filter(Boolean)) {
+          showDice?.({ source: 'server', faces: 6, result: die.total, rolls: die.rolls,
+            count: die.rolls?.length || 1, label: `第 ${ray.index} 束火焰伤害` })
+        }
+      }
       for (const die of [detail.base_roll, ...(detail.extra_rolls || []), ...(detail.crit_rolls || []), ...(detail.hit_rider_rolls || [])].filter(Boolean)) {
         const { faces } = parseDiceNotation(die.notation || prepared.damage_dice || prepared.heal_dice || '1d6')
         showDice?.({ source: 'server', faces, result: die.total, rolls: die.rolls,

@@ -293,3 +293,8 @@ body::before {
   50% { opacity: 1; }
   100% { transform: translateY(-120vh) scale(0); opacity: 0; }
 }
+
+.spell-ray-picker { margin: 12px 0; padding: 12px; border: 1px solid var(--color-border, #6c5a3c); border-radius: 8px; }
+.spell-ray-picker p { font-size: 0.85rem; line-height: 1.5; margin: 8px 0; }
+.spell-ray-picker label { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.spell-ray-picker select { flex: 1; min-width: 0; padding: 8px; color: inherit; background: var(--color-bg, #191b20); border: 1px solid #6c5a3c; border-radius: 4px; }

@@ -60,6 +60,11 @@ def spell_support(name, spell):
         return support_entry('simplified', '通过元素伤害反应提示使用；抗性到下一回合开始，附伤限下一回合首次近战命中，含武器、徒手及近战法术。',
             combat_mode='reaction', limitations=['仅覆盖已实现的受伤触发入口；法术攻击的完整防御反应窗口尚未接通。',
                 '目前自动使用最低可用普通法术位；施法成分、契约及种族资源尚未完整接入。'])
+    if canonical == 'Scorching Ray':
+        return support_entry('simplified', '战斗面板可按顺序分配每束射线；独立攻击、伤害和护盾选择，整次施法消耗一个法术位。',
+            combat_mode='action', limitations=['本次施法开始前确定全部目标与顺序；暂不支持自动施法及准备动作。',
+                '仍沿用普通法术伤害的专注检定；吸收元素、伤后反应和专注不屈选择窗口待接入。',
+                '完整施法成分、失去视野时的盲射及怪物护盾决策尚未实现。'])
     if canonical == 'Eldritch Blast':
         return support_entry('simplified', '当前仅结算一条1d10射线；高等级多束攻击尚未接通。',
             combat_mode='action', limitations=['5／11／17级的2／3／4束射线必须分别选目标和掷攻击，不能合并为一次伤害。'])

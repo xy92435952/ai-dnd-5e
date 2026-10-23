@@ -10,6 +10,7 @@ from tests.integration.test_authoritative_combat_reactions import reaction_battl
 from tests.integration.test_authoritative_combat_spells import spell_battle  # noqa: F401
 from tests.integration.test_spell_hit_shield import shield_battle, choice, start  # noqa: F401
 from tests.integration.test_ready_spell_shield import prepare
+from tests.ready_trigger_helpers import post_with_ready_release
 
 pytestmark = pytest.mark.integration
 
@@ -29,7 +30,7 @@ async def test_bonus_spell_before_move_does_not_offer_illegal_shield(client, db_
         caster_kind=caster_kind, missile=True)
     await update_state(db_session, combat, ward.id, bonus_spell_cast=True, bonus_action_used=True)
     combat_server_dice(damage=[3])
-    result = await client.post(url + '/move', headers=headers, json=body)
+    result = await post_with_ready_release(client, url, '/move', headers=headers, json=body)
     assert result.status_code == 200, result.text
     assert not result.json().get('pending_movement')
     assert not result.json().get('reaction_prompt')
@@ -46,7 +47,7 @@ async def test_saved_shield_choice_rechecks_timing_and_keeps_decline(client, db_
     url, body, _ = await prepare(client, db_session, shield_battle, combat_turn_intent,
         caster_kind=caster_kind, missile=True)
     combat_server_dice(damage=[3])
-    waiting = await client.post(url + '/move', headers=headers, json=body)
+    waiting = await post_with_ready_release(client, url, '/move', headers=headers, json=body)
     assert waiting.status_code == 200 and waiting.json()['pending_movement'], waiting.text
     await update_state(db_session, combat, ward.id, bonus_spell_cast=True)
     prompt = (await client.get(url, headers=headers)).json()['turn_states'][ward.id]['pending_attack_reaction']
@@ -67,7 +68,7 @@ async def test_own_turn_shield_records_only_committed_cast_and_replay_ignores_la
     _, _, combat, headers, _, ward = shield_battle
     url, body, _ = await prepare(client, db_session, shield_battle, combat_turn_intent, missile=True)
     combat_server_dice(damage=[3])
-    waiting = await client.post(url + '/move', headers=headers, json=body)
+    waiting = await post_with_ready_release(client, url, '/move', headers=headers, json=body)
     assert waiting.status_code == 200, waiting.text
     request = choice(ward, combat, waiting.json()['reaction_prompt'])
     if after_commit is not None:

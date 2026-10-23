@@ -119,6 +119,11 @@ async def resolve_spell_hit(db, *, session, combat, character, req):
     pending.pop('pending_defense', None)
     pending['hit_resolution'] = frame['cast_state']  # Request-local; never publish the private continuation.
 
+    if pending.get('ray_sequence') and not cancelled:
+        from services.combat_ray_spell_service import resume_ray_reaction
+        return await resume_ray_reaction(db, session=session, combat=combat, caster=caster,
+            character=character, pending=pending, req=req, effect=effect, cast_state=frame['cast_state'])
+
     from services.combat_confirmed_spell_response_service import build_confirmed_spell_response
     from services.combat_spell_confirm_service import confirm_pending_spell
     from services.combat_outcome_service import check_and_cleanup_combat_outcome

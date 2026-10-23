@@ -1,6 +1,7 @@
 """
 api.combat.spell_rolls — two-step spell roll and confirmation endpoints.
 """
+from services.combat_move_continuation_service import public_move_state
 from services.combat_reaction_command_service import assert_no_pending_reaction
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
@@ -187,7 +188,7 @@ async def spell_roll(
         "is_concentration": prepared.is_concentration,
         "targets": prepared.targets,
         "pending_spell_id": prepared.pending_spell["pending_spell_id"],
-        "turn_state": prepared.turn_state,
+        "turn_state": public_move_state(prepared.turn_state),
         "spell_attack_required": prepared.spell_attack_required,
         "attack_roll": prepared.attack_roll_result,
         "hit": prepared.attack_roll_result.get("hit") if prepared.attack_roll_result else None,
@@ -379,7 +380,7 @@ async def spell_confirm(
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     # LLM vivid narration for spells
-    vivid = None if confirmed.cancelled or confirmed.dice_detail.get('spell_blocked') else await narrate_action(
+    vivid = None if confirmed.cancelled or confirmed.dice_detail.get('spell_blocked') or confirmed.dice_detail.get('rays') else await narrate_action(
         actor_name=caster.name,
         actor_class=spell_actor_class(caster),
         target_name=confirmed.spell_target,

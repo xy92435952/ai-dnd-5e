@@ -175,7 +175,8 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
             continue
         name, spell = resolved
         from services.rule_support_service import spell_admission_error
-        if spell_admission_error(name, spell):
+        from services.combat_ray_spell_service import is_ray_spell
+        if is_ray_spell(spell) or spell_admission_error(name, spell):
             continue
         level = _available_spell_level(actor, spell)
         kind = spell.get('type')

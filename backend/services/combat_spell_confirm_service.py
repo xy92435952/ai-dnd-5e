@@ -66,6 +66,7 @@ class ConfirmedSpellResult:
     concentration_checks: list[dict[str, Any]] = field(default_factory=list)
     spell_resource: dict[str, Any] | None = None
     cancelled: bool = False
+    target_results: list[dict[str, Any]] = field(default_factory=list)
 
 
 async def confirm_pending_spell(
@@ -91,7 +92,19 @@ async def confirm_pending_spell(
     check_combat_outcome_func: Callable[..., Any] | None = None,
     complete_pending_spell_func: Callable[..., dict[str, Any]] = complete_pending_spell,
     save_origin: dict | None = None,
+    defer_cast_completion: bool = False,
 ) -> ConfirmedSpellResult:
+    from services.combat_ray_spell_service import is_ray_spell, confirm_ray_spell
+    if is_ray_spell(spell) and not defer_cast_completion:
+        return await confirm_ray_spell(db, session_id=session_id, combat_obj=combat_obj,
+            caster=caster, caster_entity_id=caster_entity_id, pending=pending, spell=spell,
+            state=state, enemies=enemies, damage_values=damage_values, session=session,
+            use_bardic_inspiration=use_bardic_inspiration, bardic_inspiration_roll=bardic_inspiration_roll,
+            bardic_target_id=bardic_target_id, spell_service_obj=spell_service_obj,
+            flag_modified_func=flag_modified_func, roll_dice_func=roll_dice_func,
+            roll_wild_magic_surge_func=roll_wild_magic_surge_func,
+            check_combat_outcome_func=check_combat_outcome_func,
+            complete_pending_spell_func=complete_pending_spell_func, save_origin=save_origin)
     from copy import deepcopy
     from functools import partial
     from services.cantrip_scaling_service import spell_damage_level
@@ -108,7 +121,7 @@ async def confirm_pending_spell(
     from services.rule_support_service import spell_admission_error
     from services.third_caster_learning_service import third_caster_spell_access_error
     support_error = spell_admission_error(spell_name, spell) or (
-        third_caster_spell_access_error(caster, spell_name, spell, pending['spell_level']) if not resolution else None)
+        third_caster_spell_access_error(caster, spell_name, spell, pending['spell_level']) if not resolution and not pending.get('cast_costs_paid') else None)
     from services.combat_core_spell_service import validate_core_spell
     resolved_core_targets = pending.get('target_ids', [])
     core_error = None
@@ -125,7 +138,7 @@ async def confirm_pending_spell(
     if not support_error:
         try:
             from services.metamagic_service import tune_spell
-            if not resolution:
+            if not resolution and not pending.get('cast_costs_paid'):
                 spell = tune_spell(caster, spell, pending.get('metamagic'))
             resolved_core_targets = await validate_core_spell(db, session=session, name=spell_name, spell=spell, caster=caster,
                 caster_id=caster_entity_id, positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
@@ -207,8 +220,16 @@ async def confirm_pending_spell(
         )
 
     from services.metamagic_service import spend_metamagic
-    if not resolution:
+    if not resolution and not pending.get('cast_costs_paid'):
         spend_metamagic(caster, pending.get('metamagic'))
+    if defer_cast_completion:
+        pending['cast_costs_paid'] = True
+        pending['slot_already_consumed'] = True
+        if action_cost == 'bonus':
+            from services.combat_turn_state_service import get_turn_state, save_turn_state
+            paid_state = get_turn_state(combat_obj, caster_entity_id)
+            paid_state['bonus_spell_cast'] = True
+            save_turn_state(combat_obj, caster_entity_id, paid_state)
     from services.dnd_rules import get_effective_derived
     spell_context = build_spell_resolution_context(get_effective_derived(caster))
     if resolution and resolution.get('spell_context'):
@@ -281,6 +302,29 @@ async def confirm_pending_spell(
             session.game_state = dict(state)
             flag_modified_func(session, "game_state")
 
+    if defer_cast_completion:
+        return spell_application
+    return await finish_pending_spell(db, session_id=session_id, session=session, combat_obj=combat_obj,
+        caster=caster, caster_entity_id=caster_entity_id, pending={**pending, 'target_ids': target_ids}, spell=spell,
+        spell_application=spell_application, enemies=enemies, new_slots=new_slots,
+        spell_resource=spell_resource, concentration_effect_updates=concentration_effect_updates,
+        complete_pending_spell_func=complete_pending_spell_func,
+        roll_dice_func=roll_dice_func, roll_wild_magic_surge_func=roll_wild_magic_surge_func,
+        check_combat_outcome_func=check_combat_outcome_func)
+
+
+async def finish_pending_spell(db, *, session_id, session, combat_obj, caster, caster_entity_id,
+        pending, spell, spell_application, enemies, new_slots, spell_resource=None,
+        concentration_effect_updates=None, complete_pending_spell_func=complete_pending_spell,
+        roll_dice_func=roll_dice, roll_wild_magic_surge_func=roll_wild_magic_surge,
+        check_combat_outcome_func=None):
+    """Finalize one cast after all its attacks, including reactions, have settled."""
+    concentration_effect_updates = concentration_effect_updates or []
+    spell_name, spell_level = pending['spell_name'], pending['spell_level']
+    target_ids = pending['target_ids']
+    is_cantrip, is_aoe = pending['is_cantrip'], pending['is_aoe']
+    spell_type, action_cost = pending['spell_type'], pending.get('action_cost', 'action')
+    attack_roll = pending.get('attack_roll')
     mechanical_narration = build_spell_mechanical_narration(
         caster_name=caster.name,
         spell_name=spell_name,

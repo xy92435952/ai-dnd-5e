@@ -118,6 +118,10 @@ async def prepare_spell_roll(
         effective_target_id = caster_id
 
     raw_ids = collect_spell_target_ids(effective_target_id, effective_target_ids, enemies, is_aoe=is_aoe)
+    from services.combat_ray_spell_service import ray_targets
+    planned_rays = ray_targets(spell, spell_level, raw_ids)
+    if planned_rays is not None:
+        raw_ids = planned_rays
     from services.combat_core_spell_service import validate_core_spell, core_spell_kind
     raw_ids = await validate_core_spell(db, session=session, name=spell_name, spell=spell, caster=caster,
         caster_id=caster_id, positions=dict(combat_obj.entity_positions or {}) if combat_obj else {},
@@ -139,6 +143,11 @@ async def prepare_spell_roll(
         raise CombatSpellRollError(400, CHARMED_HARMFUL_SPELL_ERROR)
     target_names = await collect_spell_target_names(db, raw_ids, enemies, session=session)
 
+    if planned_rays is not None:
+        from services.combat_ray_spell_service import validate_ray_targets
+        await validate_ray_targets(db, caster=caster, caster_id=caster_id, session=session,
+            combat=combat_obj, enemies=enemies, targets=planned_rays)
+
     positions = dict(combat_obj.entity_positions or {}) if combat_obj else {}
     validate_spell_range(
         target_ids=[] if core_spell_kind(spell_name, spell) == 'sleep' else raw_ids,
@@ -155,98 +164,10 @@ async def prepare_spell_roll(
     )
     attack_roll_result = None
     if spell_attack_required:
-        target = await _resolve_spell_attack_target(db, raw_ids[0], enemies, session=session)
-        if target is None:
-            raise CombatSpellRollError(400, "Target does not exist")
-
-        target_conditions = list(target.get("conditions") or [])
-        target_turn_state = get_turn_state(combat_obj, raw_ids[0]) if combat_obj else {}
-        if target_turn_state.get("dodging") and "dodging" not in target_conditions:
-            target_conditions.append("dodging")
-
-        from services.combat_fear_service import fear_in_sight
-        attacker_advantage_sources, attacker_disadvantage_sources = _spell_attack_modifier_sources(
-            caster.conditions or [],
-            caster,
-            target_id=raw_ids[0],
-            fear_visible=await fear_in_sight(db, caster, combat=combat_obj, session=session),
-        )
-        defense_advantage_sources, defense_disadvantage_sources = _spell_defense_modifier_sources(
-            target_conditions,
-        )
-        from services.combat_distracting_service import consume_distracting, REASON
-        if await consume_distracting(db, session=session, combat=combat_obj, target_id=raw_ids[0], attacker_id=caster_id, enemies=enemies, snapshot=target):
-            attacker_advantage_sources.append(REASON)
-        from services.combat_feinting_service import consume_feint, attach_feint, REASON as FEINT_REASON
-        feint = consume_feint(caster, raw_ids[0], combat_obj)
-        if feint:
-            attacker_advantage_sources.append(FEINT_REASON)
-        attacker_advantage = bool(attacker_advantage_sources)
-        attacker_disadvantage = bool(attacker_disadvantage_sources)
-        defense_advantage = bool(defense_advantage_sources)
-        defense_disadvantage = bool(defense_disadvantage_sources)
-        is_ranged_spell_attack = spell_attack_is_ranged(spell)
-        positions = dict(combat_obj.entity_positions or {}) if combat_obj else {}
-        from services.combat_attack_modifier_service import ranged_spell_close_penalty
-        if is_ranged_spell_attack and ranged_spell_close_penalty(caster, enemies, positions,
-                getattr(combat_obj, 'grid_data', None), get_effective_derived(caster), session):
-            attacker_disadvantage = True
-            attacker_disadvantage_sources.append('close range')
-        cover_bonus = 0
-        if is_ranged_spell_attack and combat_obj:
-            cover_bonus = _calculate_spell_cover_bonus(
-                grid_data=dict(combat_obj.grid_data or {}),
-                positions=positions,
-                caster_id=caster_id,
-                target_id=raw_ids[0],
-            )
-        target_derived = dict(target.get("derived") or {})
-        if "ac" not in target_derived and target.get("ac") is not None:
-            target_derived["ac"] = target.get("ac")
-        if cover_bonus:
-            target_derived["ac"] = target_derived.get("ac", target.get("ac", 10)) + cover_bonus
-
-        spell_attack_bonus = ability_context.get("spell_attack_bonus", 0)
-        attack_roll_result = roll_attack(
-            attacker={
-                "derived": {
-                    "attack_bonus": spell_attack_bonus,
-                    "ranged_attack_bonus": spell_attack_bonus,
-                    "crit_threshold": (caster.derived or {}).get("crit_threshold", 20),
-                },
-                "conditions": list(caster.conditions or []),
-            },
-            target={"derived": target_derived, "conditions": target_conditions},
-            is_ranged=is_ranged_spell_attack,
-            advantage=attacker_advantage or defense_advantage,
-            disadvantage=attacker_disadvantage or defense_disadvantage,
-            crit_threshold=(caster.derived or {}).get("crit_threshold", 20),
-        )
-        if d20_value is not None:
-            attack_roll_result = _apply_frontend_spell_attack_d20(
-                attack_roll_result,
-                d20_value=d20_value,
-                second_d20_value=second_d20_value,
-                advantage=attacker_advantage or defense_advantage,
-                disadvantage=attacker_disadvantage or defense_disadvantage,
-                crit_threshold=(caster.derived or {}).get("crit_threshold", 20),
-            )
-        attach_feint(attack_roll_result, feint)
-        attack_roll_result.update({
-            "spell_attack": True,
-            "roll_state": attack_roll_result.get("d20_selection", "normal"),
-            "cover_bonus": cover_bonus,
-            "advantage": attacker_advantage or defense_advantage,
-            "disadvantage": attacker_disadvantage or defense_disadvantage,
-            "advantage_sources": [
-                *attacker_advantage_sources,
-                *defense_advantage_sources,
-            ],
-            "disadvantage_sources": [
-                *attacker_disadvantage_sources,
-                *defense_disadvantage_sources,
-            ],
-        })
+        attack_roll_result = await roll_spell_attack(db, combat_obj=combat_obj, session=session,
+            caster=caster, caster_id=caster_id, spell=spell, target_id=raw_ids[0], enemies=enemies,
+            ability_context=ability_context, d20_value=d20_value, second_d20_value=second_d20_value,
+            get_turn_state=get_turn_state)
 
     from services.cantrip_scaling_service import spell_damage_level
     character_level = spell_damage_level(caster)
@@ -280,6 +201,9 @@ async def prepare_spell_roll(
         ),
     )
 
+    if planned_rays is not None:
+        pending_spell['ray_sequence'] = {'targets': planned_rays, 'index': 0, 'results': [], 'reactions': []}
+        pending_spell['target_ids'] = [planned_rays[0]]
     pending_spell['character_level'] = character_level
     if destination is not None:
         pending_spell['destination'] = destination
@@ -302,6 +226,120 @@ async def prepare_spell_roll(
         attack_roll_result=attack_roll_result,
         spell_attack_required=spell_attack_required,
     )
+
+
+async def roll_spell_attack(db, *, combat_obj, session, caster, caster_id, spell,
+                            target_id, enemies, ability_context=None,
+                            d20_value=None, second_d20_value=None, get_turn_state=None):
+    """Roll one spell attack against current state; each ray calls this anew."""
+    if get_turn_state is None:
+        from services.combat_turn_state_service import get_turn_state
+    ability_context = ability_context or build_spell_ability_context(get_effective_derived(caster))
+    target = await _resolve_spell_attack_target(db, target_id, enemies, session=session)
+    if target is None:
+        raise CombatSpellRollError(400, "Target does not exist")
+
+    target_conditions = list(target.get("conditions") or [])
+    from services.combat_grid_service import chebyshev_distance
+    positions = dict(combat_obj.entity_positions or {}) if combat_obj else {}
+    origin, point = positions.get(str(caster_id)), positions.get(str(target_id))
+    distance = chebyshev_distance(origin, point) if origin and point else None
+    target_turn_state = get_turn_state(combat_obj, target_id) if combat_obj else {}
+    if target_turn_state.get("dodging") and "dodging" not in target_conditions:
+        target_conditions.append("dodging")
+
+    from services.combat_fear_service import fear_in_sight
+    attacker_advantage_sources, attacker_disadvantage_sources = _spell_attack_modifier_sources(
+        caster.conditions or [],
+        caster,
+        target_id=target_id,
+        fear_visible=await fear_in_sight(db, caster, combat=combat_obj, session=session),
+    )
+    defense_advantage_sources, defense_disadvantage_sources = _spell_defense_modifier_sources(
+        [condition for condition in target_conditions if condition != 'prone']
+        if distance is not None and distance > 1 else target_conditions,
+    )
+    if 'prone' in target_conditions and distance is not None and distance > 1:
+        defense_disadvantage_sources.append('target prone at range')
+    from services.combat_distracting_service import consume_distracting, REASON
+    if await consume_distracting(db, session=session, combat=combat_obj, target_id=target_id, attacker_id=caster_id, enemies=enemies, snapshot=target):
+        attacker_advantage_sources.append(REASON)
+    from services.combat_feinting_service import consume_feint, attach_feint, REASON as FEINT_REASON
+    feint = consume_feint(caster, target_id, combat_obj)
+    if feint:
+        attacker_advantage_sources.append(FEINT_REASON)
+    attacker_advantage = bool(attacker_advantage_sources)
+    attacker_disadvantage = bool(attacker_disadvantage_sources)
+    defense_advantage = bool(defense_advantage_sources)
+    defense_disadvantage = bool(defense_disadvantage_sources)
+    is_ranged_spell_attack = spell_attack_is_ranged(spell)
+    positions = dict(combat_obj.entity_positions or {}) if combat_obj else {}
+    from services.combat_attack_modifier_service import ranged_spell_close_penalty
+    if is_ranged_spell_attack and ranged_spell_close_penalty(caster, enemies, positions,
+            getattr(combat_obj, 'grid_data', None), get_effective_derived(caster), session):
+        attacker_disadvantage = True
+        attacker_disadvantage_sources.append('close range')
+    cover_bonus = 0
+    if is_ranged_spell_attack and combat_obj:
+        cover_bonus = _calculate_spell_cover_bonus(
+            grid_data=dict(combat_obj.grid_data or {}),
+            positions=positions,
+            caster_id=caster_id,
+            target_id=target_id,
+        )
+    target_derived = dict(target.get("derived") or {})
+    if "ac" not in target_derived and target.get("ac") is not None:
+        target_derived["ac"] = target.get("ac")
+    if cover_bonus:
+        target_derived["ac"] = target_derived.get("ac", target.get("ac", 10)) + cover_bonus
+
+    spell_attack_bonus = ability_context.get("spell_attack_bonus", 0)
+    attack_roll_result = roll_attack(
+        attacker={
+            "derived": {
+                "attack_bonus": spell_attack_bonus,
+                "ranged_attack_bonus": spell_attack_bonus,
+                "crit_threshold": 20,  # Champion's expanded range only applies to weapon attacks.
+            },
+            "conditions": list(caster.conditions or []),
+        },
+        target={"derived": target_derived, "conditions": target_conditions},
+        is_ranged=is_ranged_spell_attack,
+        advantage=attacker_advantage or defense_advantage,
+        disadvantage=attacker_disadvantage or defense_disadvantage,
+        crit_threshold=20,
+    )
+    if d20_value is not None:
+        attack_roll_result = _apply_frontend_spell_attack_d20(
+            attack_roll_result,
+            d20_value=d20_value,
+            second_d20_value=second_d20_value,
+            advantage=attacker_advantage or defense_advantage,
+            disadvantage=attacker_disadvantage or defense_disadvantage,
+            crit_threshold=20,
+        )
+    if distance is not None and distance <= 1 and {'unconscious', 'paralyzed'} & set(target_conditions):
+        attack_roll_result['critical_on_hit'] = 'incapacitated_target'
+        if attack_roll_result.get('hit') and not attack_roll_result.get('is_crit'):
+            attack_roll_result.update(is_crit=True, forced_crit='incapacitated_target')
+    attach_feint(attack_roll_result, feint)
+    attack_roll_result.update({
+        "spell_attack": True,
+        "roll_state": attack_roll_result.get("d20_selection", "normal"),
+        "cover_bonus": cover_bonus,
+        "advantage": attacker_advantage or defense_advantage,
+        "disadvantage": attacker_disadvantage or defense_disadvantage,
+        "advantage_sources": [
+            *attacker_advantage_sources,
+            *defense_advantage_sources,
+        ],
+        "disadvantage_sources": [
+            *attacker_disadvantage_sources,
+            *defense_disadvantage_sources,
+        ],
+    })
+
+    return attack_roll_result
 
 
 def _apply_frontend_spell_attack_d20(

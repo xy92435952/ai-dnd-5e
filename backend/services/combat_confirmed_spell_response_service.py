@@ -13,6 +13,12 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
     defense = bool(pending.get('pending_defense'))
     decision = '施放护盾术' if defense else '使用不屈'
     narration = f'{caster.name}施放{pending["spell_name"]}，等待{prompt["reactor_name"]}决定是否{decision}。'
+    sequence = pending.get('ray_sequence')
+    target_results = []
+    if sequence:
+        from services.combat_ray_spell_service import ray_target_results
+        narration = f"第{sequence['index'] + 1}/{len(sequence['targets'])}束射线：" + narration
+        target_results = ray_target_results(sequence['results'])
     response = {'combat_id': str(combat.id), 'combat_revision': int(session.combat_revision or 0) + 1,
         'action': 'reaction_prompt', 'pending_save': True, 'narration': narration,
         **({'pending_defense': True} if defense else {}),
@@ -20,11 +26,14 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         'target_name': prompt['reactor_name'], 'player_can_react': caster_id == reactor_id,
         'reaction_prompt': prompt if caster_id == reactor_id else None,
         'actor_state': actor_state, 'caster_state': actor_state,
+        **({'target_results': target_results, 'ray_progress': {'current': sequence['index'] + 1,
+            'total': len(sequence['targets'])}} if sequence else {}),
         'remaining_slots': dict(caster.spell_slots or {}), 'class_resources': dict(caster.class_resources or {}),
         'turn_state': public_move_state(get_turn_state(combat, caster_id))}
     event = CombatUpdate(actor_id=caster_id, actor_name=caster.name, narration=narration,
         action='reaction_prompt', target_id=reactor_id, target_name=prompt['reactor_name'],
-        actor_state=actor_state, caster_state=actor_state, player_can_react=True, reaction_prompt=prompt)
+        actor_state=actor_state, caster_state=actor_state, player_can_react=True, reaction_prompt=prompt,
+        target_results=target_results)
     return response, event
 
 
@@ -59,6 +68,7 @@ def build_confirmed_spell_response(db, *, session, combat, caster, confirmed, na
         "target_id": confirmed.target_id,
         "target_new_hp": confirmed.target_new_hp,
         "target_state": confirmed.target_state,
+        "target_results": confirmed.target_results,
         "actor_state": confirmed.caster_state,
         "caster_state": confirmed.caster_state,
         "class_resources": (
@@ -93,6 +103,7 @@ def build_confirmed_spell_response(db, *, session, combat, caster, confirmed, na
         target_id=confirmed.target_id,
         target_new_hp=confirmed.target_new_hp,
         target_state=confirmed.target_state,
+        target_results=confirmed.target_results,
         actor_state=confirmed.caster_state,
         caster_state=confirmed.caster_state,
         concentration_effect_updates=confirmed.concentration_effect_updates,
