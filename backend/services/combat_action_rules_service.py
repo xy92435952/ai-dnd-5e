@@ -31,8 +31,17 @@ def _actor_conditions(actor: dict | object | None) -> list[str]:
     return normalize_conditions(getattr(actor, "conditions", None) or [])
 
 
-def reaction_blocking_reasons(actor: dict | object | None) -> list[str]:
+def action_blocking_reasons(actor: dict | object | None) -> list[str]:
     reasons = incapacitating_reasons(actor)
+    # An extraplanar banished creature is absent, not necessarily incapacitated.
+    from services.combat_banishment_service import is_banished
+    if is_banished(actor):
+        reasons.append('banished')
+    return reasons
+
+
+def reaction_blocking_reasons(actor: dict | object | None) -> list[str]:
+    reasons = action_blocking_reasons(actor)
     for condition in _actor_conditions(actor):
         if condition in REACTION_BLOCKING_CONDITIONS and condition not in reasons:
             reasons.append(condition)
@@ -40,7 +49,7 @@ def reaction_blocking_reasons(actor: dict | object | None) -> list[str]:
 
 
 def validate_can_take_action(actor: dict | object | None) -> None:
-    reasons = incapacitating_reasons(actor)
+    reasons = action_blocking_reasons(actor)
     if reasons:
         raise CombatActionRuleError(f"Character cannot act while {', '.join(reasons)}")
 

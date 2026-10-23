@@ -222,6 +222,9 @@ def entity_snapshot(char: Character, is_enemy: bool = False) -> dict:
 def serialize_combat(combat: CombatState) -> dict:
     from copy import deepcopy
     grid = deepcopy(combat.grid_data or {})
+    # Banishment ownership, home planes and return coordinates stay server-side.
+    from services.combat_banishment_service import LEDGER_KEY
+    grid.pop(LEDGER_KEY, None)
     # The author-only resolution text and reward references are not battlefield clues.
     objective = grid.get('_authored_objective')
     if isinstance(objective, dict) and isinstance(objective.get('definition'), dict):

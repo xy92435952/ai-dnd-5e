@@ -8,7 +8,7 @@ from services.character_roster import CharacterRoster
 
 CONDITION_SOURCES_KEY = "condition_sources"
 CONCENTRATION_SOURCE_TYPE = "concentration"
-INDEPENDENT_SOURCE_TYPES = {"maneuver", "absorb_elements"}
+INDEPENDENT_SOURCE_TYPES = {"maneuver", "absorb_elements", "banishment"}
 
 
 def _target_id(target: Any) -> str | None:
