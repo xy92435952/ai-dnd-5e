@@ -123,6 +123,7 @@ def public_move_state(state):
         sequence = pending.pop('ray_sequence')
         pending.pop('hit_resolution', None)
         pending.pop('ray_damage', None)
+        pending.pop('ray_cast_state', None)
         pending['ray_targets'] = list(sequence['targets'])
         pending['ray_index'] = sequence['index'] + 1
         state = {**state, 'pending_spell': pending}

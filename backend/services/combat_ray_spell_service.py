@@ -99,13 +99,18 @@ async def confirm_ray_spell(db, **kwargs):
             session=session, combat=combat, enemies=kwargs['enemies'], targets=seq['targets'])
     kwargs['save_origin'] = origin
     targets, results = seq['targets'], seq['results']
-    while seq['index'] < len(targets):
+    while seq['index'] < len(targets) and not seq.get('stopped'):
         if ray_interrupted(caster, seq, pending.get('ray_damage') or {}):
             break
         index = seq['index']
+        from services.combat_ray_target_service import stage_ray_target_choice
+        await stage_ray_target_choice(db, session=session, combat=combat, caster=caster,
+            pending=pending, spell=spell)
         target_id = targets[index]
         pending['target_ids'] = [target_id]
         if pending.get('attack_roll') is None:
+            # Costs remain paid, but a new ray has not passed its Shield window.
+            pending.pop('hit_resolution', None)
             pending['attack_roll'] = await roll_spell_attack(db, combat_obj=combat,
                 session=session, caster=caster, caster_id=kwargs['caster_entity_id'],
                 spell=spell, target_id=target_id, enemies=kwargs['enemies'])
@@ -155,6 +160,8 @@ async def confirm_ray_spell(db, **kwargs):
         + ('未命中' if not r['attack_roll']['hit'] else str(r['damage']) + '点火焰伤害') for r in results)
     if seq.get('interrupted'):
         summary += f"；施法者失去行动能力，剩余{seq['interrupted']['remaining_rays']}束停止。"
+    elif seq.get('stopped'):
+        summary += f"；主动停止剩余{len(targets) - seq['index']}束射线，法术位不返还。"
     application = SpellApplicationResult(result_damage=sum(r['raw_damage'] for r in results),
         dice_detail={'rays': deepcopy(results), 'total': sum(r['raw_damage'] for r in results),
             'mechanical_summary': summary, **({'interrupted': seq['interrupted']} if seq.get('interrupted') else {})},
@@ -198,6 +205,8 @@ async def resume_ray_reaction(db, *, session, combat, caster, character, pending
     from services.combat_spell_damage_choice_service import reaction_label
     label = ('放弃不屈，采用原专注豁免结果' if req.reaction_type == 'decline' and effect.get('concentration_check')
         else reaction_label(req.reaction_type))
+    if effect.get('ray_target_choice'):
+        label = '停止剩余射线' if effect.get('stopped') else '选择下一束射线目标'
     text = f"{character.name}{label}，继续结算第{seq['index'] + 1}束射线。"
     if new_choice:
         db.add(GameLog(session_id=session.id, role='system', content=text, log_type='combat',

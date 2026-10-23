@@ -109,6 +109,10 @@ async def ready_action(
     concentration_effect_updates = []
     if req.action_type == "spell":
         spell = validate_ready_spell(req.spell_name, req.spell_level)
+        if req.ray_targeting:
+            from services.combat_ray_spell_service import is_ray_spell
+            if not is_ray_spell(spell):
+                raise HTTPException(400, '只有灼热射线可以选择逐束目标模式。')
         effective_spell_level = int(req.spell_level or int(spell.get("level", 0) or 0) or 0)
         from services.third_caster_learning_service import third_caster_spell_access_error
         from services.rule_support_service import spell_admission_error
@@ -162,6 +166,8 @@ async def ready_action(
         )
         from services.cantrip_scaling_service import spell_damage_level
         ready_payload['character_level'] = spell_damage_level(actor)
+        if req.ray_targeting:
+            ready_payload['ray_targeting'] = req.ray_targeting
         narration = f"{actor.name} 准备法术：{ready_payload['condition_text']}。"
     elif req.action_type == "move":
         from services.combat_ready_movement_service import plan_character_ready_move

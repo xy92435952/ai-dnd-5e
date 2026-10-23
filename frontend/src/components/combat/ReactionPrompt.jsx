@@ -33,17 +33,18 @@ export default function ReactionPrompt({
     || prompt.trigger === 'maneuver_saving_throw'
     || prompt.trigger === 'reaction_saving_throw'
   const choosingManeuver = prompt.trigger === 'weapon_attack_roll'
+  const choosingRay = prompt.trigger === 'ray_target_choice'
   const choosingProtection = prompt.trigger === 'ally_attack_declared'
   const choosingOpportunity = prompt.trigger === 'opportunity_attack_offer'
   const readyTitle = { readied_attack: '准备攻击机会', readied_spell: '准备法术机会', readied_move: '准备移动机会' }[prompt.trigger]
   const choosingReady = Boolean(readyTitle)
-  const choiceLabel = choosingSave ? '豁免选择' : choosingManeuver ? '战技' : '反应'
+  const choiceLabel = choosingRay ? '射线目标' : choosingSave ? '豁免选择' : choosingManeuver ? '战技' : '反应'
   const optionCountLabel = options.length > 0 ? `${options.length} 个可用${choiceLabel}` : `没有可用${choiceLabel}`
 
   if (!canReact) {
     return (
       <aside className="reaction-watch" role="status" aria-live="polite">
-        <strong>{choosingSave ? '豁免选择' : choosingManeuver ? '战技选择' : '反应窗口'}</strong>
+        <strong>{choosingRay ? '下一束射线' : choosingSave ? '豁免选择' : choosingManeuver ? '战技选择' : '反应窗口'}</strong>
         <span>{prompt.automatic_reaction ? `${reactorLabel} 正在处理托管反应` : `${reactorLabel} 正在选择${choiceLabel}`}</span>
       </aside>
     )
@@ -66,7 +67,7 @@ export default function ReactionPrompt({
         <header className="reaction-prompt-head">
           <span className="reaction-prompt-icon" aria-hidden="true">⚡</span>
           <div>
-            <p id={titleId} className="reaction-prompt-title">{choosingOpportunity ? '借机攻击机会' : choosingReady ? readyTitle : choosingProtection ? '护卫：攻击前选择' : choosingSave ? (prompt.trigger === 'failed_saving_throw' ? '豁免失败：不屈' : prompt.trigger === 'reaction_saving_throw' ? '法术豁免：吟游激励' : '战技豁免：吟游激励') : choosingManeuver ? '攻击战技选择' : '反应触发'}</p>
+            <p id={titleId} className="reaction-prompt-title">{choosingRay ? '选择下一束射线目标' : choosingOpportunity ? '借机攻击机会' : choosingReady ? readyTitle : choosingProtection ? '护卫：攻击前选择' : choosingSave ? (prompt.trigger === 'failed_saving_throw' ? '豁免失败：不屈' : prompt.trigger === 'reaction_saving_throw' ? '法术豁免：吟游激励' : '战技豁免：吟游激励') : choosingManeuver ? '攻击战技选择' : '反应触发'}</p>
             <p id={contextId} className="reaction-prompt-context">{context}</p>
           </div>
         </header>
@@ -76,6 +77,12 @@ export default function ReactionPrompt({
             {meta.map(item => <span key={item}>{item}</span>)}
           </div>
         )}
+        {choosingRay && <ol aria-label="已结算射线" className="reaction-prompt-results">
+          {(prompt.ray_results || []).map(ray => <li key={ray.index}>
+            第 {ray.index} 束 → {ray.target_state?.target_name || ray.target_id}：
+            {ray.attack_roll?.hit ? `${ray.damage} 点伤害` : '未命中'}
+          </li>)}
+        </ol>}
 
         <div id={statusId} className="reaction-prompt-status">
           <span>{optionCountLabel}</span>
@@ -106,11 +113,11 @@ export default function ReactionPrompt({
             </button>
           )) : (
             <div className="reaction-prompt-empty" role="status">
-              当前没有可用反应，只能放弃反应窗口。
+              {choosingRay ? '当前没有可选目标，可以停止剩余射线。' : '当前没有可用反应，只能放弃反应窗口。'}
             </div>
           ))}
           <button disabled={busy || retryPending} className="btn-ghost reaction-prompt-decline" onClick={() => onCancel?.(prompt)}>
-            {choosingOpportunity ? '忽略这次机会，保留反应' : choosingReady ? '忽略这次触发，保留反应' : choosingSave ? '采用原结果' : choosingManeuver ? '不使用战技' : '放弃反应'}
+            {choosingRay ? '停止剩余射线（不退还法术位）' : choosingOpportunity ? '忽略这次机会，保留反应' : choosingReady ? '忽略这次触发，保留反应' : choosingSave ? '采用原结果' : choosingManeuver ? '不使用战技' : '放弃反应'}
           </button>
         </div>
       </section>

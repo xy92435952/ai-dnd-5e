@@ -1,7 +1,7 @@
 import { spellRayCount } from '../../utils/spellRays'
 
 export default function ReadySpellControl({ spell, level, targetId, playerId, combat, slots,
-  metamagic, disabled, onReady }) {
+  metamagic, disabled, onReady, rayTargeting }) {
   if (!spell || !onReady) return null
   const actor = combat?.entities?.[playerId] || combat?.player
   const turn = combat?.turn_states?.[playerId] || {}
@@ -22,9 +22,9 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : ''
   return <div className="spell-modal-actions" aria-label="准备所选法术">
     <button type="button" className="btn-fantasy" disabled={Boolean(reason)} title={reason || '消耗动作准备，目标移动时再选择是否释放'}
-      onClick={() => onReady(spell, spell.level === 0 ? 0 : level, targetId)}>准备【{spell.name}】</button>
+      onClick={() => rays && rayTargeting ? onReady(spell, spell.level === 0 ? 0 : level, targetId, { ray_targeting: rayTargeting }) : onReady(spell, spell.level === 0 ? 0 : level, targetId)}>准备【{spell.name}】</button>
     <div className="spell-modal-action-status">
-      {reason || `等待${target.name || '目标'}移动时选择释放。${rays ? `全部 ${rays} 束射线集中该目标。` : ''}`}
+      {reason || `等待${target.name || '目标'}移动时选择释放。${rays ? (rayTargeting === 'sequential' ? `第一束射向触发目标，剩余 ${rays - 1} 束可逐束另选目标。` : `全部 ${rays} 束射线集中该目标。`) : ''}`}
       {' '}现在消耗动作{spell.level > 0 ? '和一个所选环级法术位' : ''}，并开始专注；触发时消耗反应。
       射程在释放时检查；未释放或失去专注不会退还法术位。
       {actor?.concentration && ' 这会结束当前专注。'}

@@ -18,7 +18,7 @@ from tests.integration.test_battle_master_maneuvering import maneuver_battle  # 
 pytestmark = pytest.mark.integration
 
 
-async def prepare(client, db, battle, turn_intent, *, kind='character', level=2):
+async def prepare(client, db, battle, turn_intent, *, kind='character', level=2, ray_targeting=None):
     session, caster, combat, headers, _, ward = battle
     from services.dnd_rules import calc_derived
     from services.combat_ready_action_service import build_ready_spell_payload
@@ -34,7 +34,8 @@ async def prepare(client, db, battle, turn_intent, *, kind='character', level=2)
         response = await client.post(url + '/ready-action', headers=headers, json={
             'entity_id': caster.id, 'action_type': 'spell', 'target_id': ward.id,
             'trigger': 'target_moves', 'spell_name': '灼热射线', 'spell_level': level,
-            'expected_turn_token': f'1:0:{caster.id}'})
+            'expected_turn_token': f'1:0:{caster.id}',
+            **({'ray_targeting': ray_targeting} if ray_targeting else {})})
         assert response.status_code == 200, response.text
         response = await client.post(url + '/end-turn', headers=headers, json=await turn_intent(session.id))
         assert response.status_code == 200, response.text

@@ -15,6 +15,8 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
     decision = ('使用伤害减免' if prompt.get('resolution_stage') == 'before_damage' else '施放护盾术') if defense and not concentrating else '使用不屈'
     if pending.get('pending_after_damage'):
         decision = '完成伤后反应与豁免'
+    if prompt.get('trigger') == 'ray_target_choice':
+        decision = '选择下一束目标或停止剩余射线'
     narration = f'{caster.name}施放{pending["spell_name"]}，等待{prompt["reactor_name"]}决定是否{decision}。'
     sequence = pending.get('ray_sequence')
     target_results = []

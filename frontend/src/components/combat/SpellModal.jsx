@@ -59,9 +59,11 @@ export default function SpellModal({
   const [pointChoice, setPointChoice] = useState(null)
   const [metaChoice, setMetaChoice] = useState(null)
   const [rayChoice, setRayChoice] = useState(null)
+  const [rayMode, setRayMode] = useState('sequential')
   const rayCount = spellRayCount(selectedSpell, level)
   const rayKey = `${selectedSpell?.name}:${level}`
   const rayTargets = spellRayTargets(selectedSpell, level, rayChoice?.key === rayKey ? rayChoice.targets : null, selectedTarget)
+  const submittedRayTargets = rayMode === 'sequential' ? rayTargets.slice(0, 1) : rayTargets
   const metamagic = metaChoice?.spell === selectedSpell?.name ? (metaChoice?.value || '') : ''
   const effectiveSpell = useMemo(() => metamagic === 'quickened' ? { ...selectedSpell, casting_time: 'bonus_action' } : selectedSpell, [selectedSpell, metamagic])
   const teleport = Boolean(selectedSpell?.teleport_range)
@@ -97,7 +99,7 @@ export default function SpellModal({
   const isSorcerer = ['Sorcerer', '术士'].includes(caster?.char_class) && caster?.level >= 3
   const sorceryPoints = caster?.class_resources?.sorcery_points ?? (caster?.level || 0)
   const metamagicCost = metamagic === 'quickened' ? 2 : metamagic === 'extended' ? 1 : 0
-  const castDisabledReason = (metamagicCost > sorceryPoints ? '术法点不足' : '') || (rayCount ? spellRayDisabledReason({spell: effectiveSpell, level, available: selectedAvailable, playerId, combat}, rayTargets) : getSpellCastDisabledReason({
+  const castDisabledReason = (metamagicCost > sorceryPoints ? '术法点不足' : '') || (rayCount ? spellRayDisabledReason({spell: effectiveSpell, level, available: selectedAvailable, playerId, combat}, submittedRayTargets) : getSpellCastDisabledReason({
     spell: effectiveSpell,
     level,
     cantrips,
@@ -187,6 +189,7 @@ export default function SpellModal({
           teleport={teleport} value={teleport ? selectedPoint : effectiveAoe}
           onChange={key => setPointChoice({ spell: selectedSpell.name, key })} />}
         {rayCount ? <SpellRayPicker id={castPlanId} targets={rayTargets} combat={combat}
+          mode={rayMode} onModeChange={setRayMode}
           bonus={metamagic === 'quickened'} onChange={(index, value) => setRayChoice({key: rayKey,
             targets: rayTargets.map((target, i) => i === index ? value : target)})} />
           : <SpellCastPlan id={castPlanId} plan={castPlan} onResetAoeCenter={onResetAoeCenter} />}
@@ -211,11 +214,12 @@ export default function SpellModal({
           selectedSpell={selectedSpell}
           level={level}
           onCast={(spell, castLevel) => needsPoint || metamagic || rayCount
-            ? onCast(spell, castLevel, { ...(rayCount ? { target_ids: rayTargets } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(metamagic ? { metamagic } : {}) })
+            ? onCast(spell, castLevel, { ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(metamagic ? { metamagic } : {}) })
             : onCast(spell, castLevel)}
           onClose={onClose}
         />
         <ReadySpellControl spell={selectedSpell} level={level} targetId={selectedTarget} playerId={playerId}
+          rayTargeting={rayMode}
           combat={combat} slots={slots} metamagic={metamagic} disabled={readyDisabled} onReady={onReady} />
       </section>
     </div>

@@ -67,7 +67,7 @@ async def spell_roll(
     session = await get_session_or_404(session_id, db)
     await assert_session_access(session, user_id, db)
     receipt_key = f"spell-roll:{req.request_id}"
-    payload = req.model_dump(exclude={"d20_value", "second_d20_value"})
+    payload = req.model_dump(exclude={"d20_value", "second_d20_value"} | ({'ray_targeting'} if req.ray_targeting is None else set()))
     replay = await replay_for_current_operator(db, session, user_id, receipt_key, payload)
     if replay is not None:
         return replay
@@ -118,6 +118,7 @@ async def spell_roll(
             target_ids=req.target_ids,
             aoe_center=req.aoe_center,
             destination=req.destination, metamagic=req.metamagic,
+            ray_targeting=req.ray_targeting,
             enemies=list((session.game_state or {}).get("enemies", [])),
             d20_value=None,
             second_d20_value=None,

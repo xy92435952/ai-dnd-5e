@@ -47,7 +47,7 @@ it('wires the Ready spell declaration from the spell modal to its owner', async 
     selectedTarget: 'foe', playerSpellSlots: { '2nd': 1 }, onReadySpell: ready,
     combat: { entities: { 'hero-1': { name: '法师', hp_current: 20 }, foe: { name: '敌人', hp_current: 30 } } } })
   fireEvent.click(await screen.findByRole('button', { name: '准备【灼热射线】' }))
-  expect(ready).toHaveBeenCalledWith(spell, 2, 'foe')
+  expect(ready).toHaveBeenCalledWith(spell, 2, 'foe', { ray_targeting: 'sequential' })
 })
 
 describe('CombatOverlays', () => {

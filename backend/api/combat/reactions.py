@@ -460,6 +460,11 @@ async def _use_reaction(
 
     await assert_character_in_session(player, session, db)
     ts = _get_ts(combat, player_id)
+    if (ts.get('pending_attack_reaction') or {}).get('trigger') == 'ray_target_choice':
+        from services.combat_ray_target_service import resolve_ray_target_choice
+        response = await resolve_ray_target_choice(db, session=session, combat=combat,
+            character=player, req=req, user_id=user_id)
+        return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     if req.automatic_reaction:
         from services.combat_ai_reaction_policy_service import require_automatic_riposte
         await require_automatic_riposte(db, session, combat, player, req, ts.get('pending_riposte'))

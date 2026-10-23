@@ -317,6 +317,7 @@ export const gameApi = {
       ...(options.conditionText ? { condition_text: options.conditionText } : {}),
       ...(options.moveToX != null ? { move_to_x: options.moveToX, move_to_y: options.moveToY } : {}),
       ...(options.spellName ? { spell_name: options.spellName, spell_level: options.spellLevel || 0 } : {}),
+      ...(options.rayTargeting ? { ray_targeting: options.rayTargeting } : {}),
       ...(options.isRanged != null ? { is_ranged: options.isRanged } : {}),
       ...(options.attackManeuver ? { attack_maneuver: options.attackManeuver } : {}),
       ...(options.requestId ? { request_id: options.requestId } : {}),

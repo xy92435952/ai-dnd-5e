@@ -27,6 +27,7 @@ class SpellHitPending(Exception):
 
 
 async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_state, damage_checkpoint=None, after_prompt=None):
+    choosing_target = (after_prompt or {}).get('trigger') == 'ray_target_choice'
     if cast_state['origin'].get('source') == 'ready_spell':
         if not after_prompt and not cast_state['origin'].get('allow_hit_reactions', True):
             return
@@ -42,11 +43,11 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
     )
     missile = is_magic_missile(pending['spell_name'], spell)
     if (cast_state['origin'].get('source') != 'spell_confirm' or pending.get('is_aoe')
-            or (not missile and (not spell_requires_attack_roll(pending['spell_name'], spell)
+            or (not choosing_target and not missile and (not spell_requires_attack_roll(pending['spell_name'], spell)
                 or not (pending.get('attack_roll') or {}).get('hit')))
             or len(pending.get('target_ids') or []) != 1):
         return
-    target = await db.get(Character, pending['target_ids'][0])
+    target = caster if choosing_target else await db.get(Character, pending['target_ids'][0])
     if (not target or str(target.session_id) != str(session.id)
             or shield_blocks_magic_missile(pending['spell_name'], spell, target)):
         return
@@ -57,10 +58,12 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
             spell_name=pending['spell_name'], sequence=pending.get('ray_sequence'))
     elif missile:
         incoming = magic_missile_trigger(caster, target, spell_name=pending['spell_name'])
-    else:
+    elif not choosing_target:
         incoming = capture_incoming_hit(target, attacker_id=caster.id, attacker_name=caster.name,
             attack_roll=pending['attack_roll'], damage=0, damage_type=None,
             is_ranged=spell_attack_is_ranged(spell))
+    else:
+        incoming = {}
     incoming.update(resolution_stage='before_damage' if damage_checkpoint is not None else STAGE,
         spell_hit_owner_id=str(caster.id))
     prompt = after_prompt or await offer_incoming_reaction(db, session, combat, target, incoming)
@@ -68,7 +71,7 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
         return
     pending['slot_already_consumed'] = True
     pending['pending_defense'] = True
-    pending['pending_concentration'] = bool(after_prompt and after_prompt.get('ray_wait_kind') != 'after_damage')
+    pending['pending_concentration'] = bool(after_prompt and after_prompt.get('ray_wait_kind') not in {'after_damage', 'target'})
     pending['pending_after_damage'] = bool(after_prompt and after_prompt.get('ray_wait_kind') == 'after_damage')
     state = get_turn_state(combat, caster.id)  # Preserve the prompt when targeting oneself.
     state.update(pending_spell=deepcopy(pending))

@@ -2,6 +2,22 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 
+it('shows paid ray results and binds the next target without spending a reaction', () => {
+  const onReact = vi.fn(), onCancel = vi.fn()
+  const prompt = { trigger: 'ray_target_choice', reactor_character_id: 'mage',
+    pending_reaction_id: 'target-choice-2', combat_id: 'battle', context: '选择下一束目标，不额外消耗动作或反应。',
+    ray_results: [{ index: 1, target_id: 'a', target_state: { target_name: '敌人甲' }, attack_roll: { hit: true }, damage: 10 }],
+    options: [{ type: 'ray_target', label: '射向敌人乙', target_id: 'b' }] }
+  render(<ReactionPrompt prompt={prompt} currentCharacterId="mage" onReact={onReact} onCancel={onCancel} />)
+  expect(screen.getByRole('dialog', { name: '选择下一束射线目标' })).toBeInTheDocument()
+  expect(screen.getByRole('list', { name: '已结算射线' })).toHaveTextContent('敌人甲：10 点伤害')
+  fireEvent.click(screen.getByRole('button', { name: '射向敌人乙' }))
+  expect(onReact).toHaveBeenCalledWith('ray_target', 'b', 'mage', expect.objectContaining({
+    pending_reaction_id: 'target-choice-2', combat_id: 'battle' }))
+  fireEvent.click(screen.getByRole('button', { name: '停止剩余射线（不退还法术位）' }))
+  expect(onCancel).toHaveBeenCalledWith(prompt)
+})
+
 it('restores the paid ray aftermath and sends its saved rebuke choice', () => {
   const onReact = vi.fn(), onCancel = vi.fn()
   const prompt = { trigger: 'incoming_attack', resolution_stage: 'after_damage', damage_source: 'spell',

@@ -4505,6 +4505,8 @@ export interface components {
             move_to_x?: number | null;
             /** Move To Y */
             move_to_y?: number | null;
+            /** Ray Targeting */
+            ray_targeting?: ("planned" | "sequential") | null;
             /** Request Id */
             request_id?: string | null;
             /**
@@ -5173,6 +5175,8 @@ export interface components {
             expected_turn_token: string;
             /** Metamagic */
             metamagic?: string | null;
+            /** Ray Targeting */
+            ray_targeting?: ("planned" | "sequential") | null;
             /** Request Id */
             request_id: string;
             /** Second D20 Value */

@@ -223,3 +223,17 @@ it('retries the same ordered ray allocation and displays server dice per ray', a
   ])
   expect(rollDice3D).not.toHaveBeenCalled()
 })
+
+it('retains the first target and sequential mode after a lost spell-roll response', async () => {
+  const rays = { name: '灼热射线', name_en: 'Scorching Ray', level: 2, type: 'damage', damage_dice: '2d6' }
+  const p = props()
+  spellRoll.mockRejectedValueOnce(new Error('network'))
+  const { result } = renderHook(() => useCombatSpellFlow(p))
+  await act(() => result.current.handleCastSpell(rays, 2, { target_ids: ['e'], ray_targeting: 'sequential' }))
+  const intent = spellRoll.mock.calls[0][1]
+  expect(intent).toMatchObject({ target_ids: ['e'], ray_targeting: 'sequential' })
+  spellConfirm.mockResolvedValueOnce({ action: 'reaction_prompt' })
+  await act(() => result.current.handleCastSpell(rays, 2, { target_ids: ['e', 'e', 'e'], ray_targeting: 'planned' }))
+  expect(spellRoll.mock.calls[1][1]).toEqual(intent)
+  expect(p.loadCombatSnapshot).toHaveBeenCalled()
+})

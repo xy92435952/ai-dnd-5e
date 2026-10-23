@@ -5975,6 +5975,21 @@
             ],
             "title": "Move To Y"
           },
+          "ray_targeting": {
+            "anyOf": [
+              {
+                "enum": [
+                  "planned",
+                  "sequential"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ray Targeting"
+          },
           "request_id": {
             "anyOf": [
               {
@@ -7687,6 +7702,21 @@
               }
             ],
             "title": "Metamagic"
+          },
+          "ray_targeting": {
+            "anyOf": [
+              {
+                "enum": [
+                  "planned",
+                  "sequential"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ray Targeting"
           },
           "request_id": {
             "maxLength": 128,

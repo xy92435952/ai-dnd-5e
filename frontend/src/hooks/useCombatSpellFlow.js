@@ -54,7 +54,8 @@ export function useCombatSpellFlow({
       const available = playerSpellSlots ? lvl => (playerSpellSlots[slotLabel(lvl)] || 0)
         + (getMagicInitiateSpellCastInfo({ spell, character: caster, castLevel: lvl }).canUse ? 1 : 0) : null
       const center = placement.aoe_center || aoeHover
-      const rays = spellRayCount(spell, level) ? spellRayTargets(spell, level, placement.target_ids, selectedTarget) : null
+      const plannedRays = spellRayCount(spell, level) ? spellRayTargets(spell, level, placement.target_ids, selectedTarget) : null
+      const rays = placement.ray_targeting === 'sequential' ? plannedRays?.slice(0, 1) : plannedRays
       const rayError = rays ? spellRayDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...spell, casting_time: 'bonus_action' } : spell, level, available, playerId, combat }, rays) : ''
       const blocked = rayError || getSpellCastDisabledReason({ spell: placement.metamagic === 'quickened' ? { ...spell, casting_time: 'bonus_action' } : spell, level, available, selectedTarget: rays?.[0] || selectedTarget, playerId, combat,
         aoeHover: center, destination: placement.destination })
@@ -72,6 +73,7 @@ export function useCombatSpellFlow({
         ...(spell.aoe && center ? { aoe_center: center } : {}),
         ...(spell.teleport_range ? { destination: placement.destination } : {}),
         ...(placement.metamagic ? { metamagic: placement.metamagic } : {}),
+        ...(rays && placement.ray_targeting ? { ray_targeting: placement.ray_targeting } : {}),
       }, options: useBardic ? { useBardicInspiration: true, bardicTargetId: bardicTarget } : {} }
       remember(saved)
     }

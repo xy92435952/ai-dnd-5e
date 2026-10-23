@@ -1845,6 +1845,7 @@ async def _resolve_ready_spell_attack(
         skip_slot_validation=slot_already_consumed,
         store_pending_spell_result=False,
         release_readied_spell=True,
+        ray_targeting=(ready_action or {}).get('ray_targeting'),
     )
     pending_spell = dict(prepared.pending_spell)
     pending_spell['action_cost'] = 'none'  # Ready paid its action at declaration; release is a reaction.

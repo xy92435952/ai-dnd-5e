@@ -59,6 +59,7 @@ async def prepare_spell_roll(
     aoe_center: dict[str, Any] | None = None,
     destination: str | None = None,
     metamagic: str | None = None,
+    ray_targeting: str | None = None,
     enemies: list[dict[str, Any]],
     d20_value: int | None = None,
     second_d20_value: int | None = None,
@@ -123,6 +124,10 @@ async def prepare_spell_roll(
 
     raw_ids = collect_spell_target_ids(effective_target_id, effective_target_ids, enemies, is_aoe=is_aoe)
     from services.combat_ray_spell_service import ray_targets
+    if ray_targeting and spell.get('name_en') != 'Scorching Ray':
+        raise CombatSpellRollError(400, '只有灼热射线可以选择逐束目标模式。')
+    if ray_targeting == 'sequential' and len(raw_ids) != 1:
+        raise CombatSpellRollError(400, '逐束选择时只提交第一束的目标。')
     planned_rays = ray_targets(spell, spell_level, raw_ids)
     if planned_rays is not None:
         raw_ids = planned_rays
@@ -207,6 +212,8 @@ async def prepare_spell_roll(
 
     if planned_rays is not None:
         pending_spell['ray_sequence'] = {'targets': planned_rays, 'index': 0, 'results': [], 'reactions': []}
+        if ray_targeting:
+            pending_spell['ray_sequence'].update(targeting=ray_targeting, selected_index=0)
         pending_spell['target_ids'] = [planned_rays[0]]
     pending_spell['character_level'] = character_level
     if destination is not None:

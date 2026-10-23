@@ -161,6 +161,7 @@ class ReadyActionRequest(BaseModel):
     is_ranged: bool = False
     spell_name: Optional[str] = None
     spell_level: int = 0
+    ray_targeting: Optional[Literal['planned', 'sequential']] = None
     move_to_x: Optional[int] = None
     move_to_y: Optional[int] = None
     condition_text: Optional[str] = None
@@ -173,6 +174,8 @@ class ReadyActionRequest(BaseModel):
 
     @model_validator(mode='after')
     def evasive_move_only(self):
+        if self.ray_targeting and self.action_type != 'spell':
+            raise ValueError('逐束目标模式只适用于准备法术')
         if self.attack_maneuver and self.action_type != 'attack':
             raise ValueError('精准攻击只适用于准备武器攻击')
         if (self.attack_maneuver or self.request_id) and not (self.combat_id and self.expected_turn_token):
@@ -283,6 +286,7 @@ class SpellRollRequest(BaseModel):
     aoe_center:  Optional[str]       = None
     destination: Optional[str] = None
     metamagic: Optional[str] = None
+    ray_targeting: Optional[Literal['planned', 'sequential']] = None
     d20_value: Optional[int] = None  # Legacy values are rejected.
     second_d20_value: Optional[int] = None
     expected_turn_token: str = Field(min_length=1)

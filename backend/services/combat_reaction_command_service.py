@@ -77,6 +77,12 @@ async def project_pending_reactions(db, combat, turn_states=None):
             pending = state.get(key)
             if not isinstance(pending, dict):
                 continue
+            if pending.get('trigger') == 'ray_target_choice':
+                from models import Session
+                from services.combat_ray_target_service import project_ray_target_choice
+                session = await db.get(Session, combat.session_id)
+                state[key] = await project_ray_target_choice(db, session, combat, actor, pending)
+                continue
             identity = reaction_identity(combat, actor_id, pending)
             prompt = None
             if actor and not state.get("reaction_used"):

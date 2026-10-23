@@ -276,6 +276,7 @@ async def confirm_pending_spell(
             'concentration_effect_updates': concentration_effect_updates,
             'bardic': {'use': use_bardic_inspiration, 'roll': bardic_inspiration_roll,
                 'target': resolved_bardic_target_id}}
+        pending['ray_cast_state'] = deepcopy(checkpoint_cast_state)
         async def before_damage(checkpoint):
             from services.combat_spell_hit_reaction_service import stage_spell_hit
             await stage_spell_hit(db, session=session, combat=combat_obj, caster=caster,

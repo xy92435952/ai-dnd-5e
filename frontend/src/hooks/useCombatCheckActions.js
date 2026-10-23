@@ -58,6 +58,7 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
         } else if (intent.kind === 'ready_spell') {
           Object.assign(body, { entity_id: actorId, target_id: intent.targetId,
             action_type: 'spell', spell_name: intent.spellName, spell_level: intent.spellLevel })
+          if (intent.rayTargeting) body.ray_targeting = intent.rayTargeting
         } else if (intent.kind === 'move') {
           Object.assign(body,{entity_id:actorId,to_x:intent.x,to_y:intent.y})
           if (intent.evasiveFootwork) body.evasive_footwork = true
@@ -89,7 +90,8 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
           requestId: command.body.request_id, isRanged: command.body.is_ranged,
           attackManeuver: command.body.attack_maneuver,
           ...(command.kind === 'ready_spell' ? { actionType: 'spell', spellName: command.body.spell_name,
-            spellLevel: command.body.spell_level } : {}) })
+            spellLevel: command.body.spell_level,
+            ...(command.body.ray_targeting ? { rayTargeting: command.body.ray_targeting } : {}) } : {}) })
         : command.kind === 'move'
         ? await gameApi.move(sessionId,command.body.entity_id,command.body.to_x,command.body.to_y,command.body.expected_turn_token,
           {request_id:command.body.request_id,combat_id:command.body.combat_id,
