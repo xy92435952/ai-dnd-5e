@@ -32,12 +32,12 @@ def ray_targets(spell, level, targets):
     return list(targets)
 
 
-async def validate_ray_targets(db, *, caster, caster_id, session, combat, enemies, targets):
+async def validate_ray_targets(db, *, caster, caster_id, session, combat, enemies, targets, check_casting=True):
     from services.combat_core_spell_service import resolve_target, field, sight_blocked
     from services.weapon_bond_service import plane_of
     from services.combat_spell_target_service import validate_spell_range
     from services.combat_charmed_service import is_charmed_by_target, CHARMED_HARMFUL_SPELL_ERROR
-    if 'silenced' in (field(caster, 'conditions', []) or []):
+    if check_casting and 'silenced' in (field(caster, 'conditions', []) or []):
         raise HTTPException(400, '灼热射线需要言语成分，沉默中无法施放。')
     positions = dict(combat.entity_positions or {}) if combat else {}
     validate_spell_range(target_ids=targets, positions=positions, caster_id=caster_id, spell_range_ft=24)
@@ -68,8 +68,8 @@ async def confirm_ray_spell(db, **kwargs):
     session, combat, caster = kwargs['session'], kwargs['combat_obj'], kwargs['caster']
     seq = pending.get('ray_sequence')
     origin = kwargs.get('save_origin') or (pending.get('hit_resolution') or {}).get('origin')
-    if not seq or not origin or origin.get('source') != 'spell_confirm':
-        raise HTTPException(400, '灼热射线请使用战斗施法面板；准备法术尚未接通。')
+    if not seq or not origin or origin.get('source') not in {'spell_confirm', 'ready_spell'}:
+        raise HTTPException(400, '灼热射线需要完整的逐束施法流程。')
     if not pending.get('cast_costs_paid'):
         await validate_ray_targets(db, caster=caster, caster_id=kwargs['caster_entity_id'],
             session=session, combat=combat, enemies=kwargs['enemies'], targets=seq['targets'])
@@ -116,9 +116,10 @@ async def confirm_ray_spell(db, **kwargs):
         pending.pop('attack_roll', None)
         kwargs['state'] = session.game_state or {}
         kwargs['enemies'] = list(kwargs['state'].get('enemies', []))
-        state = get_turn_state(combat, caster.id)
-        state['pending_spell'] = deepcopy(pending)
-        save_turn_state(combat, caster.id, state)
+        if origin['source'] == 'spell_confirm':
+            state = get_turn_state(combat, caster.id)
+            state['pending_spell'] = deepcopy(pending)
+            save_turn_state(combat, caster.id, state)
 
     latest = {r['target_id']: r for r in ray_target_results(results)}
     summary = '；'.join(f"第{r['index']}束 → {(r['target_state'] or {}).get('target_name', r['target_id'])}："
@@ -138,6 +139,9 @@ async def confirm_ray_spell(db, **kwargs):
     final.target_results = list(latest.values())
     final.log_dice_result['rays'] = deepcopy(results)
     final.log_dice_result['target_results'] = deepcopy(final.target_results)
+    if origin['source'] == 'ready_spell':
+        final.damage = sum(r['damage'] for r in results)
+        final.log_dice_result['damage'] = final.damage
     return final
 
 

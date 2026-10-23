@@ -35,6 +35,7 @@ export default function CombatOverlays({
   aoeLockedCenter,
   onResetAoeCenter,
   onCastSpell,
+  onReadySpell,
   onCloseSpell,
   onSpellHover,
   useBardicSpellSave,
@@ -93,6 +94,8 @@ export default function CombatOverlays({
           aoeHover={aoeLockedCenter || aoeHover}
           aoeLockedCenter={aoeLockedCenter}
           onCast={onCastSpell}
+          onReady={onReadySpell}
+          readyDisabled={isProcessing}
           onClose={onCloseSpell}
           onSpellHover={onSpellHover}
           onResetAoeCenter={onResetAoeCenter}

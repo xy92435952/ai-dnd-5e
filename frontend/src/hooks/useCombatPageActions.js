@@ -895,6 +895,8 @@ export function useCombatPageActions({
     checkNeedsRecovery,
     handleSpellHover,
     handleReadyAttack: options => handleCheckAction({ kind: 'ready_attack', targetId: selectedTarget, ...options }),
+    handleReadySpell: (spell, level, targetId) => handleCheckAction({ kind: 'ready_spell', targetId,
+      spellName: spell.name, spellLevel: spell.level === 0 ? 0 : level }),
     cuttingWordsConfirm,
     confirmCuttingWordsCheck,
     cancelCuttingWordsCheck,

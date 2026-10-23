@@ -475,16 +475,12 @@ async def resolve_ai_spell_action(
             return None
 
         if is_ray_spell(spell_data):
-            # Ready retains its gate until release/parent-movement continuation
-            # can carry multiple Shield decisions, including character casters.
-            if ready_cast:
-                return None
             from services.combat_ai_ray_service import validate_ai_ray_plan
             try:
                 ray_sequence = await validate_ai_ray_plan(db, caster=caster, caster_id=_caster_id(caster),
                     session=session, combat=combat, enemies=enemies, spell=spell_data, level=spell_level,
                     decision=decision, target_id=spell_target,
-                    legal_targets=all_characters if is_enemy else enemies_alive)
+                    legal_targets=all_characters if is_enemy else enemies_alive, ready_cast=ready_cast)
             except HTTPException:
                 return None
         if not is_cantrip and caster and not (ready_cast or {}).get('slot_already_consumed'):
@@ -521,9 +517,10 @@ async def resolve_ai_spell_action(
             'spell_name': spell_name, 'spell_target': spell_target, 'spell_data': deepcopy(spell_data),
             'spell_level': spell_level, 'spell_mod': spell_mod, 'spell_save_dc': spell_save_dc,
             'character_level': character_level, 'bonus_healing': bonus_healing, 'planned_area': None,
-            'ray_sequence': ray_sequence}
+            'ray_sequence': ray_sequence, 'ready_cast': deepcopy(ready_cast),
+            'actor_derived': deepcopy(actor_derived), 'allow_hit_reactions': allow_hit_reactions}
         return await resolve_ai_rays(db, session=session, combat=combat, caster=caster,
-            caster_id=caster_id, actor_name=actor_name, actor_derived=actor_derived, is_enemy=is_enemy,
+            caster_id=caster_id, actor_name=actor_name, actor_derived=context.get('actor_derived', actor_derived), is_enemy=is_enemy,
             enemies=enemies, all_characters=all_characters, context=context,
             spell_service_obj=spell_service_obj, roll_dice_func=roll_dice_func, resume_hit=resume_hit)
 

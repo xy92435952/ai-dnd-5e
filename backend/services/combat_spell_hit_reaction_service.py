@@ -28,6 +28,8 @@ class SpellHitPending(Exception):
 
 async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_state):
     if cast_state['origin'].get('source') == 'ready_spell':
+        if not cast_state['origin'].get('allow_hit_reactions', True):
+            return
         from services.combat_ready_spell_hit_service import stage_ready_spell_hit
         pending['slot_already_consumed'] = True
         return await stage_ready_spell_hit(db, session=session, combat=combat,

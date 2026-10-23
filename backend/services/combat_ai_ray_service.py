@@ -9,15 +9,16 @@ from services.combat_ray_spell_service import ray_targets, ray_target_results, v
 
 
 async def validate_ai_ray_plan(db, *, caster, caster_id, session, combat, enemies,
-        spell, level, decision, target_id, legal_targets):
+        spell, level, decision, target_id, legal_targets, ready_cast=None):
     if combat is None or session is None:
         raise HTTPException(400, '射线需要战斗中的实际位置。')
     targets = ray_targets(spell, level, decision.get('_ray_targets') or [target_id])
-    allowed = {str(t['id']) for t in legal_targets if t.get('hp_current', 0) > 0}
+    allowed = {str(t['id']) for t in legal_targets if t.get('hp_current', 0) > 0
+        or ready_cast and str(t['id']) == ready_cast.get('target_id')}
     if any(t not in allowed for t in targets):
         raise HTTPException(400, '射线计划包含当前不可攻击的目标。')
     await validate_ray_targets(db, caster=caster, caster_id=caster_id, session=session,
-        combat=combat, enemies=enemies, targets=targets)
+        combat=combat, enemies=enemies, targets=targets, check_casting=not ready_cast)
     return {'targets': targets, 'index': 0, 'results': [], 'reactions': []}
 
 
@@ -69,8 +70,16 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
                 grid_data=combat.grid_data, turn_states=combat.turn_states,
                 roll_dice_func=roll_dice_func, refresh_target=True)
             context.update(attack_roll=attack, attack_target_name=name)
-            await stage_ai_spell_hit(db, session=session, combat=combat, caster_id=caster_id,
-                caster_name=actor_name, context=context)
+            if context.get('ready_cast'):
+                if context.get('allow_hit_reactions', True):
+                    from services.combat_ready_spell_hit_service import stage_ready_spell_hit
+                    await stage_ready_spell_hit(db, session=session, combat=combat, caster_id=caster_id,
+                        caster_name=actor_name, ready_action=context['ready_cast'], spell=spell,
+                        spell_name=context['spell_name'], target_id=target_id, attack_roll=attack,
+                        context=context, engine='enemy')
+            else:
+                await stage_ai_spell_hit(db, session=session, combat=combat, caster_id=caster_id,
+                    caster_name=actor_name, context=context)
         application = await apply_confirmed_spell_effects(db, session=session, combat=combat,
             session_id=session.id, caster_id=caster_id, enemies=enemies, target_ids=[target_id],
             is_aoe=False, spell_type='damage', spell_name=context['spell_name'],

@@ -19,6 +19,7 @@ import { SpellIcon } from '../Icons'
 import SpellModalTabs from './SpellModalTabs'
 import SpellModalList from './SpellModalList'
 import SpellModalActions from './SpellModalActions'
+import ReadySpellControl from './ReadySpellControl'
 import SpellCastPlan from './SpellCastPlan'
 import SpellPointPicker from './SpellPointPicker'
 import {
@@ -44,6 +45,8 @@ export default function SpellModal({
   aoeHover = null,
   aoeLockedCenter = null,
   onCast,
+  onReady,
+  readyDisabled = false,
   onClose,
   onSpellHover,
   onResetAoeCenter,
@@ -212,6 +215,8 @@ export default function SpellModal({
             : onCast(spell, castLevel)}
           onClose={onClose}
         />
+        <ReadySpellControl spell={selectedSpell} level={level} targetId={selectedTarget} playerId={playerId}
+          combat={combat} slots={slots} metamagic={metamagic} disabled={readyDisabled} onReady={onReady} />
       </section>
     </div>
   )

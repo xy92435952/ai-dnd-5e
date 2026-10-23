@@ -55,6 +55,9 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
             is_ranged: Boolean(intent.isRanged) })
           if (intent.precision) body.attack_maneuver = 'precision'
           else if (intent.attackManeuver === 'lunging' && !intent.isRanged) body.attack_maneuver = 'lunging'
+        } else if (intent.kind === 'ready_spell') {
+          Object.assign(body, { entity_id: actorId, target_id: intent.targetId,
+            action_type: 'spell', spell_name: intent.spellName, spell_level: intent.spellLevel })
         } else if (intent.kind === 'move') {
           Object.assign(body,{entity_id:actorId,to_x:intent.x,to_y:intent.y})
           if (intent.evasiveFootwork) body.evasive_footwork = true
@@ -80,11 +83,13 @@ export function useCombatCheckActions({ sessionId, combat, actorId, actor, canAc
         }
         remember(command)
       }
-      const result = command.kind === 'ready_attack'
+      const result = ['ready_attack', 'ready_spell'].includes(command.kind)
         ? await gameApi.readyAction(sessionId, command.body.entity_id, command.body.target_id, {
           combatId: command.body.combat_id, expectedTurnToken: command.body.expected_turn_token,
           requestId: command.body.request_id, isRanged: command.body.is_ranged,
-          attackManeuver: command.body.attack_maneuver })
+          attackManeuver: command.body.attack_maneuver,
+          ...(command.kind === 'ready_spell' ? { actionType: 'spell', spellName: command.body.spell_name,
+            spellLevel: command.body.spell_level } : {}) })
         : command.kind === 'move'
         ? await gameApi.move(sessionId,command.body.entity_id,command.body.to_x,command.body.to_y,command.body.expected_turn_token,
           {request_id:command.body.request_id,combat_id:command.body.combat_id,

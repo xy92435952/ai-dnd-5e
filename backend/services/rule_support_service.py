@@ -62,7 +62,7 @@ def spell_support(name, spell):
                 '目前自动使用最低可用普通法术位；施法成分、契约及种族资源尚未完整接入。'])
     if canonical == 'Scorching Ray':
         return support_entry('simplified', '战斗面板可按顺序分配每束射线；独立攻击、伤害和护盾选择，整次施法消耗一个法术位。',
-            combat_mode='action', limitations=['本次施法开始前确定全部目标与顺序；AI默认集火，准备动作尚未接通。',
+            combat_mode='action', limitations=['本次施法开始前确定全部目标与顺序；AI默认集火，准备动作沿用单个移动触发目标并向其释放全部射线。',
                 '仍沿用普通法术伤害的专注检定；吸收元素、伤后反应和专注不屈选择窗口待接入。',
                 '完整施法成分、失去视野时的盲射及怪物护盾决策尚未实现。'])
     if canonical == 'Eldritch Blast':

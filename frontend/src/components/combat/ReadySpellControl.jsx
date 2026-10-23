@@ -1,0 +1,33 @@
+import { spellRayCount } from '../../utils/spellRays'
+
+export default function ReadySpellControl({ spell, level, targetId, playerId, combat, slots,
+  metamagic, disabled, onReady }) {
+  if (!spell || !onReady) return null
+  const actor = combat?.entities?.[playerId] || combat?.player
+  const turn = combat?.turn_states?.[playerId] || {}
+  const target = combat?.entities?.[targetId]
+  const rays = spellRayCount(spell, level)
+  const slot = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'][level - 1]
+  const reason = disabled ? '请先完成当前操作'
+    : !target || targetId === playerId ? '先在棋盘选择另一名生物作为移动触发目标'
+    : spell.support?.combat_mode === 'unavailable' ? '此法术尚未接入战斗效果'
+    : spell.aoe || spell.teleport_range || spell.hp_pool_dice || /self|自身/i.test(String(spell.range)) ? '当前准备法术使用单个触发目标'
+    : /bonus|reaction|附赠|反应/i.test(spell.casting_time || '') ? '准备法术的施法时间必须为一个动作'
+    : metamagic ? '准备法术暂不支持超魔组合，请选择普通施法'
+    : turn.action_used ? '本回合动作已使用'
+    : spell.level > 0 && turn.bonus_spell_cast ? '本回合施放附赠动作法术后只能再施放动作戏法'
+    : actor?.conditions?.includes('silenced') ? '沉默中无法准备需要言语成分的法术'
+    : actor?.class_resources?.wild_shape_active && (actor.level || 1) < 18 ? '野性变身中不能准备法术'
+    : spell.level > 0 && !(slots?.[slot] > 0) ? '没有所选环级的法术位'
+    : ''
+  return <div className="spell-modal-actions" aria-label="准备所选法术">
+    <button type="button" className="btn-fantasy" disabled={Boolean(reason)} title={reason || '消耗动作准备，目标移动时再选择是否释放'}
+      onClick={() => onReady(spell, spell.level === 0 ? 0 : level, targetId)}>准备【{spell.name}】</button>
+    <div className="spell-modal-action-status">
+      {reason || `等待${target.name || '目标'}移动时选择释放。${rays ? `全部 ${rays} 束射线集中该目标。` : ''}`}
+      {' '}现在消耗动作{spell.level > 0 ? '和一个所选环级法术位' : ''}，并开始专注；触发时消耗反应。
+      射程在释放时检查；未释放或失去专注不会退还法术位。
+      {actor?.concentration && ' 这会结束当前专注。'}
+    </div>
+  </div>
+}

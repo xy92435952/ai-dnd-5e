@@ -41,6 +41,15 @@ it('uses the server learned list instead of offering every maneuver', () => {
   expect(screen.queryByRole('button', { name: /缴械/ })).not.toBeInTheDocument()
 })
 
+it('wires the Ready spell declaration from the spell modal to its owner', async () => {
+  const ready = vi.fn(), spell = { name: '灼热射线', name_en: 'Scorching Ray', level: 2, type: 'damage', casting_time: 'action' }
+  renderOverlays({ spellModalOpen: true, playerAvailableSpells: [spell], spellQuickPick: spell.name,
+    selectedTarget: 'foe', playerSpellSlots: { '2nd': 1 }, onReadySpell: ready,
+    combat: { entities: { 'hero-1': { name: '法师', hp_current: 20 }, foe: { name: '敌人', hp_current: 30 } } } })
+  fireEvent.click(await screen.findByRole('button', { name: '准备【灼热射线】' }))
+  expect(ready).toHaveBeenCalledWith(spell, 2, 'foe')
+})
+
 describe('CombatOverlays', () => {
   it('renders combat errors as a stable alert toast', () => {
     renderOverlays({ error: '目标超出法术射程' })

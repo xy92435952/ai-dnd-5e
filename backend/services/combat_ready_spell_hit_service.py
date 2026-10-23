@@ -41,12 +41,18 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
     prompt = await offer_incoming_reaction(db, session, combat, target, incoming)
     if not prompt:
         return
+    from services.combat_ray_spell_service import ray_target_results
+    seq = (context.get('pending') or context).get('ray_sequence')
+    completed = deepcopy(seq['results']) if seq else []
+    damage = sum(r['damage'] for r in completed)
+    targets = ray_target_results(completed)
+    progress = f"第{seq['index'] + 1}/{len(seq['targets'])}束射线，" if seq else ''
     state = get_turn_state(combat, caster_id)
     # Releasing Ready spends its reaction now, even if Shield later blocks it.
     state['reaction_used'] = True
     state.pop('ready_action', None)
     state['ready_action_resolved'] = {'action_type': 'spell', 'spell_name': spell_name,
-        'target_id': str(target_id), 'damage': 0, 'awaiting_damage': True}
+        'target_id': str(target_id), 'damage': damage, 'awaiting_damage': True}
     state[FRAME] = {'combat_id': str(combat.id), 'turn_token': turn_token(combat),
         'pending_reaction_id': incoming['pending_reaction_id'], 'target_id': str(target_id),
         'ready_action': deepcopy(ready_action), 'spell': deepcopy(spell),
@@ -58,20 +64,24 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
         'actor_id': str(caster_id), 'actor_name': caster_name, 'actor_is_enemy': engine == 'enemy',
         'target_id': str(target_id), 'target_name': target.name, 'spell_name': spell_name,
         'spell_level': ready_action.get('spell_level', 0), 'attack_result': deepcopy(attack_roll),
-        'damage': 0, 'heal': 0, 'awaiting_damage': True, 'pending_defense': True,
+        'damage': damage, 'heal': 0, 'awaiting_damage': True, 'pending_defense': True,
+        **({'dice_detail': {'rays': completed}, 'target_results': targets,
+            'target_state': targets[-1] if targets else None,
+            'target_new_hp': targets[-1]['new_hp'] if targets else None} if seq else {}),
         'reaction_prompt': prompt, 'turn_state': public_move_state(state),
-        'narration': f'{caster_name}释放准备法术{spell_name}，等待{target.name}选择护盾术。'})
+        'narration': f'{caster_name}释放准备法术{spell_name}，{progress}等待{target.name}选择护盾术。'})
 
 
 async def resolve_ready_spell_hit(db, *, session, combat, character, req):
-    from services.combat_move_continuation_service import PENDING_MOVE
+    from services.combat_movement_frame_service import movement_frame, save_movement_frame
     ts = get_turn_state(combat, character.id)
     incoming, _ = require_reaction_trigger(combat, character.id, req, ts)
     caster_id = incoming.get('ready_spell_hit_owner_id')
     caster_ts = get_turn_state(combat, caster_id)
     frame = deepcopy(caster_ts.get(FRAME) or {})
     owner_id = incoming.get('movement_owner_id') or str(character.id)
-    parent = get_turn_state(combat, owner_id).get(PENDING_MOVE) or {}
+    depth = (frame.get('ready_action') or {}).get('_movement_depth', 0)
+    parent = movement_frame(combat, owner_id, depth) or {}
     entries = parent.get('ready_actions') or []
     if (frame.get('combat_id') != str(combat.id) or frame.get('turn_token') != turn_token(combat)
             or frame.get('target_id') != str(character.id) or req.pending_spell_id
@@ -111,6 +121,53 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req):
     caster_ts.pop(FRAME, None)
     save_turn_state(combat, caster_id, caster_ts)
     ready, spell = frame['ready_action'], frame['spell']
+    seq = (context.get('pending') or context).get('ray_sequence')
+    if seq:
+        from services.combat_reaction_command_service import reaction_command_payload
+        seq['reactions'].append({'key': f'reaction:{req.pending_reaction_id}',
+            'actor_id': str(character.id), 'payload': reaction_command_payload(req)})
+    try:
+        ready_result = await _resume_ready_hit(db, session=session, combat=combat, character=character,
+            req=req, effect=effect, frame=frame, context=context, caster_id=caster_id)
+        ready_result.update(awaiting_damage=False, pending_defense=False)
+        ready_result['turn_state']['ready_action_resolved']['awaiting_damage'] = False
+        save_turn_state(combat, caster_id, ready_result['turn_state'])
+    except ReadySpellHitPending as waiting:
+        ready_result = waiting.result
+    parent = movement_frame(combat, owner_id, depth)
+    parent['ready_actions'][-1] = deepcopy(ready_result)
+    save_movement_frame(combat, owner_id, parent)
+    response = {'action': 'spell', 'reaction_type': req.reaction_type, 'reaction_resolved': True,
+        'pending_reaction_id': req.pending_reaction_id, 'pending_defense': ready_result['pending_defense'],
+        'reaction_effect': {**effect, 'class_resources': dict(character.class_resources or {})},
+        'remaining_slots': dict(character.spell_slots or {}), 'class_resources': dict(character.class_resources or {}),
+        'damage': ready_result['damage'], 'target_state': ready_result.get('target_state'),
+        'target_new_hp': character.hp_current, 'target_results': ready_result.get('target_results', []),
+        'narration': ready_result['narration'],
+        'dice_result': {'type': 'ready_action', 'actor_id': caster_id, 'attack': deepcopy(roll),
+            'dice': ready_result.get('dice_detail'), 'spell': {'name': ready['spell_name']},
+            'damage': ready_result['damage'], 'reaction_effect': effect}}
+    if seq:
+        # Movement parents refresh their own receipts after this function returns.
+        # Refresh the spell part too, so an earlier Shield receipt cannot revive
+        # a stale partial HP/damage result when its parent has finished.
+        from services.combat_command_service import combat_receipt, remember_combat_response
+        for receipt in seq['reactions'][:-1]:
+            record = combat_receipt(session, receipt['key'])
+            if record and record.response:
+                previous = deepcopy(record.response)
+                for key in ('damage', 'target_state', 'target_new_hp', 'target_results', 'pending_defense', 'narration'):
+                    previous[key] = deepcopy(response[key])
+                previous['dice_result']['dice'] = deepcopy(response['dice_result']['dice'])
+                previous['dice_result']['damage'] = response['damage']
+                previous['remaining_slots'] = dict(character.spell_slots or {})
+                remember_combat_response(session, key=receipt['key'], combat_id=str(combat.id),
+                    actor_id=receipt['actor_id'], payload=receipt['payload'], response=previous)
+    return response
+
+
+async def _resume_ready_hit(db, *, session, combat, character, req, effect, frame, context, caster_id):
+    ready, spell = frame['ready_action'], frame['spell']
     enemies = list((session.game_state or {}).get('enemies') or [])
     from services.combat_ready_action_service import finish_character_ready_spell, finish_enemy_ready_spell
     if frame['engine'] == 'character':
@@ -129,12 +186,15 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req):
             result=result, turn_state=get_turn_state(combat, caster_id), enemies=enemies)
     else:
         from services.combat_ai_spell_service import resolve_ai_spell_action
+        from services.character_roster import CharacterRoster
+        from services.combat_ready_action_service import _character_ai_spell_snapshot
         caster = next((enemy for enemy in enemies if str(enemy.get('id')) == caster_id), None)
         if not caster:
             raise HTTPException(409, '原准备法术的施法者已离场，请刷新。')
         result = await resolve_ai_spell_action(db, session=session, actor_name=caster['name'], is_enemy=True,
             caster=caster, actor_derived={}, decided_target_id=str(character.id), decided_reason='', decision={},
-            state=session.game_state or {}, enemies=enemies, enemies_alive=[], all_characters=[],
+            state=session.game_state or {}, enemies=enemies, enemies_alive=[],
+            all_characters=[_character_ai_spell_snapshot(c) for c in await CharacterRoster(db, session).party()],
             combat=combat, resume_hit=context)
         refresh_defender(result, character, req, effect)
         ready_result = finish_enemy_ready_spell(db=db, session=session, combat=combat, actor_id=caster_id,
@@ -143,22 +203,7 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req):
         from sqlalchemy.orm.attributes import flag_modified
         session.game_state = {**(session.game_state or {}), 'enemies': enemies}
         flag_modified(session, 'game_state')
-    ready_result.update(awaiting_damage=False, pending_defense=False)
-    ready_result['turn_state']['ready_action_resolved']['awaiting_damage'] = False
-    save_turn_state(combat, caster_id, ready_result['turn_state'])
-    state = get_turn_state(combat, owner_id)
-    parent = deepcopy(state[PENDING_MOVE])
-    parent['ready_actions'][-1] = deepcopy(ready_result)
-    state[PENDING_MOVE] = parent
-    save_turn_state(combat, owner_id, state)
-    return {'action': 'spell', 'reaction_type': req.reaction_type, 'reaction_resolved': True,
-        'pending_reaction_id': req.pending_reaction_id, 'pending_defense': False,
-        'reaction_effect': {**effect, 'class_resources': dict(character.class_resources or {})},
-        'remaining_slots': dict(character.spell_slots or {}), 'class_resources': dict(character.class_resources or {}),
-        'damage': result.damage, 'target_state': result.target_state, 'target_new_hp': character.hp_current,
-        'narration': ready_result['narration'],
-        'dice_result': {'type': 'ready_action', 'attack': deepcopy(roll), 'dice': result.dice_detail,
-            'spell': {'name': ready['spell_name']}, 'damage': result.damage, 'reaction_effect': effect}}
+    return ready_result
 
 
 def refresh_defender(result, character, req, effect):

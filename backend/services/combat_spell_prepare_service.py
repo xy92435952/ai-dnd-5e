@@ -69,18 +69,22 @@ async def prepare_spell_roll(
     skip_turn_state_validation: bool = False,
     skip_slot_validation: bool = False,
     store_pending_spell_result: bool = True,
+    release_readied_spell: bool = False,
 ) -> PreparedSpellRoll:
     from services.rule_support_service import spell_admission_error
-    support_error = spell_admission_error(spell_name, spell) or third_caster_spell_access_error(caster, spell_name, spell, spell_level)
+    support_error = spell_admission_error(spell_name, spell) or (
+        third_caster_spell_access_error(caster, spell_name, spell, spell_level) if not release_readied_spell else None)
     if support_error:
         raise CombatSpellRollError(400, support_error)
     try:
-        validate_can_take_action(caster)
+        if not release_readied_spell:
+            validate_can_take_action(caster)
     except CombatActionRuleError as exc:
         raise CombatSpellRollError(exc.status_code, exc.detail) from exc
 
     from services.metamagic_service import tune_spell
-    spell = tune_spell(caster, spell, metamagic)
+    if not release_readied_spell:
+        spell = tune_spell(caster, spell, metamagic)
     is_cantrip = spell["level"] == 0
     action_cost = spell_action_cost(spell)
     spell_turn_state = get_turn_state(combat_obj, caster_id) if combat_obj else dict(default_turn_state)
@@ -146,7 +150,7 @@ async def prepare_spell_roll(
     if planned_rays is not None:
         from services.combat_ray_spell_service import validate_ray_targets
         await validate_ray_targets(db, caster=caster, caster_id=caster_id, session=session,
-            combat=combat_obj, enemies=enemies, targets=planned_rays)
+            combat=combat_obj, enemies=enemies, targets=planned_rays, check_casting=not release_readied_spell)
 
     positions = dict(combat_obj.entity_positions or {}) if combat_obj else {}
     validate_spell_range(

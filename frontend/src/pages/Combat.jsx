@@ -599,6 +599,12 @@ export default function Combat() {
           setAoeHover(null)
         }}
         onCastSpell={handleCastSpell}
+        onReadySpell={(spell, level, targetId) => {
+          setSpellModalOpen(false)
+          setSpellQuickPick(null)
+          clearAoePreview()
+          return actions.handleReadySpell(spell, level, targetId)
+        }}
         useBardicSpellSave={useBardicSpellSave}
         onToggleBardicSpellSave={() => setUseBardicSpellSave(value => !value)}
         onCloseSpell={() => {

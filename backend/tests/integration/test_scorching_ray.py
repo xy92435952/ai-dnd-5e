@@ -275,15 +275,16 @@ async def test_multiplayer_private_shield_and_control_transfer(client, db_sessio
     assert root.status_code == 200 and root.json()['damage'] == 12, root.text
 
 
-async def test_ready_rejects_before_slot_payment(client, db_session, rays):
+async def test_ready_pays_once_and_holds_the_spell_until_a_trigger(client, db_session, rays):
     session, caster, combat, headers, _ = rays
     result = await client.post(f'/game/combat/{session.id}/ready-action', headers=headers, json={
         'entity_id': caster.id, 'action_type': 'spell', 'target_id': 'target', 'trigger': 'target_moves',
         'spell_name': '灼热射线', 'spell_level': 2, 'expected_turn_token': f'1:0:{caster.id}'})
-    assert result.status_code == 400, result.text
+    assert result.status_code == 200, result.text
     await db_session.refresh(caster)
     await db_session.refresh(combat)
-    assert caster.spell_slots['2nd'] == 2 and not combat.turn_states.get(caster.id, {}).get('action_used')
+    assert caster.spell_slots['2nd'] == 1 and combat.turn_states[caster.id]['action_used']
+    assert caster.concentration == '准备法术: 灼热射线'
 
 
 @pytest.mark.parametrize('kind', ['opening', 'weapon_critical', 'prone_far', 'paralyzed_near', 'surge', 'concentration', 'death_saves'])
