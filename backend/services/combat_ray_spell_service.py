@@ -112,6 +112,7 @@ async def confirm_ray_spell(db, **kwargs):
             'raw_damage': application.result_damage, 'dice_detail': deepcopy(application.dice_detail),
             'target_state': deepcopy(application.target_state)})
         seq['index'] += 1
+        pending.pop('ray_damage', None)
         pending.pop('hit_resolution', None)
         pending.pop('attack_roll', None)
         kwargs['state'] = session.game_state or {}
@@ -164,7 +165,8 @@ async def resume_ray_reaction(db, *, session, combat, caster, character, pending
     seq['reactions'].append({'actor_id': str(character.id), 'key': f'reaction:{req.pending_reaction_id}',
         'payload': reaction_command_payload(req), 'pending_reaction_id': req.pending_reaction_id,
         'effect': deepcopy(effect), 'kind': req.reaction_type})
-    text = f"{character.name}{'施放护盾术' if req.reaction_type == 'shield' else '放弃护盾术'}，继续结算第{seq['index'] + 1}束射线。"
+    from services.combat_spell_damage_choice_service import reaction_label
+    text = f"{character.name}{reaction_label(req.reaction_type)}，继续结算第{seq['index'] + 1}束射线。"
     db.add(GameLog(session_id=session.id, role='system', content=text, log_type='combat',
         dice_result={'reaction_type': req.reaction_type, 'reaction_effect': deepcopy(effect)}))
     confirmed = None

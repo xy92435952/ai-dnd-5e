@@ -463,6 +463,7 @@ async def apply_spell_damage_to_target(
     spell: dict[str, Any] | None = None,
     damage_components: list[dict[str, Any]] | None = None,
     session=None,
+    damage_resolution=None,
 ):
     """Apply spell damage to an enemy dict or Character and return response result plus conc log."""
     damage_type = resolve_spell_damage_type(spell_name, spell)
@@ -537,6 +538,13 @@ async def apply_spell_damage_to_target(
             damage_before_resistance,
             damage_type,
         )
+    if damage_resolution is not None:
+        # This hit already passed the shared reaction/resistance ordering.
+        applied_damage = damage_resolution['damage']
+        damage_before_resistance = damage_resolution['raw_damage']
+        resistance_applied = damage_resolution['resistance_applied']
+        component_results = [dict(item, damage=item['damage_after_resistance'])
+            for item in damage_resolution['components']]
     damage_result = apply_character_damage(target_character, applied_damage, is_critical=is_critical)
     concentration_log = await do_concentration_check(target_character, applied_damage, session_id)
     if (

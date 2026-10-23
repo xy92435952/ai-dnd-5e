@@ -26,7 +26,7 @@ class SpellHitPending(Exception):
         super().__init__('Waiting for the spell target to choose Shield')
 
 
-async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_state):
+async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_state, damage_checkpoint=None):
     if cast_state['origin'].get('source') == 'ready_spell':
         if not cast_state['origin'].get('allow_hit_reactions', True):
             return
@@ -36,7 +36,7 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
             caster_id=str(caster.id), caster_name=caster.name, ready_action=cast_state['origin']['ready_action'],
             spell=spell, spell_name=pending['spell_name'], target_id=pending['target_ids'][0],
             attack_roll=pending.get('attack_roll'), context={'pending': pending, 'cast_state': cast_state},
-            engine='character')
+            engine='character', damage_checkpoint=damage_checkpoint)
     from services.combat_magic_missile_service import (
         is_magic_missile, magic_missile_trigger, shield_blocks_magic_missile,
     )
@@ -50,13 +50,19 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
     if (not target or str(target.session_id) != str(session.id)
             or shield_blocks_magic_missile(pending['spell_name'], spell, target)):
         return
-    if missile:
+    if damage_checkpoint is not None:
+        from services.combat_spell_damage_choice_service import damage_trigger
+        incoming = damage_trigger(target, caster_id=caster.id, caster_name=caster.name,
+            attack_roll=pending['attack_roll'], spell=spell, checkpoint=damage_checkpoint,
+            spell_name=pending['spell_name'], sequence=pending.get('ray_sequence'))
+    elif missile:
         incoming = magic_missile_trigger(caster, target, spell_name=pending['spell_name'])
     else:
         incoming = capture_incoming_hit(target, attacker_id=caster.id, attacker_name=caster.name,
             attack_roll=pending['attack_roll'], damage=0, damage_type=None,
             is_ranged=spell_attack_is_ranged(spell))
-    incoming.update(resolution_stage=STAGE, spell_hit_owner_id=str(caster.id))
+    incoming.update(resolution_stage='before_damage' if damage_checkpoint is not None else STAGE,
+        spell_hit_owner_id=str(caster.id))
     prompt = await offer_incoming_reaction(db, session, combat, target, incoming)
     if not prompt:
         return
@@ -85,13 +91,18 @@ async def resolve_spell_hit(db, *, session, combat, character, req):
             or not pending or frame.get('pending_spell_id') != pending.get('pending_spell_id')
             or pending.get('target_ids') != [str(character.id)]):
         raise HTTPException(409, '原法术的命中确认已变化，请刷新。')
-    if req.reaction_type not in {'shield', 'decline'}:
+    damage_choice = incoming.get('resolution_stage') == 'before_damage'
+    if not damage_choice and req.reaction_type not in {'shield', 'decline'}:
         raise HTTPException(409, '请先完成本次法术的护盾术选择。')
     caster = await db.get(Character, caster_id)
     cancelled = not caster or str(caster.session_id) != str(session.id)
     missile = incoming.get('trigger') == 'magic_missile'
     effect = {'hit_blocked': False}
-    if req.reaction_type == 'shield' and not cancelled:
+    if damage_choice and not cancelled:
+        from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
+        effect = choose_spell_damage_reaction(character=character, combat=combat, state=target_state,
+            incoming=incoming, req=req, checkpoint=pending['ray_damage'])
+    elif req.reaction_type == 'shield' and not cancelled:
         from services.combat_action_rules_service import can_take_reaction
         from services.metamagic_service import tune_spell
         _, _, available = build_reaction_prompt(character, target_state, character.id,

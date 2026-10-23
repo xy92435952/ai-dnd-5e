@@ -340,11 +340,12 @@ async def test_each_ray_reads_current_state(client, db_session, rays, combat_ser
         assert target.death_saves['failures'] == 3 and get_life_state(target) == 'dead'
 
 
-async def test_quickened_self_target_cannot_use_same_turn_shield(client, db_session, rays, combat_server_dice):
+@pytest.mark.parametrize('defense_spell', ['Shield', 'Absorb Elements'])
+async def test_quickened_self_target_cannot_use_same_turn_reaction_spell(client, db_session, rays, combat_server_dice, defense_spell):
     _, caster, _, headers, body = rays
     caster.char_class, caster.subclass, caster.level = 'Sorcerer', '', 5
     caster.derived = {**calc_derived('Sorcerer', 5, caster.ability_scores), 'ac': 10}
-    caster.known_spells = ['Scorching Ray', 'Shield']
+    caster.known_spells = ['Scorching Ray', defense_spell]
     caster.spell_slots = {**caster.spell_slots, '1st': 2}
     caster.class_resources = {'sorcery_points': 2}
     caster.hp_current = 100

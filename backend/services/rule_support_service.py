@@ -58,12 +58,12 @@ def spell_support(name, spell):
             limitations=['采用当前 5 尺方格战场；光照、材料和装备掉落细节未完整模拟。'])
     if canonical == 'Absorb Elements':
         return support_entry('simplified', '通过元素伤害反应提示使用；抗性到下一回合开始，附伤限下一回合首次近战命中，含武器、徒手及近战法术。',
-            combat_mode='reaction', limitations=['仅覆盖已实现的受伤触发入口；法术攻击的完整防御反应窗口尚未接通。',
+            combat_mode='reaction', limitations=['已接灼热射线逐束伤害减免；其他法术攻击和范围伤害的完整防御反应窗口仍待接入。',
                 '目前自动使用最低可用普通法术位；施法成分、契约及种族资源尚未完整接入。'])
     if canonical == 'Scorching Ray':
-        return support_entry('simplified', '战斗面板可按顺序分配每束射线；独立攻击、伤害和护盾选择，整次施法消耗一个法术位。',
+        return support_entry('simplified', '战斗面板可按顺序分配每束射线；独立攻击、护盾及伤害减免选择，整次施法消耗一个法术位。',
             combat_mode='action', limitations=['本次施法开始前确定全部目标与顺序；AI默认集火，准备动作沿用单个移动触发目标并向其释放全部射线。',
-                '仍沿用普通法术伤害的专注检定；吸收元素、伤后反应和专注不屈选择窗口待接入。',
+                '吸收元素、灵巧闪避与切割之语伤害减免已接入；仍沿用普通法术专注检定，伤后反应和专注不屈选择窗口待接入。',
                 '完整施法成分、失去视野时的盲射及怪物护盾决策尚未实现。'])
     if canonical == 'Eldritch Blast':
         return support_entry('simplified', '当前仅结算一条1d10射线；高等级多束攻击尚未接通。',

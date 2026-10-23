@@ -172,6 +172,8 @@ async def apply_confirmed_spell_effects(
     resolve_damage: Callable[[str, int, int], tuple[int, dict]],
     resolve_heal: Callable[[str, int, int, bool], tuple[int, dict]],
     resolved_saves=None,
+    damage_checkpoint=None,
+    before_damage=None,
 ) -> SpellApplicationResult:
     result = SpellApplicationResult()
     from services.combat_core_spell_service import core_spell_kind, apply_core_spell
@@ -337,72 +339,98 @@ async def apply_confirmed_spell_effects(
                 bardic_spend_state=bardic_spend_state,
             )
             return result
-        result.result_damage, result.dice_detail = resolve_spell_roll_amount(
-            spell_type=spell_type,
-            spell_name=spell_name,
-            spell_level=spell_level,
-            spell_mod=spell_mod,
-            bonus_healing=bonus_healing,
-            damage_values=damage_values,
-            is_crit=is_crit,
-            resolve_damage=resolve_damage,
-            resolve_heal=resolve_heal,
-        )
-        from services.combat_feinting_service import feint_damage
-        maneuver_damage = feint_damage(attack_roll)
-        if maneuver_damage:
-            result.result_damage += maneuver_damage['total']
-            result.dice_detail['maneuver_damage'] = maneuver_damage
-            result.dice_detail['total'] = result.result_damage
-        if attack_roll is not None:
-            result.dice_detail["attack_roll"] = attack_roll
-            result.dice_detail["is_crit"] = bool(is_crit)
-        save_ability = spell.get("save")
-        save_result = await roll_spell_save(
-            db,
-            enemies,
-            target_id,
-            save_ability=save_ability,
-            spell_save_dc=spell_save_dc,
-            caster_id=caster_id, combat=combat, session=session,
-            use_bardic_inspiration=use_bardic_inspiration,
-            bardic_inspiration_roll=bardic_inspiration_roll,
-            bardic_target_id=bardic_target_id,
-            bardic_spend_state=bardic_spend_state,
-            resolved_saves=resolved_saves,
-        )
-        target = next((enemy for enemy in enemies if enemy.get("id") == target_id), None)
-        if target is None:
-            target = await db.get(Character, target_id)
-        save_damage = resolve_save_damage(
-            result.result_damage,
-            save_result=save_result,
-            save_ability=save_ability,
-            half_on_save=spell_half_on_save(spell, default=False),
-            target=target,
-        )
-        damage_components = resolve_spell_damage_components(
-            spell_name,
-            spell,
-            dice_detail=result.dice_detail,
-            total_damage=result.result_damage,
-        )
-        if target is not None and attack_hit is True:
-            from services.combat_spell_hit_rider_service import add_spell_hit_riders
-            caster = await db.get(Character, caster_id) if caster_id else None
-            result.result_damage, result.dice_detail, damage_components = add_spell_hit_riders(
-                caster=caster, combat=combat, spell_name=spell_name, spell=spell, attack_roll=attack_roll,
-                damage=result.result_damage, dice_detail=result.dice_detail, components=damage_components)
-            # An attack spell has no damage save; retain the complete hit total.
-            if result.dice_detail.get('absorb_elements'):
-                save_damage['damage'] = result.result_damage
-        save_components = apply_save_to_damage_components(
-            damage_components,
-            save_result=save_result,
-            save_ability=save_ability,
-            half_on_save=spell_half_on_save(spell, default=False),
-            target=target,
-        )
+        if damage_checkpoint and damage_checkpoint.get('rolled'):
+            from copy import deepcopy
+            result.result_damage = damage_checkpoint['raw_damage']
+            result.dice_detail = deepcopy(damage_checkpoint['dice_detail'])
+            save_damage = deepcopy(damage_checkpoint['save_damage'])
+            save_result = deepcopy(damage_checkpoint['save_result'])
+            save_components = deepcopy(damage_checkpoint['components'])
+        else:
+            result.result_damage, result.dice_detail = resolve_spell_roll_amount(
+                spell_type=spell_type,
+                spell_name=spell_name,
+                spell_level=spell_level,
+                spell_mod=spell_mod,
+                bonus_healing=bonus_healing,
+                damage_values=damage_values,
+                is_crit=is_crit,
+                resolve_damage=resolve_damage,
+                resolve_heal=resolve_heal,
+            )
+            from services.combat_feinting_service import feint_damage
+            maneuver_damage = feint_damage(attack_roll)
+            if maneuver_damage:
+                result.result_damage += maneuver_damage['total']
+                result.dice_detail['maneuver_damage'] = maneuver_damage
+                result.dice_detail['total'] = result.result_damage
+            if attack_roll is not None:
+                result.dice_detail["attack_roll"] = attack_roll
+                result.dice_detail["is_crit"] = bool(is_crit)
+            save_ability = spell.get("save")
+            save_result = await roll_spell_save(
+                db,
+                enemies,
+                target_id,
+                save_ability=save_ability,
+                spell_save_dc=spell_save_dc,
+                caster_id=caster_id, combat=combat, session=session,
+                use_bardic_inspiration=use_bardic_inspiration,
+                bardic_inspiration_roll=bardic_inspiration_roll,
+                bardic_target_id=bardic_target_id,
+                bardic_spend_state=bardic_spend_state,
+                resolved_saves=resolved_saves,
+            )
+            target = next((enemy for enemy in enemies if enemy.get("id") == target_id), None)
+            if target is None:
+                target = await db.get(Character, target_id)
+            save_damage = resolve_save_damage(
+                result.result_damage,
+                save_result=save_result,
+                save_ability=save_ability,
+                half_on_save=spell_half_on_save(spell, default=False),
+                target=target,
+            )
+            damage_components = resolve_spell_damage_components(
+                spell_name,
+                spell,
+                dice_detail=result.dice_detail,
+                total_damage=result.result_damage,
+            )
+            if target is not None and attack_hit is True:
+                from services.combat_spell_hit_rider_service import add_spell_hit_riders
+                caster = await db.get(Character, caster_id) if caster_id else None
+                result.result_damage, result.dice_detail, damage_components = add_spell_hit_riders(
+                    caster=caster, combat=combat, spell_name=spell_name, spell=spell, attack_roll=attack_roll,
+                    damage=result.result_damage, dice_detail=result.dice_detail, components=damage_components)
+                # An attack spell has no damage save; retain the complete hit total.
+                if result.dice_detail.get('absorb_elements'):
+                    save_damage['damage'] = result.result_damage
+            save_components = apply_save_to_damage_components(
+                damage_components,
+                save_result=save_result,
+                save_ability=save_ability,
+                half_on_save=spell_half_on_save(spell, default=False),
+                target=target,
+            )
+            if damage_checkpoint is not None:
+                from copy import deepcopy
+                damage_checkpoint.update(rolled=True, raw_damage=result.result_damage,
+                    dice_detail=deepcopy(result.dice_detail), save_damage=deepcopy(save_damage),
+                    save_result=deepcopy(save_result), components=deepcopy(save_components))
+        damage_resolution = None
+        if damage_checkpoint is not None:
+            if before_damage and not damage_checkpoint.get('resolved') and save_damage['damage'] > 0:
+                await before_damage(damage_checkpoint)
+            if damage_checkpoint.get('resolved'):
+                from services.combat_resistance_service import resolve_incoming_damage_details
+                target = await db.get(Character, target_id)
+                effect = damage_checkpoint['reaction_effect']
+                damage_resolution = resolve_incoming_damage_details(target, damage_checkpoint['incoming'],
+                    damage_prevented=effect.get('damage_prevented', 0),
+                    reaction_type=damage_checkpoint['reaction_type'])
+                result.dice_detail['damage_reaction'] = {
+                    'type': damage_checkpoint['reaction_type'], **effect}
         applied, concentration_log = await apply_spell_damage_to_target(
             db,
             session_id,
@@ -415,6 +443,7 @@ async def apply_confirmed_spell_effects(
             spell=spell,
             damage_components=save_components,
             session=session,
+            damage_resolution=damage_resolution,
         )
         if applied:
             applied.update({
@@ -422,6 +451,13 @@ async def apply_confirmed_spell_effects(
                 "evasion_applied": save_damage["evasion_applied"],
                 "evasion_failed_half": save_damage["evasion_failed_half"],
             })
+            if damage_checkpoint is not None:
+                target_character = await db.get(Character, target_id)
+                if target_character:
+                    from services.dnd_rules import get_temporary_hp, get_wild_shape_hp
+                    applied.update(spell_slots=dict(target_character.spell_slots or {}),
+                        temporary_hp=get_temporary_hp(target_character),
+                        wild_shape_hp=get_wild_shape_hp(target_character))
             result.target_new_hp = applied["new_hp"]
             result.target_state = applied
             result.enemies_changed = applied["target_id"] in {enemy.get("id") for enemy in enemies}

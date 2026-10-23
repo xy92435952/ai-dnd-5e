@@ -22,7 +22,7 @@ class ReadySpellHitPending(Exception):
 
 
 async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, ready_action,
-        spell, spell_name, target_id, attack_roll, context, engine):
+        spell, spell_name, target_id, attack_roll, context, engine, damage_checkpoint=None):
     missile = is_magic_missile(spell_name, spell)
     if not combat or spell.get('aoe') or (not missile and not (attack_roll or {}).get('hit')):
         return
@@ -30,13 +30,19 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
     if (not target or str(target.session_id) != str(session.id)
             or shield_blocks_magic_missile(spell_name, spell, target)):
         return
-    if missile:
+    if damage_checkpoint is not None:
+        from services.combat_spell_damage_choice_service import damage_trigger
+        incoming = damage_trigger(target, caster_id=caster_id, caster_name=caster_name,
+            attack_roll=attack_roll, spell=spell, checkpoint=damage_checkpoint,
+            spell_name=spell_name, sequence=(context.get('pending') or context).get('ray_sequence'))
+    elif missile:
         incoming = magic_missile_trigger(SimpleNamespace(id=caster_id, name=caster_name), target, spell_name=spell_name)
     else:
         from services.combat_spell_roll_service import spell_attack_is_ranged
         incoming = capture_incoming_hit(target, attacker_id=caster_id, attacker_name=caster_name,
             attack_roll=attack_roll, damage=0, damage_type=None, is_ranged=spell_attack_is_ranged(spell))
-    incoming.update(resolution_stage='before_hit_confirmation', ready_spell_hit_owner_id=str(caster_id),
+    incoming.update(resolution_stage='before_damage' if damage_checkpoint is not None else 'before_hit_confirmation',
+        ready_spell_hit_owner_id=str(caster_id),
         movement_owner_id=str(ready_action.get('_movement_owner_id') or target_id))
     prompt = await offer_incoming_reaction(db, session, combat, target, incoming)
     if not prompt:
@@ -47,6 +53,7 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
     damage = sum(r['damage'] for r in completed)
     targets = ray_target_results(completed)
     progress = f"第{seq['index'] + 1}/{len(seq['targets'])}束射线，" if seq else ''
+    decision = '伤害减免' if damage_checkpoint is not None else '护盾术'
     state = get_turn_state(combat, caster_id)
     # Releasing Ready spends its reaction now, even if Shield later blocks it.
     state['reaction_used'] = True
@@ -69,7 +76,7 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
             'target_state': targets[-1] if targets else None,
             'target_new_hp': targets[-1]['new_hp'] if targets else None} if seq else {}),
         'reaction_prompt': prompt, 'turn_state': public_move_state(state),
-        'narration': f'{caster_name}释放准备法术{spell_name}，{progress}等待{target.name}选择护盾术。'})
+        'narration': f'{caster_name}释放准备法术{spell_name}，{progress}等待{target.name}选择{decision}。'})
 
 
 async def resolve_ready_spell_hit(db, *, session, combat, character, req):
@@ -90,12 +97,17 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req):
             or entries[-1].get('actor_id') != caster_id or entries[-1].get('target_id') != str(character.id)
             or not entries[-1].get('pending_defense')):
         raise HTTPException(409, '准备法术或原移动已经改变，请刷新。')
-    if req.reaction_type not in {'shield', 'decline'}:
+    damage_choice = incoming.get('resolution_stage') == 'before_damage'
+    if not damage_choice and req.reaction_type not in {'shield', 'decline'}:
         raise HTTPException(409, '请先完成准备法术的护盾术选择。')
     context = frame['context']
     roll = context['pending'].get('attack_roll') if frame['engine'] == 'character' else context.get('attack_roll')
     effect = {'hit_blocked': False}
-    if req.reaction_type == 'shield':
+    if damage_choice:
+        from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
+        effect = choose_spell_damage_reaction(character=character, combat=combat, state=ts,
+            incoming=incoming, req=req, checkpoint=(context.get('pending') or context)['ray_damage'])
+    elif req.reaction_type == 'shield':
         from services.combat_action_rules_service import can_take_reaction
         from services.combat_reaction_prompt_service import build_reaction_prompt
         from services.combat_reaction_service import apply_shield_spell, calculate_shield_prevention

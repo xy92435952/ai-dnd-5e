@@ -278,13 +278,16 @@ async def test_multiplayer_mover_handoff_between_rays_preserves_original_move(cl
 
 @pytest.mark.parametrize('kind', ['character', 'enemy'])
 @pytest.mark.parametrize('root_kind,reenter', [('normal', False), ('normal', True), ('maneuver', False)])
+@pytest.mark.parametrize('defense', ['shield', 'absorb_elements'])
 async def test_multiple_ray_choices_restore_nested_ready_movement(client, db_session, maneuver_battle,
-        combat_server_dice, kind, root_kind, reenter):
+        combat_server_dice, kind, root_kind, reenter, defense):
     from models import Character
     from tests.integration.test_ready_move_defenses import setup_chain
     session, combat, _, _, headers, _, _ = maneuver_battle
     url, body, endpoint, ward, source, _, _, _ = await setup_chain(client, db_session, maneuver_battle,
         root_kind=root_kind, caster_kind=kind, missile=True, reenter=reenter)
+    if defense == 'absorb_elements':
+        ward.known_spells = ['Absorb Elements']
     state = deepcopy(combat.turn_states[source])
     state['ready_action'].update(spell_name='灼热射线', spell_level=2, slot_key='2nd', slots_remaining=1,
         concentration_spell_name='准备法术: 灼热射线')
@@ -306,27 +309,31 @@ async def test_multiple_ray_choices_restore_nested_ready_movement(client, db_ses
     pending = await client.post(url + '/reaction', headers=headers, json=first)
     assert pending.status_code == 200 and pending.json()['damage'] == 6, pending.text
     snapshot = (await client.get(url, headers=headers)).json()
-    second = choice(ward, combat, snapshot['turn_states'][ward.id]['pending_attack_reaction'])
+    second = choice(ward, combat, snapshot['turn_states'][ward.id]['pending_attack_reaction'], defense)
     done = await client.post(url + '/reaction', headers=headers, json=second)
     assert done.status_code == 200 and not done.json()['pending_movement'], done.text
     old = (await client.post(url + '/reaction', headers=headers, json=first)).json()
-    assert not old['pending_movement'] and not old['pending_defense'] and old['damage'] == 6
+    total = 12 if defense == 'absorb_elements' else 6
+    assert not old['pending_movement'] and not old['pending_defense'] and old['damage'] == total
     root = (await client.post(url + endpoint, headers=headers, json=body)).json()
     assert not root['pending_movement'] and root['entity_positions'] == done.json()['entity_positions']
     assert all(private not in str(done.json()) for private in ('ray_sequence', 'outer_frames', FRAME, PENDING_MOVE))
     await db_session.refresh(ward)
     await db_session.refresh(combat)
-    assert ward.hp_current == 94 and ward.spell_slots['1st'] == 2
+    assert ward.hp_current == 100 - total and ward.spell_slots['1st'] == 2
     assert all(not state.get(PENDING_MOVE) for state in combat.turn_states.values())
 
 
 @pytest.mark.parametrize('kind', ['character', 'enemy'])
+@pytest.mark.parametrize('defense', ['shield', 'absorb_elements'])
 async def test_ai_mover_continues_saved_attack_after_readied_rays(client, db_session, shield_battle,
-        combat_turn_intent, combat_server_dice, monkeypatch, kind):
+        combat_turn_intent, combat_server_dice, monkeypatch, kind, defense):
     from tests.ready_trigger_helpers import release_saved_ready
     from services import ai_combat_agent
     from api.combat import ai_turn_attack
     session, caster, combat, headers, _, ward = shield_battle
+    if defense == 'absorb_elements':
+        ward.known_spells = ['Absorb Elements']
     combat.entity_positions = {**combat.entity_positions, caster.id: {'x': 1, 'y': 1}, 'target': {'x': 5, 'y': 5}}
     await db_session.commit()
     url, _, _ = await prepare(client, db_session, shield_battle, combat_turn_intent, kind=kind)
@@ -343,7 +350,7 @@ async def test_ai_mover_continues_saved_attack_after_readied_rays(client, db_ses
     first = choice(ward, combat, snapshot['turn_states'][ward.id]['pending_attack_reaction'], 'decline')
     waiting = await client.post(url + '/reaction', headers=headers, json=first)
     assert waiting.status_code == 200 and waiting.json()['damage'] == 6, waiting.text
-    second = choice(ward, combat, waiting.json()['reaction_prompt'])
+    second = choice(ward, combat, waiting.json()['reaction_prompt'], defense)
     done = await client.post(url + '/reaction', headers=headers, json=second)
     assert done.status_code == 200 and not done.json()['pending_movement'], done.text
     await db_session.refresh(combat)

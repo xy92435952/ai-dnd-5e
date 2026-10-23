@@ -2,6 +2,20 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 
+it('shows the pending ray damage and submits the same absorption choice', () => {
+  const onReact = vi.fn()
+  const prompt = { trigger: 'incoming_attack', resolution_stage: 'before_damage', damage_source: 'spell',
+    spell_name: '灼热射线', ray_progress: { current: 2, total: 3 }, reactor_character_id: 'hero',
+    pending_reaction_id: 'ray-damage-2', combat_id: 'battle', attacker_id: 'mage', attacker_name: '法师',
+    incoming_damage: 10, damage_without_reaction: 10, target_hp_before_damage: 20,
+    options: [{ type: 'absorb_elements', label: '吸收元素', damage_after_reaction: 5, damage_prevented: 5 }] }
+  render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onReact={onReact} />)
+  expect(screen.getByText(/灼热射线第 2\/3 束已命中/)).toHaveTextContent('尚未扣血')
+  fireEvent.click(screen.getByRole('button', { name: /吸收元素/ }))
+  expect(onReact).toHaveBeenCalledWith('absorb_elements', 'mage', 'hero', expect.objectContaining({
+    pending_reaction_id: 'ray-damage-2', combat_id: 'battle' }))
+})
+
 it('lets the player keep their reaction before making an opportunity attack', () => {
   const onReact = vi.fn(), onCancel = vi.fn()
   const prompt = { trigger: 'opportunity_attack_offer', resolution_stage: 'before_attack',

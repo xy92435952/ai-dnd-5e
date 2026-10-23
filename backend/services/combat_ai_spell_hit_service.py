@@ -24,7 +24,7 @@ class AiSpellHitPending(Exception):
         super().__init__('Waiting for Shield against an AI spell')
 
 
-async def stage_ai_spell_hit(db, *, session, combat, caster_id, caster_name, context):
+async def stage_ai_spell_hit(db, *, session, combat, caster_id, caster_name, context, damage_checkpoint=None):
     spell, roll = context['spell_data'], context['attack_roll']
     missile = is_magic_missile(context['spell_name'], spell)
     if not combat or spell.get('aoe') or (not missile and not (roll or {}).get('hit')):
@@ -33,13 +33,19 @@ async def stage_ai_spell_hit(db, *, session, combat, caster_id, caster_name, con
     if (not target or str(target.session_id) != str(session.id)
             or shield_blocks_magic_missile(context['spell_name'], spell, target)):
         return
-    if missile:
+    if damage_checkpoint is not None:
+        from services.combat_spell_damage_choice_service import damage_trigger
+        incoming = damage_trigger(target, caster_id=caster_id, caster_name=caster_name,
+            attack_roll=roll, spell=spell, checkpoint=damage_checkpoint,
+            spell_name=context['spell_name'], sequence=context.get('ray_sequence'))
+    elif missile:
         incoming = magic_missile_trigger(SimpleNamespace(id=caster_id, name=caster_name), target,
             spell_name=context['spell_name'])
     else:
         incoming = capture_incoming_hit(target, attacker_id=caster_id, attacker_name=caster_name,
             attack_roll=roll, damage=0, damage_type=None, is_ranged=spell_attack_is_ranged(spell))
-    incoming.update(resolution_stage='before_hit_confirmation', ai_spell_hit_owner_id=caster_id)
+    incoming.update(resolution_stage='before_damage' if damage_checkpoint is not None else 'before_hit_confirmation',
+        ai_spell_hit_owner_id=caster_id)
     prompt = await offer_incoming_reaction(db, session, combat, target, incoming)
     if prompt:
         saved = {**deepcopy(context), 'combat_id': str(combat.id), 'reactor_id': str(target.id),
@@ -60,10 +66,15 @@ async def resolve_ai_spell_hit(db, *, session, combat, character, req, user_id):
             or hit.get('spell_target') != str(character.id)
             or hit.get('pending_reaction_id') != req.pending_reaction_id):
         raise HTTPException(409, 'AI法术的护盾选择已经改变，请刷新。')
-    if req.reaction_type not in {'shield', 'decline'}:
+    damage_choice = incoming.get('resolution_stage') == 'before_damage'
+    if not damage_choice and req.reaction_type not in {'shield', 'decline'}:
         raise HTTPException(409, '请先完成本次法术的护盾术选择。')
     effect = {'hit_blocked': False}
-    if req.reaction_type == 'shield':
+    if damage_choice:
+        from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
+        effect = choose_spell_damage_reaction(character=character, combat=combat, state=ts,
+            incoming=incoming, req=req, checkpoint=hit['ray_damage'])
+    elif req.reaction_type == 'shield':
         from services.combat_action_rules_service import can_take_reaction
         from services.metamagic_service import tune_spell
         _, _, prompt = build_reaction_prompt(character, ts, character.id,

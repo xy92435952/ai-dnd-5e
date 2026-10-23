@@ -106,6 +106,10 @@ export function getReactionOptionOutcome(prompt = {}, option = {}) {
 }
 
 export function getReactionPromptContext(prompt = {}) {
+  if (prompt.damage_source === 'spell' && prompt.resolution_stage === 'before_damage') {
+    const ray = prompt.ray_progress ? `第 ${prompt.ray_progress.current}/${prompt.ray_progress.total} 束` : ''
+    return `${prompt.attacker_name || '施法者'} 的${prompt.spell_name || '法术'}${ray}已命中，掷出 ${prompt.incoming_damage} 点伤害；不使用反应时承受 ${prompt.damage_without_reaction ?? prompt.incoming_damage} 点。尚未扣血，选择伤害减免后继续结算。`
+  }
   if (prompt.trigger === 'magic_missile') {
     return `${prompt.attacker_name || '施法者'} 的魔法飞弹以你为目标；可施放护盾术抵消这些飞弹，尚未掷伤害骰。`
   }

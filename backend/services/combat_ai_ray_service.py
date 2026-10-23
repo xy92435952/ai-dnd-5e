@@ -80,6 +80,17 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
             else:
                 await stage_ai_spell_hit(db, session=session, combat=combat, caster_id=caster_id,
                     caster_name=actor_name, context=context)
+        async def before_damage(checkpoint):
+            if context.get('ready_cast'):
+                if context.get('allow_hit_reactions', True):
+                    from services.combat_ready_spell_hit_service import stage_ready_spell_hit
+                    await stage_ready_spell_hit(db, session=session, combat=combat, caster_id=caster_id,
+                        caster_name=actor_name, ready_action=context['ready_cast'], spell=spell,
+                        spell_name=context['spell_name'], target_id=target_id, attack_roll=attack,
+                        context=context, engine='enemy', damage_checkpoint=checkpoint)
+            else:
+                await stage_ai_spell_hit(db, session=session, combat=combat, caster_id=caster_id,
+                    caster_name=actor_name, context=context, damage_checkpoint=checkpoint)
         application = await apply_confirmed_spell_effects(db, session=session, combat=combat,
             session_id=session.id, caster_id=caster_id, enemies=enemies, target_ids=[target_id],
             is_aoe=False, spell_type='damage', spell_name=context['spell_name'],
@@ -87,7 +98,8 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
             spell=spell, damage_values=None, spell_save_dc=context['spell_save_dc'],
             is_crit=bool(attack.get('is_crit')), attack_hit=attack['hit'], attack_roll=attack,
             resolve_damage=partial(spell_service_obj.resolve_damage, character_level=context['character_level']),
-            resolve_heal=spell_service_obj.resolve_heal)
+            resolve_heal=spell_service_obj.resolve_heal,
+            damage_checkpoint=context.setdefault('ray_damage', {}), before_damage=before_damage)
         for log in application.concentration_logs:
             db.add(log)
         # Concentration cleanup can replace enemy objects. Keep the caller's list
@@ -101,6 +113,7 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
             'attack_roll': deepcopy(attack), 'damage': actual, 'raw_damage': application.result_damage,
             'dice_detail': deepcopy(application.dice_detail), 'target_state': snapshot})
         seq['index'] += 1
+        context.pop('ray_damage', None)
     results = seq['results']
     targets = ray_target_results(results)
     summary = '；'.join(f"第{r['index']}束 → {r['target_state']['target_name']}："

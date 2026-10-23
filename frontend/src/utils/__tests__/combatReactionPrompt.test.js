@@ -30,6 +30,16 @@ it('describes hit confirmation without inventing zero damage or HP predictions',
   expect(getReactionOptionOutcome(prompt, { damage_prevented: 6 })).toBe(null)
 })
 
+it('describes the current ray using server damage and keeps its unspent HP preview', () => {
+  const prompt = { damage_source: 'spell', spell_name: '灼热射线', ray_progress: { current: 2, total: 3 },
+    resolution_stage: 'before_damage', attacker_name: 'Mage', incoming_damage: 11,
+    damage_without_reaction: 11, target_hp_before_damage: 20, damage_basis: 'raw_v1',
+    options: [{ type: 'absorb_elements', name: '吸收元素', damage_after_reaction: 5, damage_prevented: 6 }] }
+  expect(getReactionPromptContext(prompt)).toContain('灼热射线第 2/3 束已命中')
+  expect(getReactionPromptContext(prompt)).toContain('尚未扣血')
+  expect(normalizeReactionOptions(prompt)[0].hp_outcome.hp_after_reaction).toBe(15)
+})
+
 it('uses server resistance settlement for raw-damage HP previews', () => {
   const prompt = { resolution_stage: 'before_damage', damage_basis: 'raw_v1',
     incoming_damage: 12, damage_without_reaction: 6, target_hp_before_damage: 5,

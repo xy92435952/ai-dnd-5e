@@ -268,6 +268,18 @@ async def confirm_pending_spell(
                 store_pending_spell(combat_obj, caster_entity_id, get_turn_state(combat_obj, caster_entity_id), pending)
                 raise SpellSavePending(prompt)
             resolved_saves = phase['results']
+    damage_checkpoint, before_damage = None, None
+    if pending.get('ray_sequence') and save_origin and combat_obj is not None and session is not None:
+        damage_checkpoint = pending.setdefault('ray_damage', {})
+        async def before_damage(checkpoint):
+            from services.combat_spell_hit_reaction_service import stage_spell_hit
+            await stage_spell_hit(db, session=session, combat=combat_obj, caster=caster,
+                pending=pending, spell=spell, damage_checkpoint=checkpoint,
+                cast_state=resolution or {'origin': deepcopy(save_origin), 'spell': deepcopy(spell),
+                    'spell_resource': spell_resource, 'spell_context': spell_context,
+                    'concentration_effect_updates': concentration_effect_updates,
+                    'bardic': {'use': use_bardic_inspiration, 'roll': bardic_inspiration_roll,
+                        'target': resolved_bardic_target_id}})
     spell_application = await apply_confirmed_spell_effects(
         db,
         session=session,
@@ -295,6 +307,8 @@ async def confirm_pending_spell(
         resolve_damage=partial(spell_service_obj.resolve_damage, character_level=character_level),
         resolve_heal=spell_service_obj.resolve_heal,
         resolved_saves=resolved_saves,
+        damage_checkpoint=damage_checkpoint,
+        before_damage=before_damage,
     )
     if spell_application.enemies_changed:
         state["enemies"] = enemies

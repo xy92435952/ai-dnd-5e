@@ -11,7 +11,7 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         'class_resources': dict(caster.class_resources or {}), 'spell_slots': dict(caster.spell_slots or {}),
         'concentration': caster.concentration}
     defense = bool(pending.get('pending_defense'))
-    decision = '施放护盾术' if defense else '使用不屈'
+    decision = ('使用伤害减免' if prompt.get('resolution_stage') == 'before_damage' else '施放护盾术') if defense else '使用不屈'
     narration = f'{caster.name}施放{pending["spell_name"]}，等待{prompt["reactor_name"]}决定是否{decision}。'
     sequence = pending.get('ray_sequence')
     target_results = []

@@ -1,0 +1,69 @@
+"""One rolled spell hit retains its damage across a defensive reaction."""
+from copy import deepcopy
+from types import SimpleNamespace
+
+from fastapi import HTTPException
+
+
+def reaction_label(kind):
+    return {'shield': '施放护盾术', 'absorb_elements': '施放吸收元素', 'parry': '使用招架',
+        'uncanny_dodge': '使用灵巧闪避', 'cutting_words_damage': '使用切割之语降低伤害',
+        'decline': '放弃本次防御反应'}.get(kind, '完成防御反应')
+
+
+def damage_trigger(target, *, caster_id, caster_name, attack_roll, spell, checkpoint, spell_name, sequence):
+    from services.combat_incoming_attack_service import capture_incoming_hit
+    from services.combat_spell_roll_service import spell_attack_is_ranged
+    from services.combat_spell_damage_type_service import resolve_spell_damage_type
+    incoming = capture_incoming_hit(target, attacker_id=caster_id, attacker_name=caster_name,
+        attack_roll=attack_roll, damage=checkpoint['save_damage']['damage'],
+        damage_type=resolve_spell_damage_type(spell.get('name'), spell),
+        is_ranged=spell_attack_is_ranged(spell), damage_components=checkpoint['components'])
+    incoming.update(hit_confirmed=True, damage_rolled=True, damage_source='spell', spell_name=spell_name)
+    if sequence:
+        incoming['ray_progress'] = {'current': sequence['index'] + 1, 'total': len(sequence['targets'])}
+    return incoming
+
+
+def choose_spell_damage_reaction(*, character, combat, state, incoming, req, checkpoint):
+    from services.combat_action_rules_service import can_take_reaction
+    from services.combat_reaction_prompt_service import build_reaction_prompt
+    from services.combat_reaction_service import (apply_absorb_elements_state,
+        choose_absorb_elements_slot, calculate_absorb_elements_prevention,
+        calculate_uncanny_dodge_prevention, spend_cutting_words_resource,
+        calculate_cutting_words_damage_prevention)
+    from services.combat_reaction_spell_timing_service import record_reaction_spell
+    _, _, prompt = build_reaction_prompt(character, state, character.id,
+        incoming['attacker_name'], incoming['attacker_id'], incoming['incoming_damage'],
+        SimpleNamespace(attack_roll=incoming['events'][0]), combat=combat)
+    if req.reaction_type not in {'decline', 'absorb_elements', 'uncanny_dodge', 'cutting_words_damage', 'parry'}:
+        raise HTTPException(409, '本次法术已确认命中，请选择伤害减免或放弃。')
+    if req.reaction_type != 'decline' and (not can_take_reaction(character) or not prompt or
+            not any(option['type'] == req.reaction_type for option in prompt['options'])):
+        raise HTTPException(409, '当前无法使用所选伤害减免，可放弃本次选择。')
+    effect = {'hit_blocked': False}
+    if req.reaction_type == 'absorb_elements':
+        from services.metamagic_service import tune_spell
+        from services.combat_ai_spell_service import consume_named_spell_slot
+        tune_spell(character, {})
+        slot, level = choose_absorb_elements_slot(character.spell_slots)
+        absorbed = calculate_absorb_elements_prevention(incoming, character)
+        consume_named_spell_slot(character, slot)
+        effect.update(absorbed, **apply_absorb_elements_state(character, absorbed['damage_type'], level,
+            combat=combat), slot_used=slot)
+        record_reaction_spell(combat, character.id, state)
+    elif req.reaction_type == 'uncanny_dodge':
+        effect.update(damage_halved=True, **calculate_uncanny_dodge_prevention(incoming))
+    elif req.reaction_type == 'cutting_words_damage':
+        words = spend_cutting_words_resource(character, cutting_words_roll=None)
+        effect.update(cutting_words=words,
+            **calculate_cutting_words_damage_prevention(incoming, cutting_words_roll=words['roll']))
+    elif req.reaction_type == 'parry':
+        from services.combat_parry_service import resolve_parry
+        effect.update(resolve_parry(character, incoming))
+    if req.reaction_type != 'decline':
+        state['reaction_used'] = True
+    # Store the choice, not HP: the caller applies this same hit exactly once.
+    checkpoint.update(resolved=True, incoming=deepcopy(incoming),
+        reaction_type=req.reaction_type, reaction_effect=deepcopy(effect))
+    return effect

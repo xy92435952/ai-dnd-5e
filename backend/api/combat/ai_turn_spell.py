@@ -314,9 +314,11 @@ async def handle_ai_spell_action(
         from services.combat_ray_spell_service import ray_target_results
         seq = waiting.context.get('ray_sequence')
         progress = f"第{seq['index'] + 1}/{len(seq['targets'])}束射线，" if seq else ''
+        decision_label = ('伤害减免' if waiting.prompt.get('resolution_stage') == 'before_damage'
+            else '护盾术') if defense else '豁免'
         return {'action': 'reaction_prompt', 'pending_save': True, 'pending_defense': defense,
             'actor_id': actor_id, 'actor_name': actor_name,
-            'narration': f'{actor_name}施放{waiting.context["spell_name"]}，{progress}等待{"护盾术" if defense else "豁免"}选择。',
+            'narration': f'{actor_name}施放{waiting.context["spell_name"]}，{progress}等待{decision_label}选择。',
             'damage': sum(r['damage'] for r in seq['results']) if seq else 0,
             **({'target_results': ray_target_results(seq['results'])} if seq else {}),
             'player_targeted': True, 'player_can_react': True, 'reaction_prompt': waiting.prompt,
@@ -370,7 +372,8 @@ async def handle_ai_spell_action(
     narration = vivid if vivid else spell_resolution.mechanical_narration
     if (resume_cast or {}).get('hit_reaction'):
         reaction = resume_cast['hit_reaction']
-        narration = f"{reaction['reactor_name']}{'施放' if reaction['reaction_type'] == 'shield' else '放弃'}护盾术。" + narration
+        from services.combat_spell_damage_choice_service import reaction_label
+        narration = f"{reaction['reactor_name']}{reaction_label(reaction['reaction_type'])}。" + narration
         spell_dice_result.update(deepcopy(reaction))
 
     db.add(GameLog(

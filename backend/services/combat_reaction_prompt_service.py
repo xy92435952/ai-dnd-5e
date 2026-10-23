@@ -219,6 +219,8 @@ def build_reaction_prompt(
         **({'trigger': 'magic_missile', 'spell_name': pending_reaction.get('spell_name')} if missile else {}),
         "is_attack": pending_reaction.get('is_attack', True),
         "damage_source": pending_reaction.get('damage_source'),
+        **({key: pending_reaction[key] for key in ('spell_name', 'ray_progress') if key in pending_reaction}
+            if pending_reaction.get('damage_source') == 'spell' else {}),
         "pending_reaction_id": pending_reaction.get("pending_reaction_id"),
         "resolution_stage": stage,
         "can_react": True,
