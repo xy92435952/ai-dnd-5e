@@ -70,6 +70,8 @@ async def advance_spell_save_phase(db, *, session, combat, caster_id, spell_name
                 and can_reroll_save(character, saved)):
             prompt = build_indomitable_prompt(character, combat, saved, context=f'{spell_name}豁免',
                 continuation={'kind': 'spell_save', 'turn_token': turn_token(combat),
+                    **({'movement_owner_id': str(origin['ready_action'].get('_movement_owner_id') or target_id)}
+                        if origin.get('source') == 'ready_spell' else {}),
                     'origin': deepcopy(origin), 'target_id': target_id, 'phase': deepcopy(phase)})
             state = get_turn_state(combat, target_id)
             state[PENDING_INDOMITABLE] = prompt

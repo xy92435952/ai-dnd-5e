@@ -127,6 +127,10 @@ def _merge(response, route, req):
         jump = movement['jump']
         jump['distance_travelled_feet'] = max(0, len(path) * 5 - jump['approach_feet'])
         jump['in_flight'] = jump['distance_travelled_feet'] > 0 and not jump['landed']
+        if (response.get('movement_stop') or {}).get('reason') == 'banished':
+            # Removal from this battlefield has no landing square or entry
+            # hazard here, even if it interrupts a projected airborne step.
+            jump.update(landed=False, in_flight=False, interrupted_by='banishment')
     hazards = [hazard for piece in pieces for hazard in (piece.get('hazard_results') or
         ([piece['hazard_result']] if piece.get('hazard_result') else []))]
     merged = {**response, 'movement': movement, 'dice_result': movement, 'special_action': movement,
@@ -187,15 +191,17 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
         if not actor or (not isinstance(actor, dict) and not is_ai_controlled(session, actor)) or str(current.get('character_id')) != str(movement_value(actor, 'id', None)):
             raise HTTPException(409, 'AI移动必须属于当前AI控制的实体。')
     start = (combat.entity_positions or {}).get(req.entity_id) if combat else None
+    from services.combat_movement_frame_service import movement_origin_matches
+    absent_resume = bool(continuation and continuation.get('banished_during_ready'))
     # Legacy paused frames retain their original coarse movement interpretation.
     # No-id callers have no durable root receipt and use the existing endpoint.
-    if (not req.request_id or not actor or not start or (continuation and not continuation.get('route'))
+    if (not req.request_id or not actor or (not start and not absent_resume) or (continuation and not continuation.get('route'))
             or (start == {'x': req.to_x, 'y': req.to_y} and not continuation)):
         return await execute_segment(session_id, req, db, user_id, continuation=continuation)
     if continuation:
         route = deepcopy(continuation['route'])
         if (continuation['request'] != req.model_dump() or continuation['turn_token'] != turn_token(combat)
-                or continuation['origin'] != start):
+                or not movement_origin_matches(combat, req.entity_id, continuation)):
             raise HTTPException(409, '待恢复移动的请求、位置或回合已经改变，请刷新。')
         if continuation.get('terminal_move_response'):
             from services.combat_jump_hazard_service import resume_landing_response

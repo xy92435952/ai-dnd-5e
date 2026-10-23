@@ -1596,7 +1596,9 @@ async def _resolve_ready_spell(
         clear_ready_trigger(combat, actor_id)
         turn_state = get_turn_state(combat, actor_id)
         from services.combat_magic_missile_service import is_magic_missile
-        if spell_requires_attack_roll(spell_name, spell) or is_magic_missile(spell_name, spell):
+        from services.combat_core_spell_service import core_spell_kind
+        if (spell_requires_attack_roll(spell_name, spell) or is_magic_missile(spell_name, spell)
+                or core_spell_kind(spell_name, spell) == 'banishment'):
             result = await _resolve_ready_spell_attack(
                 db=db,
                 session=session,
@@ -1868,7 +1870,7 @@ async def _resolve_ready_spell_attack(
         session=session,
         spell_service_obj=spell_service,
         check_combat_outcome_func=None,  # The parent movement completes its remaining triggers first.
-        save_origin={'source': 'ready_spell', 'ready_action': ready_action,
+        save_origin={'source': 'ready_spell', 'caster_id': actor_id, 'ready_action': ready_action,
             'allow_hit_reactions': allow_incoming_reactions},
     )
 

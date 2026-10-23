@@ -153,8 +153,9 @@ async def _execute_combat_move_segment(
         raise HTTPException(404, "战斗状态不存在")
     if continuation:
         from services.combat_death_save_service import turn_token
+        from services.combat_movement_frame_service import movement_origin_matches
         if (MoveRequest.model_validate(continuation['request']).model_dump() != req.model_dump() or continuation['turn_token'] != turn_token(combat)
-                or continuation['origin'] != (combat.entity_positions or {}).get(req.entity_id)):
+                or not movement_origin_matches(combat, req.entity_id, continuation)):
             raise HTTPException(409, '待恢复移动的请求、位置或回合已经改变，请刷新。')
 
     _assert_expected_turn_token(combat, req.expected_turn_token, detail_prefix="Move")
@@ -189,7 +190,7 @@ async def _execute_combat_move_segment(
         stand_result = await _apply_stand_up_for_moving_entity(db, session, req.entity_id, ts)
     ts = stand_result.turn_state
     cur = positions.get(str(req.entity_id))
-    if req.jump_mode and not cur:
+    if req.jump_mode and not cur and not continuation:
         raise HTTPException(400, '缺少角色起点，无法跳远。')
     resume_ready = bool(continuation and continuation.get('phase') in {'ready', 'hazard'})
     if resume_ready:
@@ -836,4 +837,3 @@ def _movement_rule_error_detail(exc: MovementRuleError) -> str:
 
 
 # ── 法术 ─────────────────────────────────────────────────
-

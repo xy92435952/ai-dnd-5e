@@ -60,6 +60,10 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
     if continuation['kind'] == 'end_turn':
         return await _resume_end_turn(db, session, combat, character, req, continuation, save, user_id)
     if continuation['kind'] == 'spell_save':
+        if continuation['origin'].get('source') == 'ready_spell':
+            from services.combat_ready_spell_save_service import resume_ready_spell_save
+            return await resume_ready_spell_save(db, session=session, combat=combat, character=character,
+                req=req, continuation=continuation, save=save)
         if continuation['origin'].get('source') == 'ai_spell':
             from services.combat_ai_spell_save_decision_service import resume_ai_spell_save
             return await resume_ai_spell_save(db, session=session, combat=combat, character=character,

@@ -125,7 +125,15 @@ async def advance_movement_chain(db, *, session, combat, owner_id, frame, waitin
         entries[-1] = result
         # Only the authorized child may advance its parent's own position.
         # The original trigger/route remains intact so it stops as displaced.
-        parent['origin'] = deepcopy(combat.entity_positions[parent_id])
+        position = (combat.entity_positions or {}).get(parent_id)
+        if position is None:
+            from services.combat_banishment_service import is_banished
+            parent_actor = await load_movement_actor(db, session, parent_id)
+            if not parent_actor or not is_banished(parent_actor):
+                raise HTTPException(409, '原移动角色的位置已经改变，请刷新。')
+            parent['banished_during_ready'] = True
+        else:
+            parent['origin'] = deepcopy(position)
         save_movement_frame(combat, parent_id, parent)
         waiting = movement.get('reaction_prompt') if movement.get('pending_movement') else None
         owner_id, frame = parent_id, parent

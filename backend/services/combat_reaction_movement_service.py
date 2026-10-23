@@ -393,7 +393,8 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
             flag_modified(session, 'game_state')
         actor = refresh_movement_actor(session, actor)
         if (combat.entity_positions or {}).get(str(movement_value(actor, 'id', None))) != point:
-            result['stop_reason'] = 'displaced'
+            from services.combat_banishment_service import is_banished
+            result['stop_reason'] = 'banished' if is_banished(actor) else 'displaced'
             break
         if not can_take_reaction(actor) or int(movement_value(actor, 'hp_current', 0) or 0) <= 0:
             result['stop_reason'] = 'incapacitated'
@@ -401,7 +402,7 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
     stop_evasive(movement_value(actor, 'id', None))
     if evasive:
         result['evasive_footwork'] = {**evasive, 'ended': True}
-    result['to'] = deepcopy((combat.entity_positions or {}).get(str(movement_value(actor, 'id', None)), result['to']))
+    result['to'] = deepcopy((combat.entity_positions or {}).get(str(movement_value(actor, 'id', None))))
     actor = refresh_movement_actor(session, actor)
     result['actor_state'] = {**movement_actor_state(actor), 'position': result['to']}
     result['turn_state'] = deepcopy(get_turn_state(combat, movement_value(actor, 'id', None)))

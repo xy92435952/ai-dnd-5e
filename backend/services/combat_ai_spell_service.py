@@ -527,7 +527,7 @@ async def resolve_ai_spell_action(
             spell_service_obj=spell_service_obj, roll_dice_func=roll_dice_func, resume_hit=resume_hit)
 
     resolved_saves = None
-    if combat is not None and not ready_cast and spell_data.get('save') and core_kind in {None, 'banishment'} and spell_type in {'damage', 'control', 'utility'}:
+    if combat is not None and (not ready_cast or core_kind == 'banishment') and spell_data.get('save') and core_kind in {None, 'banishment'} and spell_type in {'damage', 'control', 'utility'}:
         from services.combat_spell_save_phase_service import (
             advance_spell_save_phase, needs_human_spell_save_phase, SpellSavePending,
         )
@@ -545,7 +545,9 @@ async def resolve_ai_spell_action(
                 'character_level': character_level,
                 'bonus_healing': bonus_healing, 'planned_area': list(planned_area) if planned_area is not None else None,
                 'target_ids': target_ids, 'phase': None,
-                'origin': {'source': 'ai_spell', 'caster_id': caster_id, 'turn_token': turn_token(combat)},
+                'origin': {'source': 'ready_spell' if ready_cast else 'ai_spell',
+                    'caster_id': caster_id, 'turn_token': turn_token(combat),
+                    **({'ready_action': deepcopy(ready_cast)} if ready_cast else {})},
             }
             phase, prompt = await advance_spell_save_phase(db, session=session, combat=combat,
                 caster_id=caster_id, spell_name=spell_name, spell=spell_data, target_ids=saved['target_ids'],
@@ -553,6 +555,11 @@ async def resolve_ai_spell_action(
                 enemies=enemies, d20_roller=roll_dice_func)
             saved['phase'] = phase
             if prompt:
+                if ready_cast:
+                    from services.combat_ready_spell_hit_service import stage_ready_spell_hit
+                    await stage_ready_spell_hit(db, session=session, combat=combat, caster_id=caster_id,
+                        caster_name=actor_name, ready_action=ready_cast, spell=spell_data, spell_name=spell_name,
+                        target_id=spell_target, attack_roll=None, context=saved, engine='enemy', after_prompt=prompt)
                 raise SpellSavePending(prompt, saved)
             resolved_saves = phase['results']
 

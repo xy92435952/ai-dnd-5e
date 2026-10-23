@@ -190,7 +190,12 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
     depth = origin['movement_depth'] + 1 if linked else 0
     position = (combat.entity_positions or {}).get(identity)
     if position is None:
-        raise HTTPException(409, '推离目标已不在战场，请刷新。')
+        from services.combat_banishment_service import is_banished
+        if progress['phase'] != 'ready' or not is_banished(await _entity(db, session, enemies, identity)):
+            raise HTTPException(409, '推离目标已不在战场，请刷新。')
+        result['blocked_by'] = 'banished'
+        await _summarize_push(db, session, combat, enemies, identity, result, target_state)
+        return result
     if position != progress['position']:
         result['blocked_by'] = 'interrupted'
         await _summarize_push(db, session, combat, enemies, identity, result, target_state)
@@ -268,8 +273,12 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
 
 async def _summarize_push(db, session, combat, enemies, identity, result, target_state):
     entity = await _entity(db, session, enemies, identity)
+    from services.combat_banishment_service import is_banished
+    position = (combat.entity_positions or {}).get(identity)
+    if position is None and is_banished(entity):
+        result['blocked_by'] = 'banished'
     if target_state is not None:
-        target_state.update(position=deepcopy(combat.entity_positions[identity]),
+        target_state.update(position=deepcopy(position),
             hp_current=_field(entity, 'hp_current'), new_hp=_field(entity, 'hp_current'),
             conditions=list(_field(entity, 'conditions', []) or []),
             condition_durations=deepcopy(_field(entity, 'condition_durations', {}) or {}))
@@ -281,12 +290,14 @@ async def _summarize_push(db, session, combat, enemies, identity, result, target
                 class_resources=deepcopy(entity.class_resources or {}))
         elif _field(entity, 'hp_current', 0) <= 0:
             target_state['life_state'] = 'dead'
-    result['to'] = deepcopy(combat.entity_positions[identity])
+    result['to'] = deepcopy(position)
     # Final state wins over intermediate grapple/ready snapshots for this target.
     if target_state:
         result['target_results'].append(deepcopy(target_state))
     result['narration'] = f"目标被推离{result['distance_ft']}尺，不消耗其移动力，不触发借机攻击。"
-    if result.get('blocked_by'):
+    if result.get('blocked_by') == 'banished':
+        result['narration'] += '目标被放逐离场，剩余推离终止。'
+    elif result.get('blocked_by'):
         result['narration'] += '路线受阻，停在最后可用位置。'
     if result['hazards']:
         result['narration'] += f"危险地形另造成{sum(h['final_damage'] for h in result['hazards'])}点伤害。"

@@ -47,3 +47,9 @@ def _save(combat, actor_id, state, frames):
             top['outer_frames'] = frames
         state[PENDING_MOVE] = top
     save_turn_state(combat, actor_id, state)
+
+
+def movement_origin_matches(combat, owner_id, frame):
+    position = (combat.entity_positions or {}).get(owner_id)
+    return (frame['origin'] == position or (position is None
+        and frame.get('phase') == 'ready' and frame.get('banished_during_ready') is True))

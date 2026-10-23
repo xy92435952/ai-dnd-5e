@@ -264,6 +264,10 @@ async def confirm_pending_spell(
             pending['save_resolution'] = resolution
             pending['slot_already_consumed'] = True
             if prompt:
+                if save_origin.get('source') == 'ready_spell':
+                    from services.combat_spell_hit_reaction_service import stage_spell_hit
+                    await stage_spell_hit(db, session=session, combat=combat_obj, caster=caster,
+                        pending=pending, spell=spell, cast_state=resolution, after_prompt=prompt)
                 from services.combat_pending_spell_service import store_pending_spell
                 from services.combat_turn_state_service import get_turn_state
                 store_pending_spell(combat_obj, caster_entity_id, get_turn_state(combat_obj, caster_entity_id), pending)
