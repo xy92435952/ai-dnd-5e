@@ -16,6 +16,7 @@ from services.exploration_reaction_service import (
     pending_exploration_reaction,
     resolve_pending_exploration_reaction,
     user_can_answer_exploration_reaction,
+    project_exploration_reaction_prompt,
 )
 from services.state_applicator import StateApplicator
 from services.state_revision_service import commit_revisioned
@@ -44,16 +45,17 @@ async def use_exploration_reaction(
 async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, before_commit=None):
     session = await get_session_or_404(session_id, db)
     member = await assert_session_access(session, user_id, db)
+    await reconcile_pending_control(db, session)
     cached = read_gameplay_state(session).adjudication.reactions.get(req.prompt_id or "")
     if cached:
         reactor = await db.get(Character, cached["character_id"])
         if not reactor:
             raise HTTPException(404, "反应角色不存在")
         await assert_can_act(session, user_id, reactor.id, db, require_current_turn=False, allow_incapacitated=True)
-        if cached["reaction_type"] != req.reaction_type or (req.character_id and req.character_id != reactor.id):
+        if (cached["reaction_type"] != req.reaction_type or cached.get('indomitable_die') != req.indomitable_die
+                or (req.character_id and req.character_id != reactor.id)):
             raise HTTPException(409, "同一反应不能重复更改决定")
-        return cached["response"]
-    await reconcile_pending_control(db, session)
+        return _project_response(cached['response'], user_id, session)
     pending = pending_exploration_reaction(session)
     if not pending:
         raise HTTPException(409, "No pending exploration reaction")
@@ -88,23 +90,29 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         reactor.id,
         db,
         require_current_turn=False,
-        allow_incapacitated=req.reaction_type == "decline",
+        allow_incapacitated=req.reaction_type in {"decline", "indomitable"},
     )
 
-    accept = req.reaction_type == "feather_fall"
+    kind = pending.get('type', 'feather_fall')
+    accept = req.reaction_type == kind
     try:
-        result = resolve_pending_exploration_reaction(
-            session=session,
-            reactor=reactor,
-            target=target,
-            accept=accept,
-        )
+        if kind == 'indomitable':
+            from services.exploration_indomitable_service import resolve_exploration_indomitable
+            result = await resolve_exploration_indomitable(db, session=session, target=target, pending=pending, req=req)
+        else:
+            if req.reaction_type not in {'feather_fall', 'decline'}:
+                raise ValueError('当前提示只能选择羽落术或放弃。')
+            result = resolve_pending_exploration_reaction(session=session, reactor=reactor, target=target, accept=accept)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
 
     applicator = StateApplicator(db)
     dice_display = applicator._trap_dice_display(result)
-    applicator._record_trap_trigger_state(session, result)
+    next_prompt = result.get('next_prompt')
+    if not next_prompt:
+        applicator._record_trap_trigger_state(session, result)
+    else:
+        dice_display = dice_display[:1]  # The saved damage has not been applied yet.
 
     narrative = _reaction_narrative(
         result,
@@ -112,6 +120,10 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         target_name=target.name,
         accepted=accept,
     )
+    if kind == 'indomitable':
+        save = result['save']
+        narrative = f'{target.name}{"使用不屈" if accept else "保留原豁免"}：{result["name"]}豁免总值{save["total"]}，{"成功" if save["success"] else "失败"}。'
+        narrative += '坠落伤害尚未结算，等待羽落术选择。' if next_prompt else f'结算{result["final_damage"]}点伤害。'
     db.add(GameLog(
         session_id=session.id,
         role="system",
@@ -121,7 +133,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
     ))
 
     next_user = None
-    if session.is_multiplayer:
+    if session.is_multiplayer and not next_prompt:
         from api.ws import _advance_speaker
 
         next_user = await _advance_speaker(
@@ -131,11 +143,12 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
             commit=False,
         )
 
-    reaction_effect = result.get("feather_fall") or result.get("reaction_declined")
+    reaction_effect = (result.get('save', {}).get('indomitable') if kind == 'indomitable'
+        else result.get("feather_fall") or result.get("reaction_declined"))
     response = {
         "type": "exploration_reaction",
         "action": "reaction" if accept else "reaction_declined",
-        "reaction_type": "feather_fall",
+        "reaction_type": kind,
         "narrative": narrative,
         "companion_reactions": "",
         "dice_display": dice_display,
@@ -148,16 +161,18 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         "reaction_effect": reaction_effect,
         "target_state": result.get("target_state"),
         "caster_state": char_brief(reactor),
-        "exploration_reaction_prompt": None,
+        "exploration_reaction_prompt": next_prompt,
         "errors": [],
     }
     state = read_gameplay_state(session)
     state.adjudication.reactions[pending["id"]] = {
         "character_id": reactor_id, "reaction_type": req.reaction_type, "response": response,
+        'indomitable_die': req.indomitable_die,
     }
     for takeover in state.adjudication.takeovers.values():
         if takeover.get("pending_reaction_id") == pending["id"]:
-            takeover.update(phase="completed", response=response, pending_reaction_id=None)
+            takeover.update(phase="pending" if next_prompt else "completed", response=response,
+                pending_reaction_id=next_prompt['id'] if next_prompt else None)
     for key in list(state.adjudication.reactions)[:-32]:
         del state.adjudication.reactions[key]
     write_gameplay_state(session, state)
@@ -181,8 +196,19 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
             narrative=narrative,
             dice_display=dice_display,
         )
+        if next_prompt:
+            from services.game_exploration_service import _send_exploration_reaction_prompt
+            await _send_exploration_reaction_prompt(session=session, prompt=next_prompt)
 
-    return response
+    return _project_response(response, user_id, session)
+
+
+def _project_response(response, user_id, session):
+    current = pending_exploration_reaction(session)
+    expected = response.get('exploration_reaction_prompt')
+    current = current if current and expected and current.get('id') == expected.get('id') else None
+    return {**response, 'exploration_reaction_prompt': project_exploration_reaction_prompt(
+        current, viewer_user_id=user_id)}
 
 
 def _reaction_narrative(

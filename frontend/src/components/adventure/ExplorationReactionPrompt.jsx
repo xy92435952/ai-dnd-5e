@@ -9,6 +9,24 @@ export default function ExplorationReactionPrompt({
 }) {
   if (!prompt) return null
 
+  if (prompt.retry_pending) return <div className="exploration-reaction-prompt" role="dialog" aria-label="确认上次探索选择">
+    <p>上次选择尚未确认。重试会取回原结果，不会再次消耗资源。</p>
+    <button className="choice action" disabled={disabled} onClick={() => onResolve?.()}>重试上次探索选择</button>
+  </div>
+
+  if (prompt.type === 'indomitable') return <div className="exploration-reaction-prompt" role="dialog" aria-label="探索豁免：不屈">
+    <h3>探索豁免：不屈</h3>
+    <p>{prompt.reactor_character_name} · {prompt.context}</p>
+    <p>保留原伤害骰，选择完成后才结算伤害和状态。不消耗动作或反应。</p>
+    <div className="exploration-reaction-prompt__actions">
+      {(prompt.options || []).map(option => <button key={option.indomitable_die || option.type} className="choice action"
+        disabled={disabled} onClick={() => onResolve?.('indomitable', prompt, option)}>
+        <span className="body">{option.label}<small>{option.cost}</small></span>
+      </button>)}
+      <button className="choice" disabled={disabled} onClick={() => onResolve?.('decline', prompt)}>保留原豁免结果</button>
+    </div>
+  </div>
+
   const option = reactionOption(prompt)
   const trapName = prompt.trap_name || 'Trap'
   const reactorName = prompt.reactor_character_name || 'Caster'

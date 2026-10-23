@@ -117,6 +117,7 @@ class ReactionRequest(BaseModel):
     cutting_words_roll: Optional[int] = None
     bardic_inspiration_roll: Optional[int] = None
     indomitable_die: Optional[Literal['used', 'other']] = None
+    gwf_dice: Optional[list[StrictInt]] = Field(default=None, min_length=1, max_length=40)
     spell_slot_level: Optional[StrictInt] = Field(default=None, ge=1, le=9)
     attack_maneuver: Optional[Literal['none', 'precision', 'lunging']] = None
     maneuver_distance_ft: Optional[Literal[0, 5, 10, 15]] = None
@@ -127,6 +128,8 @@ class ReactionRequest(BaseModel):
 
     @model_validator(mode="after")
     def server_bardic_dice(self):
+        if (self.reaction_type == 'gwf_reroll') != (self.gwf_dice is not None):
+            raise ValueError('巨武器重掷必须指定武器骰编号；其他选择不可指定骰子')
         if self.automatic_reaction is not None and (self.automatic_reaction is not True
                 or self.reaction_type not in {'riposte', 'decline'} or not self.pending_reaction_id or not self.combat_id):
             raise ValueError('自动反应必须绑定当前反击触发事件')

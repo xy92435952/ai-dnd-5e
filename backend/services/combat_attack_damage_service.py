@@ -111,14 +111,18 @@ async def resolve_pending_attack_damage(
     dmg_mod = pending["dmg_mod"]
     attack_roll_result = pending["attack_roll"]
 
-    pending_damage = roll_pending_damage(
+    from services.character_control_service import is_ai_controlled
+    from services.combat_weapon_dice_choice_service import require_active_choice
+    cached_weapon_roll = pending.get('gwf_weapon_roll')
+    pending_damage = PendingDamageRoll(**cached_weapon_roll) if cached_weapon_roll else roll_pending_damage(
         hit_die=hit_die,
         dmg_mod=dmg_mod,
         is_crit=is_crit,
         damage_values=damage_values,
         damage_dice=pending.get("damage_dice"),
-        great_weapon_fighting=bool((pending.get('weapon_profile') or {}).get('great_weapon_fighting')),
+        great_weapon_fighting=bool((pending.get('weapon_profile') or {}).get('great_weapon_fighting')) and is_ai_controlled(session, player),
     )
+    require_active_choice(session, combat, player, pending, pending_damage)
 
     damage, extra_damage_notes, dueling_bonus, rage_bonus, feat_power_bonus_dmg = apply_basic_damage_bonuses(
         base_damage=(sum(pending_damage.damage_rolls) + dmg_mod + pending_damage.crit_extra

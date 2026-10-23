@@ -52,6 +52,22 @@ describe('automatic AI reaction integration', () => {
 })
 
 describe('reaction command lifecycle', () => {
+  it('retries the original Rally pool choice after remount despite a changed selection', async () => {
+    sessionStorage.clear()
+    useReaction.mockReset().mockRejectedValueOnce(new Error('lost response'))
+    const prompt = { trigger: 'temporary_hp_choice', pending_reaction_id: 'rally-1', combat_id: 'battle',
+      reactor_character_id: 'hero', target_id: 'fighter' }
+    const first = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: prompt })))
+    await act(async () => first.result.current.handleReaction('rally_replace'))
+    const original = useReaction.mock.calls[0]
+    expect(first.result.current.reactionRetryPending).toBe(true)
+    first.unmount()
+    useReaction.mockResolvedValue({ reaction_resolved: true, reaction_prompt: null })
+    const restored = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: prompt })))
+    await act(async () => restored.result.current.handleReaction('decline'))
+    expect(useReaction.mock.calls[1]).toEqual(original)
+    expect(original.slice(0, 4)).toEqual(['session', 'rally_replace', 'fighter', 'hero'])
+  })
   it.each([false, true])('resumes the saved AI turn only after all pushing choices finish (%s)', pending => {
     sessionStorage.clear()
     useReaction.mockReset().mockResolvedValue({ reaction_resolved: true, attack_roll_resumed: true,
@@ -487,6 +503,25 @@ it('retries the same Ready hit maneuver after reload and waits for a private tar
   expect(restoredDeps.setReactionPrompt).toHaveBeenCalledWith(null)
   expect(restoredDeps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
   expect(restored.result.current.reactionRetryPending).toBe(false)
+})
+
+it('recovers the original subset of weapon dice after a lost response and remount', async () => {
+  sessionStorage.clear()
+  useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue({
+    reaction_resolved: true, attack_roll_resumed: true, weapon_dice_choice: { rolls: [1, 6] } })
+  const deps = props({ reactionPrompt: { trigger: 'weapon_damage_dice', pending_reaction_id: 'dice-1',
+    reactor_character_id: 'hero', target_id: 'enemy', combat_id: 'battle' } })
+  const first = renderHook(() => useCombatReactionFlow(deps))
+  await act(async () => first.result.current.handleReaction('gwf_reroll', 'enemy', 'hero', { gwf_dice: [1, 3] }))
+  const original = useReaction.mock.calls[0]
+  expect(original.at(-1)).toEqual(expect.objectContaining({ gwfDice: [1, 3] }))
+  first.unmount()
+  const onAttackManeuverResolved = vi.fn()
+  const restored = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: null, onAttackManeuverResolved })))
+  await act(async () => restored.result.current.handleReaction('decline'))
+  expect(useReaction.mock.calls[1]).toEqual(original)
+  expect(restored.result.current.reactionRetryPending).toBe(false)
+  expect(onAttackManeuverResolved).toHaveBeenCalledOnce()
 })
 
 it('waits for another player’s defense after Protection even when that prompt is private', async () => {

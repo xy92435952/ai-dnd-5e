@@ -3458,6 +3458,21 @@
             ],
             "title": "Character Id"
           },
+          "indomitable_die": {
+            "anyOf": [
+              {
+                "enum": [
+                  "used",
+                  "other"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Indomitable Die"
+          },
           "prompt_id": {
             "anyOf": [
               {
@@ -3474,6 +3489,7 @@
           "reaction_type": {
             "enum": [
               "feather_fall",
+              "indomitable",
               "decline"
             ],
             "title": "Reaction Type",
@@ -5748,6 +5764,22 @@
               }
             ],
             "title": "Evasive Footwork"
+          },
+          "gwf_dice": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 40,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gwf Dice"
           },
           "indomitable_die": {
             "anyOf": [

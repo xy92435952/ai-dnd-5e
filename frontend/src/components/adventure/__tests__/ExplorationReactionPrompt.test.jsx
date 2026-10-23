@@ -20,6 +20,23 @@ function prompt() {
 
 
 describe('ExplorationReactionPrompt', () => {
+  it('offers either original d20 for Indomitable and locks all choices during recovery', () => {
+    const onResolve = vi.fn()
+    const saved = { type: 'indomitable', id: 'save-1', reactor_character_name: '战士',
+      context: '劣势，两颗d20为1、18；选一颗重掷。', options: [
+        { type: 'indomitable', label: '重掷采用的d20（1）', indomitable_die: 'used', cost: '消耗1次不屈' },
+        { type: 'indomitable', label: '重掷另一颗d20（18）', indomitable_die: 'other', cost: '消耗1次不屈' }] }
+    const view = render(<ExplorationReactionPrompt prompt={saved} onResolve={onResolve} />)
+    expect(screen.getByRole('dialog', { name: '探索豁免：不屈' })).toHaveTextContent('不消耗动作或反应')
+    fireEvent.click(screen.getByRole('button', { name: /重掷另一颗/ }))
+    expect(onResolve).toHaveBeenLastCalledWith('indomitable', saved, saved.options[1])
+    fireEvent.click(screen.getByRole('button', { name: '保留原豁免结果' }))
+    expect(onResolve).toHaveBeenLastCalledWith('decline', saved)
+    view.rerender(<ExplorationReactionPrompt prompt={{ ...saved, retry_pending: true }} onResolve={onResolve} />)
+    expect(screen.queryByRole('button', { name: '保留原豁免结果' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '重试上次探索选择' }))
+    expect(onResolve).toHaveBeenLastCalledWith()
+  })
   it('renders Feather Fall cost and submits accept or decline choices', () => {
     const onResolve = vi.fn()
     render(<ExplorationReactionPrompt prompt={prompt()} onResolve={onResolve} />)

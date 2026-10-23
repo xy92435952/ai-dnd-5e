@@ -32,12 +32,13 @@ def maybe_create_feather_fall_prompt(
     characters: list[Character],
     trigger_actor_user_id: str | None = None,
     operator_user_ids: dict[str, str | None] | None = None,
+    resolution: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Roll a fall trap once and persist a private Feather Fall prompt when possible."""
     if not is_fall_damage_event(trap):
         return None
 
-    resolution = resolve_trap_trigger(trap, target)
+    resolution = resolution if resolution is not None else resolve_trap_trigger(trap, target)
     if int(resolution.get("final_damage") or 0) <= 0:
         return None
 

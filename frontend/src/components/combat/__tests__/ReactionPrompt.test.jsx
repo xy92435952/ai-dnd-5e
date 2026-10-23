@@ -1,6 +1,47 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
+import { getPendingReactionPrompt } from '../../../utils/combatSession'
+
+it('selects individual low weapon dice including critical dice, keeps higher dice fixed, and locks an uncertain choice', () => {
+  const onReact = vi.fn(), onCancel = vi.fn()
+  const prompt = getPendingReactionPrompt({ pending_weapon_dice: { trigger: 'weapon_damage_dice',
+    pending_reaction_id: 'dice-1', combat_id: 'battle', target_id: 'enemy', faces: 6,
+    context: '新结果必须保留；不会重掷附加伤害，不消耗反应。',
+    dice: [{ index: 0, value: 1 }, { index: 1, value: 4 }, { index: 2, value: 2, critical: true }] } }, 'fighter')
+  const view = render(<ReactionPrompt prompt={prompt} currentCharacterId="fighter" onReact={onReact} onCancel={onCancel} />)
+  expect(screen.getByRole('dialog', { name: '巨武器战斗：选择重掷骰子' })).toBeInTheDocument()
+  expect(screen.getByRole('checkbox', { name: '第 2 颗：4 / d6' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('checkbox', { name: '第 1 颗：1 / d6' }))
+  fireEvent.click(screen.getByRole('button', { name: '重掷所选 1 颗骰子' }))
+  expect(onReact).toHaveBeenCalledWith('gwf_reroll', 'enemy', 'fighter', {
+    pending_reaction_id: 'dice-1', combat_id: 'battle', gwf_dice: [2] })
+  fireEvent.click(screen.getByRole('button', { name: '保留全部原骰' }))
+  expect(onCancel).toHaveBeenCalledWith(prompt)
+  view.rerender(<ReactionPrompt prompt={prompt} currentCharacterId="fighter" onReact={onReact} retryPending />)
+  expect(screen.getByRole('checkbox', { name: '第 1 颗：1 / d6' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: '保留全部原骰' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: '重试上次选择' }))
+  expect(onReact).toHaveBeenLastCalledWith()
+})
+
+it('restores a recipient-owned Rally choice and distinguishes keeping the old source', () => {
+  const onReact = vi.fn(), onCancel = vi.fn()
+  const saved = { trigger: 'temporary_hp_choice', pending_reaction_id: 'rally-1', combat_id: 'battle',
+    old_temporary_hp: 12, new_temporary_hp: 8, old_source_name: '艾嘉西斯之铠', target_id: 'fighter',
+    context: '保留旧池会保留原来源效果，替换会结束旧池绑定效果。不消耗反应。',
+    options: [{ type: 'rally_replace', label: '替换为振奋：8点临时生命' }] }
+  const prompt = getPendingReactionPrompt({ pending_rally_choice: saved }, 'ally')
+  const view = render(<ReactionPrompt prompt={prompt} currentCharacterId="ally" onReact={onReact} onCancel={onCancel} />)
+  expect(screen.getByRole('dialog', { name: '振奋：选择临时生命' })).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '替换为振奋：8点临时生命' }))
+  expect(onReact).toHaveBeenCalledWith('rally_replace', 'fighter', 'ally', expect.objectContaining({ pending_reaction_id: 'rally-1' }))
+  fireEvent.click(screen.getByRole('button', { name: '保留原池：12点（艾嘉西斯之铠）' }))
+  expect(onCancel).toHaveBeenCalledWith(prompt)
+  view.rerender(<ReactionPrompt prompt={prompt} currentCharacterId="ally" retryPending onReact={onReact} />)
+  expect(screen.getByRole('button', { name: '保留原池：12点（艾嘉西斯之铠）' })).toBeDisabled()
+  expect(screen.queryByRole('button', { name: '替换为振奋：8点临时生命' })).not.toBeInTheDocument()
+})
 
 it('shows paid ray results and binds the next target without spending a reaction', () => {
   const onReact = vi.fn(), onCancel = vi.fn()

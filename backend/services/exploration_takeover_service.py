@@ -124,6 +124,9 @@ async def execute_takeover(*, db, session, user_id, request):
                 **(reaction.get("trap") or {}), "final_damage": (reaction.get("trap_resolution") or {}).get("final_damage", 0),
             }, targets=[target] if target else [])
             decision = "feather_fall" if option else "decline"
+            if reaction.get('type') == 'indomitable':
+                from services.indomitable_service import can_reroll_save
+                decision = 'indomitable' if can_reroll_save(reactor, (reaction.get('trap_resolution') or {}).get('save', {})) else 'decline'
             return await resolve_exploration_reaction_locked(session.id, ExplorationReactionRequest(
                 prompt_id=reaction["id"], character_id=reactor.id, reaction_type=decision,
             ), db, user_id, before_commit=remember)

@@ -71,6 +71,9 @@ async def use_maneuver(
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     result.payload.update(combat_id=str(combat.id), combat_revision=combat_revision_after_commit(db, session))
+    if req.maneuver_name == 'rally' and result.payload.get('pending_maneuver'):
+        from services.combat_rally_choice_service import bind_rally_origin
+        bind_rally_origin(combat, req.target_id, receipt_key, payload)
     if req.maneuver_name == 'commanders':
         from services.combat_commanders_service import FRAME
         from services.combat_turn_state_service import get_turn_state, save_turn_state

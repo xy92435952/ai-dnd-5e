@@ -80,7 +80,9 @@ async def resume_ready_attack(db, *, session, combat, actor, enemies, frame, com
     if not frame.get('decision'):
         raise HTTPException(409, '请先完成本次准备攻击的选择。')
     context = deepcopy(frame['context'])
-    if frame.get('maneuver_stage') == 'hit':
+    if frame.get('maneuver_stage') == 'gwf':
+        result = AttackResult(**deepcopy(frame['rolled_attack']))
+    elif frame.get('maneuver_stage') == 'hit':
         pending = frame['hit_pending']
         if (pending.get('maneuver') or {}).get('save_pending'):
             raise HTTPException(409, '请先完成准备攻击的战技豁免。')
@@ -99,6 +101,9 @@ async def resume_ready_attack(db, *, session, combat, actor, enemies, frame, com
 
 
 async def resolve_movement_precision(db, *, session, combat, character, req):
+    if (get_turn_state(combat, character.id).get(FRAME) or {}).get('maneuver_stage') == 'gwf':
+        from services.combat_weapon_dice_choice_service import resolve_movement_choice
+        return await resolve_movement_choice(db, session=session, combat=combat, character=character, req=req)
     if (get_turn_state(combat, character.id).get(FRAME) or {}).get('maneuver_stage') == 'hit':
         from services.combat_movement_hit_maneuver_service import resolve_movement_hit_maneuver
         return await resolve_movement_hit_maneuver(db, session=session, combat=combat, character=character, req=req)

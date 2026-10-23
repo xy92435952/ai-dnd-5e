@@ -140,7 +140,7 @@ def resolve_rolled_attack_damage(attacker_derived, target_derived, attack_roll, 
         dmg_mod = 0 if is_offhand and not attacker_derived.get("two_weapon_fighting", False) else raw_mod
         natural_damage = attacker_derived.get('natural_weapon_damage')
         profile = attacker_derived.get('_weapon_profile')
-        use_gwf = bool((profile or {}).get('great_weapon_fighting'))
+        use_gwf = bool((profile or {}).get('great_weapon_fighting')) and not attacker_derived.get('_manual_gwf')
         if profile:
             if use_gwf:
                 from services.dnd_rules import roll_dice_gwf

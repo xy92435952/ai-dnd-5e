@@ -256,6 +256,9 @@ async def prepare_direct_attack(
     from services.combat_weapon_profile_service import with_weapon_profile
     attack_attacker_derived = with_weapon_profile(attack_attacker_derived, weapon_resource_use.weapon,
         is_ranged=is_ranged, equipment=weapon_equipment)
+    if after_roll is not None and session is not None:
+        from services.character_control_service import is_ai_controlled
+        attack_attacker_derived['_manual_gwf'] = not is_ai_controlled(session, player)
     from services.combat_distracting_service import consume_distracting
     if await consume_distracting(db, session=session, combat=combat, target_id=resolved_target_id, attacker_id=player_id, enemies=enemies):
         attack_advantage = True
@@ -314,6 +317,14 @@ async def prepare_direct_attack(
 async def finish_direct_attack(db, *, combat, player, player_id, enemies, context, attack_result_obj,
         session=None, combat_service=svc, get_turn_state_func=get_turn_state, save_turn_state_func=save_turn_state):
     """Finish one rolled attack from frozen offensive data, after any saved choice."""
+    if context.get('gwf_ready'):
+        from services.combat_weapon_dice_choice_service import offer_movement_choice
+        from services.combat_movement_precision_service import MovementPrecisionPending
+        prompt = offer_movement_choice(session, combat, player, context, attack_result_obj, ready=context['gwf_ready'])
+        if prompt:
+            raise MovementPrecisionPending({'type': 'ready_action', 'action_type': 'attack', 'applied': False,
+                'actor_id': str(player.id), 'target_id': context['target_id'], 'awaiting_attack': True,
+                'reaction_prompt': prompt, 'narration': f'{player.name}的准备攻击等待巨武器逐骰选择。'})
     from types import SimpleNamespace
     player_name, player_class, player_level = (context[key] for key in ('player_name', 'player_class', 'player_level'))
     player_derived, subclass_effects = context['player_derived'], context['subclass_effects']

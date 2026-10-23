@@ -388,10 +388,13 @@ async def _execute_damage_roll(session_id, req, db, user_id):
 
     await assert_character_in_session(player, session, db)
     player_name = player.name
+    from services.combat_weapon_dice_choice_service import WeaponDicePending, pause_active_choice
     try:
         damage_resolution = await resolve_pending_attack_damage(
             db, session=session, combat=combat, player=player, attacker_entity_id=attacker_entity_id,
             pending=pending, enemies=enemies, damage_values=None, has_ally_adjacent_to=_has_ally_adjacent_to)
+    except WeaponDicePending as waiting:
+        return await pause_active_choice(db, session=session, combat=combat, actor=player, pending=pending, prompt=waiting.prompt)
     except MissingAttackTarget:
         ts = _get_ts(combat, attacker_entity_id)
         ts.pop('pending_attack', None)

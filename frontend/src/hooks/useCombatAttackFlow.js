@@ -189,6 +189,7 @@ export function useCombatAttackFlow({
           : attack.pending_riposte ? '原攻击未命中，正在等待反击及后续选择；可以刷新进度。'
           : attack.pending_retaliation ? '原攻击伤害已经结算，正在等待反伤减免选择；可以刷新进度。'
           : attack.pending_concentration ? '伤害已经结算，正在等待专注豁免选择；可以刷新进度。'
+          : attack.pending_weapon_dice ? '武器伤害骰已保存，请先完成巨武器战斗的逐骰选择。'
           : attack.pending_damage ? '伤害已经掷出，正在等待目标选择伤害减免；可以刷新进度。'
           : attack.pending_defense ? '正在等待目标选择护盾术；选择完成后可继续结算本次攻击。'
           : '正在等待目标完成战技豁免；选择完成后可继续结算本次攻击。')
@@ -202,7 +203,8 @@ export function useCombatAttackFlow({
       remember(saved)
       const damage = await gameApi.damageRoll(sessionId, attack.pending_attack_id)
       if (damage.pending_damage) {
-        remember({ ...saved, pending: { ...attack, pending_save: true, pending_damage: true } })
+        remember({ ...saved, pending: { ...attack, pending_save: true, pending_damage: true,
+          pending_weapon_dice: Boolean(damage.pending_weapon_dice) } })
         needsRefresh = true
         if (!stillActive()) return
         setReactionPrompt?.(damage.reaction_prompt || null)
@@ -210,9 +212,9 @@ export function useCombatAttackFlow({
           const { faces } = parseDiceNotation(damage.damage_dice || attack.damage_dice || '1d8')
           const rolls = [...(damage.damage_rolls || []), ...(damage.critical_damage_rolls || [])]
           if (rolls.length) showDice({ source: 'server', faces, result: rolls.reduce((a, b) => a + b, 0),
-            rolls, count: rolls.length, label: '伤害骰（等待减免选择）' })
+            rolls, count: rolls.length, label: damage.pending_weapon_dice ? '武器伤害骰（等待逐骰选择）' : '伤害骰（等待减免选择）' })
           addLog({ role: 'player', log_type: 'combat', content: damage.narration,
-            dice_result: damage.dice_result, rule_result: '等待伤害减免，尚未扣除HP' })
+            dice_result: damage.dice_result, rule_result: damage.pending_weapon_dice ? '等待逐骰选择，尚未扣除HP' : '等待伤害减免，尚未扣除HP' })
         }
         return
       }

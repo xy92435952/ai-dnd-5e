@@ -428,6 +428,8 @@ async def _use_reaction(
     if not req.pending_spell_id:
         replay = await replay_for_current_operator(db, session, user_id, receipt_key, reaction_payload)
         if replay is not None:
+            from services.combat_weapon_dice_choice_service import refresh_active_choice_response
+            replay = refresh_active_choice_response(session, replay)
             return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
     if req.pending_spell_id:
         if not req.character_id:
@@ -460,6 +462,13 @@ async def _use_reaction(
 
     await assert_character_in_session(player, session, db)
     ts = _get_ts(combat, player_id)
+    if ts.get('pending_rally_choice') or req.reaction_type == 'rally_replace':
+        from services.combat_rally_choice_service import resolve_rally_choice
+        return await resolve_rally_choice(db, session=session, combat=combat, character=player, req=req)
+    if ts.get('pending_weapon_dice'):
+        from services.combat_weapon_dice_choice_service import resolve_active_choice
+        response = await resolve_active_choice(db, session=session, combat=combat, character=player, req=req)
+        return await _project_ai_control_prompts_for_user(db, session, user_id, response)
     if (ts.get('pending_attack_reaction') or {}).get('trigger') == 'ray_target_choice':
         from services.combat_ray_target_service import resolve_ray_target_choice
         response = await resolve_ray_target_choice(db, session=session, combat=combat,

@@ -30,6 +30,18 @@ function setup(overrides = {}) {
 }
 async function run(result) { await act(async () => result.current.handleAttack()) }
 
+it('restores a weapon dice choice as a wait without submitting damage again', async () => {
+  sessionStorage.clear()
+  attackRoll.mockReset()
+  damageRoll.mockReset()
+  const pending = { ...hit, pending_save: true, pending_damage: true, pending_weapon_dice: true }
+  const { deps, result } = setup({ combat: { combat_id: 'battle', turn_states: { hero: { pending_attack: pending } } } })
+  await run(result)
+  expect(damageRoll).not.toHaveBeenCalled()
+  expect(deps.setError).toHaveBeenCalledWith('武器伤害骰已保存，请先完成巨武器战斗的逐骰选择。')
+  expect(result.current.attackWaitingForSave).toBe(true)
+})
+
 describe('authoritative combat attacks', () => {
   it.each(['failed_saving_throw', 'incoming_attack', 'ally_attack_declared'])('keeps settled pushing damage recoverable for %s', async trigger => {
     const prompt = { reactor_character_id: 'ward', trigger, pending_reaction_id: 'push-child' }

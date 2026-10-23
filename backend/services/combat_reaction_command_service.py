@@ -15,6 +15,8 @@ REACTION_KEYS = ("pending_attack_reaction", "pending_spell_reaction")
 
 def reaction_command_payload(req, *, spell_save=False):
     excluded = {'cutting_words_roll', 'bardic_inspiration_roll'}
+    if getattr(req, 'gwf_dice', None) is None:
+        excluded.add('gwf_dice')
     for key in ('maneuver_move_path', 'maneuver_stand_up', 'evasive_footwork', 'spell_slot_level', 'attack_maneuver', 'automatic_reaction'):
         if getattr(req, key, None) is None:
             excluded.add(key)
@@ -67,7 +69,7 @@ async def project_pending_reactions(db, combat, turn_states=None):
             if state['pending_movement_maneuver'].get('maneuver_stage') == 'hit':
                 from services.combat_movement_hit_maneuver_service import project_movement_hit_options
                 project_movement_hit_options(actor, state['pending_movement_maneuver'])
-            elif not actor or 'precision' not in known_maneuvers(actor) or (actor.class_resources or {}).get('superiority_dice_remaining', 0) <= 0:
+            elif state['pending_movement_maneuver'].get('maneuver_stage') != 'gwf' and (not actor or 'precision' not in known_maneuvers(actor) or (actor.class_resources or {}).get('superiority_dice_remaining', 0) <= 0):
                 state['pending_movement_maneuver'].update(options=[],
                     context='当前无法使用精准攻击。可以放弃战技，按已保存的原攻击骰继续结算。')
         if not any(state.get(key) for key in REACTION_KEYS):
@@ -111,6 +113,7 @@ async def project_pending_reactions(db, combat, turn_states=None):
 def has_pending_reaction(states):
     return any(any((state.get(key) or {}).get("can_react")
                    or (state.get(key) or {}).get("resolution_stage") in {"before_damage", "before_hit_confirmation"} for key in REACTION_KEYS)
+               or state.get('pending_weapon_dice') or state.get('pending_rally_choice') or state.get('pending_rally_resolution')
                or state.get("pending_bardic_spell_save_reaction") or state.get('pending_indomitable')
                or state.get('pending_maneuver_save') or state.get('pending_reaction_save') or state.get('pending_riposte') or state.get('pending_maneuver_move')
                or state.get('pending_protection') or state.get('pending_commanders_attack') or state.get('pending_commanders_resolution')

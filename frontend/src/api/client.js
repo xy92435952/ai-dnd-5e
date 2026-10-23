@@ -166,11 +166,12 @@ export const gameApi = {
     api.post(`/game/sessions/${sessionId}/encounter-template/select`, {
       template_id: templateId,
     }),
-  useExplorationReaction: (sessionId, reactionType, characterId = null, promptId = null) =>
+  useExplorationReaction: (sessionId, reactionType, characterId = null, promptId = null, options = {}) =>
     api.post(`/game/sessions/${sessionId}/exploration-reaction`, {
       reaction_type: reactionType,
       ...(characterId ? { character_id: characterId } : {}),
       ...(promptId ? { prompt_id: promptId } : {}),
+      ...(options.indomitableDie ? { indomitable_die: options.indomitableDie } : {}),
     }),
   setCharacterController: (sessionId, characterId, kind, policy = 'assist') =>
     api.post(`/game/sessions/${sessionId}/characters/${characterId}/controller`, { kind, policy }),
@@ -343,6 +344,7 @@ export const gameApi = {
       ...(options.spellSlotLevel != null ? { spell_slot_level: options.spellSlotLevel } : {}),
       ...(options.attackManeuver != null ? { attack_maneuver: options.attackManeuver } : {}),
       ...(options.indomitableDie ? { indomitable_die: options.indomitableDie } : {}),
+      ...(options.gwfDice ? { gwf_dice: options.gwfDice } : {}),
       ...(options.maneuverDistanceFt != null ? { maneuver_distance_ft: options.maneuverDistanceFt } : {}),
       ...(options.maneuverItemKey ? { maneuver_item_key: options.maneuverItemKey } : {}),
       ...(options.maneuverMovePath != null ? { maneuver_move_path: options.maneuverMovePath } : {}),

@@ -48,16 +48,17 @@ async def resolve_rally(db, *, session, combat, actor, target_id):
     modifier = get_effective_derived(actor).get('ability_modifiers', {}).get('cha', 0)
     amount = max(0, value + modifier)
     before = get_temporary_hp(target)
-    # Existing game convention: retain the larger pool, and preserve its source on ties.
-    # A future owner choice may deliberately replace a larger source-bound pool.
-    if amount > before:
+    from services.character_control_service import is_ai_controlled
+    choosing = before > 0 and amount > 0 and not is_ai_controlled(session, target)
+    if not choosing and amount > before:
         grant_temporary_hp(target, amount, source='rally')
         flag_modified(target, 'class_resources')
         flag_modified(target, 'condition_durations')
     target_state = build_character_target_state(target)
-    target_state.update(temporary_hp_before=before, temporary_hp_after=max(before, amount),
-        temporary_hp_granted=amount if amount > before else 0,
-        temporary_hp_rule='keep_higher', reason=None if amount > before else 'existing_temporary_hp_higher_or_equal')
+    target_state.update(temporary_hp_before=before, temporary_hp_after=get_temporary_hp(target),
+        temporary_hp_granted=amount if not choosing and amount > before else 0,
+        temporary_hp_rule='recipient_choice' if choosing else 'keep_higher',
+        reason='awaiting_recipient' if choosing else None if amount > before else 'existing_temporary_hp_higher_or_equal')
     resources = dict(actor.class_resources or {})
     resources['superiority_dice_remaining'] -= 1
     actor.class_resources = resources
@@ -72,4 +73,10 @@ async def resolve_rally(db, *, session, combat, actor, target_id):
         'class_resources': resources, 'turn_state': state, 'dice_remaining': resources['superiority_dice_remaining'],
         'dice_result': log, 'special_action': log, 'narration': narration,
         'dice_roll': {'faces': int(die[1:]), 'rolls': [value], 'count': 1, 'result': value, 'label': '振奋优势骰'}}
+    if choosing:
+        from services.combat_rally_choice_service import offer_rally_choice
+        narration = f'{actor.name}振奋了{target.name}，掷出{amount}点临时生命；等待同伴选择保留旧池或替换，不叠加。'
+        payload['narration'] = narration
+        payload.update(pending_maneuver=True, reaction_prompt=offer_rally_choice(
+            combat, actor, target, amount, payload))
     return ManeuverResolution(narration=narration, payload=payload, log_dice_result=log)

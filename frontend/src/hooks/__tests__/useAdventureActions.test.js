@@ -53,10 +53,40 @@ function makeDeps(overrides = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  sessionStorage.clear()
 })
 
 
 describe('useAdventureActions', () => {
+  it('recovers the original exploration die choice after an unknown response and remount', async () => {
+    gameApi.useExplorationReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce({ narrative: '豁免成功', dice_display: [], exploration_reaction_prompt: { id: 'fall-2', type: 'feather_fall' } })
+    const deps = makeDeps()
+    const prompt = { id: 'save-1', type: 'indomitable', reactor_character_id: 'fighter',
+      options: [{ type: 'indomitable', indomitable_die: 'other' }] }
+    const first = renderHook(() => useAdventureActions(deps))
+    await act(async () => first.result.current.handleExplorationReaction('indomitable', prompt, prompt.options[0]))
+    const original = gameApi.useExplorationReaction.mock.calls[0]
+    expect(original).toEqual(['sess-1', 'indomitable', 'fighter', 'save-1', { indomitableDie: 'other' }])
+    expect(first.result.current.explorationReactionRetry).toEqual({ ...prompt, retry_pending: true })
+    first.unmount()
+    const restored = renderHook(() => useAdventureActions(deps))
+    expect(restored.result.current.explorationReactionRetry.id).toBe('save-1')
+    await act(async () => restored.result.current.handleExplorationReaction('decline', { id: 'new-prompt' }))
+    expect(gameApi.useExplorationReaction.mock.calls[1]).toEqual(original)
+    expect(restored.result.current.explorationReactionRetry).toBeNull()
+    expect(deps.setPendingExplorationReaction).toHaveBeenLastCalledWith({ id: 'fall-2', type: 'feather_fall' })
+  })
+
+  it('clears an unauthorized saved exploration choice without changing its decision', async () => {
+    gameApi.useExplorationReaction.mockReset().mockRejectedValue(Object.assign(new Error('控制者已变化'), { status: 403 }))
+    const deps = makeDeps()
+    const hook = renderHook(() => useAdventureActions(deps))
+    await act(async () => hook.result.current.handleExplorationReaction('decline', { id: 'save-1', reactor_character_id: 'fighter' }))
+    expect(hook.result.current.explorationReactionRetry).toBeNull()
+    expect(deps.loadSession).toHaveBeenCalledOnce()
+  })
+
   it('clears a stale error and presents the authoritative rest result', async () => {
     const restResult = { status: 'interrupted', rest_type: 'short', interrupted: true, elapsed_minutes: 27, interruption_reason: '雾潮抵达', characters: [] }
     gameApi.rest.mockResolvedValueOnce(restResult)

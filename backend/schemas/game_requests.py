@@ -1,6 +1,6 @@
 from typing import Annotated, Literal, Optional
 
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field, ConfigDict, model_validator
 from schemas.gameplay import RulesProfile
 
 
@@ -56,9 +56,18 @@ class SelectEncounterTemplateRequest(BaseModel):
 
 
 class ExplorationReactionRequest(BaseModel):
-    reaction_type: Literal["feather_fall", "decline"]
+    reaction_type: Literal["feather_fall", "indomitable", "decline"]
     character_id: Optional[str] = None
     prompt_id: Optional[str] = Field(default=None, min_length=1, max_length=300)
+    indomitable_die: Optional[Literal['used', 'other']] = None
+
+    @model_validator(mode='after')
+    def validate_save_choice(self):
+        if self.indomitable_die and self.reaction_type != 'indomitable':
+            raise ValueError('Only Indomitable chooses a saving throw die')
+        if self.reaction_type == 'indomitable' and not self.prompt_id:
+            raise ValueError('Indomitable requires the original exploration prompt ID')
+        return self
 
 
 class RestRequest(BaseModel):

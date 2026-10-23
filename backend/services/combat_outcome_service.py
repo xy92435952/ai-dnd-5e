@@ -19,7 +19,7 @@ async def check_and_cleanup_combat_outcome(
     from services.encounter_objectives import automatic_objective, settle_objective
     sync_npc_combat_state(session, enemies)
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
-    if combat and any(state.get('pending_maneuver_move') or state.get('pending_movement_continuation')
+    if combat and any(state.get('pending_weapon_dice') or state.get('pending_rally_choice') or state.get('pending_maneuver_move') or state.get('pending_movement_continuation')
             or (((state.get('ai_spell_continuation') or {}).get('hit_resolution') or {}).get('ray_damage') or {}).get('aftermath')
             or ((state.get('pending_indomitable') or {}).get('continuation') or {}).get('kind') == 'hazard_save'
             or state.get('pending_commanders_resolution') or state.get('pending_legendary_resolution')

@@ -138,7 +138,7 @@ async def test_state_applicator_applies_trap_trigger_delta(monkeypatch):
         conditions=[],
     )
 
-    def fake_apply_trap_trigger_to_target(trap, target):
+    def fake_apply_trap_trigger_to_target(resolution, target, *, trap):
         target.hp_current = 4
         target.conditions = ["prone"]
         return {
@@ -164,7 +164,7 @@ async def test_state_applicator_applies_trap_trigger_delta(monkeypatch):
         }
 
     monkeypatch.setattr(
-        "services.state_applicator.apply_trap_trigger_to_target",
+        "services.state_applicator.apply_trap_resolution_to_target",
         fake_apply_trap_trigger_to_target,
     )
     applicator = StateApplicator(FakeDb())
@@ -532,7 +532,7 @@ async def test_state_applicator_skips_disarmed_trap_trigger(monkeypatch):
     )
 
     monkeypatch.setattr(
-        "services.state_applicator.apply_trap_trigger_to_target",
+        "services.state_applicator.apply_trap_resolution_to_target",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("should not trigger")),
     )
     applicator = StateApplicator(FakeDb())
@@ -830,7 +830,7 @@ async def test_state_applicator_failed_trap_disarm_triggers_trap(monkeypatch):
             "triggered": True,
         }
 
-    def fake_apply_trap_trigger_to_target(trap, target):
+    def fake_apply_trap_trigger_to_target(resolution, target, *, trap):
         target.hp_current = 6
         target.conditions = ["poisoned"]
         return {
@@ -860,7 +860,7 @@ async def test_state_applicator_failed_trap_disarm_triggers_trap(monkeypatch):
         fake_resolve_trap_disarm,
     )
     monkeypatch.setattr(
-        "services.state_applicator.apply_trap_trigger_to_target",
+        "services.state_applicator.apply_trap_resolution_to_target",
         fake_apply_trap_trigger_to_target,
     )
     applicator = StateApplicator(FakeDb())

@@ -438,7 +438,7 @@ def resolve_trap_trigger(
     rolled_damage = max(0, _as_int(damage_roll.get("total"), 0))
     half_on_save = bool(trap_data.get("half_on_save", True))
     saved = bool(save_result.get("success"))
-    final_damage = rolled_damage // 2 if saved and half_on_save else rolled_damage
+    final_damage = (rolled_damage // 2 if half_on_save else 0) if saved else rolled_damage
     conditions_on_fail = _read_inline_list(
         trap_data.get("conditions_on_fail", trap_data.get("condition_on_fail", []))
     )

@@ -3593,13 +3593,15 @@ export interface components {
         ExplorationReactionRequest: {
             /** Character Id */
             character_id?: string | null;
+            /** Indomitable Die */
+            indomitable_die?: ("used" | "other") | null;
             /** Prompt Id */
             prompt_id?: string | null;
             /**
              * Reaction Type
              * @enum {string}
              */
-            reaction_type: "feather_fall" | "decline";
+            reaction_type: "feather_fall" | "indomitable" | "decline";
         };
         /** FocusGroupRequest */
         FocusGroupRequest: {
@@ -4473,6 +4475,8 @@ export interface components {
             cutting_words_roll?: number | null;
             /** Evasive Footwork */
             evasive_footwork?: boolean | null;
+            /** Gwf Dice */
+            gwf_dice?: number[] | null;
             /** Indomitable Die */
             indomitable_die?: ("used" | "other") | null;
             /** Maneuver Distance Ft */

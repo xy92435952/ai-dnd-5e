@@ -31,7 +31,8 @@ from services.campaign_delta import apply_campaign_delta, normalize_campaign_del
 from services.dnd_rules import apply_character_damage, apply_character_healing, get_effective_hp_max, stabilize_character
 from services.exploration_rules_service import (
     apply_trap_attack_to_target,
-    apply_trap_trigger_to_target,
+    apply_trap_resolution_to_target,
+    resolve_trap_trigger,
     resolve_trap_disarm,
 )
 from services.exploration_reaction_service import maybe_create_feather_fall_prompt
@@ -567,6 +568,16 @@ class StateApplicator:
             logger.warning(f"trap_triggers contains unknown character ID: {target_id}")
             return
 
+        from services.exploration_indomitable_service import prepare_exploration_save, maybe_create_indomitable_prompt
+        resolution = prepare_exploration_save(session, target, resolve_trap_trigger(trap, target))
+        prompt = maybe_create_indomitable_prompt(session=session, target=target, trap=trap, resolution=resolution,
+            operator_user_ids=getattr(self, '_reaction_operators', None), trigger_actor_user_id=actor_user_id)
+        if prompt:
+            ar.exploration_reaction_prompt = prompt
+            ar.player_choices = []
+            ar.needs_check = {'required': False}
+            return
+
         feather_fall_caster = None
         feather_fall_reaction_state = None
         feather_fall_caster_id = str(
@@ -596,6 +607,7 @@ class StateApplicator:
                 characters=list(char_map.values()),
                 trigger_actor_user_id=actor_user_id,
                 operator_user_ids=getattr(self, "_reaction_operators", None),
+                resolution=resolution,
             )
             if prompt:
                 ar.exploration_reaction_prompt = prompt
@@ -616,9 +628,10 @@ class StateApplicator:
             trigger_kwargs["feather_fall_reaction_state"] = feather_fall_reaction_state
 
         try:
-            result = apply_trap_trigger_to_target(
-                trap,
+            result = apply_trap_resolution_to_target(
+                resolution,
                 target,
+                trap=trap,
                 **trigger_kwargs,
             )
         except FeatherFallError as exc:
@@ -629,7 +642,7 @@ class StateApplicator:
                 feather_fall_caster_id or None,
                 exc,
             )
-            result = apply_trap_trigger_to_target(trap, target)
+            result = apply_trap_resolution_to_target(resolution, target, trap=trap)
 
         if feather_fall_reaction_state is not None and getattr(session, "combat_state", None):
             turn_states = dict(session.combat_state.turn_states or {})
@@ -664,6 +677,9 @@ class StateApplicator:
                 "total": save.get("total"),
                 "success": result.get("saved"),
                 "target_id": result.get("target_id"),
+                **({'indomitable': save['indomitable']} if save.get('indomitable') else {}),
+                **({key: save.get(key) for key in ('other_roll', 'advantage', 'disadvantage')}
+                    if save.get('other_roll') is not None else {}),
             },
             {
                 "label": f"{trap_name} damage",

@@ -307,6 +307,7 @@ export default function Adventure() {
     handlePrepareSpells,
     handleCheckpoint,
     handleExplorationReaction,
+    explorationReactionRetry,
   } = useAdventureActions({
     onRestResult: setRestResult,
     sessionId,
@@ -629,7 +630,7 @@ export default function Adventure() {
           logs={logs}
           logsEndRef={logsEndRef}
           pendingCheck={pendingCheck}
-          pendingExplorationReaction={pendingExplorationReaction}
+          pendingExplorationReaction={explorationReactionRetry || pendingExplorationReaction}
           checkRolling={checkRolling}
           onDiceRoll={handleDiceRoll}
           onExplorationReaction={handleExplorationReaction}

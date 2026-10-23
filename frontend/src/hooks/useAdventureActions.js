@@ -12,9 +12,13 @@
  *
  * 抽出后，Adventure 只负责把 state/setter 传进来并把返回的 handler 塞回现有子组件。
  */
-import { useCallback, useRef } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { gameApi, charactersApi } from '../api/client'
 import { formatAdventureDiceLog } from '../utils/adventureDiceLog'
+
+function readReactionChoice(key) {
+  try { return JSON.parse(sessionStorage.getItem(key)) } catch { return null }
+}
 
 function createActionIdempotencyKey(sessionId) {
   const random = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -103,6 +107,10 @@ export function useAdventureActions({
 }) {
   const restRetry = useRef(null)
   const hitDieRetry = useRef(null)
+  const reactionBusy = useRef(false)
+  const reactionKey = `exploration-reaction:${sessionId}:${playerId || ''}`
+  const [reactionRetryState, setReactionRetryState] = useState(null)
+  const reactionRetry = reactionRetryState?.key === reactionKey ? reactionRetryState.choice : readReactionChoice(reactionKey)
   const refreshCharacters = useCallback(async () => {
     try {
       return await loadSession?.()
@@ -225,8 +233,8 @@ export function useAdventureActions({
     setPendingExplorationReaction,
   ])
 
-  const handleExplorationReaction = useCallback(async (reactionType, prompt) => {
-    if (!prompt || isLoading) return
+  const handleExplorationReaction = useCallback(async (reactionType, prompt, option = {}) => {
+    if ((!prompt && !reactionRetry) || isLoading || reactionBusy.current) return
     if (actionBlockedReason) {
       setError(actionBlockedReason)
       inputRef.current?.focus()
@@ -234,14 +242,27 @@ export function useAdventureActions({
     }
     setError('')
     setIsLoading(true)
+    reactionBusy.current = true
+    const current = reactionRetry || { reactionType, prompt,
+      options: option.indomitable_die ? { indomitableDie: option.indomitable_die } : null }
+    const remember = choice => {
+      try {
+        if (choice) sessionStorage.setItem(reactionKey, JSON.stringify(choice))
+        else sessionStorage.removeItem(reactionKey)
+      } catch { /* Keep the original command in memory if storage is unavailable. */ }
+      setReactionRetryState({ key: reactionKey, choice })
+    }
+    remember(current)
     try {
       const result = await gameApi.useExplorationReaction(
         sessionId,
-        reactionType,
-        prompt.reactor_character_id,
-        prompt.id,
+        current.reactionType,
+        current.prompt.reactor_character_id,
+        current.prompt.id,
+        ...(current.options ? [current.options] : []),
       )
-      setPendingExplorationReaction?.(null)
+      remember(null)
+      setPendingExplorationReaction?.(result.exploration_reaction_prompt || null)
 
       if (result.dice_display?.length) {
         for (const d of result.dice_display) {
@@ -258,10 +279,12 @@ export function useAdventureActions({
       if (queue.length > 0) enterDialogueStage(queue)
       await refreshCharacters()
     } catch (e) {
+      if ([400, 401, 403, 404, 409, 422].includes(e.status)) remember(null)
       await refreshCharacters()
       setError(e.message)
       addLog('system', `Reaction failed: ${e.message}`, 'system')
     } finally {
+      reactionBusy.current = false
       setIsLoading(false)
       inputRef.current?.focus()
     }
@@ -278,6 +301,8 @@ export function useAdventureActions({
     setError,
     setIsLoading,
     setPendingExplorationReaction,
+    reactionRetry,
+    reactionKey,
   ])
 
   const handleDiceRoll = useCallback(async () => {
@@ -413,5 +438,6 @@ export function useAdventureActions({
     handlePrepareSpells,
     handleCheckpoint,
     handleExplorationReaction,
+    explorationReactionRetry: reactionRetry ? { ...reactionRetry.prompt, retry_pending: true } : null,
   }
 }

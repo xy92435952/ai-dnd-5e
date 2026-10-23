@@ -159,7 +159,22 @@ async def test_two_step_gwf_saves_grip_and_rerolls_once_despite_retry(client, db
     results = await asyncio.gather(*(client.post(url + '/damage-roll', headers=headers, json=damage_body) for _ in range(2)))
     assert [r.status_code for r in results] == [200, 200], [r.text for r in results]
     assert results[0].json() == results[1].json()
-    assert results[0].json()['total_damage'] == (6 if critical else 5)
+    waiting = results[0].json()
+    assert waiting['pending_weapon_dice'] and waiting['pending_damage']
+    await db_session.refresh(session)
+    assert session.game_state['enemies'][0]['hp_current'] == 100
+    prompt = waiting['reaction_prompt']
+    assert prompt['faces'] == 10  # Keep the original two-handed Longsword profile.
+    choice = {'character_id': hero.id, 'combat_id': combat.id, 'reaction_type': 'gwf_reroll',
+        'pending_reaction_id': prompt['pending_reaction_id'], 'target_id': 'target',
+        'gwf_dice': [die['index'] for die in prompt['dice']]}
+    choices = await asyncio.gather(*(client.post(url + '/reaction', headers=headers, json=choice) for _ in range(2)))
+    assert [r.status_code for r in choices] == [200, 200], [r.text for r in choices]
+    assert choices[0].json() == choices[1].json()
+    assert choices[0].json()['total_damage'] == (6 if critical else 5)
+    replay = await client.post(url + '/damage-roll', headers=headers, json=damage_body)
+    assert replay.status_code == 200 and replay.json()['total_damage'] == (6 if critical else 5)
+    assert not replay.json()['pending_damage']
     await db_session.refresh(session)
     assert session.game_state['enemies'][0]['hp_current'] == (94 if critical else 95)
 

@@ -11,6 +11,7 @@ from services.combat_turn_state_service import get_turn_state, save_turn_state
 
 
 async def stage_ready_roll(db, session, combat, actor, ready, context, attack, precision_unavailable):
+    context['gwf_ready'] = deepcopy(ready)
     await offer_ready_precision(session, combat, actor, ready, context, attack, precision_unavailable)
     from services.combat_movement_hit_maneuver_service import save_movement_hit_offer
     prompt = await save_movement_hit_offer(db, session, combat, actor, context, attack, ready=ready)

@@ -336,9 +336,9 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
                 or context['target_id'] != target_id or context['old_pos'] != old_pos or context['new_pos'] != new_pos):
             raise HTTPException(409, '已掷骰的借机攻击与当前移动不一致，请刷新。')
         from services.combat_attack_service import resolve_rolled_attack_damage, AttackResult
-        if frame.get('maneuver_stage') == 'hit':
+        if frame.get('maneuver_stage') in {'hit', 'gwf'}:
             result = AttackResult(**deepcopy(frame['rolled_attack']))
-            hit_pending = deepcopy(frame['hit_pending'])
+            hit_pending = deepcopy(frame.get('hit_pending'))
         else:
             result = resolve_rolled_attack_damage(context['attack_attacker_derived'], context['attack_target_derived'], frame['attack_roll'])
         state = get_turn_state(combat, actor_id)
@@ -367,6 +367,8 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
         if state.get('being_helped'):
             advantage = True
             state['being_helped'] = False
+        from services.character_control_service import is_ai_controlled
+        derived = {**derived, '_manual_gwf': bool(allow_incoming_reactions and not is_ai_controlled(session, actor))}
         result = svc.resolve_melee_attack(combat=combat, attacker_derived=derived, attacker_entity=actor,
             target_id=target_id, fear_visible=await fear_in_sight(db, actor, combat=combat, session=session, positions=positions),
             target_derived=target.get('derived', {}), advantage=advantage,
@@ -397,6 +399,13 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
             hit_pending = {'maneuver': paid, 'is_crit': bool(result.attack_roll.get('is_crit'))}
             if result.attack_roll['hit']:
                 hit_pending['maneuver_damage'] = roll_attack_maneuver_damage(hit_pending)
+    if allow_incoming_reactions:
+        from services.combat_weapon_dice_choice_service import offer_movement_choice
+        prompt = offer_movement_choice(session, combat, actor, context, result, hit_pending=hit_pending)
+        if prompt:
+            return {'attacker': actor.name, 'target': target['name'], 'reaction_prompt': prompt,
+                'result': {'actor_id': actor_id, 'target_id': target_id, 'damage': 0, 'awaiting_attack': True,
+                    'reaction_used': True, 'narration': f'{actor.name}的借机攻击等待巨武器逐骰选择。'}}
     extra_damage_notes = []
     maneuver_effect = None
     if result.attack_roll['hit']:
