@@ -7,7 +7,7 @@ describe('CombatHudIntentSummary', () => {
     render(<CombatHudIntentSummary prediction={{ weapon_name: '长剑', weapon_grip: 'two_handed',
       great_weapon_fighting: true, damage_dice: '1d10+3', damage_min: 4, damage_max: 13 }} />)
     expect(screen.getByLabelText('当前武器伤害预览')).toHaveTextContent('双手攻击')
-    expect(screen.getByLabelText('当前武器伤害预览')).toHaveTextContent('巨武器战斗：武器伤害骰1或2自动重掷一次')
+    expect(screen.getByLabelText('当前武器伤害预览')).toHaveTextContent('巨武器战斗：武器伤害骰1或2可逐骰选择重掷一次')
   })
   it('identifies the Dueling bonus already included in server damage prediction', () => {
     render(<CombatHudIntentSummary prediction={{ weapon_name: '长剑', damage_dice: '1d8+5', damage_min: 6, damage_max: 13,

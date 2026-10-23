@@ -40,7 +40,7 @@ async def test_companion_reply_survives_reload_and_action_replay_without_duplica
     (None, "not_found"),
     ({"status": "completed", "response": {"narrative": "secret"}}, "completed"),
     ({"status": "completed_tombstone"}, "completed"),
-    ({"status": "pending", "created_at": datetime.now(timezone.utc).isoformat()}, "pending"),
+    ({"status": "pending", "created_at": None}, "pending"),
     ({"status": "pending", "created_at": "2000-01-01T00:00:00Z"}, "unknown"),
 ])
 async def test_receipt_status_is_private_read_only_and_never_replays(
@@ -48,6 +48,9 @@ async def test_receipt_status_is_private_read_only_and_never_replays(
 ):
     headers = {"Authorization": f"Bearer {create_token(sample_user.id, sample_user.username)}"}
     record = {**stored, "user_id": sample_user.id} if stored else None
+    if record and record.get('created_at') is None and record['status'] == 'pending':
+        # Collection can precede execution by longer than the pending-receipt TTL.
+        record['created_at'] = datetime.now(timezone.utc).isoformat()
     sample_session.game_state = {**sample_session.game_state,
                                  "action_idempotency": {"original": record} if record else {}}
     flag_modified(sample_session, "game_state")

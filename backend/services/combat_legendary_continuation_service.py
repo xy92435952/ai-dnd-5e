@@ -20,7 +20,7 @@ from services.state_revision_service import atomic_combat_batch, combat_revision
 
 FRAME = 'pending_legendary_resolution'
 CHILD_KEYS = ('pending_protection', 'pending_attack_reaction', 'pending_indomitable',
-    'pending_reaction_save', 'pending_riposte')
+    'pending_reaction_save', 'pending_riposte', 'pending_weapon_dice')
 
 
 async def _prompts(db, combat):

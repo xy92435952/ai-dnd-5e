@@ -83,6 +83,8 @@ async def offer_riposte(db, session, combat, character, *, attacker_id, attacker
 
 async def resolve_riposte(db, *, session, combat, character, req, continuation=None):
     from services.combat_riposte_protection_service import before_riposte, waiting_response, RiposteProtectionPending
+    from services.combat_reaction_weapon_dice_service import (
+        offer_reaction_weapon_dice, ReactionWeaponDicePending, pause_reaction_weapon_dice, finish_saved_weapon_attack)
     state = get_turn_state(combat, character.id)
     pending = deepcopy(continuation['pending']) if continuation else state.get(PENDING_RIPOSTE) or {}
     if continuation is None and (not pending or pending.get('pending_reaction_id') != req.pending_reaction_id
@@ -116,11 +118,25 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
         try:
             if not target or int(target_hp or 0) <= 0:
                 raise CombatAttackRollError(409, '原目标已不在场或已倒地')
-            attack = await prepare_direct_attack(db, combat=combat, player=character, player_id=str(character.id),
-                target_id=pending['attacker_id'], enemies=enemies, is_ranged=False, session=session,
-                reaction_attack=True, attack_maneuver=maneuver, defer_hit_effects=character_ready, allow_auto_enemy=False,
-                before_roll=lambda resolved: before_riposte(db, session, combat, character, resolved,
-                    pending, req, maneuver, continuation))
+            if continuation and continuation.get('phase') == 'weapon_dice_resolved':
+                from services.combat_riposte_protection_service import save_frame
+                continuation['phase'] = 'effects'
+                save_frame(combat, character.id, continuation)
+                attack = await finish_saved_weapon_attack(db, session, combat, character, enemies, continuation)
+            else:
+                frame = deepcopy(continuation) if continuation else {
+                    'combat_id': str(combat.id), 'turn_token': turn_token(combat), 'target_id': pending['attacker_id'],
+                    'request': req.model_dump(), 'payload': reaction_command_payload(req),
+                    'pending': deepcopy(pending), 'maneuver': deepcopy(maneuver), 'receipts': []}
+                attack = await prepare_direct_attack(db, combat=combat, player=character, player_id=str(character.id),
+                    target_id=pending['attacker_id'], enemies=enemies, is_ranged=False, session=session,
+                    reaction_attack=True, attack_maneuver=maneuver, defer_hit_effects=character_ready, allow_auto_enemy=False,
+                    before_roll=lambda resolved: before_riposte(db, session, combat, character, resolved,
+                        pending, req, maneuver, continuation),
+                    after_roll=lambda context, rolled: offer_reaction_weapon_dice(session, combat, character,
+                        context, rolled, kind='riposte', frame=frame, req=req))
+        except ReactionWeaponDicePending as waiting:
+            return await pause_reaction_weapon_dice(db, session, combat, character, req, waiting.prompt)
         except RiposteProtectionPending as waiting:
             return waiting_response(db, session, combat, character, req, waiting.frame, prompt=waiting.prompt)
         except CombatAttackRollError as exc:

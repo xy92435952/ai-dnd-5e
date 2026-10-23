@@ -77,7 +77,7 @@ async def finish_active_miss(db, *, session_id, req, user_id, resolve_reaction):
         frame['receipts'].append({'key': key, 'actor_id': req.character_id, 'payload': payload})
         projected = await project_pending_reactions(db, combat)
         prompts = [state[name] for state in projected.values() for name in
-            ('pending_riposte', 'pending_protection', 'pending_attack_reaction', 'pending_indomitable', 'pending_reaction_save')
+            ('pending_riposte', 'pending_weapon_dice', 'pending_protection', 'pending_attack_reaction', 'pending_indomitable', 'pending_reaction_save')
             if state.get(name)]
         prompt = next((item for item in prompts if item.get('reactor_character_id') == req.character_id), None)
         prompt = prompt or next(iter(prompts), None)

@@ -16,6 +16,7 @@ from services.inventory_service import (
 
 
 def recalculate_character_derived(char: Character, equipment: Optional[dict] = None) -> dict:
+    saved_hp_max = (char.derived or {}).get('hp_max')
     derived = calc_derived(
         char.char_class,
         char.level,
@@ -28,6 +29,9 @@ def recalculate_character_derived(char: Character, equipment: Optional[dict] = N
         proficient_skills=char.proficient_skills or [],
         feature_choices=(char.class_resources or {}).get('feature_choices', {}),
     )
+    # Changing gear must not replace earned/rolled HP with the level-average formula.
+    if isinstance(saved_hp_max, int) and not isinstance(saved_hp_max, bool) and saved_hp_max > 0:
+        derived['hp_max'] = saved_hp_max
     char.derived = derived
     from services.mage_armor_service import end_mage_armor_on_equipment_change
     from services.dnd_rules import get_effective_derived

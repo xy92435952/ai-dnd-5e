@@ -152,6 +152,8 @@ async def offer_commanders_strike(db, *, session, combat, actor, target_id):
 
 
 async def resolve_commanders_attack(db, *, session, combat, character, req, continuation=None):
+    from services.combat_reaction_weapon_dice_service import (
+        offer_reaction_weapon_dice, ReactionWeaponDicePending, pause_reaction_weapon_dice, finish_saved_weapon_attack)
     state = get_turn_state(combat, character.id)
     prompt = state.get(PROMPT) or {}
     source_state = get_turn_state(combat, prompt.get('source_id'))
@@ -175,11 +177,18 @@ async def resolve_commanders_attack(db, *, session, combat, character, req, cont
         enemies = deepcopy((session.game_state or {}).get('enemies', []))
         ranged = req.reaction_type == 'commanders_ranged'
         try:
-            attack = await prepare_direct_attack(db, combat=combat, player=character, player_id=str(character.id),
-                target_id=req.target_id, enemies=enemies, is_ranged=ranged, session=session,
-                reaction_attack=True, attack_maneuver=frame['maneuver'], defer_hit_effects=True,
-                allow_auto_enemy=False,
-                before_roll=lambda target: _before_commanded_attack(db, session, combat, character, target, frame, req))
+            if continuation and frame.get('phase') == 'weapon_dice_resolved':
+                attack = await finish_saved_weapon_attack(db, session, combat, character, enemies, frame)
+            else:
+                attack = await prepare_direct_attack(db, combat=combat, player=character, player_id=str(character.id),
+                    target_id=req.target_id, enemies=enemies, is_ranged=ranged, session=session,
+                    reaction_attack=True, attack_maneuver=frame['maneuver'], defer_hit_effects=True,
+                    allow_auto_enemy=False,
+                    before_roll=lambda target: _before_commanded_attack(db, session, combat, character, target, frame, req),
+                    after_roll=lambda context, rolled: offer_reaction_weapon_dice(session, combat, character,
+                        context, rolled, kind='commanders', frame=frame, req=req))
+        except ReactionWeaponDicePending as waiting:
+            return await pause_reaction_weapon_dice(db, session, combat, character, req, waiting.prompt)
         except CommandersProtectionPending as waiting:
             return _save_commanded_pause(db, session, combat, character, frame, req, prompt=waiting.prompt)
         except CombatAttackRollError as exc:
@@ -273,7 +282,7 @@ async def finish_commanders_reaction(db, *, session_id, req, user_id, resolve_re
         frame = deepcopy(get_turn_state(combat, source_id)[FRAME])
         if 'receipts' in frame:
             frame['receipts'].append({'key': key, 'actor_id': req.character_id, 'payload': payload})
-        if frame['phase'] == 'before_attack' and frame['protection'].get('resolved'):
+        if frame['phase'] == 'weapon_dice_resolved' or (frame['phase'] == 'before_attack' and frame['protection'].get('resolved')):
             from api.combat.schemas import ReactionRequest
             actor = await db.get(Character, frame['actor_id'])
             if actor is None or str(actor.session_id) != str(session.id):
@@ -282,6 +291,7 @@ async def finish_commanders_reaction(db, *, session_id, req, user_id, resolve_re
                 req=ReactionRequest(**frame['attack_request']), continuation=frame)
             frame = deepcopy(get_turn_state(combat, source_id)[FRAME])
             response['narration'] = f'{response.get("narration", "")} {resumed["narration"]}'.strip()
+            response.update({name: deepcopy(resumed[name]) for name in ('reaction_effect', 'target_state', 'dice_result') if name in resumed})
             if resumed.get('dice_roll'):
                 response['dice_roll'] = deepcopy(resumed['dice_roll'])
                 response['dice_result'] = {**(response.get('dice_result') or {}),
@@ -289,7 +299,7 @@ async def finish_commanders_reaction(db, *, session_id, req, user_id, resolve_re
                 response['target_state'] = deepcopy(resumed.get('target_state'))
         projected = await project_pending_reactions(db, combat)
         prompts = [state[name] for state in projected.values() for name in
-            (PROMPT, 'pending_protection', 'pending_attack_reaction', 'pending_indomitable', 'pending_reaction_save', 'pending_riposte')
+            (PROMPT, 'pending_weapon_dice', 'pending_protection', 'pending_attack_reaction', 'pending_indomitable', 'pending_reaction_save', 'pending_riposte')
             if state.get(name)]
         prompt = next((item for item in prompts if str(item.get('reactor_character_id')) == req.character_id), None)
         prompt = prompt or next(iter(prompts), None)
@@ -308,7 +318,7 @@ async def finish_commanders_reaction(db, *, session_id, req, user_id, resolve_re
         stamp = combat_revision_after_commit(db, session)
         waiting = {'pending_save': bool(prompt), 'reaction_prompt': prompt, 'combat_over': over,
             'outcome': outcome, 'combat_id': str(combat.id), 'combat_revision': stamp,
-            'awaiting_attack': frame['phase'] == 'before_attack' or
+            'awaiting_attack': frame['phase'] in {'before_attack', 'weapon_dice'} or
                 any(item.get('resolution_stage') == 'before_attack' for item in prompts)}
         if frame.get('ai_turn'):
             waiting['ai_turn_resumable'] = not prompt

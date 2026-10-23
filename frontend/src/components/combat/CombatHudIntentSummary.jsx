@@ -80,7 +80,7 @@ export default function CombatHudIntentSummary({
         <strong>{prediction.weapon_name}</strong>
         <span>{prediction.damage_dice} · 基础伤害 {prediction.damage_min}–{prediction.damage_max} {prediction.damage_type}</span>
         {prediction.dueling_bonus > 0 && <small>已含决斗 +{prediction.dueling_bonus}：单手持一件近战武器</small>}
-        {prediction.weapon_grip === 'two_handed' && <small>双手攻击{prediction.great_weapon_fighting ? ' · 巨武器战斗：武器伤害骰1或2自动重掷一次' : ''}</small>}
+        {prediction.weapon_grip === 'two_handed' && <small>双手攻击{prediction.great_weapon_fighting ? ' · 巨武器战斗：武器伤害骰1或2可逐骰选择重掷一次' : ''}</small>}
         <small>额外伤害、抗性与反应以实际结算为准</small>
       </div>}
 
