@@ -226,6 +226,7 @@ async def _roll_ai_spell_attack(
     grid_data: dict[str, Any] | None,
     turn_states: dict[str, Any] | None,
     roll_dice_func: Callable[[str], dict[str, Any]],
+    refresh_target=False,
 ) -> tuple[dict[str, Any] | None, str]:
     if not spell_target or spell_data.get("aoe", False):
         return None, ""
@@ -233,6 +234,8 @@ async def _roll_ai_spell_attack(
         return None, ""
 
     target = await _resolve_ai_spell_attack_target(db, spell_target, enemies, all_characters)
+    if refresh_target and not any(str(e.get('id')) == str(spell_target) for e in enemies):
+        target = await db.get(Character, spell_target)
     if target is None:
         return None, ""
 
@@ -245,7 +248,11 @@ async def _roll_ai_spell_attack(
     from services.combat_fear_service import fear_in_sight
     attacker_advantage, attacker_disadvantage = get_attack_modifiers(caster_conditions, caster,
         target_id=spell_target, fear_visible=await fear_in_sight(db, caster, positions=positions, grid=grid_data, enemies=enemies))
-    defense_advantage, defense_disadvantage = get_defense_modifiers(target_conditions)
+    origin, point = (positions or {}).get(_caster_id(caster)), (positions or {}).get(str(spell_target))
+    distance = chebyshev_distance(origin, point) if origin and point else None
+    defense_advantage, defense_disadvantage = get_defense_modifiers(
+        [c for c in target_conditions if c != 'prone'] if distance is not None and distance > 1 else target_conditions)
+    defense_disadvantage = defense_disadvantage or ('prone' in target_conditions and distance is not None and distance > 1)
     is_ranged_spell_attack = spell_attack_is_ranged(spell_data)
 
     target_derived = _entity_derived(target)
@@ -275,7 +282,7 @@ async def _roll_ai_spell_attack(
     from services.combat_feinting_service import consume_feint, attach_feint
     feint = consume_feint(caster, spell_target, combat)
     attacker_advantage = attacker_advantage or bool(feint)
-    crit_threshold = int((actor_derived or {}).get("crit_threshold", 20) or 20)
+    crit_threshold = 20  # Champion's expanded critical range is weapon-only.
     attack_roll = roll_attack(
         attacker={
             "derived": {
@@ -285,13 +292,17 @@ async def _roll_ai_spell_attack(
             },
             "conditions": caster_conditions,
         },
-        target={"derived": target_derived},
+        target={"derived": target_derived, "conditions": target_conditions},
         is_ranged=is_ranged_spell_attack,
         advantage=attacker_advantage or defense_advantage,
         disadvantage=attacker_disadvantage or defense_disadvantage,
         crit_threshold=crit_threshold,
         d20_roller=roll_dice_func,
     )
+    if distance is not None and distance <= 1 and {'unconscious', 'paralyzed'} & set(target_conditions):
+        attack_roll['critical_on_hit'] = 'incapacitated_target'
+        if attack_roll.get('hit') and not attack_roll.get('is_crit'):
+            attack_roll.update(is_crit=True, forced_crit='incapacitated_target')
     attach_feint(attack_roll, feint)
     if close_penalty:
         attack_roll['disadvantage_sources'] = [*(attack_roll.get('disadvantage_sources') or []), 'close range']
@@ -349,6 +360,7 @@ async def resolve_ai_spell_action(
 ) -> AiSpellResolution | None:
     """Resolve the AI spell branch and mutate combat state like the legacy endpoint did."""
     from services.cantrip_scaling_service import spell_damage_level
+    from services.combat_ray_spell_service import is_ray_spell
     resumed = resume_hit or resume_save
     character_level = (resumed or ready_cast or {}).get('character_level') or spell_damage_level(caster)
     if resumed:
@@ -374,8 +386,7 @@ async def resolve_ai_spell_action(
         if not spell_data:
             return None
         from services.rule_support_service import spell_admission_error
-        from services.combat_ray_spell_service import is_ray_spell
-        if is_ray_spell(spell_data) or spell_admission_error(spell_name, spell_data):
+        if spell_admission_error(spell_name, spell_data):
             return None
         if not isinstance(caster, dict):
             from services.metamagic_service import tune_spell
@@ -463,6 +474,19 @@ async def resolve_ai_spell_action(
         ):
             return None
 
+        if is_ray_spell(spell_data):
+            # Ready retains its gate until release/parent-movement continuation
+            # can carry multiple Shield decisions, including character casters.
+            if ready_cast:
+                return None
+            from services.combat_ai_ray_service import validate_ai_ray_plan
+            try:
+                ray_sequence = await validate_ai_ray_plan(db, caster=caster, caster_id=_caster_id(caster),
+                    session=session, combat=combat, enemies=enemies, spell=spell_data, level=spell_level,
+                    decision=decision, target_id=spell_target,
+                    legal_targets=all_characters if is_enemy else enemies_alive)
+            except HTTPException:
+                return None
         if not is_cantrip and caster and not (ready_cast or {}).get('slot_already_consumed'):
             if not consume_ai_spell_slot(caster, spell_level):
                 return None
@@ -490,6 +514,18 @@ async def resolve_ai_spell_action(
                 caster=caster,
                 flag_modified_func=flag_modified_func,
             )
+
+    if is_ray_spell(spell_data):
+        from services.combat_ai_ray_service import resolve_ai_rays
+        context = resumed if resumed else {
+            'spell_name': spell_name, 'spell_target': spell_target, 'spell_data': deepcopy(spell_data),
+            'spell_level': spell_level, 'spell_mod': spell_mod, 'spell_save_dc': spell_save_dc,
+            'character_level': character_level, 'bonus_healing': bonus_healing, 'planned_area': None,
+            'ray_sequence': ray_sequence}
+        return await resolve_ai_rays(db, session=session, combat=combat, caster=caster,
+            caster_id=caster_id, actor_name=actor_name, actor_derived=actor_derived, is_enemy=is_enemy,
+            enemies=enemies, all_characters=all_characters, context=context,
+            spell_service_obj=spell_service_obj, roll_dice_func=roll_dice_func, resume_hit=resume_hit)
 
     resolved_saves = None
     if combat is not None and not ready_cast and spell_data.get('save') and not core_kind and spell_type in {'damage', 'control', 'utility'}:

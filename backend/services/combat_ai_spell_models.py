@@ -59,6 +59,7 @@ class AiSpellResolution:
     target_name: str = ""
     narration_parts: list[str] = field(default_factory=list)
     mechanical_narration: str = ""
+    target_results: list[dict[str, Any]] = field(default_factory=list)
 
 
 def consume_ai_spell_slot(caster, spell_level: int) -> bool:

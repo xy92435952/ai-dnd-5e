@@ -36,13 +36,16 @@ async def validate_ray_targets(db, *, caster, caster_id, session, combat, enemie
     from services.combat_core_spell_service import resolve_target, field, sight_blocked
     from services.weapon_bond_service import plane_of
     from services.combat_spell_target_service import validate_spell_range
-    if 'silenced' in (caster.conditions or []):
+    from services.combat_charmed_service import is_charmed_by_target, CHARMED_HARMFUL_SPELL_ERROR
+    if 'silenced' in (field(caster, 'conditions', []) or []):
         raise HTTPException(400, '灼热射线需要言语成分，沉默中无法施放。')
     positions = dict(combat.entity_positions or {}) if combat else {}
     validate_spell_range(target_ids=targets, positions=positions, caster_id=caster_id, spell_range_ft=24)
     for target_id in dict.fromkeys(targets):
+        if is_charmed_by_target(field(caster, 'conditions', []), field(caster, 'condition_durations', {}), target_id):
+            raise HTTPException(400, CHARMED_HARMFUL_SPELL_ERROR)
         target = await resolve_target(db, enemies, target_id)
-        if target is None:
+        if target is None or not isinstance(target, dict) and str(target.session_id) != str(session.id):
             raise HTTPException(400, '射线目标已不在战场。')
         if ('dead' in (field(target, 'conditions', []) or [])
                 or int((field(target, 'death_saves', {}) or {}).get('failures', 0)) >= 3
@@ -66,7 +69,7 @@ async def confirm_ray_spell(db, **kwargs):
     seq = pending.get('ray_sequence')
     origin = kwargs.get('save_origin') or (pending.get('hit_resolution') or {}).get('origin')
     if not seq or not origin or origin.get('source') != 'spell_confirm':
-        raise HTTPException(400, '灼热射线请使用战斗施法面板；准备法术与自动施法尚未接通。')
+        raise HTTPException(400, '灼热射线请使用战斗施法面板；准备法术尚未接通。')
     if not pending.get('cast_costs_paid'):
         await validate_ray_targets(db, caster=caster, caster_id=kwargs['caster_entity_id'],
             session=session, combat=combat, enemies=kwargs['enemies'], targets=seq['targets'])

@@ -176,7 +176,7 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
         name, spell = resolved
         from services.rule_support_service import spell_admission_error
         from services.combat_ray_spell_service import is_ray_spell
-        if is_ray_spell(spell) or spell_admission_error(name, spell):
+        if spell_admission_error(name, spell):
             continue
         level = _available_spell_level(actor, spell)
         kind = spell.get('type')
@@ -243,6 +243,12 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
         if kind == 'control' and not condition:
             continue
         for target in friends if kind == 'heal' else targets:
+            if is_ray_spell(spell):
+                from services.combat_charmed_service import is_charmed_by_target
+                from services.weapon_bond_service import plane_of
+                if (plane_of(actor) != plane_of(target) or is_charmed_by_target(
+                        actor.get('conditions'), actor.get('condition_durations'), str(target['id']))):
+                    continue
             pos = positions.get(str(target.get('id')))
             if not origin or not pos or chebyshev_distance(origin, pos) > parse_spell_range_tiles(spell.get('range')):
                 continue
@@ -272,6 +278,10 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
                 reason = '使用当前可用的控制法术' if kind == 'control' else '使用当前可用的伤害法术'
             add('spell', target, name, score, reason)
             options[-1]['spell_level'] = level
+
+            if is_ray_spell(spell):
+                options[-1]['_ray_targets'] = [str(target['id'])] * (level + 1)
+                options[-1]['reason'] = f'按顺序向目标释放{level + 1}束射线，每束独立攻击'
 
     if actor_is_enemy:
         for ability in normalize_recharge_abilities(actor):

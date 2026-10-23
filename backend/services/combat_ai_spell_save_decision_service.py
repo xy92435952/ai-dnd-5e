@@ -40,6 +40,10 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
     state = session.game_state or {}
     enemies = list(state.get('enemies', []))
     context = await build_ai_turn_context(db, session, combat, caster_id, current.get('name', ''), enemies)
+    seq = (saved.get('hit_resolution') or {}).get('ray_sequence')
+    if seq is not None:
+        seq['reactions'].append({'actor_id': str(character.id), 'pending_reaction_id': req.pending_reaction_id,
+            'payload': reaction_command_payload(req), 'kind': req.reaction_type, 'effect': deepcopy(effect or {})})
     try:
         with atomic_combat_batch(db):
             result = await handle_ai_spell_action(str(session.id), db, session, combat, combat.turn_order,
@@ -69,6 +73,21 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
             remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
                 actor_id=str(character.id), payload=reaction_command_payload(req),
                 response=response)
+            if seq is not None:
+                from models import Character
+                for receipt in seq['reactions']:
+                    reactor = await db.get(Character, receipt['actor_id'])
+                    answer = {**response, 'reaction_type': receipt['kind'],
+                        'pending_reaction_id': receipt['pending_reaction_id'],
+                        'remaining_slots': dict(reactor.spell_slots or {}),
+                        'class_resources': dict(reactor.class_resources or {}),
+                        'reaction_effect': {**receipt['effect'], 'class_resources': dict(reactor.class_resources or {})},
+                        'reaction_prompt': prompt if prompt and prompt['reactor_character_id'] == receipt['actor_id'] else None}
+                    answer['player_can_react'] = bool(answer['reaction_prompt'])
+                    remember_combat_response(session, key=f"reaction:{receipt['pending_reaction_id']}",
+                        combat_id=str(combat.id), actor_id=receipt['actor_id'], payload=receipt['payload'], response=answer)
+                    if receipt['pending_reaction_id'] == req.pending_reaction_id:
+                        response = answer
         await commit_revisioned(db, session, session_changed=bool(result.get('combat_over')), combat_changed=True)
     except BaseException:
         await db.rollback()

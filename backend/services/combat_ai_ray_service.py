@@ -1,0 +1,108 @@
+"""One paid AI cast, with durable progress across each ray's Shield window."""
+from copy import deepcopy
+from functools import partial
+
+from fastapi import HTTPException
+
+from models import Character
+from services.combat_ray_spell_service import ray_targets, ray_target_results, validate_ray_targets
+
+
+async def validate_ai_ray_plan(db, *, caster, caster_id, session, combat, enemies,
+        spell, level, decision, target_id, legal_targets):
+    if combat is None or session is None:
+        raise HTTPException(400, '射线需要战斗中的实际位置。')
+    targets = ray_targets(spell, level, decision.get('_ray_targets') or [target_id])
+    allowed = {str(t['id']) for t in legal_targets if t.get('hp_current', 0) > 0}
+    if any(t not in allowed for t in targets):
+        raise HTTPException(400, '射线计划包含当前不可攻击的目标。')
+    await validate_ray_targets(db, caster=caster, caster_id=caster_id, session=session,
+        combat=combat, enemies=enemies, targets=targets)
+    return {'targets': targets, 'index': 0, 'results': [], 'reactions': []}
+
+
+async def target_snapshot(db, session, target_id, enemies):
+    from services.combat_temporary_hp_service import build_character_target_state
+    from services.combat_enemy_damage_service import enemy_target_state
+    target = next((e for e in enemies if str(e.get('id')) == target_id), None)
+    if target is not None:
+        return enemy_target_state(target)
+    target = await db.get(Character, target_id)
+    if target is None or str(target.session_id) != str(session.id):
+        raise HTTPException(409, '原射线目标已离场，请刷新。')
+    return {**build_character_target_state(target), 'target_id': target_id,
+        'target_name': target.name, 'new_hp': target.hp_current,
+        'spell_slots': dict(target.spell_slots or {}), 'class_resources': dict(target.class_resources or {}),
+        'condition_durations': dict(target.condition_durations or {})}
+
+
+async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name, actor_derived,
+        is_enemy, enemies, all_characters, context, spell_service_obj, roll_dice_func, resume_hit=None):
+    from services.combat_ai_spell_service import _roll_ai_spell_attack
+    from services.combat_ai_spell_hit_service import stage_ai_spell_hit
+    from services.combat_spell_application_service import apply_confirmed_spell_effects
+    from services.combat_ai_spell_models import AiSpellResolution
+
+    seq, spell = context['ray_sequence'], context['spell_data']
+    while seq['index'] < len(seq['targets']):
+        if is_enemy:
+            caster = next(e for e in enemies if str(e.get('id')) == caster_id)
+        # A creature knocked unconscious by the previous ray no longer imposes
+        # the adjacent-hostile penalty. Observations at turn start are stale.
+        live_characters = []
+        for observation in all_characters:
+            character = await db.get(Character, str(observation['id']))
+            if character:
+                live_characters.append({**observation, 'hp_current': character.hp_current,
+                    'conditions': list(character.conditions or []),
+                    'class_resources': dict(character.class_resources or {})})
+        target_id = seq['targets'][seq['index']]
+        context['spell_target'] = target_id
+        if resume_hit is not None:
+            attack = deepcopy(resume_hit['attack_roll'])
+            resume_hit = None
+        else:
+            attack, name = await _roll_ai_spell_attack(db, session=session, combat=combat,
+                is_enemy=is_enemy, caster=caster, actor_derived=actor_derived,
+                spell_name=context['spell_name'], spell_data=spell, spell_target=target_id,
+                enemies=enemies, all_characters=live_characters, positions=combat.entity_positions,
+                grid_data=combat.grid_data, turn_states=combat.turn_states,
+                roll_dice_func=roll_dice_func, refresh_target=True)
+            context.update(attack_roll=attack, attack_target_name=name)
+            await stage_ai_spell_hit(db, session=session, combat=combat, caster_id=caster_id,
+                caster_name=actor_name, context=context)
+        application = await apply_confirmed_spell_effects(db, session=session, combat=combat,
+            session_id=session.id, caster_id=caster_id, enemies=enemies, target_ids=[target_id],
+            is_aoe=False, spell_type='damage', spell_name=context['spell_name'],
+            spell_level=context['spell_level'], spell_mod=context['spell_mod'], bonus_healing=False,
+            spell=spell, damage_values=None, spell_save_dc=context['spell_save_dc'],
+            is_crit=bool(attack.get('is_crit')), attack_hit=attack['hit'], attack_roll=attack,
+            resolve_damage=partial(spell_service_obj.resolve_damage, character_level=context['character_level']),
+            resolve_heal=spell_service_obj.resolve_heal)
+        for log in application.concentration_logs:
+            db.add(log)
+        # Concentration cleanup can replace enemy objects. Keep the caller's list
+        # current, so end-of-turn/outcome processing cannot resurrect old effects.
+        enemies[:] = (session.game_state or {}).get('enemies', enemies)
+        snapshot = {**(application.target_state or {}),
+            **await target_snapshot(db, session, target_id, enemies)}
+        actual = (application.target_state or {}).get('damage', 0)
+        snapshot['damage'] = actual
+        seq['results'].append({'index': seq['index'] + 1, 'target_id': target_id,
+            'attack_roll': deepcopy(attack), 'damage': actual, 'raw_damage': application.result_damage,
+            'dice_detail': deepcopy(application.dice_detail), 'target_state': snapshot})
+        seq['index'] += 1
+    results = seq['results']
+    targets = ray_target_results(results)
+    summary = '；'.join(f"第{r['index']}束 → {r['target_state']['target_name']}："
+        + ('未命中' if not r['attack_roll']['hit'] else f"{r['damage']}点火焰伤害") for r in results)
+    return AiSpellResolution(spell_name=context['spell_name'], spell_level=context['spell_level'],
+        spell_target=seq['targets'][-1], spell_data=spell, is_cantrip=False,
+        attack_roll=deepcopy(results[-1]['attack_roll']), spell_attack_required=True,
+        damage=sum(r['damage'] for r in results), damage_type='fire',
+        dice_detail={'rays': deepcopy(results), 'total': sum(r['raw_damage'] for r in results),
+            'mechanical_summary': summary}, target_results=targets,
+        target_state=deepcopy(next(t for t in targets if t['target_id'] == seq['targets'][-1])),
+        target_new_hp=results[-1]['target_state']['new_hp'],
+        target_name=results[-1]['target_state']['target_name'],
+        mechanical_narration=f'{actor_name}施放{context["spell_name"]}。{summary}')

@@ -23,7 +23,7 @@ def test_invalid_slot_cannot_expand_or_shrink_ray_count(level):
         ray_targets(spell_service.get('灼热射线'), level, ['target'])
 
 
-def test_ai_keeps_supported_spells_but_does_not_offer_unimplemented_ray_execution():
+def test_ai_offers_one_paid_cast_with_server_owned_ray_plan():
     from services.combat_ai_options import build_decision_options
     actor = {'id': 'caster', 'name': 'Mage', 'char_class': 'Sorcerer', 'level': 5, 'hp_current': 30,
         'derived': {'hp_max': 30, 'speed': 30}, 'conditions': [], 'cantrips': ['Fire Bolt'],
@@ -32,7 +32,11 @@ def test_ai_keeps_supported_spells_but_does_not_offer_unimplemented_ray_executio
     options = build_decision_options(actor=actor, actor_is_enemy=False, all_characters=[actor],
         all_enemies=[enemy], positions={'caster': {'x': 1, 'y': 1}, 'enemy': {'x': 5, 'y': 1}})
     spells = [o['action_name'] for o in options if o['action_type'] == 'spell']
-    assert '灼热射线' not in spells and 'Scorching Ray' not in spells
+    assert '灼热射线' in spells
+    ray = next(o for o in options if o.get('action_name') == '灼热射线')
+    assert ray['_ray_targets'] == ['enemy'] * 3
+    from services.combat_ai_options import select_decision
+    assert select_decision(options, {'option_id': ray['option_id'], '_ray_targets': ['forged']})['_ray_targets'] == ['enemy'] * 3
     assert '火焰射线' in spells
 
 
