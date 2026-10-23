@@ -168,7 +168,7 @@ def resolve_incoming_damage_details(character, pending, *, damage_prevented=0, r
     grouped = group_damage_components(event.get("damage_components") or [event],
         default_type=event.get("damage_type"))
     remaining = max(0, int(damage_prevented)) if reaction_type != "absorb_elements" else 0
-    rebuke = pending.get('active_rebuke_event')
+    rebuke = pending.get('active_rebuke_event') or pending.get('ray_rebuke_event')
     if rebuke and reaction_type == 'cutting_words_damage':
         from services.combat_evasion_service import resolve_save_damage
         reduced_roll = max(0, rebuke['damage_roll']['total'] - remaining)

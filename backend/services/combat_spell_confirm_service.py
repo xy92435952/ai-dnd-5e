@@ -292,6 +292,11 @@ async def confirm_pending_spell(
                 origin['movement_owner_id'] = str(ready.get('_movement_owner_id') or target_ids[0])
             prompt = await advance_ray_concentration(db, session=session, combat=combat_obj,
                 checkpoint=checkpoint, application=application, origin=origin)
+            if not prompt:
+                from services.combat_ray_aftermath_service import advance_ray_aftermath
+                prompt = await advance_ray_aftermath(db, session=session, combat=combat_obj,
+                    checkpoint=checkpoint, application=application, origin=origin,
+                    caster_name=caster.name, spell_name=spell_name)
             if prompt:
                 await stage_spell_hit(db, session=session, combat=combat_obj, caster=caster,
                     pending=pending, spell=spell, cast_state=checkpoint_cast_state, after_prompt=prompt)

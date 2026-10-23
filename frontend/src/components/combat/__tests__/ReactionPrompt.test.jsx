@@ -2,6 +2,20 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 
+it('restores the paid ray aftermath and sends its saved rebuke choice', () => {
+  const onReact = vi.fn(), onCancel = vi.fn()
+  const prompt = { trigger: 'incoming_attack', resolution_stage: 'after_damage', damage_source: 'spell',
+    spell_name: '灼热射线', ray_progress: { current: 2, total: 3 }, reactor_character_id: 'hero',
+    pending_reaction_id: 'ray-after-2', combat_id: 'battle', attacker_id: 'mage', attacker_name: '法师',
+    incoming_damage: 10, options: [{ type: 'hellish_rebuke', label: '地狱斥责', cost: '反应与1环法术位' }] }
+  render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onReact={onReact} onCancel={onCancel} />)
+  expect(screen.getByText(/灼热射线第 2\/3 束已造成 10 点伤害/)).toHaveTextContent('这次伤害不会重复结算')
+  expect(screen.queryByText(/尚未扣血/)).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /地狱斥责/ }))
+  expect(onReact).toHaveBeenCalledWith('hellish_rebuke', 'mage', 'hero', expect.objectContaining({
+    pending_reaction_id: 'ray-after-2', combat_id: 'battle' }))
+})
+
 it('shows the pending ray damage and submits the same absorption choice', () => {
   const onReact = vi.fn()
   const prompt = { trigger: 'incoming_attack', resolution_stage: 'before_damage', damage_source: 'spell',

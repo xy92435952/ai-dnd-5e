@@ -69,6 +69,8 @@ async def start(client, db, battle, turn_intent, monkeypatch, *, kind, mode='abs
     ward.known_spells = ['Absorb Elements']
     if mode == 'concentration':
         ward.known_spells = []
+    if mode == 'after_damage':
+        ward.known_spells = ['Hellish Rebuke']
     if mode == 'shield_then_absorb':
         ward.known_spells.append('Shield')
     elif mode in {'uncanny_dodge', 'cutting_words_damage'}:

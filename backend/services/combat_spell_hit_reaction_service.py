@@ -68,7 +68,8 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
         return
     pending['slot_already_consumed'] = True
     pending['pending_defense'] = True
-    pending['pending_concentration'] = bool(after_prompt)
+    pending['pending_concentration'] = bool(after_prompt and after_prompt.get('ray_wait_kind') != 'after_damage')
+    pending['pending_after_damage'] = bool(after_prompt and after_prompt.get('ray_wait_kind') == 'after_damage')
     state = get_turn_state(combat, caster.id)  # Preserve the prompt when targeting oneself.
     state.update(pending_spell=deepcopy(pending))
     state[FRAME] = {'combat_id': str(combat.id), 'turn_token': turn_token(combat),
@@ -76,7 +77,7 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
         'pending_reaction_id': prompt['pending_reaction_id'], 'cast_state': deepcopy(cast_state),
         'caster_name': caster.name, 'caster_is_player': caster.is_player}
     save_turn_state(combat, caster.id, state)
-    raise SpellHitPending({**prompt, 'reactor_name': target.name})
+    raise SpellHitPending({**prompt, 'reactor_name': prompt.get('reactor_name') or target.name})
 
 
 async def resolve_spell_hit(db, *, session, combat, character, req):

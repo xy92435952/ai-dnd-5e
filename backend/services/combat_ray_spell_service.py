@@ -8,6 +8,30 @@ def is_ray_spell(spell):
     return spell.get('name_en') == 'Scorching Ray'
 
 
+def remember_ray_choice(sequence, receipt):
+    identity = receipt.get('key') or f"reaction:{receipt['pending_reaction_id']}"
+    existing = next((item for item in sequence['reactions']
+        if (item.get('key') or f"reaction:{item['pending_reaction_id']}") == identity), None)
+    if existing is None:
+        sequence['reactions'].append(receipt)
+        return True
+    existing.update(receipt)
+    return False
+
+
+def ray_interrupted(caster, sequence, checkpoint):
+    # A previously applied ray finishes its reactions even if the source falls.
+    if checkpoint.get('application') or not sequence['results']:
+        return False
+    from services.dnd_rules import get_incapacitating_reasons
+    hp = caster.get('hp_current', 0) if isinstance(caster, dict) else caster.hp_current
+    if hp <= 0 or get_incapacitating_reasons(caster):
+        sequence['interrupted'] = {'reason': 'caster_incapacitated',
+            'remaining_rays': len(sequence['targets']) - sequence['index']}
+        return True
+    return False
+
+
 def ray_target_results(results):
     """Latest HP/conditions, with total damage from this cast for each target."""
     targets = {}
@@ -76,6 +100,8 @@ async def confirm_ray_spell(db, **kwargs):
     kwargs['save_origin'] = origin
     targets, results = seq['targets'], seq['results']
     while seq['index'] < len(targets):
+        if ray_interrupted(caster, seq, pending.get('ray_damage') or {}):
+            break
         index = seq['index']
         target_id = targets[index]
         pending['target_ids'] = [target_id]
@@ -114,6 +140,7 @@ async def confirm_ray_spell(db, **kwargs):
         seq['index'] += 1
         pending.pop('ray_damage', None)
         pending.pop('pending_concentration', None)
+        pending.pop('pending_after_damage', None)
         pending.pop('hit_resolution', None)
         pending.pop('attack_roll', None)
         kwargs['state'] = session.game_state or {}
@@ -126,11 +153,13 @@ async def confirm_ray_spell(db, **kwargs):
     latest = {r['target_id']: r for r in ray_target_results(results)}
     summary = '；'.join(f"第{r['index']}束 → {(r['target_state'] or {}).get('target_name', r['target_id'])}："
         + ('未命中' if not r['attack_roll']['hit'] else str(r['damage']) + '点火焰伤害') for r in results)
+    if seq.get('interrupted'):
+        summary += f"；施法者失去行动能力，剩余{seq['interrupted']['remaining_rays']}束停止。"
     application = SpellApplicationResult(result_damage=sum(r['raw_damage'] for r in results),
         dice_detail={'rays': deepcopy(results), 'total': sum(r['raw_damage'] for r in results),
-            'mechanical_summary': summary},
-        target_state=latest.get(targets[-1]),
-        target_new_hp=(latest.get(targets[-1]) or {}).get('new_hp'))
+            'mechanical_summary': summary, **({'interrupted': seq['interrupted']} if seq.get('interrupted') else {})},
+        target_state=latest.get(results[-1]['target_id']),
+        target_new_hp=(latest.get(results[-1]['target_id']) or {}).get('new_hp'))
     final = await finish_pending_spell(db, session_id=kwargs['session_id'], session=session,
         combat_obj=combat, caster=caster, caster_entity_id=kwargs['caster_entity_id'],
         pending=pending, spell=spell, spell_application=application, enemies=kwargs['enemies'],
@@ -163,15 +192,16 @@ async def resume_ray_reaction(db, *, session, combat, caster, character, pending
 
     origin = cast_state['origin']
     seq = pending['ray_sequence']
-    seq['reactions'].append({'actor_id': str(character.id), 'key': f'reaction:{req.pending_reaction_id}',
+    new_choice = remember_ray_choice(seq, {'actor_id': str(character.id), 'key': f'reaction:{req.pending_reaction_id}',
         'payload': reaction_command_payload(req), 'pending_reaction_id': req.pending_reaction_id,
         'effect': deepcopy(effect), 'kind': req.reaction_type})
     from services.combat_spell_damage_choice_service import reaction_label
     label = ('放弃不屈，采用原专注豁免结果' if req.reaction_type == 'decline' and effect.get('concentration_check')
         else reaction_label(req.reaction_type))
     text = f"{character.name}{label}，继续结算第{seq['index'] + 1}束射线。"
-    db.add(GameLog(session_id=session.id, role='system', content=text, log_type='combat',
-        dice_result={'reaction_type': req.reaction_type, 'reaction_effect': deepcopy(effect)}))
+    if new_choice:
+        db.add(GameLog(session_id=session.id, role='system', content=text, log_type='combat',
+            dice_result={'reaction_type': req.reaction_type, 'reaction_effect': deepcopy(effect)}))
     confirmed = None
     try:
         confirmed = await confirm_pending_spell(db, session_id=session.id, session=session, combat_obj=combat,
@@ -180,7 +210,7 @@ async def resume_ray_reaction(db, *, session, combat, caster, character, pending
             damage_values=None, check_combat_outcome_func=check_and_cleanup_combat_outcome)
         caster_response, event = build_confirmed_spell_response(db, session=session, combat=combat,
             caster=caster, confirmed=confirmed)
-        caster_response.update(pending_save=False, pending_defense=False, pending_concentration=False, reaction_prompt=None,
+        caster_response.update(pending_save=False, pending_defense=False, pending_concentration=False, pending_after_damage=False, reaction_prompt=None,
             pending_spell_id=pending['pending_spell_id'])
     except SpellHitPending as waiting:
         caster_response, event = build_waiting_spell_response(session=session, combat=combat, caster=caster,
@@ -208,6 +238,8 @@ async def resume_ray_reaction(db, *, session, combat, caster, character, pending
             actor_id=receipt['actor_id'], payload=receipt['payload'], response=answer)
         if receipt['pending_reaction_id'] == req.pending_reaction_id:
             response = answer
+    from services.combat_ray_aftermath_service import refresh_ray_aftermath_receipts
+    await refresh_ray_aftermath_receipts(db, session, combat, seq, caster_response)
     await commit_revisioned(db, session, session_changed=bool(confirmed and confirmed.combat_over), combat_changed=True)
     await _broadcast_combat(session, combat, event, db=db)
     return response

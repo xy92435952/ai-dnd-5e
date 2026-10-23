@@ -21,9 +21,10 @@ def public_hazard_choices(value):
     if not isinstance(value, dict):
         return value
     saved = value.get('continuation') or {}
-    private = saved.get('kind') == 'hazard_save' or saved.get('hazard_concentration') or saved.get('source') == 'ray_spell'
+    private = (saved.get('kind') == 'hazard_save' or saved.get('hazard_concentration') or saved.get('source') == 'ray_spell'
+        or saved.get('ray_after_origin') or (saved.get('pending_hit') or {}).get('ray_after_origin'))
     return {key: public_hazard_choices(item) for key, item in value.items()
-        if not (private and key == 'continuation')}
+        if key not in {'ray_after_origin', 'ray_rebuke_event'} and not (private and key == 'continuation')}
 
 
 async def movement_hazard_with_choice(db, *, session, combat, entity_id, position, owner_id):

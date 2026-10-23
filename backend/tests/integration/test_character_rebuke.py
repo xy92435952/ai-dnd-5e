@@ -4,6 +4,7 @@ import pytest
 from services.combat_move_continuation_service import PENDING_MOVE
 from tests.integration.test_cross_character_ready import cross_ready, incoming_battle  # noqa: F401
 from tests.integration.test_movement_incoming_reactions import choice
+from tests.ready_trigger_helpers import post_with_ready_release
 
 pytestmark = pytest.mark.integration
 
@@ -22,7 +23,7 @@ async def begin(client, db, fixture, dice, *, bardic=False, concentration=False,
     await db.commit()
     dice(d20=[19], damage=[3])
     url = f'/game/combat/{session.id}'
-    response = await client.post(url + '/move', headers=host, json=body)
+    response = await post_with_ready_release(client, url, '/move', headers=host, ready_headers=guest, json=body)
     assert response.status_code == 200, response.text
     first = response.json()
     assert first['pending_movement'] and first['reaction_prompt']['options'][0]['type'] == 'hellish_rebuke'

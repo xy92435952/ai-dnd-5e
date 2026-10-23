@@ -50,7 +50,7 @@ async def stage_ai_spell_hit(db, *, session, combat, caster_id, caster_name, con
     if prompt:
         saved = {**deepcopy(context), 'combat_id': str(combat.id), 'reactor_id': str(target.id),
             'pending_reaction_id': prompt['pending_reaction_id']}
-        raise AiSpellHitPending({**prompt, 'reactor_name': target.name}, saved)
+        raise AiSpellHitPending({**prompt, 'reactor_name': prompt.get('reactor_name') or target.name}, saved)
 
 
 async def resolve_ai_spell_hit(db, *, session, combat, character, req, user_id):

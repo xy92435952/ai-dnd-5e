@@ -38,7 +38,9 @@ async def finish_ray_concentration(db, session, combat, target, checkpoint, log,
             if cleared and cleared.ready_action_failed:
                 updates['ready_action_failed'] = cleared.ready_action_failed
     application['target_state'].update(build_character_target_state(target), **updates,
-        class_resources=dict(target.class_resources or {}), condition_durations=dict(target.condition_durations or {}))
+        spell_slots=dict(target.spell_slots or {}), class_resources=dict(target.class_resources or {}),
+        condition_durations=dict(target.condition_durations or {}))
+    application['target_new_hp'] = target.hp_current
 
 
 async def advance_ray_concentration(db, *, session, combat, checkpoint, application, origin):
@@ -78,9 +80,8 @@ def concentration_response(response, effect):
     return response
 
 
-async def resume_ray_concentration(db, *, session, combat, character, req, continuation, save, user_id):
-    from services.combat_death_save_service import turn_token
-    caster_id, family = continuation['caster_id'], continuation['family']
+def load_ray_frame(combat, origin):
+    caster_id, family = origin['caster_id'], origin['family']
     state = get_turn_state(combat, caster_id)
     if family == 'character':
         frame = deepcopy(state.get('pending_spell_hit') or {})
@@ -94,6 +95,13 @@ async def resume_ray_concentration(db, *, session, combat, character, req, conti
     else:
         raise HTTPException(409, '原射线流程已变化，请刷新。')
     pending = context.get('pending') or context
+    return frame, context, pending
+
+
+async def resume_ray_concentration(db, *, session, combat, character, req, continuation, save, user_id):
+    from services.combat_death_save_service import turn_token
+    caster_id, family = continuation['caster_id'], continuation['family']
+    frame, context, pending = load_ray_frame(combat, continuation)
     sequence = pending.get('ray_sequence') or {}
     checkpoint = pending.get('ray_damage') or {}
     identity = context if family == 'ai' else frame
@@ -110,6 +118,13 @@ async def resume_ray_concentration(db, *, session, combat, character, req, conti
     log = finish_concentration_check(character, check, str(session.id))
     await finish_ray_concentration(db, session, combat, character, checkpoint, log, caster_id)
     effect = {'hit_blocked': False, 'save': deepcopy(save), 'concentration_check': deepcopy(log.dice_result)}
+    return await continue_ray_frame(db, session=session, combat=combat, character=character, req=req,
+        origin=continuation, frame=frame, context=context, pending=pending, effect=effect, user_id=user_id, save=save)
+
+
+async def continue_ray_frame(db, *, session, combat, character, req, origin, frame, context, pending,
+        effect, user_id, save=None):
+    caster_id, family = origin['caster_id'], origin['family']
     if family == 'character':
         from services.combat_ray_spell_service import resume_ray_reaction
         caster = await db.get(Character, caster_id)

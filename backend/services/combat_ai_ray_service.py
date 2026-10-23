@@ -5,7 +5,7 @@ from functools import partial
 from fastapi import HTTPException
 
 from models import Character
-from services.combat_ray_spell_service import ray_targets, ray_target_results, validate_ray_targets
+from services.combat_ray_spell_service import ray_targets, ray_target_results, validate_ray_targets, ray_interrupted
 
 
 async def validate_ai_ray_plan(db, *, caster, caster_id, session, combat, enemies,
@@ -48,6 +48,8 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
     while seq['index'] < len(seq['targets']):
         if is_enemy:
             caster = next(e for e in enemies if str(e.get('id')) == caster_id)
+        if ray_interrupted(caster, seq, context.get('ray_damage') or {}):
+            break
         # A creature knocked unconscious by the previous ray no longer imposes
         # the adjacent-hostile penalty. Observations at turn start are stale.
         live_characters = []
@@ -100,6 +102,11 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
                 origin['movement_owner_id'] = str(ready.get('_movement_owner_id') or target_id)
             prompt = await advance_ray_concentration(db, session=session, combat=combat,
                 checkpoint=checkpoint, application=application, origin=origin)
+            if not prompt:
+                from services.combat_ray_aftermath_service import advance_ray_aftermath
+                prompt = await advance_ray_aftermath(db, session=session, combat=combat,
+                    checkpoint=checkpoint, application=application, origin=origin,
+                    caster_name=actor_name, spell_name=context['spell_name'])
             if prompt:
                 if ready:
                     from services.combat_ready_spell_hit_service import stage_ready_spell_hit
@@ -137,13 +144,15 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
     targets = ray_target_results(results)
     summary = '；'.join(f"第{r['index']}束 → {r['target_state']['target_name']}："
         + ('未命中' if not r['attack_roll']['hit'] else f"{r['damage']}点火焰伤害") for r in results)
+    if seq.get('interrupted'):
+        summary += f"；施法者失去行动能力，剩余{seq['interrupted']['remaining_rays']}束停止。"
     return AiSpellResolution(spell_name=context['spell_name'], spell_level=context['spell_level'],
-        spell_target=seq['targets'][-1], spell_data=spell, is_cantrip=False,
+        spell_target=results[-1]['target_id'], spell_data=spell, is_cantrip=False,
         attack_roll=deepcopy(results[-1]['attack_roll']), spell_attack_required=True,
         damage=sum(r['damage'] for r in results), damage_type='fire',
         dice_detail={'rays': deepcopy(results), 'total': sum(r['raw_damage'] for r in results),
-            'mechanical_summary': summary}, target_results=targets,
-        target_state=deepcopy(next(t for t in targets if t['target_id'] == seq['targets'][-1])),
+            'mechanical_summary': summary, **({'interrupted': seq['interrupted']} if seq.get('interrupted') else {})}, target_results=targets,
+        target_state=deepcopy(next(t for t in targets if t['target_id'] == results[-1]['target_id'])),
         target_new_hp=results[-1]['target_state']['new_hp'],
         target_name=results[-1]['target_state']['target_name'],
         mechanical_narration=f'{actor_name}施放{context["spell_name"]}。{summary}')

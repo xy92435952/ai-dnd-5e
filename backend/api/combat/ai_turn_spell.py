@@ -318,11 +318,15 @@ async def handle_ai_spell_action(
         progress = f"第{seq['index'] + 1}/{len(seq['targets'])}束射线，" if seq else ''
         decision_label = ('伤害减免' if waiting.prompt.get('resolution_stage') == 'before_damage'
             else '护盾术') if defense else '豁免'
-        concentrating = waiting.prompt.get('trigger') == 'failed_saving_throw' and defense
+        aftermath = waiting.prompt.get('ray_wait_kind') == 'after_damage'
+        concentrating = waiting.prompt.get('trigger') == 'failed_saving_throw' and defense and not aftermath
         if concentrating:
             decision_label = '专注不屈'
+        elif aftermath:
+            decision_label = '伤后反应与豁免'
         return {'action': 'reaction_prompt', 'pending_save': True, 'pending_defense': defense,
             'pending_concentration': concentrating,
+            'pending_after_damage': aftermath,
             'actor_id': actor_id, 'actor_name': actor_name,
             'narration': f'{actor_name}施放{waiting.context["spell_name"]}，{progress}等待{decision_label}选择。',
             'damage': sum(r['damage'] for r in visible),

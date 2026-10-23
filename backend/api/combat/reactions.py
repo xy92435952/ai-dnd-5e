@@ -393,8 +393,12 @@ async def use_reaction(
     from services.combat_active_miss_service import finish_active_miss
     from services.combat_active_after_damage_service import finish_active_after_damage
     from services.combat_riposte_protection_service import finish_riposte_protection
+    from services.combat_ray_aftermath_service import finish_ray_aftermath
+    async def resolve_with_ray(session_id, req, db, user_id):
+        return await finish_ray_aftermath(db, session_id=session_id, req=req, user_id=user_id,
+            resolve_reaction=_use_reaction, resolve_other=_use_reaction)
     async def resolve_with_riposte(session_id, req, db, user_id):
-        return await finish_riposte_protection(session_id, req, db, user_id, resolve_reaction=_use_reaction)
+        return await finish_riposte_protection(session_id, req, db, user_id, resolve_reaction=resolve_with_ray)
     async def resolve_with_protection(session_id, req, db, user_id):
         return await finish_active_protection(db, session_id=session_id, req=req,
             user_id=user_id, resolve_reaction=resolve_with_riposte)
@@ -410,7 +414,7 @@ async def _use_reaction(
     req: ReactionRequest,
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_user_id),
-    *, active_after_damage=False,
+    *, active_after_damage=False, ray_after_damage=False,
 ):
     """
     Player uses reaction during enemy turn.
@@ -534,7 +538,7 @@ async def _use_reaction(
         from services.combat_indomitable_decision_service import resolve_indomitable_decision
         return await resolve_indomitable_decision(db, session=session, combat=combat, character=player, req=req, user_id=user_id)
     from services.combat_pushing_move_continuation_service import resolving_pushing_child
-    if not active_after_damage and not resolving_pushing_child(combat, req):
+    if not active_after_damage and not ray_after_damage and not resolving_pushing_child(combat, req):
         assert_no_pending_attack(combat)
     if ts.get('pending_indomitable') or req.reaction_type == 'indomitable':
         from services.combat_indomitable_decision_service import resolve_indomitable_decision
@@ -553,7 +557,8 @@ async def _use_reaction(
     if req.pending_spell_id and not (is_bardic_spell_save or is_bardic_spell_save_decline):
         raise HTTPException(409, "未找到该法术的待处理豁免选择")
     if not (is_bardic_spell_save or is_bardic_spell_save_decline):
-        assert_no_pending_spell(combat)
+        if not ray_after_damage:
+            assert_no_pending_spell(combat)
         if req.reaction_type != "decline":
             try:
                 validate_can_take_reaction(player if req.reaction_type == "hellish_rebuke"
@@ -563,7 +568,7 @@ async def _use_reaction(
         _, bound_target_id = require_reaction_trigger(combat, player_id, req, ts)
         req.target_id = bound_target_id
 
-    if ts.get("reaction_used") and not (is_bardic_spell_save or is_bardic_spell_save_decline or (active_after_damage and req.reaction_type == 'decline')):
+    if ts.get("reaction_used") and not (is_bardic_spell_save or is_bardic_spell_save_decline or ((active_after_damage or ray_after_damage) and req.reaction_type == 'decline')):
         raise HTTPException(409, "反应已经结束，请使用原触发事件的选择取回回执")
 
     p_class = _normalize_class(player.char_class)
@@ -881,7 +886,7 @@ async def _use_reaction(
         }
 
     elif req.reaction_type == "hellish_rebuke":
-        # Tiefling racial / Warlock: deal 2d10 fire damage to attacker
+        # Learned spell with an ordinary 1st-level slot; racial uses are separate.
         known = set(player.known_spells or []) | set(player.prepared_spells or [])
         if "Hellish Rebuke" not in known and "hellish_rebuke" not in known:
             raise HTTPException(400, "You have not learned Hellish Rebuke")
@@ -929,25 +934,22 @@ async def _use_reaction(
                         conditions=e.get("conditions", []),
                         condition_durations=e.get("condition_durations", {}),
                     )
-                    save_detail = maybe_use_legendary_resistance(
-                        e,
-                        save_detail,
-                        reason="reaction_save",
-                    )
+                    from services.indomitable_service import maybe_auto_reroll_save
+                    save_detail = maybe_auto_reroll_save(e, save_detail, is_enemy=True)
+                    save_detail = maybe_use_legendary_resistance(e, save_detail, reason="reaction_save")
+                    from services.combat_evasion_service import resolve_save_damage
+                    from services.combat_spell_effect_service import apply_spell_damage_to_target
+                    reduction = resolve_save_damage(rebuke_damage, save_result=save_detail,
+                        save_ability='dex', half_on_save=True, target=e)
                     damage_result = calculate_hellish_rebuke_damage(rebuke_damage, save_detail)
-                    damage_result["damage_before_resistance"] = damage_result["damage_dealt"]
-                    damage_result["damage_dealt"] = svc.apply_damage_with_resistance(
-                        damage_result["damage_dealt"], "fire", e.get("resistances", []),
-                        e.get("immunities", []), e.get("vulnerabilities", []))
-                    e["hp_current"] = svc.apply_damage(
-                        e["hp_current"], damage_result["damage_dealt"],
-                        e.get("derived", {}).get("hp_max", 10),
-                    )
+                    damage_result["damage_before_resistance"] = reduction['damage']
+                    damaged_enemy_state, _ = await apply_spell_damage_to_target(db, session_id, enemies,
+                        str(e['id']), reduction['damage'], save_result=save_detail,
+                        spell_name='Hellish Rebuke', spell={'damage_type': 'fire'}, session=session)
+                    damage_result["damage_dealt"] = damaged_enemy_state['damage']
                     target_name = e["name"]
-                    damaged_enemy_state = {"target_id": str(e["id"]), "target_name": target_name,
-                        "hp_current": e["hp_current"], "new_hp": e["hp_current"],
-                        "conditions": e.get("conditions", []), "condition_durations": e.get("condition_durations", {}),
-                        "life_state": "dead" if e["hp_current"] <= 0 else "alive", "is_enemy": True}
+            enemies = list((session.game_state or {}).get('enemies', enemies))
+            state = session.game_state or {}
             state["enemies"] = enemies
             session.game_state = dict(state); flag_modified(session, "game_state")
 

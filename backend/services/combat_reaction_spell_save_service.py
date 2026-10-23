@@ -46,7 +46,7 @@ async def start_character_rebuke(db, *, session, combat, caster, target, req, pe
         'pending_reaction_id': req.pending_reaction_id, 'damage_roll': roll_dice('2d10'),
         'dc': int(get_effective_derived(caster).get('spell_save_dc') or 13),
         'movement_owner_id': pending.get('movement_owner_id')}
-    for key in ('active_after_damage_owner_id', 'pending_attack_id'):
+    for key in ('active_after_damage_owner_id', 'pending_attack_id', 'ray_after_origin'):
         if key in pending:
             event[key] = pending[key]
     save = await roll_spell_save(db, [], target.id, save_ability='dex', spell_save_dc=event['dc'],
@@ -117,6 +117,13 @@ async def _apply_damage(db, session, combat, target, event):
         attack_roll={'hit': True}, damage=reduction['damage'], damage_type='fire', is_ranged=True)
     hit.update(is_attack=False, damage_source='hellish_rebuke', movement_owner_id=event.get('movement_owner_id'))
     event = {**event, 'save_damage': reduction}
+    if event.get('ray_after_origin'):
+        from services.combat_incoming_attack_service import offer_incoming_reaction
+        hit.update(ray_after_origin=deepcopy(event['ray_after_origin']), damage_rolled=True,
+            ray_rebuke_event=deepcopy(event))
+        prompt = await offer_incoming_reaction(db, session, combat, target, hit)
+        if prompt:
+            return await _caster_response(db, session, combat, {**event, 'awaiting_damage': True}, prompt=prompt)
     if event.get('active_after_damage_owner_id'):
         from services.combat_incoming_attack_service import offer_incoming_reaction
         hit.update(active_after_damage_owner_id=event['active_after_damage_owner_id'],

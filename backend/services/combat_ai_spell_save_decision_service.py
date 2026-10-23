@@ -1,5 +1,6 @@
 """Resume a paid AI cast, including its end-of-turn, in the choice transaction."""
 from copy import deepcopy
+from contextlib import nullcontext
 
 from services.combat_reaction_command_service import reaction_command_payload
 from fastapi import HTTPException
@@ -8,7 +9,7 @@ from services.combat_command_service import remember_combat_response
 from services.combat_death_save_service import turn_token
 from services.combat_spell_save_phase_service import accept_spell_save_choice
 from services.combat_turn_state_service import get_turn_state
-from services.state_revision_service import atomic_combat_batch, commit_revisioned
+from services.state_revision_service import atomic_combat_batch, COMBAT_BATCH_KEY, commit_revisioned
 
 
 async def resume_ai_spell_save(db, *, session, combat, character, req, continuation, save, user_id):
@@ -42,10 +43,11 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
     context = await build_ai_turn_context(db, session, combat, caster_id, current.get('name', ''), enemies)
     seq = (saved.get('hit_resolution') or {}).get('ray_sequence')
     if seq is not None:
-        seq['reactions'].append({'actor_id': str(character.id), 'pending_reaction_id': req.pending_reaction_id,
+        from services.combat_ray_spell_service import remember_ray_choice
+        remember_ray_choice(seq, {'actor_id': str(character.id), 'pending_reaction_id': req.pending_reaction_id,
             'payload': reaction_command_payload(req), 'kind': req.reaction_type, 'effect': deepcopy(effect or {})})
     try:
-        with atomic_combat_batch(db):
+        with (nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db)):
             result = await handle_ai_spell_action(str(session.id), db, session, combat, combat.turn_order,
                 (combat.current_turn_index + 1) % len(combat.turn_order), caster_id, current.get('name', ''),
                 context['enemy_ref'] is not None, context['ally_ref'], saved['actor_derived'],
@@ -62,6 +64,7 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
             response = {**result, 'pending_save': bool(result.get('pending_save')),
                 'pending_defense': bool(result.get('pending_defense')),
                 'pending_concentration': bool(result.get('pending_concentration')),
+                'pending_after_damage': bool(result.get('pending_after_damage')),
                 'reaction_type': req.reaction_type, 'pending_reaction_id': req.pending_reaction_id,
                 'reaction_resolved': True, 'class_resources': dict(character.class_resources or {}),
                 'remaining_slots': dict(character.spell_slots or {}),
@@ -95,6 +98,9 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
                         combat_id=str(combat.id), actor_id=receipt['actor_id'], payload=receipt['payload'], response=answer)
                     if receipt['pending_reaction_id'] == req.pending_reaction_id:
                         response = answer
+            if seq is not None:
+                from services.combat_ray_aftermath_service import refresh_ray_aftermath_receipts
+                await refresh_ray_aftermath_receipts(db, session, combat, seq, response)
         await commit_revisioned(db, session, session_changed=bool(result.get('combat_over')), combat_changed=True)
     except BaseException:
         await db.rollback()
