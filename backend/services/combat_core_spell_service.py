@@ -14,6 +14,7 @@ from services.combat_movement_cost_service import build_movement_path_cells
 from services.combat_tactical_service import terrain_kind, WALL_TERRAIN, TOTAL_COVER_TERRAIN
 
 CORE_NAMES = {
+    'dispel magic': 'dispel', '消除魔法': 'dispel', '驱散魔法': 'dispel',
     'mage armor': 'mage_armor', '魔法护甲': 'mage_armor', '法师护甲': 'mage_armor',
     'sleep': 'sleep', '睡眠': 'sleep', '睡眠术': 'sleep',
     'misty step': 'teleport', '冥界步伐': 'teleport', '迷踪步': 'teleport',
@@ -76,6 +77,10 @@ async def validate_core_spell(db, *, name, spell, caster, caster_id, positions, 
     kind = core_spell_kind(name, spell)
     if kind and 'silenced' in (field(caster, 'conditions', []) or []):
         raise HTTPException(400, '此法术需要言语成分，沉默中无法施放。')
+    if kind == 'dispel':
+        from services.dispel_magic_service import validate_dispel_target
+        return await validate_dispel_target(db, session=session, caster=caster, caster_id=caster_id,
+            target_ids=target_ids, enemies=enemies, positions=positions, grid=grid)
     if kind == 'mage_armor':
         from services.mage_armor_service import validate_mage_armor
         return await validate_mage_armor(db, session=session, caster=caster, caster_id=caster_id,
@@ -138,10 +143,15 @@ def wake_magical_sleep(entity, damage=1):
 
 
 async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_ids,
-                           session=None, combat=None, destination=None, roller=None):
+                           session=None, combat=None, destination=None, roller=None, caster=None, spell_mod=0):
     from services.combat_spell_application_service import SpellApplicationResult
     from services.dnd_rules import roll_dice, default_death_saves
     result = SpellApplicationResult()
+    if kind == 'dispel':
+        from services.dispel_magic_service import apply_dispel_magic
+        return await apply_dispel_magic(db, caster=caster or await resolve_target(db, enemies, caster_id),
+            target=await resolve_target(db, enemies, target_ids[0]), spell_level=spell_level,
+            spell_mod=spell_mod, roller=roller or roll_dice)
     if kind == 'mage_armor':
         from services.mage_armor_service import apply_mage_armor
         target = await resolve_target(db, enemies, target_ids[0])

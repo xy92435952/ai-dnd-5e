@@ -7,6 +7,17 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it('shows persisted dispel checks without treating unknown levels as zero', () => {
+    const view = buildCombatLogView({ dice_result: { dice: { dispel_results: [
+      { spell_name: 'Bless', spell_level: 1, status: 'ended', check: null },
+      { spell_name: 'Web', spell_level: 5, status: 'failed', check: { rolls: [20, 7], d20: 7, modifier: 4, total: 11, dc: 15 } },
+      { spell_name: 'Sleep', spell_level: null, status: 'unknown_level' },
+    ] } } })
+    const rows = view.sections.find(section => section.kind === 'dice').items
+    expect(rows).toContain('Bless（1环）：自动解除')
+    expect(rows).toContain('Web（5环）：d20 [20 / 7] 取低值 +4 = 11 / DC 15，未解除')
+    expect(rows).toContain('Sleep：来源环级未知，保留效果')
+  })
   it('explains actual weapon distance and long range disadvantage', () => {
     const view = buildCombatLogView({ dice_result: { attack: { d20: 12, attack_total: 19, hit: true,
       weapon_range: { distance: 25, normal: 20, long: 60, disadvantage: true } } } })

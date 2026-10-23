@@ -729,6 +729,15 @@ export function buildSpellCastPlan({
   let targetImpactChips = []
   let warnings = []
 
+  if (spellNameMatches(spell, 'Dispel Magic') || spellNameMatches(spell, '消除魔法')) {
+    rows.push({ label: '驱散', value: `目标上的 ${castLevel} 环及以下法术自动结束；更高环级逐个进行施法属性检定，DC 为 10＋实际环级` })
+    rows.push({ label: '范围', value: '120 尺内一名战场生物；只结束该目标上的法术效果' })
+    warnings.push({ key: 'dispel-benefits', label: '有益法术', tone: 'warning',
+      detail: '也会驱散祝福、魔法护甲等有益法术。检定失败或没有持续法术时，仍消耗动作与法术位。' })
+    warnings.push({ key: 'dispel-legacy', label: '来源', tone: 'warning',
+      detail: '旧效果缺少实际环级时会保留并提示；物体与独立场景魔法暂未接入。' })
+  }
+
   if (spell.teleport_range) {
     rows.push({ label: '落点', value: destination ? `(${destination.replace('_', ', ')}) · 附赠动作` : '请选择可见空格' })
     rows.push({ label: '移动', value: '不消耗移动力，不触发借机攻击' })

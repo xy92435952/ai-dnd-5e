@@ -566,7 +566,7 @@ async def resolve_ai_spell_action(
         from services.combat_core_spell_service import apply_core_spell
         applied = await apply_core_spell(db, kind=core_kind, caster_id=caster_id, spell_level=spell_level,
             enemies=enemies, target_ids=core_targets, session=session, combat=combat,
-            destination=decision.get('_spell_destination'), roller=roll_dice_func)
+            destination=decision.get('_spell_destination'), roller=roll_dice_func, caster=caster, spell_mod=spell_mod)
         resolution.dice_detail = applied.dice_detail
         resolution.aoe_results = applied.aoe_results
         resolution.target_state = applied.target_state

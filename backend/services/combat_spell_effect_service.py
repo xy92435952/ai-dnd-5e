@@ -212,7 +212,7 @@ def _apply_condition_to_enemy(
             'spell_name': spell_name, 'spell_level': spell_level}
             if caster_id and spell_name and spell_level is not None else duration_rounds)
         enemy["condition_durations"] = durations
-    if is_concentration:
+    if caster_id and spell_name:
         track_concentration_condition(
             enemy,
             condition_name,
@@ -222,6 +222,7 @@ def _apply_condition_to_enemy(
             previous_duration=previous_duration,
             had_previous_duration=had_previous_duration,
             spell_level=spell_level,
+            source_type='concentration' if is_concentration else 'spell',
         )
 
 
@@ -248,7 +249,7 @@ def _apply_condition_to_character(
             'spell_name': spell_name, 'spell_level': spell_level}
             if caster_id and spell_name and spell_level is not None else duration_rounds)
         character.condition_durations = durations
-    if is_concentration:
+    if caster_id and spell_name:
         track_concentration_condition(
             character,
             condition_name,
@@ -258,6 +259,7 @@ def _apply_condition_to_character(
             previous_duration=previous_duration,
             had_previous_duration=had_previous_duration,
             spell_level=spell_level,
+            source_type='concentration' if is_concentration else 'spell',
         )
 
 

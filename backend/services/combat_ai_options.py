@@ -184,6 +184,24 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
             continue
         from services.combat_core_spell_service import core_spell_kind, validate_teleport, sleep_immunity
         core = core_spell_kind(name, spell)
+        if core == 'dispel':
+            from services.dispel_magic_service import spell_sources, dispel_path_blocked
+            from services.weapon_bond_service import plane_of
+            harmful = {'blinded', 'restrained', 'paralyzed', 'frightened', 'unconscious', 'magical_sleep',
+                'silenced', 'baned', 'hexed', 'commanded', 'faerie_fire', 'hunters_marked'}
+            for target in [*friends, *targets]:
+                point = positions.get(str(target['id']))
+                if not origin or not point or chebyshev_distance(origin, point) > 24:
+                    continue
+                groups = [g for g in spell_sources(target) if g['spell_level'] is not None]
+                friend = target in friends
+                useful = any(any(ref[1] in harmful for ref in group['refs']) == friend for group in groups)
+                if (useful and not dispel_path_blocked(grid_data, origin, point)
+                        and plane_of(actor) == plane_of(target)):
+                    add('spell', target, name, 75 if friend else 45,
+                        '解除目标上的持续法术；同时会结束该目标上的有益法术')
+                    options[-1]['spell_level'] = level
+            continue
         if core == 'teleport':
             if not origin or not targets:
                 continue

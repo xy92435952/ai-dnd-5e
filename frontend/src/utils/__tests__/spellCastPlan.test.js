@@ -10,6 +10,16 @@ function preflight(plan, key) {
 }
 
 describe('buildSpellCastPlan', () => {
+  it('explains upcast dispelling, beneficial effects and unknown legacy sources', () => {
+    const plan = buildSpellCastPlan({ spell: { name: '消除魔法', name_en: 'Dispel Magic', type: 'utility', level: 3 },
+      level: 5, slots: { '5th': 1 }, selectedTarget: 'ally', playerId: 'hero',
+      combat: { entities: { ally: { name: '同伴', conditions: ['blessed'] } } } })
+    expect(row(plan, '驱散').value).toContain('5 环及以下')
+    expect(row(plan, '目标').value).toBe('同伴')
+    expect(row(plan, '消耗').value).toContain('剩余 1 -> 0')
+    expect(plan.warnings.find(item => item.key === 'dispel-benefits').detail).toContain('仍消耗动作与法术位')
+    expect(plan.warnings.find(item => item.key === 'dispel-legacy').detail).toContain('保留并提示')
+  })
   it('uses the current acting character level in the cantrip plan', () => {
     const plan = buildSpellCastPlan({ spell: { name: '电击抓握', type: 'damage', level: 0,
       damage_dice: '1d8', cantrip_scale: { 1: '1d8', 5: '2d8', 11: '3d8', 17: '4d8' } },

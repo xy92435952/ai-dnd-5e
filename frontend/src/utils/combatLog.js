@@ -401,6 +401,21 @@ function buildDiceSections(dice = null) {
   if (!dice || typeof dice !== 'object') return []
   const displayDice = normalizeHazardDice(dice) || dice
   const entries = []
+  const dispel = displayDice.dispel_results || displayDice.dice?.dispel_results || displayDice.dice_detail?.dispel_results
+  for (const effect of dispel || []) {
+    const name = effect.spell_name || '持续法术'
+    if (effect.status === 'unknown_level') {
+      entries.push(`${name}：来源环级未知，保留效果`)
+    } else if (!effect.check) {
+      entries.push(`${name}（${effect.spell_level}环）：自动解除`)
+    } else {
+      const check = effect.check
+      const extra = (check.feature_bonus || 0) + (check.guidance || 0)
+      const rolls = Array.isArray(check.rolls) ? check.rolls.join(' / ') : check.d20
+      entries.push(`${name}（${effect.spell_level}环）：d20 [${rolls}]${check.rolls?.length > 1 ? ' 取低值' : ''} ${formatSigned(check.modifier)}${extra ? ` ${formatSigned(extra)}额外加值` : ''} = ${check.total} / DC ${check.dc}，${effect.status === 'ended' ? '已解除' : '未解除'}`)
+    }
+  }
+  if (Array.isArray(dispel) && dispel.length === 0) entries.push('没有已记录来源的持续法术；动作与法术位已消耗')
   for (const ray of displayDice.rays || displayDice.dice?.rays || []) {
     const target = ray.target_state?.target_name || ray.target_id
     entries.push(`第${ray.index}束 → ${target}：${formatAttackRule(ray.attack_roll) || ''}；${ray.damage || 0}点火焰伤害`)

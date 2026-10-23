@@ -46,6 +46,11 @@ def spell_support(name, spell):
         return support_entry('unsupported', MISSING[canonical])
     from services.combat_core_spell_service import core_spell_kind
     core = core_spell_kind(canonical, spell)
+    if core == 'dispel':
+        return support_entry('simplified', '选择120尺内一名战场生物；按每个持续法术的实际环级分别驱散。低于或等于所用法术位自动结束，更高环级进行施法属性检定（DC 10＋环级）。',
+            combat_mode='action', limitations=['仅结束选中目标上的法术，包括有益效果；不清除其他目标或非法术能力。旧来源环级未知时保留并提示。',
+                '物体、独立场景魔法与战外施放尚未接入；沿用当前同名状态与持续时间模型。',
+                '支持诗人半熟练、防护法师10级熟练加值与能力检定劣势；神导术自动用于首个检定，可选吟游激励等额外窗口未接入。'])
     if core == 'mage_armor':
         return support_entry('simplified', '触及一名未穿甲的队伍角色，基础 AC 采用 13＋敏捷；与其他基础公式取较高值，可持盾，持续 8 小时且无需专注，穿甲时结束。',
             combat_mode='action', limitations=['当前默认队伍角色愿意接受增益；战外采用同场景可接近触及的抽象；非队伍 NPC 与怪物目标尚未接入。',
