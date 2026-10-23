@@ -61,6 +61,7 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
             prompt = result.get('reaction_prompt')
             response = {**result, 'pending_save': bool(result.get('pending_save')),
                 'pending_defense': bool(result.get('pending_defense')),
+                'pending_concentration': bool(result.get('pending_concentration')),
                 'reaction_type': req.reaction_type, 'pending_reaction_id': req.pending_reaction_id,
                 'reaction_resolved': True, 'class_resources': dict(character.class_resources or {}),
                 'remaining_slots': dict(character.spell_slots or {}),
@@ -70,6 +71,8 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
             if (save or {}).get('indomitable'):
                 response['dice_roll'] = {'faces': 20, 'result': save['indomitable'].get('rolled_result', save['d20']), 'rolls': save['indomitable']['rolls'],
                     'count': len(save['indomitable']['rolls']), 'label': '不屈：法术豁免'}
+            from services.combat_ray_concentration_service import concentration_response
+            concentration_response(response, effect or {})
             remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
                 actor_id=str(character.id), payload=reaction_command_payload(req),
                 response=response)
@@ -84,6 +87,10 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
                         'reaction_effect': {**receipt['effect'], 'class_resources': dict(reactor.class_resources or {})},
                         'reaction_prompt': prompt if prompt and prompt['reactor_character_id'] == receipt['actor_id'] else None}
                     answer['player_can_react'] = bool(answer['reaction_prompt'])
+                    if response.get('concentration_check'):
+                        answer.pop('concentration_check', None)
+                        answer.pop('dice_roll', None)
+                    concentration_response(answer, receipt['effect'])
                     remember_combat_response(session, key=f"reaction:{receipt['pending_reaction_id']}",
                         combat_id=str(combat.id), actor_id=receipt['actor_id'], payload=receipt['payload'], response=answer)
                     if receipt['pending_reaction_id'] == req.pending_reaction_id:

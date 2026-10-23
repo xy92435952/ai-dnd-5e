@@ -11,17 +11,20 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         'class_resources': dict(caster.class_resources or {}), 'spell_slots': dict(caster.spell_slots or {}),
         'concentration': caster.concentration}
     defense = bool(pending.get('pending_defense'))
-    decision = ('使用伤害减免' if prompt.get('resolution_stage') == 'before_damage' else '施放护盾术') if defense else '使用不屈'
+    concentrating = bool(pending.get('pending_concentration'))
+    decision = ('使用伤害减免' if prompt.get('resolution_stage') == 'before_damage' else '施放护盾术') if defense and not concentrating else '使用不屈'
     narration = f'{caster.name}施放{pending["spell_name"]}，等待{prompt["reactor_name"]}决定是否{decision}。'
     sequence = pending.get('ray_sequence')
     target_results = []
     if sequence:
         from services.combat_ray_spell_service import ray_target_results
+        from services.combat_ray_concentration_service import visible_ray_results
         narration = f"第{sequence['index'] + 1}/{len(sequence['targets'])}束射线：" + narration
-        target_results = ray_target_results(sequence['results'])
+        target_results = ray_target_results(visible_ray_results(sequence, pending.get('ray_damage'), pending.get('attack_roll')))
     response = {'combat_id': str(combat.id), 'combat_revision': int(session.combat_revision or 0) + 1,
         'action': 'reaction_prompt', 'pending_save': True, 'narration': narration,
         **({'pending_defense': True} if defense else {}),
+        'pending_concentration': concentrating,
         'pending_spell_id': pending['pending_spell_id'], 'target_id': reactor_id,
         'target_name': prompt['reactor_name'], 'player_can_react': caster_id == reactor_id,
         'reaction_prompt': prompt if caster_id == reactor_id else None,

@@ -24,7 +24,7 @@ class AiSpellHitPending(Exception):
         super().__init__('Waiting for Shield against an AI spell')
 
 
-async def stage_ai_spell_hit(db, *, session, combat, caster_id, caster_name, context, damage_checkpoint=None):
+async def stage_ai_spell_hit(db, *, session, combat, caster_id, caster_name, context, damage_checkpoint=None, after_prompt=None):
     spell, roll = context['spell_data'], context['attack_roll']
     missile = is_magic_missile(context['spell_name'], spell)
     if not combat or spell.get('aoe') or (not missile and not (roll or {}).get('hit')):
@@ -46,10 +46,10 @@ async def stage_ai_spell_hit(db, *, session, combat, caster_id, caster_name, con
             attack_roll=roll, damage=0, damage_type=None, is_ranged=spell_attack_is_ranged(spell))
     incoming.update(resolution_stage='before_damage' if damage_checkpoint is not None else 'before_hit_confirmation',
         ai_spell_hit_owner_id=caster_id)
-    prompt = await offer_incoming_reaction(db, session, combat, target, incoming)
+    prompt = after_prompt or await offer_incoming_reaction(db, session, combat, target, incoming)
     if prompt:
         saved = {**deepcopy(context), 'combat_id': str(combat.id), 'reactor_id': str(target.id),
-            'pending_reaction_id': incoming['pending_reaction_id']}
+            'pending_reaction_id': prompt['pending_reaction_id']}
         raise AiSpellHitPending({**prompt, 'reactor_name': target.name}, saved)
 
 

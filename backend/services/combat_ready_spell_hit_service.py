@@ -22,7 +22,7 @@ class ReadySpellHitPending(Exception):
 
 
 async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, ready_action,
-        spell, spell_name, target_id, attack_roll, context, engine, damage_checkpoint=None):
+        spell, spell_name, target_id, attack_roll, context, engine, damage_checkpoint=None, after_prompt=None):
     missile = is_magic_missile(spell_name, spell)
     if not combat or spell.get('aoe') or (not missile and not (attack_roll or {}).get('hit')):
         return
@@ -44,16 +44,17 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
     incoming.update(resolution_stage='before_damage' if damage_checkpoint is not None else 'before_hit_confirmation',
         ready_spell_hit_owner_id=str(caster_id),
         movement_owner_id=str(ready_action.get('_movement_owner_id') or target_id))
-    prompt = await offer_incoming_reaction(db, session, combat, target, incoming)
+    prompt = after_prompt or await offer_incoming_reaction(db, session, combat, target, incoming)
     if not prompt:
         return
     from services.combat_ray_spell_service import ray_target_results
     seq = (context.get('pending') or context).get('ray_sequence')
-    completed = deepcopy(seq['results']) if seq else []
+    from services.combat_ray_concentration_service import visible_ray_results
+    completed = visible_ray_results(seq, (context.get('pending') or context).get('ray_damage'), attack_roll) if seq else []
     damage = sum(r['damage'] for r in completed)
     targets = ray_target_results(completed)
     progress = f"第{seq['index'] + 1}/{len(seq['targets'])}束射线，" if seq else ''
-    decision = '伤害减免' if damage_checkpoint is not None else '护盾术'
+    decision = '专注不屈' if after_prompt else '伤害减免' if damage_checkpoint is not None else '护盾术'
     state = get_turn_state(combat, caster_id)
     # Releasing Ready spends its reaction now, even if Shield later blocks it.
     state['reaction_used'] = True
@@ -61,7 +62,7 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
     state['ready_action_resolved'] = {'action_type': 'spell', 'spell_name': spell_name,
         'target_id': str(target_id), 'damage': damage, 'awaiting_damage': True}
     state[FRAME] = {'combat_id': str(combat.id), 'turn_token': turn_token(combat),
-        'pending_reaction_id': incoming['pending_reaction_id'], 'target_id': str(target_id),
+        'pending_reaction_id': prompt['pending_reaction_id'], 'target_id': str(target_id),
         'ready_action': deepcopy(ready_action), 'spell': deepcopy(spell),
         'engine': engine, 'context': deepcopy(context)}
     save_turn_state(combat, caster_id, state)
@@ -72,6 +73,7 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
         'target_id': str(target_id), 'target_name': target.name, 'spell_name': spell_name,
         'spell_level': ready_action.get('spell_level', 0), 'attack_result': deepcopy(attack_roll),
         'damage': damage, 'heal': 0, 'awaiting_damage': True, 'pending_defense': True,
+        'pending_concentration': bool(after_prompt),
         **({'dice_detail': {'rays': completed}, 'target_results': targets,
             'target_state': targets[-1] if targets else None,
             'target_new_hp': targets[-1]['new_hp'] if targets else None} if seq else {}),
@@ -132,6 +134,15 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req):
     save_turn_state(combat, character.id, ts)
     caster_ts.pop(FRAME, None)
     save_turn_state(combat, caster_id, caster_ts)
+    return await continue_ready_spell_choice(db, session=session, combat=combat, character=character,
+        req=req, effect=effect, frame=frame, context=context, caster_id=caster_id)
+
+
+async def continue_ready_spell_choice(db, *, session, combat, character, req, effect, frame, context, caster_id):
+    from services.combat_movement_frame_service import movement_frame, save_movement_frame
+    owner_id = str(frame['ready_action'].get('_movement_owner_id') or character.id)
+    depth = frame['ready_action'].get('_movement_depth', 0)
+    roll = context['pending'].get('attack_roll') if frame['engine'] == 'character' else context.get('attack_roll')
     ready, spell = frame['ready_action'], frame['spell']
     seq = (context.get('pending') or context).get('ray_sequence')
     if seq:
@@ -141,7 +152,7 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req):
     try:
         ready_result = await _resume_ready_hit(db, session=session, combat=combat, character=character,
             req=req, effect=effect, frame=frame, context=context, caster_id=caster_id)
-        ready_result.update(awaiting_damage=False, pending_defense=False)
+        ready_result.update(awaiting_damage=False, pending_defense=False, pending_concentration=False)
         ready_result['turn_state']['ready_action_resolved']['awaiting_damage'] = False
         save_turn_state(combat, caster_id, ready_result['turn_state'])
     except ReadySpellHitPending as waiting:
@@ -151,6 +162,7 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req):
     save_movement_frame(combat, owner_id, parent)
     response = {'action': 'spell', 'reaction_type': req.reaction_type, 'reaction_resolved': True,
         'pending_reaction_id': req.pending_reaction_id, 'pending_defense': ready_result['pending_defense'],
+        'pending_concentration': ready_result.get('pending_concentration', False),
         'reaction_effect': {**effect, 'class_resources': dict(character.class_resources or {})},
         'remaining_slots': dict(character.spell_slots or {}), 'class_resources': dict(character.class_resources or {}),
         'damage': ready_result['damage'], 'target_state': ready_result.get('target_state'),
@@ -159,6 +171,8 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req):
         'dice_result': {'type': 'ready_action', 'actor_id': caster_id, 'attack': deepcopy(roll),
             'dice': ready_result.get('dice_detail'), 'spell': {'name': ready['spell_name']},
             'damage': ready_result['damage'], 'reaction_effect': effect}}
+    from services.combat_ray_concentration_service import concentration_response
+    concentration_response(response, effect)
     if seq:
         # Movement parents refresh their own receipts after this function returns.
         # Refresh the spell part too, so an earlier Shield receipt cannot revive
@@ -168,11 +182,14 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req):
             record = combat_receipt(session, receipt['key'])
             if record and record.response:
                 previous = deepcopy(record.response)
-                for key in ('damage', 'target_state', 'target_new_hp', 'target_results', 'pending_defense', 'narration'):
+                for key in ('damage', 'target_state', 'target_new_hp', 'target_results', 'pending_defense', 'pending_concentration', 'narration'):
                     previous[key] = deepcopy(response[key])
                 previous['dice_result']['dice'] = deepcopy(response['dice_result']['dice'])
                 previous['dice_result']['damage'] = response['damage']
                 previous['remaining_slots'] = dict(character.spell_slots or {})
+                previous['class_resources'] = dict(character.class_resources or {})
+                previous['reaction_effect'] = {**previous.get('reaction_effect', {}),
+                    'class_resources': dict(character.class_resources or {})}
                 remember_combat_response(session, key=receipt['key'], combat_id=str(combat.id),
                     actor_id=receipt['actor_id'], payload=receipt['payload'], response=previous)
     return response
@@ -228,7 +245,10 @@ def refresh_defender(result, character, req, effect):
         'temporary_hp': get_temporary_hp(character), 'wild_shape_hp': get_wild_shape_hp(character)}
     result.target_new_hp = character.hp_current
     summary = (result.dice_detail or {}).get('mechanical_summary', '')
-    if req.reaction_type == 'decline':
+    if effect.get('concentration_check'):
+        label = '放弃不屈，采用原专注豁免结果' if req.reaction_type == 'decline' else '使用不屈重掷专注豁免'
+        summary = f'{character.name}{label}。' + summary
+    elif req.reaction_type == 'decline':
         summary = f'{character.name}放弃护盾术。' + summary
     elif not effect.get('spell_blocked'):
         summary = f'{character.name}施放护盾术，' + ('挡下这次法术攻击。' if effect['hit_blocked'] else '原法术攻击仍命中。') + summary

@@ -21,7 +21,7 @@ def public_hazard_choices(value):
     if not isinstance(value, dict):
         return value
     saved = value.get('continuation') or {}
-    private = saved.get('kind') == 'hazard_save' or saved.get('hazard_concentration')
+    private = saved.get('kind') == 'hazard_save' or saved.get('hazard_concentration') or saved.get('source') == 'ray_spell'
     return {key: public_hazard_choices(item) for key, item in value.items()
         if not (private and key == 'continuation')}
 

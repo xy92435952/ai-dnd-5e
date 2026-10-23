@@ -304,7 +304,8 @@ async def _send_combat_payload(
     payload: dict,
     db: AsyncSession | None,
 ) -> None:
-    payload = _inject_current_entity_id(payload, combat)
+    from services.combat_hazard_decision_service import public_hazard_choices
+    payload = public_hazard_choices(_inject_current_entity_id(payload, combat))
     if combat is not None and db is not None:
         from services.ws_manager import ws_manager
 

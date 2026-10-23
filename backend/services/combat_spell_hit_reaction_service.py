@@ -26,9 +26,9 @@ class SpellHitPending(Exception):
         super().__init__('Waiting for the spell target to choose Shield')
 
 
-async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_state, damage_checkpoint=None):
+async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_state, damage_checkpoint=None, after_prompt=None):
     if cast_state['origin'].get('source') == 'ready_spell':
-        if not cast_state['origin'].get('allow_hit_reactions', True):
+        if not after_prompt and not cast_state['origin'].get('allow_hit_reactions', True):
             return
         from services.combat_ready_spell_hit_service import stage_ready_spell_hit
         pending['slot_already_consumed'] = True
@@ -36,7 +36,7 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
             caster_id=str(caster.id), caster_name=caster.name, ready_action=cast_state['origin']['ready_action'],
             spell=spell, spell_name=pending['spell_name'], target_id=pending['target_ids'][0],
             attack_roll=pending.get('attack_roll'), context={'pending': pending, 'cast_state': cast_state},
-            engine='character', damage_checkpoint=damage_checkpoint)
+            engine='character', damage_checkpoint=damage_checkpoint, after_prompt=after_prompt)
     from services.combat_magic_missile_service import (
         is_magic_missile, magic_missile_trigger, shield_blocks_magic_missile,
     )
@@ -63,16 +63,17 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
             is_ranged=spell_attack_is_ranged(spell))
     incoming.update(resolution_stage='before_damage' if damage_checkpoint is not None else STAGE,
         spell_hit_owner_id=str(caster.id))
-    prompt = await offer_incoming_reaction(db, session, combat, target, incoming)
+    prompt = after_prompt or await offer_incoming_reaction(db, session, combat, target, incoming)
     if not prompt:
         return
     pending['slot_already_consumed'] = True
     pending['pending_defense'] = True
+    pending['pending_concentration'] = bool(after_prompt)
     state = get_turn_state(combat, caster.id)  # Preserve the prompt when targeting oneself.
     state.update(pending_spell=deepcopy(pending))
     state[FRAME] = {'combat_id': str(combat.id), 'turn_token': turn_token(combat),
         'pending_spell_id': pending['pending_spell_id'], 'reactor_id': str(target.id),
-        'pending_reaction_id': incoming['pending_reaction_id'], 'cast_state': deepcopy(cast_state),
+        'pending_reaction_id': prompt['pending_reaction_id'], 'cast_state': deepcopy(cast_state),
         'caster_name': caster.name, 'caster_is_player': caster.is_player}
     save_turn_state(combat, caster.id, state)
     raise SpellHitPending({**prompt, 'reactor_name': target.name})

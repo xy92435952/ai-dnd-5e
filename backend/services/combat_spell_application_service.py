@@ -174,8 +174,15 @@ async def apply_confirmed_spell_effects(
     resolved_saves=None,
     damage_checkpoint=None,
     before_damage=None,
+    after_damage=None,
 ) -> SpellApplicationResult:
     result = SpellApplicationResult()
+    if damage_checkpoint is not None and damage_checkpoint.get('application'):
+        from copy import deepcopy
+        result = SpellApplicationResult(**deepcopy(damage_checkpoint['application']))
+        if after_damage:
+            await after_damage(damage_checkpoint, result)
+        return result
     from services.combat_core_spell_service import core_spell_kind, apply_core_spell
     core_kind = core_spell_kind(spell_name, spell)
     if core_kind:
@@ -444,6 +451,7 @@ async def apply_confirmed_spell_effects(
             damage_components=save_components,
             session=session,
             damage_resolution=damage_resolution,
+            defer_concentration=after_damage is not None,
         )
         if applied:
             applied.update({
@@ -463,6 +471,11 @@ async def apply_confirmed_spell_effects(
             result.enemies_changed = applied["target_id"] in {enemy.get("id") for enemy in enemies}
         if concentration_log:
             result.concentration_logs.append(concentration_log)
+        if after_damage and applied and not result.enemies_changed:
+            from copy import deepcopy
+            damage_checkpoint['application'] = {key: deepcopy(getattr(result, key)) for key in (
+                'result_damage', 'dice_detail', 'target_state', 'target_new_hp', 'enemies_changed')}
+            await after_damage(damage_checkpoint, result)
 
     elif spell_type == "heal" and target_id:
         result.result_heal, result.dice_detail = resolve_spell_roll_amount(

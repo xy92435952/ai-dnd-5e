@@ -7,6 +7,7 @@ from fastapi import HTTPException
 
 def reaction_label(kind):
     return {'shield': '施放护盾术', 'absorb_elements': '施放吸收元素', 'parry': '使用招架',
+        'indomitable': '使用不屈重掷专注豁免',
         'uncanny_dodge': '使用灵巧闪避', 'cutting_words_damage': '使用切割之语降低伤害',
         'decline': '放弃本次防御反应'}.get(kind, '完成防御反应')
 

@@ -113,6 +113,7 @@ async def confirm_ray_spell(db, **kwargs):
             'target_state': deepcopy(application.target_state)})
         seq['index'] += 1
         pending.pop('ray_damage', None)
+        pending.pop('pending_concentration', None)
         pending.pop('hit_resolution', None)
         pending.pop('attack_roll', None)
         kwargs['state'] = session.game_state or {}
@@ -166,7 +167,9 @@ async def resume_ray_reaction(db, *, session, combat, caster, character, pending
         'payload': reaction_command_payload(req), 'pending_reaction_id': req.pending_reaction_id,
         'effect': deepcopy(effect), 'kind': req.reaction_type})
     from services.combat_spell_damage_choice_service import reaction_label
-    text = f"{character.name}{reaction_label(req.reaction_type)}，继续结算第{seq['index'] + 1}束射线。"
+    label = ('放弃不屈，采用原专注豁免结果' if req.reaction_type == 'decline' and effect.get('concentration_check')
+        else reaction_label(req.reaction_type))
+    text = f"{character.name}{label}，继续结算第{seq['index'] + 1}束射线。"
     db.add(GameLog(session_id=session.id, role='system', content=text, log_type='combat',
         dice_result={'reaction_type': req.reaction_type, 'reaction_effect': deepcopy(effect)}))
     confirmed = None
@@ -177,7 +180,7 @@ async def resume_ray_reaction(db, *, session, combat, caster, character, pending
             damage_values=None, check_combat_outcome_func=check_and_cleanup_combat_outcome)
         caster_response, event = build_confirmed_spell_response(db, session=session, combat=combat,
             caster=caster, confirmed=confirmed)
-        caster_response.update(pending_save=False, pending_defense=False, reaction_prompt=None,
+        caster_response.update(pending_save=False, pending_defense=False, pending_concentration=False, reaction_prompt=None,
             pending_spell_id=pending['pending_spell_id'])
     except SpellHitPending as waiting:
         caster_response, event = build_waiting_spell_response(session=session, combat=combat, caster=caster,
@@ -195,6 +198,8 @@ async def resume_ray_reaction(db, *, session, combat, caster, character, pending
             'remaining_slots': slots, 'class_resources': resources,
             'caster_turn_state': caster_response.get('turn_state'),
             'turn_state': public_move_state(get_turn_state(combat, receipt['actor_id']))}
+        from services.combat_ray_concentration_service import concentration_response
+        concentration_response(answer, receipt['effect'])
         if not confirmed:
             answer['reaction_prompt'] = event.reaction_prompt if (
                 event.reaction_prompt or {}).get('reactor_character_id') == receipt['actor_id'] else None

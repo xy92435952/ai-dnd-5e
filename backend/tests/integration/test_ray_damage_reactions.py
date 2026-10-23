@@ -67,6 +67,8 @@ async def test_self_target_damage_reaction_preserves_cast_and_reaction_costs(cli
 async def start(client, db, battle, turn_intent, monkeypatch, *, kind, mode='absorb_elements'):
     session, caster, combat, headers, body, ward = battle
     ward.known_spells = ['Absorb Elements']
+    if mode == 'concentration':
+        ward.known_spells = []
     if mode == 'shield_then_absorb':
         ward.known_spells.append('Shield')
     elif mode in {'uncanny_dodge', 'cutting_words_damage'}:
@@ -119,7 +121,7 @@ async def prompt(client, url, headers, ward):
 @pytest.mark.parametrize('kind', KINDS)
 async def test_critical_absorption_checks_concentration_after_resistance_and_temp_hp(client, db_session,
         shield_battle, combat_server_dice, combat_turn_intent, monkeypatch, kind):
-    from services import combat_spell_effect_service as effects
+    from services import combat_ray_concentration_service as effects
     _, _, combat, headers, _, ward = shield_battle
     ward.concentration = 'Bless'
     ward.class_resources = {'temporary_hp': 5}

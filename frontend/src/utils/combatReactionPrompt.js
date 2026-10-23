@@ -106,6 +106,9 @@ export function getReactionOptionOutcome(prompt = {}, option = {}) {
 }
 
 export function getReactionPromptContext(prompt = {}) {
+  if (prompt.trigger === 'failed_saving_throw' && prompt.damage_applied && prompt.ray_progress) {
+    return `第 ${prompt.ray_progress.current}/${prompt.ray_progress.total} 束射线的 ${prompt.applied_damage} 点伤害已结算。${prompt.context || '专注豁免失败，可选择使用不屈。'}选择完成后继续剩余射线；重掷不会撤销这次伤害。`
+  }
   if (prompt.damage_source === 'spell' && prompt.resolution_stage === 'before_damage') {
     const ray = prompt.ray_progress ? `第 ${prompt.ray_progress.current}/${prompt.ray_progress.total} 束` : ''
     return `${prompt.attacker_name || '施法者'} 的${prompt.spell_name || '法术'}${ray}已命中，掷出 ${prompt.incoming_damage} 点伤害；不使用反应时承受 ${prompt.damage_without_reaction ?? prompt.incoming_damage} 点。尚未扣血，选择伤害减免后继续结算。`

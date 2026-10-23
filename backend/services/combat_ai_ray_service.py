@@ -91,6 +91,25 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
             else:
                 await stage_ai_spell_hit(db, session=session, combat=combat, caster_id=caster_id,
                     caster_name=actor_name, context=context, damage_checkpoint=checkpoint)
+        async def after_damage(checkpoint, application):
+            from services.combat_ray_concentration_service import advance_ray_concentration
+            ready = context.get('ready_cast') or {}
+            origin = {'family': 'ready' if ready else 'ai', 'caster_id': caster_id,
+                'target_id': target_id, 'ray_index': seq['index'], 'ray_total': len(seq['targets'])}
+            if ready:
+                origin['movement_owner_id'] = str(ready.get('_movement_owner_id') or target_id)
+            prompt = await advance_ray_concentration(db, session=session, combat=combat,
+                checkpoint=checkpoint, application=application, origin=origin)
+            if prompt:
+                if ready:
+                    from services.combat_ready_spell_hit_service import stage_ready_spell_hit
+                    await stage_ready_spell_hit(db, session=session, combat=combat, caster_id=caster_id,
+                        caster_name=actor_name, ready_action=ready, spell=spell,
+                        spell_name=context['spell_name'], target_id=target_id, attack_roll=attack,
+                        context=context, engine='enemy', after_prompt=prompt)
+                else:
+                    await stage_ai_spell_hit(db, session=session, combat=combat, caster_id=caster_id,
+                        caster_name=actor_name, context=context, after_prompt=prompt)
         application = await apply_confirmed_spell_effects(db, session=session, combat=combat,
             session_id=session.id, caster_id=caster_id, enemies=enemies, target_ids=[target_id],
             is_aoe=False, spell_type='damage', spell_name=context['spell_name'],
@@ -99,7 +118,7 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
             is_crit=bool(attack.get('is_crit')), attack_hit=attack['hit'], attack_roll=attack,
             resolve_damage=partial(spell_service_obj.resolve_damage, character_level=context['character_level']),
             resolve_heal=spell_service_obj.resolve_heal,
-            damage_checkpoint=context.setdefault('ray_damage', {}), before_damage=before_damage)
+            damage_checkpoint=context.setdefault('ray_damage', {}), before_damage=before_damage, after_damage=after_damage)
         for log in application.concentration_logs:
             db.add(log)
         # Concentration cleanup can replace enemy objects. Keep the caller's list

@@ -703,6 +703,24 @@ it('offers distinct Shield slot buttons and submits the chosen level', () => {
   }))
 })
 
+it('shows paid ray damage while concentration waits and submits a save choice', () => {
+  const onReact = vi.fn()
+  render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={{
+    reactor_character_id: 'hero', target_id: 'hero', pending_reaction_id: 'concentration-choice', combat_id: 'battle',
+    trigger: 'failed_saving_throw', resolution_stage: 'before_save_effect',
+    damage_applied: true, applied_damage: 5, ray_progress: { current: 2, total: 3 },
+    context: '专注豁免失败（总值 9）。',
+    options: [{ type: 'indomitable', label: '不屈：重掷豁免', cost: '不消耗动作或反应' }],
+  }} />)
+  expect(screen.getByText(/第 2\/3 束射线的 5 点伤害已结算/)).toHaveTextContent('重掷不会撤销这次伤害')
+  expect(screen.getByText('不消耗动作或反应')).toBeInTheDocument()
+  expect(screen.queryByText(/尚未扣血/)).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /不屈：重掷豁免/ }))
+  expect(onReact).toHaveBeenCalledWith('indomitable', 'hero', 'hero', expect.objectContaining({
+    pending_reaction_id: 'concentration-choice', combat_id: 'battle',
+  }))
+})
+
 it('keeps plain, Precision and Lunging choices distinct for the same attack', () => {
   const onReact = vi.fn()
   render(<ReactionPrompt currentCharacterId="hero" onReact={onReact} prompt={{

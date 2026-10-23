@@ -313,14 +313,20 @@ async def handle_ai_spell_action(
         await commit_revisioned(db, session, session_changed=False, combat_changed=True)
         from services.combat_ray_spell_service import ray_target_results
         seq = waiting.context.get('ray_sequence')
+        from services.combat_ray_concentration_service import visible_ray_results
+        visible = visible_ray_results(seq, waiting.context.get('ray_damage'), waiting.context.get('attack_roll')) if seq else []
         progress = f"第{seq['index'] + 1}/{len(seq['targets'])}束射线，" if seq else ''
         decision_label = ('伤害减免' if waiting.prompt.get('resolution_stage') == 'before_damage'
             else '护盾术') if defense else '豁免'
+        concentrating = waiting.prompt.get('trigger') == 'failed_saving_throw' and defense
+        if concentrating:
+            decision_label = '专注不屈'
         return {'action': 'reaction_prompt', 'pending_save': True, 'pending_defense': defense,
+            'pending_concentration': concentrating,
             'actor_id': actor_id, 'actor_name': actor_name,
             'narration': f'{actor_name}施放{waiting.context["spell_name"]}，{progress}等待{decision_label}选择。',
-            'damage': sum(r['damage'] for r in seq['results']) if seq else 0,
-            **({'target_results': ray_target_results(seq['results'])} if seq else {}),
+            'damage': sum(r['damage'] for r in visible),
+            **({'target_results': ray_target_results(visible)} if seq else {}),
             'player_targeted': True, 'player_can_react': True, 'reaction_prompt': waiting.prompt,
             'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
             'combat_over': False, 'entity_positions': dict(combat.entity_positions or {})}

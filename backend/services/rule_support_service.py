@@ -63,7 +63,7 @@ def spell_support(name, spell):
     if canonical == 'Scorching Ray':
         return support_entry('simplified', '战斗面板可按顺序分配每束射线；独立攻击、护盾及伤害减免选择，整次施法消耗一个法术位。',
             combat_mode='action', limitations=['本次施法开始前确定全部目标与顺序；AI默认集火，准备动作沿用单个移动触发目标并向其释放全部射线。',
-                '吸收元素、灵巧闪避与切割之语伤害减免已接入；仍沿用普通法术专注检定，伤后反应和专注不屈选择窗口待接入。',
+                '逐束减伤与专注不屈选择已接入，已结算伤害在选择和重连时保留；地狱斥责等伤后反应仍待接入。',
                 '完整施法成分、失去视野时的盲射及怪物护盾决策尚未实现。'])
     if canonical == 'Eldritch Blast':
         return support_entry('simplified', '当前仅结算一条1d10射线；高等级多束攻击尚未接通。',
