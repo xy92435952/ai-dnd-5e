@@ -41,14 +41,19 @@ def maybe_auto_reroll_save(character, save, *, session=None, is_enemy=False, rol
     return reroll_failed_save(character, save, roller=roller)
 
 
+def validate_reroll_die(save, reroll_die):
+    has_two = bool(save.get('advantage')) != bool(save.get('disadvantage'))
+    if reroll_die not in {None, 'used', 'other'} or (reroll_die == 'other' and not has_two):
+        raise HTTPException(400, '请选择这次豁免实际掷出的d20。')
+
+
 def reroll_failed_save(character, save, *, roller=None, death_save=False, reroll_die=None):
     from services.dnd_rules import roll_dice
     if not can_reroll_save(character, save, death_save=death_save):
         raise HTTPException(400, '本次豁免无法使用不屈，或剩余次数不足。')
     advantage, disadvantage = bool(save.get('advantage')), bool(save.get('disadvantage'))
     has_two = advantage != disadvantage
-    if reroll_die not in {None, 'used', 'other'} or (reroll_die == 'other' and not has_two):
-        raise HTTPException(400, '请选择这次豁免实际掷出的d20。')
+    validate_reroll_die(save, reroll_die)
     # AI and older clients choose the lower original die, which never reduces
     # the chance of success relative to replacing the higher one. New UI lets
     # the player explicitly select either die. Only ONE new d20 is rolled.

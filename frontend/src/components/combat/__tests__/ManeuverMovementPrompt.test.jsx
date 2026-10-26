@@ -11,6 +11,21 @@ const combat = { combat_revision: 1, entity_positions: { ally: { x: 5, y: 5 }, e
 function props(extra = {}) { return { prompt, combat, currentCharacterId: 'ally', onReact: vi.fn(), onCancel: vi.fn(), ...extra } }
 beforeEach(() => { vi.resetAllMocks(); previewReactionMove.mockResolvedValue({ budget_ft: 15, cost_ft: 10, stand_up: false }) })
 
+it('closes an absent beneficiary move and keeps an uncertain request retryable', () => {
+  const p = props({ prompt: { ...prompt, cancellation_reason: 'participant_absent', options: [] },
+    combat: { ...combat, entity_positions: {} } })
+  const view = render(<ReactionPrompt {...p} />)
+  expect(screen.queryByRole('button', { name: '检查路线' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '消耗反应并移动' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '结束已取消的移动' }))
+  expect(p.onCancel).toHaveBeenCalledWith(p.prompt)
+  expect(previewReactionMove).not.toHaveBeenCalled()
+  view.rerender(<ReactionPrompt {...p} retryPending />)
+  expect(screen.getByRole('button', { name: '结束已取消的移动' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: '重试上次移动' }))
+  expect(p.onReact).toHaveBeenCalledWith()
+})
+
 it('checks and submits the selected evasive option without spending during preview', async () => {
   const p = props({ prompt: { ...prompt, evasive_footwork_available: true } })
   render(<ReactionPrompt {...p} />)

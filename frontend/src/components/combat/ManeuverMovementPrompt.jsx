@@ -22,12 +22,13 @@ export default function ManeuverMovementPrompt({ prompt, combat, onReact, onCanc
   currentStamp.current = stamp
   const validated = preview?.stamp === stamp ? preview.result : null
   const disabled = busy || checking || retryPending
+  const cancelled = prompt.cancellation_reason === 'participant_absent'
   const options = { maneuver_move_path: path, maneuver_stand_up: standUp,
     ...(evasive ? { evasive_footwork: true } : {}),
     pending_reaction_id: prompt.pending_reaction_id, combat_id: prompt.combat_id }
 
   async function checkRoute() {
-    if (disabled) return
+    if (disabled || cancelled) return
     setChecking(true)
     setRouteError('')
     try {
@@ -49,7 +50,7 @@ export default function ManeuverMovementPrompt({ prompt, combat, onReact, onCanc
       {retryPending ? <div role="status">
         上次移动尚未确认。重试会取回原路线的结果，不会再次消耗反应。
         <button className="btn-gold" disabled={busy} onClick={() => onReact()}>重试上次移动</button>
-      </div> : <>
+      </div> : cancelled ? <p role="status">受益角色已离场，本次移动取消；已结算伤害和已付成本保留。</p> : <>
         <div className="maneuver-movement-layout">
           <RouteMap combat={combat} origin={origin} position={position} path={path} actorId={prompt.reactor_character_id} />
           <div>
@@ -79,7 +80,7 @@ export default function ManeuverMovementPrompt({ prompt, combat, onReact, onCanc
             onClick={() => onReact('maneuver_move', prompt.target_id, prompt.reactor_character_id, options)}>消耗反应并移动</button>
         </div>
       </>}
-      <button className="btn-ghost reaction-prompt-decline" disabled={disabled} onClick={() => onCancel?.(prompt)}>放弃移动，保留反应</button>
+      <button className="btn-ghost reaction-prompt-decline" disabled={disabled} onClick={() => onCancel?.(prompt)}>{cancelled ? '结束已取消的移动' : '放弃移动，保留反应'}</button>
     </section>
   </div>
 }

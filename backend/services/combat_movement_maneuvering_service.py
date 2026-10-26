@@ -17,6 +17,12 @@ async def start_movement_maneuvering(db, *, session, combat, actor, pending, wai
         save_turn_state(combat, actor.id, state)
         return None
     from services.combat_maneuvering_service import offer_maneuver_movement
+    from services.combat_movement_followup_absence_service import followup_absent, cancelled_effect
+    if await followup_absent(db, session, combat, pending, actor.id, pending['maneuver']['beneficiary_id']):
+        from services.combat_movement_followup_absence_service import attach_cancelled_followup
+        attach_cancelled_followup(combat, pending, actor.id, {**cancelled_effect('maneuvering'),
+            'beneficiary_id': pending['maneuver']['beneficiary_id'], 'pending_movement': False})
+        return None
     return await offer_maneuver_movement(db, session=session, combat=combat, character=actor, pending=pending)
 
 
@@ -48,12 +54,17 @@ def attach_maneuver_movement(combat, prompt, result):
             entry['maneuver_effect'] = {'name': 'maneuvering', 'beneficiary_id': prompt['reactor_character_id'],
                 'pending_movement': result['pending_movement'], 'declined': result['reaction_effect'] is None,
                 'movement': deepcopy(result['reaction_effect']), 'narration': result['narration']}
+            if result.get('cancelled'):
+                entry['maneuver_effect'].update(cancelled=True, cancellation_reason='participant_absent', declined=False)
     save_movement_frame(combat, owner, parent)
     # The validated movement can also carry or displace a parent participant.
     # Keep original trigger squares intact so stale triggers are skipped.
     if result['reaction_effect'] is not None:
         while parent:
-            parent['origin'] = deepcopy(combat.entity_positions[owner])
+            # A beneficiary can finish an already-granted move after the
+            # original mover left the plane; do not recreate its position.
+            if owner in combat.entity_positions:
+                parent['origin'] = deepcopy(combat.entity_positions[owner])
             for trigger in parent.get('ready_triggers') or []:
                 current = combat.entity_positions.get(trigger['target_id'])
                 if current != trigger['to']:

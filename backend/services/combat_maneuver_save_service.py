@@ -120,16 +120,22 @@ def _roll_save(session, combat, target, enemy, pending, continuation, *, use_bar
     return None
 
 
-def _find_continuation(combat, character, continuation):
+def _find_continuation(combat, character, continuation, *, absent=(False, False)):
     state = get_turn_state(combat, continuation['attacker_id'])
     pending = deepcopy(state.get('pending_attack') or {})
     if continuation['origin'].get('kind') == 'movement_attack':
         from services.combat_movement_precision_service import FRAME
         from services.combat_movement_frame_service import movement_frame
         frame = state.get(FRAME) or {}
+        positions = combat.entity_positions or {}
+        changed = any(frame.get(field) != positions.get(identity) and not (away and positions.get(identity) is None)
+            for field, identity, away in (('actor_position', continuation['attacker_id'], absent[0]),
+                ('target_position', str(character.id), absent[1])))
         if (not movement_frame(combat, continuation['movement_owner_id'], continuation['movement_depth'])
-                or frame.get('actor_position') != (combat.entity_positions or {}).get(continuation['attacker_id'])
-                or frame.get('target_position') != (combat.entity_positions or {}).get(str(character.id))):
+                or frame.get('movement_owner_id') != continuation['movement_owner_id']
+                or frame.get('movement_depth', 0) != continuation['movement_depth']
+                or frame.get('source') not in {'ready', 'opportunity'} or frame.get('maneuver_stage') != 'hit'
+                or frame.get('turn_token') != continuation['turn_token'] or changed):
             raise HTTPException(409, '战技豁免所属移动已经改变，请刷新。')
         pending = deepcopy(frame.get('hit_pending') or {})
     if (continuation['turn_token'] != turn_token(combat) or str(character.id) != continuation['target_id']
@@ -141,6 +147,54 @@ def _find_continuation(combat, character, continuation):
     return pending
 
 
+async def movement_save_absence(db, session, combat, character, prompt):
+    continuation = prompt.get('continuation') or {}
+    if continuation.get('kind') != 'maneuver_save' or (continuation.get('origin') or {}).get('kind') != 'movement_attack':
+        return False, False
+    from services.combat_banishment_service import is_banished
+    from services.combat_incoming_attack_service import incoming_damage_source
+    actor = await incoming_damage_source(db, session, continuation['attacker_id'])
+    return is_banished(actor), is_banished(character)
+
+
+async def cancel_absent_movement_save(db, *, session, combat, character, req, prompt):
+    absent = await movement_save_absence(db, session, combat, character, prompt)
+    if not any(absent):
+        return None
+    if req.target_id not in {None, str(character.id)} or req.pending_spell_id:
+        raise HTTPException(409, '战技豁免目标不匹配，请刷新。')
+    continuation = prompt['continuation']
+    pending = _find_continuation(combat, character, continuation, absent=absent)
+    save = pending['maneuver']['save_result']
+    if req.reaction_type == 'indomitable':
+        from services.indomitable_service import validate_reroll_die
+        validate_reroll_die(save, req.indomitable_die)
+    from services.combat_movement_precision_service import FRAME
+    from services.combat_movement_attack_absence_service import cancel_absent_movement_attack
+    from services.combat_move_continuation_service import public_move_state
+    frame = get_turn_state(combat, continuation['attacker_id'])[FRAME]
+    state = get_turn_state(combat, character.id)
+    key = PENDING_MANEUVER_SAVE if prompt.get('trigger') == 'maneuver_saving_throw' else PENDING_INDOMITABLE
+    state.pop(key, None)
+    save_turn_state(combat, character.id, state)
+    cancelled = cancel_absent_movement_attack(combat, actor_id=continuation['attacker_id'],
+        target_id=character.id, owner_id=frame['movement_owner_id'], source=frame['source'],
+        depth=frame.get('movement_depth', 0), rolled=True, attack_roll=frame['attack_roll'])
+    effect = {'cancelled': True, 'cancellation_reason': 'participant_absent', 'save': deepcopy(save),
+        'attack_result': cancelled['attack_result'], 'maneuver': deepcopy(pending['maneuver']),
+        'original_damage_roll': deepcopy(frame['rolled_attack']['damage_roll'])}
+    result = {'action': 'saving_throw', 'actor_id': str(character.id), 'attack_save_resolved': True,
+        'pending_save': False, 'reaction_resolved': True, 'reaction_prompt': None,
+        'reaction_type': req.reaction_type, 'pending_reaction_id': req.pending_reaction_id,
+        'reaction_effect': effect, 'dice_result': {'type': 'movement_attack_cancelled', **effect},
+        'narration': cancelled['narration'], 'turn_state': public_move_state(get_turn_state(combat, character.id)),
+        'class_resources': dict(character.class_resources or {})}
+    remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
+        actor_id=str(character.id), payload=reaction_command_payload(req), response=result)
+    db.add(GameLog(session_id=session.id, role='player', log_type='combat', content=result['narration'], dice_result=result['dice_result']))
+    return result  # The original movement owns the cancellation and receipt transaction.
+
+
 async def resolve_maneuver_bardic_choice(db, *, session, combat, character, req):
     state = get_turn_state(combat, character.id)
     prompt = state.get(PENDING_MANEUVER_SAVE) or {}
@@ -149,6 +203,9 @@ async def resolve_maneuver_bardic_choice(db, *, session, combat, character, req)
             or req.reaction_type not in {'bardic_maneuver_save', 'decline'}):
         raise HTTPException(409, '战技豁免选择已经改变，请刷新。')
     continuation = prompt['continuation']
+    cancelled = await cancel_absent_movement_save(db, session=session, combat=combat, character=character, req=req, prompt=prompt)
+    if cancelled is not None:
+        return cancelled
     pending = _find_continuation(combat, character, continuation)
     state.pop(PENDING_MANEUVER_SAVE, None)
     save_turn_state(combat, character.id, state)

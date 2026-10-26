@@ -59,6 +59,13 @@ def attach_push_result(combat, pending, effect):
 
 
 async def _start(db, session, combat, pending):
+    from services.combat_movement_followup_absence_service import followup_absent, cancelled_effect
+    actor_id = pending['maneuver']['source_id']
+    if await followup_absent(db, session, combat, pending, actor_id, actor_id, pending['target_id']):
+        return {**cancelled_effect('pushing'), 'distance_ft': 0, 'pending_movement': False,
+            'requested_distance_ft': pending['maneuver']['distance_ft'],
+            'save': deepcopy(pending['maneuver']['save_result']), 'target_results': [],
+            'hazards': [], 'ready_action_results': []}, None
     from services.combat_pushing_service import apply_pushing
     effect = await apply_pushing(db, session=session, combat=combat, pending=pending,
         enemies=list((session.game_state or {}).get('enemies', [])), target_state={'target_id': pending['target_id']})

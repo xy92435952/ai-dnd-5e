@@ -35,6 +35,17 @@ async def _advance(db, session, combat, actor, frame):
     from services.combat_attack_service import AttackResult
     enemies = list((session.game_state or {}).get('enemies', []))
     pending = frame['pending']
+    from services.combat_movement_followup_absence_service import followup_absent, cancelled_effect
+    target_id = pending['maneuver']['target_id']
+    if await followup_absent(db, session, combat, pending, actor.id, actor.id, target_id):
+        summary = {**cancelled_effect('sweeping'), 'target_id': target_id,
+            'target_name': pending['maneuver']['target_name'],
+            'target_is_enemy': any(str(e.get('id')) == str(target_id) for e in enemies),
+            'hit': False, 'total_damage': 0, 'awaiting_damage': False,
+            'attack_total': pending['attack_roll']['attack_total'],
+            'damage_roll': deepcopy(pending.get('sweeping_damage_roll')), 'target_state': None}
+        _store(combat, actor.id, None)
+        return summary, None
     summary = await prepare_sweeping_damage(db, session=session, combat=combat, character=actor,
         pending=pending, enemies=enemies)
     prompt = None
@@ -96,6 +107,9 @@ async def resume_movement_sweeps(db, *, session, combat, owner_id, settled=None)
             frame['summary'].update(total_damage=settled['damage'], awaiting_damage=False,
                 hit=not settled.get('hit_blocked'), target_state=deepcopy(settled['target_state']),
                 narration=f"横扫攻击结算：承受{settled['damage']}点伤害。")
+            if settled.get('cancelled'):
+                from services.combat_movement_followup_absence_service import cancelled_effect
+                frame['summary'].update(cancelled_effect('sweeping'))
             _store(combat, actor_id, frame)
         waiting = movement_waiting_prompt(await project_pending_reactions(db, combat), owner_id)
         if not waiting and frame['phase'] == 'primary':

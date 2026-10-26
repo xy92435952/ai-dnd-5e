@@ -36,7 +36,7 @@ export default function ReactionPrompt({
     || prompt.trigger === 'maneuver_saving_throw'
     || prompt.trigger === 'reaction_saving_throw'
   const choosingManeuver = prompt.trigger === 'weapon_attack_roll'
-  const closingAbsentManeuver = choosingManeuver && prompt.cancellation_reason === 'participant_absent'
+  const closingAbsentManeuver = (choosingManeuver || choosingSave) && prompt.cancellation_reason === 'participant_absent'
   const choosingRay = prompt.trigger === 'ray_target_choice'
   const choosingTemporaryHp = prompt.trigger === 'temporary_hp_choice'
   const choosingProtection = prompt.trigger === 'ally_attack_declared'

@@ -45,6 +45,24 @@ async def project_pending_reactions(db, combat, turn_states=None):
     from services.combat_reaction_spell_timing_service import reaction_spell_error
     states = deepcopy(turn_states if turn_states is not None else combat.turn_states or {})
     for actor_id, state in states.items():
+        if getattr(combat, 'session_id', None):
+            from models import Session
+            from services.combat_maneuver_save_service import movement_save_absence
+            from services.combat_banishment_service import is_banished
+            for key in ('pending_maneuver_save', 'pending_indomitable', 'pending_maneuver_move'):
+                pending = state.get(key)
+                if not pending:
+                    continue
+                session = await db.get(Session, combat.session_id)
+                actor = await db.get(Character, actor_id)
+                # Public snapshots may already have stripped the continuation.
+                original = (combat.turn_states or {}).get(actor_id, {}).get(key) or {}
+                absent = is_banished(actor) if key == 'pending_maneuver_move' else any(
+                    await movement_save_absence(db, session, combat, actor, original))
+                if absent:
+                    pending.update(options=[], can_react=True, cancellation_reason='participant_absent',
+                        context='参与者已离场。结束本次移动，保留已结算伤害和已付成本，不消耗新的反应或资源。'
+                        if key == 'pending_maneuver_move' else '攻击者或目标已离场。结束原攻击，保留原骰点和已付成本，不消耗吟游激励或不屈。')
         if state.get('pending_protection') and getattr(combat, 'session_id', None):
             from models import Session
             from services.combat_banishment_service import is_banished

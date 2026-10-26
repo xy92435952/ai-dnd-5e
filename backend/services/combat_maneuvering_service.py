@@ -22,9 +22,10 @@ KEY = 'pending_maneuver_move'
 
 async def movement_beneficiaries(db, *, session, combat, character):
     """Friendly party creatures, including self; the 2014 text does not say 'other'."""
+    from services.combat_banishment_service import is_banished
     identities = {str(entry['character_id']) for entry in combat.turn_order or []}
     return [ally for ally in await CharacterRoster(db, session).party()
-        if str(ally.id) in identities and can_take_reaction(ally) and ally.hp_current > 0
+        if str(ally.id) in identities and not is_banished(ally) and can_take_reaction(ally) and ally.hp_current > 0
         and not get_turn_state(combat, ally.id).get('reaction_used')
         and plane_of(ally, session) == plane_of(character, session)
         and can_perceive_rally(character, ally, combat)
@@ -50,9 +51,10 @@ async def offer_maneuver_movement(db, *, session, combat, character, pending):
     if maneuver.get('name') != 'maneuvering':
         return None
     ally = await db.get(Character, maneuver['beneficiary_id'])
+    from services.combat_banishment_service import is_banished
     # A self/friendly hit can incapacitate the beneficiary. The damage and die
     # remain settled; an impossible movement must never hold the combat open.
-    if not ally or not can_take_reaction(ally) or ally.hp_current <= 0 or get_turn_state(combat, ally.id).get('reaction_used'):
+    if not ally or is_banished(ally) or not can_take_reaction(ally) or ally.hp_current <= 0 or get_turn_state(combat, ally.id).get('reaction_used'):
         return None
     plan = await plan_reaction_movement(db, session=session, combat=combat, actor=ally, path=[])
     from services.battle_master_service import known_maneuvers
@@ -89,6 +91,9 @@ def require_movement_choice(combat, character, req):
 
 async def preview_maneuver_movement(db, *, session, combat, character, req):
     require_movement_choice(combat, character, req)
+    from services.combat_banishment_service import is_banished
+    if is_banished(character):
+        raise HTTPException(409, '受益角色已离场，请结束本次机动移动。')
     if req.reaction_type != 'maneuver_move':
         raise HTTPException(400, '请选择需要检查的路线。')
     return await plan_reaction_movement(db, session=session, combat=combat, actor=character,
@@ -99,6 +104,11 @@ async def preview_maneuver_movement(db, *, session, combat, character, req):
 async def resolve_maneuver_movement(db, *, session, combat, character, req):
     from services.state_revision_service import atomic_combat_batch
     prompt = require_movement_choice(combat, character, req)
+    from services.combat_banishment_service import is_banished
+    absent = is_banished(character)
+    if absent:
+        from services.combat_movement_followup_absence_service import cancelled_effect
+        prompt.update(cancelled_effect('maneuvering'))
     source = {'kind': 'maneuver', 'request': req.model_dump(), 'prompt': deepcopy(prompt)}
     linked = prompt.get('movement_owner_id') is not None
     if linked:
@@ -109,7 +119,7 @@ async def resolve_maneuver_movement(db, *, session, combat, character, req):
             parent_depth=prompt['movement_depth'], depth=prompt['movement_depth'] + 1)
     with nullcontext() if linked else atomic_combat_batch(db):
         movement = None
-        if req.reaction_type == 'maneuver_move':
+        if req.reaction_type == 'maneuver_move' and not absent:
             movement = await execute_reaction_movement(db, session=session, combat=combat, actor=character,
                 path=[point.model_dump() for point in req.maneuver_move_path],
                 protected_target_id=prompt['target_id'], stand_up=bool(req.maneuver_stand_up),
@@ -162,6 +172,8 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
     narration = f'{character.name}放弃机动攻击的移动，保留反应。' if movement is None else (
         f"{character.name}使用机动攻击的反应移动了{movement['distance_ft']}尺。"
         + ('途中触发效果，移动已停止。' if movement['stop_reason'] else ''))
+    if prompt.get('cancelled'):
+        narration = prompt['narration']
     if pending:
         narration = f"{character.name}已移动{movement['distance_ft']}尺，等待途中效果结算后继续。"
     from services.combat_move_continuation_service import public_move_state
@@ -175,6 +187,9 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
         'actor_state': (movement or {}).get('actor_state'), 'target_results': (movement or {}).get('target_results', []),
         'entity_positions': deepcopy(combat.entity_positions),
         'dice_result': {'type': 'maneuver_movement', 'declined': movement is None, 'movement': movement}}
+    if prompt.get('cancelled'):
+        result.update(cancelled=True, cancellation_reason='participant_absent')
+        result['dice_result'].update(cancelled=True, cancellation_reason='participant_absent')
     key = f"damage:{prompt['pending_attack_id']}"
     if linked:
         from services.combat_movement_maneuvering_service import attach_maneuver_movement
