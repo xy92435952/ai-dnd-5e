@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from models import Character, CombatState, Session
-from services.dnd_rules import get_incapacitating_reasons
+from services.combat_action_rules_service import action_blocking_reasons
 
 
 @dataclass
@@ -41,7 +41,7 @@ async def prepare_combat_item_action(
     if character is None or character.session_id != session.id:
         raise CombatItemActionError(400, "角色不属于这场战役")
     if character:
-        reasons = get_incapacitating_reasons(character)
+        reasons = action_blocking_reasons(character)
         if reasons:
             raise CombatItemActionError(400, f"Character cannot act while {', '.join(reasons)}")
 

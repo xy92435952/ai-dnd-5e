@@ -4,6 +4,11 @@ from services.combat_tactical_service import get_cover_analysis
 
 
 def planned_area_targets(spell, actor_id, target_id, hostiles, friends, positions, grid_data):
+    from services.combat_banishment_service import is_banished
+    if any(str(e['id']) == str(actor_id) and is_banished(e) for e in hostiles + friends):
+        return []
+    hostiles = [e for e in hostiles if not is_banished(e)]
+    friends = [e for e in friends if not is_banished(e)]
     center = positions.get(str(target_id))
     origin = positions.get(str(actor_id))
     if not center or not origin:

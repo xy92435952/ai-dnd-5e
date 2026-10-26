@@ -12,6 +12,9 @@ from services.dnd_rules import get_effective_derived, get_temporary_hp, grant_te
 
 
 def can_perceive_rally(actor, target, combat):
+    from services.combat_banishment_service import is_banished
+    if is_banished(actor) or is_banished(target):
+        return False
     conditions = set(normalize_conditions(target.conditions or []))
     if target.hp_current <= 0 or conditions & {'unconscious', 'dead', 'petrified'}:
         return False

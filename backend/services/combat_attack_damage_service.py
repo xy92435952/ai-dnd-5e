@@ -100,7 +100,8 @@ async def resolve_pending_attack_damage(
     target_is_enemy = pending["target_is_enemy"]
     defender = (next((enemy for enemy in enemies if str(enemy.get('id')) == str(target_id)), None)
         if target_is_enemy else await db.get(Character, target_id))
-    if defender is None:
+    from services.combat_banishment_service import is_banished
+    if defender is None or is_banished(defender) or is_banished(player):
         raise MissingAttackTarget()
     if not target_is_enemy:
         await assert_character_in_session(defender, session, db)

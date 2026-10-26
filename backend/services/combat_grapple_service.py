@@ -335,9 +335,11 @@ async def resolve_grapple_shove(
 
 
 async def _resolve_grapple_target(db, *, session, enemies: list[dict[str, Any]], target_id: str) -> dict[str, Any] | None:
+    from services.combat_presence_service import require_present
     target_character = await db.get(Character, target_id)
     if target_character:
         await assert_character_in_session(target_character, session, db)
+        require_present(target_character)
         return {
             "id": target_id,
             "name": target_character.name,
@@ -353,6 +355,7 @@ async def _resolve_grapple_target(db, *, session, enemies: list[dict[str, Any]],
     target_enemy = next((enemy for enemy in enemies if enemy["id"] == target_id), None)
     if not target_enemy:
         return None
+    require_present(target_enemy)
     return {
         "id": target_id,
         "name": target_enemy["name"],

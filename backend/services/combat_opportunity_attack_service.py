@@ -60,7 +60,8 @@ async def resolve_opportunity_attacks(
 
     if not is_enemy_moving:
         moving_char = await db.get(Character, moving_id)
-        if not moving_char:
+        from services.combat_banishment_service import is_banished
+        if not moving_char or is_banished(moving_char):
             return results
         moving_turn_state = dict(moving_turn_state_override) if moving_turn_state_override is not None else get_turn_state(combat, moving_id)
         other_entities = [*enemies, *await CharacterRoster(db, session).party()]
@@ -238,7 +239,8 @@ async def resolve_opportunity_attacks(
 
     else:
         moving_enemy = next((enemy for enemy in enemies if enemy["id"] == moving_id), None)
-        if not moving_enemy:
+        from services.combat_banishment_service import is_banished
+        if not moving_enemy or is_banished(moving_enemy):
             return results
         moving_turn_state = dict(moving_turn_state_override) if moving_turn_state_override is not None else get_turn_state(combat, moving_id)
 

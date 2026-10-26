@@ -54,11 +54,12 @@ async def combat_action(session_id: str, req: CombatActionRequest,
     if not basic:
         if not req.request_id or not req.combat_id or not req.expected_turn_token:
             raise HTTPException(422, "攻击需要请求 ID、战斗 ID 和回合令牌，请刷新战斗页面")
+        from services.combat_banishment_service import is_banished
         target_id = req.target_id
         if target_id is None:
             target_id = (record.response or {}).get("dice_result", {}).get("target_id") if record else next((
                 enemy.get("id") for enemy in (session.game_state or {}).get("enemies", [])
-                if int(enemy.get("hp_current", 0)) > 0), None)
+                if int(enemy.get("hp_current", 0)) > 0 and not is_banished(enemy)), None)
         if not target_id:
             raise HTTPException(400, "没有可攻击的目标")
         completed = record and ((not (record.response or {}).get("hit") and not (record.response or {}).get('pending_maneuver') and not (record.response or {}).get('awaiting_attack')) or combat_receipt(

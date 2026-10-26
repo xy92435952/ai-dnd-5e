@@ -13,9 +13,9 @@ from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batc
 async def project_ray_target_choice(db, session, combat, caster, prompt):
     from services.combat_core_spell_service import resolve_target, field
     from services.combat_ray_spell_service import validate_ray_targets
-    from services.dnd_rules import get_incapacitating_reasons
+    from services.combat_action_rules_service import action_blocking_reasons
     result = {**deepcopy(prompt), 'options': [], 'can_react': True}
-    if not caster or caster.hp_current <= 0 or get_incapacitating_reasons(caster):
+    if not caster or caster.hp_current <= 0 or action_blocking_reasons(caster):
         return result
     enemies = list((session.game_state or {}).get('enemies') or [])
     enemy_ids = {str(e['id']) for e in enemies}

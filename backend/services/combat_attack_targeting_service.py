@@ -23,11 +23,14 @@ async def resolve_attack_target(
     session=None,
 ) -> AttackTarget | None:
     """Resolve a target id against characters, then enemies, with optional enemy fallback."""
+    from services.combat_banishment_service import is_banished
     if target_id:
         target_character = await db.get(Character, target_id)
         if target_character:
             if session is not None:
                 await assert_character_in_session(target_character, session, db)
+            if is_banished(target_character):
+                return None
             return AttackTarget(
                 id=target_character.id,
                 name=target_character.name,
@@ -36,6 +39,8 @@ async def resolve_attack_target(
             )
 
         enemy = next((item for item in enemies if item.get("id") == target_id), None)
+        if is_banished(enemy):
+            return None
         if enemy:
             return AttackTarget(
                 id=enemy["id"],
@@ -45,7 +50,7 @@ async def resolve_attack_target(
             )
 
     if allow_auto_enemy:
-        alive = [enemy for enemy in enemies if enemy.get("hp_current", 0) > 0]
+        alive = [enemy for enemy in enemies if enemy.get("hp_current", 0) > 0 and not is_banished(enemy)]
         if alive:
             enemy = alive[0]
             return AttackTarget(

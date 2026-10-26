@@ -264,6 +264,12 @@ async def resolve_ready_actions_for_movement(
     results: list[dict[str, Any]] = []
 
     for actor_id in list(states):
+        from services.combat_core_spell_service import resolve_target
+        from services.combat_banishment_service import is_banished
+        if is_banished(await resolve_target(db, enemies, moving_id)):
+            break
+        if is_banished(await resolve_target(db, enemies, actor_id)):
+            continue
         # A nested reaction may already have consumed another actor's Ready.
         turn_state = get_turn_state(combat, actor_id)
         ready = deepcopy(turn_state.get("ready_action") or {})

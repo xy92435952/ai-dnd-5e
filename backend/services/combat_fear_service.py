@@ -45,6 +45,9 @@ def _sense_range(entity, sense):
 
 
 def can_see_fear_source(actor, source, origin, destination, grid):
+    from services.combat_banishment_service import is_banished
+    if is_banished(actor) or is_banished(source):
+        return False
     from services.dnd_rules import normalize_conditions
     from services.combat_tactical_service import terrain_kind
     distance = max(abs(origin['x'] - destination['x']), abs(origin['y'] - destination['y'])) * 5

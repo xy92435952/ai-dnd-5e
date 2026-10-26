@@ -396,20 +396,9 @@ async def _execute_damage_roll(session_id, req, db, user_id):
     except WeaponDicePending as waiting:
         return await pause_active_choice(db, session=session, combat=combat, actor=player, pending=pending, prompt=waiting.prompt)
     except MissingAttackTarget:
-        ts = _get_ts(combat, attacker_entity_id)
-        ts.pop('pending_attack', None)
-        _save_ts(combat, attacker_entity_id, ts)
-        narration = '原攻击目标已不存在，本次伤害取消；未掷伤害骰，已支付的攻击次数保留。'
-        response = {'action': 'attack', 'resolution': 'interrupted', 'narration': narration,
-            'combat_id': str(combat.id), 'combat_revision': combat_revision_after_commit(db, session),
-            'actor_id': attacker_entity_id, 'target_id': pending['target_id'], 'target_name': pending['target_name'],
-            'total_damage': 0, 'damage_total': 0, 'damage_rolls': [], 'turn_state': ts,
-            'class_resources': dict(player.class_resources or {}), 'combat_over': False, 'can_smite': False,
-            'dice_result': {'type': 'attack_cancelled', 'damage_rolled': False, 'target_id': pending['target_id']}}
-        remember_combat_response(session, key=receipt_key, combat_id=str(combat.id), actor_id=attacker_entity_id,
-            payload=payload, response=response)
-        db.add(GameLog(session_id=session_id, role='system', log_type='combat', content=narration,
-            dice_result=response['dice_result']))
+        from services.combat_attack_absence_service import cancel_unavailable_attack
+        response = cancel_unavailable_attack(db, session, combat, player, pending)
+        narration = response['narration']
         await commit_revisioned(db, session, session_changed=False, combat_changed=True)
         await _broadcast_combat(session, combat, CombatUpdate(action='attack', actor_id=attacker_entity_id,
             narration=narration, dice_result=response['dice_result']), db=db)

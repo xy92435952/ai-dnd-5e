@@ -84,6 +84,8 @@ async def prepare_boss_command(db, session, req, *, kind, skip=False):
     requested = [str(value) for value in (req.target_ids or ([req.target_id] if req.target_id else []))]
     if requested and requested != targets:
         raise HTTPException(409, "动作目标与服务端窗口不一致")
+    from services.combat_presence_service import require_entity_ids_present
+    await require_entity_ids_present(db, session, state.get('enemies') or [], [expected_actor, *targets])
     return combat, {**prompt, "selected_action_id": action_id, "selected_target_ids": targets}, None
 
 

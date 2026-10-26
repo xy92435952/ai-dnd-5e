@@ -43,6 +43,9 @@ async def handle_ai_special_action(
     """Resolve enemy Recharge damage abilities before falling back to attack/spell."""
     if not is_enemy or not enemy:
         return None
+    from services.combat_banishment_service import is_banished
+    if is_banished(enemy):
+        return None
 
     action_type = str(decision.get("action_type") or "").lower()
     action_name = decision.get("action_name")
@@ -235,6 +238,11 @@ async def _apply_recharge_damage_to_target(
     base_damage: int,
     damage_type: str,
 ) -> dict[str, Any] | None:
+    from services.combat_core_spell_service import resolve_target
+    from services.combat_banishment_service import is_banished
+    current = await resolve_target(db, enemies, str(target.get('id')))
+    if is_banished(current):
+        return None
     save_detail = _roll_recharge_save(target, ability)
     saved = bool(save_detail and save_detail.get("success"))
     damage_after_save = base_damage // 2 if saved and _half_on_save(ability) else base_damage
@@ -609,7 +617,8 @@ def _choose_special_targets(
     actor_id: str,
     positions: dict[str, Any],
 ) -> list[dict[str, Any]]:
-    alive = [item for item in all_characters if item.get("hp_current", 0) > 0]
+    from services.combat_banishment_service import is_banished
+    alive = [item for item in all_characters if item.get("hp_current", 0) > 0 and not is_banished(item)]
     if _is_area_recharge_ability(ability):
         targets = _area_special_targets(
             alive,

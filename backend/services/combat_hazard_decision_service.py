@@ -38,6 +38,10 @@ async def hazard_with_choice(db, *, session, combat, entity_id, position, contin
     if not movement_contacts_ground(combat, entity_id):
         return None, None
     character = await db.get(Character, entity_id)
+    from services.combat_banishment_service import is_banished
+    enemy = next((e for e in (session.game_state or {}).get('enemies', []) if str(e.get('id')) == str(entity_id)), None)
+    if is_banished(character or enemy):
+        return None, None
     if character is None:
         if damage_resolver:
             return await damage_resolver(), None

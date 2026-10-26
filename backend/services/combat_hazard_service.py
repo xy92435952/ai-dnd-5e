@@ -71,6 +71,10 @@ def apply_movement_hazard_to_known_entity(
 ) -> dict[str, Any] | None:
     if not movement_contacts_ground(combat_state, entity_id):
         return None
+    from services.combat_banishment_service import is_banished
+    known_enemy = _find_enemy(list((session.game_state or {}).get('enemies') or []), entity_id) if session else None
+    if is_banished(known_enemy or character):
+        return None
     hazard = resolve_movement_hazard(getattr(combat_state, "grid_data", None) or {}, position)
     if not hazard:
         return None

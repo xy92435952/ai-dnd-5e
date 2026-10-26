@@ -137,6 +137,10 @@ async def confirm_pending_spell(
         support_error = core_error
     if not support_error:
         try:
+            from services.combat_presence_service import require_present, require_entity_ids_present
+            require_present(caster)
+            if session is not None:
+                await require_entity_ids_present(db, session, enemies, resolved_core_targets)
             from services.metamagic_service import tune_spell
             if not resolution and not pending.get('cast_costs_paid'):
                 spell = tune_spell(caster, spell, pending.get('metamagic'))

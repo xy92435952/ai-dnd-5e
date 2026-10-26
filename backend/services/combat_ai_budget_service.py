@@ -74,13 +74,13 @@ def finish_ai_action(combat, actor):
     if before is None:
         return False
     save_turn_state(combat, actor_id, state)
-    from services.combat_action_rules_service import incapacitating_reasons
+    from services.combat_action_rules_service import action_blocking_reasons
     hp = actor.get('hp_current', 0) if isinstance(actor, dict) else actor.hp_current
     promoted = int(state.get('actions_completed', 0)) > before['actions_completed']
     bonus_spent = not before['bonus_action_used'] and state.get('bonus_action_used')
     from services.eldritch_knight_ai_service import available_war_magic
     bonus_attack = before.get('kind') not in {'end_turn', 'war_magic'} and available_war_magic(actor, state)
-    again = bool(hp > 0 and not incapacitating_reasons(actor) and (bonus_attack
+    again = bool(hp > 0 and not action_blocking_reasons(actor) and (bonus_attack
         or (not state.get('action_used') and (promoted or bonus_spent))))
     if again:
         state['ai_continue_turn'] = True

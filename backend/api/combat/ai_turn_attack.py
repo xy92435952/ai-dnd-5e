@@ -174,8 +174,8 @@ async def handle_ai_attack_action(
     commanded = command_result(session, decision)
     if commanded:
         all_narrations.append(commanded['narration'])
-        from services.combat_action_rules_service import incapacitating_reasons
-        if achar.hp_current <= 0 or incapacitating_reasons(achar):
+        from services.combat_action_rules_service import action_blocking_reasons
+        if achar.hp_current <= 0 or action_blocking_reasons(achar):
             target_data = None
 
     result_obj = None
@@ -330,14 +330,14 @@ async def handle_ai_attack_action(
         enemies = list(state.get('enemies', enemies))
         if is_enemy:
             e = next((entry for entry in enemies if str(entry.get('id')) == str(actor_id)), e)
-            from services.combat_action_rules_service import incapacitating_reasons
-            if e and (int(e.get('hp_current', 0)) <= 0 or incapacitating_reasons(e)):
+            from services.combat_action_rules_service import action_blocking_reasons
+            if e and (int(e.get('hp_current', 0)) <= 0 or action_blocking_reasons(e)):
                 enemy_weapon_ready = False
                 in_range = False
 
         if achar:
-            from services.combat_action_rules_service import incapacitating_reasons
-            if incapacitating_reasons(achar) or int(achar.hp_current or 0) <= 0:
+            from services.combat_action_rules_service import action_blocking_reasons
+            if action_blocking_reasons(achar) or int(achar.hp_current or 0) <= 0:
                 in_range = False
                 all_narrations.append(f'{actor_name}在移动中失去行动能力，停止攻击。')
 
@@ -808,8 +808,8 @@ async def handle_ai_attack_action(
 
     reposition = (resume_attack or {}).get('reposition')
     if not reposition and target_id and e and not post_attack:
-        from services.combat_action_rules_service import incapacitating_reasons
-        if int(e.get('hp_current', 0)) > 0 and not incapacitating_reasons(e):
+        from services.combat_action_rules_service import action_blocking_reasons
+        if int(e.get('hp_current', 0)) > 0 and not action_blocking_reasons(e):
             reposition = choose_skirmisher_reposition(actor=e, party=all_characters,
                 positions=positions, turn_state=_get_ts(combat, actor_id), target_id=target_id,
                 grid_data=combat.grid_data)

@@ -131,10 +131,11 @@ def build_legendary_action_prompt(
 ) -> dict[str, Any] | None:
     """Build the first available end-of-turn Legendary Action prompt."""
     trigger_id = str(trigger_entity_id or "")
+    from services.combat_banishment_service import is_banished
     for enemy in enemies or []:
         if not enemy or str(enemy.get("id") or "") == trigger_id:
             continue
-        if int(enemy.get("hp_current", 0) or 0) <= 0:
+        if int(enemy.get("hp_current", 0) or 0) <= 0 or is_banished(enemy):
             continue
 
         state = initialize_legendary_actions(enemy)
@@ -298,6 +299,7 @@ def _lair_action_sources(
     enemies: list[dict[str, Any]] | None,
 ) -> list[dict[str, Any]]:
     sources: list[dict[str, Any]] = []
+    from services.combat_banishment_service import is_banished
     state = state or {}
 
     top_actions = normalize_lair_actions(state.get("lair_actions") or state.get("lairActions"))
@@ -310,7 +312,7 @@ def _lair_action_sources(
         })
 
     for enemy in enemies or []:
-        if not enemy:
+        if not enemy or is_banished(enemy):
             continue
         try:
             hp_current = int(enemy.get("hp_current", 0) or 0)
@@ -334,6 +336,9 @@ def spend_legendary_action(enemy: dict[str, Any] | None, action_id: str | None =
     """Spend one legendary action definition if the monster has enough remaining uses."""
     if not enemy:
         return {"spent": False, "reason": "missing_enemy"}
+    from services.combat_banishment_service import is_banished
+    if is_banished(enemy):
+        return {"spent": False, "reason": "actor_absent"}
 
     state = initialize_legendary_actions(enemy)
     actions = list(enemy.get("legendary_actions") or [])
@@ -466,6 +471,11 @@ def _legendary_action_prompt_option(
         damage_type = _first_text(action, "damage_type", "type")
         if damage_type:
             option["damage_type"] = damage_type
+    from services.combat_banishment_service import is_banished
+    absent = {str(c.get('id')) for c in target_candidates or [] if is_banished(c)}
+    selected = option.get('target_ids') or ([option['target_id']] if option.get('target_id') else [])
+    if absent.intersection(selected):
+        return None  # Never silently retarget a declared monster action.
     return option
 
 
@@ -488,6 +498,9 @@ def _legendary_area_preview(
 
     alive: list[dict[str, Any]] = []
     for candidate in target_candidates:
+        from services.combat_banishment_service import is_banished
+        if is_banished(candidate):
+            continue
         candidate_id = str(candidate.get("id") or "")
         if not candidate_id or candidate_id == actor_id:
             continue

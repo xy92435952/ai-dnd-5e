@@ -159,6 +159,9 @@ async def _execute_combat_move_segment(
             raise HTTPException(409, '待恢复移动的请求、位置或回合已经改变，请刷新。')
 
     _assert_expected_turn_token(combat, req.expected_turn_token, detail_prefix="Move")
+    if not continuation:
+        from services.combat_presence_service import require_present
+        require_present(await load_movement_actor(db, session, req.entity_id))
 
     if not (0 <= req.to_x < 20 and 0 <= req.to_y < 12):
         raise HTTPException(400, "目标格子超出地图范围（20×12）")

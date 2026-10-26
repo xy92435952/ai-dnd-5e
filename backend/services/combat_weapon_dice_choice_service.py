@@ -126,22 +126,27 @@ async def resolve_active_choice(db, *, session, combat, character, req):
             or req.target_id not in {None, pending.get('target_id')}):
         raise HTTPException(409, '武器伤害选择已变化，请刷新。')
     with atomic_combat_batch(db):
-        saved = pending['gwf_weapon_roll']
-        rolled = choose_dice(saved['damage_roll_result'], prompt['faces'], req)
-        saved.update(damage_roll_result=rolled, damage_rolls=rolled['rolls'], crit_extra=sum(rolled.get('critical_rolls', [])),
-            damage=max(0, sum(rolled['rolls']) + rolled.get('bonus', 0) + sum(rolled.get('critical_rolls', []))))
-        state.pop(KEY)
-        for flag in ('pending_damage', 'pending_save', 'pending_weapon_dice'):
-            pending.pop(flag, None)
-        state['pending_attack'] = pending
-        save_turn_state(combat, character.id, state)
-        resolution = await resolve_pending_attack_damage(db, session=session, combat=combat, player=character,
-            attacker_entity_id=str(character.id), pending=pending, enemies=list((session.game_state or {}).get('enemies', [])),
-            damage_values=None, has_ally_adjacent_to=_has_ally_adjacent_to)
-        result = await stage_active_damage(db, session=session, combat=combat, character=character, pending=pending,
-            resolution=resolution, origin={'key': f"damage:{pending['pending_attack_id']}", 'payload': {'pending_attack_id': pending['pending_attack_id']}})
-        if result is None:
-            result = await finish_attack_damage(db, session=session, combat=combat, player=character, pending=pending, damage_resolution=resolution)
+        from services.combat_attack_absence_service import attack_entities_available, cancel_unavailable_attack
+        rolled = None
+        if not await attack_entities_available(db, session, character, pending):
+            result = cancel_unavailable_attack(db, session, combat, character, pending)
+        else:
+            saved = pending['gwf_weapon_roll']
+            rolled = choose_dice(saved['damage_roll_result'], prompt['faces'], req)
+            saved.update(damage_roll_result=rolled, damage_rolls=rolled['rolls'], crit_extra=sum(rolled.get('critical_rolls', [])),
+                damage=max(0, sum(rolled['rolls']) + rolled.get('bonus', 0) + sum(rolled.get('critical_rolls', []))))
+            state.pop(KEY)
+            for flag in ('pending_damage', 'pending_save', 'pending_weapon_dice'):
+                pending.pop(flag, None)
+            state['pending_attack'] = pending
+            save_turn_state(combat, character.id, state)
+            resolution = await resolve_pending_attack_damage(db, session=session, combat=combat, player=character,
+                attacker_entity_id=str(character.id), pending=pending, enemies=list((session.game_state or {}).get('enemies', [])),
+                damage_values=None, has_ally_adjacent_to=_has_ally_adjacent_to)
+            result = await stage_active_damage(db, session=session, combat=combat, character=character, pending=pending,
+                resolution=resolution, origin={'key': f"damage:{pending['pending_attack_id']}", 'payload': {'pending_attack_id': pending['pending_attack_id']}})
+            if result is None:
+                result = await finish_attack_damage(db, session=session, combat=combat, player=character, pending=pending, damage_resolution=resolution)
         result = {**result, 'reaction_type': req.reaction_type, 'reaction_resolved': True,
             'attack_roll_resumed': True, 'weapon_dice_choice': rolled}
         remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),

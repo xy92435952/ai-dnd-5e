@@ -27,7 +27,8 @@ def collect_spell_target_ids(
 ) -> list[str]:
     raw_ids = target_ids if target_ids is not None else ([target_id] if target_id else [])
     if is_aoe and not raw_ids:
-        raw_ids = [enemy["id"] for enemy in enemies if enemy.get("hp_current", 0) > 0]
+        from services.combat_banishment_service import is_banished
+        raw_ids = [enemy["id"] for enemy in enemies if enemy.get("hp_current", 0) > 0 and not is_banished(enemy)]
     return list(raw_ids)
 
 

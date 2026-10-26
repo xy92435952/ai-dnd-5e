@@ -161,8 +161,10 @@ async def resolve_maneuver(
 
 
 async def _resolve_maneuver_target(db, *, session, enemies: list[dict[str, Any]], target_id: str) -> dict[str, Any]:
+    from services.combat_presence_service import require_present
     for enemy in enemies:
         if str(enemy.get("id")) == target_id:
+            require_present(enemy)
             return {
                 "enemy": enemy,
                 "character": None,
@@ -174,6 +176,7 @@ async def _resolve_maneuver_target(db, *, session, enemies: list[dict[str, Any]]
     target_char = await db.get(Character, target_id)
     if target_char:
         await assert_character_in_session(target_char, session, db)
+        require_present(target_char)
     return {
         "enemy": None,
         "character": target_char,

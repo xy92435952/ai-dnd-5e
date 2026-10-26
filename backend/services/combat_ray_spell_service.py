@@ -23,9 +23,9 @@ def ray_interrupted(caster, sequence, checkpoint):
     # A previously applied ray finishes its reactions even if the source falls.
     if checkpoint.get('application') or not sequence['results']:
         return False
-    from services.dnd_rules import get_incapacitating_reasons
+    from services.combat_action_rules_service import action_blocking_reasons
     hp = caster.get('hp_current', 0) if isinstance(caster, dict) else caster.hp_current
-    if hp <= 0 or get_incapacitating_reasons(caster):
+    if hp <= 0 or action_blocking_reasons(caster):
         sequence['interrupted'] = {'reason': 'caster_incapacitated',
             'remaining_rays': len(sequence['targets']) - sequence['index']}
         return True
@@ -57,6 +57,8 @@ def ray_targets(spell, level, targets):
 
 
 async def validate_ray_targets(db, *, caster, caster_id, session, combat, enemies, targets, check_casting=True):
+    from services.combat_presence_service import require_present
+    require_present(caster)
     from services.combat_core_spell_service import resolve_target, field, sight_blocked
     from services.weapon_bond_service import plane_of
     from services.combat_spell_target_service import validate_spell_range
@@ -71,6 +73,7 @@ async def validate_ray_targets(db, *, caster, caster_id, session, combat, enemie
         target = await resolve_target(db, enemies, target_id)
         if target is None or not isinstance(target, dict) and str(target.session_id) != str(session.id):
             raise HTTPException(400, '射线目标已不在战场。')
+        require_present(target)
         if ('dead' in (field(target, 'conditions', []) or [])
                 or int((field(target, 'death_saves', {}) or {}).get('failures', 0)) >= 3
                 or isinstance(target, dict) and field(target, 'hp_current', 0) <= 0):

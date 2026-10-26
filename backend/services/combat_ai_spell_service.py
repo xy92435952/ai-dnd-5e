@@ -362,6 +362,11 @@ async def resolve_ai_spell_action(
     from services.cantrip_scaling_service import spell_damage_level
     from services.combat_ray_spell_service import is_ray_spell
     resumed = resume_hit or resume_save
+    from services.combat_banishment_service import is_banished
+    if not resumed and is_banished(caster):
+        return None
+    all_characters = [c for c in all_characters if not is_banished(c)]
+    enemies_alive = [e for e in enemies_alive if not is_banished(e)]
     character_level = (resumed or ready_cast or {}).get('character_level') or spell_damage_level(caster)
     if resumed:
         spell_name = resumed['spell_name']
