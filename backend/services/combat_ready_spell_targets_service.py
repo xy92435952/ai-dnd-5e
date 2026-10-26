@@ -1,0 +1,42 @@
+"""Release-time extra targets; the movement trigger remains the first target."""
+from fastapi import HTTPException
+
+from services.combat_banishment_cast_service import validate_banishment_targets
+from services.combat_core_spell_service import core_spell_kind, resolve_target, field
+from services.spell_service import spell_service
+
+
+def is_banishment_ready(ready):
+    spell = spell_service.get(ready.get('spell_name')) or {}
+    return ready.get('action_type') == 'spell' and core_spell_kind(ready.get('spell_name'), spell) == 'banishment'
+
+
+async def validate_release_targets(db, session, combat, actor, ready, selected):
+    if not is_banishment_ready(ready):
+        if selected is not None:
+            raise HTTPException(409, '这个准备法术没有额外目标选择。')
+        return None
+    ids = selected if selected is not None else [ready['target_id']]
+    if not ids or str(ids[0]) != str(ready['target_id']):
+        raise HTTPException(409, '释放时须保留触发移动的目标作为首个目标。')
+    return await validate_banishment_targets(db, session=session, caster=actor, caster_id=actor.id,
+        target_ids=ids, spell_level=ready['spell_level'], enemies=(session.game_state or {}).get('enemies', []),
+        positions=combat.entity_positions or {}, grid=combat.grid_data or {})
+
+
+async def release_target_prompt(db, session, combat, actor, ready):
+    if not is_banishment_ready(ready) or ready['spell_level'] <= 4:
+        return None
+    enemies = (session.game_state or {}).get('enemies', [])
+    candidates = []
+    for identity in combat.entity_positions or {}:
+        try:
+            await validate_banishment_targets(db, session=session, caster=actor, caster_id=actor.id,
+                target_ids=[identity], spell_level=ready['spell_level'], enemies=enemies,
+                positions=combat.entity_positions, grid=combat.grid_data or {})
+        except HTTPException:
+            continue
+        target = await resolve_target(db, enemies, identity)
+        candidates.append({'id': str(identity), 'name': field(target, 'name') or str(identity)})
+    return {'required_target_id': str(ready['target_id']), 'max_targets': ready['spell_level'] - 3,
+        'candidates': candidates}

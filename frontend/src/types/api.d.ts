@@ -4493,6 +4493,8 @@ export interface components {
             pending_spell_id?: string | null;
             /** Reaction Type */
             reaction_type: string;
+            /** Ready Spell Target Ids */
+            ready_spell_target_ids?: string[] | null;
             /** Spell Slot Level */
             spell_slot_level?: number | null;
             /** Target Id */

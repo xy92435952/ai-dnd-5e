@@ -4,6 +4,25 @@ const { useReaction } = vi.hoisted(() => ({ useReaction: vi.fn() }))
 vi.mock('../../api/client', () => ({ gameApi: { useReaction } }))
 import { useCombatReactionFlow } from '../useCombatReactionFlow'
 
+it('keeps the original release targets after a lost response and reload', async () => {
+  sessionStorage.clear()
+  useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue({
+    reaction_resolved: true, reaction_prompt: null })
+  const deps = props({ reactionPrompt: { trigger: 'readied_spell', pending_reaction_id: 'release',
+    reactor_character_id: 'hero', target_id: 'mover', combat_id: 'battle' } })
+  const selected = ['mover', 'other']
+  const first = renderHook(() => useCombatReactionFlow(deps))
+  await act(async () => first.result.current.handleReaction('ready_spell', 'mover', 'hero', { ready_spell_target_ids: selected }))
+  selected.push('changed-after-click')
+  const original = useReaction.mock.calls[0]
+  expect(original.at(-1).readySpellTargetIds).toEqual(['mover', 'other'])
+  first.unmount()
+  const restored = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: null })))
+  await act(async () => restored.result.current.handleReaction('decline'))
+  expect(useReaction.mock.calls[1]).toEqual(original)
+  expect(restored.result.current.reactionRetryPending).toBe(false)
+})
+
 function props(overrides = {}) {
   return { sessionId: 'session', playerId: 'hero', combat: { combat_id: 'battle' },
     reactionPrompt: { trigger: 'incoming_attack', pending_reaction_id: 'event', reactor_character_id: 'hero', attacker_id: 'enemy' },

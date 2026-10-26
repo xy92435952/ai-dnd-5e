@@ -15,6 +15,8 @@ REACTION_KEYS = ("pending_attack_reaction", "pending_spell_reaction")
 
 def reaction_command_payload(req, *, spell_save=False):
     excluded = {'cutting_words_roll', 'bardic_inspiration_roll'}
+    if getattr(req, 'ready_spell_target_ids', None) is None:
+        excluded.add('ready_spell_target_ids')
     if getattr(req, 'gwf_dice', None) is None:
         excluded.add('gwf_dice')
     for key in ('maneuver_move_path', 'maneuver_stand_up', 'evasive_footwork', 'spell_slot_level', 'attack_maneuver', 'automatic_reaction'):

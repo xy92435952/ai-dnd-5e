@@ -79,7 +79,7 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             entity_positions=deepcopy(combat.entity_positions),
             pending_movement=root['pending_movement'], reaction_prompt=root['reaction_prompt'],
             pending_save=bool(root['reaction_prompt']) and root['reaction_prompt'].get('trigger') in {
-                'failed_saving_throw', 'reaction_saving_throw', 'maneuver_saving_throw'},
+                'failed_saving_throw', 'spell_save', 'reaction_saving_throw', 'maneuver_saving_throw'},
             awaiting_attack=(root['reaction_prompt'] or {}).get('resolution_stage') in {'before_attack', 'before_ready_action', 'before_attack_effect'},
             combat_over=root['combat_over'], outcome=root['outcome'])
         if 'ai_turn_resumable' in root:

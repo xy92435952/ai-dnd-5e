@@ -5,6 +5,15 @@ vi.mock('axios', () => ({ default: { create: () => ({ post,
 }) } }))
 import { gameApi } from '../client'
 
+it('sends release target ids only for the explicit prepared-spell selection', async () => {
+  await gameApi.useReaction('s', 'ready_spell', 'mover', 'caster', {
+    pendingReactionId: 'release', combatId: 'battle', readySpellTargetIds: ['mover', 'other'] })
+  expect(post).toHaveBeenLastCalledWith('/game/combat/s/reaction', expect.objectContaining({
+    ready_spell_target_ids: ['mover', 'other'], pending_reaction_id: 'release' }))
+  await gameApi.useReaction('s', 'decline', 'mover', 'caster', { pendingReactionId: 'release', combatId: 'battle' })
+  expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('ready_spell_target_ids')
+})
+
 describe('reaction API payload', () => {
   it('marks only the explicit automatic command while preserving its event identity', async () => {
     await gameApi.useReaction('s', 'riposte', 'enemy', 'ally', {

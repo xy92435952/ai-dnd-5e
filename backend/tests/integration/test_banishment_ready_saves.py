@@ -18,7 +18,7 @@ from tests.integration.test_battle_master_maneuvering import maneuver_battle  # 
 pytestmark = pytest.mark.integration
 
 
-async def setup(client, db, battle, monkeypatch, turn_intent, *, caster_kind='character', jumping=False):
+async def setup(client, db, battle, monkeypatch, turn_intent, *, caster_kind='character', jumping=False, spell_level=4):
     session, caster, combat, headers, _, ward = battle
     url, _ = await setup_cast(db, battle, monkeypatch)
     ward.char_class, ward.level, ward.is_player = 'Fighter', 9, True
@@ -32,7 +32,7 @@ async def setup(client, db, battle, monkeypatch, turn_intent, *, caster_kind='ch
     if caster_kind == 'character':
         ready = await client.post(url+'/ready-action', headers=headers, json={'entity_id': caster.id,
             'action_type': 'spell', 'target_id': ward.id, 'trigger': 'target_moves',
-            'spell_name': '驱逐术', 'spell_level': 4, 'expected_turn_token': f'1:0:{caster.id}'})
+            'spell_name': '驱逐术', 'spell_level': spell_level, 'expected_turn_token': f'1:0:{caster.id}'})
         assert ready.status_code == 200, ready.text
         end = await client.post(url+'/end-turn', headers=headers, json=await turn_intent(session.id))
         assert end.status_code == 200, end.text

@@ -538,7 +538,7 @@ async def resolve_ai_spell_action(
                 and (planned_area is None or str(item['id']) in planned_area)][:4]
         else:
             target_ids = [str(spell_target)] if spell_target else []
-        if resume_save or await needs_human_spell_save_phase(db, session, target_ids):
+        if resume_save or await needs_human_spell_save_phase(db, session, target_ids, include_bardic=bool(ready_cast)):
             saved = deepcopy(resume_save) if resume_save else {
                 'spell_name': spell_name, 'spell_target': spell_target, 'spell_data': deepcopy(spell_data),
                 'spell_level': spell_level, 'spell_mod': spell_mod, 'spell_save_dc': spell_save_dc,

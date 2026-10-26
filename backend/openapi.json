@@ -5878,6 +5878,22 @@
             "title": "Reaction Type",
             "type": "string"
           },
+          "ready_spell_target_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 6,
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ready Spell Target Ids"
+          },
           "spell_slot_level": {
             "anyOf": [
               {

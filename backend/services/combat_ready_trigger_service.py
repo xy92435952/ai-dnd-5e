@@ -42,10 +42,12 @@ async def ready_action_before_release(db, session, combat, actor, moving_id, rea
     target = await db.get(Character, moving_id)
     target = SimpleNamespace(id=moving_id, name=target.name if target else ready.get('target_name') or moving_id,
         is_enemy=target is None)
-    await offer_ready_trigger(session, combat, actor, target, ready, old_pos)
+    from services.combat_ready_spell_targets_service import release_target_prompt
+    selection = await release_target_prompt(db, session, combat, actor, ready)
+    await offer_ready_trigger(session, combat, actor, target, ready, old_pos, release_targets=selection)
 
 
-async def offer_ready_trigger(session, combat, actor, target, ready, old_pos):
+async def offer_ready_trigger(session, combat, actor, target, ready, old_pos, *, release_targets=None):
     action_type = ready.get('action_type', 'attack')
     reaction_type = f'ready_{action_type}'
     label = READY_LABELS[action_type]
@@ -95,6 +97,8 @@ async def offer_ready_trigger(session, combat, actor, target, ready, old_pos):
                 project_launch_options(actor, combat, prompt)
             if action_type == 'spell':
                 prompt['context'] += f"已保留{ready['spell_name']}；忽略后仍须维持专注。"
+                if release_targets:
+                    prompt['release_targets'] = release_targets
             state[PROMPT] = prompt
             state[FRAME] = {'context': context, 'pending_reaction_id': identity}
             save_turn_state(combat, actor.id, state)
@@ -104,6 +108,8 @@ async def offer_ready_trigger(session, combat, actor, target, ready, old_pos):
             # Existing movement parents discard this pre-execution placeholder on resume.
             'resolution': stage, 'awaiting_attack': True, 'reaction_prompt': deepcopy(prompt),
             'narration': f'{actor.name}的{label}条件满足，等待选择；尚未消耗反应或执行。'})
+    if frame.get('spell_target_ids'):
+        ready['_release_target_ids'] = list(frame['spell_target_ids'])
 
 
 async def resolve_ready_trigger(db, *, session, combat, character, req):
@@ -136,6 +142,10 @@ async def resolve_ready_trigger(db, *, session, combat, character, req):
     if accepted and not available:
         raise HTTPException(409, '当前无法发动准备动作，可以放弃这次机会。')
     if accepted:
+        if action_type == 'spell':
+            from services.combat_ready_spell_targets_service import validate_release_targets
+            frame['spell_target_ids'] = await validate_release_targets(db, session, combat, character,
+                ready, req.ready_spell_target_ids)
         from services.combat_reaction_attack_maneuver_service import validate_launch_maneuver
         validate_launch_maneuver(character, combat, ready['target_id'], req.attack_maneuver,
             is_ranged=bool(ready.get('is_ranged')))

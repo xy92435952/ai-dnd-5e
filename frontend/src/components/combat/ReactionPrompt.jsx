@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import ManeuverMovementPrompt from './ManeuverMovementPrompt'
 import WeaponDicePrompt from './WeaponDicePrompt'
+import ReadySpellReleaseChoice from './ReadySpellReleaseChoice'
 import {
   getReactionPromptContext,
   getReactionPromptMeta,
@@ -31,6 +32,7 @@ export default function ReactionPrompt({
   const contextId = `${promptDomId}-context`
   const statusId = `${promptDomId}-status`
   const choosingSave = prompt.trigger === 'failed_saving_throw'
+    || prompt.trigger === 'spell_save'
     || prompt.trigger === 'maneuver_saving_throw'
     || prompt.trigger === 'reaction_saving_throw'
   const choosingManeuver = prompt.trigger === 'weapon_attack_roll'
@@ -71,7 +73,7 @@ export default function ReactionPrompt({
         <header className="reaction-prompt-head">
           <span className="reaction-prompt-icon" aria-hidden="true">⚡</span>
           <div>
-            <p id={titleId} className="reaction-prompt-title">{choosingTemporaryHp ? '振奋：选择临时生命' : choosingRay ? '选择下一束射线目标' : choosingOpportunity ? '借机攻击机会' : choosingReady ? readyTitle : choosingProtection ? '护卫：攻击前选择' : choosingSave ? (prompt.trigger === 'failed_saving_throw' ? '豁免失败：不屈' : prompt.trigger === 'reaction_saving_throw' ? '法术豁免：吟游激励' : '战技豁免：吟游激励') : choosingManeuver ? '攻击战技选择' : '反应触发'}</p>
+            <p id={titleId} className="reaction-prompt-title">{choosingTemporaryHp ? '振奋：选择临时生命' : choosingRay ? '选择下一束射线目标' : choosingOpportunity ? '借机攻击机会' : choosingReady ? readyTitle : choosingProtection ? '护卫：攻击前选择' : choosingSave ? (prompt.trigger === 'failed_saving_throw' ? '豁免失败：不屈' : ['reaction_saving_throw', 'spell_save'].includes(prompt.trigger) ? '法术豁免：吟游激励' : '战技豁免：吟游激励') : choosingManeuver ? '攻击战技选择' : '反应触发'}</p>
             <p id={contextId} className="reaction-prompt-context">{context}</p>
           </div>
         </header>
@@ -100,6 +102,8 @@ export default function ReactionPrompt({
         </div>}
         <div className="reaction-prompt-actions" role="group" aria-label={choosingManeuver ? '可用战技' : '可用反应'}>
           {!retryPending && (options.length > 0 ? options.map((opt, i) => (
+            opt.type === 'ready_spell' && prompt.release_targets
+              ? <ReadySpellReleaseChoice key={prompt.pending_reaction_id} prompt={prompt} option={opt} busy={busy} onReact={onReact} /> :
             <button
               key={`${opt.type}-${i}`}
               className="btn-gold reaction-prompt-action"
@@ -121,7 +125,7 @@ export default function ReactionPrompt({
             </div>
           ))}
           <button disabled={busy || retryPending} className="btn-ghost reaction-prompt-decline" onClick={() => onCancel?.(prompt)}>
-            {choosingTemporaryHp ? `保留原池：${prompt.old_temporary_hp}点（${prompt.old_source_name}）` : choosingRay ? '停止剩余射线（不退还法术位）' : choosingOpportunity ? '忽略这次机会，保留反应' : choosingReady ? '忽略这次触发，保留反应' : choosingSave ? '采用原结果' : choosingManeuver ? '不使用战技' : '放弃反应'}
+            {choosingTemporaryHp ? `保留原池：${prompt.old_temporary_hp}点（${prompt.old_source_name}）` : choosingRay ? '停止剩余射线（不退还法术位）' : choosingOpportunity ? '忽略这次机会，保留反应' : choosingReady ? '忽略这次触发，保留反应' : prompt.trigger === 'spell_save' ? '不使用激励' : choosingSave ? '采用原结果' : choosingManeuver ? '不使用战技' : '放弃反应'}
           </button>
         </div>
       </section>

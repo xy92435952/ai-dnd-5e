@@ -247,7 +247,8 @@ async def confirm_pending_spell(
         from services.combat_spell_save_phase_service import (
             advance_spell_save_phase, needs_human_spell_save_phase, SpellSavePending,
         )
-        if resolution or await needs_human_spell_save_phase(db, session, target_ids):
+        if resolution or await needs_human_spell_save_phase(db, session, target_ids,
+                include_bardic=save_origin.get('source') == 'ready_spell'):
             if not resolution:
                 resolution = {'origin': deepcopy(save_origin), 'phase': None, 'spell_resource': spell_resource,
                     'spell_context': deepcopy(spell_context),

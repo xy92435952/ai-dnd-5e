@@ -10,7 +10,7 @@ from services.combat_spell_save_phase_service import accept_spell_save_choice
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 
 
-async def resume_ready_spell_save(db, *, session, combat, character, req, continuation, save):
+async def resume_ready_spell_save(db, *, session, combat, character, req, continuation, save, bardic_choice=False):
     origin = continuation['origin']
     caster_id = str(origin.get('caster_id') or '')
     state = get_turn_state(combat, caster_id)
@@ -33,6 +33,8 @@ async def resume_ready_spell_save(db, *, session, combat, character, req, contin
             or not entries[-1].get('pending_save')):
         raise HTTPException(409, '准备法术豁免或所属移动已经改变，请刷新。')
     resolution['phase'] = accept_spell_save_choice(continuation, save)
+    if bardic_choice:
+        resolution['phase'].setdefault('bardic_choices', {})[str(character.id)] = True
     if frame['engine'] == 'character':
         context['pending']['save_resolution'] = resolution
         context['cast_state'] = deepcopy(resolution)

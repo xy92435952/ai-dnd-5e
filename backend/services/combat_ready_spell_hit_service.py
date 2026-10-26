@@ -26,6 +26,8 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
     missile = is_magic_missile(spell_name, spell)
     choosing_target = (after_prompt or {}).get('trigger') == 'ray_target_choice'
     initial_save = ((after_prompt or {}).get('continuation') or {}).get('kind') == 'spell_save'
+    if initial_save:
+        target_id = after_prompt['reactor_character_id']
     if not combat or spell.get('aoe') or (not initial_save and not choosing_target and not missile and not (attack_roll or {}).get('hit')):
         return
     target = await db.get(Character, caster_id if choosing_target else target_id)
@@ -78,7 +80,7 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
     latest_target = completed[-1].get('target_state') if completed else None
     progress = f"第{seq['index'] + 1}/{len(seq['targets'])}束射线，" if seq else ''
     aftermath = bool(after_prompt and after_prompt.get('ray_wait_kind') == 'after_damage')
-    decision = '法术豁免不屈' if initial_save else '伤后反应' if aftermath else '专注不屈' if after_prompt else '伤害减免' if damage_checkpoint is not None else '护盾术'
+    decision = ('吟游激励' if after_prompt.get('trigger') == 'spell_save' else '法术豁免不屈') if initial_save else '伤后反应' if aftermath else '专注不屈' if after_prompt else '伤害减免' if damage_checkpoint is not None else '护盾术'
     if choosing_target:
         decision = '下一束目标'
     state = get_turn_state(combat, caster_id)
@@ -188,9 +190,11 @@ async def continue_ready_spell_choice(db, *, session, combat, character, req, ef
         ready_result = waiting.result
     parent = movement_frame(combat, owner_id, depth)
     parent['ready_actions'][-1] = deepcopy(ready_result)
-    if effect.get('initial_spell_save') and owner_id == str(character.id):
+    if effect.get('initial_spell_save'):
         from services.combat_banishment_service import is_banished
-        if is_banished(character) and owner_id not in (combat.entity_positions or {}):
+        from services.combat_movement_actor_service import load_movement_actor
+        mover = await load_movement_actor(db, session, owner_id)
+        if is_banished(mover) and owner_id not in (combat.entity_positions or {}):
             # The move validated its origin before resolving this child. Keep
             # that original square for receipts, but allow its own removal.
             parent['banished_during_ready'] = True
@@ -281,6 +285,11 @@ async def _resume_ready_hit(db, *, session, combat, character, req, effect, fram
 def refresh_defender(result, character, req, effect):
     from services.combat_temporary_hp_service import build_character_target_state
     from services.dnd_rules import get_temporary_hp, get_wild_shape_hp
+    if effect.get('initial_spell_save') and len(getattr(result, 'aoe_results', []) or []) > 1:
+        # Multi-target effects already contain each final state. Do not relabel
+        # the trigger target with the last defender who answered.
+        result.target_results = deepcopy(result.aoe_results)
+        return
     result.target_state = {**(result.target_state or {}), **build_character_target_state(character),
         'entity_id': str(character.id), 'target_name': character.name,
         'spell_slots': dict(character.spell_slots or {}), 'class_resources': dict(character.class_resources or {}),

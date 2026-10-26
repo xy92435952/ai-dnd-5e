@@ -557,6 +557,10 @@ async def _use_reaction(
     from services.combat_pushing_move_continuation_service import resolving_pushing_child
     if not active_after_damage and not ray_after_damage and not resolving_pushing_child(combat, req):
         assert_no_pending_attack(combat)
+    bardic_continuation = (ts.get('pending_bardic_spell_save_reaction') or {}).get('continuation') or {}
+    if (bardic_continuation.get('origin') or {}).get('source') == 'ready_spell':
+        from services.combat_ready_bardic_save_service import resolve_ready_bardic_save
+        return await resolve_ready_bardic_save(db, session=session, combat=combat, character=player, req=req)
     if ts.get('pending_indomitable') or req.reaction_type == 'indomitable':
         from services.combat_indomitable_decision_service import resolve_indomitable_decision
         return await resolve_indomitable_decision(db, session=session, combat=combat, character=player, req=req, user_id=user_id)

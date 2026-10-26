@@ -342,6 +342,7 @@ export const gameApi = {
       ...(options.pendingReactionId ? { pending_reaction_id: options.pendingReactionId, combat_id: options.combatId } : {}),
       ...(options.pendingSpellId ? { pending_spell_id: options.pendingSpellId } : {}),
       ...(options.spellSlotLevel != null ? { spell_slot_level: options.spellSlotLevel } : {}),
+      ...(options.readySpellTargetIds ? { ready_spell_target_ids: [...options.readySpellTargetIds] } : {}),
       ...(options.attackManeuver != null ? { attack_maneuver: options.attackManeuver } : {}),
       ...(options.indomitableDie ? { indomitable_die: options.indomitableDie } : {}),
       ...(options.gwfDice ? { gwf_dice: options.gwfDice } : {}),

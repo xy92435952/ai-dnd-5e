@@ -23,12 +23,14 @@ class SpellSavePending(Exception):
     context: dict | None = None
 
 
-async def needs_human_spell_save_phase(db, session, target_ids):
+async def needs_human_spell_save_phase(db, session, target_ids, *, include_bardic=False):
     from services.indomitable_service import indomitable_remaining
+    from services.bardic_inspiration_service import get_bardic_inspiration_die
     for target_id in target_ids:
         character = await db.get(Character, target_id)
         if (character is not None and str(character.session_id) == str(session.id)
-                and indomitable_remaining(character) and not is_ai_controlled(session, character)):
+                and (indomitable_remaining(character) or (include_bardic and get_bardic_inspiration_die(character)))
+                and not is_ai_controlled(session, character)):
             return True
     return False
 
@@ -50,8 +52,9 @@ async def advance_spell_save_phase(db, *, session, combat, caster_id, spell_name
             raise HTTPException(409, '待处理法术的豁免上下文已经改变，请刷新。')
     condition = resolve_spell_condition(spell_name, spell)[0] if spell_applies_condition(spell.get('type'), spell_name, spell) else None
     enemies = enemies if enemies is not None else (session.game_state or {}).get('enemies', [])
-    while phase['remaining']:
-        target_id = phase['remaining'].pop(0)
+    while phase.get('pending_target') or phase['remaining']:
+        resuming_bardic = phase.pop('pending_target', None)
+        target_id = resuming_bardic or phase['remaining'].pop(0)
         enemy = next((entity for entity in enemies if str(entity.get('id')) == target_id), None)
         character = None if enemy is not None else await db.get(Character, target_id)
         if character is not None and str(character.session_id) != str(session.id):
@@ -60,12 +63,17 @@ async def advance_spell_save_phase(db, *, session, combat, caster_id, spell_name
             raise HTTPException(409, '待处理法术目标已不存在，请刷新。')
         immune = bool(condition and is_condition_immune(enemy or character, condition))
         bardic_state = {'spent': phase['bardic_spent']}
-        saved = await roll_spell_save(db, enemies, target_id, save_ability=ability, spell_save_dc=spell_save_dc,
+        saved = phase['results'][target_id] if resuming_bardic else await roll_spell_save(db, enemies, target_id, save_ability=ability, spell_save_dc=spell_save_dc,
             use_bardic_inspiration=use_bardic_inspiration, bardic_inspiration_roll=bardic_inspiration_roll,
             bardic_target_id=bardic_target_id, bardic_spend_state=bardic_state, caster_id=caster_id,
             combat=combat, session=session, d20_roller=d20_roller, allow_auto_indomitable=not immune)
         phase['bardic_spent'] = bardic_state['spent']
         phase['results'][target_id] = saved
+        if origin.get('source') == 'ready_spell' and character is not None and not immune:
+            from services.combat_ready_bardic_save_service import offer_ready_bardic_save
+            prompt = offer_ready_bardic_save(session, combat, character, spell_name, origin, phase, saved)
+            if prompt:
+                return phase, prompt
         if (character is not None and not immune and not is_ai_controlled(session, character)
                 and can_reroll_save(character, saved)):
             prompt = build_indomitable_prompt(character, combat, saved, context=f'{spell_name}豁免',

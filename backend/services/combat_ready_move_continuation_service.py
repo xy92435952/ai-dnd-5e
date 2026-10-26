@@ -52,7 +52,7 @@ def paused_normal_move(session, combat, owner_id, frame, prompt):
     result = deepcopy(receipt.response) if receipt else {}
     result.update(entity_id=owner_id, **position, positions=deepcopy(combat.entity_positions),
         entity_positions=deepcopy(combat.entity_positions), pending_movement=True,
-        pending_save=prompt.get('trigger') in {'failed_saving_throw', 'reaction_saving_throw'},
+        pending_save=prompt.get('trigger') in {'failed_saving_throw', 'spell_save', 'reaction_saving_throw'},
         reaction_prompt=prompt, turn_state=public_move_state(state),
         movement_used=state['movement_used'], movement_max=state['movement_max'],
         movement={**movement, 'pending': True}, combat_over=False, outcome=None, hazard_result=None, hazard_results=[],

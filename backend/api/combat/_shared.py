@@ -309,7 +309,7 @@ async def _send_combat_payload(
     db: AsyncSession | None,
 ) -> None:
     from services.combat_hazard_decision_service import public_hazard_choices
-    payload = public_hazard_choices(_inject_current_entity_id(payload, combat))
+    payload = _public_spell_save_prompt(public_hazard_choices(_inject_current_entity_id(payload, combat)))
     if combat is not None and db is not None:
         from services.ws_manager import ws_manager
 
@@ -359,7 +359,7 @@ def _project_turn_states_for_viewer(
     public_ready_action_actor_ids: set[str] | None = None,
 ) -> dict:
     from services.combat_hazard_decision_service import public_hazard_choices
-    turn_states = public_hazard_choices(turn_states)
+    turn_states = _public_spell_save_prompt(public_hazard_choices(turn_states))
     private_keys = {
         "pending_attack",
         "pending_attack_intent",
@@ -395,8 +395,6 @@ def _project_turn_states_for_viewer(
         declaration = state.get('pending_attack_declaration')
         from services.combat_move_continuation_service import public_move_state
         state = public_move_state(state)
-        if state.get('pending_indomitable'):
-            state['pending_indomitable'] = _public_spell_save_prompt(state['pending_indomitable'])
         state = {key: value for key, value in state.items() if key != 'pending_rally_resolution'}
         state = {key: value for key, value in state.items() if key not in {
             'ai_attack_continuation', 'ai_action_in_progress', 'ai_continue_turn', 'ai_start_token', 'pending_movement_continuation', 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution', 'pending_attack_declaration', 'pending_riposte_resolution', 'pending_active_hit', 'pending_spell_hit', 'pending_ready_spell_hit', 'pending_active_damage', 'pending_active_aftermath'}}
@@ -488,10 +486,16 @@ def _inject_current_entity_id(payload: dict, combat: CombatState | None) -> dict
 
 def _public_spell_save_prompt(prompt):
     # The server keeps the original save/Ready/movement context. The client
-    # submits only its decision and trigger id, never this continuation.
-    if (prompt.get('continuation') or {}).get('kind') == 'spell_save':
-        return {key: value for key, value in prompt.items() if key != 'continuation'}
-    return prompt
+    # submits only its decision and trigger id, never this continuation. Clean
+    # nested receipts as well, including the single-player HTTP/WS fast paths.
+    if isinstance(prompt, list):
+        return [_public_spell_save_prompt(value) for value in prompt]
+    if not isinstance(prompt, dict):
+        return prompt
+    continuation = prompt.get('continuation')
+    private = isinstance(continuation, dict) and continuation.get('kind') == 'spell_save'
+    return {key: _public_spell_save_prompt(value) for key, value in prompt.items()
+            if not (private and key == 'continuation')}
 
 
 def _project_combat_event_for_viewer(
@@ -500,6 +504,7 @@ def _project_combat_event_for_viewer(
     viewer_character_id: CharacterView,
     viewer_can_drive_ai_combat: bool = True,
 ) -> dict:
+    payload = _public_spell_save_prompt(payload)
     projected = payload
     # A child reaction may return another character's resumed move. Project
     # each layer by its own actor, including receipts and embedded snapshots.
@@ -749,7 +754,7 @@ async def _project_combat_event_for_user(
 ) -> dict:
     """Apply the same prompt privacy rules to direct HTTP responses as WS events."""
     from services.combat_hazard_decision_service import public_hazard_choices
-    payload = public_hazard_choices(payload)
+    payload = _public_spell_save_prompt(public_hazard_choices(payload))
     if session.is_multiplayer:
         viewer_character_id = None
         if user_id:
