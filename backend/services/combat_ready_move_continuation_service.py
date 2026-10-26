@@ -11,7 +11,7 @@ from services.combat_movement_actor_service import load_movement_actor, movement
 from services.combat_turn_state_service import get_turn_state
 
 
-def parent_frames(combat, owner_id, frame):
+async def parent_frames(db, session, combat, owner_id, frame):
     """Resolve exact parent depths; one creature can own several frames."""
     from services.combat_death_save_service import turn_token
     chain = [(owner_id, frame)]
@@ -26,7 +26,10 @@ def parent_frames(combat, owner_id, frame):
             raise HTTPException(409, '准备移动的父行动记录已经失效，请刷新。')
         chain.append((owner_id, frame))
     for identity, saved in chain:
-        if saved['turn_token'] != turn_token(combat) or saved['origin'] != (combat.entity_positions or {}).get(identity):
+        from services.combat_banishment_service import is_banished
+        live = (combat.entity_positions or {}).get(identity)
+        absent = live is None and is_banished(await load_movement_actor(db, session, identity))
+        if saved['turn_token'] != turn_token(combat) or (saved['origin'] != live and not absent):
             raise HTTPException(409, '准备移动的父行动位置或回合已经改变，请刷新。')
     return chain
 
@@ -38,8 +41,8 @@ def paused_normal_move(session, combat, owner_id, frame, prompt):
     from services.combat_move_route_service import _merge
     req = MoveRequest(**frame['request'])
     state = get_turn_state(combat, owner_id)
-    position = deepcopy(combat.entity_positions[owner_id])
-    entered = frame['phase'] == 'ready'
+    position = deepcopy(combat.entity_positions.get(owner_id) or frame['origin'])
+    entered = frame['phase'] in {'ready', 'hazard'}
     movement = _build_movement_payload(entity_id=owner_id, entity_name='',
         start=frame['movement_start'], destination=position,
         moved_distance=frame['moved_distance'] if entered else 0,
@@ -98,7 +101,7 @@ async def advance_movement_chain(db, *, session, combat, owner_id, frame, waitin
                 'ready_action_results': deepcopy(frame['ready_actions']),
                 'opportunity_results': deepcopy(frame['opportunities']),
                 'actor_state': {**movement_actor_state(actor),
-                    'position': deepcopy(combat.entity_positions[owner_id])}}
+                    'position': deepcopy(combat.entity_positions.get(owner_id))}}
         else:
             take_movement_frame(combat, owner_id, frame.get('depth', 0))
             movement = await execute_reaction_movement(db, session=session, combat=combat, actor=actor,

@@ -55,6 +55,7 @@ def update_push_result(combat, root, effect):
 
 
 async def resume_pushing_hazard(db, *, session, combat, character, req, continuation, save):
+    from services.combat_hazard_absence_service import hazard_position_matches
     from api.combat._shared import _broadcast_combat
     from schemas.ws_events import CombatUpdate
     owner = continuation.get('owner_id')
@@ -65,7 +66,7 @@ async def resume_pushing_hazard(db, *, session, combat, character, req, continua
             or str(pending.get('target_id')) != str(character.id) or progress.get('phase') != 'hazard'
             or progress.get('cursor') != continuation.get('cursor')
             or req.target_id not in {None, str(character.id)} or req.pending_spell_id
-            or (combat.entity_positions or {}).get(str(character.id)) != continuation['position']
+            or not hazard_position_matches(combat, character, continuation)
             or progress.get('position') != continuation['position']):
         raise HTTPException(409, '推离危险豁免所属攻击、进度或位置已经改变，请刷新。')
     source = await db.get(Character, owner)

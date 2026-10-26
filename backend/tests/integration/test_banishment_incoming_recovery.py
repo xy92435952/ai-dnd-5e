@@ -290,11 +290,14 @@ async def test_absent_mover_keeps_completed_legs_hazard_and_evasive_cost(client,
     assert not rng.called
 
 
-async def test_absence_after_landing_retains_its_existing_hazard_checkpoint(client, db_session,
+async def test_absence_after_landing_preserves_landing_and_cancels_unapplied_hazard(client, db_session,
         landing_battle, combat_server_dice, monkeypatch):
     session, hero, combat, headers, url, body = landing_battle
     defense, pending = await land(client, landing_battle, combat_server_dice)
     assert pending['movement_result']['movement']['jump']['landed']
+    await db_session.refresh(hero)
+    hp_after_attack = hero.hp_current
+    resources_before = deepcopy(hero.class_resources)
     await mark_absent(db_session, session, combat, hero)
     rng = Mock(side_effect=AssertionError('landing and hazard dice must not repeat'))
     monkeypatch.setattr('services.dnd_dice.random.randint', rng)
@@ -305,7 +308,14 @@ async def test_absence_after_landing_retains_its_existing_hazard_checkpoint(clie
     assert not final['pending_save'] and not final['pending_movement']
     assert final['movement_cost'] == final['movement_used'] == 5
     assert final['movement']['jump']['landed'] and not final['movement']['jump']['in_flight']
-    assert final['hazard_result']['damage'] == 5 and hero.id not in final['entity_positions']
+    hazard = final['hazard_result']
+    assert hazard['damage'] == 0 and hazard['cancelled'] and not hazard['applied']
+    assert hazard['rolled_damage'] == 5 and hazard['damage_roll']['rolls'] == [5]
+    assert hero.id not in final['entity_positions']
+    assert final['opportunity_attacks'] == pending['movement_result']['opportunity_attacks']
+    await db_session.refresh(hero)
+    assert hero.hp_current == hp_after_attack
+    assert {key: value for key, value in hero.class_resources.items() if key != 'banishment'} == resources_before
     assert not rng.called
     assert (await client.post(url+'/move', headers=headers, json=body)).json() == final
     assert (await client.post(url+'/reaction', headers=headers, json=defense)).json()['movement_result'] == final

@@ -246,6 +246,14 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
     cursor = continuation['cursor'] if continuation else 0
     for index in range(cursor, len(plan['path'])):
         actor = refresh_movement_actor(session, actor)
+        from services.combat_banishment_service import is_banished
+        if is_banished(actor):
+            result['stop_reason'] = 'banished'
+            positions = dict(combat.entity_positions or {})
+            positions.pop(str(movement_value(actor, 'id', None)), None)
+            combat.entity_positions = positions
+            flag_modified(combat, 'entity_positions')
+            break
         point = plan['path'][index]
         resuming = continuation if index == cursor else None
         resume_entered = resuming and resuming['phase'] in {'ready', 'hazard'}

@@ -57,6 +57,14 @@ async def project_pending_reactions(db, combat, turn_states=None):
                 actor = await db.get(Character, actor_id)
                 # Public snapshots may already have stripped the continuation.
                 original = (combat.turn_states or {}).get(actor_id, {}).get(key) or {}
+                if key == 'pending_indomitable':
+                    from services.combat_hazard_absence_service import cancelled_hazard_stage
+                    stage = cancelled_hazard_stage(actor, original.get('continuation') or {})
+                    if stage:
+                        pending.update(options=[], can_react=True, cancellation_reason='participant_absent', cancelled_action=stage,
+                            context='角色已离场。结束未结算的环境伤害，保留原骰点和已付移动消耗，不消耗不屈。'
+                            if stage == 'hazard' else '角色已离场且原专注已结束。保留已结算伤害，关闭旧专注等待，不消耗不屈。')
+                        continue
                 absent = is_banished(actor) if key == 'pending_maneuver_move' else any(
                     await movement_save_absence(db, session, combat, actor, original))
                 if absent:

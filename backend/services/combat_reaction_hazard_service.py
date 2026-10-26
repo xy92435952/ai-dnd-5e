@@ -19,6 +19,7 @@ async def reaction_hazard_with_choice(db, *, session, combat, entity_id, positio
 
 
 async def resume_reaction_hazard(db, *, session, combat, character, req, continuation, save):
+    from services.combat_hazard_absence_service import hazard_position_matches
     owner = continuation['movement_owner_id']
     frame = movement_frame(combat, owner, continuation['movement_depth'])
     participant = continuation['participant_index']
@@ -27,7 +28,7 @@ async def resume_reaction_hazard(db, *, session, combat, character, req, continu
             or frame.get('ready_trigger_index') != participant or not 0 <= participant < len(triggers)
             or triggers[participant]['target_id'] != str(character.id)
             or triggers[participant]['to'] != continuation['position']
-            or (combat.entity_positions or {}).get(str(character.id)) != continuation['position']):
+            or not hazard_position_matches(combat, character, continuation)):
         raise HTTPException(409, '反应移动的危险豁免或受害者位置已经改变，请刷新。')
     from services.combat_hazard_concentration_service import apply_hazard_with_concentration
     result, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,

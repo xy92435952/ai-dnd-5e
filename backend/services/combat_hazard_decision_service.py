@@ -72,6 +72,9 @@ async def hazard_with_choice(db, *, session, combat, entity_id, position, contin
 
 
 async def resume_hazard_save(db, *, session, combat, character, req, continuation, save):
+    from services.combat_hazard_absence_service import hazard_position_matches
+    if req.target_id not in {None, str(character.id)} or req.pending_spell_id:
+        raise HTTPException(409, '环境豁免目标不匹配，请刷新。')
     if continuation.get('source') == 'pushing':
         if continuation.get('movement_depth') is not None:
             from services.combat_movement_pushing_service import resume_reaction_push_hazard
@@ -95,7 +98,7 @@ async def resume_hazard_save(db, *, session, combat, character, req, continuatio
     owner = continuation['movement_owner_id']
     frame = movement_frame(combat, owner, 0)
     if (continuation.get('source') != 'ordinary_move' or not frame or frame.get('phase') != 'hazard'
-            or (combat.entity_positions or {}).get(str(character.id)) != continuation['position']
+            or not hazard_position_matches(combat, character, continuation)
             or str(character.id) not in (frame.get('hazard_targets') or [])):
         raise HTTPException(409, '危险地形豁免的移动或位置已经改变，请刷新。')
     from services.combat_hazard_concentration_service import apply_hazard_with_concentration
@@ -126,10 +129,13 @@ def hazard_choice_response(character, req, result, save, narration, *, prompt=No
         'target_id': str(character.id), 'target_state': target, 'actor_state': target,
         'class_resources': dict(character.class_resources or {}),
         'reaction_effect': {'save': save, 'hazard': result}, 'dice_result': {'hazard': result}}
+    if result.get('cancelled') or result.get('concentration_choice_cancelled'):
+        response.update(cancelled=True, cancellation_reason='participant_absent',
+            cancelled_action='concentration' if result.get('concentration_choice_cancelled') else 'hazard')
     if result.get('concentration_check'):
         response['concentration_check'] = deepcopy(result['concentration_check'])
         response['dice_result']['concentration_check'] = deepcopy(result['concentration_check'])
-    if save and save.get('indomitable'):
+    if save and save.get('indomitable') and not response.get('cancelled'):
         reroll = save['indomitable']
         response['dice_roll'] = {'faces': 20, 'result': reroll['rolled_result'], 'rolls': reroll['rolls'],
             'count': len(reroll['rolls']), 'label': '不屈：专注豁免' if concentration else '不屈：环境豁免'}

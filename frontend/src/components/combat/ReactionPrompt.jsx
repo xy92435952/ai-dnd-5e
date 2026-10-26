@@ -37,6 +37,9 @@ export default function ReactionPrompt({
     || prompt.trigger === 'reaction_saving_throw'
   const choosingManeuver = prompt.trigger === 'weapon_attack_roll'
   const closingAbsentManeuver = (choosingManeuver || choosingSave) && prompt.cancellation_reason === 'participant_absent'
+  const cancelledLabel = { hazard: '结束已取消的环境伤害', concentration: '结束已失效的专注豁免' }[prompt.cancelled_action] || '结束已取消的攻击'
+  const cancelledContext = prompt.cancelled_action === 'concentration' ? '旧专注等待已结束，先前伤害保留。'
+    : prompt.cancelled_action === 'hazard' ? '本次环境伤害已取消，原骰点和移动消耗保留。' : '攻击已取消，原骰点和已付成本保留。'
   const choosingRay = prompt.trigger === 'ray_target_choice'
   const choosingTemporaryHp = prompt.trigger === 'temporary_hp_choice'
   const choosingProtection = prompt.trigger === 'ally_attack_declared'
@@ -122,11 +125,11 @@ export default function ReactionPrompt({
             </button>
           )) : (
             <div className="reaction-prompt-empty" role="status">
-              {closingAbsentManeuver ? '攻击已取消，原骰点和已付成本保留。' : choosingRay ? '当前没有可选目标，可以停止剩余射线。' : '当前没有可用反应，只能放弃反应窗口。'}
+              {closingAbsentManeuver ? cancelledContext : choosingRay ? '当前没有可选目标，可以停止剩余射线。' : '当前没有可用反应，只能放弃反应窗口。'}
             </div>
           ))}
           <button disabled={busy || retryPending} className="btn-ghost reaction-prompt-decline" onClick={() => onCancel?.(prompt)}>
-            {closingAbsentManeuver ? '结束已取消的攻击' : choosingTemporaryHp ? `保留原池：${prompt.old_temporary_hp}点（${prompt.old_source_name}）` : choosingRay ? '停止剩余射线（不退还法术位）' : choosingOpportunity ? '忽略这次机会，保留反应' : choosingReady ? '忽略这次触发，保留反应' : prompt.trigger === 'spell_save' ? '不使用激励' : choosingSave ? '采用原结果' : choosingManeuver ? '不使用战技' : '放弃反应'}
+            {closingAbsentManeuver ? cancelledLabel : choosingTemporaryHp ? `保留原池：${prompt.old_temporary_hp}点（${prompt.old_source_name}）` : choosingRay ? '停止剩余射线（不退还法术位）' : choosingOpportunity ? '忽略这次机会，保留反应' : choosingReady ? '忽略这次触发，保留反应' : prompt.trigger === 'spell_save' ? '不使用激励' : choosingSave ? '采用原结果' : choosingManeuver ? '不使用战技' : '放弃反应'}
           </button>
         </div>
       </section>

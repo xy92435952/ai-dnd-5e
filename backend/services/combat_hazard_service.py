@@ -273,6 +273,10 @@ def hazard_result_to_log_text(hazard: dict[str, Any] | None) -> str:
     if not hazard:
         return ""
     target = hazard.get("target_name") or hazard.get("target_id") or "A creature"
+    if hazard.get('cancelled'):
+        return f'{target}已离场，取消尚未结算的环境伤害；保留原骰点和已付移动消耗。'
+    if hazard.get('concentration_choice_cancelled'):
+        return f'{target}的原专注已结束，关闭旧专注豁免；先前{hazard.get("final_damage", 0)}点环境伤害保留。'
     label = hazard.get("label") or "hazard"
     damage = hazard.get("final_damage", hazard.get("damage", 0))
     damage_type = hazard.get("damage_type") or DEFAULT_HAZARD_DAMAGE_TYPE

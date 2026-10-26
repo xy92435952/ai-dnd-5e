@@ -188,14 +188,18 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
     origin = pending.get('attack_origin') or {}
     linked = origin.get('kind') == 'movement_attack'
     depth = origin['movement_depth'] + 1 if linked else 0
-    position = (combat.entity_positions or {}).get(identity)
-    if position is None:
-        from services.combat_banishment_service import is_banished
-        if progress['phase'] != 'ready' or not is_banished(await _entity(db, session, enemies, identity)):
-            raise HTTPException(409, '推离目标已不在战场，请刷新。')
+    from services.combat_banishment_service import is_banished
+    if is_banished(await _entity(db, session, enemies, identity)):
+        positions = dict(combat.entity_positions or {})
+        positions.pop(identity, None)
+        combat.entity_positions = positions
+        flag_modified(combat, 'entity_positions')
         result['blocked_by'] = 'banished'
         await _summarize_push(db, session, combat, enemies, identity, result, target_state)
         return result
+    position = (combat.entity_positions or {}).get(identity)
+    if position is None:
+        raise HTTPException(409, '推离目标已不在战场，请刷新。')
     if position != progress['position']:
         result['blocked_by'] = 'interrupted'
         await _summarize_push(db, session, combat, enemies, identity, result, target_state)

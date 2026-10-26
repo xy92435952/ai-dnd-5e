@@ -29,10 +29,11 @@ def sync_push_parent_positions(combat, pending):
             # A running movement consumes its paused frame before executing;
             # its caller records the new position if this child pauses again.
             break
-        parent['origin'] = deepcopy(combat.entity_positions[owner])
+        if owner in combat.entity_positions:
+            parent['origin'] = deepcopy(combat.entity_positions[owner])
         for trigger in parent.get('ready_triggers') or []:
             if trigger['target_id'] == target_id:
-                trigger['displaced_to'] = deepcopy(combat.entity_positions[target_id])
+                trigger['displaced_to'] = deepcopy(combat.entity_positions.get(target_id))
         save_movement_frame(combat, owner, parent)
         source = parent.get('source') or {}
         if source.get('kind') not in {'ready', 'movement_hit'}:
@@ -100,6 +101,7 @@ async def resume_movement_pushes(db, *, session, combat, owner_id):
 
 
 async def resume_reaction_push_hazard(db, *, session, combat, character, req, continuation, save):
+    from services.combat_hazard_absence_service import hazard_position_matches
     from services.combat_hazard_concentration_service import apply_hazard_with_concentration, refresh_hazard_receipts
     from services.combat_hazard_decision_service import hazard_choice_response
     from services.combat_hazard_service import hazard_result_to_log_text
@@ -111,7 +113,7 @@ async def resume_reaction_push_hazard(db, *, session, combat, character, req, co
             or pending.get('target_id') != str(character.id) or progress.get('phase') != 'hazard'
             or progress.get('cursor') != continuation.get('cursor')
             or req.target_id not in {None, str(character.id)} or req.pending_spell_id
-            or combat.entity_positions.get(str(character.id)) != continuation['position']
+            or not hazard_position_matches(combat, character, continuation)
             or progress.get('position') != continuation['position']):
         raise HTTPException(409, '推离的原攻击、危险格或进度已经改变，请刷新。')
     hazard, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,

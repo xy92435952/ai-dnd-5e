@@ -80,7 +80,7 @@ async def finish_pushing_move_child(db, *, session, combat, frame, owner_id, req
     from services.combat_pushing_service import _entity
     from services.combat_pushing_hazard_service import update_push_result
 
-    chain = parent_frames(combat, owner_id, frame)
+    chain = await parent_frames(db, session, combat, owner_id, frame)
     root_owner, root_frame = chain[-1]
     source_info = root_frame['source']
     attack_owner = source_info['owner_id']

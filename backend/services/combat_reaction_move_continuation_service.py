@@ -25,7 +25,7 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
     from api.combat._shared import _build_combat_snapshot, _broadcast_combat, _project_ai_control_prompts_for_user
     from schemas.ws_events import CombatUpdate
     from services.combat_maneuvering_service import finish_maneuver_movement
-    chain = parent_frames(combat, owner_id, frame)
+    chain = await parent_frames(db, session, combat, owner_id, frame)
     root_owner, root_frame = chain[-1]
     if root_frame.get('kind') == 'pushing':
         from services.combat_pushing_move_continuation_service import finish_pushing_move_child
