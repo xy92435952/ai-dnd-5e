@@ -52,6 +52,9 @@ async def offer_riposte(db, session, combat, character, *, attacker_id, attacker
     # Only callers which can suspend their enclosing action opt in.
     from services.combat_incoming_attack_service import incoming_damage_source
     source = await incoming_damage_source(db, session, attacker_id)
+    from services.combat_banishment_service import is_banished
+    if is_banished(source) or is_banished(character):
+        return None
     hp = source.get('hp_current', 0) if isinstance(source, dict) else getattr(source, 'hp_current', 0)
     parent_saved = movement_owner_id or (commanders_owner_id and get_turn_state(combat, commanders_owner_id).get('pending_commanders_resolution'))
     if isinstance(source, Character) and not active_miss_owner_id and (not parent_saved or not get_turn_state(combat, source.id).get('reaction_used')):
@@ -89,6 +92,7 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
     pending = deepcopy(continuation['pending']) if continuation else state.get(PENDING_RIPOSTE) or {}
     if continuation is None and (not pending or pending.get('pending_reaction_id') != req.pending_reaction_id
             or str(combat.id) != req.combat_id or pending.get('turn_token') != turn_token(combat)
+            or req.pending_spell_id
             or req.reaction_type not in {'riposte', 'decline'}
             or (req.target_id is not None and str(req.target_id) != pending['attacker_id'])):
         raise HTTPException(409, '反击触发事件已改变，请刷新战斗。')
@@ -97,13 +101,18 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
     if target is None:
         from services.combat_incoming_attack_service import incoming_damage_source
         target = await incoming_damage_source(db, session, pending['attacker_id'])
+    from services.combat_banishment_service import is_banished
+    from services.combat_reaction_attack_absence_service import cancelled_reaction_effect
+    cancelled = is_banished(character) or is_banished(target)
+    if continuation and cancelled:
+        return waiting_response(db, session, combat, character, req, continuation, cancelled='participant_absent')
     effect = {'type': 'reaction', 'reaction_type': req.reaction_type, 'trigger_attack': pending['attack'],
         'target_id': pending['attacker_id']}
     target_state = None
     next_prompt = None
     settled = None
     dice = None
-    if req.reaction_type == 'riposte':
+    if req.reaction_type == 'riposte' and not cancelled:
         target_hp = target.get('hp_current', 0) if isinstance(target, dict) else getattr(target, 'hp_current', 0)
         character_ready = isinstance(target, Character)
         if continuation is None and (not target or int(target_hp or 0) <= 0 or not riposte_option(character, combat, pending)
@@ -196,6 +205,9 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
         state.pop(PENDING_RIPOSTE)
         save_turn_state(combat, character.id, state)
         narration = f'{character.name} 放弃本次反击，保留反应和优势骰。'
+        if cancelled:
+            effect.update(cancelled_reaction_effect())
+            narration = f'{character.name}的反击参与者已离场，结束这次机会，保留反应和优势骰。'
     from services.combat_outcome_service import check_and_cleanup_combat_outcome
     from services.combat_service import CombatService
     over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,

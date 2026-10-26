@@ -72,7 +72,7 @@ async def pause_reaction_weapon_dice(db, session, combat, actor, req, prompt):
     return result
 
 
-def resolve_reaction_weapon_dice(session, combat, actor, req):
+async def resolve_reaction_weapon_dice(db, session, combat, actor, req):
     state = get_turn_state(combat, actor.id)
     prompt = state.get(KEY) or {}
     kind, owner = prompt.get('weapon_dice_parent'), prompt.get('weapon_dice_owner_id')
@@ -81,11 +81,21 @@ def resolve_reaction_weapon_dice(session, combat, actor, req):
             or req.combat_id != str(combat.id) or req.pending_spell_id
             or req.pending_reaction_id != prompt.get('pending_reaction_id')
             or req.pending_reaction_id != frame['weapon_dice']['pending_reaction_id']
+            or str(actor.id) != (frame.get('actor_id') if kind == 'commanders' else (frame.get('request') or {}).get('character_id'))
+            or frame.get('target_id') != prompt.get('target_id')
             or req.target_id not in {None, prompt['target_id']}):
         raise HTTPException(409, '原反应攻击的武器骰选择已变化，请刷新。')
     saved = frame['weapon_dice']
     attack = saved['attack']
-    updated = choose_dice(attack['damage_roll'], prompt['faces'], req)
+    from services.combat_reaction_attack_absence_service import reaction_attack_absence, require_saved_reaction_positions
+    absence = await reaction_attack_absence(db, session, actor, prompt['target_id'])
+    if any(absence):
+        from services.combat_weapon_dice_choice_service import selected_dice
+        selected_dice(attack['damage_roll'], req)
+        require_saved_reaction_positions(combat, actor.id, prompt['target_id'], saved['context'], absence)
+        updated = deepcopy(attack['damage_roll'])
+    else:
+        updated = choose_dice(attack['damage_roll'], prompt['faces'], req)
     profile = saved['context']['attack_attacker_derived']['_weapon_profile']
     attack['damage_roll'] = updated
     attack['damage'] = max(0, sum(updated['rolls']) + sum(updated.get('critical_rolls', []))
@@ -98,7 +108,9 @@ def resolve_reaction_weapon_dice(session, combat, actor, req):
     save_turn_state(combat, owner, owner_state)
     return {'action': 'reaction', 'actor_id': str(actor.id), 'reaction_type': req.reaction_type,
         'reaction_resolved': True, 'pending_reaction_id': req.pending_reaction_id,
-        'weapon_dice_choice': updated, 'narration': f'{actor.name}完成巨武器选择，继续原反应攻击。'}
+        'weapon_dice_choice': updated,
+        **({'cancelled': True, 'cancellation_reason': 'participant_absent'} if any(absence) else {}),
+        'narration': '攻击参与者已离场，保留原武器骰，不再重掷。' if any(absence) else f'{actor.name}完成巨武器选择，继续原反应攻击。'}
 
 
 async def finish_saved_weapon_attack(db, session, combat, actor, enemies, frame):

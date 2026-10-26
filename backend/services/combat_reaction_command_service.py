@@ -93,6 +93,27 @@ async def project_pending_reactions(db, combat, turn_states=None):
             pending.pop('automatic_reaction', None)
             if automatic:
                 pending['automatic_reaction'] = automatic
+        if getattr(combat, 'session_id', None) and any(state.get(key) for key in (
+                'pending_weapon_dice', 'pending_commanders_attack', 'pending_riposte')):
+            from models import Session
+            from services.combat_reaction_attack_absence_service import reaction_attack_absence
+            session = await db.get(Session, combat.session_id)
+            for key in ('pending_weapon_dice', 'pending_commanders_attack', 'pending_riposte'):
+                pending = state.get(key)
+                if not pending or (key == 'pending_weapon_dice' and not pending.get('weapon_dice_parent')):
+                    continue
+                actor = await db.get(Character, actor_id)
+                target_id = pending.get('attacker_id') or pending.get('target_id')
+                absent = any(await reaction_attack_absence(db, session, actor, target_id))
+                if absent:
+                    pending.update(options=[], can_react=True, cancellation_reason='participant_absent',
+                        context='攻击参与者已离场。结束原攻击，保留原骰点与已付成本，不新增反应、优势骰或伤害。')
+                elif key == 'pending_commanders_attack':
+                    options = []
+                    for option in pending.get('options', []):
+                        if not any(await reaction_attack_absence(db, session, actor, option.get('target_id'))):
+                            options.append(option)
+                    pending['options'] = options
         for key in ('pending_ready_trigger', 'pending_opportunity_trigger'):
             if state.get(key):
                 from services.combat_reaction_attack_maneuver_service import project_launch_options

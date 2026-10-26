@@ -4,6 +4,24 @@ import ReactionPrompt from '../ReactionPrompt'
 import { getPendingReactionPrompt } from '../../../utils/combatSession'
 
 it.each([
+  ['pending_commanders_attack', 'commanders_strike'], ['pending_riposte', 'melee_attack_missed'],
+])('closes an absent %s without spending another reaction and keeps uncertain retries locked', (key, trigger) => {
+  const onCancel = vi.fn(), onReact = vi.fn()
+  const prompt = getPendingReactionPrompt({ [key]: {
+    trigger, reactor_character_id: 'hero', target_id: 'enemy', pending_reaction_id: 'saved-reaction', combat_id: 'battle',
+    cancellation_reason: 'participant_absent', options: [], context: '参与者已离场，结束原攻击，保留已付成本。',
+  } }, 'hero')
+  const view = render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onReact={onReact} onCancel={onCancel} />)
+  fireEvent.click(screen.getByRole('button', { name: '结束已取消的攻击' }))
+  expect(onCancel).toHaveBeenCalledWith(expect.objectContaining({ pending_reaction_id: 'saved-reaction', combat_id: 'battle' }))
+  expect(onReact).not.toHaveBeenCalled()
+  view.rerender(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onReact={onReact} onCancel={onCancel} retryPending />)
+  expect(screen.getByRole('button', { name: '结束已取消的攻击' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: '重试上次反应' }))
+  expect(onReact).toHaveBeenCalledWith()
+})
+
+it.each([
   ['hazard', '结束已取消的环境伤害', '本次环境伤害已取消，原骰点和移动消耗保留。'],
   ['concentration', '结束已失效的专注豁免', '旧专注等待已结束，先前伤害保留。'],
 ])('closes absent %s choices with a specific explanation and restores the saved retry', (action, label, context) => {

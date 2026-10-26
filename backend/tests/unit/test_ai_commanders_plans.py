@@ -9,7 +9,7 @@ from services.combat_ai_options import build_decision_options, select_decision
     ('source_far', True), ('used', False), ('incapacitated', False), ('dead', False),
     ('unperceived', False), ('other_plane', False), ('target_plane', False),
     ('not_in_combat', False), ('no_dice', False), ('bonus_used', False), ('unknown', False),
-    ('no_ammo', False), ('out_of_range', False)])
+    ('no_ammo', False), ('out_of_range', False), ('source_absent', False), ('ally_absent', False), ('target_absent', False)])
 def test_commanders_candidates_bind_actual_weapon_and_resources(mode, eligible):
     actor = {'id': 'ai', 'name': 'AI', 'char_class': 'Fighter', 'subclass': 'Battle Master', 'level': 10,
         'hp_current': 40, 'derived': {'hp_max': 40}, 'turn_state': {},
@@ -19,6 +19,10 @@ def test_commanders_candidates_bind_actual_weapon_and_resources(mode, eligible):
         'equipment': {'weapons': [{'name': 'Longsword', 'equipped': True}]}}
     target = {'id': 'enemy', 'name': 'Enemy', 'hp_current': 100, 'derived': {'hp_max': 100}}
     positions = {'ai': {'x': 5, 'y': 6}, 'friend': {'x': 5, 'y': 5}, 'enemy': {'x': 6, 'y': 5}}
+    if mode.endswith('_absent'):
+        absent = {'source_absent': actor, 'ally_absent': friend, 'target_absent': target}[mode]
+        absent['class_resources'] = {**absent.get('class_resources', {}),
+            'banishment': {'combat_id': 'combat', 'cast_id': 'saved-away', 'status': 'active'}}
     if mode in {'ranged', 'both', 'no_ammo'}:
         friend['equipment'] = {'weapons': [{'name': 'Longbow', 'equipped': True, 'ammo': 0 if mode == 'no_ammo' else 10}]}
         if mode != 'both': positions['enemy'] = {'x': 9, 'y': 5}

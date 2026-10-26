@@ -468,7 +468,7 @@ async def _use_reaction(
     if ts.get('pending_weapon_dice'):
         if ts['pending_weapon_dice'].get('weapon_dice_parent'):
             from services.combat_reaction_weapon_dice_service import resolve_reaction_weapon_dice
-            return resolve_reaction_weapon_dice(session, combat, player, req)
+            return await resolve_reaction_weapon_dice(db, session, combat, player, req)
         from services.combat_weapon_dice_choice_service import resolve_active_choice
         response = await resolve_active_choice(db, session=session, combat=combat, character=player, req=req)
         return await _project_ai_control_prompts_for_user(db, session, user_id, response)

@@ -15,20 +15,21 @@ def commanded_options(actor, friends, enemies, positions, grid_data):
     from services.combat_ammunition_service import consume_attack_weapon_resource, character_melee_reach, choose_attack_weapon
     from services.combat_attack_roll_service import CombatAttackRollError
     from services.combat_charmed_service import is_charmed_by_target
-    if not available_bonus(actor, 'commanders'):
+    from services.combat_banishment_service import is_banished
+    if is_banished(actor) or not available_bonus(actor, 'commanders'):
         return []
     combat = SimpleNamespace(entity_positions=positions, grid_data=grid_data or {})
     source = SimpleNamespace(**{**actor, 'conditions': actor.get('conditions') or []})
     options = []
     for ally in friends:
-        if (str(ally['id']) == str(actor['id']) or not ally.get('in_combat', True)
+        if (str(ally['id']) == str(actor['id']) or is_banished(ally) or not ally.get('in_combat', True)
                 or ally.get('hp_current', 0) <= 0 or not can_take_reaction(ally)
                 or (ally.get('turn_state') or {}).get('reaction_used')
                 or ally.get('current_plane', 'material') != actor.get('current_plane', 'material')
                 or not can_perceive_rally(source, SimpleNamespace(**{**ally, 'conditions': ally.get('conditions') or []}), combat)):
             continue
         for target in visible_targets(ally, enemies, positions, grid_data):
-            if target.get('current_plane', 'material') != ally.get('current_plane', 'material'):
+            if is_banished(target) or target.get('current_plane', 'material') != ally.get('current_plane', 'material'):
                 continue
             if is_charmed_by_target(ally.get('conditions') or [], ally.get('condition_durations') or {}, target['id']):
                 continue

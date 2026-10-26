@@ -62,6 +62,10 @@ def waiting_response(db, session, combat, actor, req, frame, *, prompt=None, can
         'trigger_attack': frame['pending']['attack'], 'attack_rolled': False, 'awaiting_attack': bool(prompt),
         'resolution': 'interrupted' if cancelled else 'before_attack', 'damage': 0 if cancelled else None,
         'maneuver': frame['maneuver'], 'superiority_dice_remaining': actor.class_resources['superiority_dice_remaining']}
+    if cancelled == 'participant_absent':
+        from services.combat_reaction_attack_absence_service import cancelled_reaction_effect
+        effect.update(cancelled_reaction_effect(frame))
+        narration = f'{actor.name}的反击参与者已离场，结束原攻击，保留原骰点和已付成本。'
     response = {'action': 'reaction', 'actor_id': str(actor.id), 'combat_id': str(combat.id),
         'combat_revision': combat_revision_after_commit(db, session), 'reaction_type': req.reaction_type,
         'pending_reaction_id': req.pending_reaction_id, 'reaction_resolved': True, 'reaction_prompt': prompt,

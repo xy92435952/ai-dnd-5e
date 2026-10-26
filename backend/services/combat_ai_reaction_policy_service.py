@@ -10,6 +10,9 @@ async def automatic_riposte_choice(db, session, combat, actor, pending):
     if not actor or not session or not is_ai_controlled(session, actor):
         return None
     target = await incoming_damage_source(db, session, pending['attacker_id'])
+    from services.combat_banishment_service import is_banished
+    if is_banished(actor) or is_banished(target):
+        return 'decline'
     hp = target.get('hp_current', 0) if isinstance(target, dict) else getattr(target, 'hp_current', 0)
     return ('riposte' if target and hp > 0 and riposte_option(actor, combat, pending)
         and plane_of(actor, session) == plane_of(target, session) else 'decline')

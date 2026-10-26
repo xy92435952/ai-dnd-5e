@@ -67,6 +67,10 @@ def _save_commanded_pause(db, session, combat, character, frame, req, *, prompt=
         'damage': None if prompt else 0, 'resolution': 'interrupted' if cancelled else 'before_attack'}
     narration = (f'{character.name}的指挥攻击无法继续：{cancelled}；尚未掷骰。' if cancelled else
         f'{character.name}已用反应接受指挥攻击，等待护卫选择，尚未掷骰。')
+    if cancelled == 'participant_absent':
+        from services.combat_reaction_attack_absence_service import cancelled_reaction_effect
+        effect.update(cancelled_reaction_effect(frame))
+        narration = f'{character.name}的指挥攻击参与者已离场，结束原攻击，保留原骰点和已付成本。'
     response = {'action': 'reaction', 'actor_id': str(character.id), 'reaction_type': req.reaction_type,
         'pending_reaction_id': req.pending_reaction_id, 'reaction_resolved': True,
         'reaction_prompt': prompt, 'pending_save': bool(prompt), 'awaiting_attack': bool(prompt),
@@ -85,6 +89,7 @@ def _save_commanded_pause(db, session, combat, character, frame, req, *, prompt=
 
 
 async def offer_commanders_strike(db, *, session, combat, actor, target_id):
+    from services.combat_banishment_service import is_banished
     state = get_turn_state(combat, actor.id)
     if state.get('bonus_action_used'):
         raise CombatManeuverError(400, '指挥官突击需要一个未使用的附赠动作。')
@@ -96,7 +101,7 @@ async def offer_commanders_strike(db, *, session, combat, actor, target_id):
     allies = await CharacterRoster(db, session).party()
     ally = next((entry for entry in allies if str(entry.id) == str(target_id) and entry.id != actor.id), None)
     if (not ally or not any(str(entry['character_id']) == str(ally.id) for entry in combat.turn_order)
-            or not can_take_reaction(ally) or get_turn_state(combat, ally.id).get('reaction_used')
+            or is_banished(ally) or not can_take_reaction(ally) or get_turn_state(combat, ally.id).get('reaction_used')
             or plane_of(actor, session) != plane_of(ally, session)
             or not can_perceive_rally(actor, ally, combat) or not await character_operator(db, session, ally)):
         raise CombatManeuverError(409, '请选择能看见或听见你、尚可使用反应的同伴。')
@@ -120,6 +125,9 @@ async def offer_commanders_strike(db, *, session, combat, actor, target_id):
     for entry in combat.turn_order:
         target = str(entry['character_id'])
         if target == str(ally.id):
+            continue
+        from services.combat_incoming_attack_service import incoming_damage_source
+        if is_banished(await incoming_damage_source(db, session, target)):
             continue
         name = names.get(target) or entry.get('name') or target
         for ranged in (False, True):
@@ -160,14 +168,22 @@ async def resolve_commanders_attack(db, *, session, combat, character, req, cont
     frame = deepcopy(continuation if continuation is not None else source_state.get(FRAME))
     if continuation is None and (not frame or prompt.get('pending_reaction_id') != req.pending_reaction_id
             or req.combat_id != str(combat.id) or frame['turn_token'] != turn_token(combat)
+            or req.pending_spell_id or frame.get('actor_id') != str(character.id)
             or req.reaction_type not in {'decline', 'commanders_melee', 'commanders_ranged'}):
         raise HTTPException(409, '指挥官突击的触发已改变，请刷新。')
     if continuation is None and req.target_id is not None and not any(opt['target_id'] == req.target_id for opt in prompt['options']):
         raise HTTPException(409, '目标不属于这次指挥攻击。')
+    if continuation is None and req.reaction_type != 'decline' and not any(
+            opt['type'] == req.reaction_type and opt['target_id'] == req.target_id for opt in prompt['options']):
+        raise HTTPException(409, '目标或攻击方式不属于这次指挥攻击。')
+    from services.combat_reaction_attack_absence_service import reaction_attack_absence, cancelled_reaction_effect
+    cancelled = any(await reaction_attack_absence(db, session, character, req.target_id))
+    if continuation is not None and cancelled:
+        return _save_commanded_pause(db, session, combat, character, frame, req, cancelled='participant_absent')
     effect = {'type': 'reaction', 'reaction_type': req.reaction_type, 'source_id': frame['source_id']}
     next_prompt = None
     target_state = None
-    if req.reaction_type != 'decline':
+    if req.reaction_type != 'decline' and not cancelled:
         if continuation is None and (not can_take_reaction(character) or state.get('reaction_used')
                 or not any(opt['type'] == req.reaction_type and opt['target_id'] == req.target_id for opt in prompt['options'])):
             raise HTTPException(409, '当前无法执行这次指挥攻击，可以保留反应并放弃。')
@@ -236,6 +252,9 @@ async def resolve_commanders_attack(db, *, session, combat, character, req, cont
         state.pop(PROMPT)
         save_turn_state(combat, character.id, state)
         narration = f'{character.name}放弃指挥官突击，保留反应。'
+        if cancelled:
+            effect.update(cancelled_reaction_effect(), target_id=req.target_id)
+            narration = f'{character.name}的指挥攻击参与者已离场，结束这次机会，保留反应和指挥者已付成本。'
     frame.update(phase='effects', reaction_key=f'reaction:{req.pending_reaction_id}',
         reaction_payload=reaction_command_payload(req))
     source_state = get_turn_state(combat, frame['source_id'])
@@ -350,7 +369,7 @@ async def finish_commanders_reaction(db, *, session_id, req, user_id, resolve_re
                 turn_state=public_state(get_turn_state(combat, actor.id)), dice_result=deepcopy(effect),
                 class_resources=dict(actor.class_resources or {}))
             if target: root['target_state'] = build_character_target_state(target)
-            if not prompt and effect.get('attack'):
+            if not prompt and effect.get('attack') and not effect.get('cancelled'):
                 root['narration'] = (f'{actor.name}的指挥攻击结算完成，造成{effect["damage"]}点伤害。'
                     if effect['attack']['hit'] else f'{actor.name}的指挥攻击未命中，后续反应已结束。')
             if key == frame['reaction_key']: response = root
