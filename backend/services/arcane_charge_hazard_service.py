@@ -18,11 +18,13 @@ async def resume_arcane_charge_hazard(db, *, session, combat, character, req, co
     from services.combat_outcome_service import check_and_cleanup_combat_outcome
     from services.combat_service import CombatService
     from schemas.ws_events import CombatUpdate
+    from services.combat_hazard_absence_service import hazard_position_matches, clear_absent_hazard_position
     state = get_turn_state(combat, character.id)
     current = (combat.turn_order or [])[combat.current_turn_index]
     if (not state.get('arcane_charge_used') or str(current.get('character_id')) != str(character.id)
-            or (combat.entity_positions or {}).get(str(character.id)) != continuation['position']):
+            or not hazard_position_matches(combat, character, continuation)):
         raise HTTPException(409, '奥能冲锋的落点或所属回合已经改变，请刷新。')
+    clear_absent_hazard_position(combat, character)
     from services.combat_hazard_concentration_service import apply_hazard_with_concentration, refresh_hazard_receipts
     hazard, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
         character=character, continuation=continuation, save=save, req=req)
@@ -33,7 +35,7 @@ async def resume_arcane_charge_hazard(db, *, session, combat, character, req, co
             dice_result={'hazard': hazard}))
         over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
             enemies=list((session.game_state or {}).get('enemies') or []), check_combat_over=CombatService().check_combat_over)
-    target = {**_class_feature_entity_state(character), 'position': deepcopy(continuation['position'])}
+    target = {**_class_feature_entity_state(character), 'position': deepcopy((combat.entity_positions or {}).get(str(character.id)))}
     response = {**hazard_choice_response(character, req, hazard, save, narration, prompt=prompt,
         concentration=bool(continuation.get('completed_hazard'))),
         'actor_id': str(character.id), 'actor_state': target, 'target_state': target,

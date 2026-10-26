@@ -24,7 +24,8 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
         cancelled = await cancel_absent_hazard_choice(db, session=session, combat=combat,
             character=character, req=req, pending=pending)
         if cancelled is not None:
-            return cancelled
+            from api.combat._shared import _project_ai_control_prompts_for_user
+            return await _project_ai_control_prompts_for_user(db, session, user_id, cancelled)
     if continuation['kind'] == 'maneuver_save':
         from services.combat_maneuver_save_service import cancel_absent_movement_save
         cancelled = await cancel_absent_movement_save(db, session=session, combat=combat,

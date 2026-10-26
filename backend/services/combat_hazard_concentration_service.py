@@ -61,12 +61,11 @@ async def apply_hazard_with_concentration(db, *, session, combat, character, con
 async def resume_hazard_concentration(db, *, session, combat, character, req, continuation, save):
     from services.combat_hazard_decision_service import resume_hazard_save
     from services.combat_hazard_absence_service import hazard_position_matches, SOURCES
-    if (continuation.get('source') not in {'ordinary_move', 'reaction_move', 'pushing', 'turn_start', 'arcane_charge'}
+    if (continuation.get('source') not in SOURCES
             or not continuation.get('completed_hazard')
             or character.concentration != continuation['check']['spell_name']
             or req.target_id not in {None, str(character.id)} or req.pending_spell_id
-            or (not hazard_position_matches(combat, character, continuation) if continuation.get('source') in SOURCES
-                else (combat.entity_positions or {}).get(str(character.id)) != continuation['position'])):
+            or not hazard_position_matches(combat, character, continuation)):
         raise HTTPException(409, '环境伤害的专注选择、法术或位置已经改变，请刷新。')
     check = {**deepcopy(continuation['check']), 'roll_result': deepcopy(save), 'broke': not save['success']}
     result = deepcopy(continuation['completed_hazard'])

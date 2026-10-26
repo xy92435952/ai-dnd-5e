@@ -78,10 +78,12 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
     from services.state_revision_service import commit_revisioned, combat_revision_after_commit
     from api.combat._shared import _build_combat_snapshot, _broadcast_combat
     from schemas.ws_events import CombatUpdate
+    from services.combat_hazard_absence_service import hazard_position_matches, clear_absent_hazard_position
     current = (combat.turn_order or [])[combat.current_turn_index]
     if (str(current.get('character_id')) != str(character.id)
-            or (combat.entity_positions or {}).get(str(character.id)) != continuation['position']):
+            or not hazard_position_matches(combat, character, continuation)):
         raise HTTPException(409, '回合开始危险豁免的角色或位置已经改变，请刷新。')
+    clear_absent_hazard_position(combat, character)
     from services.combat_hazard_concentration_service import apply_hazard_with_concentration
     result, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
         character=character, continuation=continuation, save=save, req=req)

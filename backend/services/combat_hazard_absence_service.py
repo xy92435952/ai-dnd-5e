@@ -1,16 +1,26 @@
-"""Finish a saved movement injury decision without reviving an absent token."""
+"""Finish a saved environmental injury without reviving an absent token."""
 from copy import deepcopy
 
 from fastapi import HTTPException
 
 from services.combat_banishment_service import is_banished
 
-SOURCES = {'ordinary_move', 'reaction_move', 'pushing'}
+SOURCES = {'ordinary_move', 'reaction_move', 'pushing', 'turn_start', 'arcane_charge'}
 
 
 def hazard_position_matches(combat, character, continuation):
     live = (combat.entity_positions or {}).get(str(character.id))
     return live == continuation['position'] or (live is None and is_banished(character))
+
+
+def clear_absent_hazard_position(combat, character):
+    """Called only after the original standalone hazard position was validated."""
+    if is_banished(character) and str(character.id) in (combat.entity_positions or {}):
+        from sqlalchemy.orm.attributes import flag_modified
+        positions = dict(combat.entity_positions)
+        positions.pop(str(character.id))
+        combat.entity_positions = positions
+        flag_modified(combat, 'entity_positions')
 
 
 def cancelled_hazard_stage(character, continuation):
@@ -54,7 +64,7 @@ async def cancel_absent_hazard_choice(db, *, session, combat, character, req, pe
     state.pop('pending_indomitable', None)
     save_turn_state(combat, character.id, state)
     from services.combat_hazard_decision_service import resume_hazard_save
-    # Each movement family still validates its exact participant, depth, cursor
-    # and paid parent before persisting the completed decision atomically.
+    # Each family still validates its original participant, turn, position and
+    # paid parent before persisting the completed decision atomically.
     return await resume_hazard_save(db, session=session, combat=combat, character=character, req=req,
         continuation={**deepcopy(continuation), 'completed_hazard': result}, save=save)

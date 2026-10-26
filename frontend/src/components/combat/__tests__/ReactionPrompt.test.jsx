@@ -22,7 +22,7 @@ it.each([
 })
 
 it.each([
-  ['hazard', '结束已取消的环境伤害', '本次环境伤害已取消，原骰点和移动消耗保留。'],
+  ['hazard', '结束已取消的环境伤害', '本次环境伤害已取消，原骰点和已付成本保留。'],
   ['concentration', '结束已失效的专注豁免', '旧专注等待已结束，先前伤害保留。'],
 ])('closes absent %s choices with a specific explanation and restores the saved retry', (action, label, context) => {
   const onCancel = vi.fn(), onReact = vi.fn()
