@@ -101,6 +101,10 @@ async def resume_ready_attack(db, *, session, combat, actor, enemies, frame, com
 
 
 async def resolve_movement_precision(db, *, session, combat, character, req):
+    from services.combat_movement_attack_absence_service import cancel_absent_movement_choice
+    cancelled = await cancel_absent_movement_choice(db, session=session, combat=combat, character=character, req=req)
+    if cancelled is not None:
+        return cancelled
     if (get_turn_state(combat, character.id).get(FRAME) or {}).get('maneuver_stage') == 'gwf':
         from services.combat_weapon_dice_choice_service import resolve_movement_choice
         return await resolve_movement_choice(db, session=session, combat=combat, character=character, req=req)

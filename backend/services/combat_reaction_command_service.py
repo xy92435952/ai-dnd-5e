@@ -80,7 +80,16 @@ async def project_pending_reactions(db, combat, turn_states=None):
         if state.get('pending_movement_maneuver'):
             from services.battle_master_service import known_maneuvers
             actor = await db.get(Character, actor_id)
-            if state['pending_movement_maneuver'].get('maneuver_stage') == 'hit':
+            from models import Session
+            from services.combat_movement_attack_absence_service import movement_attack_absence
+            session = await db.get(Session, combat.session_id) if getattr(combat, 'session_id', None) else None
+            frame = (combat.turn_states or {}).get(actor_id, {}).get('movement_attack_continuation') or {}
+            absent = session and frame and any(await movement_attack_absence(db, session, actor, frame))
+            if absent:
+                state['pending_movement_maneuver'].update(options=[], can_react=True,
+                    cancellation_reason='participant_absent',
+                    context='攻击者或目标已离场。确认结束原攻击，保留原骰点和已付成本，不再消耗资源或结算伤害。')
+            elif state['pending_movement_maneuver'].get('maneuver_stage') == 'hit':
                 from services.combat_movement_hit_maneuver_service import project_movement_hit_options
                 project_movement_hit_options(actor, state['pending_movement_maneuver'])
             elif state['pending_movement_maneuver'].get('maneuver_stage') != 'gwf' and (not actor or 'precision' not in known_maneuvers(actor) or (actor.class_resources or {}).get('superiority_dice_remaining', 0) <= 0):

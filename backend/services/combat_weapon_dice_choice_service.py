@@ -53,15 +53,22 @@ def make_prompt(combat, actor, target_id, roll, sides):
         'options': [{'type': 'gwf_reroll', 'label': '重掷所选武器骰'}]}
 
 
-def choose_dice(roll, sides, req):
-    original = deepcopy(roll)
+def selected_dice(roll, req):
+    """Validate a selection without rolling, including a cancelled old request."""
     selected = req.gwf_dice if req.reaction_type == 'gwf_reroll' else []
-    entries = dice_entries(original)
+    entries = dice_entries(roll)
     allowed = {d['index'] for d in entries if d['value'] in (1, 2)}
     if (req.reaction_type not in {'gwf_reroll', 'decline'} or selected is None
             or len(selected) != len(set(selected)) or not set(selected).issubset(allowed)
-            or original.get('gwf_decided')):
+            or roll.get('gwf_decided')):
         raise HTTPException(409, '只能选择本次原值为1或2的武器伤害骰，每颗最多重掷一次。')
+    return selected
+
+
+def choose_dice(roll, sides, req):
+    original = deepcopy(roll)
+    selected = selected_dice(original, req)
+    entries = dice_entries(original)
     updated = deepcopy(original)
     updated['gwf_original_rolls'] = list(original.get('rolls', []))
     updated['critical_gwf_original_rolls'] = list(original.get('critical_rolls', []))

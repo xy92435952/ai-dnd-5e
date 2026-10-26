@@ -3,6 +3,27 @@ import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 import { getPendingReactionPrompt } from '../../../utils/combatSession'
 
+it.each(['precision', 'hit', 'gwf'])('closes an absent %s movement attack with saved dice and no new choice', stage => {
+  const onCancel = vi.fn(), onReact = vi.fn()
+  const prompt = getPendingReactionPrompt({ reaction_used: true, pending_movement_maneuver: {
+    trigger: stage === 'gwf' ? 'weapon_damage_dice' : 'weapon_attack_roll', maneuver_stage: stage,
+    pending_reaction_id: 'cancel-move', combat_id: 'battle', target_id: 'enemy',
+    cancellation_reason: 'participant_absent', options: [], faces: 6,
+    dice: [{ index: 0, value: 1 }, { index: 1, value: 4 }],
+    context: '攻击者或目标已离场。确认结束原攻击，保留原骰点和已付成本。',
+  } }, 'hero')
+  const view = render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onCancel={onCancel} onReact={onReact} />)
+  expect(screen.queryByRole('button', { name: /重掷所选/ })).not.toBeInTheDocument()
+  if (stage === 'gwf') expect(screen.getByRole('checkbox', { name: '第 1 颗：1 / d6' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: '结束已取消的攻击' }))
+  expect(onCancel).toHaveBeenCalledWith(expect.objectContaining({ pending_reaction_id: 'cancel-move', combat_id: 'battle' }))
+  expect(onReact).not.toHaveBeenCalled()
+  view.rerender(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onCancel={onCancel} onReact={onReact} retryPending />)
+  expect(screen.getByRole('button', { name: '结束已取消的攻击' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: stage === 'gwf' ? '重试上次选择' : '重试上次战技' }))
+  expect(onReact).toHaveBeenCalledWith()
+})
+
 it.each([
   ['pending_attack_reaction', 'incoming_attack', 'before_hit_confirmation', false],
   ['pending_attack_reaction', 'incoming_attack', 'before_hit_confirmation', true],
