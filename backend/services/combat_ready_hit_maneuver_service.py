@@ -55,19 +55,40 @@ async def resolve_ready_hit_confirmation(db, *, session, combat, character, req)
     actor_id = incoming.get('movement_hit_confirmation')
     state = get_turn_state(combat, actor_id)
     frame = deepcopy(state.get(FRAME) or {})
+    source = await db.get(Character, actor_id)
+    if source is None or str(source.session_id) != str(session.id):
+        raise HTTPException(409, '原准备攻击者已不存在，请刷新。')
+    from services.combat_banishment_service import is_banished
+    source_absent, target_absent = is_banished(source), is_banished(character)
+    actor_position = (combat.entity_positions or {}).get(actor_id)
+    target_position = (combat.entity_positions or {}).get(str(character.id))
     if (frame.get('source') != 'ready' or frame.get('maneuver_stage') != 'hit_confirmation'
             or frame.get('defense_id') != req.pending_reaction_id or req.pending_spell_id
             or req.reaction_type not in {'shield', 'decline'} or req.target_id not in {None, actor_id}
             or frame.get('turn_token') != turn_token(combat)
             or frame.get('context', {}).get('target_id') != str(character.id)
-            or frame.get('actor_position') != (combat.entity_positions or {}).get(actor_id)
-            or frame.get('target_position') != (combat.entity_positions or {}).get(str(character.id))
+            or (frame.get('actor_position') != actor_position and not (source_absent and actor_position is None))
+            or (frame.get('target_position') != target_position and not (target_absent and target_position is None))
             or not movement_frame(combat, frame.get('movement_owner_id'), frame.get('movement_depth', 0))):
         raise HTTPException(409, '准备攻击的命中确认已经改变，请刷新。')
     roll = frame['rolled_attack']['attack_roll']
-    source = await db.get(Character, actor_id)
-    if source is None or str(source.session_id) != str(session.id):
-        raise HTTPException(409, '原准备攻击者已不存在，请刷新。')
+    if source_absent or target_absent:
+        from services.combat_movement_attack_absence_service import cancel_absent_movement_attack
+        target_state.pop('pending_attack_reaction', None)
+        save_turn_state(combat, character.id, target_state)
+        result = cancel_absent_movement_attack(combat, actor_id=actor_id, target_id=character.id,
+            owner_id=frame['movement_owner_id'], source='ready', depth=frame.get('movement_depth', 0), rolled=True)
+        effect = {'hit_blocked': True, 'cancelled': True, 'cancellation_reason': 'participant_absent'}
+        response = {'action': 'reaction', 'actor_id': str(character.id), 'reaction_type': req.reaction_type,
+            'pending_reaction_id': req.pending_reaction_id, 'reaction_resolved': True, 'reaction_effect': effect,
+            'remaining_slots': dict(character.spell_slots or {}), 'narration': result['narration'],
+            'dice_result': {'type': 'attack_hit_confirmation', 'attack': result['attack_result'], 'reaction_effect': effect},
+            'turn_state': public_move_state(get_turn_state(combat, character.id))}
+        remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
+            actor_id=str(character.id), payload=reaction_command_payload(req), response=response)
+        db.add(GameLog(session_id=session.id, role='player', log_type='combat', content=result['narration'],
+            dice_result=response['dice_result']))
+        return response  # The parent move commits cancellation and all receipts atomically.
     effect = {'hit_blocked': False}
     if req.reaction_type == 'shield':
         from services.combat_action_rules_service import can_take_reaction

@@ -106,8 +106,9 @@ async def handle_ai_attack_action(
         actor=e if is_enemy else None,
         positions=positions,
     )
-    if ((resume_attack or {}).get('protection') or (resume_attack or {}).get('movement')) and (not target_data or
-            str(target_data['id']) != str(resume_attack.get('target_id'))):
+    protection_cancelled = ((resume_attack or {}).get('protection') or {}).get('cancelled') == 'participant_absent'
+    if protection_cancelled or (((resume_attack or {}).get('protection') or (resume_attack or {}).get('movement')) and (not target_data or
+            str(target_data['id']) != str(resume_attack.get('target_id')))):
         # Protection belongs to this declared target, never a fallback target.
         target_data = None
 
@@ -850,7 +851,8 @@ async def handle_ai_attack_action(
         all_narrations.append(f'↩ {actor_name} 游击撤步 {distance}ft。')
 
     if not all_narrations:
-        all_narrations.append(f"{actor_name} 的攻击已结算。" if resume_attack else f"{actor_name} 没有找到目标，跳过回合。")
+        all_narrations.append(f'{actor_name} 原攻击已因参与者离场而取消。' if protection_cancelled else
+            f"{actor_name} 的攻击已结算。" if resume_attack else f"{actor_name} 没有找到目标，跳过回合。")
 
     mechanical_narration = " | ".join(all_narrations) if len(all_narrations) > 1 else all_narrations[0]
     result_obj = first_attack_roll

@@ -202,9 +202,12 @@ export function getPendingReactionPrompt(turnState, playerId) {
     reactor_character_id: turnState.pending_riposte.reactor_character_id || playerId,
   }
 
-  if (turnState.reaction_used) return null
-
   const attackReaction = turnState.pending_attack_reaction
+  const closingAbsentAttack = attackReaction?.cancellation_reason === 'participant_absent'
+    && ['before_damage', 'before_hit_confirmation'].includes(attackReaction.resolution_stage)
+    && attackReaction.can_react === true
+  if (turnState.reaction_used && !closingAbsentAttack) return null
+
   if (attackReaction?.trigger === 'incoming_attack' && attackReaction.can_react !== false) {
     const targetId = attackReaction.attacker_id || attackReaction.target_id || null
     return normalizePendingReactionPrompt({

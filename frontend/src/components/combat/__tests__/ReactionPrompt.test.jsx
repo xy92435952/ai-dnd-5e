@@ -3,6 +3,30 @@ import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 import { getPendingReactionPrompt } from '../../../utils/combatSession'
 
+it.each([
+  ['pending_attack_reaction', 'incoming_attack', 'before_hit_confirmation', false],
+  ['pending_attack_reaction', 'incoming_attack', 'before_hit_confirmation', true],
+  ['pending_attack_reaction', 'incoming_attack', 'before_damage', true],
+  ['pending_protection', 'ally_attack_declared', 'before_attack', false],
+])('restores %s (%s/%s/used=%s) after absence and locks uncertain retries', (key, trigger, stage, reactionUsed) => {
+  const onCancel = vi.fn(), onReact = vi.fn()
+  const context = '攻击参与者已离场，确认结束，不消耗反应或法术位。'
+  const prompt = getPendingReactionPrompt({ reaction_used: reactionUsed, [key]: {
+    trigger, resolution_stage: stage, reactor_character_id: 'hero', attacker_id: 'enemy', target_id: 'enemy',
+    pending_reaction_id: 'absent-choice', combat_id: 'battle', can_react: true, options: [], context,
+    cancellation_reason: 'participant_absent',
+  } }, 'hero')
+  const view = render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onCancel={onCancel} onReact={onReact} />)
+  expect(screen.getByText(context)).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /护盾术|^护卫$/ })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '放弃反应' }))
+  expect(onCancel).toHaveBeenCalledWith(expect.objectContaining({ pending_reaction_id: 'absent-choice', combat_id: 'battle' }))
+  view.rerender(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onCancel={onCancel} onReact={onReact} retryPending />)
+  expect(screen.getByRole('button', { name: '放弃反应' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: '重试上次反应' }))
+  expect(onReact).toHaveBeenCalledWith()
+})
+
 it('selects individual low weapon dice including critical dice, keeps higher dice fixed, and locks an uncertain choice', () => {
   const onReact = vi.fn(), onCancel = vi.fn()
   const prompt = getPendingReactionPrompt({ pending_weapon_dice: { trigger: 'weapon_damage_dice',

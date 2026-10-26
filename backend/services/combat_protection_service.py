@@ -149,6 +149,10 @@ async def resolve_protection(db, *, session, combat, character, req):
     attacker_state = get_turn_state(combat, owner_id)
     attacker_state[parent_key] = parent
     save_turn_state(combat, owner_id, attacker_state)
+    if attack_absent and pending.get('parent_kind') == 'movement':
+        from services.combat_movement_attack_absence_service import cancel_absent_movement_attack
+        cancel_absent_movement_attack(combat, actor_id=pending['attacker_id'], target_id=pending['protected_id'],
+            owner_id=context.get('movement_owner_id') or pending['protected_id'], source=parent['source'])
     narration = (f'{character.name} 举盾护卫 {pending["protected_name"]}，本次攻击加入劣势。' if used
         else f'{character.name} 放弃本次护卫，保留反应。')
     if attack_absent or guard_absent:

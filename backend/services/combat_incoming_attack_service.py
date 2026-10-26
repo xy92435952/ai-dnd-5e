@@ -216,7 +216,8 @@ async def incoming_damage_source(db, session, actor_id):
 async def incoming_attack_absent(db, session, character, pending):
     """Presence invalidates saved attacks only before their HP checkpoint."""
     from services.combat_banishment_service import is_banished
-    if pending.get('resolution_stage') != 'before_damage' or not pending.get('is_attack', True):
+    before_hit = pending.get('resolution_stage') == 'before_hit_confirmation' and pending.get('movement_hit_confirmation')
+    if (pending.get('resolution_stage') != 'before_damage' and not before_hit) or not pending.get('is_attack', True):
         return False
     source = await incoming_damage_source(db, session, pending.get('attacker_id'))
     return is_banished(character) or is_banished(source)

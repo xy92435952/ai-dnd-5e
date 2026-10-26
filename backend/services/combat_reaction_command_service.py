@@ -45,6 +45,18 @@ async def project_pending_reactions(db, combat, turn_states=None):
     from services.combat_reaction_spell_timing_service import reaction_spell_error
     states = deepcopy(turn_states if turn_states is not None else combat.turn_states or {})
     for actor_id, state in states.items():
+        if state.get('pending_protection') and getattr(combat, 'session_id', None):
+            from models import Session
+            from services.combat_banishment_service import is_banished
+            from services.combat_incoming_attack_service import incoming_damage_source
+            session = await db.get(Session, combat.session_id)
+            pending = state['pending_protection']
+            guard = await db.get(Character, actor_id)
+            source = await incoming_damage_source(db, session, pending['attacker_id'])
+            target = await db.get(Character, pending['protected_id'])
+            if is_banished(source) or is_banished(target) or is_banished(guard):
+                pending.update(options=[], can_react=True,
+                    context='参与者已离场。确认结束本次护卫，不消耗反应；仍可进行的原行动将继续。')
         if state.get('pending_riposte') and getattr(combat, 'session_id', None):
             from models import Session
             from services.combat_ai_reaction_policy_service import automatic_riposte_choice
@@ -89,12 +101,12 @@ async def project_pending_reactions(db, combat, turn_states=None):
                 continue
             identity = reaction_identity(combat, actor_id, pending)
             prompt = None
-            if actor and getattr(combat, 'session_id', None) and key == 'pending_attack_reaction' and pending.get('resolution_stage') == 'before_damage':
+            if actor and getattr(combat, 'session_id', None) and key == 'pending_attack_reaction':
                 from models import Session
                 from services.combat_incoming_attack_service import incoming_attack_absent
                 session = await db.get(Session, combat.session_id)
                 if session and await incoming_attack_absent(db, session, actor, pending):
-                    state[key] = {**pending, 'can_react': True, 'options': [],
+                    state[key] = {**pending, 'can_react': True, 'options': [], 'cancellation_reason': 'participant_absent',
                         'context': '攻击者或目标已离场。确认结束本次攻击，不消耗防御反应或资源。',
                         'pending_reaction_id': identity, 'combat_id': str(combat.id),
                         'reactor_character_id': str(actor_id)}
