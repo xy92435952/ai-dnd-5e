@@ -127,7 +127,7 @@ def _merge(response, route, req):
         jump = movement['jump']
         jump['distance_travelled_feet'] = max(0, len(path) * 5 - jump['approach_feet'])
         jump['in_flight'] = jump['distance_travelled_feet'] > 0 and not jump['landed']
-        if (response.get('movement_stop') or {}).get('reason') == 'banished':
+        if (response.get('movement_stop') or {}).get('reason') == 'banished' and not jump.get('landed'):
             # Removal from this battlefield has no landing square or entry
             # hazard here, even if it interrupts a projected airborne step.
             jump.update(landed=False, in_flight=False, interrupted_by='banishment')
@@ -191,6 +191,17 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
         if not actor or (not isinstance(actor, dict) and not is_ai_controlled(session, actor)) or str(current.get('character_id')) != str(movement_value(actor, 'id', None)):
             raise HTTPException(409, 'AI移动必须属于当前AI控制的实体。')
     start = (combat.entity_positions or {}).get(req.entity_id) if combat else None
+    from services.combat_banishment_service import is_banished
+    if continuation and is_banished(actor):
+        if (continuation['request'] != req.model_dump() or continuation['turn_token'] != turn_token(combat)
+                or (start is not None and start != continuation['origin'])):
+            raise HTTPException(409, '待恢复移动的请求、位置或回合已经改变，请刷新。')
+        from services.combat_move_absence_service import cancel_absent_move
+        response = cancel_absent_move(combat, req, actor, continuation)
+        if continuation.get('route'):
+            response = _merge(response, continuation['route'], req)
+        response['narration'] = '移动者已离场，剩余路线取消；保留已经走过的距离及消耗。'
+        return await _finish_route(db, session, combat, req, response)
     from services.combat_movement_frame_service import movement_origin_matches
     absent_resume = bool(continuation and continuation.get('banished_during_ready'))
     # Legacy paused frames retain their original coarse movement interpretation.

@@ -149,6 +149,10 @@ async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_rea
             if settled.get('hit_blocked'):
                 root['hit'] = False
                 root['dice_result']['hit_blocked'] = True
+            if settled.get('cancelled'):
+                root.update(resolution='interrupted', narration='攻击者或目标已离场，本次传奇攻击取消；保留已消耗的传奇动作次数。')
+                root['log_msg'] = root['narration']
+                root['dice_result'].update(resolution='interrupted', cancelled=True)
         check = response.get('concentration_check')
         if check and req.character_id == frame['target_id']:
             root['concentration_check'] = deepcopy(check)

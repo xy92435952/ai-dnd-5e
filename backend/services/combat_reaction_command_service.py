@@ -89,6 +89,16 @@ async def project_pending_reactions(db, combat, turn_states=None):
                 continue
             identity = reaction_identity(combat, actor_id, pending)
             prompt = None
+            if actor and getattr(combat, 'session_id', None) and key == 'pending_attack_reaction' and pending.get('resolution_stage') == 'before_damage':
+                from models import Session
+                from services.combat_incoming_attack_service import incoming_attack_absent
+                session = await db.get(Session, combat.session_id)
+                if session and await incoming_attack_absent(db, session, actor, pending):
+                    state[key] = {**pending, 'can_react': True, 'options': [],
+                        'context': '攻击者或目标已离场。确认结束本次攻击，不消耗防御反应或资源。',
+                        'pending_reaction_id': identity, 'combat_id': str(combat.id),
+                        'reactor_character_id': str(actor_id)}
+                    continue
             if actor and not state.get("reaction_used"):
                 if key == "pending_attack_reaction":
                     event = (pending.get("events") or [{}])[0]

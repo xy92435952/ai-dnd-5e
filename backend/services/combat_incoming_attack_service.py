@@ -45,6 +45,8 @@ def capture_incoming_hit(character, *, attacker_id, attacker_name, attack_roll, 
 async def offer_incoming_reaction(db, session, combat, character, pending):
     if not pending or not await character_operator(db, session, character):
         return None
+    if await incoming_attack_absent(db, session, character, pending):
+        return None
     if pending.get("resolution_stage") == "after_damage":
         attacker = await incoming_damage_source(db, session, pending['attacker_id'])
         if not attacker or not resolve_counterspell_eligibility(reactor=character,
@@ -77,6 +79,16 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
     New triggers retain raw typed damage until the reaction is chosen. Old saves
     without damage_basis already applied defenses and retain their original basis.
     """
+    if await incoming_attack_absent(db, session, character, pending):
+        # This is an unapplied attack, not ongoing damage or retaliation from
+        # an already-applied hit. Do not roll, pay a defense, or apply riders.
+        return {'damage': 0, 'damage_before_reaction': int(pending['events'][0]['damage']),
+            **{key: pending[key] for key in ('movement_sweep_id', 'movement_sweep_actor_id',
+                'active_sweep_id', 'active_sweep_retaliation') if key in pending},
+            'damage_basis': pending.get('damage_basis', 'defended_legacy'),
+            'hit_blocked': True, 'cancelled': True, 'cancellation_reason': 'participant_absent',
+            'target_state': {**build_character_target_state(character), 'target_name': character.name},
+            'reaction_prompt': None, 'concentration_check': None}
     automatic = None
     if reaction_type is None and not damage_prevented and not hit_blocked:
         from services.combat_parry_service import automatic_parry
@@ -201,8 +213,20 @@ async def incoming_damage_source(db, session, actor_id):
     return character if character and str(character.session_id) == str(session.id) else None
 
 
+async def incoming_attack_absent(db, session, character, pending):
+    """Presence invalidates saved attacks only before their HP checkpoint."""
+    from services.combat_banishment_service import is_banished
+    if pending.get('resolution_stage') != 'before_damage' or not pending.get('is_attack', True):
+        return False
+    source = await incoming_damage_source(db, session, pending.get('attacker_id'))
+    return is_banished(character) or is_banished(source)
+
+
 async def offer_after_incoming_damage(db, session, combat, character, pending, damage):
     attacker = await incoming_damage_source(db, session, pending['attacker_id'])
+    from services.combat_banishment_service import is_banished
+    if is_banished(character) or is_banished(attacker):
+        return None
     hp = attacker.get('hp_current', 0) if isinstance(attacker, dict) else getattr(attacker, 'hp_current', 0)
     if damage <= 0 or not attacker or int(hp or 0) <= 0 or str(pending['attacker_id']) == str(character.id):
         return None

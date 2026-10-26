@@ -104,6 +104,10 @@ def record_settled_movement_hit(combat, actor_id, settled):
     if settled.get('hit_blocked'):
         result['attack_result'] = {**result['attack_result'], 'hit': False, 'blocked_by_reaction': True}
     result['narration'] = f"{'准备' if ready else '借机'}攻击结算：承受 {settled['damage']} 点伤害。"
+    if settled.get('cancelled'):
+        result.update(cancelled=True, narration='攻击者或目标已离场，本次攻击取消。')
+        result['attack_result'].pop('blocked_by_reaction', None)
+        result['attack_result']['cancelled'] = True
     if ready:
         result.update(target_new_hp=settled['target_state']['hp_current'], target_state=deepcopy(settled['target_state']))
         source_state = get_turn_state(combat, result['actor_id'])
@@ -278,12 +282,18 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
     from fastapi import HTTPException
     from services.combat_death_save_service import turn_token
-    if frame['turn_token'] != turn_token(combat) or frame['origin'] != (combat.entity_positions or {}).get(owner_id):
+    from services.combat_banishment_service import is_banished
+    from services.combat_movement_actor_service import load_movement_actor
+    owner_absent = is_banished(await load_movement_actor(db, session, owner_id))
+    origin = (combat.entity_positions or {}).get(owner_id)
+    if frame['turn_token'] != turn_token(combat) or (frame['origin'] != origin and not (owner_absent and origin is None)):
         raise HTTPException(409, '待恢复移动的位置或回合已经改变，请刷新。')
     triggers = frame.get('ready_triggers') or []
     if triggers and frame.get('phase') == 'ready':
         trigger = triggers[frame.get('ready_trigger_index', 0)]
-        if trigger.get('displaced_to', trigger['to']) != (combat.entity_positions or {}).get(trigger['target_id']):
+        target_position = (combat.entity_positions or {}).get(trigger['target_id'])
+        target_absent = is_banished(await load_movement_actor(db, session, trigger['target_id']))
+        if trigger.get('displaced_to', trigger['to']) != target_position and not (target_absent and target_position is None):
             raise HTTPException(409, '待结算移动的受击者位置已经改变，请刷新。')
 
     if frame.get('kind') == 'pushing' and (frame.get('source') or {}).get('kind') != 'movement_hit':

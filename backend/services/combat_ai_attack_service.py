@@ -22,10 +22,13 @@ def choose_ai_attack_target(
     positions: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     """Resolve a decided AI target, falling back to the existing combat target heuristic."""
+    from services.combat_banishment_service import is_banished
+    enemies_alive = [enemy for enemy in enemies_alive if not is_banished(enemy)]
+    companions_alive = [ally for ally in companions_alive if not is_banished(ally)]
     alive_characters = [
         character
         for character in all_characters
-        if character.get("hp_current", 0) > 0
+        if character.get("hp_current", 0) > 0 and not is_banished(character)
     ]
 
     if decided_target_id:
@@ -47,7 +50,7 @@ def choose_ai_attack_target(
         return min(alive_characters, key=lambda x: x.get("hp_current", 999))
 
     player_payload = None
-    if player:
+    if player and not is_banished(player):
         player_payload = {
             "id": getattr(player, "id", None),
             "hp_current": getattr(player, "hp_current", 0),

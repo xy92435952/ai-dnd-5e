@@ -481,7 +481,9 @@ async def _use_reaction(
         from services.combat_ai_reaction_policy_service import require_automatic_riposte
         await require_automatic_riposte(db, session, combat, player, req, ts.get('pending_riposte'))
     from services.combat_reaction_spell_timing_service import SPELL_REACTIONS, require_reaction_spell_timing, record_reaction_spell
-    if req.reaction_type in SPELL_REACTIONS:
+    from services.combat_incoming_attack_service import incoming_attack_absent
+    cancel_incoming = await incoming_attack_absent(db, session, player, ts.get('pending_attack_reaction') or {})
+    if req.reaction_type in SPELL_REACTIONS and not cancel_incoming:
         require_reaction_spell_timing(combat, player_id, ts)
     if ((ts.get('pending_indomitable') or {}).get('continuation') or {}).get('source') in {'active_attack', 'pushing'}:
         from services.combat_indomitable_decision_service import resolve_indomitable_decision
@@ -580,7 +582,7 @@ async def _use_reaction(
     if not (is_bardic_spell_save or is_bardic_spell_save_decline):
         if not ray_after_damage:
             assert_no_pending_spell(combat)
-        if req.reaction_type != "decline":
+        if req.reaction_type != "decline" and not cancel_incoming:
             try:
                 validate_can_take_reaction(player if req.reaction_type == "hellish_rebuke"
                     else _actor_snapshot_for_attack_reaction(player, pending_reaction))
@@ -588,8 +590,11 @@ async def _use_reaction(
                 raise HTTPException(exc.status_code, exc.detail) from exc
         _, bound_target_id = require_reaction_trigger(combat, player_id, req, ts)
         req.target_id = bound_target_id
+        if cancel_incoming and req.reaction_type not in {'decline', 'shield', 'parry', 'uncanny_dodge',
+                'absorb_elements', 'cutting_words', 'cutting_words_damage'}:
+            raise HTTPException(409, '所选反应不属于当前已中断的攻击。')
 
-    if ts.get("reaction_used") and not (is_bardic_spell_save or is_bardic_spell_save_decline or ((active_after_damage or ray_after_damage) and req.reaction_type == 'decline')):
+    if ts.get("reaction_used") and not (cancel_incoming or is_bardic_spell_save or is_bardic_spell_save_decline or ((active_after_damage or ray_after_damage) and req.reaction_type == 'decline')):
         raise HTTPException(409, "反应已经结束，请使用原触发事件的选择取回回执")
 
     p_class = _normalize_class(player.char_class)
@@ -638,7 +643,7 @@ async def _use_reaction(
             use_bardic_inspiration=is_bardic_spell_save,
         )
 
-    if req.reaction_type == "decline":
+    if req.reaction_type == "decline" or cancel_incoming:
         if not pending_reaction and not pending_spell_reaction:
             raise HTTPException(409, "反应已经结束，请使用原触发事件的选择取回回执")
         if pending_reaction and pending_reaction.get("resolution_stage") != "before_damage":
@@ -671,6 +676,8 @@ async def _use_reaction(
                     if lair_action_prompt:
                         legendary_action_prompt = None
             narration = f"{player.name} 放弃本次防御反应，承受 {settled_incoming['damage']} 点伤害。"
+            if settled_incoming.get('cancelled'):
+                narration = '攻击者或目标已离场，本次未结算的攻击取消；未消耗防御反应或资源。'
             db.add(GameLog(session_id=session_id, role="system", content=narration, log_type="combat",
                 dice_result={"type": "incoming_attack", **settled_incoming}))
         response = {
