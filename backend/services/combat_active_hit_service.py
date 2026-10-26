@@ -81,7 +81,9 @@ async def resolve_active_hit(db, *, session, combat, character, req):
     if req.reaction_type not in {'shield', 'decline'}:
         raise HTTPException(409, '请先完成本次攻击的护盾术选择。')
     source = await db.get(Character, actor_id)
-    cancelled = not source or str(source.session_id) != str(session.id)
+    from services.combat_banishment_service import is_banished
+    cancelled = (not source or str(source.session_id) != str(session.id)
+        or is_banished(source) or is_banished(character))
     effect = {'hit_blocked': False}
     if req.reaction_type == 'shield' and not cancelled:
         from services.combat_action_rules_service import can_take_reaction
@@ -118,7 +120,10 @@ async def resolve_active_hit(db, *, session, combat, character, req):
     else:
         state.pop('pending_attack', None)
     save_turn_state(combat, actor_id, state)
-    narration = ('原攻击者已离场，本次攻击取消。' if cancelled else
+    if cancelled and source and str(source.session_id) == str(session.id):
+        from services.combat_attack_absence_service import cancel_unavailable_attack
+        cancel_unavailable_attack(db, session, combat, source, pending)
+    narration = ('原攻击者或目标已离场，本次攻击取消，未新增消耗。' if cancelled else
         f"{character.name}{'施放护盾术' if req.reaction_type == 'shield' else '放弃护盾术'}，"
         + ('挡下本次攻击。' if effect['hit_blocked'] else '原攻击仍命中，等待攻击者继续结算。'))
     roll = pending['attack_roll']
@@ -138,6 +143,10 @@ async def resolve_active_hit(db, *, session, combat, character, req):
         if isinstance(root.get('special_action'), dict):
             root['special_action'].update(attack=deepcopy(roll), hit=bool(roll.get('hit')),
                 is_crit=bool(roll.get('is_crit')))
+        if cancelled:
+            root.update(hit=False, pending_damage=False, pending_attack_id=None)
+            if isinstance(root.get('special_action'), dict):
+                root['special_action'].update(hit=False, resolution='interrupted')
         remember_combat_response(session, key=origin['key'], combat_id=str(combat.id), actor_id=actor_id,
             payload=origin['payload'], response=root)
     response = {'action': 'reaction', 'actor_id': str(character.id), 'actor_name': character.name,
@@ -146,6 +155,8 @@ async def resolve_active_hit(db, *, session, combat, character, req):
         'reaction_prompt': prompt, 'pending_save': False, 'reaction_effect': effect, 'narration': narration,
         'remaining_slots': dict(character.spell_slots or {}), 'turn_state': get_turn_state(combat, character.id),
         'dice_result': {'type': 'attack_hit_confirmation', 'attack': deepcopy(roll), 'reaction_effect': effect}}
+    if cancelled:
+        response.update(resolution='interrupted', pending_damage=False)
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
         actor_id=str(character.id), payload=reaction_command_payload(req), response=response)
     db.add(GameLog(session_id=session.id, role='player', log_type='combat', content=narration,

@@ -104,7 +104,13 @@ async def finish_active_protection(db, *, session_id, req, user_id, resolve_reac
         if resolved:
             # The saved declaration already authorizes this exact attack. The guard
             # may never choose its target, weapon, resource options or damage.
-            root = await _execute_attack_roll(session_id, original, db, user_id, continuation=frame)
+            if frame['protection'].get('cancelled') == 'participant_absent':
+                actor = await db.get(Character, actor_id)
+                save_declaration(combat, actor_id, None)
+                root = await save_waiting_attack(db, session, combat, actor, original, frame['payload'],
+                    cancelled='攻击者或目标已离场')
+            else:
+                root = await _execute_attack_roll(session_id, original, db, user_id, continuation=frame)
         else:
             save_declaration(combat, actor_id, frame)
             root = deepcopy(combat_receipt(session, f'attack:{original.request_id}').response)

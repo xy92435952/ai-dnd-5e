@@ -24,6 +24,9 @@ PENDING_PROTECTION = 'pending_protection'
 
 
 def protection_eligible(character, attacker, target, combat, session):
+    from services.combat_banishment_service import is_banished
+    if any(is_banished(entity) for entity in (character, attacker, target)):
+        return False
     if (str(character.id) in {str(target.id), str(attacker.get('id') if isinstance(attacker, dict) else attacker.id)}
             or not can_take_reaction(character) or get_turn_state(combat, character.id).get('reaction_used')
             or not get_effective_derived(character).get('style_effects', {}).get('reaction_protection')):
@@ -119,7 +122,10 @@ async def resolve_protection(db, *, session, combat, character, req):
     from services.combat_incoming_attack_service import incoming_damage_source
     attacker = await incoming_damage_source(db, session, pending['attacker_id'])
     target = await db.get(Character, pending['protected_id'])
-    used = req.reaction_type == 'protection'
+    from services.combat_banishment_service import is_banished
+    attack_absent = is_banished(attacker) or is_banished(target)
+    guard_absent = is_banished(character)
+    used = req.reaction_type == 'protection' and not (attack_absent or guard_absent)
     if used and (not attacker or not target or not protection_eligible(character, attacker, target, combat, session)):
         raise HTTPException(409, '当前已无法护卫该目标，可以放弃本次反应。')
     state.pop(PENDING_PROTECTION)
@@ -132,6 +138,8 @@ async def resolve_protection(db, *, session, combat, character, req):
         'protected_id': pending['protected_id'], 'protected_name': pending['protected_name'], 'used': used}
     if used:
         context.update(resolved=True, effect=effect)
+    if attack_absent:
+        context.update(resolved=True, cancelled='participant_absent')
     next_prompt = await offer_protection(db, session, combat, attacker, target, context) if attacker and target else None
     if not attacker or not target:
         context['resolved'] = True
@@ -143,6 +151,9 @@ async def resolve_protection(db, *, session, combat, character, req):
     save_turn_state(combat, owner_id, attacker_state)
     narration = (f'{character.name} 举盾护卫 {pending["protected_name"]}，本次攻击加入劣势。' if used
         else f'{character.name} 放弃本次护卫，保留反应。')
+    if attack_absent or guard_absent:
+        narration = '攻击参与者已离场，本次护卫取消，未消耗反应。' if attack_absent else '护卫者已离场，跳过本次护卫，未消耗反应。'
+        effect['cancelled'] = True
     dice_result = {'type': 'reaction', 'reaction_type': req.reaction_type, 'protection': effect}
     db.add(GameLog(session_id=session.id, role='system', content=narration, log_type='combat', dice_result=dice_result))
     response = {'action': 'reaction', 'actor_id': str(character.id), 'combat_id': str(combat.id),

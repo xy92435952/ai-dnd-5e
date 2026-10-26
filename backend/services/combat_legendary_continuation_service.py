@@ -108,8 +108,10 @@ async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_rea
             enemies = list((session.game_state or {}).get('enemies', []))
             actor = next((enemy for enemy in enemies if str(enemy.get('id')) == actor_id), None)
             target = await db.get(Character, frame['target_id'])
+            from services.combat_banishment_service import is_banished
             if (not actor or int(actor.get('hp_current', 0)) <= 0 or not target
-                    or str(target.session_id) != str(session.id) or target.hp_current <= 0):
+                    or str(target.session_id) != str(session.id) or target.hp_current <= 0
+                    or is_banished(actor) or is_banished(target)):
                 effect = {'dice_result': {'resolution': 'interrupted'},
                     'response': {'resolution': 'interrupted', 'reaction_prompt': None}}
                 # Preserve the paid source identity even if a legacy edit removed it.

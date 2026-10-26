@@ -112,6 +112,11 @@ async def resolve_active_damage(db, *, session, combat, character, req):
     if not source:
         raise HTTPException(409, '原攻击者已不存在，请刷新。')
     await assert_character_in_session(source, session, db)
+    from services.combat_attack_absence_service import attack_entities_available
+    if not await attack_entities_available(db, session, source, frame['pending']):
+        from services.combat_active_damage_absence_service import cancel_active_damage
+        return await cancel_active_damage(db, session=session, combat=combat, source=source,
+            target=character, req=req, frame=frame)
     _, _, prompt = build_reaction_prompt(character, state, character.id,
         incoming['attacker_name'], source_id, incoming['incoming_damage'], SimpleNamespace(attack_roll=incoming['events'][0]), combat=combat)
     if req.reaction_type != 'decline' and (not can_take_reaction(character) or not prompt or not any(
