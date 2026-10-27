@@ -86,13 +86,25 @@ async def clear_expired_ready_spell_concentration_hold(
     db,
     actor_id: str,
     expiry: dict[str, Any] | None,
+    *, session=None,
 ) -> dict[str, Any] | None:
     if not expiry or expiry.get("action_type") != "spell":
         return None
     actor = await db.get(Character, actor_id)
     if not actor:
-        return None
-    actor_state = clear_ready_spell_concentration_hold(actor, expiry)
+        from copy import deepcopy
+        from sqlalchemy.orm.attributes import flag_modified
+        state = deepcopy(session.game_state or {}) if session is not None else {}
+        enemy = next((row for row in state.get('enemies', []) if str(row.get('id')) == actor_id), None)
+        if enemy is None or not ready_spell_concentration_matches(expiry, enemy.get('concentration')):
+            return None
+        enemy['concentration'] = None
+        session.game_state = state
+        flag_modified(session, 'game_state')
+        actor_state = {'target_id': actor_id, 'entity_id': actor_id,
+            'target_name': enemy.get('name', actor_id), 'concentration': None}
+    else:
+        actor_state = clear_ready_spell_concentration_hold(actor, expiry)
     if actor_state:
         expiry["actor_state"] = actor_state
         expiry["concentration_ended"] = True

@@ -7,26 +7,51 @@ from sqlalchemy.orm.attributes import flag_modified
 from models import GameLog
 from services.combat_hazard_decision_service import hazard_with_choice, hazard_choice_response
 from services.combat_hazard_service import hazard_result_to_log_text
+from services.combat_turn_start_effect_service import (
+    resolve_turn_start_confusion, turn_start_effects, save_turn_start_effects,
+)
+
+
+def _return_wait(combat, prompt):
+    from services.combat_banishment_return_hazard_service import return_hazard_results
+    return {'trigger': 'banishment_returns', 'return_hazards': return_hazard_results(combat),
+        'pending_save': True, 'target_id': prompt['reactor_character_id'],
+        'pending_reaction_id': prompt['pending_reaction_id']}, prompt
 
 
 async def begin_turn_start_hazard(db, *, session, combat, entity_id, after):
     from services.combat_banishment_return_hazard_service import begin_return_hazards, return_hazard_results
     prompt = await begin_return_hazards(db, session=session, combat=combat, owner_id=entity_id, after=after)
-    returned = return_hazard_results(combat)
     if prompt:
-        return {'trigger': 'banishment_returns', 'return_hazards': returned, 'pending_save': True,
-            'target_id': prompt['reactor_character_id'], 'pending_reaction_id': prompt['pending_reaction_id']}, prompt
+        return _return_wait(combat, prompt)
+    await resolve_turn_start_confusion(db, session=session, combat=combat, entity_id=entity_id)
+    # A forced attack can end Banishment concentration and create more arrivals.
+    prompt = await begin_return_hazards(db, session=session, combat=combat, owner_id=entity_id, after=after)
+    if prompt:
+        return _return_wait(combat, prompt)
+    returned = return_hazard_results(combat)
+    saved = turn_start_effects(combat)
     # The same return/start boundary is one contact with this ordinary grid hazard.
     # This does not define the timing rules of unrelated spell areas.
-    if any(result.get('applied') and result.get('target_id') == entity_id
-            and result.get('position') == (combat.entity_positions or {}).get(entity_id) for result in returned):
-        return {'trigger': 'banishment_returns', 'return_hazards': returned, 'pending_save': False}, None
-    result, prompt = await hazard_with_choice(db, session=session, combat=combat, entity_id=entity_id,
-        position=(combat.entity_positions or {}).get(entity_id),
-        continuation={'source': 'turn_start', 'after': deepcopy(after)})
+    if not saved.get('ordinary_hazard_complete'):
+        same_contact = any(result.get('applied') and result.get('target_id') == entity_id
+            and result.get('position') == (combat.entity_positions or {}).get(entity_id) for result in returned)
+        result, prompt = (None, None) if same_contact else await hazard_with_choice(
+            db, session=session, combat=combat, entity_id=entity_id,
+            position=(combat.entity_positions or {}).get(entity_id),
+            continuation={'source': 'turn_start', 'after': deepcopy(after)})
+        if prompt:
+            result = {'trigger': 'turn_start', 'pending_save': True,
+                'pending_reaction_id': prompt['pending_reaction_id'], 'target_id': entity_id}
+            return {**result, **({'return_hazards': returned} if returned else {})}, prompt
+        save_turn_start_effects(combat, ordinary_hazard_complete=True, ordinary_hazard=result)
+    else:
+        result = saved.get('ordinary_hazard')
+    # Ordinary contact concentration loss can also return another participant.
+    prompt = await begin_return_hazards(db, session=session, combat=combat, owner_id=entity_id, after=after)
     if prompt:
-        result = {'trigger': 'turn_start', 'pending_save': True, 'pending_reaction_id': prompt['pending_reaction_id'],
-            'target_id': entity_id}
+        return _return_wait(combat, prompt)
+    returned = return_hazard_results(combat)
     if returned:
         result = {**(result or {'trigger': 'banishment_returns'}), 'return_hazards': returned}
     return result, prompt
@@ -63,7 +88,7 @@ def _refresh_origin_receipts(session, event_id, response):
     from services.gameplay_domain import read_gameplay_state, write_gameplay_state
     state = read_gameplay_state(session)
     changed = False
-    fields = ('pending_save', 'reaction_prompt', 'player_can_react', 'turn_start_hazard', 'turn_start_hazard_log',
+    fields = ('pending_save', 'reaction_prompt', 'player_can_react', 'turn_start_hazard', 'turn_start_hazard_log', 'confusion_turn',
         'combat_over', 'outcome', 'lair_action_prompt', 'legendary_action_prompt', 'combat_revision', 'combat')
     for record in state.adjudication.combat_commands.values():
         previous = record.response
@@ -108,13 +133,16 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
     result, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
         character=character, continuation=continuation, save=save, req=req)
     narration = hazard_result_to_log_text(result)
-    return_completed = returning and not prompt
+    effect_completed = not prompt
     turn_hazard = {**result, 'pending_save': True, 'pending_reaction_id': prompt['pending_reaction_id']} if prompt else result
     if returning:
         save_return_hazard(db, session, combat, continuation['return_event_id'], result=result, prompt=prompt)
-        if not prompt:
-            turn_hazard, prompt = await begin_turn_start_hazard(db, session=session, combat=combat,
-                entity_id=owner_id, after=continuation['after'])
+    elif not prompt:
+        save_turn_start_effects(combat, ordinary_hazard_complete=True, ordinary_hazard=result)
+    if not prompt:
+        turn_hazard, prompt = await begin_turn_start_hazard(db, session=session, combat=combat,
+            entity_id=owner_id, after=continuation['after'])
+        if returning:
             # Return contacts log themselves. A different current actor's ordinary
             # hazard may finish synchronously here and still needs its own log.
             next_log = '' if prompt else hazard_result_to_log_text(turn_hazard)
@@ -122,9 +150,8 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
                 db.add(GameLog(session_id=session.id, role='system', content=next_log,
                     log_type='combat', dice_result={'hazard': turn_hazard}))
                 narration = f'{narration} {next_log}'.strip()
-        else:
-            turn_hazard = {'trigger': 'banishment_returns', 'return_hazards': return_hazard_results(combat),
-                'pending_save': True, 'target_id': str(character.id), 'pending_reaction_id': prompt['pending_reaction_id']}
+    elif returning:
+        turn_hazard, _ = _return_wait(combat, prompt)
     elif return_hazard_results(combat):
         turn_hazard = {**turn_hazard, 'return_hazards': return_hazard_results(combat)}
     over, outcome = False, None
@@ -141,10 +168,11 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
         concentration=bool(continuation.get('completed_hazard'))), **windows,
         'player_can_react': bool(prompt), 'turn_state': get_turn_state(combat, character.id),
         'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
+        'confusion_turn': get_turn_state(combat, owner_id).get('confusion_turn'),
         'turn_start_hazard': turn_hazard, 'turn_start_hazard_log': narration, 'combat_over': over, 'outcome': outcome,
         'combat_revision': combat_revision_after_commit(db, session),
         'combat': None if over else await _build_combat_snapshot(db, session, combat, viewer_character_id=str(character.id))}
-    if return_completed and prompt:
+    if effect_completed and prompt:
         response['narration'] = narration + ' 等待返场或回合开始的后续豁免选择。'
     _refresh_origin_receipts(session, req.pending_reaction_id, response)
     from services.combat_hazard_concentration_service import refresh_hazard_receipts
@@ -157,5 +185,6 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
         target_state=response['target_state'], narration=narration, dice_result=response['dice_result'],
         turn_start_hazard=turn_hazard, turn_start_hazard_log=narration, round_number=combat.round_number,
         reaction_prompt=prompt, pending_save=bool(prompt), concentration_check=result.get('concentration_check'),
+        confusion_turn=response['confusion_turn'],
         next_turn_index=combat.current_turn_index, combat_over=over, outcome=outcome, **windows), db=db)
     return response

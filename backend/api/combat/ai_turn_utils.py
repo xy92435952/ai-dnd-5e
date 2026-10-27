@@ -41,12 +41,8 @@ from services.combat_hazard_service import (
 )
 from services.combat_turn_start_hazard_service import begin_turn_start_hazard
 from services.combat_confusion_service import (
-    apply_confusion_turn_start,
     build_confusion_end_save_log,
-    build_confusion_attack_log,
-    build_confusion_turn_log,
     resolve_confusion_end_of_turn_save,
-    resolve_confusion_random_melee_attack,
 )
 from services.combat_repeat_save_service import (
     build_condition_end_save_log,
@@ -188,40 +184,12 @@ async def advance_ai_turn(
                 if key in preserved_turn_state:
                     next_turn_state[key] = preserved_turn_state[key]
             _save_ts(combat, str(next_entity_id), next_turn_state)
-        confusion_actor = await _confusion_actor_for_turn(db, session, next_turn, str(next_entity_id))
-        confusion_turn_result = apply_confusion_turn_start(
-            combat,
-            str(next_entity_id),
-            confusion_actor,
-        )
-        if confusion_turn_result:
-            actor_name = next_turn.get("name") if isinstance(next_turn, dict) else str(next_entity_id)
-            db.add(GameLog(
-                session_id=session.id,
-                role="system",
-                content=build_confusion_turn_log(actor_name or str(next_entity_id), confusion_turn_result),
-                log_type="combat",
-                dice_result={"confusion": confusion_turn_result},
-            ))
-            state_for_confusion = session.game_state or {}
-            enemies_for_confusion = list(state_for_confusion.get("enemies", []) or [])
-            confusion_attack = await resolve_confusion_random_melee_attack(
-                db,
-                session=session,
-                combat=combat,
-                entity_id=str(next_entity_id),
-                actor=confusion_actor,
-                enemies=enemies_for_confusion,
-                confusion_turn=confusion_turn_result,
-            )
-            if confusion_attack:
-                db.add(GameLog(
-                    session_id=session.id,
-                    role="system",
-                    content=build_confusion_attack_log(actor_name or str(next_entity_id), confusion_attack),
-                    log_type="combat",
-                    dice_result={"confusion_attack": confusion_attack},
-                ))
+        if expired_ready_action:
+            await clear_expired_ready_spell_concentration_hold(db, str(next_entity_id), expired_ready_action, session=session)
+            apply_ready_action_expiry_to_turn_state(combat, str(next_entity_id), expired_ready_action)
+            ready_log = build_ready_action_expiry_log(str(session.id), expired_ready_action)
+            ready_action_expired_log = ready_log.content
+            db.add(ready_log)
         turn_start_hazard, hazard_prompt = await begin_turn_start_hazard(
             db=db,
             session=session,
@@ -230,6 +198,7 @@ async def advance_ai_turn(
             after={'turn_order': turn_order, 'current_index': current_index, 'next_index': next_index,
                 'round_started': round_started, 'include_lair_prompt': include_lair_prompt},
         )
+        confusion_turn_result = _get_ts(combat, str(next_entity_id)).get('confusion_turn')
         hazard_log = '' if hazard_prompt else hazard_result_to_log_text(turn_start_hazard)
         if hazard_log:
             turn_start_hazard_log = hazard_log
@@ -240,12 +209,7 @@ async def advance_ai_turn(
                 log_type="combat",
                 dice_result={"hazard": turn_start_hazard},
             ))
-        if expired_ready_action:
-            await clear_expired_ready_spell_concentration_hold(db, str(next_entity_id), expired_ready_action)
-            apply_ready_action_expiry_to_turn_state(combat, str(next_entity_id), expired_ready_action)
-            ready_log = build_ready_action_expiry_log(str(session.id), expired_ready_action)
-            ready_action_expired_log = ready_log.content
-            db.add(ready_log)
+
 
     ai_control_target_candidates = None
     current = turn_order[current_index % len(turn_order)] if turn_order else {}
@@ -309,15 +273,6 @@ async def advance_ai_turn(
         "legendary_action_prompt": legendary_action_prompt,
     }
 
-
-async def _confusion_actor_for_turn(db, session, turn: dict | None, entity_id: str):
-    if isinstance(turn, dict) and turn.get("is_enemy"):
-        state = session.game_state or {}
-        return next(
-            (enemy for enemy in state.get("enemies", []) or [] if str(enemy.get("id")) == str(entity_id)),
-            None,
-        )
-    return await db.get(Character, entity_id)
 
 
 async def resolve_ai_end_of_turn(db, **kwargs):

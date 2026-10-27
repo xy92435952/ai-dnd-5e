@@ -226,6 +226,8 @@ def serialize_combat(combat: CombatState) -> dict:
     # Banishment ownership, home planes and return coordinates stay server-side.
     from services.combat_banishment_service import LEDGER_KEY
     grid.pop(LEDGER_KEY, None)
+    from services.combat_turn_start_effect_service import LEDGER_KEY as TURN_START_EFFECTS
+    grid.pop(TURN_START_EFFECTS, None)
     # The author-only resolution text and reward references are not battlefield clues.
     objective = grid.get('_authored_objective')
     if isinstance(objective, dict) and isinstance(objective.get('definition'), dict):

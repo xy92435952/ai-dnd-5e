@@ -46,6 +46,7 @@ def resolve_melee_attack(
     fear_visible: bool | None = None,
     combat=None,
     precision_attack=None,
+    d20_roller=None,
 ) -> AttackResult:
     enemy_action = None
     if isinstance(attacker_entity, dict) and '_weapon_profile' not in attacker_derived:
@@ -94,6 +95,7 @@ def resolve_melee_attack(
         advantage=advantage,
         disadvantage=disadvantage,
         crit_threshold=crit_threshold,
+        **({'d20_roller': d20_roller} if d20_roller is not None else {}),
     )
     if precision_attack:
         from services.combat_attack_maneuver_service import add_precision_bonus
