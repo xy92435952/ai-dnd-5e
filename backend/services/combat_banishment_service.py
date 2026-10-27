@@ -262,9 +262,11 @@ def _finish_target(target, record, *, combat, cast_id, caster_id, positions, mat
         else:
             resources.pop('current_plane', None)
     _write(target, 'class_resources', resources)
+    return record['status'] == 'returned'
 
 
-async def end_banishments_for_caster(db, *, session, combat, caster_id, reason='concentration_lost'):
+async def end_banishments_for_caster(db, *, session, combat, caster_id, reason='concentration_lost',
+        at_turn_start=False):
     """End that caster's active instances; never turn a late retry into a new cast."""
     _assert_session(session, combat)
     ledger = _ledger(combat)
@@ -280,6 +282,7 @@ async def end_banishments_for_caster(db, *, session, combat, caster_id, reason='
                 raise HTTPException(409, '放逐目标已缺失，必须保留返场账本。')
     positions = deepcopy(combat.entity_positions or {})
     results = []
+    returned = []
     caster = actors.get(str(caster_id))
     concentration_intact = caster is not None and str(field(caster, 'concentration') or '').casefold() in SPELL_NAMES
     for cast_id, cast in selected.items():
@@ -289,12 +292,16 @@ async def end_banishments_for_caster(db, *, session, combat, caster_id, reason='
             if record['status'] != 'active':
                 continue
             record.update(ended_reason=reason, full_duration=mature)
-            _finish_target(actors[target_id], record, combat=combat, cast_id=cast_id,
-                caster_id=str(caster_id), positions=positions, mature=mature)
+            if _finish_target(actors[target_id], record, combat=combat, cast_id=cast_id,
+                    caster_id=str(caster_id), positions=positions, mature=mature):
+                returned.append((cast_id, target_id))
         results.append(_summary(cast_id, cast))
     if concentration_intact:
         _write(caster, 'concentration', None)
     _write(combat, 'entity_positions', positions)
+    from services.combat_banishment_return_event_service import capture_return_events
+    capture_return_events(combat, session=session, ledger=ledger, actors=actors, returned=returned,
+        at_turn_start=at_turn_start)
     _save_ledger(combat, ledger)
     _sync_enemies(session, enemies)
     return results
@@ -319,11 +326,11 @@ async def advance_banishments(db, *, session, combat):
     results = []
     for caster_id, reason in ending.items():
         results.extend(await end_banishments_for_caster(db, session=session, combat=combat,
-            caster_id=caster_id, reason=reason))
+            caster_id=caster_id, reason=reason, at_turn_start=True))
     return results
 
 
-async def retry_banishment_returns(db, *, session, combat):
+async def retry_banishment_returns(db, *, session, combat, at_turn_start=False):
     """Retry a saved placement failure; its expired spell cannot become permanent."""
     _assert_session(session, combat)
     ledger = _ledger(combat)
@@ -332,6 +339,7 @@ async def retry_banishment_returns(db, *, session, combat):
     actors, enemies = await _participants(db, session, combat)
     positions = deepcopy(combat.entity_positions or {})
     results = []
+    returned = []
     for cast_id, cast in ledger['casts'].items():
         changed = False
         for target_id, record in cast['targets'].items():
@@ -339,12 +347,16 @@ async def retry_banishment_returns(db, *, session, combat):
                 continue
             if target_id not in actors:
                 raise HTTPException(409, '待返场目标已缺失，必须保留返场账本。')
-            _finish_target(actors[target_id], record, combat=combat, cast_id=cast_id,
-                caster_id=cast['caster_id'], positions=positions, mature=False)
-            changed |= record['status'] == 'returned'
+            if _finish_target(actors[target_id], record, combat=combat, cast_id=cast_id,
+                    caster_id=cast['caster_id'], positions=positions, mature=False):
+                returned.append((cast_id, target_id))
+                changed = True
         if changed:
             results.append(_summary(cast_id, cast))
     _write(combat, 'entity_positions', positions)
+    from services.combat_banishment_return_event_service import capture_return_events
+    capture_return_events(combat, session=session, ledger=ledger, actors=actors, returned=returned,
+        at_turn_start=at_turn_start)
     _save_ledger(combat, ledger)
     _sync_enemies(session, enemies)
     return results

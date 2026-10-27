@@ -33,7 +33,7 @@ async def on_banishment_turn_start(db, session, combat):
     if not (getattr(combat, 'grid_data', None) or {}).get(LEDGER_KEY):
         return
     events = await advance_banishments(db, session=session, combat=combat)
-    events.extend(await retry_banishment_returns(db, session=session, combat=combat))
+    events.extend(await retry_banishment_returns(db, session=session, combat=combat, at_turn_start=True))
     _log_events(db, session, events)
 
 

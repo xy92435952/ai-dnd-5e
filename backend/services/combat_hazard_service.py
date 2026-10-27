@@ -20,11 +20,11 @@ def movement_contacts_ground(combat, entity_id: str) -> bool:
     return not bool(state.get('jump_in_flight'))
 
 
-def resolve_movement_hazard(
+def describe_movement_hazard(
     grid_data: dict | None,
     position: dict | None,
 ) -> dict[str, Any] | None:
-    """Return rolled hazard damage for a grid cell, without mutating combat state."""
+    """Describe one contact hazard without rolling or changing combat state."""
     cell = _cell_key(position)
     if not cell:
         return None
@@ -40,8 +40,6 @@ def resolve_movement_hazard(
         or _infer_damage_type(metadata.get("label"), metadata.get("description"))
         or DEFAULT_HAZARD_DAMAGE_TYPE
     )
-    damage_roll = roll_dice(damage_dice)
-    rolled_damage = max(0, int(damage_roll.get("total", 0) or 0))
     label = str(metadata.get("label") or metadata.get("name") or "Hazard")
 
     return {
@@ -53,6 +51,21 @@ def resolve_movement_hazard(
         "damage_dice": damage_dice,
         "damage_type": damage_type,
         **_hazard_save_metadata(metadata),
+    }
+
+
+def resolve_movement_hazard(
+    grid_data: dict | None,
+    position: dict | None,
+) -> dict[str, Any] | None:
+    """Return rolled hazard damage for a grid cell, without mutating combat state."""
+    hazard = describe_movement_hazard(grid_data, position)
+    if hazard is None:
+        return None
+    damage_roll = roll_dice(hazard['damage_dice'])
+    rolled_damage = max(0, int(damage_roll.get("total", 0) or 0))
+    return {
+        **hazard,
         "damage_roll": damage_roll,
         "rolled_damage": rolled_damage,
         "damage": rolled_damage,
