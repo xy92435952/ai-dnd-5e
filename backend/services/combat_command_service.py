@@ -68,4 +68,6 @@ async def replay_for_current_operator(db, session, user_id, key, payload):
         return None
     await assert_can_act(session, user_id, record.actor_character_id, db,
                          require_current_turn=False, allow_incapacitated=True)
-    return replay_combat_response(record, payload)
+    from api.combat._shared import _project_combat_event_for_user
+    response = replay_combat_response(record, payload)
+    return await _project_combat_event_for_user(db, session, user_id, response)

@@ -40,13 +40,13 @@ it.each(['bardic_reaction_save', 'indomitable', 'absorb_elements', 'cutting_word
   expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: true })
 })
 
-it.each(['incoming', 'active', 'ray'])('recovers an obsolete concentration close without another die or cost (%s)', async source => {
+it.each(['incoming', 'active', 'ray', 'replacement'])('recovers an obsolete concentration close without another die or cost (%s)', async source => {
   const active = source === 'active'
   sessionStorage.clear()
   useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
   const prompt = { trigger: 'failed_saving_throw', pending_reaction_id: 'old-concentration',
     combat_id: 'battle', reactor_character_id: 'hero', target_id: 'hero', options: [],
-    cancelled_action: 'concentration', cancellation_reason: 'participant_absent',
+    cancelled_action: 'concentration', cancellation_reason: source === 'replacement' ? 'concentration_replaced' : 'participant_absent',
     ...(source === 'ray' ? { damage_applied: true, applied_damage: 10, ray_progress: { current: 2, total: 3 } } : {}),
   }
   const first = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: prompt })))

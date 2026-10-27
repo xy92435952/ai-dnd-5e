@@ -349,4 +349,6 @@ async def set_concentration_with_cleanup(
         caster["concentration"] = spell_name
     else:
         caster.concentration = spell_name
+    from services.concentration_identity_service import record_concentration_transition
+    record_concentration_transition(caster, spell_name)
     return removed

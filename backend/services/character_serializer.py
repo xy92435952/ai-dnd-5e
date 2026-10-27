@@ -12,6 +12,7 @@ def with_character_action_options(char, derived):
 
 
 def serialize_character(char: Any) -> dict:
+    from services.concentration_identity_service import public_class_resources
     derived = with_character_action_options(char, get_effective_derived(char))
     from services.dnd_rules import SPELL_PREPARATION_TYPE, _normalize_class
     base_hp_max = get_effective_hp_base(char, char.derived or {})
@@ -60,5 +61,5 @@ def serialize_character(char: Any) -> dict:
         "multiclass_info": char.multiclass_info,
         "subclass_effects": derived.get("subclass_effects", {}),
         "condition_durations": char.condition_durations or {},
-        "class_resources": getattr(char, "class_resources", None) or {},
+        "class_resources": public_class_resources(char),
     }

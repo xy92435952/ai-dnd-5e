@@ -5,6 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm.attributes import flag_modified
 
 from models import GameLog
+from services.concentration_identity_service import public_class_resources
 from services.combat_pending_spell_service import complete_pending_spell
 from services.combat_concentration_effect_service import set_concentration_with_cleanup
 from services.combat_service import CombatService
@@ -494,6 +495,6 @@ def _build_caster_state(caster, *, caster_entity_id: str, spell_slots: dict[str,
         "entity_id": str(caster_entity_id),
         "target_name": getattr(caster, "name", ""),
         "spell_slots": spell_slots,
-        "class_resources": dict(getattr(caster, "class_resources", None) or {}),
+        "class_resources": public_class_resources(caster),
         "concentration": getattr(caster, "concentration", None),
     }

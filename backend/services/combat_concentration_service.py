@@ -79,6 +79,9 @@ async def do_concentration_check(
     if not check:
         return None
 
+    from services.concentration_identity_service import bind_concentration_check
+    bind_concentration_check(char, check)
+
     if session is not None:
         from services.indomitable_service import maybe_auto_reroll_save, can_reroll_save, build_indomitable_prompt, PENDING_INDOMITABLE
         from services.character_control_service import is_ai_controlled
@@ -99,6 +102,9 @@ async def do_concentration_check(
 
 def finish_concentration_check(char, check, session_id):
     """Apply the selected save without rolling again; caller cleans linked effects."""
+    from services.concentration_identity_service import CHECK_KEY, saved_concentration_replaced
+    if check.get(CHECK_KEY) and saved_concentration_replaced(char, check):
+        return cancelled_concentration_check(char, check, session_id, 'concentration_replaced')
     roll_result = check["roll_result"]
     spell_name = check["spell_name"]
     war_caster_tag = "（战争施法者·优势）" if check.get("war_caster") else ""
@@ -129,3 +135,11 @@ def finish_concentration_check(char, check, session_id):
             **roll_result,
         },
     )
+
+
+def cancelled_concentration_check(char, check, session_id, reason):
+    check.update(broke=False, cancelled=True, cancellation_reason=reason)
+    return GameLog(session_id=session_id, role='system', log_type='dice',
+        content=f"{char.name} 原【{check['spell_name']}】专注已结束或被替换。关闭旧豁免，保留已结算伤害，不消耗不屈。",
+        dice_result={**check['roll_result'], 'type': 'concentration', 'dc': check['dc'],
+            'spell_name': check['spell_name'], 'broke': False, 'cancelled': True, 'cancellation_reason': reason})

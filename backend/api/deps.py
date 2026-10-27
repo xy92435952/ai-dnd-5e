@@ -18,6 +18,7 @@ from services.dnd_rules import (
 )
 from services.combat_ai_control_service import user_can_drive_ai_combat
 from services.character_control_service import character_operator, is_ai_controlled
+from services.concentration_identity_service import public_class_resources
 from services.gameplay_domain import controller_for
 from services.session_access_service import assert_character_in_session
 from services.character_appearance_service import appearance_fields
@@ -171,7 +172,7 @@ def char_brief(char: Character) -> dict:
         "life_state":       get_life_state(char),
         "derived":          derived,
         "concentration":    char.concentration,
-        "class_resources":  char.class_resources or {},
+        "class_resources":  public_class_resources(char),
         "known_spells":     char.known_spells or [],
         "cantrips":         char.cantrips or [],
         "equipment":        char.equipment or {},
@@ -209,7 +210,7 @@ def entity_snapshot(char: Character, is_enemy: bool = False) -> dict:
         "life_state": get_life_state(char),
         "derived":    derived,
         "concentration": char.concentration,
-        "class_resources": char.class_resources or {},
+        "class_resources": public_class_resources(char),
         "char_class": char.char_class,
         "level": char.level,
         "feats": char.feats or [],

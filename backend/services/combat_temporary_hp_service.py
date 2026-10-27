@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy.orm.attributes import flag_modified
 
 from models import Character
+from services.concentration_identity_service import public_class_resources
 from services.combat_service import CombatService
 from services.dnd_rules import (
     apply_character_damage,
@@ -103,7 +104,7 @@ def apply_armor_of_agathys_to_character(
         "death_saves": character.death_saves,
         "conditions": character.conditions or [],
         "condition_durations": character.condition_durations or {},
-        "class_resources": character.class_resources or {},
+        "class_resources": public_class_resources(character),
         "life_state": get_life_state(character),
         "reason": summary.get("reason"),
     }
@@ -146,7 +147,7 @@ def build_character_target_state(character: Character) -> dict[str, Any]:
     condition_durations = getattr(character, "condition_durations", None) or {}
     if condition_durations:
         state["condition_durations"] = condition_durations
-    class_resources = getattr(character, "class_resources", None) or {}
+    class_resources = public_class_resources(character)
     if class_resources:
         state["class_resources"] = class_resources
     return state

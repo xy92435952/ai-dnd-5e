@@ -418,12 +418,13 @@ async def cast_direct_spell(
 
 
 def _build_caster_state(caster, *, caster_id: str, spell_slots: dict[str, Any]) -> dict[str, Any]:
+    from services.concentration_identity_service import public_class_resources
     return {
         "target_id": str(caster_id),
         "entity_id": str(caster_id),
         "target_name": getattr(caster, "name", ""),
         "spell_slots": spell_slots,
-        "class_resources": dict(getattr(caster, "class_resources", None) or {}),
+        "class_resources": public_class_resources(caster),
         "concentration": getattr(caster, "concentration", None),
     }
 

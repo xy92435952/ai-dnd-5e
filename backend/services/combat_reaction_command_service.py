@@ -68,14 +68,17 @@ async def project_pending_reactions(db, combat, turn_states=None):
                     continue
                 if key == 'pending_indomitable':
                     from services.combat_hazard_absence_service import cancelled_hazard_stage
-                    from services.combat_concentration_absence_service import cancelled_damage_concentration
+                    from services.combat_concentration_absence_service import damage_concentration_cancellation_reason
+                    from services.concentration_identity_service import saved_concentration_replaced
                     stage = cancelled_hazard_stage(actor, original.get('continuation') or {})
-                    if cancelled_damage_concentration(actor, original.get('continuation') or {}):
+                    reason = damage_concentration_cancellation_reason(actor, original.get('continuation') or {})
+                    if reason:
                         stage = 'concentration'
                     if stage:
-                        pending.update(options=[], can_react=True, cancellation_reason='participant_absent', cancelled_action=stage,
+                        replaced = stage == 'concentration' and saved_concentration_replaced(actor, (original.get('continuation') or {}).get('check') or {})
+                        pending.update(options=[], can_react=True, cancellation_reason='concentration_replaced' if replaced else 'participant_absent', cancelled_action=stage,
                             context='角色已离场。结束未结算的环境伤害，保留原骰点和已付移动消耗，不消耗不屈。'
-                            if stage == 'hazard' else '角色已离场且原专注已结束。保留已结算伤害，关闭旧专注等待，不消耗不屈。')
+                            if stage == 'hazard' else '原专注已结束或被替换。保留已结算伤害，关闭旧专注等待，不消耗不屈。')
                         continue
                 absent = is_banished(actor) if key == 'pending_maneuver_move' else any(
                     await movement_save_absence(db, session, combat, actor, original))

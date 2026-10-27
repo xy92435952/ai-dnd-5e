@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.deps import get_user_id
+from services.concentration_identity_service import public_class_resources
 from api.character_inventory_equipment import load_character_or_404
 from database import get_db
 from models import GameLog
@@ -45,7 +46,7 @@ async def use_second_wind(character_id: str, req: SecondWindCommand,
         f'恢复{healing["hp_after"] - healing["hp_before"]}点生命（{actor.hp_current}/{hp_max}）。'
         '完成短休或长休后可再次使用。')
     response = {**healing, 'feature': 'second_wind', 'actor_id': str(actor.id),
-        'hp_max': hp_max, 'class_resources': dict(actor.class_resources), 'narration': narration,
+        'hp_max': hp_max, 'class_resources': public_class_resources(actor), 'narration': narration,
         'dice_roll': {'faces': 10, 'result': rolled['rolls'][0], 'rolls': rolled['rolls'],
             'modifier': actor.level, 'total': rolled['total'], 'label': '活力恢复'}}
     db.add(GameLog(session_id=actor.session_id, role='player', log_type='dice', content=narration,

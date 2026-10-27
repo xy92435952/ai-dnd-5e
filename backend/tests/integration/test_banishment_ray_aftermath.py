@@ -451,7 +451,11 @@ async def test_second_paid_ray_keeps_first_ray_and_previous_receipt(client, db_s
     done = await client.post(url+'/reaction', headers=headers, json=answer)
     assert done.status_code == 200 and not done.json().get('pending_save') and not done.json().get('pending_movement'), done.text
     rays = rays_from_result(kind, done.json())
-    assert rays[0] == ray['ray_sequence']['results'][0]
+    expected_first = deepcopy(ray['ray_sequence']['results'][0])
+    # The private checkpoint may keep cast identity; public results must not.
+    expected_first['target_state'].get('class_resources', {}).pop('_concentration_instance', None)
+    assert rays[0] == expected_first
+    assert '_concentration_instance' not in str(rays)
     assert rays[1]['attack_roll'] == ray['attack_roll'] and rays[1]['damage'] == 10
     assert sum(r['damage'] for r in rays) == 20
     if previous:

@@ -118,7 +118,8 @@ async def bind_weapon(character_id: str, req: WeaponBondRequest,
     char = await _load_character_or_404(db, character_id, user_id=user_id, write=True)
     session = await db.get(Session, char.session_id) if char.session_id else None
     result = await conduct_weapon_bond(db, session, char, req)
-    return {**result, 'equipment': char.equipment, 'class_resources': char.class_resources}
+    from services.concentration_identity_service import public_class_resources
+    return {**result, 'equipment': char.equipment, 'class_resources': public_class_resources(char)}
 
 
 @router.post('/{character_id}/recall-weapon')

@@ -24,7 +24,13 @@ def clear_absent_hazard_position(combat, character):
 
 
 def cancelled_hazard_stage(character, continuation):
-    if continuation.get('source') not in SOURCES or not is_banished(character):
+    if continuation.get('source') not in SOURCES:
+        return None
+    from services.concentration_identity_service import saved_concentration_replaced
+    if (continuation.get('hazard_concentration') and continuation.get('completed_hazard')
+            and saved_concentration_replaced(character, continuation.get('check') or {})):
+        return 'concentration'
+    if not is_banished(character):
         return None
     if continuation.get('kind') == 'hazard_save' and not continuation.get('completed_hazard'):
         return 'hazard'

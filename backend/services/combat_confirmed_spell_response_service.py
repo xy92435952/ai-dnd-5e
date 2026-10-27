@@ -1,5 +1,6 @@
 """Build final spell logs and public result once, for confirmation and saved choices."""
 from models import GameLog
+from services.concentration_identity_service import public_class_resources
 from schemas.ws_events import CombatUpdate
 
 
@@ -8,7 +9,7 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
     from services.combat_move_continuation_service import public_move_state
     caster_id, reactor_id = str(caster.id), str(prompt['reactor_character_id'])
     actor_state = {'entity_id': caster_id, 'target_id': caster_id, 'target_name': caster.name,
-        'class_resources': dict(caster.class_resources or {}), 'spell_slots': dict(caster.spell_slots or {}),
+        'class_resources': public_class_resources(caster), 'spell_slots': dict(caster.spell_slots or {}),
         'concentration': caster.concentration}
     defense = bool(pending.get('pending_defense'))
     concentrating = bool(pending.get('pending_concentration'))
@@ -36,7 +37,7 @@ def build_waiting_spell_response(*, session, combat, caster, pending, prompt):
         'actor_state': actor_state, 'caster_state': actor_state,
         **({'target_results': target_results, 'ray_progress': {'current': sequence['index'] + 1,
             'total': len(sequence['targets'])}} if sequence else {}),
-        'remaining_slots': dict(caster.spell_slots or {}), 'class_resources': dict(caster.class_resources or {}),
+        'remaining_slots': dict(caster.spell_slots or {}), 'class_resources': public_class_resources(caster),
         'turn_state': public_move_state(get_turn_state(combat, caster_id))}
     event = CombatUpdate(actor_id=caster_id, actor_name=caster.name, narration=narration,
         action='reaction_prompt', target_id=reactor_id, target_name=prompt['reactor_name'],

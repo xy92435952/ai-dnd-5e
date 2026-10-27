@@ -14,6 +14,7 @@ from services.gameplay_lock import gameplay_session_lock
 from services.rest_service import take_party_rest, spend_rest_hit_die
 from services.character_rest_service import spend_hit_dice
 from services.character_roster import CharacterRoster
+from services.concentration_identity_service import public_class_resources
 from services.character_rest_resources import restore_short_rest_class_resources as _restore_short_rest_class_resources
 from services.dnd_rules import (
     HIT_DICE,
@@ -271,7 +272,7 @@ def _interrupted_rest_result(character, rest_type: str) -> dict:
         "exhaustion_level_after": exhaustion_level,
         "death_saves_reset": False,
         "ordinary_healing_blocked": False,
-        "class_resources": character.class_resources or {},
+        "class_resources": public_class_resources(character),
         "rest_interrupted": True,
         "rest_type": rest_type,
     }
@@ -381,7 +382,7 @@ def _apply_long_rest_to_character(
         "exhaustion_level_after": exhaustion_after,
         "death_saves_reset": bool(death_saves_before) and not healing_blocked,
         "ordinary_healing_blocked": healing_blocked,
-        "class_resources": character.class_resources,
+        "class_resources": public_class_resources(character),
     }
 
 

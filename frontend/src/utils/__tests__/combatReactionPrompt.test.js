@@ -9,6 +9,14 @@ import {
   resolveReactionPromptTargetId,
 } from '../combatReactionPrompt'
 
+it('explains replacement concentration without claiming the character left combat', () => {
+  const text = getReactionPromptContext({ cancelled_action: 'concentration',
+    cancellation_reason: 'concentration_replaced' })
+  expect(text).toContain('不会结束当前专注')
+  expect(text).toContain('不消耗不屈')
+  expect(text).not.toContain('已离场')
+})
+
 it('describes the explicit Magic Missile trigger without an attack roll or AC comparison', () => {
   const prompt = { trigger: 'magic_missile', resolution_stage: 'before_hit_confirmation',
     is_attack: false, damage_source: 'magic_missile', attacker_name: '法师', incoming_damage: 0,

@@ -55,12 +55,12 @@ it.each(['before_hit_confirmation', 'before_damage'])('closes an absent ray at %
   expect(onReact).toHaveBeenCalledWith()
 })
 
-it('closes obsolete ray concentration while explaining that paid damage and replacement concentration remain', () => {
+it.each(['participant_absent', 'concentration_replaced'])('closes obsolete ray concentration after %s while preserving paid damage and replacement concentration', reason => {
   const onCancel = vi.fn()
   const prompt = getPendingReactionPrompt({ pending_indomitable: {
     trigger: 'failed_saving_throw', reactor_character_id: 'hero', target_id: 'hero',
     pending_reaction_id: 'ray-concentration', combat_id: 'battle', options: [], can_react: true,
-    cancelled_action: 'concentration', cancellation_reason: 'participant_absent',
+    cancelled_action: 'concentration', cancellation_reason: reason,
     damage_applied: true, applied_damage: 10, ray_progress: { current: 2, total: 3 },
   } }, 'hero')
   render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onCancel={onCancel} />)

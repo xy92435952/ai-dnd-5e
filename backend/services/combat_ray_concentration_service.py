@@ -20,6 +20,7 @@ def visible_ray_results(sequence, checkpoint, attack):
 
 
 async def finish_ray_concentration(db, session, combat, target, checkpoint, log, caster_id):
+    from services.concentration_identity_service import public_class_resources
     from services.combat_concentration_effect_service import clear_concentration_effects_for_caster
     from services.combat_ready_spell_concentration_service import clear_ready_spell_for_lost_concentration
     from services.combat_temporary_hp_service import build_character_target_state
@@ -38,7 +39,7 @@ async def finish_ray_concentration(db, session, combat, target, checkpoint, log,
             if cleared and cleared.ready_action_failed:
                 updates['ready_action_failed'] = cleared.ready_action_failed
     application['target_state'].update(build_character_target_state(target), **updates,
-        spell_slots=dict(target.spell_slots or {}), class_resources=dict(target.class_resources or {}),
+        spell_slots=dict(target.spell_slots or {}), class_resources=public_class_resources(target),
         condition_durations=dict(target.condition_durations or {}))
     application['target_new_hp'] = target.hp_current
 
@@ -125,8 +126,10 @@ async def resume_ray_concentration(db, *, session, combat, character, req, conti
     _, log = finish_saved_damage_concentration(character, continuation, save, str(session.id))
     await finish_ray_concentration(db, session, combat, character, checkpoint, log, continuation['caster_id'])
     effect = {'hit_blocked': False, 'save': deepcopy(save), 'concentration_check': deepcopy(log.dice_result)}
-    return await continue_ray_frame(db, session=session, combat=combat, character=character, req=req,
+    response = await continue_ray_frame(db, session=session, combat=combat, character=character, req=req,
         origin=continuation, frame=frame, context=context, pending=pending, effect=effect, user_id=user_id, save=save)
+    from api.combat._shared import _project_combat_event_for_user
+    return await _project_combat_event_for_user(db, session, user_id, response)
 
 
 async def advance_character_ray_after_damage(db, *, session, combat, caster, pending, spell, cast_state,

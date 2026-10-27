@@ -178,7 +178,8 @@ async def take_party_rest(*, db, session, user_id: str, rest_type: str, request:
         bond = finish_weapon_bond(character, interrupted=interrupted or timing['elapsed_minutes'] < 60)
         if bond:
             result['weapon_bond'] = bond
-            result['class_resources'] = character.class_resources
+            from services.concentration_identity_service import public_class_resources
+            result['class_resources'] = public_class_resources(character)
         results.append({"character_id": character.id, **result})
     response = {"rest_type": rest_type, "rest_id": plan.id, "status": "interrupted" if interrupted else "completed",
                 "interrupted": interrupted, "interruption_reason": interruption_reason or ("世界事件阻止休息完成" if interrupted else None),
