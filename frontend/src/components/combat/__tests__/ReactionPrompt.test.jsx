@@ -3,6 +3,24 @@ import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 import { getPendingReactionPrompt } from '../../../utils/combatSession'
 
+it('closes an unpaid Rebuke opportunity without claiming a spell cost was paid', () => {
+  const onCancel = vi.fn(), onReact = vi.fn()
+  const prompt = getPendingReactionPrompt({ pending_attack_reaction: {
+    trigger: 'incoming_attack', resolution_stage: 'after_damage', reactor_character_id: 'hero',
+    attacker_id: 'source', target_id: 'source', pending_reaction_id: 'unpaid-rebuke', combat_id: 'battle',
+    can_react: true, options: [], cancelled_action: 'reaction_spell_unpaid', cancellation_reason: 'participant_absent',
+  } }, 'hero')
+  const view = render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onCancel={onCancel} onReact={onReact} />)
+  expect(screen.getByText('此前伤害保留，斥责未发动，不消耗反应或法术位。')).toBeInTheDocument()
+  expect(screen.queryByText(/已付反应、法术位保留/)).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '结束已失效的斥责机会' }))
+  expect(onCancel).toHaveBeenCalledWith(expect.objectContaining({ pending_reaction_id: 'unpaid-rebuke', target_id: 'source' }))
+  view.rerender(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onCancel={onCancel} onReact={onReact} retryPending />)
+  expect(screen.getByRole('button', { name: '结束已失效的斥责机会' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: '重试上次反应' }))
+  expect(onReact).toHaveBeenCalledWith()
+})
+
 it('closes absent paid Rebuke damage and keeps its original uncertain defense retry', () => {
   const onCancel = vi.fn(), onReact = vi.fn()
   const prompt = getPendingReactionPrompt({ pending_attack_reaction: {

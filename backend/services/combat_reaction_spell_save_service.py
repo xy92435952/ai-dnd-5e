@@ -155,9 +155,8 @@ async def finish_rebuke_damage(db, session, combat, target, event, settled):
         _store(combat, target, 'pending_indomitable', concentration)
         settled['reaction_prompt'] = concentration
     response = await _caster_response(db, session, combat, event, prompt=settled['reaction_prompt'])
-    if event.get('cancelled'):
-        from services.combat_rebuke_absence_service import refresh_cancelled_rebuke_choices
-        refresh_cancelled_rebuke_choices(session, combat, target, event, response)
+    from services.combat_rebuke_absence_service import refresh_rebuke_save_receipts
+    refresh_rebuke_save_receipts(session, combat, target, event, response)
     db.add(GameLog(session_id=session.id, role='player', content=response['narration'], log_type='combat',
         dice_result=response['reaction_effect']))
     return response
@@ -166,7 +165,11 @@ async def finish_rebuke_damage(db, session, combat, target, event, settled):
 async def refresh_rebuke_after_concentration(db, session, combat, event, check, prompt):
     event = deepcopy(event)
     event['settled']['concentration_check'] = deepcopy(check)
-    return await _caster_response(db, session, combat, event, prompt=prompt)
+    response = await _caster_response(db, session, combat, event, prompt=prompt)
+    from services.combat_rebuke_absence_service import refresh_rebuke_save_receipts
+    target = await db.get(Character, event['target_id'])
+    refresh_rebuke_save_receipts(session, combat, target, event, response)
+    return response
 
 
 async def _caster_response(db, session, combat, event, *, prompt=None):

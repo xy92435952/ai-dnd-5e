@@ -4,27 +4,29 @@ const { useReaction } = vi.hoisted(() => ({ useReaction: vi.fn() }))
 vi.mock('../../api/client', () => ({ gameApi: { useReaction } }))
 import { useCombatReactionFlow } from '../useCombatReactionFlow'
 
-it.each(['bardic_reaction_save', 'indomitable', 'absorb_elements', 'cutting_words_damage'])('retries the original %s after absence without animating unspent dice', async kind => {
+it.each(['bardic_reaction_save', 'indomitable', 'absorb_elements', 'cutting_words_damage', 'hellish_rebuke'])('retries the original %s after absence without animating unspent dice', async kind => {
   sessionStorage.clear()
   useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
   const defending = ['absorb_elements', 'cutting_words_damage'].includes(kind)
-  const prompt = { trigger: defending ? 'incoming_attack' : kind === 'indomitable' ? 'failed_saving_throw' : 'reaction_saving_throw',
-    resolution_stage: defending ? 'before_damage' : 'before_save_effect',
-    pending_reaction_id: 'paid-rebuke', combat_id: 'battle', reactor_character_id: 'hero', target_id: defending ? 'caster' : 'hero' }
+  const unpaid = kind === 'hellish_rebuke'
+  const prompt = { trigger: defending || unpaid ? 'incoming_attack' : kind === 'indomitable' ? 'failed_saving_throw' : 'reaction_saving_throw',
+    resolution_stage: unpaid ? 'after_damage' : defending ? 'before_damage' : 'before_save_effect',
+    pending_reaction_id: 'rebuke-choice', combat_id: 'battle', reactor_character_id: 'hero', target_id: defending || unpaid ? 'caster' : 'hero' }
   const first = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: prompt })))
   await act(async () => first.result.current.handleReaction(kind))
   const original = useReaction.mock.calls[0]
   first.unmount()
   const cancelled = { type: 'reaction', reaction_type: 'hellish_rebuke', cancelled: true,
-    cancellation_reason: 'participant_absent', damage_dealt: 0, damage_roll: { total: 10, rolls: [6, 4] } }
+    cancellation_reason: 'participant_absent', damage_dealt: 0,
+    ...(unpaid ? { cast_not_started: true } : { damage_roll: { total: 10, rolls: [6, 4] } }) }
   const effect = defending ? { incoming_attack: { cancelled: true, damage: 0, damage_before_reaction: 5 } } : cancelled
   const resources = { indomitable_remaining: 1, bardic_inspiration: { die: 'd6', uses_remaining: 1 } }
   useReaction.mockResolvedValue({ reaction_resolved: true, pending_save: false, pending_movement: false,
     reaction_prompt: null, dice_roll: null, reaction_effect: effect, dice_result: effect,
-    narration: '地狱斥责已取消，已付反应和法术位保留。',
+    narration: unpaid ? '斥责未发动，此前伤害保留。' : '地狱斥责已取消，已付反应和法术位保留。',
     actor_state: { target_id: 'hero', hp_current: 30, class_resources: resources } })
   const deps = props({ reactionPrompt: { ...prompt, cancellation_reason: 'participant_absent',
-    cancelled_action: 'reaction_spell', options: [] } })
+    cancelled_action: unpaid ? 'reaction_spell_unpaid' : 'reaction_spell', options: [] } })
   const restored = renderHook(() => useCombatReactionFlow(deps))
   await act(async () => restored.result.current.handleCancelReaction(deps.reactionPrompt))
   expect(useReaction.mock.calls[1]).toEqual(original)

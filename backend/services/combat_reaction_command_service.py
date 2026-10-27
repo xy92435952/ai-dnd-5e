@@ -172,7 +172,15 @@ async def project_pending_reactions(db, combat, turn_states=None):
             if actor and getattr(combat, 'session_id', None) and key == 'pending_attack_reaction':
                 from models import Session
                 from services.combat_incoming_attack_service import incoming_attack_absent
+                from services.combat_rebuke_absence_service import rebuke_trigger_absent
                 session = await db.get(Session, combat.session_id)
+                if session and await rebuke_trigger_absent(db, session, actor, pending):
+                    state[key] = {**pending, 'can_react': True, 'options': [], 'cancellation_reason': 'participant_absent',
+                        'cancelled_action': 'reaction_spell_unpaid',
+                        'context': '地狱斥责参与者已离场。结束未发动的反应机会，保留此前伤害，不消耗反应或法术位。',
+                        'pending_reaction_id': identity, 'combat_id': str(combat.id),
+                        'reactor_character_id': str(actor_id)}
+                    continue
                 if session and await incoming_attack_absent(db, session, actor, pending):
                     state[key] = {**pending, 'can_react': True, 'options': [], 'cancellation_reason': 'participant_absent',
                         'context': '攻击者或目标已离场。确认结束本次攻击，不消耗防御反应或资源。',

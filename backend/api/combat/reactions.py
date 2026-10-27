@@ -483,7 +483,10 @@ async def _use_reaction(
     from services.combat_reaction_spell_timing_service import SPELL_REACTIONS, require_reaction_spell_timing, record_reaction_spell
     from services.combat_incoming_attack_service import incoming_attack_absent
     cancel_incoming = await incoming_attack_absent(db, session, player, ts.get('pending_attack_reaction') or {})
-    if req.reaction_type in SPELL_REACTIONS and not cancel_incoming:
+    from services.combat_rebuke_absence_service import rebuke_trigger_absent
+    cancel_rebuke = await rebuke_trigger_absent(db, session, player, ts.get('pending_attack_reaction') or {})
+    cancel_reaction = cancel_incoming or cancel_rebuke
+    if req.reaction_type in SPELL_REACTIONS and not cancel_reaction:
         require_reaction_spell_timing(combat, player_id, ts)
     if ((ts.get('pending_indomitable') or {}).get('continuation') or {}).get('source') in {'active_attack', 'pushing'}:
         from services.combat_indomitable_decision_service import resolve_indomitable_decision
@@ -569,7 +572,7 @@ async def _use_reaction(
     pending_reaction = ts.get("pending_attack_reaction") or {}
     pending_spell_reaction = ts.get("pending_spell_reaction") or {}
     pending_bardic_spell_save_reaction = ts.get(PENDING_BARDIC_SPELL_SAVE_REACTION_KEY) or {}
-    if req.reaction_type in {'shield','counterspell','hellish_rebuke','absorb_elements','feather_fall'} and not cancel_incoming:
+    if req.reaction_type in {'shield','counterspell','hellish_rebuke','absorb_elements','feather_fall'} and not cancel_reaction:
         from services.metamagic_service import tune_spell
         tune_spell(player, {})
     is_bardic_spell_save = req.reaction_type == BARDIC_SPELL_SAVE_REACTION_TYPE
@@ -582,7 +585,7 @@ async def _use_reaction(
     if not (is_bardic_spell_save or is_bardic_spell_save_decline):
         if not ray_after_damage:
             assert_no_pending_spell(combat)
-        if req.reaction_type != "decline" and not cancel_incoming:
+        if req.reaction_type != "decline" and not cancel_reaction:
             try:
                 validate_can_take_reaction(player if req.reaction_type == "hellish_rebuke"
                     else _actor_snapshot_for_attack_reaction(player, pending_reaction))
@@ -597,7 +600,7 @@ async def _use_reaction(
                 and req.reaction_type not in {'decline', 'absorb_elements', 'cutting_words_damage'}):
             raise HTTPException(409, '所选反应不属于当前已中断的斥责伤害。')
 
-    if ts.get("reaction_used") and not (cancel_incoming or is_bardic_spell_save or is_bardic_spell_save_decline or ((active_after_damage or ray_after_damage) and req.reaction_type == 'decline')):
+    if ts.get("reaction_used") and not (cancel_reaction or is_bardic_spell_save or is_bardic_spell_save_decline or ((active_after_damage or ray_after_damage) and req.reaction_type == 'decline')):
         raise HTTPException(409, "反应已经结束，请使用原触发事件的选择取回回执")
 
     p_class = _normalize_class(player.char_class)
@@ -646,7 +649,7 @@ async def _use_reaction(
             use_bardic_inspiration=is_bardic_spell_save,
         )
 
-    if req.reaction_type == "decline" or cancel_incoming:
+    if req.reaction_type == "decline" or cancel_reaction:
         if not pending_reaction and not pending_spell_reaction:
             raise HTTPException(409, "反应已经结束，请使用原触发事件的选择取回回执")
         if pending_reaction and pending_reaction.get("resolution_stage") != "before_damage":
@@ -664,6 +667,12 @@ async def _use_reaction(
             ts.pop("pending_spell_reaction", None)
         ts.pop("pending_attack_reaction", None)
         _save_ts(combat, player_id, ts)
+        if cancel_rebuke:
+            narration = '地狱斥责的参与者已离场，反应机会结束；此前伤害保留，未发动斥责或消耗反应、法术位。'
+            reaction_effect = {'type': 'reaction', 'reaction_type': 'hellish_rebuke', 'cancelled': True,
+                'cancellation_reason': 'participant_absent', 'cast_not_started': True, 'damage_dealt': 0}
+            db.add(GameLog(session_id=session_id, role='system', content=narration, log_type='combat',
+                dice_result=reaction_effect))
         if pending_reaction.get("resolution_stage") == "before_damage":
             settled_incoming = await settle_incoming_hit(db, session, combat, player, pending_reaction,
                 continuation_origin={'key': receipt_key, 'payload': reaction_payload})
@@ -696,12 +705,15 @@ async def _use_reaction(
             "turn_state": ts,
             "target_state": settled_incoming["target_state"] if settled_incoming else None,
             "actor_state": settled_incoming["target_state"] if settled_incoming else None,
-            "reaction_effect": {"incoming_attack": settled_incoming} if settled_incoming else None,
+            "reaction_effect": {"incoming_attack": settled_incoming} if settled_incoming else reaction_effect or None,
             "combat_over": combat_over,
             "outcome": outcome,
             "lair_action_prompt": lair_action_prompt,
             "legendary_action_prompt": legendary_action_prompt,
         }
+        if cancel_rebuke:
+            response.update(actor_state=build_character_target_state(player), remaining_slots=dict(player.spell_slots or {}),
+                dice_result=reaction_effect)
         remember_combat_response(session, key=receipt_key, combat_id=str(combat.id), actor_id=player_id,
                                  payload=reaction_payload, response=response)
         await commit_revisioned(db, session, session_changed=bool(combat_over), combat_changed=True)
@@ -715,6 +727,7 @@ async def _use_reaction(
                 reaction_type=req.reaction_type,
                 target_id=req.target_id,
                 narration=narration,
+                reaction_effect=response.get('reaction_effect'), dice_result=response.get('dice_result'),
                 target_state=settled_incoming["target_state"] if settled_incoming else None,
                 actor_state=settled_incoming["target_state"] if settled_incoming else None,
                 combat_over=combat_over,

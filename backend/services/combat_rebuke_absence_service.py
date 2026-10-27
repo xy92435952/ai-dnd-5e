@@ -1,4 +1,4 @@
-"""Cancel an un-applied, paid Rebuke without replaying its damage or costs."""
+"""Close obsolete Rebuke windows and keep their paid event receipts aligned."""
 from copy import deepcopy
 
 from fastapi import HTTPException
@@ -8,6 +8,15 @@ from services.combat_banishment_service import is_banished
 from services.combat_command_service import combat_receipt, combat_command_fingerprint
 from services.combat_death_save_service import turn_token
 from services.combat_turn_state_service import get_turn_state, save_turn_state
+
+
+async def rebuke_trigger_absent(db, session, character, pending):
+    """An after-damage trigger has paid HP, but has not started Rebuke."""
+    if pending.get('resolution_stage') != 'after_damage' or pending.get('trigger') != 'incoming_attack':
+        return False
+    from services.combat_incoming_attack_service import incoming_damage_source
+    source = await incoming_damage_source(db, session, pending.get('attacker_id'))
+    return is_banished(character) or is_banished(source)
 
 
 async def rebuke_save_absent(db, session, event):
@@ -60,11 +69,11 @@ async def cancel_absent_rebuke_save(db, *, session, combat, character, req, pend
     save_turn_state(combat, character.id, state)
     from services.combat_reaction_spell_save_service import _caster_response, _finish_choice
     response = await _caster_response(db, session, combat, event)
-    refresh_cancelled_rebuke_choices(session, combat, character, event, response)
+    refresh_rebuke_save_receipts(session, combat, character, event, response)
     return await _finish_choice(db, session, combat, character, req, event, response)
 
 
-def refresh_cancelled_rebuke_choices(session, combat, character, event, response):
+def refresh_rebuke_save_receipts(session, combat, character, event, response):
     """Save-choice receipts carry the exact next save/defense and its cast key.
 
     Use that persisted binding, not matching dice or target names. This also
@@ -83,19 +92,23 @@ def refresh_cancelled_rebuke_choices(session, combat, character, event, response
         effect = old.get('reaction_effect') or {}
         # A parent attack may expose this same next save. Keep its own attack
         # result; only an earlier Rebuke save choice owns this effect payload.
-        if effect.get('reaction_type') != 'hellish_rebuke' or not (effect.get('awaiting_save') or effect.get('awaiting_damage')):
+        if effect.get('reaction_type') != 'hellish_rebuke' or not (
+                effect.get('awaiting_save') or effect.get('awaiting_damage') or old.get('pending_save')):
             continue
         prompt = old.get('reaction_prompt') or {}
         saved = prompt.get('continuation') or prompt.get('active_rebuke_event') or prompt.get('ray_rebuke_event') or {}
+        if saved.get('kind') == 'concentration':
+            saved = (saved.get('pending_hit') or {}).get('reaction_spell_origin') or {}
         if saved.get('kind') != 'reaction_spell_save' or any(
                 saved.get(field) != event.get(field) for field in ('key', 'caster_id', 'target_id', 'turn_token')):
             continue
-        record.response = {**deepcopy(old), 'pending_save': False, 'reaction_prompt': None,
+        record.response = {**deepcopy(old), 'pending_save': bool(response.get('pending_save')),
+            'reaction_prompt': deepcopy(response.get('reaction_prompt')),
             'reaction_effect': deepcopy(response['reaction_effect']), 'dice_result': deepcopy(response['dice_result']),
             'narration': response['narration'], 'target_state': deepcopy(response['target_state']),
             'actor_state': build_character_target_state(character), 'class_resources': dict(character.class_resources or {}),
             'remaining_slots': dict(character.spell_slots or {}), 'turn_state': get_turn_state(combat, character.id),
-            'dice_roll': None}
+            'dice_roll': None if event.get('cancelled') else deepcopy(old.get('dice_roll'))}
         changed = True
     if changed:
         write_gameplay_state(session, state)
