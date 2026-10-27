@@ -96,8 +96,11 @@ async def test_retaliation_save_owned_by_attacker_resumes_other_players_move(cli
     guest_snapshot = (await client.get(url, headers=guest)).json()
     assert 'pending_indomitable' not in host_snapshot['turn_states'][attacker.id]
     prompt = guest_snapshot['turn_states'][attacker.id]['pending_indomitable']
-    assert prompt['continuation']['pending_hit']['movement_owner_id'] == hero.id
-    assert prompt['continuation']['pending_hit']['is_attack'] is False
+    assert 'continuation' not in prompt
+    await db_session.refresh(combat)
+    private = combat.turn_states[attacker.id]['pending_indomitable']['continuation']['pending_hit']
+    assert private['movement_owner_id'] == hero.id
+    assert private['is_attack'] is False
     answer = choice(attacker, combat, prompt, 'decline' if kind == 'decline' else 'indomitable')
     assert (await client.post(url + '/reaction', headers=host, json=answer)).status_code == 403
     combat_server_dice(d20=[20], damage=[1])

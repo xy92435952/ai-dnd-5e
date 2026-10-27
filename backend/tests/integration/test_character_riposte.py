@@ -55,8 +55,11 @@ async def test_character_riposte_damage_saves_and_original_receipts(client, db_s
         assert result['pending_movement'] and result['pending_save']
         view = (await client.get(url, headers=allowed)).json()
         prompt = view['turn_states'][reactor.id]['pending_indomitable']
-        assert prompt['continuation']['pending_hit']['riposte_origin']['actor_id'] == hero.id
-        assert prompt['continuation']['pending_hit']['movement_owner_id'] == hero.id
+        assert 'continuation' not in prompt
+        await db_session.refresh(combat)
+        private = combat.turn_states[reactor.id]['pending_indomitable']['continuation']['pending_hit']
+        assert private['riposte_origin']['actor_id'] == hero.id
+        assert private['movement_owner_id'] == hero.id
         other_view = (await client.get(url, headers=denied)).json()
         assert 'pending_indomitable' not in other_view['turn_states'][reactor.id]
         selected = choice(reactor, combat, prompt, 'decline' if mode == 'target_decline' else 'indomitable')

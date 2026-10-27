@@ -76,7 +76,9 @@ async def test_character_rebuke_chain(client, db_session, cross_ready, combat_se
             if mode == 'concentration':
                 assert result['pending_movement'] and result['pending_save']
                 prompt = (await client.get(url, headers=guest)).json()['turn_states'][attacker.id]['pending_indomitable']
-                assert prompt['continuation']['kind'] == 'concentration'
+                assert 'continuation' not in prompt
+                await db_session.refresh(combat)
+                assert combat.turn_states[attacker.id]['pending_indomitable']['continuation']['kind'] == 'concentration'
                 combat_server_dice(d20=[20], damage=[1])
                 resolved = await client.post(url + '/reaction', headers=guest, json=choice(attacker, combat, prompt, 'indomitable'))
                 assert resolved.status_code == 200, resolved.text

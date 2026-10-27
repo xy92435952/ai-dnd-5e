@@ -398,6 +398,12 @@ def _project_turn_states_for_viewer(
         state = {key: value for key, value in state.items() if key != 'pending_rally_resolution'}
         state = {key: value for key, value in state.items() if key not in {
             'ai_attack_continuation', 'ai_action_in_progress', 'ai_continue_turn', 'ai_start_token', 'pending_movement_continuation', 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution', 'pending_attack_declaration', 'pending_riposte_resolution', 'pending_active_hit', 'pending_spell_hit', 'pending_ready_spell_hit', 'pending_active_damage', 'pending_active_aftermath'}}
+        # A prepared move can contain a different character's child move.
+        # Owning the outer turn state does not grant that child's decisions.
+        if isinstance(state.get('ready_action_resolved'), dict):
+            state['ready_action_resolved'] = _project_combat_event_for_viewer(
+                state['ready_action_resolved'], viewer_character_id=viewer_character_id,
+                viewer_can_drive_ai_combat=False)
         if _viewer_matches_character(viewer_character_id, entity_id):
             if declaration:
                 state['pending_attack_intent'] = declaration['payload']
