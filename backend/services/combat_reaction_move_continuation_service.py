@@ -33,8 +33,10 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             owner_id=owner_id, req=req, user_id=user_id, resolve_reaction=resolve_reaction,
             riposte_origin=riposte_origin, protection_trigger=protection_trigger)
     source = root_frame.get('source') or {}
-    normal = root_frame.get('kind') != 'reaction'
-    if not normal and source.get('kind') != 'maneuver':
+    returning = root_frame.get('kind') == 'banishment_return'
+    return_wait_id = (root_frame.get('prompt') or {}).get('pending_reaction_id')
+    normal = root_frame.get('kind') not in {'reaction', 'banishment_return'}
+    if not normal and not returning and source.get('kind') != 'maneuver':
         raise HTTPException(409, '原反应移动已经失效，请刷新。')
     origins = [origin for _, saved in chain for origin in saved.get('child_receipts', [])]
     origins += [origin for _, saved in chain for origin in saved.get('protection_receipts', [])]
@@ -57,7 +59,11 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
         waiting = movement_waiting_prompt(await project_pending_reactions(db, combat), owner_id, combat=combat)
         root_owner, root_frame, movement = await advance_movement_chain(db, session=session, combat=combat,
             owner_id=owner_id, frame=frame, waiting=waiting, user_id=user_id)
-        if normal:
+        if returning:
+            from services.combat_banishment_return_ready_service import finish_return_root
+            root = await finish_return_root(db, session=session, combat=combat, frame=root_frame, movement=movement)
+            result_field, result_value = 'turn_start_hazard', deepcopy(root['turn_start_hazard'])
+        elif normal:
             root = await finish_normal_root(db, session=session, combat=combat,
                 owner_id=root_owner, frame=root_frame, movement=movement)
             result_field, result_value = 'movement_result', deepcopy(root)
@@ -82,6 +88,11 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
                 'failed_saving_throw', 'spell_save', 'reaction_saving_throw', 'maneuver_saving_throw'},
             awaiting_attack=(root['reaction_prompt'] or {}).get('resolution_stage') in {'before_attack', 'before_ready_action', 'before_attack_effect'},
             combat_over=root['combat_over'], outcome=root['outcome'])
+        if returning:
+            from services.combat_turn_start_hazard_service import _refresh_origin_receipts, turn_start_wait_fields
+            response.update(root)
+            response.update(turn_start_wait_fields(root['reaction_prompt']))
+            _refresh_origin_receipts(session, return_wait_id, response)
         if 'ai_turn_resumable' in root:
             response['ai_turn_resumable'] = root['ai_turn_resumable']
         if protection_trigger and protection_trigger.get('parent_kind') != 'riposte':
@@ -110,6 +121,10 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
                 previous.update({field: deepcopy(response[field]) for field in (
                     'combat_revision', 'entity_positions', result_field, 'pending_movement',
                     'pending_save', 'awaiting_attack', 'reaction_prompt', 'combat_over', 'outcome')})
+                if returning:
+                    previous.update({field: deepcopy(response.get(field)) for field in (
+                        'turn_start_hazard', 'turn_start_hazard_log', 'confusion_turn', 'player_can_react',
+                        'lair_action_prompt', 'legendary_action_prompt')})
                 previous['turn_state'] = public_move_state(get_turn_state(combat, origin['actor_id']))
                 if 'ai_turn_resumable' in response:
                     previous['ai_turn_resumable'] = response['ai_turn_resumable']
@@ -132,7 +147,10 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
         CombatUpdate(actor_id=req.character_id, action='reaction', narration=response.get('narration'),
             reaction_prompt=response.get('reaction_prompt'), reaction_type=req.reaction_type,
             reaction_effect=response.get('reaction_effect'), entity_positions=response['entity_positions'],
-            dice_result=response.get('dice_result'), combat_over=response['combat_over'], outcome=response['outcome']), db=db)
+            dice_result=response.get('dice_result'), combat_over=response['combat_over'], outcome=response['outcome'],
+            **({field: response.get(field) for field in ('turn_start_hazard', 'turn_start_hazard_log',
+                'confusion_turn', 'next_turn_index', 'round_number', 'pending_save',
+                'lair_action_prompt', 'legendary_action_prompt')} if returning else {})), db=db)
     return await _project_ai_control_prompts_for_user(db, session, user_id, response)
 
 

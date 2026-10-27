@@ -29,7 +29,8 @@ async def parent_frames(db, session, combat, owner_id, frame):
         from services.combat_banishment_service import is_banished
         live = (combat.entity_positions or {}).get(identity)
         absent = live is None and is_banished(await load_movement_actor(db, session, identity))
-        if saved['turn_token'] != turn_token(combat) or (saved['origin'] != live and not absent):
+        if saved['turn_token'] != turn_token(combat) or (saved.get('kind') != 'banishment_return'
+                and saved['origin'] != live and not absent):
             raise HTTPException(409, '准备移动的父行动位置或回合已经改变，请刷新。')
     return chain
 
@@ -86,6 +87,10 @@ async def advance_movement_chain(db, *, session, combat, owner_id, frame, waitin
                 owner_id, frame = source['parent_owner_id'], parent
                 continue
             return owner_id, frame, movement
+        if frame.get('kind') == 'banishment_return':
+            from services.combat_banishment_return_ready_service import advance_return_ready
+            result = await advance_return_ready(db, session, combat, owner_id, frame, waiting)
+            return owner_id, frame, result
         if frame.get('kind') != 'reaction':
             if waiting:
                 movement = paused_normal_move(session, combat, owner_id, frame, waiting)

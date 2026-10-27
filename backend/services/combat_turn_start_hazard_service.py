@@ -12,21 +12,45 @@ from services.combat_turn_start_effect_service import (
 )
 
 
+def turn_start_wait_fields(prompt):
+    return {'pending_save': bool(prompt) and prompt.get('trigger') in {
+        'failed_saving_throw', 'spell_save', 'reaction_saving_throw', 'maneuver_saving_throw'},
+        'awaiting_attack': (prompt or {}).get('resolution_stage') in {
+            'before_attack', 'before_ready_action', 'before_attack_effect'},
+        'reaction_prompt': prompt, 'player_can_react': bool(prompt), 'pending_movement': False}
+
+
+async def _begin_return_consequences(db, *, session, combat, owner_id, after):
+    from services.combat_banishment_return_hazard_service import begin_return_hazards, _events, _current_turn
+    from services.combat_banishment_return_ready_service import begin_return_ready
+    while True:
+        prompt = await begin_return_hazards(db, session=session, combat=combat, owner_id=owner_id, after=after)
+        if prompt:
+            return prompt
+        prompt = await begin_return_ready(db, session=session, combat=combat, owner_id=owner_id, after=after)
+        if prompt:
+            return prompt
+        if not any(event['at_turn'] == _current_turn(combat) and event['status'] != 'complete' for event in _events(combat)):
+            return None
+
+
 def _return_wait(combat, prompt):
     from services.combat_banishment_return_hazard_service import return_hazard_results
+    from services.combat_banishment_return_ready_service import return_ready_results
     return {'trigger': 'banishment_returns', 'return_hazards': return_hazard_results(combat),
-        'pending_save': True, 'target_id': prompt['reactor_character_id'],
+        'ready_action_results': return_ready_results(combat),
+        'pending_save': turn_start_wait_fields(prompt)['pending_save'], 'target_id': prompt['reactor_character_id'],
         'pending_reaction_id': prompt['pending_reaction_id']}, prompt
 
 
 async def begin_turn_start_hazard(db, *, session, combat, entity_id, after):
-    from services.combat_banishment_return_hazard_service import begin_return_hazards, return_hazard_results
-    prompt = await begin_return_hazards(db, session=session, combat=combat, owner_id=entity_id, after=after)
+    from services.combat_banishment_return_hazard_service import return_hazard_results
+    prompt = await _begin_return_consequences(db, session=session, combat=combat, owner_id=entity_id, after=after)
     if prompt:
         return _return_wait(combat, prompt)
     await resolve_turn_start_confusion(db, session=session, combat=combat, entity_id=entity_id)
     # A forced attack can end Banishment concentration and create more arrivals.
-    prompt = await begin_return_hazards(db, session=session, combat=combat, owner_id=entity_id, after=after)
+    prompt = await _begin_return_consequences(db, session=session, combat=combat, owner_id=entity_id, after=after)
     if prompt:
         return _return_wait(combat, prompt)
     returned = return_hazard_results(combat)
@@ -48,12 +72,16 @@ async def begin_turn_start_hazard(db, *, session, combat, entity_id, after):
     else:
         result = saved.get('ordinary_hazard')
     # Ordinary contact concentration loss can also return another participant.
-    prompt = await begin_return_hazards(db, session=session, combat=combat, owner_id=entity_id, after=after)
+    prompt = await _begin_return_consequences(db, session=session, combat=combat, owner_id=entity_id, after=after)
     if prompt:
         return _return_wait(combat, prompt)
     returned = return_hazard_results(combat)
     if returned:
         result = {**(result or {'trigger': 'banishment_returns'}), 'return_hazards': returned}
+    from services.combat_banishment_return_ready_service import return_ready_results
+    readies = return_ready_results(combat)
+    if readies:
+        result = {**(result or {'trigger': 'banishment_returns'}), 'ready_action_results': readies}
     return result, prompt
 
 
@@ -89,18 +117,18 @@ def _refresh_origin_receipts(session, event_id, response):
     state = read_gameplay_state(session)
     changed = False
     fields = ('pending_save', 'reaction_prompt', 'player_can_react', 'turn_start_hazard', 'turn_start_hazard_log', 'confusion_turn',
-        'combat_over', 'outcome', 'lair_action_prompt', 'legendary_action_prompt', 'combat_revision', 'combat')
+        'awaiting_attack', 'pending_movement', 'combat_over', 'outcome', 'lair_action_prompt', 'legendary_action_prompt', 'combat_revision', 'combat')
     for record in state.adjudication.combat_commands.values():
         previous = record.response
         if not previous or (previous.get('turn_start_hazard') or {}).get('pending_reaction_id') != event_id:
             continue
-        record.response = {**previous, **{key: deepcopy(response[key]) for key in fields}}
+        record.response = {**previous, **{key: deepcopy(response.get(key)) for key in fields}}
         for key in ('actor_state', 'target_state'):
-            if (previous.get(key) or {}).get('target_id') == response['target_id']:
+            if response.get('target_id') and (previous.get(key) or {}).get('target_id') == response['target_id']:
                 record.response[key] = {**previous[key], **deepcopy(response['target_state'])}
-        if str(record.actor_character_id) == response['target_id'] and 'class_resources' in previous:
+        if str(record.actor_character_id) == response.get('target_id') and 'class_resources' in previous:
             record.response['class_resources'] = deepcopy(response['class_resources'])
-        if str(record.actor_character_id) == response['target_id'] and 'turn_state' in previous:
+        if str(record.actor_character_id) == response.get('target_id') and 'turn_state' in previous:
             record.response['turn_state'] = deepcopy(response['turn_state'])
         changed = True
     if changed:
@@ -166,14 +194,14 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
         windows = await _finish_windows(db, session, combat, continuation['after'])
     response = {**hazard_choice_response(character, req, result, save, narration, prompt=prompt,
         concentration=bool(continuation.get('completed_hazard'))), **windows,
-        'player_can_react': bool(prompt), 'turn_state': get_turn_state(combat, character.id),
+        **turn_start_wait_fields(prompt), 'turn_state': get_turn_state(combat, character.id),
         'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
         'confusion_turn': get_turn_state(combat, owner_id).get('confusion_turn'),
         'turn_start_hazard': turn_hazard, 'turn_start_hazard_log': narration, 'combat_over': over, 'outcome': outcome,
         'combat_revision': combat_revision_after_commit(db, session),
         'combat': None if over else await _build_combat_snapshot(db, session, combat, viewer_character_id=str(character.id))}
     if effect_completed and prompt:
-        response['narration'] = narration + ' 等待返场或回合开始的后续豁免选择。'
+        response['narration'] = narration + ' 等待返场或回合开始的后续选择。'
     _refresh_origin_receipts(session, req.pending_reaction_id, response)
     from services.combat_hazard_concentration_service import refresh_hazard_receipts
     refresh_hazard_receipts(session, combat, continuation, response)
@@ -184,7 +212,7 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
         actor_id=str(character.id), actor_name=character.name, target_id=str(character.id),
         target_state=response['target_state'], narration=narration, dice_result=response['dice_result'],
         turn_start_hazard=turn_hazard, turn_start_hazard_log=narration, round_number=combat.round_number,
-        reaction_prompt=prompt, pending_save=bool(prompt), concentration_check=result.get('concentration_check'),
+        reaction_prompt=prompt, pending_save=turn_start_wait_fields(prompt)['pending_save'], concentration_check=result.get('concentration_check'),
         confusion_turn=response['confusion_turn'],
         next_turn_index=combat.current_turn_index, combat_over=over, outcome=outcome, **windows), db=db)
     return response

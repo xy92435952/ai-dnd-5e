@@ -286,10 +286,11 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     from services.combat_movement_actor_service import load_movement_actor
     owner_absent = is_banished(await load_movement_actor(db, session, owner_id))
     origin = (combat.entity_positions or {}).get(owner_id)
-    if frame['turn_token'] != turn_token(combat) or (frame['origin'] != origin and not (owner_absent and origin is None)):
+    arrival = frame.get('kind') == 'banishment_return'
+    if frame['turn_token'] != turn_token(combat) or (not arrival and frame['origin'] != origin and not (owner_absent and origin is None)):
         raise HTTPException(409, '待恢复移动的位置或回合已经改变，请刷新。')
     triggers = frame.get('ready_triggers') or []
-    if triggers and frame.get('phase') == 'ready':
+    if triggers and frame.get('phase') == 'ready' and not arrival:
         trigger = triggers[frame.get('ready_trigger_index', 0)]
         target_position = (combat.entity_positions or {}).get(trigger['target_id'])
         target_absent = is_banished(await load_movement_actor(db, session, trigger['target_id']))
@@ -301,7 +302,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         return await finish_pushing_move_child(db, session=session, combat=combat, frame=frame,
             owner_id=owner_id, req=req, user_id=user_id, resolve_reaction=resolve_reaction,
             riposte_origin=riposte_origin, protection_trigger=protection_trigger)
-    if frame.get('kind') in {'reaction', 'pushing'}:
+    if frame.get('kind') in {'reaction', 'pushing', 'banishment_return'}:
         from services.combat_reaction_move_continuation_service import finish_reaction_move_child
         return await finish_reaction_move_child(db, session=session, combat=combat, frame=frame,
             owner_id=owner_id, req=req, user_id=user_id, resolve_reaction=resolve_reaction,

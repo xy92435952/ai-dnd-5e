@@ -84,7 +84,7 @@ async def offer_ready_trigger(session, combat, actor, target, ready, old_pos, *,
                 'target_id': str(target.id), 'target_name': target.name,
                 'movement_owner_id': ready['_movement_owner_id'], 'trigger': f'readied_{action_type}',
                 'resolution_stage': stage, 'can_react': True,
-                'context': f'{target.name}的移动满足准备条件。发动{label}，或保留反应等待下一次机会？',
+                'context': f"{target.name}的{'返场' if ready.get('_return_event_id') else '移动'}满足准备条件。发动{label}，或保留反应等待下一次机会？",
                 'options': [{'type': reaction_type, 'label': f'发动{label}', 'character_id': str(actor.id),
                     'target_id': str(target.id), 'cost': {
                         'attack': '消耗反应；按已准备的攻击方式结算',
@@ -123,19 +123,23 @@ async def resolve_ready_trigger(db, *, session, combat, character, req):
     ready = context.get('ready') or {}
     action_type = ready.get('action_type', 'attack')
     reaction_type = f'ready_{action_type}'
+    parent = movement_frame(combat, ready.get('_movement_owner_id'), ready.get('_movement_depth', 0))
+    arrival = bool(parent and parent.get('kind') == 'banishment_return'
+        and parent.get('return_event_id') == ready.get('_return_event_id'))
+    positions_match = (context.get('actor_position') == (combat.entity_positions or {}).get(str(character.id))
+        and context.get('target_position') == (combat.entity_positions or {}).get(str(ready.get('target_id'))))
     if (prompt.get('pending_reaction_id') != req.pending_reaction_id or not prompt
             or frame.get('pending_reaction_id') != req.pending_reaction_id
             or req.combat_id != str(combat.id) or req.pending_spell_id
             or action_type not in READY_LABELS or req.reaction_type not in {reaction_type, 'decline'}
             or req.target_id not in {None, ready.get('target_id')}
             or context.get('turn_token') != turn_token(combat)
-            or context.get('actor_position') != (combat.entity_positions or {}).get(str(character.id))
-            or context.get('target_position') != (combat.entity_positions or {}).get(str(ready.get('target_id')))
-            or not movement_frame(combat, ready.get('_movement_owner_id'), ready.get('_movement_depth', 0))):
+            or (not positions_match and not (arrival and req.reaction_type == 'decline'))
+            or (ready.get('_return_event_id') and not arrival) or not parent):
         raise HTTPException(409, '这次准备动作机会已经改变，请刷新。')
     from services.combat_ready_spell_concentration_service import ready_spell_concentration_matches
     held = {key: value for key, value in ready.items() if not key.startswith('_')}
-    available = (can_take_reaction(character) and not state.get('reaction_used')
+    available = (positions_match and can_take_reaction(character) and not state.get('reaction_used')
         and state.get('ready_action') == held
         and (action_type != 'spell' or ready_spell_concentration_matches(ready, character.concentration)))
     accepted = req.reaction_type == reaction_type

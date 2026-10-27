@@ -664,4 +664,23 @@ describe('useCombatTurnControls', () => {
     expect(view.result.current.turnNeedsRecovery).toBe(false)
   })
 
+  it.each(['readied_attack', 'readied_spell', 'readied_move'])(
+    'keeps AI paused for an arrival %s choice even when no saving throw is pending', async trigger => {
+      endTurnMock.mockResolvedValue({ pending_save: false, awaiting_attack: true,
+        reaction_prompt: { pending_reaction_id: 'arrival-ready', trigger },
+        turn_start_hazard: { trigger: 'banishment_returns', pending_reaction_id: 'arrival-ready' } })
+      getCombatMock.mockResolvedValue({ current_turn_index: 1, reaction_pending: true,
+        turn_order: [{ character_id: 'char-1', is_player: true }, { character_id: 'enemy-1', is_player: false }],
+        turn_states: { 'char-1': { pending_ready_trigger: {
+          pending_reaction_id: 'arrival-ready', trigger, can_react: true,
+        } } } })
+      const view = renderControls()
+      await act(async () => { await view.result.current.handleEndTurn() })
+      expect(view.deps.loadCombat).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+      expect(view.deps.addLog).not.toHaveBeenCalled()
+      expect(view.aiTimer.current).toBeNull()
+      expect(view.deps.triggerAiTurn).not.toHaveBeenCalled()
+      expect(view.result.current.turnNeedsRecovery).toBe(false)
+    })
+
 })

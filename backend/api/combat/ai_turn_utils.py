@@ -39,7 +39,7 @@ from services.dnd_rules import _normalize_class
 from services.combat_hazard_service import (
     hazard_result_to_log_text,
 )
-from services.combat_turn_start_hazard_service import begin_turn_start_hazard
+from services.combat_turn_start_hazard_service import begin_turn_start_hazard, turn_start_wait_fields
 from services.combat_confusion_service import (
     build_confusion_end_save_log,
     resolve_confusion_end_of_turn_save,
@@ -262,7 +262,7 @@ async def advance_ai_turn(
     )
 
     return {
-        **({'pending_save': True, 'reaction_prompt': hazard_prompt, 'player_can_react': True} if hazard_prompt else {}),
+        **turn_start_wait_fields(hazard_prompt),
         "turn_start_hazard": turn_start_hazard,
         "turn_start_recovery": turn_start_recovery,
         "turn_start_hazard_log": turn_start_hazard_log,

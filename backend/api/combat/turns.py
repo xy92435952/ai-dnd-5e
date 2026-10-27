@@ -28,7 +28,7 @@ from services.character_roster import CharacterRoster
 from services.combat_hazard_service import (
     hazard_result_to_log_text,
 )
-from services.combat_turn_start_hazard_service import begin_turn_start_hazard
+from services.combat_turn_start_hazard_service import begin_turn_start_hazard, turn_start_wait_fields
 from services.combat_confusion_service import (
     build_confusion_end_save_log,
 )
@@ -385,7 +385,7 @@ async def _end_player_turn_locked(
     for tl in [*tick_logs, *turn_start_logs]:
         db.add(tl)
     response_payload = {
-        **({'pending_save': True, 'reaction_prompt': hazard_prompt} if hazard_prompt else {}),
+        **turn_start_wait_fields(hazard_prompt),
         "next_turn_index":    next_index,
         "round_number":       combat.round_number,
         "expired_conditions": [tl.content for tl in tick_logs if getattr(tl, "log_type", "") == "system"],

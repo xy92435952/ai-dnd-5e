@@ -287,62 +287,75 @@ async def resolve_ready_actions_for_movement(
         ):
             continue
 
-        if ready.get("action_type") == "spell":
-            result = await _resolve_ready_spell(
-                db=db,
-                session=session,
-                combat=combat,
-                turn_state=turn_state,
-                actor_id=str(actor_id),
-                moving_id=str(moving_id),
-                ready_action=ready,
-                enemies=enemies,
-                combat_service=combat_service,
-                old_pos=old_pos,
-                allow_incoming_reactions=allow_incoming_reactions,
-            )
-        elif ready.get("action_type") == "move":
-            result = await _resolve_ready_move(
-                db=db,
-                session=session,
-                combat=combat,
-                turn_state=turn_state,
-                actor_id=str(actor_id),
-                moving_id=str(moving_id),
-                ready_action=ready,
-                combat_service=combat_service,
-                resolve_opportunity_attacks=resolve_opportunity_attacks,
-                old_pos=old_pos,
-                allow_incoming_reactions=allow_incoming_reactions,
-            )
-        else:
-            result = await _resolve_ready_attack(
-                db=db,
-                session=session,
-                combat=combat,
-                turn_state=turn_state,
-                actor_id=str(actor_id),
-                moving_id=str(moving_id),
-                ready_action=ready,
-                enemies=enemies,
-                combat_service=combat_service,
-                has_ally_adjacent_to=has_ally_adjacent_to,
-                old_pos=old_pos,
-                allow_incoming_reactions=allow_incoming_reactions,
-            )
+        result = await resolve_ready_action(db=db, session=session, combat=combat,
+            actor_id=str(actor_id), target_id=str(moving_id), ready=ready,
+            combat_service=combat_service, has_ally_adjacent_to=has_ally_adjacent_to,
+            old_pos=old_pos, allow_incoming_reactions=allow_incoming_reactions,
+            resolve_opportunity_attacks=resolve_opportunity_attacks)
         if result:
             results.append(result)
-            if ready.get('action_type') == 'move':
-                # Nested movement owns its live enemies JSON (standing, hazards,
-                # attacks). Never restore the list captured before it started.
-                enemies = list((session.game_state or {}).get('enemies') or [])
-            elif result.get("target_is_enemy") or result.get("actor_is_enemy"):
-                session.game_state = {**(session.game_state or {}), 'enemies': enemies}
-                flag_modified(session, "game_state")
+            enemies = list((session.game_state or {}).get('enemies') or [])
             if result.get('reaction_prompt') or (result.get("target_new_hp") is not None and result.get("target_new_hp") <= 0):
                 break
 
     return results
+
+
+async def resolve_ready_action(*, db, session, combat, actor_id, target_id, ready,
+        combat_service, has_ally_adjacent_to, old_pos=None, allow_incoming_reactions=False,
+        resolve_opportunity_attacks=None):
+    """Execute one already-matched trigger; its parent owns timing and persistence."""
+    moving_id = str(target_id)
+    turn_state = get_turn_state(combat, actor_id)
+    enemies = list((session.game_state or {}).get('enemies') or [])
+    if ready.get("action_type") == "spell":
+        result = await _resolve_ready_spell(
+            db=db,
+            session=session,
+            combat=combat,
+            turn_state=turn_state,
+            actor_id=str(actor_id),
+            moving_id=str(moving_id),
+            ready_action=ready,
+            enemies=enemies,
+            combat_service=combat_service,
+            old_pos=old_pos,
+            allow_incoming_reactions=allow_incoming_reactions,
+        )
+    elif ready.get("action_type") == "move":
+        result = await _resolve_ready_move(
+            db=db,
+            session=session,
+            combat=combat,
+            turn_state=turn_state,
+            actor_id=str(actor_id),
+            moving_id=str(moving_id),
+            ready_action=ready,
+            combat_service=combat_service,
+            resolve_opportunity_attacks=resolve_opportunity_attacks,
+            old_pos=old_pos,
+            allow_incoming_reactions=allow_incoming_reactions,
+        )
+    else:
+        result = await _resolve_ready_attack(
+            db=db,
+            session=session,
+            combat=combat,
+            turn_state=turn_state,
+            actor_id=str(actor_id),
+            moving_id=str(moving_id),
+            ready_action=ready,
+            enemies=enemies,
+            combat_service=combat_service,
+            has_ally_adjacent_to=has_ally_adjacent_to,
+            old_pos=old_pos,
+            allow_incoming_reactions=allow_incoming_reactions,
+        )
+    if result and ready.get('action_type') != 'move' and (
+            result.get('target_is_enemy') or result.get('actor_is_enemy')):
+        session.game_state = {**(session.game_state or {}), 'enemies': enemies}
+        flag_modified(session, 'game_state')
+    return result
 
 
 async def _resolve_ready_attack(
