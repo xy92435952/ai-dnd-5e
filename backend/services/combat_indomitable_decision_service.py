@@ -33,7 +33,12 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
         if cancelled is not None:
             return cancelled
     if req.reaction_type == 'indomitable':
-        save = reroll_failed_save(character, save, death_save=continuation['kind'] == 'death_save', reroll_die=req.indomitable_die)
+        from services.combat_concentration_absence_service import cancelled_damage_concentration
+        if cancelled_damage_concentration(character, continuation):
+            from services.indomitable_service import validate_reroll_die
+            validate_reroll_die(save, req.indomitable_die)
+        else:
+            save = reroll_failed_save(character, save, death_save=continuation['kind'] == 'death_save', reroll_die=req.indomitable_die)
     state.pop(PENDING_INDOMITABLE, None)
     save_turn_state(combat, character.id, state)
     if continuation['kind'] == 'hazard_save':

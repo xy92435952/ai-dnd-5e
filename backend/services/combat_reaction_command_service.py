@@ -59,7 +59,10 @@ async def project_pending_reactions(db, combat, turn_states=None):
                 original = (combat.turn_states or {}).get(actor_id, {}).get(key) or {}
                 if key == 'pending_indomitable':
                     from services.combat_hazard_absence_service import cancelled_hazard_stage
+                    from services.combat_concentration_absence_service import cancelled_damage_concentration
                     stage = cancelled_hazard_stage(actor, original.get('continuation') or {})
+                    if cancelled_damage_concentration(actor, original.get('continuation') or {}):
+                        stage = 'concentration'
                     if stage:
                         pending.update(options=[], can_react=True, cancellation_reason='participant_absent', cancelled_action=stage,
                             context='角色已离场。结束未结算的环境伤害，保留原骰点和已付移动消耗，不消耗不屈。'

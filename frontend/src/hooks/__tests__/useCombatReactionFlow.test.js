@@ -4,6 +4,35 @@ const { useReaction } = vi.hoisted(() => ({ useReaction: vi.fn() }))
 vi.mock('../../api/client', () => ({ gameApi: { useReaction } }))
 import { useCombatReactionFlow } from '../useCombatReactionFlow'
 
+it.each([false, true])('recovers an obsolete concentration close without another die or cost (active=%s)', async active => {
+  sessionStorage.clear()
+  useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  const prompt = { trigger: 'failed_saving_throw', pending_reaction_id: 'old-concentration',
+    combat_id: 'battle', reactor_character_id: 'hero', target_id: 'hero', options: [],
+    cancelled_action: 'concentration', cancellation_reason: 'participant_absent' }
+  const first = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: prompt })))
+  await act(async () => first.result.current.handleCancelReaction(prompt))
+  const original = useReaction.mock.calls[0]
+  expect(original.slice(0, 4)).toEqual(['session', 'decline', 'hero', 'hero'])
+  expect(first.result.current.reactionRetryPending).toBe(true)
+  first.unmount()
+  const check = { type: 'concentration', cancelled: true, cancellation_reason: 'participant_absent', d20: 1 }
+  useReaction.mockResolvedValue({ reaction_resolved: true, pending_save: false, reaction_prompt: null,
+    attack_roll_resumed: active, narration: '关闭旧豁免，保留已结算伤害，不消耗不屈。',
+    concentration_check: check, dice_result: check,
+    actor_state: { target_id: 'hero', hp_current: 17, concentration: 'Haste', class_resources: { indomitable_remaining: 1 } } })
+  const deps = props({ reactionPrompt: null })
+  const restored = renderHook(() => useCombatReactionFlow(deps))
+  await act(async () => restored.result.current.handleReaction('indomitable'))
+  expect(useReaction.mock.calls[1]).toEqual(original)
+  expect(restored.result.current.reactionRetryPending).toBe(false)
+  expect(deps.showDice).not.toHaveBeenCalled()
+  expect(deps.setClassResources).toHaveBeenCalledWith({ indomitable_remaining: 1 })
+  expect(deps.setReactionPrompt).toHaveBeenCalledWith(null)
+  expect(deps.addLog).toHaveBeenCalledWith(expect.objectContaining({ dice_result: check }))
+  expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: !active })
+})
+
 it('keeps the original release targets after a lost response and reload', async () => {
   sessionStorage.clear()
   useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue({

@@ -5,7 +5,7 @@ from services.combat_reaction_command_service import reaction_command_payload
 from fastapi import HTTPException
 
 from services.combat_command_service import combat_receipt, remember_combat_response
-from services.combat_concentration_service import finish_concentration_check
+from services.combat_concentration_absence_service import cancelled_damage_concentration, finish_saved_damage_concentration
 from services.combat_concentration_effect_service import clear_concentration_effects_for_caster
 from services.combat_ready_spell_concentration_service import clear_ready_spell_for_lost_concentration
 from services.combat_incoming_attack_service import offer_after_incoming_damage
@@ -16,11 +16,13 @@ from services.state_revision_service import commit_revisioned
 
 async def resume_concentration_decision(db, *, session, combat, character, req, continuation, save, user_id):
     if (continuation.get('source') != 'incoming_hit'
-            or character.concentration != continuation['check']['spell_name']):
+            or (req.target_id is not None and str(req.target_id) != str(character.id))
+            or req.pending_spell_id
+            or (character.concentration != continuation['check']['spell_name']
+                and not cancelled_damage_concentration(character, continuation))):
         raise HTTPException(409, '待处理专注豁免的法术已经改变，请刷新。')
-    check = {**deepcopy(continuation['check']), 'roll_result': deepcopy(save), 'broke': not save['success']}
+    check, log = finish_saved_damage_concentration(character, continuation, save, str(session.id))
     pending_hit = continuation['pending_hit']
-    log = finish_concentration_check(character, check, str(session.id))
     db.add(log)
     updates, ready_clear = [], None
     if check['broke']:
@@ -69,6 +71,13 @@ async def resume_concentration_decision(db, *, session, combat, character, req, 
             refreshed = {**deepcopy(record.response), **{key: response[key] for key in (
                 'pending_save', 'reaction_prompt', 'target_state', 'actor_state', 'class_resources',
                 'turn_state', 'concentration_check', 'combat_over', 'outcome', 'lair_action_prompt')}}
+            # The original defense receipt also embeds the paid injury in its
+            # effect and log views. A replay must not restore that old spell.
+            for field in ('reaction_effect', 'dice_result', 'special_action'):
+                incoming = (refreshed.get(field) or {}).get('incoming_attack')
+                if incoming and (incoming.get('target_state') or {}).get('target_id') == str(character.id):
+                    incoming['target_state'] = {**incoming['target_state'], **deepcopy(target)}
+                    incoming['concentration_check'] = deepcopy(log.dice_result)
             remember_combat_response(session, key=original['key'], combat_id=str(combat.id),
                 actor_id=str(character.id), payload=original['payload'], response=refreshed)
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),

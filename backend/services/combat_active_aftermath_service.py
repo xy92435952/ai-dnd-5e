@@ -4,7 +4,7 @@ from copy import deepcopy
 from fastapi import HTTPException
 from models import Character
 from services.combat_command_service import combat_receipt, remember_combat_response
-from services.combat_concentration_service import finish_concentration_check
+from services.combat_concentration_absence_service import cancelled_damage_concentration, finish_saved_damage_concentration
 from services.combat_concentration_effect_service import clear_concentration_effects_for_caster
 from services.combat_ready_spell_concentration_service import clear_ready_spell_for_lost_concentration
 from services.combat_death_save_service import turn_token
@@ -119,7 +119,8 @@ async def resume_active_concentration(db, *, session, combat, character, req, co
             or pending.get('pending_attack_id') != continuation.get('pending_attack_id')
             or str(character.id) not in {str(owner_id), str(pending.get('target_id'))}
             or (req.target_id is not None and str(req.target_id) != str(character.id))
-            or req.pending_spell_id or character.concentration != continuation['check']['spell_name']):
+            or req.pending_spell_id or (character.concentration != continuation['check']['spell_name']
+                and not cancelled_damage_concentration(character, continuation))):
         raise HTTPException(409, '原攻击的专注选择已经改变，请刷新。')
     source = await db.get(Character, owner_id)
     target = await db.get(Character, pending['target_id'])
@@ -131,8 +132,7 @@ async def resume_active_concentration(db, *, session, combat, character, req, co
         raise HTTPException(409, '原伤害回执不存在，请刷新。')
     root = deepcopy(record.response)
     with atomic_combat_batch(db):
-        check = {**deepcopy(continuation['check']), 'roll_result': deepcopy(save), 'broke': not save['success']}
-        log = finish_concentration_check(character, check, str(session.id))
+        check, log = finish_saved_damage_concentration(character, continuation, save, str(session.id))
         db.add(log)
         updated = {}
         if check['broke']:
