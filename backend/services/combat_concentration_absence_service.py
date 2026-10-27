@@ -9,7 +9,7 @@ from services.combat_concentration_service import finish_concentration_check
 def cancelled_damage_concentration(character, continuation):
     return bool(
         continuation.get('kind') == 'concentration'
-        and continuation.get('source') in {'active_attack', 'incoming_hit'}
+        and continuation.get('source') in {'active_attack', 'incoming_hit', 'ray_spell'}
         and is_banished(character)
         and (continuation.get('check') or {}).get('spell_name')
         and character.concentration != continuation['check']['spell_name']

@@ -22,6 +22,21 @@ it.each(['before_hit_confirmation', 'before_damage'])('closes an absent ray at %
   expect(onReact).toHaveBeenCalledWith()
 })
 
+it('closes obsolete ray concentration while explaining that paid damage and replacement concentration remain', () => {
+  const onCancel = vi.fn()
+  const prompt = getPendingReactionPrompt({ pending_indomitable: {
+    trigger: 'failed_saving_throw', reactor_character_id: 'hero', target_id: 'hero',
+    pending_reaction_id: 'ray-concentration', combat_id: 'battle', options: [], can_react: true,
+    cancelled_action: 'concentration', cancellation_reason: 'participant_absent',
+    damage_applied: true, applied_damage: 10, ray_progress: { current: 2, total: 3 },
+  } }, 'hero')
+  render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onCancel={onCancel} />)
+  expect(screen.getByText(/第 2\/3 束射线的 10 点伤害已结算/)).toHaveTextContent('不会结束当前专注')
+  expect(screen.queryByText(/重掷不会撤销/)).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '结束已失效的专注豁免' }))
+  expect(onCancel).toHaveBeenCalledWith(expect.objectContaining({ pending_reaction_id: 'ray-concentration', target_id: 'hero' }))
+})
+
 it('closes an unpaid Rebuke opportunity without claiming a spell cost was paid', () => {
   const onCancel = vi.fn(), onReact = vi.fn()
   const prompt = getPendingReactionPrompt({ pending_attack_reaction: {

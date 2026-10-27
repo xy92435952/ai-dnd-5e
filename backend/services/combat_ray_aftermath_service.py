@@ -59,14 +59,31 @@ async def advance_ray_aftermath(db, *, session, combat, checkpoint, application,
 async def refresh_ray_aftermath_receipts(db, session, combat, sequence, progress):
     """Refresh progress without substituting another actor's reaction dice."""
     from services.combat_temporary_hp_service import build_character_target_state
+    rebuke = None
     for receipt in sequence.get('aftermath_receipts', []):
         stored = combat_receipt(session, receipt['key'])
         if not stored or not stored.response:
             continue
         answer = deepcopy(stored.response)
         answer.update(deepcopy(receipt.get('reaction_response') or {}))
+        # The ordered server-owned command chain retains the cast key even
+        # after public prompts have dropped their private continuations. Bind
+        # only that cast's target-side save receipts, never a defense or a
+        # second creature's return Rebuke, and retain each choice's own die.
+        effect = answer.get('reaction_effect') or {}
+        if receipt['payload'].get('reaction_type') == 'hellish_rebuke':
+            rebuke = (deepcopy(answer) if stored.combat_id == str(combat.id)
+                and stored.actor_character_id == receipt['actor_id']
+                and effect.get('reaction_type') == 'hellish_rebuke' and effect.get('target_id') else None)
+        elif (rebuke and stored.combat_id == str(combat.id)
+                and stored.actor_character_id == receipt['actor_id'] == rebuke['reaction_effect']['target_id']
+                and effect.get('reaction_type') == 'hellish_rebuke'
+                and receipt['payload'].get('reaction_type') in {'bardic_reaction_save', 'indomitable', 'decline'}
+                and receipt['payload'].get('target_id') in {None, receipt['actor_id']}):
+            answer['reaction_effect'] = deepcopy(rebuke['reaction_effect'])
+            answer['narration'] = rebuke.get('narration', answer.get('narration'))
         for key in ('pending_defense', 'pending_concentration', 'pending_after_damage', 'pending_save',
-                'combat_over', 'outcome', 'target_results', 'caster_state'):
+                'combat_over', 'outcome', 'target_results', 'caster_state', 'dice_detail', 'dice_result', 'damage'):
             if key in progress:
                 answer[key] = deepcopy(progress[key])
         prompt = progress.get('reaction_prompt')

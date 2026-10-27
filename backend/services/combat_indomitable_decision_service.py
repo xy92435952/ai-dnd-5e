@@ -19,6 +19,9 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
     if continuation['kind'] not in {'death_save', 'end_turn', 'spell_save', 'concentration', 'maneuver_save', 'reaction_spell_save', 'hazard_save'} or continuation['turn_token'] != turn_token(combat):
         raise HTTPException(409, '豁免所属回合已经改变，请刷新。')
     save = pending['save_result']
+    if continuation['kind'] == 'concentration' and continuation.get('source') == 'ray_spell':
+        from services.combat_ray_concentration_service import require_ray_concentration_frame
+        require_ray_concentration_frame(combat, character, req, continuation)
     if continuation['kind'] == 'reaction_spell_save':
         from services.combat_rebuke_absence_service import cancel_absent_rebuke_save
         cancelled = await cancel_absent_rebuke_save(db, session=session, combat=combat,

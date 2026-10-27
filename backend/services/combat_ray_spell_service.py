@@ -126,7 +126,11 @@ async def confirm_ray_spell(db, **kwargs):
             pending.update(hit=pending['attack_roll']['hit'], is_crit=pending['attack_roll']['is_crit'])
         # The ordinary single-hit path stages Shield with this entire sequence.
         # No next ray is rolled until the previous ray has applied its damage.
-        if application is None:
+        if (pending.get('ray_damage') or {}).get('application'):
+            from services.combat_ray_concentration_service import resume_applied_character_ray
+            application = await resume_applied_character_ray(db, session=session, combat=combat,
+                caster=caster, pending=pending, spell=spell)
+        elif application is None:
             application = await confirm_pending_spell(db, **kwargs, defer_cast_completion=True)
         if isinstance(application, ConfirmedSpellResult):
             return application  # Existing saved-proposal cancellation, before new payment.

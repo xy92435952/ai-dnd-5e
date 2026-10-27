@@ -195,7 +195,7 @@ async def continue_ready_spell_choice(db, *, session, combat, character, req, ef
         ready_result = waiting.result
     parent = movement_frame(combat, owner_id, depth)
     parent['ready_actions'][-1] = deepcopy(ready_result)
-    if effect.get('initial_spell_save') or effect.get('cancelled_action') == 'ray_spell':
+    if effect.get('initial_spell_save') or seq:
         from services.combat_banishment_service import is_banished
         from services.combat_movement_actor_service import load_movement_actor
         mover = await load_movement_actor(db, session, owner_id)

@@ -4,7 +4,7 @@ from copy import deepcopy
 from fastapi import HTTPException
 
 from models import Character
-from services.combat_concentration_service import do_concentration_check, finish_concentration_check
+from services.combat_concentration_service import do_concentration_check
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 
 
@@ -98,15 +98,17 @@ def load_ray_frame(combat, origin):
     return frame, context, pending
 
 
-async def resume_ray_concentration(db, *, session, combat, character, req, continuation, save, user_id):
+def require_ray_concentration_frame(combat, character, req, continuation):
     from services.combat_death_save_service import turn_token
-    caster_id, family = continuation['caster_id'], continuation['family']
+    from services.combat_concentration_absence_service import cancelled_damage_concentration
+    family = continuation['family']
     frame, context, pending = load_ray_frame(combat, continuation)
     sequence = pending.get('ray_sequence') or {}
     checkpoint = pending.get('ray_damage') or {}
     identity = context if family == 'ai' else frame
     if (req.pending_spell_id or req.target_id not in {None, str(character.id)}
-            or character.concentration != continuation['check']['spell_name']
+            or (character.concentration != continuation['check']['spell_name']
+                and not cancelled_damage_concentration(character, continuation))
             or identity.get('combat_id') != str(combat.id)
             or identity.get('pending_reaction_id') != req.pending_reaction_id
             or frame.get('turn_token') != turn_token(combat)
@@ -114,12 +116,59 @@ async def resume_ray_concentration(db, *, session, combat, character, req, conti
             or (checkpoint.get('application') or {}).get('target_state', {}).get('target_id') != str(character.id)
             or not checkpoint.get('concentration_started')):
         raise HTTPException(409, '原射线的专注选择已变化，请刷新。')
-    check = {**deepcopy(continuation['check']), 'roll_result': deepcopy(save), 'broke': not save['success']}
-    log = finish_concentration_check(character, check, str(session.id))
-    await finish_ray_concentration(db, session, combat, character, checkpoint, log, caster_id)
+    return frame, context, pending, checkpoint
+
+
+async def resume_ray_concentration(db, *, session, combat, character, req, continuation, save, user_id):
+    frame, context, pending, checkpoint = require_ray_concentration_frame(combat, character, req, continuation)
+    from services.combat_concentration_absence_service import finish_saved_damage_concentration
+    _, log = finish_saved_damage_concentration(character, continuation, save, str(session.id))
+    await finish_ray_concentration(db, session, combat, character, checkpoint, log, continuation['caster_id'])
     effect = {'hit_blocked': False, 'save': deepcopy(save), 'concentration_check': deepcopy(log.dice_result)}
     return await continue_ray_frame(db, session=session, combat=combat, character=character, req=req,
         origin=continuation, frame=frame, context=context, pending=pending, effect=effect, user_id=user_id, save=save)
+
+
+async def advance_character_ray_after_damage(db, *, session, combat, caster, pending, spell, cast_state,
+        checkpoint, application):
+    from services.combat_spell_hit_reaction_service import stage_spell_hit
+    save_origin = cast_state['origin']
+    ready = save_origin.get('ready_action') or {}
+    target_id = pending['target_ids'][0]
+    seq = pending['ray_sequence']
+    origin = {'family': 'ready' if save_origin['source'] == 'ready_spell' else 'character',
+        'caster_id': str(caster.id), 'target_id': target_id, 'ray_index': seq['index'], 'ray_total': len(seq['targets'])}
+    if ready:
+        origin['movement_owner_id'] = str(ready.get('_movement_owner_id') or target_id)
+    prompt = await advance_ray_concentration(db, session=session, combat=combat,
+        checkpoint=checkpoint, application=application, origin=origin)
+    if not prompt:
+        from services.combat_ray_aftermath_service import advance_ray_aftermath
+        prompt = await advance_ray_aftermath(db, session=session, combat=combat,
+            checkpoint=checkpoint, application=application, origin=origin,
+            caster_name=caster.name, spell_name=pending['spell_name'])
+    if prompt:
+        await stage_spell_hit(db, session=session, combat=combat, caster=caster,
+            pending=pending, spell=spell, cast_state=cast_state, after_prompt=prompt)
+
+
+async def resume_applied_character_ray(db, *, session, combat, caster, pending, spell):
+    """Finish saved HP before validating any new attack, range or cast costs."""
+    from services.combat_spell_application_service import SpellApplicationResult
+    seq, checkpoint = pending.get('ray_sequence') or {}, pending.get('ray_damage') or {}
+    saved = checkpoint.get('application') or {}
+    cast_state = pending.get('ray_cast_state') or {}
+    index = seq.get('index', -1)
+    targets = seq.get('targets') or []
+    if (not pending.get('cast_costs_paid') or not pending.get('slot_already_consumed')
+            or not 0 <= index < len(targets) or pending.get('target_ids') != [targets[index]]
+            or (saved.get('target_state') or {}).get('target_id') != targets[index]
+            or (cast_state.get('origin') or {}).get('source') not in {'spell_confirm', 'ready_spell'}):
+        raise HTTPException(409, '已结算的射线检查点与原施法不一致，请刷新。')
+    application = SpellApplicationResult(**deepcopy(saved))
+    await advance_character_ray_after_damage(db, session=session, combat=combat, caster=caster,
+        pending=pending, spell=spell, cast_state=cast_state, checkpoint=checkpoint, application=application)
+    return application
 
 
 async def continue_ray_frame(db, *, session, combat, character, req, origin, frame, context, pending,

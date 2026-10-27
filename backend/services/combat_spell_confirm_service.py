@@ -293,24 +293,10 @@ async def confirm_pending_spell(
                 pending=pending, spell=spell, damage_checkpoint=checkpoint,
                 cast_state=checkpoint_cast_state)
         async def after_damage(checkpoint, application):
-            from services.combat_ray_concentration_service import advance_ray_concentration
-            from services.combat_spell_hit_reaction_service import stage_spell_hit
-            ready = save_origin.get('ready_action') or {}
-            origin = {'family': 'ready' if save_origin['source'] == 'ready_spell' else 'character',
-                'caster_id': caster_entity_id, 'target_id': target_ids[0],
-                'ray_index': pending['ray_sequence']['index'], 'ray_total': len(pending['ray_sequence']['targets'])}
-            if ready:
-                origin['movement_owner_id'] = str(ready.get('_movement_owner_id') or target_ids[0])
-            prompt = await advance_ray_concentration(db, session=session, combat=combat_obj,
-                checkpoint=checkpoint, application=application, origin=origin)
-            if not prompt:
-                from services.combat_ray_aftermath_service import advance_ray_aftermath
-                prompt = await advance_ray_aftermath(db, session=session, combat=combat_obj,
-                    checkpoint=checkpoint, application=application, origin=origin,
-                    caster_name=caster.name, spell_name=spell_name)
-            if prompt:
-                await stage_spell_hit(db, session=session, combat=combat_obj, caster=caster,
-                    pending=pending, spell=spell, cast_state=checkpoint_cast_state, after_prompt=prompt)
+            from services.combat_ray_concentration_service import advance_character_ray_after_damage
+            await advance_character_ray_after_damage(db, session=session, combat=combat_obj, caster=caster,
+                pending=pending, spell=spell, cast_state=checkpoint_cast_state,
+                checkpoint=checkpoint, application=application)
     spell_application = await apply_confirmed_spell_effects(
         db,
         session=session,
