@@ -219,11 +219,12 @@ async def incoming_damage_source(db, session, actor_id):
 async def incoming_attack_absent(db, session, character, pending, *, combat=None):
     """Presence invalidates attacks and paid Rebuke before their HP checkpoint."""
     from services.combat_banishment_service import is_banished
-    from services.combat_ray_absence_service import ray_defense
+    from services.combat_spell_hit_absence_service import saved_spell_defense_kind
+    saved_spell = saved_spell_defense_kind(pending, combat)
     before_hit = pending.get('resolution_stage') == 'before_hit_confirmation' and (
-        pending.get('movement_hit_confirmation') or ray_defense(pending, combat))
+        pending.get('movement_hit_confirmation') or saved_spell)
     if (pending.get('resolution_stage') != 'before_damage' and not before_hit) or (
-            not pending.get('is_attack', True) and pending.get('damage_source') != 'hellish_rebuke'):
+            not pending.get('is_attack', True) and pending.get('damage_source') != 'hellish_rebuke' and not saved_spell):
         return False
     source = await incoming_damage_source(db, session, pending.get('attacker_id'))
     return is_banished(character) or is_banished(source)

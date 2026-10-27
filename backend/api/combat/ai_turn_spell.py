@@ -383,7 +383,8 @@ async def handle_ai_spell_action(
     if (resume_cast or {}).get('hit_reaction'):
         reaction = resume_cast['hit_reaction']
         from services.combat_spell_damage_choice_service import reaction_label
-        narration = f"{reaction['reactor_name']}{reaction_label(reaction['reaction_type'])}。" + narration
+        if not reaction['reaction_effect'].get('cancelled'):
+            narration = f"{reaction['reactor_name']}{reaction_label(reaction['reaction_type'])}。" + narration
         spell_dice_result.update(deepcopy(reaction))
 
     db.add(GameLog(

@@ -137,8 +137,8 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req):
         raise HTTPException(409, '请先完成准备法术的护盾术选择。')
     context = frame['context']
     roll = context['pending'].get('attack_roll') if frame['engine'] == 'character' else context.get('attack_roll')
-    from services.combat_ray_absence_service import cancelled_ray_defense
-    absent = await cancelled_ray_defense(db, session, combat, character, incoming, req)
+    from services.combat_spell_hit_absence_service import cancelled_saved_spell_defense
+    absent = await cancelled_saved_spell_defense(db, session, combat, character, incoming, req)
     effect = absent or {'hit_blocked': False}
     if damage_choice and not absent:
         from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
@@ -195,7 +195,7 @@ async def continue_ready_spell_choice(db, *, session, combat, character, req, ef
         ready_result = waiting.result
     parent = movement_frame(combat, owner_id, depth)
     parent['ready_actions'][-1] = deepcopy(ready_result)
-    if effect.get('initial_spell_save') or seq:
+    if effect.get('initial_spell_save') or seq or effect.get('cancelled_action') == 'spell_hit':
         from services.combat_banishment_service import is_banished
         from services.combat_movement_actor_service import load_movement_actor
         mover = await load_movement_actor(db, session, owner_id)
@@ -257,9 +257,13 @@ async def _resume_ready_hit(db, *, session, combat, character, req, effect, fram
             raise HTTPException(409, '原准备法术的施法者已离场，请刷新。')
         pending = context['pending']
         pending['hit_resolution'] = context['cast_state']
-        result = await confirm_pending_spell(db, session_id=str(session.id), combat_obj=combat,
-            caster=caster, caster_entity_id=caster_id, pending=pending, spell=spell,
-            state=session.game_state or {}, enemies=enemies, damage_values=None, session=session)
+        if effect.get('cancelled_action') == 'spell_hit':
+            from services.combat_spell_hit_reaction_service import _cancel_spell
+            result = _cancel_spell(combat, caster_id, pending, caster=caster)
+        else:
+            result = await confirm_pending_spell(db, session_id=str(session.id), combat_obj=combat,
+                caster=caster, caster_entity_id=caster_id, pending=pending, spell=spell,
+                state=session.game_state or {}, enemies=enemies, damage_values=None, session=session)
         if not effect.get('ray_target_choice'):
             refresh_defender(result, character, req, effect)
         ready_result = finish_character_ready_spell(db=db, session=session, combat=combat, actor=caster,
@@ -304,6 +308,8 @@ def refresh_defender(result, character, req, effect):
     summary = (result.dice_detail or {}).get('mechanical_summary', '')
     if effect.get('initial_spell_save'):
         summary = f'{character.name}完成准备法术豁免选择。' + summary
+    elif effect.get('cancelled_action') == 'spell_hit':
+        summary = '参与者已离场，结束本次法术；保留原骰及已付资源，不消耗护盾术。'
     elif effect.get('cancelled_action') == 'ray_spell':
         summary = '参与者已离场，结束本束射线；已付法术位和此前伤害保留。' + summary
     elif effect.get('concentration_check'):

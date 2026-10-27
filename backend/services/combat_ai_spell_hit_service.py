@@ -72,8 +72,8 @@ async def resolve_ai_spell_hit(db, *, session, combat, character, req, user_id):
     damage_choice = incoming.get('resolution_stage') == 'before_damage'
     if not damage_choice and req.reaction_type not in {'shield', 'decline'}:
         raise HTTPException(409, '请先完成本次法术的护盾术选择。')
-    from services.combat_ray_absence_service import cancelled_ray_defense
-    absent = await cancelled_ray_defense(db, session, combat, character, incoming, req)
+    from services.combat_spell_hit_absence_service import cancelled_saved_spell_defense
+    absent = await cancelled_saved_spell_defense(db, session, combat, character, incoming, req)
     effect = absent or {'hit_blocked': False}
     if damage_choice and not absent:
         from services.combat_spell_damage_choice_service import choose_spell_damage_reaction

@@ -531,6 +531,12 @@ async def resolve_ai_spell_action(
             enemies=enemies, all_characters=all_characters, context=context,
             spell_service_obj=spell_service_obj, roll_dice_func=roll_dice_func, resume_hit=resume_hit)
 
+    if resume_hit and not resume_hit.get('ray_sequence'):
+        from services.combat_spell_hit_absence_service import cancelled_ai_spell_hit
+        cancelled_hit = await cancelled_ai_spell_hit(db, session=session, caster=caster,
+            saved=resume_hit, enemies=enemies)
+        if cancelled_hit:
+            return cancelled_hit
     resolved_saves = None
     if combat is not None and (not ready_cast or core_kind == 'banishment') and spell_data.get('save') and core_kind in {None, 'banishment'} and spell_type in {'damage', 'control', 'utility'}:
         from services.combat_spell_save_phase_service import (

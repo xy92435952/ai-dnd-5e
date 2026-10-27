@@ -36,11 +36,12 @@ export default function ReactionPrompt({
     || prompt.trigger === 'maneuver_saving_throw'
     || prompt.trigger === 'reaction_saving_throw'
   const choosingManeuver = prompt.trigger === 'weapon_attack_roll'
-  const closingAbsentManeuver = (choosingManeuver || choosingSave || ['reaction_spell', 'reaction_spell_unpaid', 'ray_spell'].includes(prompt.cancelled_action)
+  const closingAbsentManeuver = (choosingManeuver || choosingSave || ['reaction_spell', 'reaction_spell_unpaid', 'ray_spell', 'spell_hit'].includes(prompt.cancelled_action)
     || ['commanders_strike', 'melee_attack_missed'].includes(prompt.trigger))
     && prompt.cancellation_reason === 'participant_absent'
-  const cancelledLabel = { ray_spell: '结束已取消的射线', hazard: '结束已取消的环境伤害', concentration: '结束已失效的专注豁免', reaction_spell: '结束已取消的地狱斥责', reaction_spell_unpaid: '结束已失效的斥责机会' }[prompt.cancelled_action] || '结束已取消的攻击'
+  const cancelledLabel = { spell_hit: '结束已取消的法术', ray_spell: '结束已取消的射线', hazard: '结束已取消的环境伤害', concentration: '结束已失效的专注豁免', reaction_spell: '结束已取消的地狱斥责', reaction_spell_unpaid: '结束已失效的斥责机会' }[prompt.cancelled_action] || '结束已取消的攻击'
   const cancelledContext = prompt.cancelled_action === 'ray_spell' ? '本束不造成伤害，原骰点、此前伤害与已付法术位保留，不消耗防御资源。'
+    : prompt.cancelled_action === 'spell_hit' ? '本次法术不造成伤害，原骰点与已付施法资源保留，不消耗护盾术。'
     : prompt.cancelled_action === 'reaction_spell_unpaid' ? '此前伤害保留，斥责未发动，不消耗反应或法术位。'
     : prompt.cancelled_action === 'reaction_spell' ? '未结算的斥责伤害已取消，先前伤害与已付反应、法术位保留。'
     : prompt.cancelled_action === 'concentration' ? '旧专注等待已结束，先前伤害保留。'

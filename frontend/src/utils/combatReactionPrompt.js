@@ -106,6 +106,9 @@ export function getReactionOptionOutcome(prompt = {}, option = {}) {
 }
 
 export function getReactionPromptContext(prompt = {}) {
+  if (prompt.cancelled_action === 'spell_hit' && prompt.cancellation_reason === 'participant_absent') {
+    return '参与者已离场，本次法术不再造成伤害。保留原骰点与已付施法资源，不消耗护盾术。'
+  }
   if (prompt.cancelled_action === 'concentration' && prompt.cancellation_reason === 'participant_absent' && prompt.ray_progress) {
     return `第 ${prompt.ray_progress.current}/${prompt.ray_progress.total} 束射线的 ${prompt.applied_damage} 点伤害已结算。旧专注已结束，关闭此等待不消耗不屈，也不会结束当前专注。`
   }

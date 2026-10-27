@@ -27,19 +27,6 @@ def ray_defense(pending, combat=None):
     return False
 
 
-async def cancelled_ray_defense(db, session, combat, character, incoming, req):
-    from services.combat_incoming_attack_service import incoming_attack_absent
-    if ray_defense(incoming, combat) and await incoming_attack_absent(db, session, character, incoming, combat=combat):
-        from fastapi import HTTPException
-        allowed = ({'shield', 'decline'} if incoming.get('resolution_stage') == 'before_hit_confirmation'
-            else {'decline', 'absorb_elements', 'uncanny_dodge', 'cutting_words_damage', 'parry'})
-        if req.reaction_type not in allowed:
-            raise HTTPException(409, '所选反应不属于原射线的伤害阶段。')
-        return {'hit_blocked': False, 'cancelled': True, 'cancellation_reason': 'participant_absent',
-            'cancelled_action': 'ray_spell', 'damage_dealt': 0}
-    return None
-
-
 async def absent_ray_application(db, *, session, caster, target_id, checkpoint, enemies):
     # Once HP was applied, concentration and after-damage reactions must finish.
     if checkpoint.get('application'):

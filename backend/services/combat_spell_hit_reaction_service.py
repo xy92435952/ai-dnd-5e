@@ -105,8 +105,8 @@ async def resolve_spell_hit(db, *, session, combat, character, req):
     caster = await db.get(Character, caster_id)
     cancelled = not caster or str(caster.session_id) != str(session.id)
     missile = incoming.get('trigger') == 'magic_missile'
-    from services.combat_ray_absence_service import cancelled_ray_defense
-    absent = await cancelled_ray_defense(db, session, combat, character, incoming, req)
+    from services.combat_spell_hit_absence_service import cancelled_saved_spell_defense
+    absent = await cancelled_saved_spell_defense(db, session, combat, character, incoming, req)
     effect = absent or {'hit_blocked': False}
     if damage_choice and not cancelled and not absent:
         from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
@@ -153,6 +153,9 @@ async def resolve_spell_hit(db, *, session, combat, character, req):
     if cancelled:
         caster = SimpleNamespace(id=caster_id, name=frame['caster_name'], is_player=frame['caster_is_player'])
         confirmed = _cancel_spell(combat, caster_id, pending)
+    elif absent:
+        confirmed = _cancel_spell(combat, caster_id, pending, caster=caster)
+        cancelled = True
     else:
         confirmed = await confirm_pending_spell(db, session_id=session.id, session=session, combat_obj=combat,
             caster=caster, caster_entity_id=caster_id, pending=pending, spell=frame['cast_state']['spell'],
@@ -196,15 +199,19 @@ async def resolve_spell_hit(db, *, session, combat, character, req):
     return response
 
 
-def _cancel_spell(combat, caster_id, pending):
+def _cancel_spell(combat, caster_id, pending, *, caster=None):
     from services.combat_pending_spell_service import complete_pending_spell
-    from services.combat_spell_confirm_service import ConfirmedSpellResult
+    from services.combat_spell_confirm_service import ConfirmedSpellResult, _build_caster_state
     state = complete_pending_spell(combat, caster_id, is_cantrip=pending['is_cantrip'],
         action_cost=pending.get('action_cost', 'action'))
-    message = '原施法者已离场，本次法术取消；已支付的施法资源不重复结算。'
+    from services.combat_spell_hit_absence_service import cancelled_spell_hit_dice
+    dice = cancelled_spell_hit_dice(pending.get('attack_roll'))
+    slots = dict(caster.spell_slots or {}) if caster else {}
+    message = '法术参与者已离场，本次法术不再造成伤害；保留原骰及已付施法资源，不消耗护盾术。'
     return ConfirmedSpellResult(narration=message, mechanical_narration=message,
         wild_magic_narration_append=None, spell_target='', damage=0, heal=0,
         target_id=pending['target_ids'][0], target_new_hp=None, target_state=None, aoe_results=[],
-        resurrection_results=[], remaining_slots={}, dice_detail={'cancelled': True}, turn_state=state,
+        resurrection_results=[], remaining_slots=slots, dice_detail=dice, turn_state=state,
         is_concentration=False, is_aoe=False, combat_over=False, outcome=None, wild_magic_surge=None,
-        wild_magic_check=None, log_dice_result={'cancelled': True, 'damage': 0, 'heal': 0}, cancelled=True)
+        wild_magic_check=None, log_dice_result={**dice, 'heal': 0}, cancelled=True,
+        caster_state=_build_caster_state(caster, caster_entity_id=caster_id, spell_slots=slots) if caster else None)
