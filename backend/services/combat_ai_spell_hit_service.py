@@ -46,6 +46,9 @@ async def stage_ai_spell_hit(db, *, session, combat, caster_id, caster_name, con
             attack_roll=roll, damage=0, damage_type=None, is_ranged=spell_attack_is_ranged(spell))
     incoming.update(resolution_stage='before_damage' if damage_checkpoint is not None else 'before_hit_confirmation',
         ai_spell_hit_owner_id=caster_id)
+    seq = context.get('ray_sequence')
+    if seq:
+        incoming['ray_progress'] = {'current': seq['index'] + 1, 'total': len(seq['targets'])}
     prompt = after_prompt or await offer_incoming_reaction(db, session, combat, target, incoming)
     if prompt:
         saved = {**deepcopy(context), 'combat_id': str(combat.id), 'reactor_id': str(target.id),
@@ -69,12 +72,14 @@ async def resolve_ai_spell_hit(db, *, session, combat, character, req, user_id):
     damage_choice = incoming.get('resolution_stage') == 'before_damage'
     if not damage_choice and req.reaction_type not in {'shield', 'decline'}:
         raise HTTPException(409, '请先完成本次法术的护盾术选择。')
-    effect = {'hit_blocked': False}
-    if damage_choice:
+    from services.combat_ray_absence_service import cancelled_ray_defense
+    absent = await cancelled_ray_defense(db, session, combat, character, incoming, req)
+    effect = absent or {'hit_blocked': False}
+    if damage_choice and not absent:
         from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
         effect = choose_spell_damage_reaction(character=character, combat=combat, state=ts,
             incoming=incoming, req=req, checkpoint=hit['ray_damage'])
-    elif req.reaction_type == 'shield':
+    elif req.reaction_type == 'shield' and not absent:
         from services.combat_action_rules_service import can_take_reaction
         from services.metamagic_service import tune_spell
         _, _, prompt = build_reaction_prompt(character, ts, character.id,

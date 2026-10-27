@@ -106,6 +106,9 @@ export function getReactionOptionOutcome(prompt = {}, option = {}) {
 }
 
 export function getReactionPromptContext(prompt = {}) {
+  if (prompt.cancelled_action === 'ray_spell' && prompt.cancellation_reason === 'participant_absent') {
+    return '参与者已离场，本束射线不造成伤害。保留原骰点、此前伤害与已付法术位，不消耗防御资源。'
+  }
   if (prompt.damage_source === 'spell' && prompt.resolution_stage === 'after_damage' && prompt.ray_progress) {
     return `${prompt.attacker_name || '施法者'} 的${prompt.spell_name || '法术'}第 ${prompt.ray_progress.current}/${prompt.ray_progress.total} 束已造成 ${prompt.incoming_damage} 点伤害。可选择受伤后的反应；选择完成后继续剩余射线，这次伤害不会重复结算。`
   }

@@ -181,7 +181,14 @@ async def project_pending_reactions(db, combat, turn_states=None):
                         'pending_reaction_id': identity, 'combat_id': str(combat.id),
                         'reactor_character_id': str(actor_id)}
                     continue
-                if session and await incoming_attack_absent(db, session, actor, pending):
+                if session and await incoming_attack_absent(db, session, actor, pending, combat=combat):
+                    from services.combat_ray_absence_service import ray_defense
+                    if ray_defense(pending, combat):
+                        state[key] = {**pending, 'can_react': True, 'options': [], 'cancellation_reason': 'participant_absent',
+                            'cancelled_action': 'ray_spell', 'pending_reaction_id': identity, 'combat_id': str(combat.id),
+                            'reactor_character_id': str(actor_id),
+                            'context': '参与者已离场。结束本束射线，保留此前伤害、原骰及已付法术位，不消耗防御资源。'}
+                        continue
                     state[key] = {**pending, 'can_react': True, 'options': [], 'cancellation_reason': 'participant_absent',
                         'context': '攻击者或目标已离场。确认结束本次攻击，不消耗防御反应或资源。',
                         'pending_reaction_id': identity, 'combat_id': str(combat.id),

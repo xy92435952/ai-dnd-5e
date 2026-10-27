@@ -482,7 +482,7 @@ async def _use_reaction(
         await require_automatic_riposte(db, session, combat, player, req, ts.get('pending_riposte'))
     from services.combat_reaction_spell_timing_service import SPELL_REACTIONS, require_reaction_spell_timing, record_reaction_spell
     from services.combat_incoming_attack_service import incoming_attack_absent
-    cancel_incoming = await incoming_attack_absent(db, session, player, ts.get('pending_attack_reaction') or {})
+    cancel_incoming = await incoming_attack_absent(db, session, player, ts.get('pending_attack_reaction') or {}, combat=combat)
     from services.combat_rebuke_absence_service import rebuke_trigger_absent
     cancel_rebuke = await rebuke_trigger_absent(db, session, player, ts.get('pending_attack_reaction') or {})
     cancel_reaction = cancel_incoming or cancel_rebuke

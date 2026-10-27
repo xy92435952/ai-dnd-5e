@@ -216,10 +216,12 @@ async def incoming_damage_source(db, session, actor_id):
     return character if character and str(character.session_id) == str(session.id) else None
 
 
-async def incoming_attack_absent(db, session, character, pending):
+async def incoming_attack_absent(db, session, character, pending, *, combat=None):
     """Presence invalidates attacks and paid Rebuke before their HP checkpoint."""
     from services.combat_banishment_service import is_banished
-    before_hit = pending.get('resolution_stage') == 'before_hit_confirmation' and pending.get('movement_hit_confirmation')
+    from services.combat_ray_absence_service import ray_defense
+    before_hit = pending.get('resolution_stage') == 'before_hit_confirmation' and (
+        pending.get('movement_hit_confirmation') or ray_defense(pending, combat))
     if (pending.get('resolution_stage') != 'before_damage' and not before_hit) or (
             not pending.get('is_attack', True) and pending.get('damage_source') != 'hellish_rebuke'):
         return False

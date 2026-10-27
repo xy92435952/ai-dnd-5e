@@ -66,6 +66,9 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
         incoming = {}
     incoming.update(resolution_stage='before_damage' if damage_checkpoint is not None else STAGE,
         spell_hit_owner_id=str(caster.id))
+    seq = pending.get('ray_sequence')
+    if seq:
+        incoming['ray_progress'] = {'current': seq['index'] + 1, 'total': len(seq['targets'])}
     prompt = after_prompt or await offer_incoming_reaction(db, session, combat, target, incoming)
     if not prompt:
         return
@@ -102,12 +105,14 @@ async def resolve_spell_hit(db, *, session, combat, character, req):
     caster = await db.get(Character, caster_id)
     cancelled = not caster or str(caster.session_id) != str(session.id)
     missile = incoming.get('trigger') == 'magic_missile'
-    effect = {'hit_blocked': False}
-    if damage_choice and not cancelled:
+    from services.combat_ray_absence_service import cancelled_ray_defense
+    absent = await cancelled_ray_defense(db, session, combat, character, incoming, req)
+    effect = absent or {'hit_blocked': False}
+    if damage_choice and not cancelled and not absent:
         from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
         effect = choose_spell_damage_reaction(character=character, combat=combat, state=target_state,
             incoming=incoming, req=req, checkpoint=pending['ray_damage'])
-    elif req.reaction_type == 'shield' and not cancelled:
+    elif req.reaction_type == 'shield' and not cancelled and not absent:
         from services.combat_action_rules_service import can_take_reaction
         from services.metamagic_service import tune_spell
         _, _, available = build_reaction_prompt(character, target_state, character.id,

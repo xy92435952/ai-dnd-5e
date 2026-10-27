@@ -19,14 +19,17 @@ def remember_ray_choice(sequence, receipt):
     return False
 
 
-def ray_interrupted(caster, sequence, checkpoint):
+def ray_interrupted(caster, sequence, checkpoint, attack_roll=None):
     # A previously applied ray finishes its reactions even if the source falls.
     if checkpoint.get('application') or not sequence['results']:
         return False
     from services.combat_action_rules_service import action_blocking_reasons
+    from services.combat_banishment_service import is_banished
+    if is_banished(caster) and attack_roll:
+        return False  # Preserve this saved attack as a cancelled ray before stopping.
     hp = caster.get('hp_current', 0) if isinstance(caster, dict) else caster.hp_current
     if hp <= 0 or action_blocking_reasons(caster):
-        sequence['interrupted'] = {'reason': 'caster_incapacitated',
+        sequence['interrupted'] = {'reason': 'caster_absent' if is_banished(caster) else 'caster_incapacitated',
             'remaining_rays': len(sequence['targets']) - sequence['index']}
         return True
     return False
@@ -103,7 +106,7 @@ async def confirm_ray_spell(db, **kwargs):
     kwargs['save_origin'] = origin
     targets, results = seq['targets'], seq['results']
     while seq['index'] < len(targets) and not seq.get('stopped'):
-        if ray_interrupted(caster, seq, pending.get('ray_damage') or {}):
+        if ray_interrupted(caster, seq, pending.get('ray_damage') or {}, pending.get('attack_roll')):
             break
         index = seq['index']
         from services.combat_ray_target_service import stage_ray_target_choice
@@ -111,7 +114,10 @@ async def confirm_ray_spell(db, **kwargs):
             pending=pending, spell=spell)
         target_id = targets[index]
         pending['target_ids'] = [target_id]
-        if pending.get('attack_roll') is None:
+        from services.combat_ray_absence_service import absent_ray_application
+        application = await absent_ray_application(db, session=session, caster=caster, target_id=target_id,
+            checkpoint=pending.get('ray_damage') or {}, enemies=kwargs['enemies'])
+        if pending.get('attack_roll') is None and application is None:
             # Costs remain paid, but a new ray has not passed its Shield window.
             pending.pop('hit_resolution', None)
             pending['attack_roll'] = await roll_spell_attack(db, combat_obj=combat,
@@ -120,7 +126,8 @@ async def confirm_ray_spell(db, **kwargs):
             pending.update(hit=pending['attack_roll']['hit'], is_crit=pending['attack_roll']['is_crit'])
         # The ordinary single-hit path stages Shield with this entire sequence.
         # No next ray is rolled until the previous ray has applied its damage.
-        application = await confirm_pending_spell(db, **kwargs, defer_cast_completion=True)
+        if application is None:
+            application = await confirm_pending_spell(db, **kwargs, defer_cast_completion=True)
         if isinstance(application, ConfirmedSpellResult):
             return application  # Existing saved-proposal cancellation, before new payment.
         for log in application.concentration_logs:
@@ -141,7 +148,7 @@ async def confirm_ray_spell(db, **kwargs):
                 if enemy is not None:
                     application.target_state = {**enemy_target_state(enemy), 'damage': 0}
         results.append({'index': index + 1, 'target_id': target_id,
-            'attack_roll': deepcopy(pending['attack_roll']),
+            'attack_roll': deepcopy(pending.get('attack_roll') or {}),
             'damage': (application.target_state or {}).get('damage', 0),
             'raw_damage': application.result_damage, 'dice_detail': deepcopy(application.dice_detail),
             'target_state': deepcopy(application.target_state)})
@@ -159,10 +166,11 @@ async def confirm_ray_spell(db, **kwargs):
             save_turn_state(combat, caster.id, state)
 
     latest = {r['target_id']: r for r in ray_target_results(results)}
-    summary = '；'.join(f"第{r['index']}束 → {(r['target_state'] or {}).get('target_name', r['target_id'])}："
-        + ('未命中' if not r['attack_roll']['hit'] else str(r['damage']) + '点火焰伤害') for r in results)
+    from services.combat_ray_absence_service import ray_summary
+    summary = '；'.join(ray_summary(r) for r in results)
     if seq.get('interrupted'):
-        summary += f"；施法者失去行动能力，剩余{seq['interrupted']['remaining_rays']}束停止。"
+        reason = '已离场' if seq['interrupted']['reason'] == 'caster_absent' else '失去行动能力'
+        summary += f"；施法者{reason}，剩余{seq['interrupted']['remaining_rays']}束停止。"
     elif seq.get('stopped'):
         summary += f"；主动停止剩余{len(targets) - seq['index']}束射线，法术位不返还。"
     application = SpellApplicationResult(result_damage=sum(r['raw_damage'] for r in results),
@@ -208,6 +216,8 @@ async def resume_ray_reaction(db, *, session, combat, caster, character, pending
     from services.combat_spell_damage_choice_service import reaction_label
     label = ('放弃不屈，采用原专注豁免结果' if req.reaction_type == 'decline' and effect.get('concentration_check')
         else reaction_label(req.reaction_type))
+    if effect.get('cancelled_action') == 'ray_spell':
+        label = '结束已取消的射线，不消耗防御资源'
     if effect.get('ray_target_choice'):
         label = '停止剩余射线' if effect.get('stopped') else '选择下一束射线目标'
     text = f"{character.name}{label}，继续结算第{seq['index'] + 1}束射线。"

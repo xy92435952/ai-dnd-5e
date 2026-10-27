@@ -50,6 +50,9 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
     incoming.update(resolution_stage='before_damage' if damage_checkpoint is not None else 'before_hit_confirmation',
         ready_spell_hit_owner_id=str(caster_id),
         movement_owner_id=str(ready_action.get('_movement_owner_id') or target_id))
+    seq = (context.get('pending') or context).get('ray_sequence')
+    if seq:
+        incoming['ray_progress'] = {'current': seq['index'] + 1, 'total': len(seq['targets'])}
     prompt = after_prompt or await offer_incoming_reaction(db, session, combat, target, incoming)
     if not prompt:
         return
@@ -134,12 +137,14 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req):
         raise HTTPException(409, '请先完成准备法术的护盾术选择。')
     context = frame['context']
     roll = context['pending'].get('attack_roll') if frame['engine'] == 'character' else context.get('attack_roll')
-    effect = {'hit_blocked': False}
-    if damage_choice:
+    from services.combat_ray_absence_service import cancelled_ray_defense
+    absent = await cancelled_ray_defense(db, session, combat, character, incoming, req)
+    effect = absent or {'hit_blocked': False}
+    if damage_choice and not absent:
         from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
         effect = choose_spell_damage_reaction(character=character, combat=combat, state=ts,
             incoming=incoming, req=req, checkpoint=(context.get('pending') or context)['ray_damage'])
-    elif req.reaction_type == 'shield':
+    elif req.reaction_type == 'shield' and not absent:
         from services.combat_action_rules_service import can_take_reaction
         from services.combat_reaction_prompt_service import build_reaction_prompt
         from services.combat_reaction_service import apply_shield_spell, calculate_shield_prevention
@@ -190,7 +195,7 @@ async def continue_ready_spell_choice(db, *, session, combat, character, req, ef
         ready_result = waiting.result
     parent = movement_frame(combat, owner_id, depth)
     parent['ready_actions'][-1] = deepcopy(ready_result)
-    if effect.get('initial_spell_save'):
+    if effect.get('initial_spell_save') or effect.get('cancelled_action') == 'ray_spell':
         from services.combat_banishment_service import is_banished
         from services.combat_movement_actor_service import load_movement_actor
         mover = await load_movement_actor(db, session, owner_id)
@@ -299,6 +304,8 @@ def refresh_defender(result, character, req, effect):
     summary = (result.dice_detail or {}).get('mechanical_summary', '')
     if effect.get('initial_spell_save'):
         summary = f'{character.name}完成准备法术豁免选择。' + summary
+    elif effect.get('cancelled_action') == 'ray_spell':
+        summary = '参与者已离场，结束本束射线；已付法术位和此前伤害保留。' + summary
     elif effect.get('concentration_check'):
         label = '放弃不屈，采用原专注豁免结果' if req.reaction_type == 'decline' else '使用不屈重掷专注豁免'
         summary = f'{character.name}{label}。' + summary

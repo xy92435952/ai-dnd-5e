@@ -48,7 +48,7 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
     while seq['index'] < len(seq['targets']):
         if is_enemy:
             caster = next(e for e in enemies if str(e.get('id')) == caster_id)
-        if ray_interrupted(caster, seq, context.get('ray_damage') or {}):
+        if ray_interrupted(caster, seq, context.get('ray_damage') or {}, (resume_hit or {}).get('attack_roll')):
             break
         # A creature knocked unconscious by the previous ray no longer imposes
         # the adjacent-hostile penalty. Observations at turn start are stale.
@@ -61,9 +61,14 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
                     'class_resources': dict(character.class_resources or {})})
         target_id = seq['targets'][seq['index']]
         context['spell_target'] = target_id
+        from services.combat_ray_absence_service import absent_ray_application
+        application = await absent_ray_application(db, session=session, caster=caster, target_id=target_id,
+            checkpoint=context.get('ray_damage') or {}, enemies=enemies)
         if resume_hit is not None:
             attack = deepcopy(resume_hit['attack_roll'])
             resume_hit = None
+        elif application is not None:
+            attack = {}
         else:
             attack, name = await _roll_ai_spell_attack(db, session=session, combat=combat,
                 is_enemy=is_enemy, caster=caster, actor_derived=actor_derived,
@@ -117,15 +122,16 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
                 else:
                     await stage_ai_spell_hit(db, session=session, combat=combat, caster_id=caster_id,
                         caster_name=actor_name, context=context, after_prompt=prompt)
-        application = await apply_confirmed_spell_effects(db, session=session, combat=combat,
-            session_id=session.id, caster_id=caster_id, enemies=enemies, target_ids=[target_id],
-            is_aoe=False, spell_type='damage', spell_name=context['spell_name'],
-            spell_level=context['spell_level'], spell_mod=context['spell_mod'], bonus_healing=False,
-            spell=spell, damage_values=None, spell_save_dc=context['spell_save_dc'],
-            is_crit=bool(attack.get('is_crit')), attack_hit=attack['hit'], attack_roll=attack,
-            resolve_damage=partial(spell_service_obj.resolve_damage, character_level=context['character_level']),
-            resolve_heal=spell_service_obj.resolve_heal,
-            damage_checkpoint=context.setdefault('ray_damage', {}), before_damage=before_damage, after_damage=after_damage)
+        if application is None:
+            application = await apply_confirmed_spell_effects(db, session=session, combat=combat,
+                session_id=session.id, caster_id=caster_id, enemies=enemies, target_ids=[target_id],
+                is_aoe=False, spell_type='damage', spell_name=context['spell_name'],
+                spell_level=context['spell_level'], spell_mod=context['spell_mod'], bonus_healing=False,
+                spell=spell, damage_values=None, spell_save_dc=context['spell_save_dc'],
+                is_crit=bool(attack.get('is_crit')), attack_hit=attack['hit'], attack_roll=attack,
+                resolve_damage=partial(spell_service_obj.resolve_damage, character_level=context['character_level']),
+                resolve_heal=spell_service_obj.resolve_heal,
+                damage_checkpoint=context.setdefault('ray_damage', {}), before_damage=before_damage, after_damage=after_damage)
         for log in application.concentration_logs:
             db.add(log)
         # Concentration cleanup can replace enemy objects. Keep the caller's list
@@ -142,10 +148,11 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
         context.pop('ray_damage', None)
     results = seq['results']
     targets = ray_target_results(results)
-    summary = '；'.join(f"第{r['index']}束 → {r['target_state']['target_name']}："
-        + ('未命中' if not r['attack_roll']['hit'] else f"{r['damage']}点火焰伤害") for r in results)
+    from services.combat_ray_absence_service import ray_summary
+    summary = '；'.join(ray_summary(r) for r in results)
     if seq.get('interrupted'):
-        summary += f"；施法者失去行动能力，剩余{seq['interrupted']['remaining_rays']}束停止。"
+        reason = '已离场' if seq['interrupted']['reason'] == 'caster_absent' else '失去行动能力'
+        summary += f"；施法者{reason}，剩余{seq['interrupted']['remaining_rays']}束停止。"
     return AiSpellResolution(spell_name=context['spell_name'], spell_level=context['spell_level'],
         spell_target=results[-1]['target_id'], spell_data=spell, is_cantrip=False,
         attack_roll=deepcopy(results[-1]['attack_roll']), spell_attack_required=True,
