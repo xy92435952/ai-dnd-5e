@@ -49,7 +49,7 @@ async def project_pending_reactions(db, combat, turn_states=None):
             from models import Session
             from services.combat_maneuver_save_service import movement_save_absence
             from services.combat_banishment_service import is_banished
-            for key in ('pending_maneuver_save', 'pending_indomitable', 'pending_maneuver_move'):
+            for key in ('pending_maneuver_save', 'pending_indomitable', 'pending_maneuver_move', 'pending_reaction_save'):
                 pending = state.get(key)
                 if not pending:
                     continue
@@ -57,6 +57,15 @@ async def project_pending_reactions(db, combat, turn_states=None):
                 actor = await db.get(Character, actor_id)
                 # Public snapshots may already have stripped the continuation.
                 original = (combat.turn_states or {}).get(actor_id, {}).get(key) or {}
+                if key in {'pending_indomitable', 'pending_reaction_save'}:
+                    from services.combat_rebuke_absence_service import rebuke_save_absent
+                    if await rebuke_save_absent(db, session, original.get('continuation') or {}):
+                        pending.update(options=[], can_react=True, cancellation_reason='participant_absent',
+                            cancelled_action='reaction_spell',
+                            context='地狱斥责参与者已离场。结束未结算的伤害，保留原骰点和已付反应、法术位，不消耗吟游激励或不屈。')
+                        continue
+                if key == 'pending_reaction_save':
+                    continue
                 if key == 'pending_indomitable':
                     from services.combat_hazard_absence_service import cancelled_hazard_stage
                     from services.combat_concentration_absence_service import cancelled_damage_concentration

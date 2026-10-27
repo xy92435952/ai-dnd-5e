@@ -19,6 +19,13 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
     if continuation['kind'] not in {'death_save', 'end_turn', 'spell_save', 'concentration', 'maneuver_save', 'reaction_spell_save', 'hazard_save'} or continuation['turn_token'] != turn_token(combat):
         raise HTTPException(409, '豁免所属回合已经改变，请刷新。')
     save = pending['save_result']
+    if continuation['kind'] == 'reaction_spell_save':
+        from services.combat_rebuke_absence_service import cancel_absent_rebuke_save
+        cancelled = await cancel_absent_rebuke_save(db, session=session, combat=combat,
+            character=character, req=req, pending=pending, key=PENDING_INDOMITABLE)
+        if cancelled is not None:
+            from api.combat._shared import _project_ai_control_prompts_for_user
+            return await _project_ai_control_prompts_for_user(db, session, user_id, cancelled)
     if continuation['kind'] == 'hazard_save' or continuation.get('hazard_concentration'):
         from services.combat_hazard_absence_service import cancel_absent_hazard_choice
         cancelled = await cancel_absent_hazard_choice(db, session=session, combat=combat,

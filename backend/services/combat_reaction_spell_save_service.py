@@ -75,8 +75,14 @@ async def resolve_reaction_save_choice(db, *, session, combat, character, req):
             or str(combat.id) != req.combat_id or event.get('turn_token') != turn_token(combat)
             or event.get('target_id') != str(character.id)
             or req.reaction_type not in {'bardic_reaction_save', 'decline'}
+            or req.pending_spell_id
             or (req.target_id is not None and str(req.target_id) != str(character.id))):
         raise HTTPException(409, '反应法术豁免选择已经改变，请刷新战斗。')
+    from services.combat_rebuke_absence_service import cancel_absent_rebuke_save
+    cancelled = await cancel_absent_rebuke_save(db, session=session, combat=combat,
+        character=character, req=req, pending=pending, key=PENDING_REACTION_SAVE)
+    if cancelled is not None:
+        return cancelled
     event = deepcopy(event)
     if req.reaction_type == 'bardic_reaction_save':
         die = get_bardic_inspiration_die(character)
@@ -91,7 +97,8 @@ async def resolve_reaction_save_choice(db, *, session, combat, character, req):
 
 
 async def resume_reaction_spell_save(db, *, session, combat, character, req, continuation, save):
-    if continuation.get('target_id') != str(character.id):
+    if (continuation.get('target_id') != str(character.id) or req.pending_spell_id
+            or req.target_id not in {None, str(character.id)}):
         raise HTTPException(409, '反应法术豁免不属于当前角色。')
     event = {**deepcopy(continuation), 'save': deepcopy(save)}
     response = await _apply_damage(db, session, combat, character, event)
@@ -168,12 +175,15 @@ async def _caster_response(db, session, combat, event, *, prompt=None):
         'awaiting_save': settled is None and not event.get('awaiting_damage'),
         'awaiting_damage': bool(event.get('awaiting_damage')), 'save': event['save'], 'target': target.name,
         'target_id': str(target.id), 'save_success': event['save']['success']}
-    if settled:
+    if settled and not event.get('cancelled'):
         effect.update(concentration_check=settled.get('concentration_check'),
             damage_before_resistance=event['save_damage']['damage'], **event['save_damage'])
     narration = (f'{caster.name} 使用地狱斥责，等待 {target.name} 选择伤害减免。' if event.get('awaiting_damage') else
         f'{caster.name} 使用地狱斥责，等待 {target.name} 完成豁免选择。' if not settled else
         f'{caster.name} 使用地狱斥责，对 {target.name} 造成 {settled["damage"]} 点火焰伤害。')
+    if event.get('cancelled'):
+        effect.update(cancelled=True, cancellation_reason='participant_absent')
+        narration = '地狱斥责的参与者已离场，结束未结算的伤害。保留原骰点和已付反应、法术位，不消耗吟游激励或不屈。'
     response = {'action': 'reaction', 'actor_id': str(caster.id), 'combat_id': str(combat.id),
         'reaction_type': 'hellish_rebuke', 'pending_reaction_id': event['pending_reaction_id'],
         'reaction_resolved': True, 'pending_save': bool(prompt), 'reaction_prompt': prompt,
@@ -182,6 +192,8 @@ async def _caster_response(db, session, combat, event, *, prompt=None):
         'reaction_effect': effect, 'dice_result': effect, 'narration': narration, 'combat_over': False,
         'dice_roll': {'faces': 10, 'result': event['damage_roll']['total'], 'rolls': event['damage_roll']['rolls'],
             'count': 2, 'label': '地狱斥责 2d10'}}
+    if event.get('cancelled'):
+        response['dice_roll'] = None
     remember_combat_response(session, key=event['key'], combat_id=str(combat.id), actor_id=str(caster.id),
         payload=event['payload'], response=response)
     return response
@@ -193,7 +205,7 @@ async def _finish_choice(db, session, combat, character, req, event, response):
         'turn_state': get_turn_state(combat, character.id), 'remaining_slots': dict(character.spell_slots or {}),
         'class_resources': dict(character.class_resources or {})}
     response['dice_roll'] = None
-    if req.reaction_type == 'indomitable':
+    if req.reaction_type == 'indomitable' and not event.get('cancelled'):
         reroll = event['save']['indomitable']
         response['dice_roll'] = {'faces': 20, 'result': reroll.get('rolled_result', event['save']['d20']),
             'rolls': reroll['rolls'], 'count': len(reroll['rolls']), 'label': '不屈：地狱斥责豁免'}

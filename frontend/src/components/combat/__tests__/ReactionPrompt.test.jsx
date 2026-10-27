@@ -24,6 +24,7 @@ it.each([
 it.each([
   ['hazard', '结束已取消的环境伤害', '本次环境伤害已取消，原骰点和已付成本保留。'],
   ['concentration', '结束已失效的专注豁免', '旧专注等待已结束，先前伤害保留。'],
+  ['reaction_spell', '结束已取消的地狱斥责', '未结算的斥责伤害已取消，先前伤害与已付反应、法术位保留。'],
 ])('closes absent %s choices with a specific explanation and restores the saved retry', (action, label, context) => {
   const onCancel = vi.fn(), onReact = vi.fn()
   const prompt = getPendingReactionPrompt({ reaction_used: true, pending_indomitable: {
@@ -39,6 +40,22 @@ it.each([
   expect(screen.getByRole('button', { name: label })).toBeDisabled()
   view.rerender(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onCancel={onCancel} onReact={onReact} retryPending />)
   expect(screen.getByRole('button', { name: label })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: '重试上次豁免选择' }))
+  expect(onReact).toHaveBeenCalledWith()
+})
+
+it('closes a cancelled Rebuke before the bardic decision with the original request identity', () => {
+  const onCancel = vi.fn(), onReact = vi.fn()
+  const prompt = getPendingReactionPrompt({ reaction_used: true, pending_reaction_save: {
+    trigger: 'reaction_saving_throw', pending_reaction_id: 'rebuke-save', combat_id: 'battle', target_id: 'hero',
+    cancellation_reason: 'participant_absent', cancelled_action: 'reaction_spell', options: [], can_react: true,
+  } }, 'hero')
+  const view = render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onCancel={onCancel} onReact={onReact} />)
+  expect(screen.queryByRole('button', { name: /使用吟游激励/ })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '结束已取消的地狱斥责' }))
+  expect(onCancel).toHaveBeenCalledWith(expect.objectContaining({ pending_reaction_id: 'rebuke-save', combat_id: 'battle', target_id: 'hero' }))
+  view.rerender(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onCancel={onCancel} onReact={onReact} retryPending />)
+  expect(screen.getByRole('button', { name: '结束已取消的地狱斥责' })).toBeDisabled()
   fireEvent.click(screen.getByRole('button', { name: '重试上次豁免选择' }))
   expect(onReact).toHaveBeenCalledWith()
 })
