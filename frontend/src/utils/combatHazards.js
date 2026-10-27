@@ -78,6 +78,7 @@ function compactObject(value = {}) {
 
 function hazardDcTrigger(hazard = {}) {
   const trigger = String(hazard.trigger || hazard.trigger_type || '').trim().toLowerCase()
+  if (trigger === 'banishment_return') return trigger
   if (['turn_start', 'turn-start', 'turn_start_hazard', 'start_of_turn', 'start-of-turn'].includes(trigger)) {
     return 'turn_start_hazard'
   }
@@ -86,6 +87,7 @@ function hazardDcTrigger(hazard = {}) {
 
 function formatHazardConcentration(check) {
   if (!check || typeof check !== 'object') return ''
+  if (check.cancelled) return '；原专注已结束，关闭旧专注豁免'
   const outcome = check.broke ? '专注中断' : '维持专注'
   const spell = check.spell_name ? `【${check.spell_name}】` : ''
   if (check.automatic) return `；失去行动能力，${outcome}${spell}`
@@ -95,6 +97,9 @@ function formatHazardConcentration(check) {
 
 export function formatHazardLog(hazard = {}) {
   const target = hazard.target_name || hazard.target_id || '目标'
+  if (hazard.trigger === 'banishment_return' && hazard.cancelled) {
+    return `${target} 已离开返场位置，取消尚未结算的返场危险`
+  }
   const label = hazard.label || '危险地形'
   const damage = finiteNumber(hazard.final_damage ?? hazard.damage) ?? 0
   const damageType = localizedDamageType(hazard.damage_type)
@@ -102,7 +107,8 @@ export function formatHazardLog(hazard = {}) {
   const hpBefore = hazard.hp_before
   const hpAfter = hazard.hp_after
   const hpText = hpBefore != null && hpAfter != null ? `（HP ${hpBefore}→${hpAfter}）` : ''
-  return `${target} 触发 ${label}${saveText}，受到 ${damage}${damageType ? ` ${damageType}` : ''}伤害${hpText}${formatHazardConcentration(hazard.concentration_check)}`
+  const trigger = hazard.trigger === 'banishment_return' ? '返场触发' : '触发'
+  return `${target} ${trigger} ${label}${saveText}，受到 ${damage}${damageType ? ` ${damageType}` : ''}伤害${hpText}${formatHazardConcentration(hazard.concentration_check)}`
 }
 
 export function buildHazardDiceResult(hazard = null) {

@@ -44,6 +44,8 @@ async def apply_hazard_with_concentration(db, *, session, combat, character, con
     if continuation['source'] in {'pushing', 'reaction_move', 'turn_start'}:
         result['trigger'] = {'pushing': 'forced_movement', 'reaction_move': 'reaction_movement',
             'turn_start': 'turn_start'}[continuation['source']]
+    if continuation.get('return_event_id'):
+        result['trigger'] = 'banishment_return'
     saved = {**deepcopy(continuation), 'hazard_concentration': True, 'completed_hazard': deepcopy(result)}
     if req:
         saved['hazard_receipts'] = [*saved.get('hazard_receipts', []),

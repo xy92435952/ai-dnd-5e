@@ -10,12 +10,25 @@ from services.combat_hazard_service import hazard_result_to_log_text
 
 
 async def begin_turn_start_hazard(db, *, session, combat, entity_id, after):
+    from services.combat_banishment_return_hazard_service import begin_return_hazards, return_hazard_results
+    prompt = await begin_return_hazards(db, session=session, combat=combat, owner_id=entity_id, after=after)
+    returned = return_hazard_results(combat)
+    if prompt:
+        return {'trigger': 'banishment_returns', 'return_hazards': returned, 'pending_save': True,
+            'target_id': prompt['reactor_character_id'], 'pending_reaction_id': prompt['pending_reaction_id']}, prompt
+    # The same return/start boundary is one contact with this ordinary grid hazard.
+    # This does not define the timing rules of unrelated spell areas.
+    if any(result.get('applied') and result.get('target_id') == entity_id
+            and result.get('position') == (combat.entity_positions or {}).get(entity_id) for result in returned):
+        return {'trigger': 'banishment_returns', 'return_hazards': returned, 'pending_save': False}, None
     result, prompt = await hazard_with_choice(db, session=session, combat=combat, entity_id=entity_id,
         position=(combat.entity_positions or {}).get(entity_id),
         continuation={'source': 'turn_start', 'after': deepcopy(after)})
     if prompt:
         result = {'trigger': 'turn_start', 'pending_save': True, 'pending_reaction_id': prompt['pending_reaction_id'],
             'target_id': entity_id}
+    if returned:
+        result = {**(result or {'trigger': 'banishment_returns'}), 'return_hazards': returned}
     return result, prompt
 
 
@@ -79,8 +92,15 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
     from api.combat._shared import _build_combat_snapshot, _broadcast_combat
     from schemas.ws_events import CombatUpdate
     from services.combat_hazard_absence_service import hazard_position_matches, clear_absent_hazard_position
+    from services.combat_banishment_return_hazard_service import (
+        validate_return_choice, save_return_hazard, return_hazard_results,
+    )
     current = (combat.turn_order or [])[combat.current_turn_index]
-    if (str(current.get('character_id')) != str(character.id)
+    returning = bool(continuation.get('return_event_id'))
+    if returning:
+        validate_return_choice(combat, character, req, continuation)
+    owner_id = continuation.get('turn_start_owner_id') if returning else str(character.id)
+    if (str(current.get('character_id')) != owner_id
             or not hazard_position_matches(combat, character, continuation)):
         raise HTTPException(409, '回合开始危险豁免的角色或位置已经改变，请刷新。')
     clear_absent_hazard_position(combat, character)
@@ -88,16 +108,35 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
     result, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
         character=character, continuation=continuation, save=save, req=req)
     narration = hazard_result_to_log_text(result)
+    return_completed = returning and not prompt
+    turn_hazard = {**result, 'pending_save': True, 'pending_reaction_id': prompt['pending_reaction_id']} if prompt else result
+    if returning:
+        save_return_hazard(db, session, combat, continuation['return_event_id'], result=result, prompt=prompt)
+        if not prompt:
+            turn_hazard, prompt = await begin_turn_start_hazard(db, session=session, combat=combat,
+                entity_id=owner_id, after=continuation['after'])
+            # Return contacts log themselves. A different current actor's ordinary
+            # hazard may finish synchronously here and still needs its own log.
+            next_log = '' if prompt else hazard_result_to_log_text(turn_hazard)
+            if next_log:
+                db.add(GameLog(session_id=session.id, role='system', content=next_log,
+                    log_type='combat', dice_result={'hazard': turn_hazard}))
+                narration = f'{narration} {next_log}'.strip()
+        else:
+            turn_hazard = {'trigger': 'banishment_returns', 'return_hazards': return_hazard_results(combat),
+                'pending_save': True, 'target_id': str(character.id), 'pending_reaction_id': prompt['pending_reaction_id']}
+    elif return_hazard_results(combat):
+        turn_hazard = {**turn_hazard, 'return_hazards': return_hazard_results(combat)}
     over, outcome = False, None
-    if not prompt:
+    if not prompt and not returning:
         db.add(GameLog(session_id=session.id, role='system', content=narration,
             log_type='combat', dice_result={'hazard': result}))
+    if not prompt:
         over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
             enemies=list((session.game_state or {}).get('enemies') or []), check_combat_over=CombatService().check_combat_over)
     windows = {'lair_action_prompt': None, 'legendary_action_prompt': None}
     if not over and not prompt:
         windows = await _finish_windows(db, session, combat, continuation['after'])
-    turn_hazard = {**result, 'pending_save': True, 'pending_reaction_id': prompt['pending_reaction_id']} if prompt else result
     response = {**hazard_choice_response(character, req, result, save, narration, prompt=prompt,
         concentration=bool(continuation.get('completed_hazard'))), **windows,
         'player_can_react': bool(prompt), 'turn_state': get_turn_state(combat, character.id),
@@ -105,6 +144,8 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
         'turn_start_hazard': turn_hazard, 'turn_start_hazard_log': narration, 'combat_over': over, 'outcome': outcome,
         'combat_revision': combat_revision_after_commit(db, session),
         'combat': None if over else await _build_combat_snapshot(db, session, combat, viewer_character_id=str(character.id))}
+    if return_completed and prompt:
+        response['narration'] = narration + ' 等待返场或回合开始的后续豁免选择。'
     _refresh_origin_receipts(session, req.pending_reaction_id, response)
     from services.combat_hazard_concentration_service import refresh_hazard_receipts
     refresh_hazard_receipts(session, combat, continuation, response)

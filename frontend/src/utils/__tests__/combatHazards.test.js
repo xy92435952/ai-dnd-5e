@@ -185,6 +185,32 @@ describe('combatHazards', () => {
     )
   })
 
+  it('shows return contacts consistently in live and persisted hazard logs', () => {
+    const hazard = { ...turnStartHazard, trigger: 'banishment_return' }
+    expect(formatHazardLog(hazard)).toContain('返场触发')
+    for (const dice of [buildHazardDiceResult(hazard), { hazard }]) {
+      const view = buildCombatLogView({ role: 'system', log_type: 'combat', dice_result: dice })
+      expect(view.sections.find(section => section.kind === 'rules')?.items).toContain(
+        '环境DC · Sparking Conduit · 敏捷豁免 · DC99 · 放逐返场触发',
+      )
+    }
+  })
+
+  it('does not describe a cancelled return contact as movement or damage', () => {
+    const text = formatHazardLog({ target_name: 'Hero', trigger: 'banishment_return', cancelled: true })
+    expect(text).toContain('取消尚未结算的返场危险')
+    expect(text).not.toContain('移动')
+    expect(text).not.toContain('受到')
+  })
+
+  it('keeps paid return damage when its old concentration choice is cancelled', () => {
+    const text = formatHazardLog({ trigger: 'banishment_return', final_damage: 5,
+      concentration_check: { cancelled: true } })
+    expect(text).toContain('受到 5伤害')
+    expect(text).toContain('关闭旧专注豁免')
+    expect(text).not.toContain('维持专注')
+  })
+
   it('explains hazard damage immunity when final damage is reduced to zero', () => {
     const view = buildCombatLogView({
       role: 'system',

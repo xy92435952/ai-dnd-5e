@@ -243,6 +243,7 @@ function normalizeHazardTrigger(trigger = '') {
 }
 
 function hazardTriggerLabel(trigger = '') {
+  if (normalizeHazardTrigger(trigger) === 'banishment_return') return '放逐返场触发'
   return normalizeHazardTrigger(trigger) === 'turn_start_hazard'
     ? '回合开始触发'
     : '进入触发'

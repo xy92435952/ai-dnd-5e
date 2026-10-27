@@ -33,10 +33,11 @@ async def movement_hazard_with_choice(db, *, session, combat, entity_id, positio
         position=position, continuation={'source': 'ordinary_move', 'movement_owner_id': str(owner_id)})
 
 
-async def hazard_with_choice(db, *, session, combat, entity_id, position, continuation, damage_resolver=None):
+async def hazard_with_choice(db, *, session, combat, entity_id, position, continuation, damage_resolver=None,
+        hazard_descriptor=None):
     # Legacy monster handlers remain available. Durable character hazards share
     # damage and concentration so every movement family offers the same choice.
-    if not movement_contacts_ground(combat, entity_id):
+    if hazard_descriptor is None and not movement_contacts_ground(combat, entity_id):
         return None, None
     character = await db.get(Character, entity_id)
     from services.combat_banishment_service import is_banished
@@ -44,6 +45,17 @@ async def hazard_with_choice(db, *, session, combat, entity_id, position, contin
     if is_banished(character or enemy):
         return None, None
     if character is None:
+        if hazard_descriptor is not None:
+            from sqlalchemy.orm.attributes import flag_modified
+            from services.combat_hazard_service import resolve_described_hazard, apply_hazard_damage_to_enemy
+            from services.combat_enemy_damage_service import finish_enemy_injury_result
+            if enemy is None:
+                raise HTTPException(409, '返场危险的目标已缺失，请恢复原目标。')
+            result = apply_hazard_damage_to_enemy(enemy, resolve_described_hazard(hazard_descriptor))
+            session.game_state = {**session.game_state, 'enemies': list(session.game_state['enemies'])}
+            flag_modified(session, 'game_state')
+            await finish_enemy_injury_result(db, session, list(session.game_state['enemies']), result, combat=combat)
+            return result, None
         if damage_resolver:
             return await damage_resolver(), None
         result = await apply_movement_hazard(db=db, session=session, combat_state=combat,
@@ -51,11 +63,13 @@ async def hazard_with_choice(db, *, session, combat, entity_id, position, contin
         if result and continuation['source'] == 'turn_start':
             result['trigger'] = 'turn_start'
         return result, None
-    hazard = resolve_movement_hazard(combat.grid_data, position)
+    from services.combat_hazard_service import resolve_described_hazard
+    hazard = (resolve_described_hazard(hazard_descriptor) if hazard_descriptor is not None
+        else resolve_movement_hazard(combat.grid_data, position))
     if not hazard:
         return None, None
     if continuation['source'] == 'turn_start':
-        hazard['trigger'] = 'turn_start'
+        hazard['trigger'] = 'banishment_return' if continuation.get('return_event_id') else 'turn_start'
     save = resolve_hazard_entity_save(character, hazard, session=session)
     if save and can_reroll_save(character, save):
         prompt = build_indomitable_prompt(character, combat, save,

@@ -60,6 +60,11 @@ def resolve_movement_hazard(
 ) -> dict[str, Any] | None:
     """Return rolled hazard damage for a grid cell, without mutating combat state."""
     hazard = describe_movement_hazard(grid_data, position)
+    return resolve_described_hazard(hazard)
+
+
+def resolve_described_hazard(hazard: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Roll the recorded contact, including one whose grid has since changed."""
     if hazard is None:
         return None
     damage_roll = roll_dice(hazard['damage_dice'])
@@ -285,8 +290,12 @@ def hazard_result_to_dice_display(hazard: dict[str, Any] | None) -> dict[str, An
 def hazard_result_to_log_text(hazard: dict[str, Any] | None) -> str:
     if not hazard:
         return ""
+    if hazard.get('trigger') == 'banishment_returns':
+        return ''  # Each completed return contact already has its own durable log.
     target = hazard.get("target_name") or hazard.get("target_id") or "A creature"
     if hazard.get('cancelled'):
+        if hazard.get('trigger') == 'banishment_return':
+            return f'{target}已离开返场位置，取消尚未结算的返场危险；保留已完成的结算。'
         return f'{target}已离场，取消尚未结算的环境伤害；保留原骰点和已付移动消耗。'
     if hazard.get('concentration_choice_cancelled'):
         return f'{target}的原专注已结束，关闭旧专注豁免；先前{hazard.get("final_damage", 0)}点环境伤害保留。'
@@ -304,7 +313,8 @@ def hazard_result_to_log_text(hazard: dict[str, Any] | None) -> str:
         concentration_text = f"；{outcome}：{check.get('spell_name') or ''}"
         if not check.get('automatic'):
             concentration_text += f"（专注豁免 {check.get('total')} vs DC{check.get('dc')}）"
-    return f"{target} triggers {label}, taking {damage} {damage_type} damage.{save_text}{hp_text}{concentration_text}"
+    trigger = 'returns into' if hazard.get('trigger') == 'banishment_return' else 'triggers'
+    return f"{target} {trigger} {label}, taking {damage} {damage_type} damage.{save_text}{hp_text}{concentration_text}"
 
 
 def _hazard_save_log_text(hazard: dict[str, Any]) -> str:

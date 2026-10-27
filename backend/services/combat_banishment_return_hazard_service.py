@@ -1,0 +1,135 @@
+"""Execute saved return contacts inside the existing turn-start transaction.
+
+Ready release and non-turn-start parents are separate B2 integration work. A
+contact result never marks a still-queued Ready event fully complete.
+"""
+from copy import deepcopy
+
+from fastapi import HTTPException
+from sqlalchemy.orm.attributes import flag_modified
+
+from models import Character, GameLog
+from services.combat_banishment_service import LEDGER_KEY, is_banished
+from services.combat_hazard_decision_service import hazard_with_choice, public_hazard_choices
+from services.combat_hazard_service import hazard_result_to_log_text
+from services.combat_turn_state_service import get_turn_state
+
+
+def _current_turn(combat):
+    index = combat.current_turn_index or 0
+    order = combat.turn_order or []
+    row = order[index] if 0 <= index < len(order) else {}
+    return {'round': combat.round_number or 1, 'index': index,
+        'actor_id': str(row.get('character_id') or row.get('id') or '')}
+
+
+def _events(combat):
+    return sorted((record['return_event'] for cast in
+        ((getattr(combat, 'grid_data', None) or {}).get(LEDGER_KEY) or {}).get('casts', {}).values()
+        for record in cast['targets'].values() if record.get('return_event')),
+        key=lambda event: event['sequence'])
+
+
+def event_for(combat, identity):
+    return next((event for event in _events(combat) if event['id'] == identity), None)
+
+
+def has_waiting_return_hazard(combat):
+    return any(event.get('hazard_wait') for event in _events(combat))
+
+
+def public_return_hazard(result):
+    # Return aggregation is public tactical feedback, not another character sheet.
+    fields = {'trigger', 'cell', 'position', 'label', 'damage_dice', 'damage_type', 'damage_roll',
+        'rolled_damage', 'damage_after_save', 'damage', 'final_damage', 'applied', 'target_id',
+        'target_name', 'target_type', 'hp_before', 'hp_after', 'temporary_hp_before', 'temporary_hp_after',
+        'conditions', 'dead', 'saving_throw', 'save_success', 'cancelled', 'cancellation_reason'}
+    fields.update({'damage_before_resistance', 'damage_after_resistance', 'resistance_applied',
+        'resistance_sources', 'concentration_choice_cancelled'})
+    value = {key: deepcopy(item) for key, item in result.items() if key in fields}
+    if result.get('concentration_check'):
+        value['concentration_check'] = {key: deepcopy(item)
+            for key, item in result['concentration_check'].items()
+            if key in {'dc', 'damage', 'total', 'automatic', 'roll_result', 'broke', 'cancelled', 'reason'}}
+    return value
+
+
+def save_return_hazard(db, session, combat, identity, *, result=None, prompt=None):
+    # Re-read the ledger: concentration loss during this contact can add returns.
+    grid = deepcopy(combat.grid_data)
+    events = [record['return_event'] for cast in grid[LEDGER_KEY]['casts'].values()
+        for record in cast['targets'].values() if record.get('return_event')]
+    event = next(event for event in events if event['id'] == identity)
+    if event.get('hazard_result') is not None:
+        return
+    if prompt:
+        event['hazard_wait'] = prompt['pending_reaction_id']
+    else:
+        event.pop('hazard_wait', None)
+        event['hazard_result'] = deepcopy(result)
+        if not event.get('ready_candidates'):
+            event['status'] = 'complete'
+        if result:
+            db.add(GameLog(session_id=session.id, role='system', log_type='combat',
+                content=hazard_result_to_log_text(public_return_hazard(result)),
+                dice_result={'hazard': public_return_hazard(result)}))
+    combat.grid_data = grid
+    flag_modified(combat, 'grid_data')
+
+
+def validate_return_choice(combat, character, req, continuation):
+    event = event_for(combat, continuation.get('return_event_id'))
+    if (not event or event.get('hazard_wait') != req.pending_reaction_id
+            or event['target_id'] != str(character.id)
+            or event['position'] != continuation.get('position')
+            or event['at_turn'] != _current_turn(combat)
+            or (event.get('hazard_result') is not None)):
+        raise HTTPException(409, '返场危险的原事件或等待阶段已经改变，请刷新。')
+    return event
+
+
+def return_hazard_results(combat):
+    current = _current_turn(combat)
+    return [public_return_hazard(event['hazard_result']) for event in _events(combat)
+        if event['at_turn'] == current and event.get('hazard_result') is not None]
+
+
+async def begin_return_hazards(db, *, session, combat, owner_id, after):
+    """Drain contact damage only; pending Ready declarations remain in the event."""
+    current = _current_turn(combat)
+    if current['actor_id'] != owner_id:
+        raise HTTPException(409, '返场危险的父回合已经改变，请刷新。')
+    while True:
+        event = next((event for event in _events(combat)
+            if event['at_turn'] == current and event.get('hazard')
+            and event.get('hazard_result') is None), None)
+        if event is None:
+            return None
+        identity, target_id = event['id'], event['target_id']
+        actor = await db.get(Character, target_id)
+        if actor is None:
+            actor = next((enemy for enemy in (session.game_state or {}).get('enemies', [])
+                if str(enemy.get('id')) == target_id), None)
+        if actor is None:
+            raise HTTPException(409, '返场危险的目标已缺失，请恢复原目标。')
+        if event.get('hazard_wait'):
+            prompt = get_turn_state(combat, target_id).get('pending_indomitable') or {}
+            if prompt.get('pending_reaction_id') != event['hazard_wait']:
+                raise HTTPException(409, '返场危险的选择状态不一致，请恢复原等待。')
+            return public_hazard_choices(prompt)
+        if is_banished(actor) or (combat.entity_positions or {}).get(target_id) != event['position']:
+            result = {**deepcopy(event['hazard']), 'trigger': 'banishment_return',
+                'target_id': target_id, 'target_name': actor.get('name') if isinstance(actor, dict) else actor.name,
+                'applied': False, 'cancelled': True, 'cancellation_reason': 'participant_displaced',
+                'damage': 0, 'final_damage': 0}
+            save_return_hazard(db, session, combat, identity, result=result)
+            continue
+        result, prompt = await hazard_with_choice(db, session=session, combat=combat,
+            entity_id=target_id, position=event['position'], hazard_descriptor=deepcopy(event['hazard']),
+            continuation={'source': 'turn_start', 'return_event_id': identity,
+                'turn_start_owner_id': owner_id, 'after': deepcopy(after)})
+        if result:
+            result['trigger'] = 'banishment_return'
+        save_return_hazard(db, session, combat, identity, result=result, prompt=prompt)
+        if prompt:
+            return prompt
