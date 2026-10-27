@@ -114,7 +114,8 @@ async def finish_ray_aftermath(db, *, session_id, req, user_id, resolve_reaction
         raise HTTPException(409, '伤后反应所属射线已经改变，请刷新。')
     if selected.get('resolution_stage') in {'before_damage', 'after_damage'} and req.reaction_type != 'decline':
         projected = (await project_pending_reactions(db, combat))[req.character_id]['pending_attack_reaction']
-        if req.reaction_type not in {option['type'] for option in projected.get('options', [])}:
+        if (projected.get('cancellation_reason') != 'participant_absent'
+                and req.reaction_type not in {option['type'] for option in projected.get('options', [])}):
             raise HTTPException(409, '该反应不适用于当前伤害，可放弃后继续。')
     primary = await db.get(Character, origin['target_id'])
     if not primary or str(primary.session_id) != str(session.id):
@@ -131,7 +132,7 @@ async def finish_ray_aftermath(db, *, session_id, req, user_id, resolve_reaction
         if event and settled:
             from services.combat_reaction_spell_save_service import finish_rebuke_damage
             actor = await db.get(Character, req.character_id)
-            if req.reaction_type == 'cutting_words_damage':
+            if req.reaction_type == 'cutting_words_damage' and not settled.get('cancelled'):
                 from services.combat_evasion_service import resolve_save_damage
                 event = deepcopy(event)
                 rolled = max(0, event['damage_roll']['total'] - child['reaction_effect']['damage_prevented'])

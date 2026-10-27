@@ -178,6 +178,9 @@ async def project_pending_reactions(db, combat, turn_states=None):
                         'context': '攻击者或目标已离场。确认结束本次攻击，不消耗防御反应或资源。',
                         'pending_reaction_id': identity, 'combat_id': str(combat.id),
                         'reactor_character_id': str(actor_id)}
+                    if pending.get('damage_source') == 'hellish_rebuke':
+                        state[key].update(cancelled_action='reaction_spell',
+                            context='地狱斥责参与者已离场。结束未结算的伤害，保留原骰点和已付反应、法术位，不消耗减伤资源。')
                     continue
             if actor and not state.get("reaction_used"):
                 if key == "pending_attack_reaction":

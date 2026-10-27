@@ -4,17 +4,20 @@ const { useReaction } = vi.hoisted(() => ({ useReaction: vi.fn() }))
 vi.mock('../../api/client', () => ({ gameApi: { useReaction } }))
 import { useCombatReactionFlow } from '../useCombatReactionFlow'
 
-it.each(['bardic_reaction_save', 'indomitable'])('retries the original %s after absence without animating unspent dice', async kind => {
+it.each(['bardic_reaction_save', 'indomitable', 'absorb_elements', 'cutting_words_damage'])('retries the original %s after absence without animating unspent dice', async kind => {
   sessionStorage.clear()
   useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
-  const prompt = { trigger: kind === 'indomitable' ? 'failed_saving_throw' : 'reaction_saving_throw',
-    pending_reaction_id: 'paid-rebuke', combat_id: 'battle', reactor_character_id: 'hero', target_id: 'hero' }
+  const defending = ['absorb_elements', 'cutting_words_damage'].includes(kind)
+  const prompt = { trigger: defending ? 'incoming_attack' : kind === 'indomitable' ? 'failed_saving_throw' : 'reaction_saving_throw',
+    resolution_stage: defending ? 'before_damage' : 'before_save_effect',
+    pending_reaction_id: 'paid-rebuke', combat_id: 'battle', reactor_character_id: 'hero', target_id: defending ? 'caster' : 'hero' }
   const first = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: prompt })))
   await act(async () => first.result.current.handleReaction(kind))
   const original = useReaction.mock.calls[0]
   first.unmount()
-  const effect = { type: 'reaction', reaction_type: 'hellish_rebuke', cancelled: true,
+  const cancelled = { type: 'reaction', reaction_type: 'hellish_rebuke', cancelled: true,
     cancellation_reason: 'participant_absent', damage_dealt: 0, damage_roll: { total: 10, rolls: [6, 4] } }
+  const effect = defending ? { incoming_attack: { cancelled: true, damage: 0, damage_before_reaction: 5 } } : cancelled
   const resources = { indomitable_remaining: 1, bardic_inspiration: { die: 'd6', uses_remaining: 1 } }
   useReaction.mockResolvedValue({ reaction_resolved: true, pending_save: false, pending_movement: false,
     reaction_prompt: null, dice_roll: null, reaction_effect: effect, dice_result: effect,

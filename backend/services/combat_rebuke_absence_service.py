@@ -20,6 +20,20 @@ async def rebuke_save_absent(db, session, event):
     return any(is_banished(actor) for actor in participants)
 
 
+def require_rebuke_damage_binding(session, combat, character, pending):
+    event = pending.get('active_rebuke_event') or pending.get('ray_rebuke_event') or {}
+    record = combat_receipt(session, event.get('key', ''))
+    if (event.get('kind') != 'reaction_spell_save' or event.get('settled')
+            or event.get('target_id') != str(character.id)
+            or event.get('caster_id') != pending.get('attacker_id')
+            or event.get('turn_token') != turn_token(combat)
+            or event.get('key') != f"reaction:{event.get('pending_reaction_id')}"
+            or record is None or record.combat_id != str(combat.id)
+            or record.actor_character_id != event.get('caster_id')
+            or record.fingerprint != combat_command_fingerprint(event.get('payload') or {})):
+        raise HTTPException(409, '原地狱斥责的伤害或施法回执已经变化，请刷新。')
+
+
 async def cancel_absent_rebuke_save(db, *, session, combat, character, req, pending, key):
     event = pending.get('continuation') or {}
     if not await rebuke_save_absent(db, session, event):
@@ -51,11 +65,11 @@ async def cancel_absent_rebuke_save(db, *, session, combat, character, req, pend
 
 
 def refresh_cancelled_rebuke_choices(session, combat, character, event, response):
-    """Old Bardic receipts carry the exact next save, including its cast key.
+    """Save-choice receipts carry the exact next save/defense and its cast key.
 
     Use that persisted binding, not matching dice or target names. This also
     handles saves created before cancellation support existed, preserving each
-    receipt's fingerprint and already-spent inspiration.
+    receipt's fingerprint and already-spent inspiration/Indomitable.
     """
     from services.gameplay_domain import read_gameplay_state, write_gameplay_state
     from services.combat_temporary_hp_service import build_character_target_state
@@ -69,9 +83,10 @@ def refresh_cancelled_rebuke_choices(session, combat, character, event, response
         effect = old.get('reaction_effect') or {}
         # A parent attack may expose this same next save. Keep its own attack
         # result; only an earlier Rebuke save choice owns this effect payload.
-        if effect.get('reaction_type') != 'hellish_rebuke' or not effect.get('awaiting_save'):
+        if effect.get('reaction_type') != 'hellish_rebuke' or not (effect.get('awaiting_save') or effect.get('awaiting_damage')):
             continue
-        saved = (old.get('reaction_prompt') or {}).get('continuation') or {}
+        prompt = old.get('reaction_prompt') or {}
+        saved = prompt.get('continuation') or prompt.get('active_rebuke_event') or prompt.get('ray_rebuke_event') or {}
         if saved.get('kind') != 'reaction_spell_save' or any(
                 saved.get(field) != event.get(field) for field in ('key', 'caster_id', 'target_id', 'turn_token')):
             continue

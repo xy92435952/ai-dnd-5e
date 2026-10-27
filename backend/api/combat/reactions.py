@@ -569,7 +569,7 @@ async def _use_reaction(
     pending_reaction = ts.get("pending_attack_reaction") or {}
     pending_spell_reaction = ts.get("pending_spell_reaction") or {}
     pending_bardic_spell_save_reaction = ts.get(PENDING_BARDIC_SPELL_SAVE_REACTION_KEY) or {}
-    if req.reaction_type in {'shield','counterspell','hellish_rebuke','absorb_elements','feather_fall'}:
+    if req.reaction_type in {'shield','counterspell','hellish_rebuke','absorb_elements','feather_fall'} and not cancel_incoming:
         from services.metamagic_service import tune_spell
         tune_spell(player, {})
     is_bardic_spell_save = req.reaction_type == BARDIC_SPELL_SAVE_REACTION_TYPE
@@ -593,6 +593,9 @@ async def _use_reaction(
         if cancel_incoming and req.reaction_type not in {'decline', 'shield', 'parry', 'uncanny_dodge',
                 'absorb_elements', 'cutting_words', 'cutting_words_damage'}:
             raise HTTPException(409, '所选反应不属于当前已中断的攻击。')
+        if (cancel_incoming and pending_reaction.get('damage_source') == 'hellish_rebuke'
+                and req.reaction_type not in {'decline', 'absorb_elements', 'cutting_words_damage'}):
+            raise HTTPException(409, '所选反应不属于当前已中断的斥责伤害。')
 
     if ts.get("reaction_used") and not (cancel_incoming or is_bardic_spell_save or is_bardic_spell_save_decline or ((active_after_damage or ray_after_damage) and req.reaction_type == 'decline')):
         raise HTTPException(409, "反应已经结束，请使用原触发事件的选择取回回执")
@@ -677,7 +680,9 @@ async def _use_reaction(
                         legendary_action_prompt = None
             narration = f"{player.name} 放弃本次防御反应，承受 {settled_incoming['damage']} 点伤害。"
             if settled_incoming.get('cancelled'):
-                narration = '攻击者或目标已离场，本次未结算的攻击取消；未消耗防御反应或资源。'
+                narration = ('地狱斥责的参与者已离场，未结算伤害取消；保留已付反应、法术位，未消耗减伤资源。'
+                    if pending_reaction.get('damage_source') == 'hellish_rebuke' else
+                    '攻击者或目标已离场，本次未结算的攻击取消；未消耗防御反应或资源。')
             db.add(GameLog(session_id=session_id, role="system", content=narration, log_type="combat",
                 dice_result={"type": "incoming_attack", **settled_incoming}))
         response = {

@@ -107,7 +107,8 @@ async def finish_active_after_damage(db, *, session_id, req, user_id, resolve_re
         raise HTTPException(409, '伤后反应参与角色已不属于当前战役。')
     if selected.get('resolution_stage') in {'before_damage', 'after_damage'} and req.reaction_type != 'decline':
         projected = (await project_pending_reactions(db, combat))[str(character.id)]['pending_attack_reaction']
-        if req.reaction_type not in {option['type'] for option in projected.get('options', [])}:
+        if (projected.get('cancellation_reason') != 'participant_absent'
+                and req.reaction_type not in {option['type'] for option in projected.get('options', [])}):
             raise HTTPException(409, '该反应不适用于当前伤害，可放弃后继续。')
     with atomic_combat_batch(db):
         # The inner endpoint owns authorization and the saved trigger. Its
@@ -131,7 +132,7 @@ async def finish_active_after_damage(db, *, session_id, req, user_id, resolve_re
         record_sweep_concentration(frame, context, response.get('concentration_check'))
         if event and settled:
             from services.combat_reaction_spell_save_service import finish_rebuke_damage
-            if req.reaction_type == 'cutting_words_damage':
+            if req.reaction_type == 'cutting_words_damage' and not settled.get('cancelled'):
                 from services.combat_evasion_service import resolve_save_damage
                 event = deepcopy(event)
                 rolled = max(0, event['damage_roll']['total'] - response['reaction_effect']['damage_prevented'])

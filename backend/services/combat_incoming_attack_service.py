@@ -80,8 +80,11 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
     without damage_basis already applied defenses and retain their original basis.
     """
     if await incoming_attack_absent(db, session, character, pending):
-        # This is an unapplied attack, not ongoing damage or retaliation from
-        # an already-applied hit. Do not roll, pay a defense, or apply riders.
+        if pending.get('damage_source') == 'hellish_rebuke':
+            from services.combat_rebuke_absence_service import require_rebuke_damage_binding
+            require_rebuke_damage_binding(session, combat, character, pending)
+        # Only cancel before HP: paid Rebuke retains its original cast and dice.
+        # Already-triggered armor retaliation and ongoing damage are unaffected.
         return {'damage': 0, 'damage_before_reaction': int(pending['events'][0]['damage']),
             **{key: pending[key] for key in ('movement_sweep_id', 'movement_sweep_actor_id',
                 'active_sweep_id', 'active_sweep_retaliation') if key in pending},
@@ -214,10 +217,11 @@ async def incoming_damage_source(db, session, actor_id):
 
 
 async def incoming_attack_absent(db, session, character, pending):
-    """Presence invalidates saved attacks only before their HP checkpoint."""
+    """Presence invalidates attacks and paid Rebuke before their HP checkpoint."""
     from services.combat_banishment_service import is_banished
     before_hit = pending.get('resolution_stage') == 'before_hit_confirmation' and pending.get('movement_hit_confirmation')
-    if (pending.get('resolution_stage') != 'before_damage' and not before_hit) or not pending.get('is_attack', True):
+    if (pending.get('resolution_stage') != 'before_damage' and not before_hit) or (
+            not pending.get('is_attack', True) and pending.get('damage_source') != 'hellish_rebuke'):
         return False
     source = await incoming_damage_source(db, session, pending.get('attacker_id'))
     return is_banished(character) or is_banished(source)

@@ -36,7 +36,8 @@ export default function ReactionPrompt({
     || prompt.trigger === 'maneuver_saving_throw'
     || prompt.trigger === 'reaction_saving_throw'
   const choosingManeuver = prompt.trigger === 'weapon_attack_roll'
-  const closingAbsentManeuver = (choosingManeuver || choosingSave || ['commanders_strike', 'melee_attack_missed'].includes(prompt.trigger))
+  const closingAbsentManeuver = (choosingManeuver || choosingSave || prompt.cancelled_action === 'reaction_spell'
+    || ['commanders_strike', 'melee_attack_missed'].includes(prompt.trigger))
     && prompt.cancellation_reason === 'participant_absent'
   const cancelledLabel = { hazard: '结束已取消的环境伤害', concentration: '结束已失效的专注豁免', reaction_spell: '结束已取消的地狱斥责' }[prompt.cancelled_action] || '结束已取消的攻击'
   const cancelledContext = prompt.cancelled_action === 'reaction_spell' ? '未结算的斥责伤害已取消，先前伤害与已付反应、法术位保留。'
