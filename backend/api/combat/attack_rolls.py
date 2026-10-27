@@ -628,6 +628,11 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
     if sweeping:
         from services.combat_temporary_hp_service import build_character_target_state
         response['actor_state'] = build_character_target_state(player)
+    if not aftermath_prompt:
+        from services.combat_banishment_return_attack_service import begin_attack_return
+        response = await begin_attack_return(db, session=session, combat=combat,
+            player=player, pending=pending, response=response)
+        combat_over, outcome = response['combat_over'], response['outcome']
     remember_combat_response(session, key=receipt_key, combat_id=str(combat.id), actor_id=attacker_entity_id,
                              payload=payload, response=response)
 
@@ -678,7 +683,8 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
             defender_interception=damage_resolution.attack_roll_result.get("defender_interception"),
             weapon_resource=pending.get("weapon_resource"),
             concentration_check=conc_log.dice_result if conc_log else None,
-            reaction_prompt=aftermath_prompt, pending_save=bool(aftermath_prompt),
+            reaction_prompt=response.get('reaction_prompt'), pending_save=bool(response.get('pending_save')),
+            banishment_return=response.get('banishment_return'),
             pending_pushing=bool(aftermath_state.get("pending_pushing")),
             pending_concentration=bool(aftermath_state.get("pending_concentration")),
             pending_retaliation=bool(aftermath_state.get("pending_retaliation")),
@@ -695,6 +701,12 @@ async def finish_attack_damage(db, *, session, combat, player, pending, damage_r
 async def finish_attack_followups(db, *, session, combat, player, pending):
     """Run once, after all saved concentration decisions for this attack."""
     session_id, attacker_entity_id = str(session.id), str(player.id)
+    from services.combat_banishment_return_hazard_service import has_unfinished_returns
+    def waiting_for_returns():
+        return {'combat_over': False, 'outcome': None, 'can_smite': False,
+            'pending_movement': False, 'turn_state': _get_ts(combat, attacker_entity_id)}
+    if has_unfinished_returns(combat):
+        return waiting_for_returns()
     enemies = list((session.game_state or {}).get('enemies', []))
     from services.combat_maneuvering_service import offer_maneuver_movement
     movement_prompt = await offer_maneuver_movement(db, session=session, combat=combat, character=player, pending=pending)
@@ -706,6 +718,8 @@ async def finish_attack_followups(db, *, session, combat, player, pending):
         enemies=enemies,
         check_combat_over=svc.check_combat_over,
     )
+    if has_unfinished_returns(combat):
+        return waiting_for_returns()
     smite_target = next((enemy for enemy in enemies if str(enemy.get("id")) == str(pending['target_id'])), None)
     can_smite = can_offer_smite(player, is_ranged=pending.get("is_ranged", False),
         target=smite_target, combat_over=combat_over)

@@ -62,6 +62,9 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             owner_id=owner_id, frame=frame, waiting=waiting, user_id=user_id)
         if returning:
             from services.combat_banishment_return_ready_service import finish_return_root
+            if return_command:
+                from services.combat_banishment_return_command_service import track_return_child
+                track_return_child(combat, req)
             root = await finish_return_root(db, session=session, combat=combat, frame=root_frame, movement=movement)
             result_field = 'banishment_return' if return_command else 'turn_start_hazard'
             result_value = deepcopy(root[result_field])
@@ -102,6 +105,8 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
                 response.update(root)
             response.update(turn_start_wait_fields(root['reaction_prompt']))
             if return_command:
+                from services.combat_banishment_return_attack_service import return_attack_fields
+                response.update(return_attack_fields(root))
                 from services.combat_banishment_return_command_service import refresh_return_command_receipts
                 await refresh_return_command_receipts(db, session, combat, root_frame['after']['command_id'], response)
             else:

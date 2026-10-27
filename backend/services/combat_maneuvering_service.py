@@ -206,8 +206,18 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
             from services.combat_ai_maneuvering_service import update_ai_maneuver_receipt
             await update_ai_maneuver_receipt(db, session=session, combat=combat,
                 prompt=prompt, result=result, response=response)
+        if response.get('return_attack'):
+            from api.combat._shared import _build_combat_snapshot
+            from services.combat_banishment_return_attack_service import refresh_attack_return_state
+            response.update(entity_positions=deepcopy(combat.entity_positions), combat=None if combat_over else
+                await _build_combat_snapshot(db, session, combat, viewer_character_id=prompt['source_id']))
+            await refresh_attack_return_state(db, session, combat, response, prompt['source_id'])
         remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=prompt['source_id'],
             payload={'pending_attack_id': prompt['pending_attack_id']}, response=response)
+        if response.get('return_attack'):
+            from services.combat_banishment_return_command_service import refresh_return_command_receipts
+            await refresh_return_command_receipts(db, session, combat,
+                response['banishment_return']['command_id'], response)
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
         actor_id=str(character.id), payload=reaction_command_payload(req), response=result)
     if not pending:

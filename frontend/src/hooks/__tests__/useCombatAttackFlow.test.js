@@ -43,6 +43,26 @@ it('restores a weapon dice choice as a wait without submitting damage again', as
 })
 
 describe('authoritative combat attacks', () => {
+  it.each([false, true])('keeps paid damage recoverable for a return, including another controller (%s)', async privatePrompt => {
+    const prompt = privatePrompt ? null : { reactor_character_id: 'ward', trigger: 'failed_saving_throw', pending_reaction_id: 'return-child' }
+    damageRoll.mockResolvedValueOnce({ ...damage, return_attack: true, reaction_prompt: prompt,
+      banishment_return: { pending_reaction_id: 'return-child' } })
+    const first = setup({ setReactionPrompt: vi.fn() })
+    await run(first.result)
+    expect(first.result.current.attackNeedsRecovery).toBe(true)
+    expect(first.deps.setReactionPrompt).toHaveBeenCalledWith(prompt)
+    expect(first.deps.setSelectedTarget).not.toHaveBeenCalled()
+    expect(first.deps.addLog).toHaveBeenCalledWith(expect.objectContaining({
+      rule_result: '实际伤害 10；原攻击已结算，等待返场危险或准备动作',
+    }))
+    const intent = attackRoll.mock.calls[0][1]
+    first.unmount()
+    const next = setup()
+    await run(next.result)
+    expect(attackRoll.mock.calls[1][1]).toEqual(intent)
+    expect(damageRoll.mock.calls[1]).toEqual(['session', 'hit-1'])
+    expect(next.result.current.attackNeedsRecovery).toBe(false)
+  })
   it.each(['failed_saving_throw', 'incoming_attack', 'ally_attack_declared'])('keeps settled pushing damage recoverable for %s', async trigger => {
     const prompt = { reactor_character_id: 'ward', trigger, pending_reaction_id: 'push-child' }
     damageRoll.mockResolvedValueOnce({ ...damage, pending_pushing: true, pending_movement: true,

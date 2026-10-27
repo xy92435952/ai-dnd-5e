@@ -156,6 +156,8 @@ async def resolve_active_choice(db, *, session, combat, character, req):
                 result = await finish_attack_damage(db, session=session, combat=combat, player=character, pending=pending, damage_resolution=resolution)
         result = {**result, 'reaction_type': req.reaction_type, 'reaction_resolved': True,
             'attack_roll_resumed': True, 'weapon_dice_choice': rolled}
+        from services.combat_active_aftermath_service import track_active_defense
+        track_active_defense(combat, str(character.id), req)
         remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
             actor_id=str(character.id), payload=reaction_command_payload(req), response=result)
     await commit_revisioned(db, session, session_changed=bool(result.get('combat_over')), combat_changed=True)

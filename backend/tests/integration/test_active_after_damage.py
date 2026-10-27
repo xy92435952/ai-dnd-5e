@@ -155,7 +155,9 @@ async def test_rebuke_save_choices_then_concentration_keep_the_attack_open(clien
     result = await client.post(url + '/reaction', headers=headers, json=answers[-1])
     assert result.status_code == 200, result.text
     prompt = await prompt_for(client, url, headers, actor, 'pending_indomitable')
-    assert prompt['continuation']['kind'] == 'reaction_spell_save'
+    assert 'continuation' not in prompt
+    await db_session.refresh(combat)
+    assert combat.turn_states[actor.id]['pending_indomitable']['continuation']['kind'] == 'reaction_spell_save'
     answers.append(decision(actor, combat, prompt, 'indomitable' if mode == 'indomitable' else 'decline'))
     combat_server_dice(d20=[20 if mode == 'indomitable' else 1])
     result = await client.post(url + '/reaction', headers=headers, json=answers[-1])
@@ -163,7 +165,9 @@ async def test_rebuke_save_choices_then_concentration_keep_the_attack_open(clien
     if mode == 'concentration':
         assert result.json()['pending_after_damage'] and result.json()['pending_concentration']
         prompt = await prompt_for(client, url, headers, actor, 'pending_indomitable')
-        assert prompt['continuation']['kind'] == 'concentration'
+        assert 'continuation' not in prompt
+        await db_session.refresh(combat)
+        assert combat.turn_states[actor.id]['pending_indomitable']['continuation']['kind'] == 'concentration'
         answers.append(decision(actor, combat, prompt))
         combat_server_dice(d20=[20])
         result = await client.post(url + '/reaction', headers=headers, json=answers[-1])

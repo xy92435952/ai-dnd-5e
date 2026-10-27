@@ -33,11 +33,23 @@ def save_command_frame(combat, frame):
     flag_modified(combat, 'grid_data')
 
 
+def track_return_child(combat, req):
+    from services.combat_reaction_command_service import reaction_command_payload
+    frame = command_frame(combat)
+    if not frame:
+        return
+    rows = frame.setdefault('child_receipts', [])
+    key = f'reaction:{req.pending_reaction_id}'
+    if not any(row['key'] == key for row in rows):
+        rows.append({'key': key, 'actor_id': str(req.character_id), 'payload': reaction_command_payload(req)})
+    save_command_frame(combat, frame)
+
+
 def start_return_command(combat, *, kind, actor_id, key, payload, response):
     if command_frame(combat):
         raise HTTPException(409, '请先完成上一次返场结算。')
     claim_unstarted_returns(combat)
-    frame = {'id': payload['request_id'], 'kind': kind, 'actor_id': str(actor_id),
+    frame = {'id': payload.get('request_id') or key, 'kind': kind, 'actor_id': str(actor_id),
         'key': key, 'payload': deepcopy(payload), 'response': deepcopy(response),
         'turn': _current_turn(combat),
         'prior_completed_ids': [event['id'] for event in _events(combat) if event['status'] == 'complete']}
@@ -138,6 +150,11 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
     prompt = waiting or await _begin_return_consequences(db, session=session, combat=combat,
         owner_id=frame['turn']['actor_id'], after=context)
     placement_pending, over, outcome = False, False, None
+    followups, handed_off = {}, False
+    if not prompt and frame['kind'] == 'active_attack':
+        from services.combat_banishment_return_attack_service import finish_attack_return
+        followups, prompt, handed_off = await finish_attack_return(db, session=session, combat=combat, frame=frame)
+        over, outcome = followups.get('combat_over', False), followups.get('outcome')
     if not prompt and frame['kind'] == 'end_combat':
         from services.combat_banishment_service import finish_combat_banishments
         placed = await finish_combat_banishments(db, session=session, combat=combat)
@@ -155,13 +172,16 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
     aggregate = {'command_id': frame['id'],
         'hazards': return_hazard_results(combat, exclude_ids=exclude, current_turn_only=False),
         'ready_action_results': return_ready_results(combat, exclude_ids=exclude, current_turn_only=False),
-        'pending_reaction_id': (prompt or {}).get('pending_reaction_id'), 'pending_placement': placement_pending}
-    if not prompt and not placement_pending:
+        'pending_reaction_id': None if handed_off else (prompt or {}).get('pending_reaction_id'),
+        'pending_placement': placement_pending}
+    for field in ('hazards', 'ready_action_results'):
+        aggregate[field] = deepcopy((frame.get('previous_returns') or {}).get(field) or []) + aggregate[field]
+    if handed_off or (not prompt and not placement_pending):
         save_command_frame(combat, None)
     else:
         frame['waiting_placement'] = placement_pending
         save_command_frame(combat, frame)
-    response = {**deepcopy(frame['response']), **turn_start_wait_fields(prompt),
+    response = {**deepcopy(frame['response']), **turn_start_wait_fields(prompt), **followups,
         'banishment_return': aggregate, 'pending_return_placement': placement_pending,
         'entity_positions': deepcopy(combat.entity_positions), 'combat_over': over, 'outcome': outcome,
         'combat_revision': combat_revision_after_commit(db, session),
@@ -171,6 +191,9 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
     actor = await db.get(Character, frame['actor_id'])
     if actor:
         refresh_actor_fields(response, actor)
+    if frame['kind'] == 'active_attack':
+        from services.combat_banishment_return_attack_service import refresh_attack_return_state
+        await refresh_attack_return_state(db, session, combat, response, frame['actor_id'])
     await refresh_linked_effects(db, session, combat, response)
     remember_combat_response(session, key=frame['key'], combat_id=str(combat.id), actor_id=frame['actor_id'],
         payload=frame['payload'], response=response)
@@ -193,6 +216,11 @@ async def refresh_return_command_receipts(db, session, combat, command_id, respo
         if not previous or (previous.get('banishment_return') or {}).get('command_id') != command_id:
             continue
         previous.update({key: deepcopy(response.get(key)) for key in fields})
+        if previous.get('return_attack'):
+            from services.combat_banishment_return_attack_service import refresh_attack_return_state
+            await refresh_attack_return_state(db, session, combat, previous, str(record.actor_character_id))
+            if 'can_smite' in previous:
+                previous['can_smite'] = response.get('can_smite', False)
         actor = await db.get(Character, str(record.actor_character_id))
         if actor:
             refresh_actor_fields(previous, actor)
@@ -224,6 +252,7 @@ async def resume_return_command_hazard(db, *, session, combat, character, req, c
     result, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
         character=character, continuation=continuation, save=save, req=req)
     save_return_hazard(db, session, combat, continuation['return_event_id'], result=result, prompt=prompt)
+    track_return_child(combat, req)
     root = await finish_return_command(db, session=session, combat=combat, after=continuation['after'], waiting=prompt)
     narration = hazard_result_to_log_text(result)
     response = {**hazard_choice_response(character, req, result, save, narration,
@@ -231,6 +260,8 @@ async def resume_return_command_hazard(db, *, session, combat, character, req, c
         **{key: deepcopy(root[key]) for key in ('banishment_return', 'pending_return_placement',
             'combat', 'combat_revision', 'combat_over', 'outcome', 'entity_positions')},
         **turn_start_wait_fields(root['reaction_prompt'])}
+    from services.combat_banishment_return_attack_service import return_attack_fields
+    response.update(return_attack_fields(root))
     await refresh_return_command_receipts(db, session, combat, frame['id'], response)
     refresh_hazard_receipts(session, combat, continuation, response)
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),

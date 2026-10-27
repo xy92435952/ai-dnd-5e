@@ -42,6 +42,10 @@ def has_waiting_return_hazard(combat):
     return any(event.get('hazard_wait') for event in _events(combat))
 
 
+def has_unfinished_returns(combat):
+    return any(event.get('status') != 'complete' for event in _events(combat))
+
+
 def public_return_hazard(result):
     # Return aggregation is public tactical feedback, not another character sheet.
     fields = {'trigger', 'cell', 'position', 'label', 'damage_dice', 'damage_type', 'damage_roll',

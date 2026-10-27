@@ -190,6 +190,8 @@ async def resolve_active_damage(db, *, session, combat, character, req):
             'turn_state': public_state(combat, character.id),
             'combat_over': root['combat_over'], 'outcome': root.get('outcome'),
             'dice_result': {'type': 'reaction', 'reaction_type': req.reaction_type, **effect}}
+        from services.combat_banishment_return_attack_service import return_attack_fields
+        response.update(return_attack_fields(root))
         remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
             actor_id=str(character.id), payload=reaction_command_payload(req), response=response)
         db.add(GameLog(session_id=session.id, role='player', log_type='combat', content=narration,

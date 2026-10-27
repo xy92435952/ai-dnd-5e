@@ -19,8 +19,8 @@ async def check_and_cleanup_combat_outcome(
     from services.encounter_objectives import automatic_objective, settle_objective
     sync_npc_combat_state(session, enemies)
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
-    from services.combat_banishment_return_hazard_service import has_waiting_return_hazard
-    if has_waiting_return_hazard(combat):
+    from services.combat_banishment_return_hazard_service import has_unfinished_returns
+    if has_unfinished_returns(combat):
         return False, None
     if combat and any(state.get('pending_weapon_dice') or state.get('pending_rally_choice') or state.get('pending_maneuver_move') or state.get('pending_movement_continuation')
             or (((state.get('ai_spell_continuation') or {}).get('hit_resolution') or {}).get('ray_damage') or {}).get('aftermath')
@@ -49,6 +49,8 @@ async def check_and_cleanup_combat_outcome(
     if combat_over:
         from services.combat_banishment_service import finish_combat_banishments
         if combat and not await finish_combat_banishments(db, session=session, combat=combat):
+            return False, None
+        if has_unfinished_returns(combat):
             return False, None
         from services.combat_source_maneuver_service import expire_source_maneuvers
         await expire_source_maneuvers(db, session, combat, clear=True)

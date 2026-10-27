@@ -83,22 +83,28 @@ async def stage_active_aftermath(db, combat, actor, pending, *, session, damage,
     if pushing:
         frame['pushing'] = deepcopy(pushing)
     prompts = await aftermath_prompts(db, combat, actor.id, pending['pending_attack_id'])
-    if not prompts:
+    from services.combat_banishment_return_hazard_service import has_unfinished_returns
+    returns_first = has_unfinished_returns(combat) and (pending.get('attack_origin') or {}).get('kind') != 'ai_attack'
+    if not prompts and not returns_first:
         prompt = await advance_after_events(db, session, combat, actor, frame)
         if prompt:
             prompts = [prompt]
     from services.combat_active_sweeping_service import sweep_result
     pending['sweeping_result'] = await sweep_result(db, session, frame)
-    if not prompts:
+    if not prompts and not returns_first:
         return None
     state = get_turn_state(combat, actor.id)
     state[FRAME] = frame
     state['pending_attack'] = {**deepcopy(frame['pending']), **waiting_flags(prompts)}
     save_turn_state(combat, actor.id, state)
-    return prompts[0]
+    return prompts[0] if prompts else None
 
 
 def track_active_defense(combat, owner_id, req):
+    from services.combat_banishment_return_command_service import command_frame, track_return_child
+    returning = command_frame(combat)
+    if returning and returning['kind'] == 'active_attack' and returning['actor_id'] == str(owner_id):
+        track_return_child(combat, req)
     state = get_turn_state(combat, owner_id)
     if not state.get(FRAME):
         return
@@ -202,7 +208,9 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
         from services.combat_pushing_hazard_service import advance_saved_push
         await advance_saved_push(db, session=session, combat=combat, frame=frame, root=root)
         prompts = await aftermath_prompts(db, combat, owner_id, pending['pending_attack_id'])
-    if not prompts:
+    from services.combat_banishment_return_hazard_service import has_unfinished_returns
+    returns_first = has_unfinished_returns(combat) and (pending.get('attack_origin') or {}).get('kind') != 'ai_attack'
+    if not prompts and not returns_first:
         offered = await advance_after_events(db, session, combat, source, frame, root)
         if offered:
             prompts = [offered]
@@ -240,10 +248,22 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
         from services.combat_pushing_hazard_service import refresh_pushing_states
         await refresh_pushing_states(db, session, combat, source, target, root)
     root.update(**waiting, turn_state=public_state(combat, owner_id), class_resources=dict(source.class_resources or {}))
+    from services.combat_banishment_return_attack_service import begin_attack_return, return_attack_fields
+    if not prompts:
+        if has_unfinished_returns(combat):
+            frame['receipts'].append({'key': f'reaction:{req.pending_reaction_id}',
+                'actor_id': str(character.id), 'payload': reaction_command_payload(req), **(receipt_context or {})})
+        root.update(await begin_attack_return(db, session=session, combat=combat,
+            player=source, pending=pending, response=root, aftermath=frame))
+    if root.get('return_attack'):
+        from api.combat._shared import _build_combat_snapshot
+        root.update(entity_positions=deepcopy(combat.entity_positions), combat=None if root['combat_over'] else
+            await _build_combat_snapshot(db, session, combat, viewer_character_id=owner_id))
+        waiting.update(return_attack_fields(root))
     remember_combat_response(session, key=root_key, combat_id=str(combat.id), actor_id=owner_id,
         payload={'pending_attack_id': pending['pending_attack_id']}, response=root)
-    response.update(**waiting, pending_movement=root.get('pending_movement', False),
-        turn_state=public_state(combat, character.id))
+    response.update({**waiting, 'pending_movement': root.get('pending_movement', False),
+        'turn_state': public_state(combat, character.id)})
     attach_sweep(response, sweeping)
     response['actor_state'] = {**(response.get('actor_state') or {}), **live_target_state(character)}
     response_target_id = (response.get('target_state') or {}).get('target_id')
@@ -327,8 +347,9 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
                     child[log_key][effect_key] = deepcopy(child['reaction_effect'][effect_key])
         remember_combat_response(session, key=origin['key'], combat_id=str(combat.id),
             actor_id=origin['actor_id'], payload=origin['payload'], response=child)
-    frame['receipts'].append({'key': key, 'actor_id': str(character.id), 'payload': reaction_command_payload(req),
-        **(receipt_context or {})})
+    if not any(row['key'] == key for row in frame['receipts']):
+        frame['receipts'].append({'key': key, 'actor_id': str(character.id), 'payload': reaction_command_payload(req),
+            **(receipt_context or {})})
     if prompts:
         state = get_turn_state(combat, owner_id)
         state['pending_attack'] = {**deepcopy(pending), **waiting_flags(prompts)}

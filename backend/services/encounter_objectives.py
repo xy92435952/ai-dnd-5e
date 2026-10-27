@@ -127,6 +127,9 @@ async def settle_objective(db, session, combat, *, aborted=False):
     from services.combat_banishment_service import finish_combat_banishments
     if not await finish_combat_banishments(db, session=session, combat=combat):
         return None
+    from services.combat_banishment_return_hazard_service import has_unfinished_returns
+    if has_unfinished_returns(combat):
+        return None
     state = deepcopy(session.game_state or {})
     reason = ('aborted' if aborted else 'participant_dead' if party_lost
               else 'deadline' if expired else 'objective_met')
