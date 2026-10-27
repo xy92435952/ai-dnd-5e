@@ -34,6 +34,7 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             riposte_origin=riposte_origin, protection_trigger=protection_trigger)
     source = root_frame.get('source') or {}
     returning = root_frame.get('kind') == 'banishment_return'
+    return_command = returning and (root_frame.get('after') or {}).get('kind') == 'banishment_command'
     return_wait_id = (root_frame.get('prompt') or {}).get('pending_reaction_id')
     normal = root_frame.get('kind') not in {'reaction', 'banishment_return'}
     if not normal and not returning and source.get('kind') != 'maneuver':
@@ -62,7 +63,8 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
         if returning:
             from services.combat_banishment_return_ready_service import finish_return_root
             root = await finish_return_root(db, session=session, combat=combat, frame=root_frame, movement=movement)
-            result_field, result_value = 'turn_start_hazard', deepcopy(root['turn_start_hazard'])
+            result_field = 'banishment_return' if return_command else 'turn_start_hazard'
+            result_value = deepcopy(root[result_field])
         elif normal:
             root = await finish_normal_root(db, session=session, combat=combat,
                 owner_id=root_owner, frame=root_frame, movement=movement)
@@ -90,9 +92,20 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             combat_over=root['combat_over'], outcome=root['outcome'])
         if returning:
             from services.combat_turn_start_hazard_service import _refresh_origin_receipts, turn_start_wait_fields
-            response.update(root)
+            if return_command:
+                # Keep this child's reactor, dice and defense state. The saved
+                # parent can belong to a different character ending concentration.
+                response.update({field: deepcopy(root[field]) for field in (
+                    'banishment_return', 'pending_return_placement', 'combat',
+                    'combat_revision', 'entity_positions', 'combat_over', 'outcome')})
+            else:
+                response.update(root)
             response.update(turn_start_wait_fields(root['reaction_prompt']))
-            _refresh_origin_receipts(session, return_wait_id, response)
+            if return_command:
+                from services.combat_banishment_return_command_service import refresh_return_command_receipts
+                await refresh_return_command_receipts(db, session, combat, root_frame['after']['command_id'], response)
+            else:
+                _refresh_origin_receipts(session, return_wait_id, response)
         if 'ai_turn_resumable' in root:
             response['ai_turn_resumable'] = root['ai_turn_resumable']
         if protection_trigger and protection_trigger.get('parent_kind') != 'riposte':
@@ -121,7 +134,10 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
                 previous.update({field: deepcopy(response[field]) for field in (
                     'combat_revision', 'entity_positions', result_field, 'pending_movement',
                     'pending_save', 'awaiting_attack', 'reaction_prompt', 'combat_over', 'outcome')})
-                if returning:
+                if return_command:
+                    previous['pending_return_placement'] = response['pending_return_placement']
+                    previous['player_can_react'] = response['player_can_react']
+                elif returning:
                     previous.update({field: deepcopy(response.get(field)) for field in (
                         'turn_start_hazard', 'turn_start_hazard_log', 'confusion_turn', 'player_can_react',
                         'lair_action_prompt', 'legendary_action_prompt')})
@@ -143,12 +159,17 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             await refresh_riposte_receipt(db, session, combat, riposte_origin,
                 reactor_id=req.character_id, concentration_check=response.get('concentration_check'))
     await commit_revisioned(db, session, session_changed=bool(response['combat_over']), combat_changed=True)
+    if return_command and response['combat_over']:
+        from api.combat._shared import _release_turn_advance_lock
+        _release_turn_advance_lock(str(session.id))
     await _broadcast_combat(session, None if response['combat_over'] else combat,
         CombatUpdate(actor_id=req.character_id, action='reaction', narration=response.get('narration'),
             reaction_prompt=response.get('reaction_prompt'), reaction_type=req.reaction_type,
             reaction_effect=response.get('reaction_effect'), entity_positions=response['entity_positions'],
             dice_result=response.get('dice_result'), combat_over=response['combat_over'], outcome=response['outcome'],
-            **({field: response.get(field) for field in ('turn_start_hazard', 'turn_start_hazard_log',
+            **({'banishment_return': response['banishment_return'], 'pending_save': response['pending_save'],
+                'pending_return_placement': response['pending_return_placement']} if return_command else
+                {field: response.get(field) for field in ('turn_start_hazard', 'turn_start_hazard_log',
                 'confusion_turn', 'next_turn_index', 'round_number', 'pending_save',
                 'lair_action_prompt', 'legendary_action_prompt')} if returning else {})), db=db)
     return await _project_ai_control_prompts_for_user(db, session, user_id, response)

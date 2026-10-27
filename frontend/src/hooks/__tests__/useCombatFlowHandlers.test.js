@@ -220,13 +220,14 @@ describe('useCombatFlowHandlers', () => {
       await result.current.handleEndConcentration()
     })
 
-    expect(endConcentrationMock).toHaveBeenCalledWith('sess-1', 'hero-1')
+    expect(endConcentrationMock).toHaveBeenCalledWith('sess-1', 'hero-1', expect.objectContaining({ combat_id: 'battle-1', request_id: expect.any(String) }))
     expect(log.addLog).toHaveBeenCalledWith(expect.objectContaining({
       role: 'player',
       content: 'Smoke Sentinel ends concentration on Web.',
       log_type: 'combat',
     }))
-    expect(page.setCombat).toHaveBeenCalledWith(expect.any(Function))
+    expect(loadCombatMock).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(page.setCombat).not.toHaveBeenCalled()
   })
 
   it('uses the damaged target name, not the legendary actor, for attack hp state rows', async () => {

@@ -41,9 +41,9 @@ async def apply_hazard_with_concentration(db, *, session, combat, character, con
     result = apply_hazard_damage_to_character(character, hazard, saving_throw=save)
     wake_magical_sleep(character, result['final_damage'])
     result['conditions'] = list(character.conditions or [])
-    if continuation['source'] in {'pushing', 'reaction_move', 'turn_start'}:
+    if continuation['source'] in {'pushing', 'reaction_move', 'turn_start', 'banishment_return'}:
         result['trigger'] = {'pushing': 'forced_movement', 'reaction_move': 'reaction_movement',
-            'turn_start': 'turn_start'}[continuation['source']]
+            'turn_start': 'turn_start', 'banishment_return': 'banishment_return'}[continuation['source']]
     if continuation.get('return_event_id'):
         result['trigger'] = 'banishment_return'
     saved = {**deepcopy(continuation), 'hazard_concentration': True, 'completed_hazard': deepcopy(result)}

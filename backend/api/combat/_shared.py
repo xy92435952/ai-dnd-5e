@@ -512,11 +512,12 @@ def _project_combat_event_for_viewer(
 ) -> dict:
     payload = _public_spell_save_prompt(payload)
     projected = payload
-    arrival = payload.get('turn_start_hazard')
-    if isinstance(arrival, dict):
-        projected = {**projected, 'turn_start_hazard': _project_combat_event_for_viewer(
-            arrival, viewer_character_id=viewer_character_id,
-            viewer_can_drive_ai_combat=viewer_can_drive_ai_combat)}
+    for field in ('turn_start_hazard', 'banishment_return'):
+        arrival = payload.get(field)
+        if isinstance(arrival, dict):
+            projected = {**projected, field: _project_combat_event_for_viewer(
+                arrival, viewer_character_id=viewer_character_id,
+                viewer_can_drive_ai_combat=viewer_can_drive_ai_combat)}
     # A child reaction may return another character's resumed move. Project
     # each layer by its own actor, including receipts and embedded snapshots.
     nested_move = payload.get('movement_result')

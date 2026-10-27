@@ -21,7 +21,7 @@ def turn_start_wait_fields(prompt):
 
 
 async def _begin_return_consequences(db, *, session, combat, owner_id, after):
-    from services.combat_banishment_return_hazard_service import begin_return_hazards, _events, _current_turn
+    from services.combat_banishment_return_hazard_service import begin_return_hazards, _events, _current_turn, event_turn
     from services.combat_banishment_return_ready_service import begin_return_ready
     while True:
         prompt = await begin_return_hazards(db, session=session, combat=combat, owner_id=owner_id, after=after)
@@ -30,7 +30,7 @@ async def _begin_return_consequences(db, *, session, combat, owner_id, after):
         prompt = await begin_return_ready(db, session=session, combat=combat, owner_id=owner_id, after=after)
         if prompt:
             return prompt
-        if not any(event['at_turn'] == _current_turn(combat) and event['status'] != 'complete' for event in _events(combat)):
+        if not any(event_turn(event) == _current_turn(combat) and event['status'] != 'complete' for event in _events(combat)):
             return None
 
 

@@ -297,6 +297,23 @@ describe('Combat render smoke', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: '继续结算攻击' })).not.toBeInTheDocument())
   })
 
+  it('shows a saved end intent, retries it exactly, and stays on the returned battle', async () => {
+    const body = { combat_id: 'battle-1', request_id: 'lost-end' }
+    sessionStorage.setItem('combat-return-command:end:sess-1:party', JSON.stringify({ body }))
+    endCombatMock.mockResolvedValue({ combat_over: false, reaction_prompt: { id: 'return-choice' } })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+      <Route path="/adventure/:sessionId" element={<div>adventure destination</div>} />
+    </Routes></MemoryRouter>)
+    await screen.findByRole('button', { name: /结束回合/ })
+    fireEvent.click(screen.getByRole('button', { name: '确认结束战斗结果' }))
+    await waitFor(() => expect(endCombatMock).toHaveBeenCalledWith('sess-1', body))
+    await waitFor(() => expect(screen.queryByRole('button', { name: '确认结束战斗结果' })).not.toBeInTheDocument())
+    expect(screen.queryByText('adventure destination')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /结束回合/ })).toBeInTheDocument()
+    expect(endTurnMock).not.toHaveBeenCalled()
+  })
+
   it('reconfirms a saved turn before resolving the new turn pending hit', async () => {
     sessionStorage.setItem('combat-turn-command:sess-1', JSON.stringify({ delay: false,
       turnToken: '1:0:char-1', context: { combatId: 'battle-1', requestId: 'lost-turn' } }))

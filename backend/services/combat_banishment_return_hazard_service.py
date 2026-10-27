@@ -1,7 +1,7 @@
-"""Execute saved return contacts inside the existing turn-start transaction.
+"""Execute saved return contacts inside the owning command transaction.
 
-Ready release and non-turn-start parents are separate B2 integration work. A
-contact result never marks a still-queued Ready event fully complete.
+A contact result never marks a still-queued Ready event fully complete. Turn
+starts and explicit end commands supply their own continuation context.
 """
 from copy import deepcopy
 
@@ -28,6 +28,10 @@ def _events(combat):
         ((getattr(combat, 'grid_data', None) or {}).get(LEDGER_KEY) or {}).get('casts', {}).values()
         for record in cast['targets'].values() if record.get('return_event')),
         key=lambda event: event['sequence'])
+
+
+def event_turn(event):
+    return event.get('execution_turn') or event['at_turn']
 
 
 def event_for(combat, identity):
@@ -82,16 +86,17 @@ def validate_return_choice(combat, character, req, continuation):
     if (not event or event.get('hazard_wait') != req.pending_reaction_id
             or event['target_id'] != str(character.id)
             or event['position'] != continuation.get('position')
-            or event['at_turn'] != _current_turn(combat)
+            or event_turn(event) != _current_turn(combat)
             or (event.get('hazard_result') is not None)):
         raise HTTPException(409, '返场危险的原事件或等待阶段已经改变，请刷新。')
     return event
 
 
-def return_hazard_results(combat):
+def return_hazard_results(combat, *, exclude_ids=(), current_turn_only=True):
     current = _current_turn(combat)
     return [public_return_hazard(event['hazard_result']) for event in _events(combat)
-        if event['at_turn'] == current and event.get('hazard_result') is not None]
+        if event['id'] not in exclude_ids and (not current_turn_only or event_turn(event) == current)
+        and event.get('hazard_result') is not None]
 
 
 async def begin_return_hazards(db, *, session, combat, owner_id, after):
@@ -101,7 +106,7 @@ async def begin_return_hazards(db, *, session, combat, owner_id, after):
         raise HTTPException(409, '返场危险的父回合已经改变，请刷新。')
     while True:
         event = next((event for event in _events(combat)
-            if event['at_turn'] == current and event.get('hazard')
+            if event_turn(event) == current and event.get('hazard')
             and event.get('hazard_result') is None), None)
         if event is None:
             return None
@@ -126,7 +131,8 @@ async def begin_return_hazards(db, *, session, combat, owner_id, after):
             continue
         result, prompt = await hazard_with_choice(db, session=session, combat=combat,
             entity_id=target_id, position=event['position'], hazard_descriptor=deepcopy(event['hazard']),
-            continuation={'source': 'turn_start', 'return_event_id': identity,
+            continuation={'source': 'banishment_return' if after.get('kind') == 'banishment_command' else 'turn_start',
+                'return_event_id': identity,
                 'turn_start_owner_id': owner_id, 'after': deepcopy(after)})
         if result:
             result['trigger'] = 'banishment_return'

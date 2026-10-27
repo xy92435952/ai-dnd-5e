@@ -8,7 +8,7 @@ from copy import deepcopy
 from fastapi import HTTPException
 from sqlalchemy.orm.attributes import flag_modified
 
-from services.combat_banishment_return_hazard_service import _events, _current_turn, event_for
+from services.combat_banishment_return_hazard_service import _events, _current_turn, event_for, event_turn
 from services.combat_banishment_service import LEDGER_KEY, is_banished
 from services.combat_death_save_service import turn_token
 from services.combat_movement_frame_service import movement_frame, save_movement_frame, take_movement_frame
@@ -25,11 +25,11 @@ def save_return_ready(combat, identity, **changes):
     flag_modified(combat, 'grid_data')
 
 
-def return_ready_results(combat):
+def return_ready_results(combat, *, exclude_ids=(), current_turn_only=True):
     from services.combat_move_continuation_service import public_move_state
     results = []
     for event in _events(combat):
-        if event['at_turn'] != _current_turn(combat):
+        if event['id'] in exclude_ids or (current_turn_only and event_turn(event) != _current_turn(combat)):
             continue
         for entry in deepcopy(event.get('ready_results') or []):
             if entry.get('turn_state'):
@@ -65,7 +65,7 @@ async def advance_return_ready(db, session, combat, owner_id, frame, waiting=Non
     from api.combat._shared import _has_ally_adjacent_to
     from services.combat_opportunity_attack_service import resolve_opportunity_attacks
     event = event_for(combat, frame['return_event_id'])
-    if not event or event['target_id'] != owner_id or event['at_turn'] != _current_turn(combat):
+    if not event or event['target_id'] != owner_id or event_turn(event) != _current_turn(combat):
         raise HTTPException(409, '返场准备动作的原事件已经改变，请刷新。')
     if waiting:
         frame['prompt'] = deepcopy(waiting)
@@ -121,7 +121,7 @@ async def begin_return_ready(db, *, session, combat, owner_id, after):
     from services.combat_move_continuation_service import movement_waiting_prompt
     from services.combat_reaction_command_service import project_pending_reactions
     for event in _events(combat):
-        if event['at_turn'] != _current_turn(combat) or event['status'] == 'complete':
+        if event_turn(event) != _current_turn(combat) or event['status'] == 'complete':
             continue
         if event.get('hazard') and event.get('hazard_result') is None:
             continue
@@ -147,6 +147,10 @@ async def begin_return_ready(db, *, session, combat, owner_id, after):
 
 
 async def finish_return_root(db, *, session, combat, frame, movement):
+    if frame['after'].get('kind') == 'banishment_command':
+        from services.combat_banishment_return_command_service import finish_return_command
+        return await finish_return_command(db, session=session, combat=combat, after=frame['after'],
+            waiting=movement.get('reaction_prompt'))
     from services.combat_turn_start_hazard_service import begin_turn_start_hazard, _finish_windows
     from services.combat_outcome_service import check_and_cleanup_combat_outcome
     from services.combat_service import CombatService

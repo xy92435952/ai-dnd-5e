@@ -112,10 +112,26 @@ describe('useCombatRuntime', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    sessionStorage.clear()
     captures.pageActionsArgs = null
     captures.flowArgs = null
     captures.flowOverrides = {}
     captures.flowResult = null
+  })
+
+  it('blocks new actions and AI while an end command result is unknown, but permits its recovery', () => {
+    const key = 'combat-return-command:concentration:sess-1:party'
+    sessionStorage.setItem(key, JSON.stringify({ body: { request_id: 'old', combat_id: 'c' } }))
+    captures.flowOverrides = { concentrationNeedsRecovery: true }
+    const { result, page } = renderRuntime()
+    result.current.actions.handleEndTurn()
+    expect(captures.flowResult.handleEndTurn).not.toHaveBeenCalled()
+    expect(page.setError).toHaveBeenCalledWith('请先确认上次结束专注或结束战斗的结果。')
+    expect(captures.flowArgs.canDriveAiTurnsNow()).toBe(false)
+    result.current.actions.handleEndConcentration()
+    expect(captures.flowResult.handleEndConcentration).toHaveBeenCalledOnce()
+    sessionStorage.removeItem(key)
+    expect(captures.flowArgs.canDriveAiTurnsNow()).toBe(true)
   })
 
   it('allows the pending attack maneuver choice while blocking unrelated actions', () => {

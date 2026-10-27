@@ -169,8 +169,9 @@ async def test_reward_claim_and_repeated_encounter_cannot_duplicate(db_session, 
         character_id=hero.id, character_name=hero.name, equipment={})
     assert claimed['equipment']['gold'] == 20
     session.game_state = claimed['game_state']
-    again = SimpleNamespace(id='new-battle', grid_data=combat.grid_data, round_number=3,
-                            entity_positions=combat.entity_positions, turn_states={})
+    again = CombatState(id='new-battle', session_id=session.id, grid_data=deepcopy(combat.grid_data),
+        round_number=3, current_turn_index=0, turn_order=deepcopy(combat.turn_order),
+        entity_positions=deepcopy(combat.entity_positions), turn_states={})
     result = await settle_objective(db_session, session, again)
     assert result['reward_ids'] == []
     with pytest.raises(LootError, match='already claimed'):

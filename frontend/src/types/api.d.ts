@@ -3416,10 +3416,21 @@ export interface components {
             /** Request Id */
             request_id: string;
         };
+        /** EndCombatRequest */
+        EndCombatRequest: {
+            /** Combat Id */
+            combat_id: string;
+            /** Request Id */
+            request_id: string;
+        };
         /** EndConcentrationRequest */
         EndConcentrationRequest: {
             /** Character Id */
             character_id: string;
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Request Id */
+            request_id?: string | null;
         };
         /** EndTurnRequest */
         EndTurnRequest: {
@@ -6972,7 +6983,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["EndCombatRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

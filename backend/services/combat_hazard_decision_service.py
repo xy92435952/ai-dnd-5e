@@ -68,7 +68,7 @@ async def hazard_with_choice(db, *, session, combat, entity_id, position, contin
         else resolve_movement_hazard(combat.grid_data, position))
     if not hazard:
         return None, None
-    if continuation['source'] == 'turn_start':
+    if continuation['source'] in {'turn_start', 'banishment_return'}:
         hazard['trigger'] = 'banishment_return' if continuation.get('return_event_id') else 'turn_start'
     save = resolve_hazard_entity_save(character, hazard, session=session)
     if save and can_reroll_save(character, save):
@@ -105,6 +105,10 @@ async def resume_hazard_save(db, *, session, combat, character, req, continuatio
     if continuation.get('source') == 'reaction_move':
         from services.combat_reaction_hazard_service import resume_reaction_hazard
         return await resume_reaction_hazard(db, session=session, combat=combat, character=character,
+            req=req, continuation=continuation, save=save)
+    if continuation.get('source') == 'banishment_return':
+        from services.combat_banishment_return_command_service import resume_return_command_hazard
+        return await resume_return_command_hazard(db, session=session, combat=combat, character=character,
             req=req, continuation=continuation, save=save)
     if continuation.get('source') == 'turn_start':
         from services.combat_turn_start_hazard_service import resume_turn_start_hazard

@@ -288,17 +288,25 @@ export default function Combat() {
   const {
     returnToAdventure,
     endCombatAndReturn,
+    endNeedsRecovery,
+    endWaitingPlacement,
     forceEndCombat,
     forceEndConfirmOpen,
     cancelForceEndCombat,
     confirmForceEndCombat,
   } = useCombatNavigationActions({
     sessionId,
+    combatId: combat?.combat_id,
+    loadCombat: runtime.reloadCombat,
+    setError: page.setError,
+    processingRef: page.processingRef,
+    setIsProcessing: page.setIsProcessing,
     navigate,
     isSyncBlocked: () => combatSyncBlocked,
     onBlocked: () => page.setError(combatSyncBlockedReason),
   })
   const tacticalContext = buildCombatTacticalContext({ combat, session })
+  const returnNeedsRecovery = runtime.concentrationNeedsRecovery || (endNeedsRecovery && !endWaitingPlacement)
   const tokenLabels = buildCombatTokenLabels(entities)
   const [changingController, setChangingController] = useState(false)
   const party = [session?.player, ...(session?.companions || [])].filter(Boolean)
@@ -343,6 +351,10 @@ export default function Combat() {
         {error
           ? <p className="combat-loading-error" role="status">{error}</p>
           : <p className="combat-loading-text animate-pulse" role="status">加载战斗...</p>}
+        {runtime.concentrationNeedsRecovery && <button type="button" className="btn-primary"
+          disabled={isProcessing || combatSyncBlocked} onClick={handleEndConcentration}>确认结束专注结果</button>}
+        {endNeedsRecovery && <button type="button" className="btn-primary"
+          disabled={isProcessing || combatSyncBlocked} onClick={endCombatAndReturn}>确认结束战斗结果</button>}
         {runtime.turnNeedsRecovery && <button type="button" className="btn-primary"
           disabled={isProcessing || combatSyncBlocked} onClick={actions.handleRecoverTurn}>
           确认回合结果
@@ -374,6 +386,16 @@ export default function Combat() {
         onChangeControl={handleChangeControl}
       />}
 
+      {runtime.concentrationNeedsRecovery && <div className="combat-recovery-banner" role="status">
+        <span>上次结束专注尚未确认，请取回原操作结果。</span>
+        <button type="button" className="btn-primary" disabled={isProcessing || combatSyncBlocked}
+          onClick={handleEndConcentration}>确认结束专注结果</button>
+      </div>}
+      {endNeedsRecovery && <div className="combat-recovery-banner" role="status">
+        <span>{endWaitingPlacement ? '有角色等待返场空格，腾出位置后继续结束战斗。' : '上次结束战斗尚未确认，请取回原操作结果。'}</span>
+        <button type="button" className="btn-primary" disabled={isProcessing || combatSyncBlocked}
+          onClick={endCombatAndReturn}>{endWaitingPlacement ? '继续结束战斗' : '确认结束战斗结果'}</button>
+      </div>}
       {runtime.turnNeedsRecovery && <div className="combat-recovery-banner" role="status">
         <span>上次回合操作尚未确认，请重试取回结果。</span>
         <button type="button" className="btn-primary" disabled={isProcessing || combatSyncBlocked}
@@ -423,7 +445,7 @@ export default function Combat() {
         currentTurnEntity={currentTurnEntity}
         controlledCharacter={controlledCharacter}
         combatOver={combatOver}
-        isPlayerTurn={canActThisTurn && !combatSyncBlocked && !runtime.attackNeedsRecovery && !runtime.spellNeedsRecovery && !runtime.maneuverNeedsRecovery}
+        isPlayerTurn={canActThisTurn && !combatSyncBlocked && !runtime.attackNeedsRecovery && !runtime.spellNeedsRecovery && !runtime.maneuverNeedsRecovery && !returnNeedsRecovery}
         isProcessing={isProcessing}
         syncBlocked={combatSyncBlocked}
         room={room}
@@ -466,7 +488,7 @@ export default function Combat() {
       </nav>
       <ReadyAttackControl key={playerId || myCharacterId} actor={controlledCharacter} isRanged={isRanged}
         ready={turnState?.ready_action}
-        disabled={!canActThisTurn || isProcessing || combatSyncBlocked || !!combatOver || runtime.checkNeedsRecovery
+        disabled={!canActThisTurn || isProcessing || combatSyncBlocked || !!combatOver || runtime.checkNeedsRecovery || returnNeedsRecovery
           || runtime.attackNeedsRecovery || runtime.spellNeedsRecovery || runtime.maneuverNeedsRecovery
           || turnState?.action_used || turnState?.reaction_used || !selectedTarget}
         onReady={actions.handleReadyAttack} />
@@ -543,8 +565,8 @@ export default function Combat() {
         playerSpellSlots={playerSpellSlots}
         controlledCharacter={controlledCharacter}
         isProcessing={isProcessing}
-        isPlayerTurn={canActThisTurn && !combatSyncBlocked && !runtime.attackNeedsRecovery && !runtime.spellNeedsRecovery && !runtime.maneuverNeedsRecovery}
-        canDelayTurn={canDelayTurn && !combatSyncBlocked && !runtime.attackNeedsRecovery && !runtime.spellNeedsRecovery && !runtime.maneuverNeedsRecovery}
+        isPlayerTurn={canActThisTurn && !combatSyncBlocked && !runtime.attackNeedsRecovery && !runtime.spellNeedsRecovery && !runtime.maneuverNeedsRecovery && !returnNeedsRecovery}
+        canDelayTurn={canDelayTurn && !combatSyncBlocked && !runtime.attackNeedsRecovery && !runtime.spellNeedsRecovery && !runtime.maneuverNeedsRecovery && !returnNeedsRecovery}
         delayTurnOptions={delayTurnOptions}
         delayAfterEntityId={delayAfterEntityId}
         syncBlocked={combatSyncBlocked}

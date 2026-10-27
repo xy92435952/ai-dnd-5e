@@ -1,0 +1,247 @@
+"""Return consequences owned by a saved command, rather than a new turn.
+
+The original effect is already applied. Only its captured arrivals and eventual
+cleanup continue; neither a replay nor a child reaction executes that effect again.
+"""
+from copy import deepcopy
+
+from fastapi import HTTPException
+from sqlalchemy.orm.attributes import flag_modified
+
+from models import Character
+from services.combat_banishment_return_hazard_service import (
+    _current_turn, _events, event_turn, return_hazard_results, save_return_hazard, validate_return_choice,
+)
+from services.combat_banishment_return_ready_service import return_ready_results
+from services.combat_command_service import remember_combat_response
+from services.combat_turn_start_hazard_service import _begin_return_consequences, turn_start_wait_fields
+
+FRAME = '_banishment_return_command'
+
+
+def command_frame(combat):
+    return deepcopy((combat.grid_data or {}).get(FRAME)) if combat else None
+
+
+def save_command_frame(combat, frame):
+    grid = deepcopy(combat.grid_data or {})
+    if frame is None:
+        grid.pop(FRAME, None)
+    else:
+        grid[FRAME] = deepcopy(frame)
+    combat.grid_data = grid
+    flag_modified(combat, 'grid_data')
+
+
+def start_return_command(combat, *, kind, actor_id, key, payload, response):
+    if command_frame(combat):
+        raise HTTPException(409, '请先完成上一次返场结算。')
+    claim_unstarted_returns(combat)
+    frame = {'id': payload['request_id'], 'kind': kind, 'actor_id': str(actor_id),
+        'key': key, 'payload': deepcopy(payload), 'response': deepcopy(response),
+        'turn': _current_turn(combat),
+        'prior_completed_ids': [event['id'] for event in _events(combat) if event['status'] == 'complete']}
+    save_command_frame(combat, frame)
+    return frame
+
+
+def claim_unstarted_returns(combat):
+    """Recover older queued arrivals without changing the historical return fact."""
+    from services.combat_banishment_return_ready_service import save_return_ready
+    for event in _events(combat):
+        if event['status'] == 'complete' or event_turn(event) == _current_turn(combat):
+            continue
+        if event.get('hazard_wait') or event.get('ready_wait'):
+            raise HTTPException(409, '仍有原返场选择待完成，不能替换它的父命令。')
+        save_return_ready(combat, event['id'], execution_turn=_current_turn(combat))
+
+
+def validate_return_command(combat, after):
+    frame = command_frame(combat)
+    if not frame or after.get('command_id') != frame['id'] or frame['turn'] != _current_turn(combat):
+        raise HTTPException(409, '返场后果的原命令或回合已经改变，请刷新。')
+    return frame
+
+
+async def _finish_manual_end(db, session, combat):
+    from models import GameLog
+    from services.encounter_objectives import settle_objective
+    from services.combat_rescue_service import clear_rescue_links
+    from services.combat_source_maneuver_service import expire_source_maneuvers
+    from services.combat_absorb_elements_service import clear_combat_absorb_elements
+    encounter = await settle_objective(db, session, combat, aborted=True)
+    await clear_rescue_links(db, session)
+    await expire_source_maneuvers(db, session, combat, clear=True)
+    await clear_combat_absorb_elements(db, session)
+    session.combat_active = False
+    await db.delete(combat)
+    if not encounter:
+        db.add(GameLog(session_id=session.id, role='system', content='⚔️ 战斗结束，队伍继续前进。', log_type='system'))
+    return encounter
+
+
+def refresh_actor_fields(response, actor):
+    from services.combat_temporary_hp_service import build_character_target_state
+    state = {'temporary_hp': 0, 'wild_shape_hp': 0, 'condition_durations': {}, 'class_resources': {},
+        **build_character_target_state(actor)}
+    for container in (response, response.get('dice_result'), response.get('special_action')):
+        if not isinstance(container, dict):
+            continue
+        for field in ('actor_state', 'caster_state'):
+            previous = container.get(field)
+            if previous and str(previous.get('target_id') or previous.get('entity_id')) == str(actor.id):
+                container[field] = {**previous, **deepcopy(state)}
+
+
+async def refresh_linked_effects(db, session, combat, response):
+    """Linked state patches must not restore resources spent during the return."""
+    from services.combat_core_spell_service import field
+    from services.combat_banishment_hooks import public_banishments
+    from services.concentration_identity_service import public_class_resources
+    updates = []
+    def collect(value):
+        if not isinstance(value, dict):
+            return
+        updates.extend(value.get('concentration_effect_updates') or [])
+        for name in ('actor_state', 'caster_state', 'dice_result', 'special_action'):
+            collect(value.get(name))
+    collect(response)
+    entities = {str(e['id']): e for e in (session.game_state or {}).get('enemies', []) if e.get('id')}
+    public = public_banishments(combat)
+    for update in updates:
+        identity = str(update.get('target_id') or '')
+        if identity not in entities:
+            actor = await db.get(Character, identity)
+            entities[identity] = actor if actor and str(actor.session_id) == str(session.id) else None
+        entity = entities[identity]
+        if entity is None:
+            continue
+        for name, empty in (('conditions', []), ('condition_durations', {})):
+            if name in update:
+                update[name] = deepcopy(field(entity, name, empty) or empty)
+        if 'class_resources' in update:
+            update['class_resources'] = public_class_resources(entity)
+            if isinstance(entity, dict):
+                for private in ('native_plane', 'current_plane', 'condition_sources'):
+                    update['class_resources'].pop(private, None)
+        if 'banishment' in update:
+            update['banishment'] = deepcopy(public.get(identity))
+
+
+async def finish_return_command(db, *, session, combat, after=None, waiting=None):
+    from api.combat._shared import _build_combat_snapshot
+    from services.state_revision_service import combat_revision_after_commit
+    frame = validate_return_command(combat, after) if after else command_frame(combat)
+    if not frame:
+        raise HTTPException(409, '返场后果的原命令已失效，请刷新。')
+    context = {'kind': 'banishment_command', 'command_id': frame['id']}
+    prompt = waiting or await _begin_return_consequences(db, session=session, combat=combat,
+        owner_id=frame['turn']['actor_id'], after=context)
+    placement_pending, over, outcome = False, False, None
+    if not prompt and frame['kind'] == 'end_combat':
+        from services.combat_banishment_service import finish_combat_banishments
+        placed = await finish_combat_banishments(db, session=session, combat=combat)
+        # A Ready spell can have started a new Banishment during the first drain.
+        while any(event_turn(event) == _current_turn(combat) and event['status'] != 'complete' for event in _events(combat)):
+            prompt = await _begin_return_consequences(db, session=session, combat=combat,
+                owner_id=frame['turn']['actor_id'], after=context)
+            if prompt:
+                break
+        placement_pending = not placed and not prompt
+        if not prompt and not placement_pending:
+            await _finish_manual_end(db, session, combat)
+            over, outcome = True, 'ended'
+    exclude = set(frame.get('prior_completed_ids') or [])
+    aggregate = {'command_id': frame['id'],
+        'hazards': return_hazard_results(combat, exclude_ids=exclude, current_turn_only=False),
+        'ready_action_results': return_ready_results(combat, exclude_ids=exclude, current_turn_only=False),
+        'pending_reaction_id': (prompt or {}).get('pending_reaction_id'), 'pending_placement': placement_pending}
+    if not prompt and not placement_pending:
+        save_command_frame(combat, None)
+    else:
+        frame['waiting_placement'] = placement_pending
+        save_command_frame(combat, frame)
+    response = {**deepcopy(frame['response']), **turn_start_wait_fields(prompt),
+        'banishment_return': aggregate, 'pending_return_placement': placement_pending,
+        'entity_positions': deepcopy(combat.entity_positions), 'combat_over': over, 'outcome': outcome,
+        'combat_revision': combat_revision_after_commit(db, session),
+        'combat': None if over else await _build_combat_snapshot(db, session, combat, viewer_character_id=frame['actor_id'])}
+    if placement_pending:
+        response['narration'] = '专注已结束，仍有目标等待返场空格；请先腾出位置，再确认结束战斗。'
+    actor = await db.get(Character, frame['actor_id'])
+    if actor:
+        refresh_actor_fields(response, actor)
+    await refresh_linked_effects(db, session, combat, response)
+    remember_combat_response(session, key=frame['key'], combat_id=str(combat.id), actor_id=frame['actor_id'],
+        payload=frame['payload'], response=response)
+    await refresh_return_command_receipts(db, session, combat, frame['id'], response)
+    return response
+
+
+async def refresh_return_command_receipts(db, session, combat, command_id, response):
+    from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+    from services.combat_move_continuation_service import public_move_state
+    from services.combat_turn_state_service import get_turn_state
+    from services.concentration_identity_service import public_class_resources
+    state = read_gameplay_state(session)
+    fields = ('banishment_return', 'pending_return_placement', 'pending_save', 'pending_movement',
+        'awaiting_attack', 'reaction_prompt', 'player_can_react', 'combat_over', 'outcome',
+        'combat_revision', 'combat', 'entity_positions')
+    changed = False
+    for record in state.adjudication.combat_commands.values():
+        previous = record.response
+        if not previous or (previous.get('banishment_return') or {}).get('command_id') != command_id:
+            continue
+        previous.update({key: deepcopy(response.get(key)) for key in fields})
+        actor = await db.get(Character, str(record.actor_character_id))
+        if actor:
+            refresh_actor_fields(previous, actor)
+            if 'class_resources' in previous:
+                previous['class_resources'] = public_class_resources(actor)
+            if 'turn_state' in previous:
+                previous['turn_state'] = public_move_state(get_turn_state(combat, actor.id))
+        await refresh_linked_effects(db, session, combat, previous)
+        record.response = deepcopy(previous)
+        changed = True
+    if changed:
+        write_gameplay_state(session, state)
+
+
+async def resume_return_command_hazard(db, *, session, combat, character, req, continuation, save):
+    from services.combat_hazard_absence_service import hazard_position_matches, clear_absent_hazard_position
+    from services.combat_hazard_concentration_service import apply_hazard_with_concentration, refresh_hazard_receipts
+    from services.combat_hazard_decision_service import hazard_choice_response
+    from services.combat_hazard_service import hazard_result_to_log_text
+    from services.combat_reaction_command_service import reaction_command_payload
+    from services.state_revision_service import commit_revisioned
+    from api.combat._shared import _broadcast_combat
+    from schemas.ws_events import CombatUpdate
+    frame = validate_return_command(combat, continuation['after'])
+    validate_return_choice(combat, character, req, continuation)
+    if not hazard_position_matches(combat, character, continuation):
+        raise HTTPException(409, '返场危险的位置已经改变，请刷新。')
+    clear_absent_hazard_position(combat, character)
+    result, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
+        character=character, continuation=continuation, save=save, req=req)
+    save_return_hazard(db, session, combat, continuation['return_event_id'], result=result, prompt=prompt)
+    root = await finish_return_command(db, session=session, combat=combat, after=continuation['after'], waiting=prompt)
+    narration = hazard_result_to_log_text(result)
+    response = {**hazard_choice_response(character, req, result, save, narration,
+        prompt=root['reaction_prompt'], concentration=bool(continuation.get('completed_hazard'))),
+        **{key: deepcopy(root[key]) for key in ('banishment_return', 'pending_return_placement',
+            'combat', 'combat_revision', 'combat_over', 'outcome', 'entity_positions')},
+        **turn_start_wait_fields(root['reaction_prompt'])}
+    await refresh_return_command_receipts(db, session, combat, frame['id'], response)
+    refresh_hazard_receipts(session, combat, continuation, response)
+    remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
+        actor_id=str(character.id), payload=reaction_command_payload(req), response=response)
+    await commit_revisioned(db, session, session_changed=root['combat_over'], combat_changed=True)
+    if root['combat_over']:
+        from api.combat._shared import _release_turn_advance_lock
+        _release_turn_advance_lock(str(session.id))
+    await _broadcast_combat(session, None if root['combat_over'] else combat,
+        CombatUpdate(action='saving_throw', actor_id=str(character.id), narration=narration,
+            target_state=response['target_state'], dice_result=response['dice_result'],
+            reaction_prompt=root['reaction_prompt'], pending_save=response['pending_save'],
+            banishment_return=root['banishment_return'], combat_over=root['combat_over'], outcome=root['outcome']), db=db)
+    return response

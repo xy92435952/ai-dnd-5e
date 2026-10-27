@@ -1,68 +1,82 @@
-"""
-api.combat.ai_end — end-combat endpoint.
-"""
-from fastapi import APIRouter, Depends
+"""End combat after saved return consequences, keeping a replayable end intent."""
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
-from models import CombatState, GameLog
+from models import CombatState
 from api.deps import assert_session_access, get_session_or_404, get_user_id
-from api.combat._shared import _assert_ai_combat_driver, _broadcast_combat, _release_turn_advance_lock
+from api.combat._shared import _assert_ai_combat_driver, _broadcast_combat, _release_turn_advance_lock, _project_ai_control_prompts_for_user
 from schemas.combat_responses import EndTurnResult
 from schemas.ws_events import CombatUpdate
 from services.state_revision_service import commit_revisioned
-
+from services.combat_command_service import combat_receipt, replay_combat_response, assert_no_pending_attack, assert_no_pending_spell, assert_no_pending_smite
+from services.combat_reaction_command_service import assert_no_pending_reaction
+from services.combat_boss_command_service import assert_no_pending_boss_window
+from services.combat_banishment_return_command_service import (
+    command_frame, start_return_command, save_command_frame, finish_return_command,
+)
 from api.combat.mutation_route import CombatMutationRoute
 
 router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRoute)
 
 
+class EndCombatRequest(BaseModel):
+    request_id: str = Field(min_length=1, max_length=128)
+    combat_id: str
+
+
 @router.post("/combat/{session_id}/end", response_model=EndTurnResult)
-async def end_combat(
-    session_id: str,
-    db: AsyncSession = Depends(get_db),
-    user_id: str = Depends(get_user_id),
-):
+async def end_combat(session_id: str, req: EndCombatRequest | None = None,
+        db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
     session = await get_session_or_404(session_id, db)
     await assert_session_access(session, user_id, db)
     await _assert_ai_combat_driver(db, session, user_id)
-    was_combat_active = bool(session.combat_active)
-    combat_result = await db.execute(select(CombatState).where(CombatState.session_id == session_id))
-    combat = combat_result.scalars().first()
-    if not was_combat_active and combat is None:
-        return {"ok": True}
-
+    combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
+    frame = command_frame(combat)
+    payload = req.model_dump() if req else {'request_id': str(uuid4()), 'combat_id': str(combat.id) if combat else None}
+    if not req and frame and frame['kind'] == 'end_combat':
+        payload = frame['payload']
+    key = f"end_combat:{payload['request_id']}"
+    record = combat_receipt(session, key)
+    if record:
+        replay = replay_combat_response(record, payload)
+        if not (frame and frame['key'] == key and frame.get('waiting_placement')):
+            return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
+    if not session.combat_active and combat is None:
+        return {'ok': True, 'combat_over': True, 'outcome': 'ended'}
+    if not combat or (req and str(combat.id) != req.combat_id):
+        raise HTTPException(409, '结束指令所属战斗已经改变，请刷新。')
+    if frame and frame['key'] != key:
+        raise HTTPException(409, '请先完成上一次返场结算。')
+    assert_no_pending_boss_window(session)
+    assert_no_pending_attack(combat)
+    assert_no_pending_smite(combat)
+    assert_no_pending_spell(combat)
+    await assert_no_pending_reaction(db, combat)
     from services.combat_banishment_service import finish_combat_banishments
-    if combat and not await finish_combat_banishments(db, session=session, combat=combat):
-        # Ending concentration is durable even if every return square is occupied.
-        # Keep the battle and signal failure so the client stays on this board.
-        await commit_revisioned(db, session, session_changed=True, combat_changed=True)
-        from api.combat._shared import _build_combat_snapshot
-        snapshot = await _build_combat_snapshot(db, session, combat)
-        await _broadcast_combat(session, combat, CombatUpdate(combat=snapshot), db=db)
-        from fastapi import HTTPException
-        raise HTTPException(409, '专注已结束，仍有放逐目标等待返场空格，请先腾出位置。')
-    from services.encounter_objectives import settle_objective
-    encounter_result = await settle_objective(db, session, combat, aborted=True) if combat else None
-    from services.combat_rescue_service import clear_rescue_links
-    await clear_rescue_links(db,session)
-    from services.combat_source_maneuver_service import expire_source_maneuvers
-    await expire_source_maneuvers(db, session, combat, clear=True)
-    from services.combat_absorb_elements_service import clear_combat_absorb_elements
-    await clear_combat_absorb_elements(db, session)
-    session.combat_active = False
-    if combat:
-        await db.delete(combat)
-    if not encounter_result:
-        db.add(GameLog(session_id=session_id, role="system",
-                       content="⚔️ 战斗结束，队伍继续前进。", log_type="system"))
+    from services.combat_banishment_return_hazard_service import _current_turn
+    await finish_combat_banishments(db, session=session, combat=combat)
+    if frame:
+        # A placement-only wait permits freeing a square. It has no rolled or
+        # selected child to invalidate when the board/turn changes meanwhile.
+        frame['turn'] = _current_turn(combat)
+        save_command_frame(combat, frame)
+    else:
+        start_return_command(combat, kind='end_combat', actor_id=session.player_character_id or '',
+            key=key, payload=payload, response={'ok': True})
+    response = await finish_return_command(db, session=session, combat=combat)
     await commit_revisioned(db, session, session_changed=True, combat_changed=True)
-    _release_turn_advance_lock(session_id)
-    await _broadcast_combat(
-        session,
-        None,
-        CombatUpdate(combat=None, combat_over=True, outcome="ended"),
-        db=db,
-    )
-    return {"ok": True}
+    if response['combat_over']:
+        _release_turn_advance_lock(session_id)
+    await _broadcast_combat(session, None if response['combat_over'] else combat,
+        CombatUpdate(action='combat_end', combat_over=response['combat_over'], outcome=response['outcome'],
+            reaction_prompt=response['reaction_prompt'], pending_save=response['pending_save'],
+            banishment_return=response['banishment_return']), db=db)
+    if not req and response['pending_return_placement']:
+        # Compatibility for old clients that navigate on any successful /end.
+        raise HTTPException(409, response['narration'])
+    return await _project_ai_control_prompts_for_user(db, session, user_id, response)

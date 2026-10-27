@@ -1,3 +1,4 @@
+import { hasUnconfirmedReturnCommand } from './useCombatReturnCommand'
 import { useCallback, useEffect, useRef } from 'react'
 import { useWebSocket } from './useWebSocket'
 import { useCombatSkillBar } from './useCombatSkillBar'
@@ -101,7 +102,8 @@ export function useCombatRuntime({
   const canDriveAiTurns = canDriveAiCombatTurns({ room, myUserId })
   const aiAuthorityRef = useRef(canDriveAiTurns)
   aiAuthorityRef.current = canDriveAiTurns
-  const canDriveAiTurnsNow = useCallback(() => aiAuthorityRef.current, [])
+  const canDriveAiTurnsNow = useCallback(() => aiAuthorityRef.current
+    && !hasUnconfirmedReturnCommand(sessionId), [sessionId])
   const handleCombatEnded = useCallback((outcome = 'ended') => {
     if (aiTimer.current) {
       clearTimeout(aiTimer.current)
@@ -327,6 +329,11 @@ export function useCombatRuntime({
       return undefined
     }
     if (checkNeedsRecovery && fn === handleRecoverCheck) return fn?.(...args)
+    if (flow.concentrationNeedsRecovery && fn === flow.handleEndConcentration) return fn?.(...args)
+    if (hasUnconfirmedReturnCommand(sessionId)) {
+      setError('请先确认上次结束专注或结束战斗的结果。')
+      return
+    }
     if (flow.turnNeedsRecovery) {
       // A receipt may predate the current actor's pending work. Reconfirm it
       // before allowing new actions without resolving or replacing that work.
@@ -417,6 +424,7 @@ export function useCombatRuntime({
     smiteRecoveryPrompt: flow.smiteRecoveryPrompt,
     smiteRetryPending: flow.smiteRetryPending,
     turnNeedsRecovery: flow.turnNeedsRecovery,
+    concentrationNeedsRecovery: flow.concentrationNeedsRecovery,
     checkNeedsRecovery,
     attackNeedsRecovery: flow.attackNeedsRecovery,
     attackWaitingForSave: flow.attackWaitingForSave,

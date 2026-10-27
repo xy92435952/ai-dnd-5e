@@ -221,7 +221,7 @@ export const gameApi = {
       `/game/combat/${sessionId}/ai-turn`,
       expectedTurnToken ? { expected_turn_token: expectedTurnToken } : undefined,
     ),
-  endCombat:    (sessionId) => api.post(`/game/combat/${sessionId}/end`),
+  endCombat:    (sessionId, body) => api.post(`/game/combat/${sessionId}/end`, body),
   recoverThrownWeapons: (sessionId, characterId) =>
     api.post(`/game/combat/${sessionId}/recover-thrown-weapons`, {
       character_id: characterId,
@@ -263,8 +263,9 @@ export const gameApi = {
       ...(options.useBardicInspiration ? { use_bardic_inspiration: true } : {}),
       ...(options.bardicTargetId != null ? { bardic_target_id: options.bardicTargetId } : {}),
     }),
-  endConcentration: (sessionId, characterId) =>
+  endConcentration: (sessionId, characterId, intent = {}) =>
     api.post(`/game/combat/${sessionId}/concentration/end`, {
+      ...intent,
       character_id: characterId,
     }),
   addCondition: (sessionId, entityId, condition, isEnemy = false, rounds = null) =>

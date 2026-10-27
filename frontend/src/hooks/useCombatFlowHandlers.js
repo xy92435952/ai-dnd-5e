@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react'
+import { useCombatReturnCommand } from './useCombatReturnCommand'
 import { useCombatBossFlow } from './useCombatBossFlow'
 import { useCombatAiTurns } from './useCombatAiTurns'
 import { useCombatAttackFlow } from './useCombatAttackFlow'
@@ -9,9 +10,8 @@ import { useCombatSpecialActions } from './useCombatSpecialActions'
 import { useCombatSpellFlow } from './useCombatSpellFlow'
 import { useCombatTurnControls } from './useCombatTurnControls'
 import { gameApi } from '../api/client'
-import { applyActionResultEntityStates, getPlayerTurnState, isPlayerCombatTurn } from '../utils/combat'
+import { getPlayerTurnState, isPlayerCombatTurn } from '../utils/combat'
 import { resolveCombatReactionPrompt } from '../utils/combatSession'
-import { formatCombatError } from '../utils/combatErrors'
 import { buildCombatStateChangeSummary } from '../utils/combatLog'
 
 export function useCombatFlowHandlers({
@@ -265,37 +265,17 @@ export function useCombatFlowHandlers({
     setUseBardicSpellSave,
   })
 
-  const handleEndConcentration = useCallback(async () => {
-    if (!actorId || isProcessing || processingRef.current) return
-    processingRef.current = true
-    setIsProcessing(true)
-    setError('')
-    try {
-      const result = await gameApi.endConcentration(sessionId, actorId)
-      setCombat(prev => applyActionResultEntityStates(prev, result))
-      addLog({
-        role: 'player',
-        content: result.narration || '结束专注',
-        log_type: 'combat',
-        dice_result: result,
-        state_changes: buildCombatStateChangeSummary(result),
-      })
-    } catch (e) {
-      setError(formatCombatError(e))
-    } finally {
-      processingRef.current = false
-      setIsProcessing(false)
-    }
-  }, [
-    actorId,
-    addLog,
-    isProcessing,
-    processingRef,
-    sessionId,
-    setCombat,
-    setError,
-    setIsProcessing,
-  ])
+  const concentrationCommand = useCombatReturnCommand({
+    kind: 'concentration', sessionId, combatId: combat?.combat_id, actorId,
+    processingRef, setIsProcessing, setError, loadCombat,
+    isBlocked: () => isProcessing || isSyncBlocked(),
+    send: body => gameApi.endConcentration(sessionId, body.character_id, body),
+    onResult: result => {
+      addLog({ role: 'player', content: result.narration || '结束专注', log_type: 'combat',
+        dice_result: result, state_changes: buildCombatStateChangeSummary(result) })
+    },
+  })
+  const handleEndConcentration = concentrationCommand.execute
 
   const bossFlow = useCombatBossFlow({ sessionId, combat, legendaryActionPrompt, lairActionPrompt,
     isProcessing, processingRef, setIsProcessing, setError, setLegendaryActionPrompt,
@@ -411,6 +391,7 @@ export function useCombatFlowHandlers({
     spellWaiting,
     handleCastSpell,
     handleEndConcentration,
+    concentrationNeedsRecovery: concentrationCommand.needsRecovery,
     handleDeathSave,
     handleClassFeature,
     handleHealingPotion,
