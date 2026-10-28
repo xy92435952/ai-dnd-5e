@@ -15,6 +15,9 @@ RETURN_FIELDS = ('banishment_return', 'return_attack', 'pending_return_placement
 
 
 def return_attack_fields(root):
+    if root.get('return_reaction_movement'):
+        from services.combat_banishment_return_reaction_move_service import reaction_return_fields
+        return reaction_return_fields(root)
     if root.get('return_movement'):
         return {**{field: deepcopy(root.get(field)) for field in RETURN_FIELDS if field not in {'return_attack', 'can_smite'}},
             'return_movement': True, 'movement_result': deepcopy({key: value for key, value in root.items() if key != 'movement_result'})}

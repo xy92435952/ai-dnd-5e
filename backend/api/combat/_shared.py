@@ -520,11 +520,14 @@ def _project_combat_event_for_viewer(
                 viewer_can_drive_ai_combat=viewer_can_drive_ai_combat)}
     # A child reaction may return another character's resumed move. Project
     # each layer by its own actor, including receipts and embedded snapshots.
-    nested_move = payload.get('movement_result')
-    if isinstance(nested_move, dict):
-        projected = {**projected, 'movement_result': _project_combat_event_for_viewer(
-            nested_move, viewer_character_id=viewer_character_id,
-            viewer_can_drive_ai_combat=viewer_can_drive_ai_combat)}
+    for field in ('movement_result', 'reaction_movement_result', 'reaction_effect', 'maneuver_effect', 'dice_result', 'movement'):
+        nested_move = payload.get(field)
+        if isinstance(nested_move, dict) and (field in {'movement_result', 'reaction_movement_result'}
+                or nested_move.get('type') == 'reaction_movement'
+                or (isinstance(nested_move.get('movement'), dict) and nested_move['movement'].get('type') == 'reaction_movement')):
+            projected = {**projected, field: _project_combat_event_for_viewer(
+                nested_move, viewer_character_id=viewer_character_id,
+                viewer_can_drive_ai_combat=viewer_can_drive_ai_combat)}
     owner_id = payload.get('actor_id') or payload.get('entity_id')
     if owner_id and isinstance(payload.get('turn_state'), dict):
         clean = _project_turn_states_for_viewer({str(owner_id): payload['turn_state']},

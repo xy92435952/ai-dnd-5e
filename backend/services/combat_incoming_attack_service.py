@@ -200,6 +200,9 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
             from services.combat_banishment_return_move_service import defer_moving_hit_return
             deferred = await defer_moving_hit_return(db, session, combat, character, pending, damage, receipts=[continuation_origin])
         if not deferred:
+            from services.combat_banishment_return_reaction_move_service import defer_reaction_move_return
+            deferred = await defer_reaction_move_return(db, session, combat, character, pending, damage, receipts=[continuation_origin])
+        if not deferred:
             prompt = await offer_after_incoming_damage(db, session, combat, character, pending, damage)
     prompt = prompt or retaliation_prompt
     return {"damage": damage, "damage_before_reaction": int(event["damage"]),

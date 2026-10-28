@@ -113,6 +113,9 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
                 _refresh_origin_receipts(session, return_wait_id, response)
         if 'ai_turn_resumable' in root:
             response['ai_turn_resumable'] = root['ai_turn_resumable']
+        if root.get('return_reaction_movement'):
+            from services.combat_banishment_return_reaction_move_service import reaction_return_fields
+            response.update(reaction_return_fields(root))
         if protection_trigger and protection_trigger.get('parent_kind') != 'riposte':
             attacks = _movement_attacks(movement)
             triggered = next((entry for entry in attacks if entry.get('actor_id') == protection_trigger['attacker_id']

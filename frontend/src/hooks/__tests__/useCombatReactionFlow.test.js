@@ -4,7 +4,7 @@ const { useReaction } = vi.hoisted(() => ({ useReaction: vi.fn() }))
 vi.mock('../../api/client', () => ({ gameApi: { useReaction } }))
 import { useCombatReactionFlow } from '../useCombatReactionFlow'
 
-it.each([true, false])('keeps an ordinary route paused during return consequences (visible=%s)', async visible => {
+it.each([[true, false], [false, false], [true, true], [false, true]])('keeps a route paused during return consequences (visible=%s, reaction=%s)', async (visible, reaction) => {
   sessionStorage.clear()
   const next = visible ? { pending_reaction_id: 'return-ready', reactor_character_id: 'hero' } : null
   useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
@@ -14,9 +14,10 @@ it.each([true, false])('keeps an ordinary route paused during return consequence
   await act(async () => first.result.current.handleReaction('decline'))
   const original = useReaction.mock.calls[0]
   first.unmount()
-  useReaction.mockResolvedValue({ reaction_resolved: true, return_movement: true, pending_movement: true,
+  useReaction.mockResolvedValue({ reaction_resolved: true, [reaction ? 'return_reaction_movement' : 'return_movement']: true, pending_movement: true,
     reaction_prompt: next, banishment_return: { pending_reaction_id: 'return-ready' },
-    movement_result: { entity_id: 'ally', x: 6, y: 5, movement_used: 0 } })
+    ...(reaction ? { reaction_movement_result: { actor_id: 'ally', to: { x: 6, y: 5 }, cost_ft: 0 } }
+      : { movement_result: { entity_id: 'ally', x: 6, y: 5, movement_used: 0 } }) })
   const deps = props({ reactionPrompt: prompt })
   const restored = renderHook(() => useCombatReactionFlow(deps))
   await act(async () => restored.result.current.handleReaction('decline'))

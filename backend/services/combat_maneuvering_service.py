@@ -142,6 +142,8 @@ async def publish_maneuver_movement(db, session, combat, character, result):
 
 
 async def finish_maneuver_movement(db, *, session, combat, character, req, prompt, movement):
+    previous = combat_receipt(session, f'reaction:{req.pending_reaction_id}')
+    previous = deepcopy(previous.response) if previous and previous.response else {}
     state = get_turn_state(combat, character.id)
     state.pop(KEY, None)
     save_turn_state(combat, character.id, state)
@@ -220,6 +222,16 @@ async def finish_maneuver_movement(db, *, session, combat, character, req, promp
                 response['banishment_return']['command_id'], response)
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
         actor_id=str(character.id), payload=reaction_command_payload(req), response=result)
-    if not pending:
+    from services.combat_banishment_return_move_service import ordinary_return_due
+    returning = not linked and ordinary_return_due(combat)
+    if not pending and not returning:
         db.add(GameLog(session_id=session.id, role='player', log_type='combat', content=narration, dice_result=result['dice_result']))
+    if returning:
+        from services.combat_banishment_return_reaction_move_service import begin_reaction_move_return
+        if previous.get('return_reaction_movement'):
+            result['banishment_return'] = deepcopy(previous['banishment_return'])
+        return await begin_reaction_move_return(db, session, combat, character, req, prompt, result)
+    if previous.get('return_reaction_movement'):
+        from services.combat_banishment_return_reaction_move_service import finish_reaction_return_result
+        return await finish_reaction_return_result(db, session, combat, character, req, prompt, result, previous)
     return result

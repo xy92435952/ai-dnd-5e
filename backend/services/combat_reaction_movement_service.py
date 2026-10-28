@@ -25,6 +25,7 @@ from services.dnd_rules import normalize_conditions, has_speed_zero_condition, g
 from services.weapon_bond_service import plane_of
 from services.combat_death_save_service import turn_token
 from services.combat_evasive_service import movement_scope, validate_evasive, start_evasive, stop_evasive
+from services.combat_banishment_return_reaction_move_service import reaction_return_scope, reaction_return_due
 
 
 def _distance(a, b):
@@ -188,7 +189,8 @@ def _pause_reaction_move(combat, actor, *, source, plan, result, cursor, phase, 
         'ready_triggers': deepcopy(step.get('triggers')) if phase in {'ready', 'hazard'} else None,
         'ready_actions': deepcopy(result['ready_action_results']),
         'opportunities': deepcopy(result['opportunity_results']),
-        'origin': deepcopy(combat.entity_positions[str(movement_value(actor, 'id', None))]), 'turn_token': turn_token(combat),
+        'origin': deepcopy((combat.entity_positions or {}).get(str(movement_value(actor, 'id', None)))
+            or result.get('to') or plan['from']), 'turn_token': turn_token(combat),
         'protected_target_id': protected_target_id, 'speed_fraction': [speed_fraction.numerator, speed_fraction.denominator],
         'evasive': deepcopy(evasive)}
     state = save_movement_frame(combat, movement_value(actor, 'id', None), frame)
@@ -200,6 +202,7 @@ def _pause_reaction_move(combat, actor, *, source, plan, result, cursor, phase, 
 
 
 @movement_scope
+@reaction_return_scope
 async def execute_reaction_movement(db, *, session, combat, actor, path, protected_target_id,
         stand_up=False, evasive_footwork=False, speed_fraction=Fraction(1, 2), source=None, continuation=None):
     from services.combat_opportunity_attack_service import resolve_opportunity_attacks, _has_sentinel
@@ -244,6 +247,19 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
             'distance_ft': 0, 'stop_reason': None, 'opportunity_results': [], 'hazards': [], 'ready_action_results': [], 'target_results': []}
         evasive = start_evasive(actor) if evasive_footwork else None
     cursor = continuation['cursor'] if continuation else 0
+    def pause_return(index, phase, step, opportunity_index=0, trigger_index=0):
+        from services.combat_movement_frame_service import movement_frame, save_movement_frame
+        paused = _pause_reaction_move(combat, actor, source=source, plan=plan, result=result,
+            cursor=index, phase=phase, step=step, opportunity_index=opportunity_index, trigger_index=trigger_index,
+            evasive=evasive, protected_target_id=protected_target_id, speed_fraction=speed_fraction,
+            prompt={'trigger': 'return_checkpoint'})
+        parent = movement_frame(combat, movement_value(actor, 'id', None), 0)
+        parent['return_checkpoint'] = True
+        save_movement_frame(combat, movement_value(actor, 'id', None), parent)
+        return paused
+    if continuation and reaction_return_due(combat, source):
+        return pause_return(cursor, continuation['phase'], continuation['step'],
+            continuation['opportunity_index'], continuation['ready_trigger_index'])
     for index in range(cursor, len(plan['path'])):
         actor = refresh_movement_actor(session, actor)
         from services.combat_banishment_service import is_banished
@@ -310,6 +326,8 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
                             cursor=index, phase='opportunity', step=step, opportunity_index=enemy_index, trigger_index=0,
                             evasive=evasive, protected_target_id=protected_target_id, speed_fraction=speed_fraction,
                             prompt=attack['reaction_prompt'])
+                if reaction_return_due(combat, source):
+                    return pause_return(index, 'opportunity', step, enemy_index)
                 stop = next(((entry.get('result') or {}).get('movement_stop') for entry in result['opportunity_results']
                     if (entry.get('result') or {}).get('movement_stop')), None)
                 if stop:
@@ -380,6 +398,8 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
                     hazard = await _hazard_damage(db, session, combat, enemies, identity, destination)
                 if hazard:
                     result['hazards'].append({**hazard, 'trigger': 'reaction_movement', 'target_id': identity})
+                if reaction_return_due(combat, source):
+                    return pause_return(index, 'hazard', step, trigger_index=participant)
             ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
                 moving_id=identity, old_pos=before, new_pos=destination, combat_service=CombatService(),
                 has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=resolve_opportunity_attacks,
@@ -393,6 +413,8 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
                 return _pause_reaction_move(combat, actor, source=source, plan=plan, result=result,
                     cursor=index, phase='ready', step=step, opportunity_index=0, trigger_index=participant,
                     evasive=evasive, protected_target_id=protected_target_id, speed_fraction=speed_fraction, prompt=prompt)
+            if reaction_return_due(combat, source):
+                return pause_return(index, 'ready', step, trigger_index=participant)
         current_enemies = list((session.game_state or {}).get('enemies') or [])
         released = await _release_separated_grapples(db, session, combat, current_enemies, str(movement_value(actor, 'id', None)))
         result['target_results'].extend(released)

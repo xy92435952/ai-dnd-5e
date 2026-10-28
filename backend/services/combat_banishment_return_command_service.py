@@ -204,6 +204,15 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
         response['movement'] = {**(response.get('movement') or {}), 'pending': bool(prompt)}
         from schemas.combat_responses import MoveResult
         response = MoveResult.model_validate(response).model_dump(mode='json')
+    if frame['kind'] == 'reaction_move':
+        response.update(pending_movement=bool(prompt), reaction_resolved=not prompt)
+        if response.get('reaction_effect'):
+            response['reaction_effect'].update(pending_movement=bool(prompt), reaction_prompt=deepcopy(prompt))
+            response['dice_result']['movement'] = deepcopy(response['reaction_effect'])
+        if 'ai_turn_resumable' in response:
+            response['ai_turn_resumable'] = not prompt
+        from schemas.combat_responses import CombatActionResult
+        response = CombatActionResult.model_validate(response).model_dump(mode='json')
     remember_combat_response(session, key=frame['key'], combat_id=str(combat.id), actor_id=frame['actor_id'],
         payload=frame['payload'], response=response)
     await refresh_return_command_receipts(db, session, combat, frame['id'], response)
@@ -212,6 +221,11 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
         await link_move_return_receipts(db, session, combat, frame, response)
         if not prompt:
             return await resume_move_after_return(db, session, combat, frame, response)
+    if frame['kind'] == 'reaction_move':
+        from services.combat_banishment_return_reaction_move_service import sync_reaction_return, resume_reaction_move_after_return
+        await sync_reaction_return(db, session, combat, frame['movement_frame'], response, receipts=frame.get('movement_receipts', []))
+        if not prompt:
+            return await resume_reaction_move_after_return(db, session, combat, frame, response)
     return response
 
 
@@ -232,6 +246,9 @@ async def refresh_return_command_receipts(db, session, combat, command_id, respo
         previous.update({key: deepcopy(response.get(key)) for key in fields})
         if previous.get('return_movement') and 'movement_result' in previous:
             previous['movement_result'] = deepcopy(response.get('movement_result') or response)
+        if previous.get('return_reaction_movement') and 'reaction_movement_result' in previous:
+            from services.combat_banishment_return_reaction_move_service import reaction_return_fields
+            previous.update(reaction_return_fields(response))
         if previous.get('ai_return'):
             from services.combat_banishment_return_ai_service import ai_return_fields
             previous.update(ai_return_fields(response))
