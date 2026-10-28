@@ -3,22 +3,17 @@ api.combat.ai_turn_spell — AI spell-casting branch for combat turns.
 """
 from copy import deepcopy
 
-from sqlalchemy import select
 from sqlalchemy.orm.attributes import flag_modified
 
 from api.combat._shared import _get_ts, _save_ts
-from api.combat.ai_turn_utils import advance_ai_turn, build_counterspell_prompt, resolve_ai_end_of_turn
-from models import Character, CombatState, GameLog
+from api.combat.ai_turn_utils import build_counterspell_prompt, resolve_ai_end_of_turn
+from models import Character, GameLog
 from services.character_roster import CharacterRoster
-from services.combat_ai_spell_service import resolve_ai_spell_action, resolve_ai_spell_level
+from services.combat_ai_spell_service import resolve_ai_spell_level
 from services.combat_narrator import narrate_action
-from services.combat_service import CombatService
 from services.dnd_rules import _normalize_class
 from services.spell_service import spell_service
 from services.state_revision_service import commit_revisioned
-
-svc = CombatService()
-
 
 def _compact_dict(data: dict) -> dict:
     return {
@@ -108,21 +103,6 @@ def find_resumable_spell_reaction(combat, actor_id: str):
         ):
             return str(reactor_id), dict(state or {}), pending
     return None, None, None
-
-
-async def _check_ai_spell_combat_outcome(db, session, enemies: list, all_characters: list):
-    party_hps = []
-    for character in all_characters:
-        character_id = character.get("id")
-        if not character_id:
-            continue
-        db_character = await db.get(Character, str(character_id))
-        party_hps.append(
-            db_character.hp_current
-            if db_character
-            else int(character.get("hp_current") or 0)
-        )
-    return svc.check_combat_over(enemies, max(party_hps, default=0))
 
 
 async def _refresh_hit_defender(db, resolution, session=None):
@@ -278,9 +258,18 @@ async def handle_ai_spell_action(
 
     from services.combat_spell_save_phase_service import SpellSavePending
     from services.combat_ai_spell_hit_service import AiSpellHitPending
+    from services.combat_death_save_service import turn_token
+    from services.combat_banishment_return_ai_spell_service import (
+        AiSpellReturnPending, begin_ai_spell_return, resolve_or_restore_ai_spell, finish_ai_spell_turn,
+        merge_spell_prefix,
+    )
+    cast_saved = {**deepcopy(resume_cast or {}), 'decision': deepcopy(decision),
+        'decided_target_id': decided_target_id, 'decided_reason': decided_reason,
+        'actor_derived': deepcopy(actor_derived), 'turn_token': turn_token(combat)}
     try:
-        spell_resolution = await resolve_ai_spell_action(
+        spell_resolution = await resolve_or_restore_ai_spell(
             db,
+            resume_cast=resume_cast,
             session=session,
             actor_name=actor_name,
             is_enemy=is_enemy,
@@ -299,10 +288,13 @@ async def handle_ai_spell_action(
             combat=combat, resume_save=(resume_cast or {}).get('save_resolution'),
             resume_hit=(resume_cast or {}).get('hit_resolution'),
         )
+    except AiSpellReturnPending as waiting:
+        return await begin_ai_spell_return(db, session=session, combat=combat, actor_id=actor_id,
+            actor_name=actor_name, saved={**cast_saved, 'hit_resolution': waiting.context})
     except (SpellSavePending, AiSpellHitPending) as waiting:
         from services.combat_death_save_service import turn_token
         defense = isinstance(waiting, AiSpellHitPending)
-        saved = {'decision': deepcopy(decision), 'decided_target_id': decided_target_id,
+        saved = {**cast_saved, 'decision': deepcopy(decision), 'decided_target_id': decided_target_id,
             'decided_reason': decided_reason, 'actor_derived': deepcopy(actor_derived),
             'turn_token': turn_token(combat),
             'hit_resolution' if defense else 'save_resolution': waiting.context}
@@ -324,7 +316,7 @@ async def handle_ai_spell_action(
             decision_label = '专注不屈'
         elif aftermath:
             decision_label = '伤后反应与豁免'
-        return {'action': 'reaction_prompt', 'pending_save': True, 'pending_defense': defense,
+        return merge_spell_prefix(cast_saved, {'action': 'reaction_prompt', 'pending_save': True, 'pending_defense': defense,
             'pending_concentration': concentrating,
             'pending_after_damage': aftermath,
             'actor_id': actor_id, 'actor_name': actor_name,
@@ -333,9 +325,30 @@ async def handle_ai_spell_action(
             **({'target_results': ray_target_results(visible)} if seq else {}),
             'player_targeted': True, 'player_can_react': True, 'reaction_prompt': waiting.prompt,
             'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
-            'combat_over': False, 'entity_positions': dict(combat.entity_positions or {})}
+            'combat_over': False, 'entity_positions': dict(combat.entity_positions or {})})
     if spell_resolution is None:
         return None
+    from services.combat_ai_spell_concentration_service import advance_ai_spell_concentration
+    prompt = await advance_ai_spell_concentration(db, session=session, combat=combat,
+        actor_id=actor_id, saved=cast_saved, resolution=spell_resolution)
+    if prompt:
+        from dataclasses import asdict
+        cast_saved['completed_resolution'] = asdict(spell_resolution)
+        caster_turn = _get_ts(combat, actor_id)
+        caster_turn['ai_spell_continuation'] = deepcopy(cast_saved)
+        _save_ts(combat, actor_id, caster_turn)
+        await commit_revisioned(db, session, session_changed=False, combat_changed=True)
+        return merge_spell_prefix(cast_saved, {'action': 'reaction_prompt', 'actor_id': actor_id, 'actor_name': actor_name,
+            'pending_save': True, 'pending_concentration': True, 'reaction_prompt': prompt,
+            'player_can_react': True, 'damage': spell_resolution.damage, 'target_state': spell_resolution.target_state,
+            'aoe_results': spell_resolution.aoe_results,
+            'narration': f'{spell_name}伤害已结算，等待目标的专注不屈选择。',
+            'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
+            'combat_over': False, 'outcome': None, 'entity_positions': dict(combat.entity_positions or {})})
+    from services.combat_banishment_return_hazard_service import has_unfinished_returns
+    if has_unfinished_returns(combat):
+        return await begin_ai_spell_return(db, session=session, combat=combat, actor_id=actor_id,
+            actor_name=actor_name, saved=cast_saved, resolution=spell_resolution)
     if (resume_cast or {}).get('hit_resolution') or spell_resolution.target_results:
         await _refresh_hit_defender(db, spell_resolution, session)
     spell_turn = _get_ts(combat, actor_id)
@@ -406,41 +419,10 @@ async def handle_ai_spell_action(
     for log in tick_logs:
         db.add(log)
 
-    advance_result = await advance_ai_turn(combat, session, db, turn_order, next_index) or {}
-    if (resume_cast or {}).get('hit_resolution') or spell_resolution.target_results:
-        # The log records the hit; live state must include the following turn start.
-        await _refresh_hit_defender(db, spell_resolution, session)
-    from services.encounter_objectives import automatic_objective
-    combat_over, outcome = (False, None) if automatic_objective(combat) or advance_result.get('pending_save') else await _check_ai_spell_combat_outcome(
-        db,
-        session,
-        enemies,
-        all_characters,
-    )
-    if combat_over:
-        from services.combat_banishment_service import finish_combat_banishments
-        if not await finish_combat_banishments(db, session=session, combat=combat):
-            combat_over, outcome = False, None
-    if combat_over:
-        from services.combat_source_maneuver_service import expire_source_maneuvers
-        await expire_source_maneuvers(db, session, combat, clear=True)
-        session.combat_active = False
-        old_combat = (
-            await db.execute(select(CombatState).where(CombatState.session_id == session_id))
-        ).scalars().first()
-        if old_combat:
-            await db.delete(old_combat)
-
     flag_modified(session, "game_state")
     from services.combat_source_maneuver_service import refresh_goading_snapshots
     await refresh_goading_snapshots(db, session, spell_resolution.target_state, spell_resolution.aoe_results)
-    await commit_revisioned(
-        db,
-        session,
-        session_changed=bool(combat_over),
-        combat_changed=True,
-    )
-    return {
+    result = {
         "actor_name": actor_name,
         "actor_id": actor_id,
         "narration": narration,
@@ -450,12 +432,11 @@ async def handle_ai_spell_action(
         "target_new_hp": spell_resolution.target_new_hp,
         "target_state": spell_resolution.target_state,
         "spell_result": spell_dice_result,
-        **advance_result,
         "target_results": spell_resolution.target_results,
         "dice_result": spell_dice_result,
-        "next_turn_index": next_index,
-        "round_number": combat.round_number,
-        "combat_over": combat_over,
-        "outcome": outcome,
         "entity_positions": dict(combat.entity_positions or {}),
     }
+    result = await finish_ai_spell_turn(db, session=session, combat=combat, actor_id=actor_id,
+        actor_name=actor_name, saved=cast_saved, result=merge_spell_prefix(cast_saved, result))
+    await commit_revisioned(db, session, session_changed=bool(result.get('combat_over')), combat_changed=True)
+    return result

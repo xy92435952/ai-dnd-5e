@@ -41,6 +41,11 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
     state = session.game_state or {}
     enemies = list(state.get('enemies', []))
     context = await build_ai_turn_context(db, session, combat, caster_id, current.get('name', ''), enemies)
+    choices = saved.setdefault('return_receipts', [])
+    if not any(row['pending_reaction_id'] == req.pending_reaction_id for row in choices):
+        choices.append({'actor_id': str(character.id), 'pending_reaction_id': req.pending_reaction_id,
+            'payload': reaction_command_payload(req), 'kind': req.reaction_type,
+            'effect': {**deepcopy(effect or {}), **({'save': deepcopy(save)} if save is not None else {})}})
     seq = (saved.get('hit_resolution') or {}).get('ray_sequence')
     if seq is not None:
         from services.combat_ray_spell_service import remember_ray_choice
@@ -55,6 +60,9 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
                 context['enemies_alive'], context['all_characters'], enemy=context['enemy_ref'], resume_cast=saved)
             if result is None:
                 raise HTTPException(409, '已支付的AI法术无法继续结算，请刷新。')
+            from services.combat_banishment_return_ai_spell_service import decorate_ai_spell_return
+            result = await decorate_ai_spell_return(db, session=session, combat=combat,
+                actor_id=caster_id, token=saved['turn_token'], result=result)
             if automatic_objective(combat) and not result.get('pending_save'):
                 over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
                     enemies=list((session.game_state or {}).get('enemies', [])),
@@ -101,9 +109,40 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
             if seq is not None:
                 from services.combat_ray_aftermath_service import refresh_ray_aftermath_receipts
                 await refresh_ray_aftermath_receipts(db, session, combat, seq, response)
+            if result.get('return_spell') or saved.get('damage_concentration'):
+                await sync_ai_spell_choices(db, session=session, combat=combat, saved=saved, result=result)
+                from services.combat_command_service import combat_receipt
+                response = combat_receipt(session, f'reaction:{req.pending_reaction_id}').response
         await commit_revisioned(db, session, session_changed=bool(result.get('combat_over')), combat_changed=True)
     except BaseException:
         await db.rollback()
         raise
     await _broadcast_ai_turn_result(session, combat, db, result, user_id)
     return response
+
+
+async def sync_ai_spell_choices(db, *, session, combat, saved, result):
+    """Advance earlier decisions with their own costs and dice, keeping raw prompts for projection."""
+    from models import Character
+    from services.combat_ray_concentration_service import concentration_response
+    sequence = (saved.get('hit_resolution') or {}).get('ray_sequence') or {}
+    choices = {row['pending_reaction_id']: row for row in sequence.get('reactions', [])}
+    choices.update({row['pending_reaction_id']: row for row in saved.get('return_receipts', [])})
+    for row in choices.values():
+        actor = await db.get(Character, row['actor_id'])
+        if not actor:
+            continue
+        effect = deepcopy(row['effect'])
+        answer = {**deepcopy(result), 'reaction_type': row['kind'], 'reaction_resolved': True,
+            'pending_reaction_id': row['pending_reaction_id'],
+            'class_resources': dict(actor.class_resources or {}), 'remaining_slots': dict(actor.spell_slots or {}),
+            'reaction_effect': {**effect, 'class_resources': dict(actor.class_resources or {})}}
+        save = effect.get('save') or {}
+        if save.get('indomitable'):
+            answer['dice_roll'] = {'faces': 20, 'result': save['indomitable'].get('rolled_result', save['d20']),
+                'rolls': save['indomitable']['rolls'], 'count': len(save['indomitable']['rolls']), 'label': '不屈：法术豁免'}
+        concentration_response(answer, effect)
+        remember_combat_response(session, key=f"reaction:{row['pending_reaction_id']}", combat_id=str(combat.id),
+            actor_id=row['actor_id'], payload=row['payload'], response=answer)
+    from services.combat_ray_aftermath_service import refresh_ray_aftermath_receipts
+    await refresh_ray_aftermath_receipts(db, session, combat, sequence, result)

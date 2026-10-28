@@ -169,6 +169,13 @@ async def ai_combat_turn(
                 from services.combat_ai_budget_service import merge_action_results
                 saved_ai = (_get_ts(combat, original_actor).get('ai_attack_continuation') or {}) if combat else {}
                 action_results = deepcopy(saved_ai.get('return_prefix') or [])
+                if combat:
+                    current_ai = _get_ts(combat, original_actor)
+                    spell_prefix = current_ai.pop('ai_spell_return_prefix', None) or {}
+                    if spell_prefix.get('turn_token') == original_token:
+                        action_results = deepcopy(spell_prefix['results'])
+                        from services.combat_turn_state_service import save_turn_state
+                        save_turn_state(combat, original_actor, current_ai)
                 while True:
                     step = await _ai_combat_turn_locked(session_id, req, db, session, user_id)
                     action_results.append(step)
@@ -198,6 +205,8 @@ async def ai_combat_turn(
                         result = returning
                         over = bool(result.get('combat_over'))
                 if combat:
+                    from services.combat_banishment_return_ai_spell_service import save_spell_prefix
+                    save_spell_prefix(combat, original_actor, action_results[:-1])
                     from services.combat_turn_state_service import save_turn_state
                     current_ai = _get_ts(combat, original_actor)
                     if any((current_ai.get('ai_attack_continuation') or {}).get(key)

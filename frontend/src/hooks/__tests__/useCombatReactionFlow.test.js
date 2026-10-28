@@ -4,6 +4,31 @@ const { useReaction } = vi.hoisted(() => ({ useReaction: vi.fn() }))
 vi.mock('../../api/client', () => ({ gameApi: { useReaction } }))
 import { useCombatReactionFlow } from '../useCombatReactionFlow'
 
+it.each(['arrival', 'concentration', 'continue', 'complete'])('recovers an AI spell choice after remount (%s)', async phase => {
+  sessionStorage.clear()
+  useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  const prompt = { trigger: 'failed_saving_throw', pending_reaction_id: 'ai-spell-check',
+    reactor_character_id: 'hero', combat_id: 'battle', damage_applied: true, applied_damage: 12 }
+  const first = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: prompt })))
+  await act(async () => first.result.current.handleReaction('decline'))
+  const original = useReaction.mock.calls[0]
+  first.unmount()
+  const waiting = phase === 'arrival' || phase === 'concentration'
+  const next = waiting ? { trigger: 'failed_saving_throw', pending_reaction_id: 'next-choice',
+    reactor_character_id: 'hero', combat_id: 'battle' } : null
+  useReaction.mockResolvedValue({ reaction_resolved: true, return_spell: true, ai_return: true,
+    ai_turn_resumable: phase === 'continue', ai_return_complete: phase === 'complete',
+    pending_save: waiting, pending_concentration: phase === 'concentration', reaction_prompt: next,
+    banishment_return: { pending_reaction_id: phase === 'arrival' ? 'next-choice' : null } })
+  const deps = props({ reactionPrompt: null })
+  const restored = renderHook(() => useCombatReactionFlow(deps))
+  await act(async () => restored.result.current.handleReaction('indomitable'))
+  expect(useReaction.mock.calls[1]).toEqual(original)
+  expect(deps.setReactionPrompt).toHaveBeenCalledWith(next)
+  expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: !waiting })
+  expect(restored.result.current.reactionRetryPending).toBe(false)
+})
+
 it.each(['return', 'push', 'done'])('recovers AI push arrivals without advancing an unresolved parent (%s)', async phase => {
   sessionStorage.clear()
   useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))

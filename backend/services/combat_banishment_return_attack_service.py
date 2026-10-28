@@ -17,7 +17,8 @@ RETURN_FIELDS = ('banishment_return', 'return_attack', 'pending_return_placement
 def return_attack_fields(root):
     if root.get('return_spell'):
         from services.combat_banishment_return_spell_service import spell_return_fields
-        return spell_return_fields(root)
+        from services.combat_banishment_return_ai_service import ai_return_fields
+        return {**spell_return_fields(root), **ai_return_fields(root)}
     if root.get('return_reaction_movement'):
         from services.combat_banishment_return_reaction_move_service import reaction_return_fields
         return reaction_return_fields(root)

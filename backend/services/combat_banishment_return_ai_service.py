@@ -196,7 +196,7 @@ async def update_ai_return_receipt(db, *, session, combat, actor_id, token, resu
     await refresh_attack_return_state(db, session, combat, response, actor_id)
     from services.combat_banishment_return_command_service import command_frame, save_command_frame
     frame = command_frame(combat)
-    if frame and frame['kind'] == 'ai_attack' and frame['key'] == key:
+    if frame and frame['kind'] in {'ai_attack', 'ai_spell'} and frame['key'] == key:
         frame['response'] = deepcopy(response)
         save_command_frame(combat, frame)
     remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=actor_id,
