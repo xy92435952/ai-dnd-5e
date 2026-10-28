@@ -169,7 +169,8 @@ async def apply_pushing(db, *, session, combat, pending, enemies, target_state):
     # A weapon hit can already be waiting on concentration. Never overwrite
     # that saved Indomitable prompt with the destination's environmental save.
     from services.combat_active_aftermath_service import concentration_prompts
-    if concentration_prompts(combat, maneuver['source_id'], pending['pending_attack_id']):
+    from services.combat_banishment_return_push_service import active_push_return_due
+    if concentration_prompts(combat, maneuver['source_id'], pending['pending_attack_id']) or active_push_return_due(combat, pending):
         result['pending_movement'] = True
         await _summarize_push(db, session, combat, enemies, identity, result, target_state)
     else:
@@ -182,12 +183,17 @@ async def apply_pushing(db, *, session, combat, pending, enemies, target_state):
 
 async def advance_pushing(db, *, session, combat, pending, enemies, target_state, progress):
     from services.combat_hazard_decision_service import hazard_with_choice
+    from services.combat_banishment_return_push_service import active_push_return_due
     identity, result, plan = str(pending['target_id']), progress['result'], progress['plan']
     result['pending_movement'] = False
     ready_prompt = None
     origin = pending.get('attack_origin') or {}
     linked = origin.get('kind') == 'movement_attack'
     depth = origin['movement_depth'] + 1 if linked else 0
+    if active_push_return_due(combat, pending):
+        result['pending_movement'] = True
+        await _summarize_push(db, session, combat, enemies, identity, result, target_state)
+        return result
     from services.combat_banishment_service import is_banished
     if is_banished(await _entity(db, session, enemies, identity)):
         positions = dict(combat.entity_positions or {})
@@ -241,6 +247,9 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
             if hazard:
                 result['hazards'].append(hazard)
             progress['phase'] = 'ready'
+            if active_push_return_due(combat, pending):
+                result['pending_movement'] = True
+                break
         # Forced displacement itself never invokes opportunity attacks. Ready
         # actions still observe movement; a readied *voluntary* move can provoke.
         session.game_state = {**session.game_state, 'enemies': enemies}
@@ -268,6 +277,9 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
             result['blocked_by'] = 'interrupted'
             break
         progress.update(cursor=progress['cursor'] + 1, phase='enter', position=deepcopy(point))
+        if active_push_return_due(combat, pending):
+            result['pending_movement'] = True
+            break
     await _summarize_push(db, session, combat, enemies, identity, result, target_state)
     if ready_prompt:
         from services.combat_pushing_move_continuation_service import pause_pushing

@@ -204,11 +204,12 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
         retaliation.update(target_new_hp=source.hp_current,
             target_state={**retaliation.get('target_state', {}), **live_target_state(source)})
     prompts = await aftermath_prompts(db, combat, owner_id, pending['pending_attack_id'])
-    if not prompts and frame.get('pushing'):
+    from services.combat_banishment_return_hazard_service import has_unfinished_returns
+    returns_first = has_unfinished_returns(combat) and (pending.get('attack_origin') or {}).get('kind') != 'ai_attack'
+    if not prompts and frame.get('pushing') and not returns_first:
         from services.combat_pushing_hazard_service import advance_saved_push
         await advance_saved_push(db, session=session, combat=combat, frame=frame, root=root)
         prompts = await aftermath_prompts(db, combat, owner_id, pending['pending_attack_id'])
-    from services.combat_banishment_return_hazard_service import has_unfinished_returns
     returns_first = has_unfinished_returns(combat) and (pending.get('attack_origin') or {}).get('kind') != 'ai_attack'
     if not prompts and not returns_first:
         offered = await advance_after_events(db, session, combat, source, frame, root)

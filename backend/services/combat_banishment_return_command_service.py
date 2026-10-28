@@ -255,6 +255,10 @@ async def refresh_return_command_receipts(db, session, combat, command_id, respo
             from services.combat_banishment_return_attack_service import refresh_attack_return_state
             await refresh_attack_return_state(db, session, combat, previous, str(record.actor_character_id))
         if previous.get('return_attack'):
+            from services.combat_banishment_return_push_service import pushing_return_fields
+            previous.update(pushing_return_fields(response))
+            if (previous.get('dice_result') or {}).get('maneuver_effect') and pushing_return_fields(response):
+                previous['dice_result']['maneuver_effect'] = deepcopy(response['maneuver_effect'])
             from services.combat_banishment_return_attack_service import refresh_attack_return_state
             await refresh_attack_return_state(db, session, combat, previous, str(record.actor_character_id))
             if 'can_smite' in previous:

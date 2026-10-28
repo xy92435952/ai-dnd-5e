@@ -22,7 +22,8 @@ def return_attack_fields(root):
         return {**{field: deepcopy(root.get(field)) for field in RETURN_FIELDS if field not in {'return_attack', 'can_smite'}},
             'return_movement': True, 'movement_result': deepcopy({key: value for key, value in root.items() if key != 'movement_result'})}
     if root.get('return_attack'):
-        return {field: deepcopy(root.get(field)) for field in RETURN_FIELDS}
+        from services.combat_banishment_return_push_service import pushing_return_fields
+        return {**{field: deepcopy(root.get(field)) for field in RETURN_FIELDS}, **pushing_return_fields(root)}
     if root.get('ai_return'):
         from services.combat_banishment_return_ai_service import ai_return_fields
         return {**{field: deepcopy(root.get(field)) for field in RETURN_FIELDS if field != 'return_attack'},
@@ -63,7 +64,13 @@ async def finish_attack_return(db, *, session, combat, frame):
         # Finish the actual returns before offering retaliation or the next
         # sweep. Those later effects may now be impossible (dead/absent actor).
         root = frame['response']
-        prompt = await advance_after_events(db, session, combat, source, aftermath, root)
+        from services.combat_banishment_return_push_service import resume_return_push
+        prompt, push_handoff = await resume_return_push(db, session, combat, frame)
+        if prompt and not push_handoff:
+            save_command_frame(combat, frame)
+            return {}, prompt, False
+        if not prompt:
+            prompt = await advance_after_events(db, session, combat, source, aftermath, root)
         attach_sweep(root, await sweep_result(db, session, aftermath))
         state = get_turn_state(combat, source.id)
         if prompt:
@@ -72,12 +79,14 @@ async def finish_attack_return(db, *, session, combat, frame):
             state[FRAME] = aftermath
             state['pending_attack'] = {**deepcopy(aftermath['pending']), **waiting_flags([prompt])}
             save_turn_state(combat, source.id, state)
-            return {**waiting_flags([prompt]), 'combat_over': False, 'outcome': None,
+            return {**waiting_flags([prompt]), 'pending_movement': bool(aftermath.get('pushing')),
+                'combat_over': False, 'outcome': None,
                 'reaction_prompt': prompt, 'can_smite': False}, prompt, True
         state.pop(FRAME, None)
         state.pop('pending_attack', None)
         save_turn_state(combat, source.id, state)
         frame['attack_aftermath'] = None
+        root.update(**waiting_flags([]), pending_movement=False)
         save_command_frame(combat, frame)
     while True:
         followups = await finish_attack_followups(db, session=session, combat=combat,
