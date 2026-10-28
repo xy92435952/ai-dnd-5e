@@ -46,6 +46,8 @@ async def begin_attack_return(db, *, session, combat, player, pending, response,
     from services.combat_turn_state_service import get_turn_state
     frame['attack_aftermath'] = deepcopy(aftermath or get_turn_state(combat, str(player.id)).get(FRAME))
     frame['previous_returns'] = deepcopy(response.get('banishment_return') or {})
+    from services.combat_banishment_return_nested_push_service import capture_push_nested_return
+    await capture_push_nested_return(db, session, combat, frame)
     save_command_frame(combat, frame)
     return await finish_return_command(db, session=session, combat=combat)
 

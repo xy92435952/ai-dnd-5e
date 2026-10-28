@@ -15,11 +15,16 @@ def push_return_scope(execute):
     @wraps(execute)
     async def scoped(db, *, pending, **kwargs):
         origin = pending.get('attack_origin') or {}
-        token = _owner.set(str(pending['target_id']) if origin.get('kind') in {None, 'ai_attack'} else None)
+        supported = origin.get('kind') in {None, 'ai_attack'}
+        token = _owner.set(str(pending['target_id']) if supported else None)
+        from services.combat_banishment_return_nested_move_service import _return_route_frames
+        route_token = _return_route_frames.set(_return_route_frames.get() | {(str(pending['target_id']), 0)}
+            if supported else _return_route_frames.get())
         try:
             return await execute(db, pending=pending, **kwargs)
         finally:
             _owner.reset(token)
+            _return_route_frames.reset(route_token)
     return scoped
 
 

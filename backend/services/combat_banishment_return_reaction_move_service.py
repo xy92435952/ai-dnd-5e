@@ -12,10 +12,20 @@ from services.combat_banishment_return_move_service import ordinary_return_due, 
 _owner = ContextVar('return_reaction_route', default=None)
 
 
+def reaction_returns_pending(combat):
+    from services.combat_banishment_return_command_service import command_frame
+    from services.combat_banishment_return_hazard_service import has_unfinished_returns
+    frame = command_frame(combat) or {}
+    # A paid push resumes inside its existing return command. A second arrival
+    # must suspend the nested route again, without starting a competing command.
+    pushing = frame.get('kind') in {'active_attack', 'ai_attack'} and (frame.get('attack_aftermath') or {}).get('pushing')
+    return ordinary_return_due(combat) or bool(pushing and has_unfinished_returns(combat))
+
+
 def reaction_return_due(combat, source):
     from services.combat_banishment_return_nested_move_service import ready_return_source
     return bool(((source or {}).get('kind') == 'maneuver' or ready_return_source(combat, source))
-        and ordinary_return_due(combat))
+        and reaction_returns_pending(combat))
 
 
 def reaction_return_scope(execute):
@@ -43,7 +53,7 @@ async def defer_reaction_move_return(db, session, combat, character, pending, da
     eligible = bool(owner and ((frame and frame.get('kind') == 'reaction'
         and ((frame.get('source') or {}).get('kind') == 'maneuver' or ready_return_source(combat, frame['source'])))
         or (not frame and _owner.get() == str(owner))))
-    if not eligible or not ordinary_return_due(combat):
+    if not eligible or not reaction_returns_pending(combat):
         return False
     state = get_turn_state(combat, owner)
     state[AFTER] = {'target_id': str(character.id), 'pending_hit': deepcopy(pending), 'damage': damage,

@@ -197,6 +197,8 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
     if actor:
         refresh_actor_fields(response, actor)
     if frame['kind'] in {'active_attack', 'ai_attack'}:
+        if (frame.get('attack_aftermath') or {}).get('pushing'):
+            response['pending_movement'] = True
         from services.combat_banishment_return_attack_service import refresh_attack_return_state
         await refresh_attack_return_state(db, session, combat, response, frame['actor_id'])
     await refresh_linked_effects(db, session, combat, response)
@@ -220,6 +222,8 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
         from services.combat_banishment_return_push_service import sync_ai_push_return, pushing_return_fields
         response.update(pushing_return_fields(response))
         await sync_ai_push_return(db, session, combat, frame, response)
+    from services.combat_banishment_return_nested_push_service import sync_push_nested_receipts
+    await sync_push_nested_receipts(db, session, combat, frame, response)
     await refresh_return_command_receipts(db, session, combat, frame['id'], response)
     if frame['kind'] == 'ordinary_move':
         from services.combat_banishment_return_move_service import link_move_return_receipts, resume_move_after_return

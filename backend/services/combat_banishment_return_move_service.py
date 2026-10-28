@@ -30,7 +30,8 @@ def ordinary_return_due(combat, req=None):
 
 
 def moving_hit_return_pending(combat, owner):
-    return ordinary_return_due(combat) and bool(get_turn_state(combat, owner).get(AFTER))
+    from services.combat_banishment_return_reaction_move_service import reaction_returns_pending
+    return reaction_returns_pending(combat) and bool(get_turn_state(combat, owner).get(AFTER))
 
 
 async def defer_moving_hit_return(db, session, combat, character, pending, damage, *, receipts=()):

@@ -130,6 +130,8 @@ async def begin_ai_return(db, *, session, combat, actor_id, token, response,
     frame['completed_turn'] = completed_turn
     if push_aftermath:
         frame.update(ai_push=True, attack_aftermath=deepcopy(push_aftermath), attack_pending=deepcopy(push_aftermath['pending']))
+        from services.combat_banishment_return_nested_push_service import capture_push_nested_return
+        await capture_push_nested_return(db, session, combat, frame)
     frame['previous_returns'] = deepcopy((old.response or {}).get('banishment_return') or {}) if old else {}
     save_command_frame(combat, frame)
     result = await finish_return_command(db, session=session, combat=combat)

@@ -35,6 +35,8 @@ def ready_return_source(combat, source):
         source = parent.get('source') or {}
         if parent.get('kind') == 'reaction' and source.get('kind') == 'maneuver':
             return True
+        if parent.get('kind') == 'pushing' and source.get('kind') == 'pushing':
+            return True
     return False
 
 
@@ -68,7 +70,7 @@ async def capture_nested_return(db, session, combat, root_owner, *, root_kind=No
     return saved, receipts
 
 
-async def resume_nested_return(db, session, combat, frame):
+async def resume_nested_return(db, session, combat, frame, *, return_chain=False):
     from services.combat_incoming_attack_service import offer_after_incoming_damage
     from services.combat_ready_move_continuation_service import advance_movement_chain
     from services.character_control_service import character_operator
@@ -92,6 +94,6 @@ async def resume_nested_return(db, session, combat, frame):
             waiting = await offer_after_incoming_damage(db, session, combat, target, after['pending_hit'], after['damage'])
     actor = await db.get(Character, frame['actor_id'])
     operator = await character_operator(db, session, actor) if actor else await ai_combat_driver_user_id(db, session)
-    _, _, result = await advance_movement_chain(db, session=session, combat=combat,
+    chain = await advance_movement_chain(db, session=session, combat=combat,
         owner_id=deepest['owner_id'], frame=deepest['frame'], waiting=waiting, user_id=operator)
-    return result
+    return chain if return_chain else chain[2]

@@ -42,7 +42,8 @@ def pushing_prompts(combat, owner_id, attack_id):
         frame = movement_frame(combat, identity, 0) or {}
         source = frame.get('source') or {}
         if (frame.get('kind') == 'pushing' and source.get('owner_id') == str(owner_id)
-                and source.get('pending_attack_id') == attack_id and frame.get('prompt')):
+                and source.get('pending_attack_id') == attack_id and frame.get('prompt')
+                and frame['prompt'].get('trigger') != 'return_checkpoint'):
             prompts.append({**deepcopy(frame['prompt']), 'pending_pushing': True})
     return prompts
 
