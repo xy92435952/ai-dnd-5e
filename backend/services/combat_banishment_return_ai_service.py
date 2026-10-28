@@ -80,7 +80,10 @@ async def link_incoming_receipts(db, session, combat, actor_id, response):
 
 
 def ai_return_fields(response):
-    return {key: deepcopy(response.get(key)) for key in AI_FIELDS} if response.get('ai_return') else {}
+    if not response.get('ai_return'):
+        return {}
+    from services.combat_banishment_return_push_service import pushing_return_fields
+    return {**{key: deepcopy(response.get(key)) for key in AI_FIELDS}, **pushing_return_fields(response)}
 
 
 def identity(combat_id, token):
@@ -107,7 +110,7 @@ async def replay_ai_return(db, session, combat, req):
 
 
 async def begin_ai_return(db, *, session, combat, actor_id, token, response,
-        continuation=None, completed_turn=False):
+        continuation=None, completed_turn=False, push_aftermath=None):
     if not has_unfinished_returns(combat):
         return None
     from services.combat_banishment_return_command_service import (
@@ -125,6 +128,8 @@ async def begin_ai_return(db, *, session, combat, actor_id, token, response,
             'ai_turn_resumable': False, 'next_turn_index': combat.current_turn_index,
             'round_number': combat.round_number})
     frame['completed_turn'] = completed_turn
+    if push_aftermath:
+        frame.update(ai_push=True, attack_aftermath=deepcopy(push_aftermath), attack_pending=deepcopy(push_aftermath['pending']))
     frame['previous_returns'] = deepcopy((old.response or {}).get('banishment_return') or {}) if old else {}
     save_command_frame(combat, frame)
     result = await finish_return_command(db, session=session, combat=combat)
@@ -145,6 +150,9 @@ async def check_ai_outcome(db, session, combat):
 
 async def finish_ai_return(db, *, session, combat, frame):
     from services.combat_turn_start_hazard_service import _begin_return_consequences
+    if frame.get('ai_push'):
+        from services.combat_banishment_return_push_service import finish_ai_push_return
+        return await finish_ai_push_return(db, session, combat, frame)
     over, outcome = False, None
     if frame.get('completed_turn'):
         while True:
@@ -154,10 +162,10 @@ async def finish_ai_return(db, *, session, combat, frame):
             prompt = await _begin_return_consequences(db, session=session, combat=combat,
                 owner_id=frame['turn']['actor_id'], after={'kind': 'banishment_command', 'command_id': frame['id']})
             if prompt:
-                return {}, prompt
+                return {}, prompt, False
     return {'ai_turn_resumable': not frame.get('completed_turn'),
         'ai_return_complete': bool(frame.get('completed_turn')),
-        'combat_over': over, 'outcome': outcome}, None
+        'combat_over': over, 'outcome': outcome}, None, False
 
 
 async def update_ai_return_receipt(db, *, session, combat, actor_id, token, result):
@@ -180,6 +188,8 @@ async def update_ai_return_receipt(db, *, session, combat, actor_id, token, resu
             db, session, combat, viewer_character_id=actor_id)}
     if response['banishment_return'].get('pending_reaction_id'):
         response['ai_turn_resumable'] = False
+    from services.combat_banishment_return_push_service import pushing_return_fields
+    response.update(pushing_return_fields(response))
     from services.combat_banishment_return_attack_service import refresh_attack_return_state
     await refresh_attack_return_state(db, session, combat, response, actor_id)
     from services.combat_banishment_return_command_service import command_frame, save_command_frame

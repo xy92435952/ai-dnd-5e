@@ -4,6 +4,31 @@ const { useReaction } = vi.hoisted(() => ({ useReaction: vi.fn() }))
 vi.mock('../../api/client', () => ({ gameApi: { useReaction } }))
 import { useCombatReactionFlow } from '../useCombatReactionFlow'
 
+it.each(['return', 'push', 'done'])('recovers AI push arrivals without advancing an unresolved parent (%s)', async phase => {
+  sessionStorage.clear()
+  useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  const prompt = { trigger: 'failed_saving_throw', pending_reaction_id: 'ai-push-arrival',
+    reactor_character_id: 'hero', combat_id: 'battle' }
+  const first = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: prompt })))
+  await act(async () => first.result.current.handleReaction('decline'))
+  const original = useReaction.mock.calls[0]
+  first.unmount()
+  const next = phase === 'return' ? { pending_reaction_id: 'arrival-ready', reactor_character_id: 'hero' } : null
+  useReaction.mockResolvedValue({ reaction_resolved: true, attack_roll_resumed: true,
+    ai_return: true, ai_turn_resumable: phase === 'done',
+    pending_save: phase === 'return', pending_movement: phase === 'push', pending_pushing: phase === 'push',
+    reaction_prompt: next, banishment_return: { pending_reaction_id: phase === 'return' ? 'arrival-ready' : null },
+    maneuver_effect: { name: 'pushing', distance_ft: phase === 'done' ? 15 : 5 } })
+  const deps = props({ reactionPrompt: prompt })
+  const restored = renderHook(() => useCombatReactionFlow(deps))
+  await act(async () => restored.result.current.handleReaction('decline'))
+  expect(useReaction.mock.calls[1]).toEqual(original)
+  expect(deps.setReactionPrompt).toHaveBeenCalledWith(next)
+  expect(deps.showDice).not.toHaveBeenCalled()
+  expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: phase === 'done' })
+  expect(restored.result.current.reactionRetryPending).toBe(false)
+})
+
 it.each([[true, false], [false, false], [true, true], [false, true]])('keeps a route paused during return consequences (visible=%s, reaction=%s)', async (visible, reaction) => {
   sessionStorage.clear()
   const next = visible ? { pending_reaction_id: 'return-ready', reactor_character_id: 'hero' } : null

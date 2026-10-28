@@ -84,7 +84,8 @@ async def stage_active_aftermath(db, combat, actor, pending, *, session, damage,
         frame['pushing'] = deepcopy(pushing)
     prompts = await aftermath_prompts(db, combat, actor.id, pending['pending_attack_id'])
     from services.combat_banishment_return_hazard_service import has_unfinished_returns
-    returns_first = has_unfinished_returns(combat) and (pending.get('attack_origin') or {}).get('kind') != 'ai_attack'
+    returns_first = has_unfinished_returns(combat) and (
+        (pending.get('attack_origin') or {}).get('kind') != 'ai_attack' or (pending.get('maneuver') or {}).get('name') == 'pushing')
     if not prompts and not returns_first:
         prompt = await advance_after_events(db, session, combat, actor, frame)
         if prompt:
@@ -205,12 +206,14 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
             target_state={**retaliation.get('target_state', {}), **live_target_state(source)})
     prompts = await aftermath_prompts(db, combat, owner_id, pending['pending_attack_id'])
     from services.combat_banishment_return_hazard_service import has_unfinished_returns
-    returns_first = has_unfinished_returns(combat) and (pending.get('attack_origin') or {}).get('kind') != 'ai_attack'
+    returns_first = has_unfinished_returns(combat) and (
+        (pending.get('attack_origin') or {}).get('kind') != 'ai_attack' or (pending.get('maneuver') or {}).get('name') == 'pushing')
     if not prompts and frame.get('pushing') and not returns_first:
         from services.combat_pushing_hazard_service import advance_saved_push
         await advance_saved_push(db, session=session, combat=combat, frame=frame, root=root)
         prompts = await aftermath_prompts(db, combat, owner_id, pending['pending_attack_id'])
-    returns_first = has_unfinished_returns(combat) and (pending.get('attack_origin') or {}).get('kind') != 'ai_attack'
+    returns_first = has_unfinished_returns(combat) and (
+        (pending.get('attack_origin') or {}).get('kind') != 'ai_attack' or (pending.get('maneuver') or {}).get('name') == 'pushing')
     if not prompts and not returns_first:
         offered = await advance_after_events(db, session, combat, source, frame, root)
         if offered:
@@ -254,9 +257,13 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
         if has_unfinished_returns(combat):
             frame['receipts'].append({'key': f'reaction:{req.pending_reaction_id}',
                 'actor_id': str(character.id), 'payload': reaction_command_payload(req), **(receipt_context or {})})
-        root.update(await begin_attack_return(db, session=session, combat=combat,
-            player=source, pending=pending, response=root, aftermath=frame))
-    if root.get('return_attack'):
+        if (pending.get('attack_origin') or {}).get('kind') == 'ai_attack' and returns_first:
+            from services.combat_banishment_return_push_service import begin_ai_push_return
+            root.update(await begin_ai_push_return(db, session, combat, source, frame, root))
+        else:
+            root.update(await begin_attack_return(db, session=session, combat=combat,
+                player=source, pending=pending, response=root, aftermath=frame))
+    if root.get('return_attack') or root.get('ai_return'):
         from api.combat._shared import _build_combat_snapshot
         root.update(entity_positions=deepcopy(combat.entity_positions), combat=None if root['combat_over'] else
             await _build_combat_snapshot(db, session, combat, viewer_character_id=owner_id))
@@ -358,4 +365,8 @@ async def refresh_aftermath(db, *, session, combat, character, req, source, targ
         save_turn_state(combat, owner_id, state)
     remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=str(character.id),
         payload=reaction_command_payload(req), response=response)
+    if root.get('ai_return'):
+        from services.combat_banishment_return_ai_service import update_ai_return_receipt
+        await update_ai_return_receipt(db, session=session, combat=combat, actor_id=owner_id,
+            token=get_turn_state(combat, owner_id)['ai_start_token'], result=root)
     return response

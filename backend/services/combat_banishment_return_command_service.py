@@ -153,7 +153,7 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
     followups, handed_off = {}, False
     if not prompt and frame['kind'] == 'ai_attack':
         from services.combat_banishment_return_ai_service import finish_ai_return
-        followups, prompt = await finish_ai_return(db, session=session, combat=combat, frame=frame)
+        followups, prompt, handed_off = await finish_ai_return(db, session=session, combat=combat, frame=frame)
         over, outcome = followups.get('combat_over', False), followups.get('outcome')
     if not prompt and frame['kind'] == 'active_attack':
         from services.combat_banishment_return_attack_service import finish_attack_return
@@ -215,6 +215,10 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
         response = CombatActionResult.model_validate(response).model_dump(mode='json')
     remember_combat_response(session, key=frame['key'], combat_id=str(combat.id), actor_id=frame['actor_id'],
         payload=frame['payload'], response=response)
+    if frame.get('ai_push'):
+        from services.combat_banishment_return_push_service import sync_ai_push_return, pushing_return_fields
+        response.update(pushing_return_fields(response))
+        await sync_ai_push_return(db, session, combat, frame, response)
     await refresh_return_command_receipts(db, session, combat, frame['id'], response)
     if frame['kind'] == 'ordinary_move':
         from services.combat_banishment_return_move_service import link_move_return_receipts, resume_move_after_return

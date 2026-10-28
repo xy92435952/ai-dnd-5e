@@ -879,7 +879,7 @@ async def handle_ai_attack_action(
                         'ready_action_results': ready_action_results,
                         'opportunities': [{key: value for key, value in item.items() if key != 'log'}
                             for item in opportunity_attacks], 'concentration_checks': concentration_checks})
-                if followup['pending_movement']:
+                if followup['pending_movement'] or followup.get('ai_return'):
                     return followup
                 # An AI beneficiary can finish a safe move in the same atomic
                 # turn. Only a real nested choice needs a later HTTP resume.

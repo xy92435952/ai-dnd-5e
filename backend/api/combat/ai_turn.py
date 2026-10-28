@@ -200,7 +200,8 @@ async def ai_combat_turn(
                 if combat:
                     from services.combat_turn_state_service import save_turn_state
                     current_ai = _get_ts(combat, original_actor)
-                    if (current_ai.get('ai_attack_continuation') or {}).get('return_summary'):
+                    if any((current_ai.get('ai_attack_continuation') or {}).get(key)
+                            for key in ('return_summary', 'ai_aftermath_id')):
                         current_ai['ai_attack_continuation']['return_prefix'] = deepcopy(action_results[:-1])
                         save_turn_state(combat, original_actor, current_ai)
                     result = await update_ai_return_receipt(db, session=session, combat=combat,
