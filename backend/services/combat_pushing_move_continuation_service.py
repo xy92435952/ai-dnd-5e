@@ -55,7 +55,7 @@ async def advance_pushing_frame(db, session, combat, owner_id, frame, waiting):
     progress = frame['progress']
     entries = deepcopy(frame['ready_actions'])
     if not waiting:
-        entries = [entry for entry in entries if not entry.get('awaiting_attack')]
+        entries = [entry for entry in entries if not entry.get('awaiting_attack') and not entry.get('awaiting_return')]
         for entry in entries:
             entry.pop('reaction_prompt', None)
     progress['result']['ready_action_results'] = entries

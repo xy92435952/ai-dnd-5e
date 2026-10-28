@@ -110,14 +110,16 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
             prompt = await advance_ray_concentration(db, session=session, combat=combat,
                 checkpoint=checkpoint, application=application, origin=origin)
             if not prompt:
-                from services.combat_banishment_return_ai_spell_service import stage_ai_ray_return
-                stage_ai_ray_return(combat, context)
+                from services.combat_banishment_return_ready_spell_service import stage_ai_ray_returns
+                await stage_ai_ray_returns(db, session=session, combat=combat, caster_id=caster_id,
+                    caster_name=actor_name, context=context)
                 from services.combat_ray_aftermath_service import advance_ray_aftermath
                 prompt = await advance_ray_aftermath(db, session=session, combat=combat,
                     checkpoint=checkpoint, application=application, origin=origin,
                     caster_name=actor_name, spell_name=context['spell_name'])
                 if not prompt:
-                    stage_ai_ray_return(combat, context)
+                    await stage_ai_ray_returns(db, session=session, combat=combat, caster_id=caster_id,
+                        caster_name=actor_name, context=context)
             if prompt:
                 if ready:
                     from services.combat_ready_spell_hit_service import stage_ready_spell_hit
@@ -152,8 +154,9 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
             'dice_detail': deepcopy(application.dice_detail), 'target_state': snapshot})
         seq['index'] += 1
         context.pop('ray_damage', None)
-        from services.combat_banishment_return_ai_spell_service import stage_ai_ray_return
-        stage_ai_ray_return(combat, context, between=True)
+        from services.combat_banishment_return_ready_spell_service import stage_ai_ray_returns
+        await stage_ai_ray_returns(db, session=session, combat=combat, caster_id=caster_id,
+            caster_name=actor_name, context=context, between=True)
     results = seq['results']
     targets = ray_target_results(results)
     from services.combat_ray_absence_service import ray_summary

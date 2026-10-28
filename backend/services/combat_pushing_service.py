@@ -202,6 +202,9 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
         return result
     from services.combat_banishment_service import is_banished
     if is_banished(await _entity(db, session, enemies, identity)):
+        from services.combat_banishment_return_ready_spell_service import finish_absent_ready_returns
+        result['ready_action_results'] = await finish_absent_ready_returns(db, session, combat,
+            identity, depth, result['ready_action_results'])
         positions = dict(combat.entity_positions or {})
         positions.pop(identity, None)
         combat.entity_positions = positions
@@ -212,7 +215,8 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
     position = (combat.entity_positions or {}).get(identity)
     if position is None:
         raise HTTPException(409, '推离目标已不在战场，请刷新。')
-    if position != progress['position']:
+    displaced = position != progress['position']
+    if displaced and progress['phase'] != 'ready':
         result['blocked_by'] = 'interrupted'
         await _summarize_push(db, session, combat, enemies, identity, result, target_state)
         return result
@@ -266,6 +270,7 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
         from api.combat._shared import svc, _has_ally_adjacent_to, _resolve_opportunity_attacks
         ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
             moving_id=identity, old_pos=old, new_pos=point, combat_service=svc,
+            released_only=displaced,
             has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=_resolve_opportunity_attacks,
             allow_incoming_reactions=True, movement_owner_id=identity, movement_depth=depth)
         result['ready_action_results'].extend(ready)

@@ -122,7 +122,8 @@ async def _execute_combat_move(
     *, ai_controlled: bool = False,
 ):
     from services.combat_move_route_service import execute_move_route
-    if continuation and continuation.get('return_displaced'):
+    if (continuation and continuation.get('return_displaced')
+            and not any(row.get('awaiting_return') for row in continuation.get('ready_actions', []))):
         from services.combat_banishment_return_move_service import stop_displaced_return_route
         session = await get_session_or_404(session_id, db)
         combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
@@ -391,7 +392,7 @@ async def _execute_combat_move_segment(
         moved_distance = continuation['moved_distance']
         movement_stop = continuation['movement_stop']
         ready_action_results = [{key: value for key, value in entry.items() if key != 'reaction_prompt'}
-            for entry in continuation['ready_actions'] if not entry.get('awaiting_attack')]
+            for entry in continuation['ready_actions'] if not entry.get('awaiting_attack') and not entry.get('awaiting_return')]
     elif stand_result.stood_up:
         _save_ts(combat, req.entity_id, ts)
 
@@ -428,11 +429,11 @@ async def _execute_combat_move_segment(
         trigger = ready_triggers[index]
         # Nested movement may have displaced a participant; never restore its
         # old location or evaluate a stale departure/arrival at the new square.
-        if (combat.entity_positions or {}).get(trigger['target_id']) != trigger['to']:
-            continue
+        displaced = (combat.entity_positions or {}).get(trigger['target_id']) != trigger['to']
         new_ready_results = await resolve_ready_actions_for_movement(
             db=db, session=session, combat=combat,
             moving_id=trigger['target_id'], old_pos=trigger['from'], new_pos=trigger['to'],
+            released_only=displaced,
             combat_service=svc, has_ally_adjacent_to=_has_ally_adjacent_to,
             resolve_opportunity_attacks=_resolve_opportunity_attacks,
             allow_incoming_reactions=True, movement_owner_id=str(req.entity_id),

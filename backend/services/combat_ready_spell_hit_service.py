@@ -264,7 +264,7 @@ async def _resume_ready_hit(db, *, session, combat, character, req, effect, fram
             result = await confirm_pending_spell(db, session_id=str(session.id), combat_obj=combat,
                 caster=caster, caster_entity_id=caster_id, pending=pending, spell=spell,
                 state=session.game_state or {}, enemies=enemies, damage_values=None, session=session)
-        if not effect.get('ray_target_choice'):
+        if req is not None and not effect.get('ray_target_choice'):
             refresh_defender(result, character, req, effect)
         ready_result = finish_character_ready_spell(db=db, session=session, combat=combat, actor=caster,
             actor_id=caster_id, moving_id=ready['target_id'], ready_action=ready, spell=spell,
@@ -281,7 +281,8 @@ async def _resume_ready_hit(db, *, session, combat, character, req, effect, fram
             state=session.game_state or {}, enemies=enemies, enemies_alive=[],
             all_characters=[_character_ai_spell_snapshot(c) for c in await CharacterRoster(db, session).party()],
             combat=combat, **({'resume_save': context, 'ready_cast': ready} if frame.get('initial_save') else {'resume_hit': context}))
-        refresh_defender(result, character, req, effect)
+        if req is not None:
+            refresh_defender(result, character, req, effect)
         ready_result = finish_enemy_ready_spell(db=db, session=session, combat=combat, actor_id=caster_id,
             moving_id=str(character.id), ready_action=ready, spell=spell, enemy_actor=caster,
             target_character=character, resolution=result, turn_state=get_turn_state(combat, caster_id))

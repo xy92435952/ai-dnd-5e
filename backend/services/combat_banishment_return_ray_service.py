@@ -19,6 +19,11 @@ def ray_return_event(caster, response):
 
 
 async def stage_ray_returns(db, *, session, combat, caster, pending, spell, origin):
+    if (origin or {}).get('source') == 'ready_spell':
+        from services.combat_banishment_return_ready_spell_service import stage_ready_ray_return
+        return await stage_ready_ray_return(db, session=session, combat=combat,
+            caster_id=str(caster.id), caster_name=caster.name, ready=origin['ready_action'], spell=spell,
+            context={'pending': pending, 'cast_state': pending.get('ray_cast_state') or {'origin': origin}}, engine='character')
     if (origin or {}).get('source') != 'spell_confirm' or not has_unfinished_returns(combat):
         return
     from services.combat_banishment_return_command_service import start_return_command, save_command_frame, finish_return_command

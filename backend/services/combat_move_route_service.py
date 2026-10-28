@@ -197,6 +197,9 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
                 or (start is not None and start != continuation['origin'])):
             raise HTTPException(409, '待恢复移动的请求、位置或回合已经改变，请刷新。')
         from services.combat_move_absence_service import cancel_absent_move
+        from services.combat_banishment_return_ready_spell_service import finish_absent_ready_returns
+        continuation['ready_actions'] = await finish_absent_ready_returns(db, session, combat,
+            req.entity_id, continuation.get('depth', 0), continuation.get('ready_actions') or [])
         response = cancel_absent_move(combat, req, actor, continuation)
         if continuation.get('route'):
             response = _merge(response, continuation['route'], req)

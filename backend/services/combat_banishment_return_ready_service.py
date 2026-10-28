@@ -80,7 +80,7 @@ async def advance_return_ready(db, session, combat, owner_id, frame, waiting=Non
     if frame.pop('in_flight', False):
         # Before-roll placeholders resume the held declaration or saved dice.
         # Paid damage / completed nested movement is already settled by its child.
-        if entries[-1].get('awaiting_attack'):
+        if entries[-1].get('awaiting_attack') or entries[-1].get('awaiting_return'):
             entries.pop()
         else:
             entries[-1].pop('reaction_prompt', None)
@@ -90,7 +90,8 @@ async def advance_return_ready(db, session, combat, owner_id, frame, waiting=Non
         actor_id = candidate['actor_id']
         state = get_turn_state(combat, actor_id)
         resuming_attack = bool(state.get('movement_attack_continuation'))
-        if not resuming_attack and not await _available(db, session, combat, event, candidate):
+        resuming_spell = bool((state.get('pending_ready_spell_hit') or {}).get('return_wait'))
+        if not resuming_attack and not resuming_spell and not await _available(db, session, combat, event, candidate):
             clear_ready_trigger(combat, actor_id)
             frame['ready_index'] += 1
             continue
@@ -105,6 +106,10 @@ async def advance_return_ready(db, session, combat, owner_id, frame, waiting=Non
             entries.append(result)
         # Child effects can move or banish the returning creature legitimately.
         frame['origin'] = deepcopy((combat.entity_positions or {}).get(owner_id))
+        if (result or {}).get('awaiting_return'):
+            frame['in_flight'] = True
+            from services.combat_banishment_return_owned_move_service import suspend_return_move
+            return await suspend_return_move(db, session, combat, owner_id, frame)
         prompt = (result or {}).get('reaction_prompt')
         if prompt:
             frame.update(in_flight=True, prompt=deepcopy(prompt))

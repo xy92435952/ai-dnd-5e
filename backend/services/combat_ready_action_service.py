@@ -251,6 +251,7 @@ async def resolve_ready_actions_for_movement(
     allow_incoming_reactions: bool = False,
     movement_owner_id: str | None = None,
     movement_depth: int = 0,
+    released_only: bool = False,
 ) -> list[dict[str, Any]]:
     if not old_pos or not new_pos or old_pos == new_pos:
         return []
@@ -264,20 +265,27 @@ async def resolve_ready_actions_for_movement(
     results: list[dict[str, Any]] = []
 
     for actor_id in list(states):
+        from services.combat_banishment_return_ready_spell_service import ready_return_frame
+        released = ready_return_frame(combat, actor_id, {'_movement_owner_id': str(movement_owner_id or moving_id),
+            '_movement_depth': movement_depth, 'target_id': moving_id})
+        if released_only and not released:
+            continue
         from services.combat_core_spell_service import resolve_target
         from services.combat_banishment_service import is_banished
-        if is_banished(await resolve_target(db, enemies, moving_id)):
-            break
-        if is_banished(await resolve_target(db, enemies, actor_id)):
+        if not released and is_banished(await resolve_target(db, enemies, moving_id)):
+            # A released ray still owns a paid checkpoint. Let that frame finish
+            # its applied injury and cancel unapplied rays even after departure.
+            continue
+        if not released and is_banished(await resolve_target(db, enemies, actor_id)):
             continue
         # A nested reaction may already have consumed another actor's Ready.
         turn_state = get_turn_state(combat, actor_id)
-        ready = deepcopy(turn_state.get("ready_action") or {})
+        ready = deepcopy(released['ready_action'] if released else turn_state.get("ready_action") or {})
         # A dragged target can defend while a different creature owns the route.
         # Keep this per-trigger context out of the held Ready declaration.
         ready['_movement_owner_id'] = str(movement_owner_id or moving_id)
         ready['_movement_depth'] = movement_depth
-        if not _ready_action_matches_movement(
+        if not released and not _ready_action_matches_movement(
             ready,
             actor_id,
             moving_id,
@@ -295,7 +303,7 @@ async def resolve_ready_actions_for_movement(
         if result:
             results.append(result)
             enemies = list((session.game_state or {}).get('enemies') or [])
-            if result.get('reaction_prompt') or (result.get("target_new_hp") is not None and result.get("target_new_hp") <= 0):
+            if result.get('awaiting_return') or result.get('reaction_prompt') or (result.get("target_new_hp") is not None and result.get("target_new_hp") <= 0):
                 break
             # A paid injury can defer its after-damage reaction until actual
             # arrivals finish. Keep later Ready triggers for the saved step.
@@ -312,6 +320,10 @@ async def resolve_ready_action(*, db, session, combat, actor_id, target_id, read
         combat_service, has_ally_adjacent_to, old_pos=None, allow_incoming_reactions=False,
         resolve_opportunity_attacks=None):
     """Execute one already-matched trigger; its parent owns timing and persistence."""
+    from services.combat_banishment_return_ready_spell_service import ready_return_frame, resume_ready_return
+    released = ready_return_frame(combat, actor_id, ready)
+    if released:
+        return await resume_ready_return(db, session, combat, actor_id, released)
     moving_id = str(target_id)
     turn_state = get_turn_state(combat, actor_id)
     enemies = list((session.game_state or {}).get('enemies') or [])

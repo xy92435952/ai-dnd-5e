@@ -168,9 +168,9 @@ async def confirm_ray_spell(db, **kwargs):
             state = get_turn_state(combat, caster.id)
             state['pending_spell'] = deepcopy(pending)
             save_turn_state(combat, caster.id, state)
-            from services.combat_banishment_return_ray_service import stage_ray_returns
-            await stage_ray_returns(db, session=session, combat=combat, caster=caster,
-                pending=pending, spell=spell, origin=origin)
+        from services.combat_banishment_return_ray_service import stage_ray_returns
+        await stage_ray_returns(db, session=session, combat=combat, caster=caster,
+            pending=pending, spell=spell, origin=origin)
 
     latest = {r['target_id']: r for r in ray_target_results(results)}
     from services.combat_ray_absence_service import ray_summary

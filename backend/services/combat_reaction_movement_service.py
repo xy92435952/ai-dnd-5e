@@ -218,7 +218,7 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
         source = deepcopy(continuation['source'])
         protected_target_id = continuation['protected_target_id']
         speed_fraction = Fraction(*continuation['speed_fraction'])
-        result['ready_action_results'] = [entry for entry in deepcopy(continuation['ready_actions']) if not entry.get('awaiting_attack')]
+        result['ready_action_results'] = [entry for entry in deepcopy(continuation['ready_actions']) if not entry.get('awaiting_attack') and not entry.get('awaiting_return')]
         result['opportunity_results'] = [entry for entry in deepcopy(continuation['opportunities']) if not (entry.get('result') or {}).get('awaiting_attack')]
         for entry in [*result['ready_action_results'], *result['opportunity_results']]:
             entry.pop('reaction_prompt', None)
@@ -264,6 +264,9 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
         actor = refresh_movement_actor(session, actor)
         from services.combat_banishment_service import is_banished
         if is_banished(actor):
+            from services.combat_banishment_return_ready_spell_service import finish_absent_ready_returns
+            result['ready_action_results'] = await finish_absent_ready_returns(db, session, combat,
+                str(movement_value(actor, 'id', None)), source.get('depth', 0), result['ready_action_results'])
             result['stop_reason'] = 'banished'
             positions = dict(combat.entity_positions or {})
             positions.pop(str(movement_value(actor, 'id', None)), None)
@@ -379,9 +382,8 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
         for participant in range(trigger_index, len(step['triggers'])):
             trigger = step['triggers'][participant]
             identity, before, destination = trigger['target_id'], trigger['from'], trigger['to']
-            if (combat.entity_positions or {}).get(identity) != destination:
-                continue
-            if not (resume_entered and participant == trigger_index):
+            displaced = (combat.entity_positions or {}).get(identity) != destination
+            if not displaced and not (resume_entered and participant == trigger_index):
                 if source:
                     from services.combat_reaction_hazard_service import reaction_hazard_with_choice
                     hazard, prompt = await reaction_hazard_with_choice(db, session=session, combat=combat,
@@ -402,6 +404,7 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
                     return pause_return(index, 'hazard', step, trigger_index=participant)
             ready = await resolve_ready_actions_for_movement(db=db, session=session, combat=combat,
                 moving_id=identity, old_pos=before, new_pos=destination, combat_service=CombatService(),
+                released_only=displaced,
                 has_ally_adjacent_to=_has_ally_adjacent_to, resolve_opportunity_attacks=resolve_opportunity_attacks,
                 allow_incoming_reactions=bool(source), movement_owner_id=str(movement_value(actor, 'id', None)),
                 movement_depth=(source or {}).get('depth', 0))

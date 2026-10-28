@@ -25,6 +25,10 @@ async def suspend_return_move(db, session, combat, owner_id, frame):
     from services.combat_banishment_return_ready_service import save_return_ready
     save_movement_frame(combat, owner_id, frame)
     nested, receipts = await capture_nested_return(db, session, combat, owner_id, root_kind='banishment_return')
+    if not nested and any(row.get('awaiting_return') for row in frame['ready_actions']):
+        from services.combat_movement_frame_service import take_movement_frame
+        take_movement_frame(combat, owner_id, frame['depth'])
+        nested = [{'owner_id': owner_id, 'frame': deepcopy(frame), 'after_damage': None}]
     if not nested:
         from fastapi import HTTPException
         raise HTTPException(409, '返场准备移动的恢复记录缺失，请刷新。')
