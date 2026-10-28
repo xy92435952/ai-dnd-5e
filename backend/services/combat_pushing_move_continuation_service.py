@@ -33,6 +33,8 @@ def pause_pushing(combat, pending, progress, prompt):
         'source': source,
         'ready_actions': deepcopy(progress['result']['ready_action_results']),
         'opportunities': [], 'prompt': deepcopy(prompt)}
+    if linked and prompt.get('trigger') == 'return_checkpoint':
+        frame['return_checkpoint'] = True
     save_movement_frame(combat, owner_id, frame)
 
 

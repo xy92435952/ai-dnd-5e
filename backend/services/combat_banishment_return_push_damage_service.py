@@ -15,10 +15,13 @@ def push_return_scope(execute):
     @wraps(execute)
     async def scoped(db, *, pending, **kwargs):
         origin = pending.get('attack_origin') or {}
-        supported = origin.get('kind') in {None, 'ai_attack'}
+        from services.combat_banishment_return_push_service import embedded_push_source
+        from services.combat_banishment_return_nested_move_service import ready_return_source
+        source = embedded_push_source(pending)
+        supported = origin.get('kind') in {None, 'ai_attack'} or ready_return_source(kwargs['combat'], source)
         token = _owner.set(str(pending['target_id']) if supported else None)
         from services.combat_banishment_return_nested_move_service import _return_route_frames
-        route_token = _return_route_frames.set(_return_route_frames.get() | {(str(pending['target_id']), 0)}
+        route_token = _return_route_frames.set(_return_route_frames.get() | {(str(pending['target_id']), (source or {}).get('depth', 0))}
             if supported else _return_route_frames.get())
         try:
             return await execute(db, pending=pending, **kwargs)
@@ -29,9 +32,11 @@ def push_return_scope(execute):
 
 
 def _owns_push(combat, owner):
+    from services.combat_banishment_return_nested_move_service import ready_return_source
     frame = movement_frame(combat, owner) if owner else None
     return bool(owner and ((frame and frame.get('kind') == 'pushing'
-        and (frame.get('source') or {}).get('kind') == 'pushing') or (not frame and _owner.get() == str(owner))))
+        and ((frame.get('source') or {}).get('kind') == 'pushing' or ready_return_source(combat, frame.get('source'))))
+        or _owner.get() == str(owner)))
 
 
 def pushing_hit_return_pending(combat, owner):
@@ -39,9 +44,9 @@ def pushing_hit_return_pending(combat, owner):
 
 
 async def defer_pushing_hit_return(db, session, combat, character, pending, damage, *, receipts=()):
-    from services.combat_banishment_return_hazard_service import has_unfinished_returns
+    from services.combat_banishment_return_reaction_move_service import reaction_returns_pending
     owner = pending.get('movement_owner_id')
-    if not _owns_push(combat, owner) or not has_unfinished_returns(combat):
+    if not _owns_push(combat, owner) or not reaction_returns_pending(combat):
         return False
     from services.combat_command_service import combat_receipt
     saved_receipts = []

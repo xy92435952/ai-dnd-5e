@@ -2,9 +2,20 @@
 from copy import deepcopy
 
 
+def embedded_push_source(pending):
+    origin = pending.get('attack_origin') or {}
+    if origin.get('kind') == 'movement_attack':
+        return {'kind': 'movement_hit', 'parent_owner_id': origin['movement_owner_id'],
+            'parent_depth': origin['movement_depth'], 'depth': origin['movement_depth'] + 1}
+    return None
+
+
 def active_push_return_due(combat, pending):
     from services.combat_banishment_return_hazard_service import has_unfinished_returns
-    # Movement-embedded attacks still have their own nested continuation.
+    source = embedded_push_source(pending)
+    if source:
+        from services.combat_banishment_return_reaction_move_service import reaction_return_due
+        return reaction_return_due(combat, source)
     origin = pending.get('attack_origin') or {}
     return origin.get('kind') in {None, 'ai_attack'} and has_unfinished_returns(combat)
 

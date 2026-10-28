@@ -100,6 +100,19 @@ async def link_move_return_receipts(db, session, combat, frame, response):
     await refresh_return_command_receipts(db, session, combat, frame['id'], response)
 
 
+async def register_move_return_children(db, session, combat, response, receipts):
+    """A resumed hit may create the return before its outer handler saves receipts."""
+    from services.combat_banishment_return_command_service import command_frame, save_command_frame
+    identity = response['banishment_return']['command_id']
+    frame = command_frame(combat)
+    if frame and frame['id'] == identity and frame['kind'] == 'ordinary_move':
+        frame['movement_receipts'] = list({row['key']: deepcopy(row)
+            for row in [*frame.get('movement_receipts', []), *receipts]}.values())
+        save_command_frame(combat, frame)
+    await link_move_return_receipts(db, session, combat,
+        {'id': identity, 'movement_receipts': receipts}, response)
+
+
 async def resume_move_after_return(db, session, combat, frame, response):
     from api.combat.movement import _execute_combat_move
     from api.combat.schemas import MoveRequest

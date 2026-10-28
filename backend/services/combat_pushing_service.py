@@ -171,7 +171,8 @@ async def apply_pushing(db, *, session, combat, pending, enemies, target_state):
     # that saved Indomitable prompt with the destination's environmental save.
     from services.combat_active_aftermath_service import concentration_prompts
     from services.combat_banishment_return_push_service import active_push_return_due
-    if concentration_prompts(combat, maneuver['source_id'], pending['pending_attack_id']) or active_push_return_due(combat, pending):
+    if concentration_prompts(combat, maneuver['source_id'], pending['pending_attack_id']) or (
+            (pending.get('attack_origin') or {}).get('kind') != 'movement_attack' and active_push_return_due(combat, pending)):
         result['pending_movement'] = True
         await _summarize_push(db, session, combat, enemies, identity, result, target_state)
     else:
@@ -195,6 +196,9 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
     if active_push_return_due(combat, pending):
         result['pending_movement'] = True
         await _summarize_push(db, session, combat, enemies, identity, result, target_state)
+        if linked:
+            from services.combat_pushing_move_continuation_service import pause_pushing
+            pause_pushing(combat, pending, progress, {'trigger': 'return_checkpoint'})
         return result
     from services.combat_banishment_service import is_banished
     if is_banished(await _entity(db, session, enemies, identity)):
@@ -251,6 +255,8 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
             progress['phase'] = 'ready'
             if active_push_return_due(combat, pending):
                 result['pending_movement'] = True
+                if linked:
+                    ready_prompt = {'trigger': 'return_checkpoint'}
                 break
         # Forced displacement itself never invokes opportunity attacks. Ready
         # actions still observe movement; a readied *voluntary* move can provoke.
@@ -276,6 +282,8 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
             break
         if active_push_return_due(combat, pending):
             result['pending_movement'] = True
+            if linked:
+                ready_prompt = {'trigger': 'return_checkpoint'}
             break
         # A readied effect can relocate the target; do not overwrite that move.
         if combat.entity_positions.get(identity) != point:

@@ -11,7 +11,7 @@ _return_route_frames = ContextVar('ready_return_route_frames', default=frozenset
 
 def ready_return_source(combat, source):
     from services.combat_banishment_return_move_service import _ordinary_owner
-    if (source or {}).get('kind') != 'ready':
+    if (source or {}).get('kind') not in {'ready', 'movement_hit'}:
         return False
     if _ordinary_owner.get():
         return True

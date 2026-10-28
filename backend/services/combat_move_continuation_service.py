@@ -424,6 +424,12 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
                 actor_id=owner_id, payload=move_command_payload(move_req), response=moved)
         remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=req.character_id,
             payload=payload, response=response)
+        if moved.get('return_movement'):
+            from services.combat_banishment_return_move_service import register_move_return_children
+            await register_move_return_children(db, session, combat, moved, protection_receipts)
+            # Receipt refresh also normalizes live actor fields; return that
+            # exact value so a lost-response retry cannot differ from delivery.
+            response = deepcopy(combat_receipt(session, key).response)
         if riposte_origin and not response['awaiting_attack']:
             from services.combat_riposte_service import refresh_riposte_receipt
             await refresh_riposte_receipt(db, session, combat, riposte_origin,
