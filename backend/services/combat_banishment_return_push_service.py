@@ -23,6 +23,11 @@ async def resume_return_push(db, session, combat, frame):
     from services.combat_banishment_return_hazard_service import has_unfinished_returns
     from services.combat_turn_start_hazard_service import _begin_return_consequences
     aftermath = frame['attack_aftermath']
+    from services.combat_banishment_return_push_damage_service import offer_pushing_hit_after_return
+    if aftermath.get('pushing'):
+        prompt = await offer_pushing_hit_after_return(db, session, combat, aftermath, frame['response'])
+        if prompt:
+            return prompt, True
     while aftermath.get('pushing'):
         await advance_saved_push(db, session=session, combat=combat, frame=aftermath, root=frame['response'])
         prompts = await aftermath_prompts(db, combat, frame['actor_id'], frame['attack_pending']['pending_attack_id'])

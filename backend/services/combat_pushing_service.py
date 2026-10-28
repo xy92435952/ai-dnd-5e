@@ -9,6 +9,7 @@ from models import Character
 from services.combat_grid_service import chebyshev_distance
 from services.combat_tactical_service import terrain_kind, WALL_TERRAIN, TOTAL_COVER_TERRAIN
 from services.combat_hazard_service import _UNROLLED_SAVE
+from services.combat_banishment_return_push_damage_service import push_return_scope
 
 
 def plan_push(combat, *, source_id, target_id, distance_ft):
@@ -181,6 +182,7 @@ async def apply_pushing(db, *, session, combat, pending, enemies, target_state):
     return result
 
 
+@push_return_scope
 async def advance_pushing(db, *, session, combat, pending, enemies, target_state, progress):
     from services.combat_hazard_decision_service import hazard_with_choice
     from services.combat_banishment_return_push_service import active_push_return_due
@@ -272,14 +274,14 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
             result['pending_movement'] = True
             ready_prompt = prompt
             break
+        if active_push_return_due(combat, pending):
+            result['pending_movement'] = True
+            break
         # A readied effect can relocate the target; do not overwrite that move.
         if combat.entity_positions.get(identity) != point:
             result['blocked_by'] = 'interrupted'
             break
         progress.update(cursor=progress['cursor'] + 1, phase='enter', position=deepcopy(point))
-        if active_push_return_due(combat, pending):
-            result['pending_movement'] = True
-            break
     await _summarize_push(db, session, combat, enemies, identity, result, target_state)
     if ready_prompt:
         from services.combat_pushing_move_continuation_service import pause_pushing

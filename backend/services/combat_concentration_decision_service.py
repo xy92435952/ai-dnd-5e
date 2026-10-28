@@ -47,6 +47,10 @@ async def resume_concentration_decision(db, *, session, combat, character, req, 
         from services.combat_banishment_return_reaction_move_service import defer_reaction_move_return
         deferred = await defer_reaction_move_return(db, session, combat, character, pending_hit, continuation['damage'],
             receipts=[continuation.get('receipt'), {'key': f'reaction:{req.pending_reaction_id}', 'payload': reaction_command_payload(req)}])
+    if not deferred:
+        from services.combat_banishment_return_push_damage_service import defer_pushing_hit_return
+        deferred = await defer_pushing_hit_return(db, session, combat, character, pending_hit, continuation['damage'],
+            receipts=[continuation.get('receipt'), {'key': f'reaction:{req.pending_reaction_id}', 'payload': reaction_command_payload(req)}])
     prompt = None if deferred else await offer_after_incoming_damage(db, session, combat, character, pending_hit, continuation['damage'])
     if pending_hit.get('reaction_spell_origin'):
         from services.combat_reaction_spell_save_service import refresh_rebuke_after_concentration
