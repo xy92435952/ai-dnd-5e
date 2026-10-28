@@ -200,7 +200,7 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
     actor = await db.get(Character, frame['actor_id'])
     if actor:
         refresh_actor_fields(response, actor)
-    if frame['kind'] == 'spell':
+    if frame['kind'] in {'spell', 'ray_spell'}:
         from services.combat_banishment_return_spell_service import refresh_spell_return_state
         response['action'] = 'reaction_prompt' if prompt else 'spell'
         await refresh_spell_return_state(db, session, combat, response, frame['actor_id'])
@@ -226,7 +226,7 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
         response = CombatActionResult.model_validate(response).model_dump(mode='json')
     remember_combat_response(session, key=frame['key'], combat_id=str(combat.id), actor_id=frame['actor_id'],
         payload=frame['payload'], response=response)
-    if frame['kind'] == 'spell':
+    if frame['kind'] in {'spell', 'ray_spell'}:
         from services.combat_banishment_return_spell_service import sync_spell_return_receipts
         await sync_spell_return_receipts(db, session, combat, frame, response)
     if frame.get('ai_push'):
@@ -236,6 +236,11 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
     from services.combat_banishment_return_nested_push_service import sync_push_nested_receipts
     await sync_push_nested_receipts(db, session, combat, frame, response)
     await refresh_return_command_receipts(db, session, combat, frame['id'], response)
+    if frame['kind'] == 'ray_spell' and not prompt:
+        from services.combat_banishment_return_ray_service import resume_ray_after_return
+        from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch
+        with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
+            return await resume_ray_after_return(db, session, combat, frame)
     if frame['kind'] == 'ordinary_move':
         from services.combat_banishment_return_move_service import link_move_return_receipts, resume_move_after_return
         await link_move_return_receipts(db, session, combat, frame, response)
@@ -272,6 +277,8 @@ async def refresh_return_command_receipts(db, session, combat, command_id, respo
         previous.update({key: deepcopy(response.get(key)) for key in fields})
         if previous.get('return_spell'):
             from services.combat_banishment_return_spell_service import refresh_spell_return_state
+            for key in ('pending_defense', 'pending_concentration', 'pending_after_damage'):
+                previous[key] = bool(response.get(key))
             if previous.get('action') == 'reaction_prompt':
                 previous['action'] = 'reaction_prompt' if response.get('reaction_prompt') else 'spell'
             await refresh_spell_return_state(db, session, combat, previous, str(record.actor_character_id))

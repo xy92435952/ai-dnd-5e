@@ -25,6 +25,42 @@ beforeEach(() => {
     dice_detail: { base_roll: { notation: '2d6', rolls: [3, 4], total: 7 } } })
 })
 describe('authoritative spell flow', () => {
+  it('restores an unfinished ray from the server and waits through arrival and target choice on the same cast', async () => {
+    const p = props({ canActThisTurn: false })
+    p.combat.turn_states = { p: { action_used: true, pending_spell: {
+      pending_spell_id: 'paid-rays', spell_name: '灼热射线', spell_level: 2,
+      slot_already_consumed: true, pending_defense: false, pending_concentration: false,
+      ray_index: 1, ray_targets: ['e', 'e', 'e'],
+    } } }
+    const first = renderHook(() => useCombatSpellFlow(p))
+    spellConfirm.mockResolvedValueOnce({ action: 'reaction_prompt', return_spell: true, pending_save: true,
+      reaction_prompt: null, banishment_return: { pending_reaction_id: 'arrival-save' },
+      dice_detail: { rays: [{ index: 1, attack_roll: { d20: 15 } }] } })
+    await act(() => first.result.current.handleCastSpell())
+    expect(first.result.current.spellWaiting).toBe(true)
+    expect(p.showDice).not.toHaveBeenCalled()
+    expect(p.addLog).not.toHaveBeenCalled()
+    first.unmount()
+    const restored = props({ canActThisTurn: false })
+    const second = renderHook(() => useCombatSpellFlow(restored))
+    spellConfirm.mockResolvedValueOnce({ action: 'reaction_prompt', return_spell: true,
+      reaction_prompt: { trigger: 'ray_target_choice', reactor_character_id: 'p' },
+      banishment_return: { pending_reaction_id: null } })
+    await act(() => second.result.current.handleCastSpell())
+    expect(second.result.current.spellWaiting).toBe(true)
+    spellConfirm.mockResolvedValueOnce({ action: 'spell', return_spell: true, pending_save: false,
+      reaction_prompt: null, narration: '第一束结算，停止剩余射线',
+      dice_detail: { rays: [{ index: 1, attack_roll: { d20: 15 },
+        dice_detail: { base_roll: { rolls: [3, 3], total: 6 } } }] } })
+    await act(() => second.result.current.handleCastSpell())
+    expect(spellRoll).not.toHaveBeenCalled()
+    expect(spellConfirm.mock.calls).toEqual(Array(3).fill(['s', 'paid-rays', {}]))
+    expect(restored.showDice).toHaveBeenCalledTimes(2)
+    expect(restored.addLog).toHaveBeenCalledTimes(1)
+    expect(restored.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(second.result.current.spellWaiting).toBe(false)
+    expect(second.result.current.spellNeedsRecovery).toBe(false)
+  })
   it('recovers an already completed cast while its return reaction waits, including after remount', async () => {
     spellConfirm.mockResolvedValueOnce({ action: 'reaction_prompt', return_spell: true, pending_save: true,
       pending_spell_id: 'pending', banishment_return: { pending_reaction_id: 'arrival-save' },

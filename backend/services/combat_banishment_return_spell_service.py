@@ -12,7 +12,8 @@ from services.combat_banishment_return_hazard_service import has_unfinished_retu
 def spell_return_fields(response):
     return {key: deepcopy(response.get(key)) for key in (
         'return_spell', 'banishment_return', 'pending_return_placement', 'pending_save',
-        'pending_movement', 'awaiting_attack', 'reaction_prompt', 'player_can_react',
+        'pending_movement', 'pending_defense', 'pending_concentration', 'pending_after_damage',
+        'awaiting_attack', 'reaction_prompt', 'player_can_react',
         'combat_over', 'outcome', 'combat', 'combat_revision', 'entity_positions')}
 
 
@@ -20,12 +21,17 @@ async def begin_spell_return(db, *, session, combat, caster, origin, response, e
     if (origin or {}).get('source') != 'spell_confirm' or not has_unfinished_returns(combat):
         return response, event
     from services.combat_banishment_return_command_service import start_return_command, finish_return_command, save_command_frame
+    from services.combat_command_service import combat_receipt
     from services.gameplay_domain import read_gameplay_state
+    previous = combat_receipt(session, origin['receipt_key'])
     frame = start_return_command(combat, kind='spell', actor_id=str(caster.id),
         key=origin['receipt_key'], payload=origin['payload'],
         response={**deepcopy(response), 'return_spell': True,
             'pending_spell_id': origin['pending_spell_id'], 'pending_defense': False,
             'pending_concentration': False, 'pending_after_damage': False})
+    # A final kill can add cleanup arrivals after earlier rays already returned
+    # other creatures. Keep the whole cast's public return history together.
+    frame['previous_returns'] = deepcopy((previous.response or {}).get('banishment_return') or {}) if previous else {}
     frame['spell_receipt_keys'] = [key for key, record in read_gameplay_state(session).adjudication.combat_commands.items()
         if key.startswith(('reaction:', 'spell-reaction:')) and record.combat_id == str(combat.id)
         and (record.response or {}).get('pending_spell_id') == origin['pending_spell_id']]

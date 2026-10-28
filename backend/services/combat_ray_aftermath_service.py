@@ -83,11 +83,16 @@ async def refresh_ray_aftermath_receipts(db, session, combat, sequence, progress
             answer['reaction_effect'] = deepcopy(rebuke['reaction_effect'])
             answer['narration'] = rebuke.get('narration', answer.get('narration'))
         for key in ('pending_defense', 'pending_concentration', 'pending_after_damage', 'pending_save',
-                'combat_over', 'outcome', 'target_results', 'caster_state', 'dice_detail', 'dice_result', 'damage'):
+                'combat_over', 'outcome', 'target_results', 'caster_state', 'dice_detail', 'dice_result', 'damage',
+                'return_spell', 'banishment_return'):
             if key in progress:
                 answer[key] = deepcopy(progress[key])
         prompt = progress.get('reaction_prompt')
-        answer['reaction_prompt'] = deepcopy(prompt) if (prompt or {}).get('reactor_character_id') == receipt['actor_id'] else None
+        if progress.get('return_spell'):
+            from services.combat_banishment_return_spell_service import spell_return_fields
+            answer.update(spell_return_fields(progress))
+        else:
+            answer['reaction_prompt'] = deepcopy(prompt) if (prompt or {}).get('reactor_character_id') == receipt['actor_id'] else None
         actor = await db.get(Character, receipt['actor_id'])
         if actor:
             answer.update(actor_id=str(actor.id), actor_name=actor.name,

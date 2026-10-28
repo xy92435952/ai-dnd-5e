@@ -168,6 +168,9 @@ async def confirm_ray_spell(db, **kwargs):
             state = get_turn_state(combat, caster.id)
             state['pending_spell'] = deepcopy(pending)
             save_turn_state(combat, caster.id, state)
+            from services.combat_banishment_return_ray_service import stage_ray_returns
+            await stage_ray_returns(db, session=session, combat=combat, caster=caster,
+                pending=pending, spell=spell, origin=origin)
 
     latest = {r['target_id']: r for r in ray_target_results(results)}
     from services.combat_ray_absence_service import ray_summary
@@ -200,15 +203,13 @@ async def confirm_ray_spell(db, **kwargs):
 
 async def resume_ray_reaction(db, *, session, combat, caster, character, pending, req, effect, cast_state):
     """Resolve one Shield decision, then continue the original cast/receipts."""
-    from models import Character, GameLog
+    from models import GameLog
     from services.combat_spell_confirm_service import confirm_pending_spell
     from services.combat_spell_hit_reaction_service import SpellHitPending
     from services.combat_confirmed_spell_response_service import build_confirmed_spell_response, build_waiting_spell_response
     from services.combat_command_service import remember_combat_response
     from services.combat_reaction_command_service import reaction_command_payload
     from services.combat_outcome_service import check_and_cleanup_combat_outcome
-    from services.combat_move_continuation_service import public_move_state
-    from services.combat_turn_state_service import get_turn_state
     from services.state_revision_service import commit_revisioned
     from api.combat._shared import _broadcast_combat
 
@@ -229,6 +230,7 @@ async def resume_ray_reaction(db, *, session, combat, caster, character, pending
         db.add(GameLog(session_id=session.id, role='system', content=text, log_type='combat',
             dice_result={'reaction_type': req.reaction_type, 'reaction_effect': deepcopy(effect)}))
     confirmed = None
+    from services.combat_banishment_return_ray_service import RayReturnPending, decorate_ray_return, ray_return_event
     try:
         confirmed = await confirm_pending_spell(db, session_id=session.id, session=session, combat_obj=combat,
             caster=caster, caster_entity_id=str(caster.id), pending=pending, spell=cast_state['spell'],
@@ -244,10 +246,30 @@ async def resume_ray_reaction(db, *, session, combat, caster, character, pending
     except SpellHitPending as waiting:
         caster_response, event = build_waiting_spell_response(session=session, combat=combat, caster=caster,
             pending=pending, prompt=waiting.prompt)
+    except RayReturnPending as waiting:
+        caster_response = waiting.response
+        event = ray_return_event(caster, caster_response)
+    caster_response = await decorate_ray_return(db, session, combat, pending, caster_response, prompt=event.reaction_prompt)
+    if caster_response.get('return_spell'):
+        event = ray_return_event(caster, caster_response)
     remember_combat_response(session, key=origin['receipt_key'], combat_id=str(combat.id),
         actor_id=str(caster.id), payload=origin['payload'], response=caster_response)
-    response = None
-    for receipt in seq['reactions']:
+    answers = await sync_ray_choice_receipts(db, session=session, combat=combat, caster=caster,
+        sequence=seq, response=caster_response, prompt=event.reaction_prompt)
+    response = answers[f'reaction:{req.pending_reaction_id}']
+    await commit_revisioned(db, session, session_changed=bool(caster_response.get('combat_over')), combat_changed=True)
+    await _broadcast_combat(session, combat, event, db=db)
+    return response
+
+
+async def sync_ray_choice_receipts(db, *, session, combat, caster, sequence, response, prompt=None):
+    from models import Character
+    from services.combat_command_service import remember_combat_response
+    from services.combat_move_continuation_service import public_move_state
+    from services.combat_turn_state_service import get_turn_state
+    answers = {}
+    caster_response = response
+    for receipt in sequence['reactions']:
         reactor = await db.get(Character, receipt['actor_id'])
         slots = dict(reactor.spell_slots or {}) if reactor else {}
         resources = dict(reactor.class_resources or {}) if reactor else {}
@@ -259,16 +281,12 @@ async def resume_ray_reaction(db, *, session, combat, caster, character, pending
             'turn_state': public_move_state(get_turn_state(combat, receipt['actor_id']))}
         from services.combat_ray_concentration_service import concentration_response
         concentration_response(answer, receipt['effect'])
-        if not confirmed:
-            answer['reaction_prompt'] = event.reaction_prompt if (
-                event.reaction_prompt or {}).get('reactor_character_id') == receipt['actor_id'] else None
+        if caster_response.get('action') == 'reaction_prompt' and not caster_response.get('return_spell'):
+            answer['reaction_prompt'] = prompt if (prompt or {}).get('reactor_character_id') == receipt['actor_id'] else None
             answer['player_can_react'] = bool(answer['reaction_prompt'])
         remember_combat_response(session, key=receipt['key'], combat_id=str(combat.id),
             actor_id=receipt['actor_id'], payload=receipt['payload'], response=answer)
-        if receipt['pending_reaction_id'] == req.pending_reaction_id:
-            response = answer
+        answers[receipt['key']] = answer
     from services.combat_ray_aftermath_service import refresh_ray_aftermath_receipts
-    await refresh_ray_aftermath_receipts(db, session, combat, seq, caster_response)
-    await commit_revisioned(db, session, session_changed=bool(caster_response.get('combat_over')), combat_changed=True)
-    await _broadcast_combat(session, combat, event, db=db)
-    return response
+    await refresh_ray_aftermath_receipts(db, session, combat, sequence, caster_response)
+    return answers

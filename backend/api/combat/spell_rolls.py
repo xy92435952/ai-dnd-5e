@@ -44,6 +44,7 @@ from services.combat_command_service import (
 from services.combat_spell_application_service import roll_server_bardic_spell_save
 from services.combat_spell_save_phase_service import SpellSavePending
 from services.combat_spell_hit_reaction_service import SpellHitPending
+from services.combat_banishment_return_ray_service import RayReturnPending, decorate_ray_return, ray_return_event
 from schemas.combat_responses import CombatActionResult
 from schemas.ws_events import CombatUpdate
 
@@ -366,6 +367,14 @@ async def spell_confirm(
             save_origin={'source': 'spell_confirm', 'pending_spell_id': req.pending_spell_id,
                 'receipt_key': receipt_key, 'payload': payload},
         )
+    except RayReturnPending as waiting:
+        response = waiting.response
+        remember_combat_response(session, key=receipt_key, combat_id=str(combat_obj.id),
+            actor_id=caster_entity_id, payload=payload, response=response)
+        await commit_revisioned(db, session, session_changed=bool(response.get('combat_over')), combat_changed=True)
+        await _broadcast_combat(session, combat_obj, ray_return_event(caster, response), db=db)
+        from api.combat._shared import _project_combat_event_for_user
+        return await _project_combat_event_for_user(db, session, user_id, response)
     except (SpellSavePending, SpellHitPending) as waiting:
         from services.combat_confirmed_spell_response_service import build_waiting_spell_response
         response, event = build_waiting_spell_response(session=session, combat=combat_obj, caster=caster,
@@ -398,6 +407,8 @@ async def spell_confirm(
     response_payload, event = await begin_spell_return(db, session=session, combat=combat_obj, caster=caster,
         origin={'source': 'spell_confirm', 'pending_spell_id': req.pending_spell_id,
             'receipt_key': receipt_key, 'payload': payload}, response=response_payload, event=event)
+    if pending.get('ray_sequence'):
+        response_payload = await decorate_ray_return(db, session, combat_obj, pending, response_payload)
 
     remember_combat_response(session, key=receipt_key, combat_id=str(combat_obj.id),
                              actor_id=caster_entity_id, payload=payload, response=response_payload)

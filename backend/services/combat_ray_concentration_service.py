@@ -146,10 +146,16 @@ async def advance_character_ray_after_damage(db, *, session, combat, caster, pen
     prompt = await advance_ray_concentration(db, session=session, combat=combat,
         checkpoint=checkpoint, application=application, origin=origin)
     if not prompt:
+        from services.combat_banishment_return_ray_service import stage_ray_returns
+        await stage_ray_returns(db, session=session, combat=combat, caster=caster,
+            pending=pending, spell=spell, origin=save_origin)
         from services.combat_ray_aftermath_service import advance_ray_aftermath
         prompt = await advance_ray_aftermath(db, session=session, combat=combat,
             checkpoint=checkpoint, application=application, origin=origin,
             caster_name=caster.name, spell_name=pending['spell_name'])
+        if not prompt:
+            await stage_ray_returns(db, session=session, combat=combat, caster=caster,
+                pending=pending, spell=spell, origin=save_origin)
     if prompt:
         await stage_spell_hit(db, session=session, combat=combat, caster=caster,
             pending=pending, spell=spell, cast_state=cast_state, after_prompt=prompt)

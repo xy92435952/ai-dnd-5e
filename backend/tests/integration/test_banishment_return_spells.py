@@ -282,7 +282,9 @@ async def test_final_ray_completion_keeps_paid_ray_history(client, db_session, s
         await db_session.refresh(entity)
     assert (ward.hp_current, passenger.hp_current) == (94, 57) and caster.spell_slots['2nd'] == 1
     root = await client.post(url+'/spell-confirm', headers=headers, json=confirm)
-    assert root.json()['dice_detail'] == original and len(original['rays']) == 3
+    # The final summary is written only after the last ray's arrival effects.
+    assert root.json()['dice_detail']['rays'] == original['rays'] and len(original['rays']) == 3
+    assert root.json()['dice_detail']['total'] == original['total']
     if earlier:
         replay = await client.post(url+'/reaction', headers=headers, json=earlier)
         assert replay.status_code == 200 and not replay.json()['pending_save'], replay.text
