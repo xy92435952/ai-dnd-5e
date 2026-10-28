@@ -15,7 +15,13 @@ RETURN_FIELDS = ('banishment_return', 'return_attack', 'pending_return_placement
 
 
 def return_attack_fields(root):
-    return {field: deepcopy(root.get(field)) for field in RETURN_FIELDS} if root.get('return_attack') else {}
+    if root.get('return_attack'):
+        return {field: deepcopy(root.get(field)) for field in RETURN_FIELDS}
+    if root.get('ai_return'):
+        from services.combat_banishment_return_ai_service import ai_return_fields
+        return {**{field: deepcopy(root.get(field)) for field in RETURN_FIELDS if field != 'return_attack'},
+            **ai_return_fields(root)}
+    return {}
 
 
 async def begin_attack_return(db, *, session, combat, player, pending, response, aftermath=None):

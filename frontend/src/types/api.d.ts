@@ -2134,6 +2134,8 @@ export interface components {
         };
         /** AITurnRequest */
         AITurnRequest: {
+            /** Combat Id */
+            combat_id?: string | null;
             /** Expected Turn Token */
             expected_turn_token?: string | null;
         };

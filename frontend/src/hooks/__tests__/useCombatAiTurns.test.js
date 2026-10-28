@@ -16,6 +16,26 @@ vi.mock('../../api/client', () => ({
 import { useCombatAiTurns } from '../useCombatAiTurns'
 
 describe('useCombatAiTurns', () => {
+  it.each([false, true])('waits for an AI return owned by the current or another player (%s)', async privatePrompt => {
+    const prompt = { trigger: 'failed_saving_throw', reactor_character_id: 'char-1', pending_reaction_id: 'arrival' }
+    const combat = { combat_id: 'battle-return', round_number: 2, current_turn_index: 0,
+      turn_order: [{ character_id: 'ally', is_player: false }] }
+    getCombatMock.mockResolvedValueOnce(combat).mockResolvedValue({ ...combat, reaction_pending: true })
+    aiTurnMock.mockResolvedValue({ actor_id: 'ally', actor_name: '同行者', damage: 9,
+      next_turn_index: 0, round_number: 2, ai_return: true, ai_turn_resumable: false,
+      banishment_return: { pending_reaction_id: 'arrival' },
+      reaction_prompt: privatePrompt ? null : prompt, player_can_react: !privatePrompt })
+    const { result, deps } = renderAiTurns()
+    await act(async () => {
+      const task = result.current.triggerAiTurn()
+      await vi.runAllTimersAsync()
+      await task
+    })
+    expect(aiTurnMock).toHaveBeenCalledTimes(1)
+    expect(aiTurnMock).toHaveBeenCalledWith('sess-1', '2:0:ally', 'battle-return')
+    if (!privatePrompt) expect(deps.setReactionPrompt).toHaveBeenLastCalledWith(prompt)
+    expect(deps.setCombatOver).not.toHaveBeenCalled()
+  })
   beforeEach(() => {
     vi.clearAllMocks()
     vi.useFakeTimers()
@@ -91,6 +111,7 @@ describe('useCombatAiTurns', () => {
   it('applies an ai result, waits, then stops when the next fresh combat is a player turn', async () => {
     getCombatMock
       .mockResolvedValueOnce({
+        combat_id: 'battle-1',
         round_number: 1,
         current_turn_index: 0,
         turn_order: [{ character_id: 'enemy-1', is_player: false }],
@@ -135,7 +156,7 @@ describe('useCombatAiTurns', () => {
       await promise
     })
 
-    expect(aiTurnMock).toHaveBeenCalledWith('sess-1', '1:0:enemy-1')
+    expect(aiTurnMock).toHaveBeenCalledWith('sess-1', '1:0:enemy-1', 'battle-1')
     expect(deps.addLog).toHaveBeenCalledWith({
       role: 'enemy',
       content: '哥布林挥刀',
@@ -533,7 +554,7 @@ describe('useCombatAiTurns', () => {
       await result.current.triggerAiTurn()
     })
 
-    expect(aiTurnMock).toHaveBeenCalledWith('sess-1', '1:0:enemy-1')
+    expect(aiTurnMock).toHaveBeenCalledWith('sess-1', '1:0:enemy-1', undefined)
     expect(deps.addLog).not.toHaveBeenCalled()
     expect(deps.setIsProcessing).toHaveBeenLastCalledWith(false)
   })

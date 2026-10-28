@@ -182,6 +182,7 @@ async def handle_ai_attack_action(
     result_obj = None
     first_attack_roll = None
     post_attack = (resume_attack or {}).get('post_attack')
+    returned_attack = (resume_attack or {}).get('return_summary')
     from services.combat_ai_aftermath_service import resume_ai_followup
     resolved_attacks = resume_ai_followup(session, resume_attack) if (resume_attack or {}).get('ai_aftermath_id') else None
     if resolved_attacks:
@@ -206,6 +207,57 @@ async def handle_ai_attack_action(
         opportunity_attacks = [*post_attack['opportunities'], *opportunity_attacks]
         if post_attack['attack_result']:
             first_attack_roll = SimpleNamespace(attack_roll=post_attack['attack_result'])
+
+    if returned_attack:
+        target_id, target_name = returned_attack['target_id'], returned_attack['target_name']
+        target_new_hp, target_state = returned_attack['target_new_hp'], returned_attack['target_state']
+        total_damage, all_narrations = returned_attack['damage'], list(returned_attack['narrations'])
+        maneuver_results = deepcopy(returned_attack['maneuver_results'])
+        concentration_checks = deepcopy(returned_attack['concentration_checks'])
+        ready_action_results = deepcopy(returned_attack['ready_action_results'])
+        opportunity_attacks = deepcopy(returned_attack['opportunities'])
+        if returned_attack['attack_result']:
+            first_attack_roll = SimpleNamespace(attack_roll=returned_attack['attack_result'])
+        from services.combat_action_rules_service import action_blocking_reasons
+        if ((resume_attack or {}).get('return_stage') == 'before_end'
+                or not target_data or str(target_data['id']) != str(target_id)
+                or (achar and (achar.hp_current <= 0 or action_blocking_reasons(achar)))):
+            target_data = None
+
+    def paid_summary():
+        return {'actor_id': actor_id, 'actor_name': actor_name,
+            'target_id': target_id, 'target_name': target_name, 'target_new_hp': target_new_hp,
+            'target_state': deepcopy(target_state), 'damage': total_damage,
+            'attack_result': deepcopy(first_attack_roll.attack_roll) if first_attack_roll else {},
+            'narration': ' | '.join(all_narrations), 'narrations': list(all_narrations),
+            'maneuver_results': deepcopy(maneuver_results),
+            'ready_action_results': deepcopy(ready_action_results),
+            'opportunities': [{key: value for key, value in item.items() if key != 'log'} for item in opportunity_attacks],
+            'concentration_checks': deepcopy(concentration_checks),
+            'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
+            'entity_positions': deepcopy(combat.entity_positions), 'combat_over': False, 'outcome': None}
+
+    async def return_checkpoint(completed, *, before_end=False):
+        from services.combat_banishment_return_ai_service import begin_ai_return
+        from services.combat_banishment_return_hazard_service import has_unfinished_returns
+        if not has_unfinished_returns(combat):
+            return None
+        budget = _get_ts(combat, actor_id)
+        record_ai_attack_budget(budget, decision, completed)
+        _save_ts(combat, actor_id, budget)
+        summary = paid_summary()
+        waiting = await begin_ai_return(db, session=session, combat=combat, actor_id=actor_id,
+            token=budget['ai_start_token'], response=summary, continuation={
+                'attacks_completed': completed, 'total_attacks': num_attacks,
+                'target_id': target_id, 'decision': deepcopy(decision), 'reason': decided_reason,
+                'preserved_ready_states': deepcopy(preserved_ready_states),
+                'return_stage': 'before_end' if before_end else 'subattack', 'return_summary': summary})
+        if waiting.get('reaction_prompt'):
+            return waiting
+        budget = _get_ts(combat, actor_id)
+        budget.pop('ai_attack_continuation', None)
+        _save_ts(combat, actor_id, budget)
+        return None
 
     if target_data:
         target_id = target_data["id"]
@@ -424,6 +476,14 @@ async def handle_ai_attack_action(
 
         attacks_attempted = attack_offset
         for atk_idx in range(attack_offset, num_attacks):
+            if achar:
+                from services.combat_action_rules_service import action_blocking_reasons
+                from services.combat_banishment_service import is_banished
+                current_target = next((enemy for enemy in (session.game_state or {}).get('enemies', [])
+                    if str(enemy.get('id')) == str(target_id)), None)
+                if (achar.hp_current <= 0 or action_blocking_reasons(achar) or not current_target
+                        or current_target.get('hp_current', 0) <= 0 or is_banished(current_target)):
+                    break
             if enemy_action and not enemy_weapon_ready:
                 break
             attack_derived = actor_derived
@@ -775,6 +835,14 @@ async def handle_ai_attack_action(
                 positions = dict(combat.entity_positions or {})
                 enemies = list((session.game_state or {}).get('enemies') or [])
 
+            if achar:
+                waiting = await return_checkpoint(attacks_attempted)
+                if waiting:
+                    return waiting
+                positions = dict(combat.entity_positions or {})
+                ai_dist = _check_attack_range(positions.get(str(actor_id)), positions.get(str(target_id)), ai_is_ranged)[1]
+                enemies = list((session.game_state or {}).get('enemies') or [])
+
             if not result_obj.attack_roll['hit'] and is_enemy and target_char_for_shield:
                 from services.combat_riposte_service import offer_riposte
                 prompt = await offer_riposte(db, session, combat, target_char_for_shield,
@@ -808,7 +876,7 @@ async def handle_ai_attack_action(
             _save_ts(combat, actor_id, actor_ts_after_attack)
 
     reposition = (resume_attack or {}).get('reposition')
-    if not reposition and target_id and e and not post_attack:
+    if not reposition and target_id and e and not post_attack and not (resume_attack or {}).get('return_stage') == 'before_end':
         from services.combat_action_rules_service import action_blocking_reasons
         if int(e.get('hp_current', 0)) > 0 and not action_blocking_reasons(e):
             reposition = choose_skirmisher_reposition(actor=e, party=all_characters,
@@ -849,6 +917,21 @@ async def handle_ai_attack_action(
         enemies = list((session.game_state or {}).get('enemies') or [])
         e = next((enemy for enemy in enemies if str(enemy.get('id')) == str(actor_id)), e)
         all_narrations.append(f'↩ {actor_name} 游击撤步 {distance}ft。')
+
+    from services.combat_banishment_service import LEDGER_KEY
+    if achar and LEDGER_KEY in (combat.grid_data or {}):
+        from services.combat_banishment_return_ai_service import check_ai_outcome
+        combat_over, outcome = await check_ai_outcome(db, session, combat)
+        waiting = await return_checkpoint(_get_ts(combat, actor_id).get('attacks_made', attack_offset), before_end=True)
+        if waiting:
+            return waiting
+        if not combat_over:
+            combat_over, outcome = await check_ai_outcome(db, session, combat)
+        if combat_over:
+            summary = paid_summary()
+            db.add(GameLog(session_id=session_id, role=f'companion_{actor_name}', log_type='combat',
+                content=summary['narration'], dice_result={'attack': summary['attack_result'], 'damage': total_damage}))
+            return {**summary, 'combat_over': True, 'outcome': outcome, 'combat': None}
 
     if not all_narrations:
         all_narrations.append(f'{actor_name} 原攻击已因参与者离场而取消。' if protection_cancelled else
@@ -928,6 +1011,9 @@ async def handle_ai_attack_action(
         from services.combat_banishment_service import finish_combat_banishments
         if not await finish_combat_banishments(db, session=session, combat=combat):
             combat_over, outcome = False, None
+        from services.combat_banishment_return_hazard_service import has_unfinished_returns
+        if has_unfinished_returns(combat):
+            combat_over, outcome = False, None
     if combat_over:
         from services.combat_source_maneuver_service import expire_source_maneuvers
         await expire_source_maneuvers(db, session, combat, clear=True)
@@ -953,7 +1039,9 @@ async def handle_ai_attack_action(
         combat_changed=True,
     )
     from services.combat_ai_sweeping_service import swept_target_states
+    from services.combat_banishment_return_hazard_service import has_unfinished_returns
     return {
+        'ai_return_finalize': has_unfinished_returns(combat),
         "actor_name": actor_name,
         "actor_id": actor_id,
         "narration": narration,

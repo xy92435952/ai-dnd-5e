@@ -87,7 +87,7 @@ export function useCombatAiTurns({
         try {
           if (isSyncBlocked() || !canDriveAiTurnsNow()) break
           const turnToken = getCombatTurnToken(fresh)
-          result = await gameApi.aiTurn(sessionId, turnToken)
+          result = await gameApi.aiTurn(sessionId, turnToken, fresh.combat_id)
         } catch (e) {
           if ((e.message || '').includes('AI turn token is stale')) {
             break

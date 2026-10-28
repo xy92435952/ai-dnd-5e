@@ -151,6 +151,10 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
         owner_id=frame['turn']['actor_id'], after=context)
     placement_pending, over, outcome = False, False, None
     followups, handed_off = {}, False
+    if not prompt and frame['kind'] == 'ai_attack':
+        from services.combat_banishment_return_ai_service import finish_ai_return
+        followups, prompt = await finish_ai_return(db, session=session, combat=combat, frame=frame)
+        over, outcome = followups.get('combat_over', False), followups.get('outcome')
     if not prompt and frame['kind'] == 'active_attack':
         from services.combat_banishment_return_attack_service import finish_attack_return
         followups, prompt, handed_off = await finish_attack_return(db, session=session, combat=combat, frame=frame)
@@ -191,7 +195,7 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
     actor = await db.get(Character, frame['actor_id'])
     if actor:
         refresh_actor_fields(response, actor)
-    if frame['kind'] == 'active_attack':
+    if frame['kind'] in {'active_attack', 'ai_attack'}:
         from services.combat_banishment_return_attack_service import refresh_attack_return_state
         await refresh_attack_return_state(db, session, combat, response, frame['actor_id'])
     await refresh_linked_effects(db, session, combat, response)
@@ -216,6 +220,11 @@ async def refresh_return_command_receipts(db, session, combat, command_id, respo
         if not previous or (previous.get('banishment_return') or {}).get('command_id') != command_id:
             continue
         previous.update({key: deepcopy(response.get(key)) for key in fields})
+        if previous.get('ai_return'):
+            from services.combat_banishment_return_ai_service import ai_return_fields
+            previous.update(ai_return_fields(response))
+            from services.combat_banishment_return_attack_service import refresh_attack_return_state
+            await refresh_attack_return_state(db, session, combat, previous, str(record.actor_character_id))
         if previous.get('return_attack'):
             from services.combat_banishment_return_attack_service import refresh_attack_return_state
             await refresh_attack_return_state(db, session, combat, previous, str(record.actor_character_id))

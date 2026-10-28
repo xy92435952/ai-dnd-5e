@@ -216,10 +216,10 @@ export const gameApi = {
     api.post(`/game/combat/${sessionId}/damage-roll`, {
       pending_attack_id: pendingAttackId,
     }),
-  aiTurn:       (sessionId, expectedTurnToken = null) =>
+  aiTurn:       (sessionId, expectedTurnToken = null, combatId = null) =>
     api.post(
       `/game/combat/${sessionId}/ai-turn`,
-      expectedTurnToken ? { expected_turn_token: expectedTurnToken } : undefined,
+      expectedTurnToken ? { expected_turn_token: expectedTurnToken, ...(combatId ? { combat_id: combatId } : {}) } : undefined,
     ),
   endCombat:    (sessionId, body) => api.post(`/game/combat/${sessionId}/end`, body),
   recoverThrownWeapons: (sessionId, characterId) =>

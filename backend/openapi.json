@@ -44,6 +44,17 @@
       },
       "AITurnRequest": {
         "properties": {
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
           "expected_turn_token": {
             "anyOf": [
               {

@@ -4,6 +4,7 @@ api.combat.ai_turn — NPC 自动回合 + 结束战斗
 从原 combat.py (单体 5368 行) 按功能域拆出，逻辑未改动。
 """
 from fastapi import APIRouter, Body, HTTPException, Depends
+from copy import deepcopy
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
@@ -51,6 +52,7 @@ router = APIRouter(prefix="/game", tags=["combat"], route_class=CombatMutationRo
 
 class AITurnRequest(BaseModel):
     expected_turn_token: str | None = None
+    combat_id: str | None = None
 
 
 async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, user_id: str | None = None, *, decision=None) -> dict | None:
@@ -71,6 +73,8 @@ async def _broadcast_ai_turn_result(session, combat, db, result: dict | None, us
         CombatUpdate(
             combat_over=result.get("combat_over", False),
             outcome=result.get("outcome"),
+            banishment_return=result.get('banishment_return'),
+            ai_turn_resumable=result.get('ai_turn_resumable'),
             actor_id=result.get("actor_id"),
             actor_name=result.get("actor_name"),
             narration=result.get("narration"),
@@ -138,12 +142,33 @@ async def ai_combat_turn(
         from services.combat_outcome_service import check_and_cleanup_combat_outcome
         from services.combat_service import CombatService
         combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
+        from services.combat_banishment_return_ai_service import replay_ai_return, update_ai_return_receipt, begin_ai_return
+        from services.combat_death_save_service import turn_token
+        replay = await replay_ai_return(db, session, combat, req)
+        if replay:
+            return await _project_combat_event_for_user(db, session, user_id, replay)
+        from services.combat_boss_command_service import assert_no_pending_boss_window
+        from services.combat_command_service import assert_no_pending_attack, assert_no_pending_smite, assert_no_pending_spell
+        from services.combat_reaction_command_service import assert_no_pending_reaction
+        assert_no_pending_boss_window(session)
+        if combat:
+            assert_no_pending_attack(combat)
+            assert_no_pending_smite(combat)
+            assert_no_pending_spell(combat)
+            await assert_no_pending_reaction(db, combat)
+            if not combat.turn_order:
+                raise HTTPException(400, '先攻顺序为空')
+            if not 0 <= (combat.current_turn_index or 0) < len(combat.turn_order):
+                raise HTTPException(409, 'AI回合位置已改变，请刷新。')
+        original_token = turn_token(combat) if combat else None
+        original_actor = (combat.turn_order[combat.current_turn_index or 0]['character_id'] if combat else None)
         # Movement, its saved decision and the action commit together, including
         # ordinary encounters. Intermediate legs must never publish partial turns.
         try:
             with atomic_combat_batch(db):
                 from services.combat_ai_budget_service import merge_action_results
-                action_results = []
+                saved_ai = (_get_ts(combat, original_actor).get('ai_attack_continuation') or {}) if combat else {}
+                action_results = deepcopy(saved_ai.get('return_prefix') or [])
                 while True:
                     step = await _ai_combat_turn_locked(session_id, req, db, session, user_id)
                     action_results.append(step)
@@ -165,6 +190,21 @@ async def ai_combat_turn(
                 result = {**(result or {}), 'combat_over': over, 'outcome': outcome}
                 if over:
                     result.update(combat=None, lair_action_prompt=None, legendary_action_prompt=None)
+                finalize_returns = result.pop('ai_return_finalize', False)
+                if combat and (automatic_objective(combat) or finalize_returns) and not over and not result.get('reaction_prompt'):
+                    returning = await begin_ai_return(db, session=session, combat=combat,
+                        actor_id=original_actor, token=original_token, response=result, completed_turn=True)
+                    if returning:
+                        result = returning
+                        over = bool(result.get('combat_over'))
+                if combat:
+                    from services.combat_turn_state_service import save_turn_state
+                    current_ai = _get_ts(combat, original_actor)
+                    if (current_ai.get('ai_attack_continuation') or {}).get('return_summary'):
+                        current_ai['ai_attack_continuation']['return_prefix'] = deepcopy(action_results[:-1])
+                        save_turn_state(combat, original_actor, current_ai)
+                    result = await update_ai_return_receipt(db, session=session, combat=combat,
+                        actor_id=original_actor, token=original_token, result=result)
             await commit_revisioned(db, session, session_changed=over, combat_changed=True)
         except BaseException:
             await db.rollback()
@@ -218,7 +258,7 @@ async def _ai_combat_turn_locked(
     current_turn_state = _get_ts(combat, actor_id)
     resume_attack = current_turn_state.get("ai_attack_continuation")
     paid_attack_complete = bool((resume_attack or {}).get('post_attack')
-        or (resume_attack or {}).get('ai_aftermath_id')
+        or (resume_attack or {}).get('ai_aftermath_id') or (resume_attack or {}).get('return_summary')
         or ((resume_attack or {}).get('decision') or {}).get('_commanders_origin'))
     first_ai_entry = initialize_ai_budget(combat, actor_id,
         attacks_max=ai_atk_max, movement_max=ai_move_max, token=current_token)
