@@ -279,6 +279,9 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
                 from api.combat._shared import _build_combat_snapshot
                 merged['turn_state'] = public_move_state(state)
                 merged['combat'] = await _build_combat_snapshot(db, session, combat, viewer_character_id=req.entity_id)
+            if frame.get('return_checkpoint'):
+                from services.combat_banishment_return_move_service import begin_move_return
+                return await begin_move_return(db, session, combat, req.entity_id, frame, merged)
             return merged
         # A stopped segment cannot claim its untraversed planned path or cost.
         if response.get('movement_stop'):
@@ -326,7 +329,7 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
     return await _finish_route(db, session, combat, req, merged)
 
 
-async def _finish_route(db, session, combat, req, merged):
+async def _finish_route(db, session, combat, req, merged, *, record_log=True):
     state = get_turn_state(combat, req.entity_id)
     state.pop('jump_in_flight', None)
     save_turn_state(combat, req.entity_id, state)
@@ -340,7 +343,12 @@ async def _finish_route(db, session, combat, req, merged):
         enemies=list((session.game_state or {}).get('enemies') or []), check_combat_over=svc.check_combat_over)
     if over:
         merged.update(combat_over=True, outcome=outcome, combat=None)
-    db.add(GameLog(session_id=str(session.id), role='system', content=merged['narration'], log_type='combat', dice_result=merged['movement']))
+    if record_log:
+        db.add(GameLog(session_id=str(session.id), role='system', content=merged['narration'], log_type='combat', dice_result=merged['movement']))
+    from services.combat_banishment_return_move_service import ordinary_return_due, begin_move_return
+    if not over and ordinary_return_due(combat, req):
+        return await begin_move_return(db, session, combat, req.entity_id,
+            {'request': req.model_dump(mode='json'), 'terminal_return': True}, merged)
     return merged
 
 

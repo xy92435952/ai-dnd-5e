@@ -501,7 +501,7 @@ def _public_spell_save_prompt(prompt):
     continuation = prompt.get('continuation')
     private = isinstance(continuation, dict) and continuation.get('kind') == 'spell_save'
     return {key: _public_spell_save_prompt(value) for key, value in prompt.items()
-            if not (private and key == 'continuation') and key not in {'_concentration_instance', '_concentration_instance_id', 'ai_weapon_origin', 'ai_return_key', '_ai_incoming_return'}}
+            if not (private and key == 'continuation') and key not in {'_concentration_instance', '_concentration_instance_id', 'ai_weapon_origin', 'ai_return_key', '_ai_incoming_return', '_movement_return_after'}}
 
 
 def _project_combat_event_for_viewer(

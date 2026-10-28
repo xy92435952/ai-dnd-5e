@@ -15,6 +15,9 @@ RETURN_FIELDS = ('banishment_return', 'return_attack', 'pending_return_placement
 
 
 def return_attack_fields(root):
+    if root.get('return_movement'):
+        return {**{field: deepcopy(root.get(field)) for field in RETURN_FIELDS if field not in {'return_attack', 'can_smite'}},
+            'return_movement': True, 'movement_result': deepcopy({key: value for key, value in root.items() if key != 'movement_result'})}
     if root.get('return_attack'):
         return {field: deepcopy(root.get(field)) for field in RETURN_FIELDS}
     if root.get('ai_return'):

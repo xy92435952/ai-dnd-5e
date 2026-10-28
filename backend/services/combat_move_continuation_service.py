@@ -132,7 +132,7 @@ def public_move_state(state):
         pending['ray_index'] = sequence['index'] + 1
         state = {**state, 'pending_spell': pending}
     return {key: value for key, value in state.items() if key not in {
-        PENDING_MOVE, 'ai_attack_continuation', '_ai_incoming_return', 'ai_action_in_progress', 'ai_continue_turn', 'ai_start_token', 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution',
+        PENDING_MOVE, 'ai_attack_continuation', '_ai_incoming_return', '_movement_return_after', 'ai_action_in_progress', 'ai_continue_turn', 'ai_start_token', 'pending_movement_attack', 'pending_commanders_resolution', 'pending_legendary_resolution',
         'pending_riposte_resolution', 'pending_active_hit', 'pending_spell_hit', 'pending_ready_spell_hit', 'pending_active_damage', 'pending_active_aftermath'}}
 
 
@@ -329,7 +329,15 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         move_req = MoveRequest(**frame['request'])
         projected = await project_pending_reactions(db, combat)
         waiting = movement_waiting_prompt(projected, owner_id, combat=combat)
-        if not waiting:
+        from services.combat_banishment_return_move_service import ordinary_return_due, begin_move_return
+        if not waiting and ordinary_return_due(combat, move_req):
+            from services.combat_ready_move_continuation_service import paused_normal_move
+            frame = movement_frame(combat, owner_id, 0)
+            frame['child_receipts'] = deepcopy(protection_receipts)
+            save_movement_frame(combat, owner_id, frame)
+            paused = paused_normal_move(session, combat, owner_id, frame, {'trigger': 'return_checkpoint'})
+            moved = await begin_move_return(db, session, combat, owner_id, frame, paused)
+        elif not waiting:
             frame = take_movement_frame(combat, owner_id, 0)
             moved = await _execute_combat_move(session_id, move_req, db, user_id, continuation=frame)
         else:
@@ -370,6 +378,9 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             awaiting_attack=((moved.get('reaction_prompt') or {}).get('resolution_stage') in {'before_attack', 'before_ready_action', 'before_attack_effect'}
                 or (moved.get('reaction_prompt') or {}).get('trigger') == 'weapon_damage_dice'),
             combat_over=bool(moved.get('combat_over')), outcome=moved.get('outcome'))
+        if moved.get('return_movement'):
+            from services.combat_banishment_return_attack_service import return_attack_fields
+            response.update(return_attack_fields(moved))
         if protection_receipts:
             saved = movement_frame(combat, owner_id, 0)
             if saved:

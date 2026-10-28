@@ -45,6 +45,7 @@ from services.combat_ready_action_service import (
 from services.combat_outcome_service import check_and_cleanup_combat_outcome
 from services.state_revision_service import commit_revisioned
 from services.combat_evasive_service import movement_scope, start_evasive, stop_evasive, move_command_payload
+from services.combat_banishment_return_move_service import ordinary_return_scope, ordinary_return_due, stage_move_return
 
 from api.combat._shared import (
     _assert_expected_turn_token,
@@ -121,11 +122,22 @@ async def _execute_combat_move(
     *, ai_controlled: bool = False,
 ):
     from services.combat_move_route_service import execute_move_route
-    return await execute_move_route(session_id, req, db, user_id,
-        continuation=continuation, execute_segment=_execute_combat_move_segment, ai_controlled=ai_controlled)
+    if continuation and continuation.get('return_displaced'):
+        from services.combat_banishment_return_move_service import stop_displaced_return_route
+        session = await get_session_or_404(session_id, db)
+        combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
+        result = await stop_displaced_return_route(db, session, combat, req, continuation)
+    else:
+        result = await execute_move_route(session_id, req, db, user_id,
+            continuation=continuation, execute_segment=_execute_combat_move_segment, ai_controlled=ai_controlled)
+    from services.combat_banishment_return_move_service import finish_move_return_result
+    session = await get_session_or_404(session_id, db)
+    combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
+    return await finish_move_return_result(db, session, combat, req, result) if combat else result
 
 
 @movement_scope
+@ordinary_return_scope
 async def _execute_combat_move_segment(
     session_id: str, req: MoveRequest,
     db: AsyncSession = Depends(get_db),
@@ -310,6 +322,11 @@ async def _execute_combat_move_segment(
                 opp_results=opp_results, movement_cost=movement_cost,
                 movement_cost_breakdown=movement_cost_breakdown, grapple_drag=grapple_drag, movement_start=cur)
 
+        if ordinary_return_due(combat, req):
+            return stage_move_return(session, combat, req, turn_state=ts, stand_result=stand_result, evasive=evasive,
+                opp_results=opp_results, movement_cost=movement_cost, movement_cost_breakdown=movement_cost_breakdown,
+                grapple_drag=grapple_drag, movement_start=cur)
+
         movement_stop = next(
             (
                 (opp.get("result") or {}).get("movement_stop")
@@ -436,6 +453,13 @@ async def _execute_combat_move_segment(
                 movement_stop=movement_stop, ready_action_results=ready_action_results,
                 ready_trigger_index=index, ready_triggers=ready_triggers)
 
+        if ordinary_return_due(combat, req):
+            return stage_move_return(session, combat, req, turn_state=ts, stand_result=stand_result, evasive=evasive,
+                opp_results=opp_results, movement_cost=movement_cost, movement_cost_breakdown=movement_cost_breakdown,
+                grapple_drag=grapple_drag, phase='ready', movement_start=cur, moved_distance=moved_distance,
+                movement_stop=movement_stop, ready_action_results=ready_action_results,
+                ready_trigger_index=index, ready_triggers=ready_triggers)
+
     from services.combat_hazard_decision_service import movement_hazard_with_choice
     hazard_targets = (continuation or {}).get('hazard_targets')
     hazard_results = dict((continuation or {}).get('hazard_results') or {})
@@ -466,6 +490,13 @@ async def _execute_combat_move_segment(
         if hazard:
             db.add(GameLog(session_id=session_id, role='system', content=hazard_result_to_log_text(hazard),
                 log_type='combat', dice_result={'hazard': hazard}))
+        if ordinary_return_due(combat, req):
+            return stage_move_return(session, combat, req, turn_state=_get_ts(combat, req.entity_id),
+                stand_result=stand_result, evasive=evasive, opp_results=opp_results, movement_cost=movement_cost,
+                movement_cost_breakdown=movement_cost_breakdown, grapple_drag=grapple_drag, phase='hazard',
+                movement_start=cur, moved_distance=moved_distance, movement_stop=movement_stop,
+                ready_action_results=ready_action_results, ready_trigger_index=len(ready_triggers),
+                ready_triggers=ready_triggers, hazard_targets=hazard_targets, hazard_results=hazard_results)
     hazard_result = next((hazard_results[identity] for identity in hazard_targets if hazard_results.get(identity)), None)
     for dragged in (grapple_drag or {}).get('targets', []):
         if hazard_results.get(dragged['target_id']):

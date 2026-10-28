@@ -4,6 +4,29 @@ const { useReaction } = vi.hoisted(() => ({ useReaction: vi.fn() }))
 vi.mock('../../api/client', () => ({ gameApi: { useReaction } }))
 import { useCombatReactionFlow } from '../useCombatReactionFlow'
 
+it.each([true, false])('keeps an ordinary route paused during return consequences (visible=%s)', async visible => {
+  sessionStorage.clear()
+  const next = visible ? { pending_reaction_id: 'return-ready', reactor_character_id: 'hero' } : null
+  useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  const prompt = { trigger: 'failed_saving_throw', pending_reaction_id: 'return-hazard',
+    reactor_character_id: 'hero', combat_id: 'battle' }
+  const first = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: prompt })))
+  await act(async () => first.result.current.handleReaction('decline'))
+  const original = useReaction.mock.calls[0]
+  first.unmount()
+  useReaction.mockResolvedValue({ reaction_resolved: true, return_movement: true, pending_movement: true,
+    reaction_prompt: next, banishment_return: { pending_reaction_id: 'return-ready' },
+    movement_result: { entity_id: 'ally', x: 6, y: 5, movement_used: 0 } })
+  const deps = props({ reactionPrompt: prompt })
+  const restored = renderHook(() => useCombatReactionFlow(deps))
+  await act(async () => restored.result.current.handleReaction('decline'))
+  expect(useReaction.mock.calls[1]).toEqual(original)
+  expect(deps.setReactionPrompt).toHaveBeenCalledWith(next)
+  expect(deps.showDice).not.toHaveBeenCalled()
+  expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+  expect(restored.result.current.reactionRetryPending).toBe(false)
+})
+
 it.each(['bardic_reaction_save', 'indomitable', 'absorb_elements', 'cutting_words_damage', 'hellish_rebuke', 'shield', 'magic_missile'])('retries the original %s after absence without animating unspent dice', async variant => {
   const kind = variant === 'magic_missile' ? 'shield' : variant
   sessionStorage.clear()

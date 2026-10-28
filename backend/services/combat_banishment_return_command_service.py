@@ -199,9 +199,19 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
         from services.combat_banishment_return_attack_service import refresh_attack_return_state
         await refresh_attack_return_state(db, session, combat, response, frame['actor_id'])
     await refresh_linked_effects(db, session, combat, response)
+    if frame['kind'] == 'ordinary_move':
+        response['pending_movement'] = bool(prompt)
+        response['movement'] = {**(response.get('movement') or {}), 'pending': bool(prompt)}
+        from schemas.combat_responses import MoveResult
+        response = MoveResult.model_validate(response).model_dump(mode='json')
     remember_combat_response(session, key=frame['key'], combat_id=str(combat.id), actor_id=frame['actor_id'],
         payload=frame['payload'], response=response)
     await refresh_return_command_receipts(db, session, combat, frame['id'], response)
+    if frame['kind'] == 'ordinary_move':
+        from services.combat_banishment_return_move_service import link_move_return_receipts, resume_move_after_return
+        await link_move_return_receipts(db, session, combat, frame, response)
+        if not prompt:
+            return await resume_move_after_return(db, session, combat, frame, response)
     return response
 
 
@@ -220,6 +230,8 @@ async def refresh_return_command_receipts(db, session, combat, command_id, respo
         if not previous or (previous.get('banishment_return') or {}).get('command_id') != command_id:
             continue
         previous.update({key: deepcopy(response.get(key)) for key in fields})
+        if previous.get('return_movement') and 'movement_result' in previous:
+            previous['movement_result'] = deepcopy(response.get('movement_result') or response)
         if previous.get('ai_return'):
             from services.combat_banishment_return_ai_service import ai_return_fields
             previous.update(ai_return_fields(response))
