@@ -258,6 +258,7 @@ async def _ai_combat_turn_locked(
     current_turn_state = _get_ts(combat, actor_id)
     resume_attack = current_turn_state.get("ai_attack_continuation")
     paid_attack_complete = bool((resume_attack or {}).get('post_attack')
+        or current_turn_state.get('_ai_incoming_return')
         or (resume_attack or {}).get('ai_aftermath_id') or (resume_attack or {}).get('return_summary')
         or ((resume_attack or {}).get('decision') or {}).get('_commanders_origin'))
     first_ai_entry = initialize_ai_budget(combat, actor_id,

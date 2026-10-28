@@ -714,6 +714,8 @@ async def _use_reaction(
         if cancel_rebuke:
             response.update(actor_state=build_character_target_state(player), remaining_slots=dict(player.spell_slots or {}),
                 dice_result=reaction_effect)
+        from services.combat_banishment_return_ai_service import tag_ai_return_reaction
+        await tag_ai_return_reaction(db, session, combat, pending_reaction, response)
         remember_combat_response(session, key=receipt_key, combat_id=str(combat.id), actor_id=player_id,
                                  payload=reaction_payload, response=response)
         await commit_revisioned(db, session, session_changed=bool(combat_over), combat_changed=True)
@@ -1214,6 +1216,8 @@ async def _use_reaction(
         "lair_action_prompt": lair_action_prompt,
         "legendary_action_prompt": legendary_action_prompt,
     }
+    from services.combat_banishment_return_ai_service import tag_ai_return_reaction
+    await tag_ai_return_reaction(db, session, combat, pending_reaction, response)
     remember_combat_response(session, key=receipt_key, combat_id=str(combat.id), actor_id=player_id,
                              payload=reaction_payload, response=response)
     await commit_revisioned(db, session, session_changed=bool(combat_over), combat_changed=True)

@@ -193,7 +193,11 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
     # damage, an unconscious reactor or a dead attacker cannot trigger it.
     prompt = get_turn_state(combat, character.id).get('pending_indomitable')
     if not prompt:
-        prompt = await offer_after_incoming_damage(db, session, combat, character, pending, damage)
+        from services.combat_banishment_return_ai_service import defer_ai_incoming_returns
+        deferred = await defer_ai_incoming_returns(db, session, combat, character, pending, damage,
+            check=concentration_log.dice_result if concentration_log else None, receipts=[continuation_origin])
+        if not deferred:
+            prompt = await offer_after_incoming_damage(db, session, combat, character, pending, damage)
     prompt = prompt or retaliation_prompt
     return {"damage": damage, "damage_before_reaction": int(event["damage"]),
         **({'automatic_reaction': {'reaction_type': 'parry', **automatic}} if automatic else {}),
@@ -243,7 +247,7 @@ async def offer_after_incoming_damage(db, session, combat, character, pending, d
         attack_events=[{**pending['events'][0], 'damage': damage, 'hp_after': character.hp_current}])
     after.update(resolution_stage='after_damage', is_ranged=pending.get('is_ranged', False))
     for key in ('active_after_damage_owner_id', 'pending_attack_id', 'is_attack', 'damage_source',
-            'ray_after_origin', 'spell_name', 'ray_progress'):
+            'ray_after_origin', 'spell_name', 'ray_progress', 'ai_return_key'):
         if key in pending:
             after[key] = deepcopy(pending[key])
     if pending.get('movement_owner_id'):

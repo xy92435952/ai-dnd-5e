@@ -35,7 +35,11 @@ async def resume_concentration_decision(db, *, session, combat, character, req, 
         target['concentration_effect_updates'] = updates
     if ready_clear and ready_clear.ready_action_failed:
         target['ready_action_failed'] = ready_clear.ready_action_failed
-    prompt = await offer_after_incoming_damage(db, session, combat, character, pending_hit, continuation['damage'])
+    from services.combat_banishment_return_ai_service import defer_ai_incoming_returns
+    deferred = await defer_ai_incoming_returns(db, session, combat, character, pending_hit, continuation['damage'],
+        check=log.dice_result, receipts=[continuation.get('receipt'),
+            {'key': f'reaction:{req.pending_reaction_id}', 'payload': reaction_command_payload(req)}])
+    prompt = None if deferred else await offer_after_incoming_damage(db, session, combat, character, pending_hit, continuation['damage'])
     if pending_hit.get('reaction_spell_origin'):
         from services.combat_reaction_spell_save_service import refresh_rebuke_after_concentration
         await refresh_rebuke_after_concentration(db, session, combat, pending_hit['reaction_spell_origin'], log.dice_result, prompt)
@@ -64,6 +68,8 @@ async def resume_concentration_decision(db, *, session, combat, character, req, 
     if save.get('indomitable'):
         response['dice_roll'] = {'faces': 20, 'result': save['indomitable'].get('rolled_result', save['d20']), 'rolls': save['indomitable']['rolls'],
             'count': len(save['indomitable']['rolls']), 'label': '不屈：专注豁免'}
+    from services.combat_banishment_return_ai_service import tag_ai_return_reaction
+    await tag_ai_return_reaction(db, session, combat, pending_hit, response)
     original = continuation.get('receipt')
     if original:
         record = combat_receipt(session, original['key'])

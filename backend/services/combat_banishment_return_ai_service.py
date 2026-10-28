@@ -9,6 +9,74 @@ from services.combat_death_save_service import turn_token
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 
 AI_FIELDS = ('ai_return', 'ai_return_complete', 'ai_turn_resumable', 'next_turn_index', 'round_number')
+INCOMING = '_ai_incoming_return'
+
+
+async def defer_ai_incoming_returns(db, session, combat, character, pending, damage, *, check=None, receipts=()):
+    """Keep an enemy AI hit's retaliation behind its newly queued arrivals."""
+    origin = pending.get('ai_weapon_origin') or {}
+    if not origin or origin.get('turn_token') != turn_token(combat):
+        return False
+    state = get_turn_state(combat, pending['attacker_id'])
+    summary = (state.get('ai_attack_continuation') or {}).get('return_summary')
+    if summary:
+        if not summary.get('paid_hit', True):
+            summary['damage'] += damage
+            summary['narrations'].append(f"{summary['actor_name']}的已付攻击造成{damage}点伤害。")
+            summary['paid_hit'] = True
+        if check and check not in summary['concentration_checks']:
+            summary['concentration_checks'].append(deepcopy(check))
+        save_turn_state(combat, pending['attacker_id'], state)
+    if not has_unfinished_returns(combat):
+        return False
+    state[INCOMING] = {'target_id': str(character.id), 'pending_hit': deepcopy(pending),
+        'damage': damage, 'concentration_check': deepcopy(check),
+        'receipts': [deepcopy(item) for item in receipts if item]}
+    save_turn_state(combat, pending['attacker_id'], state)
+    return True
+
+
+def incoming_return_summary(combat, actor_id, continuation):
+    waiting = get_turn_state(combat, actor_id).get(INCOMING)
+    summary = deepcopy((continuation or {}).get('incoming_summary'))
+    if not waiting or not summary:
+        return None
+    if not summary.pop('paid_hit', False):
+        summary['damage'] += waiting['damage']
+        summary['narrations'].append(f"{summary['actor_name']}的已付攻击造成{waiting['damage']}点伤害。")
+    check = waiting.get('concentration_check')
+    if check and check not in summary['concentration_checks']:
+        summary['concentration_checks'].append(deepcopy(check))
+    return summary
+
+
+async def tag_ai_return_reaction(db, session, combat, pending, response):
+    key = pending.get('ai_return_key') if pending else None
+    record = combat_receipt(session, key) if key else None
+    if record and (record.response or {}).get('ai_return'):
+        if response.get('combat_over'):
+            from services.combat_turn_start_hazard_service import turn_start_wait_fields
+            root = {**deepcopy(record.response), **turn_start_wait_fields(None),
+                'combat_over': True, 'outcome': response.get('outcome'), 'combat': None}
+            await update_ai_return_receipt(db, session=session, combat=combat,
+                actor_id=str(record.actor_character_id), token=key.removeprefix(f'ai-return:{combat.id}:'), result=root)
+        response.update(ai_return=True, ai_return_complete=bool(response.get('combat_over')),
+            ai_turn_resumable=not bool(response.get('reaction_prompt') or response.get('combat_over')),
+            banishment_return=deepcopy(record.response['banishment_return']))
+
+
+async def link_incoming_receipts(db, session, combat, actor_id, response):
+    """Earlier defense/concentration choices follow the same completed AI root."""
+    waiting = get_turn_state(combat, actor_id).get(INCOMING) or {}
+    from services.combat_banishment_return_attack_service import return_attack_fields
+    from services.combat_banishment_return_command_service import refresh_return_command_receipts
+    for item in waiting.get('receipts', []):
+        record = combat_receipt(session, item['key'])
+        if record and record.response:
+            remember_combat_response(session, key=item['key'], combat_id=str(combat.id),
+                actor_id=str(record.actor_character_id), payload=item['payload'],
+                response={**deepcopy(record.response), **return_attack_fields(response)})
+    await refresh_return_command_receipts(db, session, combat, response['banishment_return']['command_id'], response)
 
 
 def ai_return_fields(response):
@@ -26,7 +94,11 @@ async def replay_ai_return(db, session, combat, req):
     token = req.expected_turn_token or (turn_token(combat) if valid_turn else None)
     record = combat_receipt(session, identity(combat_id, token)) if combat_id and token else None
     result = deepcopy(record.response) if record and record.response else None
-    if result and (result.get('ai_return_complete') or
+    prompt_id = ((result or {}).get('reaction_prompt') or {}).get('pending_reaction_id')
+    prompt_still_pending = bool(prompt_id and combat and any(
+        isinstance(value, dict) and key.startswith('pending_') and value.get('pending_reaction_id') == prompt_id
+        for state in (combat.turn_states or {}).values() if isinstance(state, dict) for key, value in state.items()))
+    if result and (result.get('ai_return_complete') or prompt_still_pending or
             (result.get('banishment_return') or {}).get('pending_reaction_id')):
         return result
     if req.combat_id and (not combat or req.combat_id != str(combat.id)):
@@ -55,7 +127,9 @@ async def begin_ai_return(db, *, session, combat, actor_id, token, response,
     frame['completed_turn'] = completed_turn
     frame['previous_returns'] = deepcopy((old.response or {}).get('banishment_return') or {}) if old else {}
     save_command_frame(combat, frame)
-    return await finish_return_command(db, session=session, combat=combat)
+    result = await finish_return_command(db, session=session, combat=combat)
+    await link_incoming_receipts(db, session, combat, actor_id, result)
+    return result
 
 
 async def check_ai_outcome(db, session, combat):

@@ -182,7 +182,8 @@ async def handle_ai_attack_action(
     result_obj = None
     first_attack_roll = None
     post_attack = (resume_attack or {}).get('post_attack')
-    returned_attack = (resume_attack or {}).get('return_summary')
+    from services.combat_banishment_return_ai_service import INCOMING, incoming_return_summary
+    returned_attack = (resume_attack or {}).get('return_summary') or incoming_return_summary(combat, actor_id, resume_attack)
     from services.combat_ai_aftermath_service import resume_ai_followup
     resolved_attacks = resume_ai_followup(session, resume_attack) if (resume_attack or {}).get('ai_aftermath_id') else None
     if resolved_attacks:
@@ -221,7 +222,8 @@ async def handle_ai_attack_action(
         from services.combat_action_rules_service import action_blocking_reasons
         if ((resume_attack or {}).get('return_stage') == 'before_end'
                 or not target_data or str(target_data['id']) != str(target_id)
-                or (achar and (achar.hp_current <= 0 or action_blocking_reasons(achar)))):
+                or (achar and (achar.hp_current <= 0 or action_blocking_reasons(achar)))
+                or (e and (e.get('hp_current', 0) <= 0 or action_blocking_reasons(e)))):
             target_data = None
 
     def paid_summary():
@@ -237,6 +239,12 @@ async def handle_ai_attack_action(
             'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
             'entity_positions': deepcopy(combat.entity_positions), 'combat_over': False, 'outcome': None}
 
+    def return_continuation(completed, summary, *, before_end=False):
+        return {'attacks_completed': completed, 'total_attacks': num_attacks,
+            'target_id': target_id, 'decision': deepcopy(decision), 'reason': decided_reason,
+            'preserved_ready_states': deepcopy(preserved_ready_states),
+            'return_stage': 'before_end' if before_end else 'subattack', 'return_summary': summary}
+
     async def return_checkpoint(completed, *, before_end=False):
         from services.combat_banishment_return_ai_service import begin_ai_return
         from services.combat_banishment_return_hazard_service import has_unfinished_returns
@@ -247,17 +255,48 @@ async def handle_ai_attack_action(
         _save_ts(combat, actor_id, budget)
         summary = paid_summary()
         waiting = await begin_ai_return(db, session=session, combat=combat, actor_id=actor_id,
-            token=budget['ai_start_token'], response=summary, continuation={
-                'attacks_completed': completed, 'total_attacks': num_attacks,
-                'target_id': target_id, 'decision': deepcopy(decision), 'reason': decided_reason,
-                'preserved_ready_states': deepcopy(preserved_ready_states),
-                'return_stage': 'before_end' if before_end else 'subattack', 'return_summary': summary})
+            token=budget['ai_start_token'], response=summary,
+            continuation=return_continuation(completed, summary, before_end=before_end))
         if waiting.get('reaction_prompt'):
             return waiting
         budget = _get_ts(combat, actor_id)
         budget.pop('ai_attack_continuation', None)
         _save_ts(combat, actor_id, budget)
         return None
+
+    async def incoming_after_return(completed):
+        budget = _get_ts(combat, actor_id)
+        after = budget.pop(INCOMING, None)
+        if not after:
+            return None
+        _save_ts(combat, actor_id, budget)
+        from services.combat_incoming_attack_service import offer_after_incoming_damage
+        target = await db.get(Character, after['target_id'])
+        prompt = await offer_after_incoming_damage(db, session, combat, target, after['pending_hit'], after['damage']) if target else None
+        if prompt:
+            summary = paid_summary()
+            from services.combat_banishment_return_ai_service import identity
+            target_state_for_prompt = _get_ts(combat, target.id)
+            target_state_for_prompt['pending_attack_reaction']['ai_return_key'] = identity(
+                str(combat.id), budget['ai_start_token'])
+            _save_ts(combat, target.id, target_state_for_prompt)
+            budget = _get_ts(combat, actor_id)
+            budget['ai_attack_continuation'] = return_continuation(completed, summary)
+            _save_ts(combat, actor_id, budget)
+            from services.combat_turn_start_hazard_service import turn_start_wait_fields
+            return {**summary, **turn_start_wait_fields(prompt)}
+        return None
+
+    if returned_attack:
+        waiting = await return_checkpoint(attack_offset)
+        if waiting:
+            return waiting
+        waiting = await incoming_after_return(attack_offset)
+        if waiting:
+            return waiting
+        positions = dict(combat.entity_positions or {})
+        enemies = list((session.game_state or {}).get('enemies') or [])
+        e = next((enemy for enemy in enemies if str(enemy.get('id')) == str(actor_id)), e)
 
     if target_data:
         target_id = target_data["id"]
@@ -476,6 +515,15 @@ async def handle_ai_attack_action(
 
         attacks_attempted = attack_offset
         for atk_idx in range(attack_offset, num_attacks):
+            if is_enemy:
+                from services.combat_action_rules_service import action_blocking_reasons
+                from services.combat_banishment_service import is_banished
+                e = next((enemy for enemy in (session.game_state or {}).get('enemies', [])
+                    if str(enemy.get('id')) == str(actor_id)), None)
+                live_target = await db.get(Character, str(target_id))
+                if (not e or e.get('hp_current', 0) <= 0 or action_blocking_reasons(e) or is_banished(e)
+                        or not live_target or live_target.hp_current <= 0 or is_banished(live_target)):
+                    break
             if achar:
                 from services.combat_action_rules_service import action_blocking_reasons
                 from services.combat_banishment_service import is_banished
@@ -767,6 +815,14 @@ async def handle_ai_attack_action(
                             damage=atk_damage, damage_type=weapon_damage_type, is_ranged=ai_is_ranged,
                             damage_components=sustained.damage_components,
                             deferred_hit_effects={'sneak_attack': sneak_context} if sneak_result else None)
+                        if pending_hit and is_enemy:
+                            from services.combat_death_save_service import turn_token
+                            pending_hit['ai_weapon_origin'] = {'turn_token': turn_token(combat)}
+                            from services.combat_banishment_return_ai_service import identity
+                            from services.combat_command_service import combat_receipt
+                            ai_key = identity(str(combat.id), turn_token(combat))
+                            if combat_receipt(session, ai_key):
+                                pending_hit['ai_return_key'] = ai_key
                         before_prompt = await offer_incoming_reaction(db, session, combat, tchar, pending_hit)
                         if before_prompt:
                             return await _pause_ai_attack(db, session, combat, actor_id, actor_name,
@@ -789,7 +845,7 @@ async def handle_ai_attack_action(
                                 return await _pause_ai_attack(db, session, combat, actor_id, actor_name,
                                     tchar, result_obj, settled["reaction_prompt"], attacks_attempted,
                                     num_attacks, decision, decided_reason, total_damage + settled["damage"],
-                                    all_narrations, ready_action_results, opportunity_attacks, concentration_checks, preserved_ready_states)
+                                    all_narrations, ready_action_results, opportunity_attacks, concentration_checks, preserved_ready_states, paid_hit=True)
                             # Concentration cleanup/retaliation may replace game_state.
                             state = session.game_state or {}
                             enemies = list(state.get("enemies", enemies))
@@ -835,8 +891,11 @@ async def handle_ai_attack_action(
                 positions = dict(combat.entity_positions or {})
                 enemies = list((session.game_state or {}).get('enemies') or [])
 
-            if achar:
+            if achar or _get_ts(combat, actor_id).get(INCOMING):
                 waiting = await return_checkpoint(attacks_attempted)
+                if waiting:
+                    return waiting
+                waiting = await incoming_after_return(attacks_attempted)
                 if waiting:
                     return waiting
                 positions = dict(combat.entity_positions or {})
@@ -1098,13 +1157,24 @@ async def _pause_ai_protection(db, session, combat, actor_id, actor_name, target
 
 async def _pause_ai_attack(db, session, combat, actor_id, actor_name, target, result,
                           prompt, completed, total, decision, reason, damage, narrations,
-                          ready_results, opportunities, concentration_checks, preserved_ready_states):
+                          ready_results, opportunities, concentration_checks, preserved_ready_states, *, paid_hit=False):
     actor_state = _get_ts(combat, actor_id)
     from services.eldritch_knight_ai_service import record_ai_attack_budget
     record_ai_attack_budget(actor_state, decision, completed)
     actor_state.update({"ai_attack_continuation": {"attacks_completed": completed, "total_attacks": total,
             "target_id": target.id, "decision": decision, "reason": reason,
+            'incoming_summary': {'actor_id': actor_id, 'actor_name': actor_name,
+                'target_id': target.id, 'target_name': target.name, 'target_new_hp': target.hp_current,
+                'target_state': build_character_target_state(target), 'damage': damage, 'paid_hit': paid_hit,
+                'attack_result': deepcopy(result.attack_roll), 'narrations': list(narrations),
+                'maneuver_results': [], 'concentration_checks': deepcopy(concentration_checks),
+                'ready_action_results': deepcopy(ready_results),
+                'opportunities': [{key: value for key, value in item.items() if key != 'log'} for item in opportunities]},
             "preserved_ready_states": {**preserved_ready_states, **_ready_action_preserved_turn_states(ready_results)}}})
+    from services.combat_banishment_return_ai_service import identity
+    from services.combat_command_service import combat_receipt
+    if combat_receipt(session, identity(str(combat.id), actor_state.get('ai_start_token'))):
+        actor_state['ai_attack_continuation']['return_summary'] = deepcopy(actor_state['ai_attack_continuation']['incoming_summary'])
     _save_ts(combat, actor_id, actor_state)
     text = " | ".join([*narrations, f"{actor_name} 的第 {completed} 次攻击等待 {target.name} 的反应选择。"])
     db.add(GameLog(session_id=session.id, role="enemy", content=text, log_type="combat",
