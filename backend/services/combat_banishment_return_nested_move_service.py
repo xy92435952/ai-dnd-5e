@@ -1,4 +1,4 @@
-"""Suspend every Ready frame under one ordinary route during actual arrivals."""
+"""Suspend Ready frames under supported movement roots during actual arrivals."""
 from copy import deepcopy
 from contextvars import ContextVar
 
@@ -6,10 +6,10 @@ from models import Character
 from services.combat_movement_frame_service import _frames, movement_frame, save_movement_frame, take_movement_frame
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 
-_ordinary_ready_frames = ContextVar('ordinary_ready_return_frames', default=frozenset())
+_return_route_frames = ContextVar('ready_return_route_frames', default=frozenset())
 
 
-def ordinary_ready_source(combat, source):
+def ready_return_source(combat, source):
     from services.combat_banishment_return_move_service import _ordinary_owner
     if (source or {}).get('kind') != 'ready':
         return False
@@ -17,7 +17,7 @@ def ordinary_ready_source(combat, source):
         return True
     if source.get('parent_owner_id') is None or source.get('parent_depth') is None:
         return False
-    if (source['parent_owner_id'], source['parent_depth']) in _ordinary_ready_frames.get():
+    if (source['parent_owner_id'], source['parent_depth']) in _return_route_frames.get():
         return True
     seen = set()
     while source.get('kind') in {'ready', 'movement_hit'}:
@@ -33,24 +33,26 @@ def ordinary_ready_source(combat, source):
         if not parent.get('kind'):
             return bool(parent.get('route') and (parent.get('request') or {}).get('request_id'))
         source = parent.get('source') or {}
+        if parent.get('kind') == 'reaction' and source.get('kind') == 'maneuver':
+            return True
     return False
 
 
-async def nested_return_chain(db, session, combat, root_owner):
+async def nested_return_chain(db, session, combat, root_owner, *, root_kind=None):
     from services.combat_ready_move_continuation_service import parent_frames
     candidates = [(str(owner), frame) for owner, state in (combat.turn_states or {}).items()
         for frame in _frames(state) if frame.get('return_checkpoint') and frame.get('depth', 0) > 0]
     for owner, frame in sorted(candidates, key=lambda item: item[1]['depth'], reverse=True):
         chain = await parent_frames(db, session, combat, owner, frame)
-        if chain[-1][0] == str(root_owner) and not chain[-1][1].get('kind'):
+        if chain[-1][0] == str(root_owner) and chain[-1][1].get('kind') == root_kind:
             return chain
     return []
 
 
-async def capture_nested_return(db, session, combat, root_owner):
+async def capture_nested_return(db, session, combat, root_owner, *, root_kind=None):
     from services.combat_banishment_return_move_service import AFTER
     from services.combat_evasive_service import stop_evasive
-    chain = await nested_return_chain(db, session, combat, root_owner)
+    chain = await nested_return_chain(db, session, combat, root_owner, root_kind=root_kind)
     saved, receipts = [], []
     for owner, frame in chain:
         stop_evasive(owner)

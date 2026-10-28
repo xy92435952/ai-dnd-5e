@@ -13,8 +13,8 @@ _owner = ContextVar('return_reaction_route', default=None)
 
 
 def reaction_return_due(combat, source):
-    from services.combat_banishment_return_nested_move_service import ordinary_ready_source
-    return bool(((source or {}).get('kind') == 'maneuver' or ordinary_ready_source(combat, source))
+    from services.combat_banishment_return_nested_move_service import ready_return_source
+    return bool(((source or {}).get('kind') == 'maneuver' or ready_return_source(combat, source))
         and ordinary_return_due(combat))
 
 
@@ -23,26 +23,25 @@ def reaction_return_scope(execute):
     async def scoped(db, *, actor, source=None, continuation=None, **kwargs):
         actual = (continuation or {}).get('source') or source or {}
         identity = actor.get('id') if isinstance(actor, dict) else actor.id
-        from services.combat_banishment_return_nested_move_service import ordinary_ready_source, _ordinary_ready_frames
-        nested = ordinary_ready_source(kwargs['combat'], actual)
-        nested_token = _ordinary_ready_frames.set(_ordinary_ready_frames.get() | {(str(identity), actual.get('depth', 0))}
-            if nested else _ordinary_ready_frames.get())
-        token = _owner.set(str(identity) if actual.get('kind') == 'maneuver'
-            or nested else None)
+        from services.combat_banishment_return_nested_move_service import ready_return_source, _return_route_frames
+        supported = actual.get('kind') == 'maneuver' or ready_return_source(kwargs['combat'], actual)
+        nested_token = _return_route_frames.set(_return_route_frames.get() | {(str(identity), actual.get('depth', 0))}
+            if supported else _return_route_frames.get())
+        token = _owner.set(str(identity) if supported else None)
         try:
             return await execute(db, actor=actor, source=source, continuation=continuation, **kwargs)
         finally:
             _owner.reset(token)
-            _ordinary_ready_frames.reset(nested_token)
+            _return_route_frames.reset(nested_token)
     return scoped
 
 
 async def defer_reaction_move_return(db, session, combat, character, pending, damage, *, receipts=()):
     owner = pending.get('movement_owner_id')
     frame = movement_frame(combat, owner) if owner else None
-    from services.combat_banishment_return_nested_move_service import ordinary_ready_source
+    from services.combat_banishment_return_nested_move_service import ready_return_source
     eligible = bool(owner and ((frame and frame.get('kind') == 'reaction'
-        and ((frame.get('source') or {}).get('kind') == 'maneuver' or ordinary_ready_source(combat, frame['source'])))
+        and ((frame.get('source') or {}).get('kind') == 'maneuver' or ready_return_source(combat, frame['source'])))
         or (not frame and _owner.get() == str(owner))))
     if not eligible or not ordinary_return_due(combat):
         return False
@@ -65,7 +64,9 @@ async def begin_reaction_move_return(db, session, combat, character, req, prompt
     from services.combat_banishment_return_command_service import start_return_command, save_command_frame, finish_return_command
     from services.combat_reaction_command_service import reaction_command_payload
     from services.combat_evasive_service import stop_evasive
-    parent = take_movement_frame(combat, character.id, 0)
+    from services.combat_banishment_return_nested_move_service import capture_nested_return
+    nested, nested_receipts = await capture_nested_return(db, session, combat, character.id, root_kind='reaction')
+    parent = nested[-1]['frame'] if nested else take_movement_frame(combat, character.id, 0)
     if not parent:
         parent = {'terminal_return': True, 'source': {'kind': 'maneuver', 'request': req.model_dump(), 'prompt': deepcopy(prompt)}}
     parent.pop('return_checkpoint', None)
@@ -77,8 +78,10 @@ async def begin_reaction_move_return(db, session, combat, character, req, prompt
         key=f'reaction:{req.pending_reaction_id}', payload=reaction_command_payload(req),
         response={**deepcopy(result), 'return_reaction_movement': True})
     saved['movement_frame'] = parent
+    if nested:
+        saved['nested_frames'] = nested
     saved['previous_returns'] = prior_returns
-    saved['movement_receipts'] = [*deepcopy(parent.get('child_receipts') or []),
+    saved['movement_receipts'] = [*nested_receipts, *deepcopy(parent.get('child_receipts') or []),
         *deepcopy(parent.get('protection_receipts') or []),
         *deepcopy((get_turn_state(combat, character.id).get(AFTER) or {}).get('receipts') or [])]
     save_command_frame(combat, saved)
@@ -138,7 +141,10 @@ async def resume_reaction_move_after_return(db, session, combat, frame, response
     source = parent['source']
     character = await db.get(Character, frame['actor_id'])
     req = ReactionRequest(**source['request'])
-    if parent.get('terminal_return'):
+    if frame.get('nested_frames'):
+        from services.combat_banishment_return_nested_move_service import resume_nested_return
+        moved = await resume_nested_return(db, session, combat, frame)
+    elif parent.get('terminal_return'):
         moved = deepcopy(response.get('reaction_effect'))
         if moved:
             moved.update(pending_movement=False, reaction_prompt=None)
