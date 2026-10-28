@@ -152,6 +152,10 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
         owner_id=frame['turn']['actor_id'], after=context)
     placement_pending, over, outcome = False, False, None
     followups, handed_off = {}, False
+    if not prompt and frame['kind'] == 'spell':
+        from services.combat_banishment_return_spell_service import finish_spell_return
+        followups, prompt = await finish_spell_return(db, session=session, combat=combat, frame=frame)
+        over, outcome = followups.get('combat_over', False), followups.get('outcome')
     if not prompt and frame['kind'] == 'ai_attack':
         from services.combat_banishment_return_ai_service import finish_ai_return
         followups, prompt, handed_off = await finish_ai_return(db, session=session, combat=combat, frame=frame)
@@ -196,6 +200,10 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
     actor = await db.get(Character, frame['actor_id'])
     if actor:
         refresh_actor_fields(response, actor)
+    if frame['kind'] == 'spell':
+        from services.combat_banishment_return_spell_service import refresh_spell_return_state
+        response['action'] = 'reaction_prompt' if prompt else 'spell'
+        await refresh_spell_return_state(db, session, combat, response, frame['actor_id'])
     if frame['kind'] in {'active_attack', 'ai_attack'}:
         if (frame.get('attack_aftermath') or {}).get('pushing'):
             response['pending_movement'] = True
@@ -218,6 +226,9 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
         response = CombatActionResult.model_validate(response).model_dump(mode='json')
     remember_combat_response(session, key=frame['key'], combat_id=str(combat.id), actor_id=frame['actor_id'],
         payload=frame['payload'], response=response)
+    if frame['kind'] == 'spell':
+        from services.combat_banishment_return_spell_service import sync_spell_return_receipts
+        await sync_spell_return_receipts(db, session, combat, frame, response)
     if frame.get('ai_push'):
         from services.combat_banishment_return_push_service import sync_ai_push_return, pushing_return_fields
         response.update(pushing_return_fields(response))
@@ -259,6 +270,11 @@ async def refresh_return_command_receipts(db, session, combat, command_id, respo
         if not previous or (previous.get('banishment_return') or {}).get('command_id') != command_id:
             continue
         previous.update({key: deepcopy(response.get(key)) for key in fields})
+        if previous.get('return_spell'):
+            from services.combat_banishment_return_spell_service import refresh_spell_return_state
+            if previous.get('action') == 'reaction_prompt':
+                previous['action'] = 'reaction_prompt' if response.get('reaction_prompt') else 'spell'
+            await refresh_spell_return_state(db, session, combat, previous, str(record.actor_character_id))
         if previous.get('return_movement') and 'movement_result' in previous:
             previous['movement_result'] = deepcopy(response.get('movement_result') or response)
         if previous.get('return_reaction_movement') and 'reaction_movement_result' in previous:

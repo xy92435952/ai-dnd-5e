@@ -25,6 +25,35 @@ beforeEach(() => {
     dice_detail: { base_roll: { notation: '2d6', rolls: [3, 4], total: 7 } } })
 })
 describe('authoritative spell flow', () => {
+  it('recovers an already completed cast while its return reaction waits, including after remount', async () => {
+    spellConfirm.mockResolvedValueOnce({ action: 'reaction_prompt', return_spell: true, pending_save: true,
+      pending_spell_id: 'pending', banishment_return: { pending_reaction_id: 'arrival-save' },
+      reaction_prompt: null, damage: 7, remaining_slots: { '1st': 1 } })
+    const p = props()
+    const first = renderHook(() => useCombatSpellFlow(p))
+    await act(() => first.result.current.handleCastSpell(spell, 1))
+    expect(first.result.current.spellWaiting).toBe(true)
+    expect(p.addLog).not.toHaveBeenCalled()
+    first.unmount()
+    // The cast is complete, so the refreshed server snapshot has no pending_spell.
+    const restored = props({ canActThisTurn: false })
+    restored.combat.turn_states = { p: { action_used: true } }
+    const second = renderHook(() => useCombatSpellFlow(restored))
+    expect(second.result.current.spellWaiting).toBe(true)
+    expect(second.result.current.spellNeedsRecovery).toBe(true)
+    spellConfirm.mockResolvedValueOnce({ action: 'spell', return_spell: true, pending_save: false,
+      banishment_return: { pending_reaction_id: null }, reaction_prompt: null,
+      narration: '法术与返场结算完成', damage: 7,
+      dice_detail: { base_roll: { notation: '2d6', rolls: [3, 4], total: 7 } } })
+    await act(() => second.result.current.handleCastSpell())
+    expect(spellRoll).toHaveBeenCalledTimes(1)
+    expect(spellConfirm.mock.calls[1]).toEqual(spellConfirm.mock.calls[0])
+    expect(restored.setPlayerSpellSlots).not.toHaveBeenCalled()
+    expect(restored.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+    expect(restored.addLog).toHaveBeenCalledTimes(1)
+    expect(second.result.current.spellNeedsRecovery).toBe(false)
+    expect(second.result.current.spellWaiting).toBe(false)
+  })
   it('restores a defensive wait from the server and confirms a blocked hit without rolling new dice', async () => {
     const p = props({ canActThisTurn: false })
     p.combat.turn_states = { p: { pending_spell: { pending_spell_id: 'paid-cast', pending_defense: true,

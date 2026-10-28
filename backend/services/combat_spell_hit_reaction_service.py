@@ -184,6 +184,9 @@ async def resolve_spell_hit(db, *, session, combat, character, req):
     caster_response.update(pending_save=False, pending_defense=False, reaction_prompt=None,
         pending_spell_id=pending['pending_spell_id'])
     origin = frame['cast_state']['origin']
+    from services.combat_banishment_return_spell_service import begin_spell_return
+    caster_response, event = await begin_spell_return(db, session=session, combat=combat, caster=caster,
+        origin=origin, response=caster_response, event=event)
     remember_combat_response(session, key=origin['receipt_key'], combat_id=str(combat.id),
         actor_id=caster_id, payload=origin['payload'], response=caster_response)
     response = {**caster_response, 'action': 'spell', 'reaction_type': req.reaction_type,
@@ -193,7 +196,7 @@ async def resolve_spell_hit(db, *, session, combat, character, req):
         'caster_turn_state': caster_response.get('turn_state'), 'turn_state': get_turn_state(combat, character.id)}
     remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
         actor_id=str(character.id), payload=reaction_command_payload(req), response=response)
-    await commit_revisioned(db, session, session_changed=bool(confirmed.combat_over), combat_changed=True)
+    await commit_revisioned(db, session, session_changed=bool(caster_response.get('combat_over')), combat_changed=True)
     from api.combat._shared import _broadcast_combat
     await _broadcast_combat(session, combat, event, db=db)
     return response

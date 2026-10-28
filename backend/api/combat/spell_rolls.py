@@ -394,16 +394,21 @@ async def spell_confirm(
     from services.combat_confirmed_spell_response_service import build_confirmed_spell_response
     response_payload, event = build_confirmed_spell_response(db, session=session, combat=combat_obj,
         caster=caster, confirmed=confirmed, narration_override=vivid)
+    from services.combat_banishment_return_spell_service import begin_spell_return
+    response_payload, event = await begin_spell_return(db, session=session, combat=combat_obj, caster=caster,
+        origin={'source': 'spell_confirm', 'pending_spell_id': req.pending_spell_id,
+            'receipt_key': receipt_key, 'payload': payload}, response=response_payload, event=event)
 
     remember_combat_response(session, key=receipt_key, combat_id=str(combat_obj.id),
                              actor_id=caster_entity_id, payload=payload, response=response_payload)
     await commit_revisioned(
         db,
         session,
-        session_changed=bool(confirmed.combat_over),
+        session_changed=bool(response_payload.get('combat_over')),
         combat_changed=True,
     )
     await _broadcast_combat(session, combat_obj, event, db=db)
 
 
-    return response_payload
+    from api.combat._shared import _project_combat_event_for_user
+    return await _project_combat_event_for_user(db, session, user_id, response_payload)

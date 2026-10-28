@@ -238,6 +238,9 @@ async def resume_ray_reaction(db, *, session, combat, caster, character, pending
             caster=caster, confirmed=confirmed)
         caster_response.update(pending_save=False, pending_defense=False, pending_concentration=False, pending_after_damage=False, reaction_prompt=None,
             pending_spell_id=pending['pending_spell_id'])
+        from services.combat_banishment_return_spell_service import begin_spell_return
+        caster_response, event = await begin_spell_return(db, session=session, combat=combat, caster=caster,
+            origin=origin, response=caster_response, event=event)
     except SpellHitPending as waiting:
         caster_response, event = build_waiting_spell_response(session=session, combat=combat, caster=caster,
             pending=pending, prompt=waiting.prompt)
@@ -266,6 +269,6 @@ async def resume_ray_reaction(db, *, session, combat, caster, character, pending
             response = answer
     from services.combat_ray_aftermath_service import refresh_ray_aftermath_receipts
     await refresh_ray_aftermath_receipts(db, session, combat, seq, caster_response)
-    await commit_revisioned(db, session, session_changed=bool(confirmed and confirmed.combat_over), combat_changed=True)
+    await commit_revisioned(db, session, session_changed=bool(caster_response.get('combat_over')), combat_changed=True)
     await _broadcast_combat(session, combat, event, db=db)
     return response

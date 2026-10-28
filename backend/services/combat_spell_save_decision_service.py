@@ -26,7 +26,7 @@ async def remember_bardic_spell_response(db, *, session, combat, origin, caster_
     from services.combat_turn_state_service import get_turn_state
     response = {**caster_response, 'action': 'reaction_prompt' if prompt else 'spell',
         'reaction_type': 'bardic_spell_save', 'reaction_resolved': True, 'pending_save': bool(prompt),
-        'reaction_prompt': prompt if prompt and prompt['reactor_character_id'] == str(actor.id) else None,
+        'reaction_prompt': prompt if caster_response.get('return_spell') or (prompt and prompt['reactor_character_id'] == str(actor.id)) else None,
         'class_resources': dict(actor.class_resources or {}),
         'reaction_effect': {'class_resources': dict(actor.class_resources or {}),
             'used_bardic_inspiration': receipt['used']},
@@ -62,6 +62,10 @@ async def resume_confirmed_spell_save(db, *, session, combat, character, req, co
             damage_values=None, check_combat_outcome_func=check_and_cleanup_combat_outcome)
         caster_response, event = build_confirmed_spell_response(db, session=session, combat=combat,
             caster=caster, confirmed=confirmed)
+        from services.combat_banishment_return_spell_service import begin_spell_return
+        caster_response, event = await begin_spell_return(db, session=session, combat=combat, caster=caster,
+            origin=origin, response=caster_response, event=event)
+        next_prompt = caster_response.get('reaction_prompt')
     except SpellSavePending as waiting:
         next_prompt = waiting.prompt
         caster_response, event = build_waiting_spell_response(session=session, combat=combat, caster=caster,
@@ -73,7 +77,7 @@ async def resume_confirmed_spell_save(db, *, session, combat, character, req, co
     response = {**caster_response, 'action': 'reaction_prompt' if next_prompt else 'spell',
         'reaction_type': req.reaction_type, 'pending_reaction_id': req.pending_reaction_id,
         'reaction_resolved': True, 'pending_save': bool(next_prompt),
-        'reaction_prompt': next_prompt if next_prompt and next_prompt['reactor_character_id'] == str(character.id) else None,
+        'reaction_prompt': next_prompt if caster_response.get('return_spell') or (next_prompt and next_prompt['reactor_character_id'] == str(character.id)) else None,
         'class_resources': dict(character.class_resources or {}),
         'reaction_effect': {'class_resources': dict(character.class_resources or {}), 'save': save}}
     if str(character.id) != str(caster_id):

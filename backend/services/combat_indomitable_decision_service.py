@@ -97,8 +97,10 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
             return await resume_ai_spell_save(db, session=session, combat=combat, character=character,
                 req=req, continuation=continuation, save=save, user_id=user_id)
         from services.combat_spell_save_decision_service import resume_confirmed_spell_save
-        return await resume_confirmed_spell_save(db, session=session, combat=combat, character=character,
+        response = await resume_confirmed_spell_save(db, session=session, combat=combat, character=character,
             req=req, continuation=continuation, save=save)
+        from api.combat._shared import _project_combat_event_for_user
+        return await _project_combat_event_for_user(db, session, user_id, response)
     result = finish_turn_death_save(db, session, combat, character, save,
         use_bardic_inspiration=continuation.get('use_bardic_inspiration', False))
     original_token = continuation['turn_token']

@@ -323,23 +323,33 @@ async def _resolve_bardic_spell_save_reaction(
         "wild_magic_check": confirmed.wild_magic_check,
     }
 
+    caster_response = {**response_payload, "turn_state": confirmed.turn_state,
+        "class_resources": (confirmed.caster_state or {}).get("class_resources")}
+    for field in ("reaction_type", "reaction_effect", "caster_turn_state"):
+        caster_response.pop(field, None)
+    from services.combat_banishment_return_spell_service import begin_spell_return, spell_return_fields
+    caster_response, _ = await begin_spell_return(db, session=session, combat=combat, caster=caster,
+        origin=save_origin, response=caster_response, event=None)
+    event_updates = {}
+    if caster_response.get('return_spell'):
+        event_updates = {**spell_return_fields(caster_response), **{key: caster_response.get(key)
+            for key in ('actor_state', 'caster_state', 'target_state', 'target_new_hp', 'aoe_results', 'resurrection_results', 'remaining_slots',
+                'concentration_effect_updates')}}
+        response_payload.update(event_updates, caster_turn_state=caster_response['turn_state'],
+            remaining_slots=dict(player.spell_slots or {}))
     remember_combat_response(session, key=f"spell-reaction:{req.pending_spell_id}:{player_id}",
         combat_id=str(combat.id), actor_id=player_id, payload=spell_reaction_payload(req), response=response_payload)
     confirmation_payload = pending.get("confirmation_payload")
     if confirmation_payload:
         # The caster may reconnect after another player answered. Its original
         # confirm request now returns the final result rather than a stale wait.
-        caster_response = {**response_payload, "turn_state": confirmed.turn_state,
-            "class_resources": (confirmed.caster_state or {}).get("class_resources")}
-        for field in ("reaction_type", "reaction_effect", "caster_turn_state"):
-            caster_response.pop(field, None)
         remember_combat_response(session, key=f"spell-confirm:{req.pending_spell_id}",
             combat_id=str(combat.id), actor_id=caster_entity_id, payload=confirmation_payload, response=caster_response)
 
     await commit_revisioned(
         db,
         session,
-        session_changed=bool(confirmed.combat_over),
+        session_changed=bool(caster_response.get('combat_over')),
         combat_changed=True,
     )
     await _broadcast_combat(
@@ -372,7 +382,7 @@ async def _resolve_bardic_spell_save_reaction(
             wild_magic_check=confirmed.wild_magic_check,
             combat_over=confirmed.combat_over,
             outcome=confirmed.outcome,
-        ),
+        ).model_copy(update=event_updates),
         db=db,
     )
 
