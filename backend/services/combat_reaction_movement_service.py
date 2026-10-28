@@ -253,7 +253,7 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
             cursor=index, phase=phase, step=step, opportunity_index=opportunity_index, trigger_index=trigger_index,
             evasive=evasive, protected_target_id=protected_target_id, speed_fraction=speed_fraction,
             prompt={'trigger': 'return_checkpoint'})
-        parent = movement_frame(combat, movement_value(actor, 'id', None), 0)
+        parent = movement_frame(combat, movement_value(actor, 'id', None), source.get('depth', 0))
         parent['return_checkpoint'] = True
         save_movement_frame(combat, movement_value(actor, 'id', None), parent)
         return paused

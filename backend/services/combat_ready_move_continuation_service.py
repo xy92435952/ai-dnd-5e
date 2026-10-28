@@ -92,6 +92,10 @@ async def advance_movement_chain(db, *, session, combat, owner_id, frame, waitin
             result = await advance_return_ready(db, session, combat, owner_id, frame, waiting)
             return owner_id, frame, result
         if frame.get('kind') != 'reaction':
+            if (waiting or {}).get('trigger') == 'return_checkpoint':
+                from services.combat_banishment_return_move_service import begin_move_return
+                movement = paused_normal_move(session, combat, owner_id, frame, waiting)
+                return owner_id, frame, await begin_move_return(db, session, combat, owner_id, frame, movement)
             if waiting:
                 movement = paused_normal_move(session, combat, owner_id, frame, waiting)
             else:

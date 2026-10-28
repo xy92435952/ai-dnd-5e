@@ -57,6 +57,9 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
         from services.combat_movement_maneuvering_service import resume_movement_maneuvering
         await resume_movement_maneuvering(db, session=session, combat=combat, owner_id=owner_id)
         frame = movement_frame(combat, owner_id)
+        frame['child_receipts'] = list({row['key']: row for row in [*frame.get('child_receipts', []), *origins,
+            {'key': key, 'actor_id': str(req.character_id), 'payload': payload}]}.values())
+        save_movement_frame(combat, owner_id, frame)
         waiting = movement_waiting_prompt(await project_pending_reactions(db, combat), owner_id, combat=combat)
         root_owner, root_frame, movement = await advance_movement_chain(db, session=session, combat=combat,
             owner_id=owner_id, frame=frame, waiting=waiting, user_id=user_id)
@@ -116,6 +119,9 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
         if root.get('return_reaction_movement'):
             from services.combat_banishment_return_reaction_move_service import reaction_return_fields
             response.update(reaction_return_fields(root))
+        if root.get('return_movement'):
+            from services.combat_banishment_return_attack_service import return_attack_fields
+            response.update(return_attack_fields(root))
         if protection_trigger and protection_trigger.get('parent_kind') != 'riposte':
             attacks = _movement_attacks(movement)
             triggered = next((entry for entry in attacks if entry.get('actor_id') == protection_trigger['attacker_id']
@@ -152,6 +158,9 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
                 previous['turn_state'] = public_move_state(get_turn_state(combat, origin['actor_id']))
                 if 'ai_turn_resumable' in response:
                     previous['ai_turn_resumable'] = response['ai_turn_resumable']
+                if root.get('return_movement'):
+                    from services.combat_banishment_return_attack_service import return_attack_fields
+                    previous.update(return_attack_fields(root))
                 previous['combat'] = None if root['combat_over'] else await _build_combat_snapshot(
                     db, session, combat, viewer_character_id=str(origin['actor_id']))
                 if normal:

@@ -300,7 +300,9 @@ async def resolve_ready_actions_for_movement(
             # A paid injury can defer its after-damage reaction until actual
             # arrivals finish. Keep later Ready triggers for the saved step.
             from services.combat_banishment_return_push_damage_service import pushing_hit_return_pending
-            if pushing_hit_return_pending(combat, movement_owner_id or moving_id):
+            from services.combat_banishment_return_move_service import moving_hit_return_pending
+            if (pushing_hit_return_pending(combat, movement_owner_id or moving_id)
+                    or moving_hit_return_pending(combat, movement_owner_id or moving_id)):
                 break
 
     return results

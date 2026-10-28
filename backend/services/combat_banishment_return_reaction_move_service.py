@@ -13,7 +13,9 @@ _owner = ContextVar('return_reaction_route', default=None)
 
 
 def reaction_return_due(combat, source):
-    return bool((source or {}).get('kind') == 'maneuver' and ordinary_return_due(combat))
+    from services.combat_banishment_return_nested_move_service import ordinary_ready_source
+    return bool(((source or {}).get('kind') == 'maneuver' or ordinary_ready_source(combat, source))
+        and ordinary_return_due(combat))
 
 
 def reaction_return_scope(execute):
@@ -21,19 +23,27 @@ def reaction_return_scope(execute):
     async def scoped(db, *, actor, source=None, continuation=None, **kwargs):
         actual = (continuation or {}).get('source') or source or {}
         identity = actor.get('id') if isinstance(actor, dict) else actor.id
-        token = _owner.set(str(identity) if actual.get('kind') == 'maneuver' else None)
+        from services.combat_banishment_return_nested_move_service import ordinary_ready_source, _ordinary_ready_frames
+        nested = ordinary_ready_source(kwargs['combat'], actual)
+        nested_token = _ordinary_ready_frames.set(_ordinary_ready_frames.get() | {(str(identity), actual.get('depth', 0))}
+            if nested else _ordinary_ready_frames.get())
+        token = _owner.set(str(identity) if actual.get('kind') == 'maneuver'
+            or nested else None)
         try:
             return await execute(db, actor=actor, source=source, continuation=continuation, **kwargs)
         finally:
             _owner.reset(token)
+            _ordinary_ready_frames.reset(nested_token)
     return scoped
 
 
 async def defer_reaction_move_return(db, session, combat, character, pending, damage, *, receipts=()):
     owner = pending.get('movement_owner_id')
     frame = movement_frame(combat, owner) if owner else None
+    from services.combat_banishment_return_nested_move_service import ordinary_ready_source
     eligible = bool(owner and ((frame and frame.get('kind') == 'reaction'
-        and (frame.get('source') or {}).get('kind') == 'maneuver') or (not frame and _owner.get() == str(owner))))
+        and ((frame.get('source') or {}).get('kind') == 'maneuver' or ordinary_ready_source(combat, frame['source'])))
+        or (not frame and _owner.get() == str(owner))))
     if not eligible or not ordinary_return_due(combat):
         return False
     state = get_turn_state(combat, owner)

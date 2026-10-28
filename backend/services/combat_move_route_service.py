@@ -279,7 +279,8 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
                 from api.combat._shared import _build_combat_snapshot
                 merged['turn_state'] = public_move_state(state)
                 merged['combat'] = await _build_combat_snapshot(db, session, combat, viewer_character_id=req.entity_id)
-            if frame.get('return_checkpoint'):
+            from services.combat_banishment_return_nested_move_service import nested_return_chain
+            if frame.get('return_checkpoint') or await nested_return_chain(db, session, combat, req.entity_id):
                 from services.combat_banishment_return_move_service import begin_move_return
                 return await begin_move_return(db, session, combat, req.entity_id, frame, merged)
             return merged

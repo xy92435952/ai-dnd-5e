@@ -4,6 +4,7 @@ The original effect is already applied. Only its captured arrivals and eventual
 cleanup continue; neither a replay nor a child reaction executes that effect again.
 """
 from copy import deepcopy
+from contextlib import nullcontext
 
 from fastapi import HTTPException
 from sqlalchemy.orm.attributes import flag_modified
@@ -224,12 +225,18 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
         from services.combat_banishment_return_move_service import link_move_return_receipts, resume_move_after_return
         await link_move_return_receipts(db, session, combat, frame, response)
         if not prompt:
-            return await resume_move_after_return(db, session, combat, frame, response)
+            from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch
+            # Resumed route segments must not commit before this return choice's
+            # final receipt. An existing parent batch remains the transaction owner.
+            with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
+                return await resume_move_after_return(db, session, combat, frame, response)
     if frame['kind'] == 'reaction_move':
         from services.combat_banishment_return_reaction_move_service import sync_reaction_return, resume_reaction_move_after_return
         await sync_reaction_return(db, session, combat, frame['movement_frame'], response, receipts=frame.get('movement_receipts', []))
         if not prompt:
-            return await resume_reaction_move_after_return(db, session, combat, frame, response)
+            from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch
+            with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
+                return await resume_reaction_move_after_return(db, session, combat, frame, response)
     return response
 
 

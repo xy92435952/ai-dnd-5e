@@ -498,6 +498,8 @@ def _public_spell_save_prompt(prompt):
         return [_public_spell_save_prompt(value) for value in prompt]
     if not isinstance(prompt, dict):
         return prompt
+    if prompt.get('trigger') == 'return_checkpoint':
+        return None  # Internal route suspension, never a player decision.
     continuation = prompt.get('continuation')
     private = isinstance(continuation, dict) and continuation.get('kind') == 'spell_save'
     return {key: _public_spell_save_prompt(value) for key, value in prompt.items()

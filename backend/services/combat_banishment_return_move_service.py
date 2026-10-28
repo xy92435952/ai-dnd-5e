@@ -29,6 +29,10 @@ def ordinary_return_due(combat, req=None):
     return bool((req is None or req.request_id) and has_unfinished_returns(combat) and not command_frame(combat))
 
 
+def moving_hit_return_pending(combat, owner):
+    return ordinary_return_due(combat) and bool(get_turn_state(combat, owner).get(AFTER))
+
+
 async def defer_moving_hit_return(db, session, combat, character, pending, damage, *, receipts=()):
     owner = pending.get('movement_owner_id')
     frame = movement_frame(combat, owner) if owner else None
@@ -65,6 +69,8 @@ async def begin_move_return(db, session, combat, owner_id, frame, response):
     old = combat_receipt(session, key)
     # Return consequences are outside this route's AC window. Resuming the
     # saved leg restores its paid die, independently of HTTP pause timing.
+    from services.combat_banishment_return_nested_move_service import capture_nested_return
+    nested, nested_receipts = await capture_nested_return(db, session, combat, owner_id)
     stop_evasive(owner_id)
     take_movement_frame(combat, owner_id, frame.get('depth', 0))
     frame = deepcopy(frame)
@@ -72,9 +78,11 @@ async def begin_move_return(db, session, combat, owner_id, frame, response):
     saved = start_return_command(combat, kind='ordinary_move', actor_id=owner_id, key=key,
         payload=move_command_payload(req), response={**deepcopy(response), 'return_movement': True})
     saved['movement_frame'] = frame
+    if nested:
+        saved['nested_frames'] = nested
     saved['previous_returns'] = deepcopy((old.response or {}).get('banishment_return') or {}) if old else {}
     saved['movement_receipts'] = deepcopy([*frame.get('protection_receipts', []), *frame.get('child_receipts', []),
-        *((get_turn_state(combat, owner_id).get(AFTER) or {}).get('receipts') or [])])
+        *((get_turn_state(combat, owner_id).get(AFTER) or {}).get('receipts') or []), *nested_receipts])
     save_command_frame(combat, saved)
     return await finish_return_command(db, session=session, combat=combat)
 
@@ -101,6 +109,10 @@ async def resume_move_after_return(db, session, combat, frame, response):
     owner = frame['actor_id']
     parent = deepcopy(frame['movement_frame'])
     req = MoveRequest(**parent['request'])
+    if frame.get('nested_frames'):
+        from services.combat_banishment_return_nested_move_service import resume_nested_return
+        moved = await resume_nested_return(db, session, combat, frame)
+        return await finish_move_return_result(db, session, combat, req, moved)
     if parent.get('terminal_return'):
         from services.combat_move_route_service import _finish_route
         moved = await _finish_route(db, session, combat, req, response, record_log=False)
