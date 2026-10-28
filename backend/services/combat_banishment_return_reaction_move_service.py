@@ -13,6 +13,10 @@ _owner = ContextVar('return_reaction_route', default=None)
 
 
 def reaction_returns_pending(combat):
+    from services.combat_banishment_return_owned_move_service import owned_return_pending
+    owned = owned_return_pending(combat)
+    if owned is not None:
+        return owned
     from services.combat_banishment_return_command_service import command_frame
     from services.combat_banishment_return_hazard_service import has_unfinished_returns
     frame = command_frame(combat) or {}

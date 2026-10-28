@@ -68,6 +68,9 @@ async def advance_return_ready(db, session, combat, owner_id, frame, waiting=Non
     if not event or event['target_id'] != owner_id or event_turn(event) != _current_turn(combat):
         raise HTTPException(409, '返场准备动作的原事件已经改变，请刷新。')
     if waiting:
+        if waiting.get('trigger') == 'return_checkpoint':
+            from services.combat_banishment_return_owned_move_service import suspend_return_move
+            return await suspend_return_move(db, session, combat, owner_id, frame)
         frame['prompt'] = deepcopy(waiting)
         save_movement_frame(combat, owner_id, frame)
         save_return_ready(combat, event['id'], ready_wait=waiting['pending_reaction_id'],
@@ -105,6 +108,9 @@ async def advance_return_ready(db, session, combat, owner_id, frame, waiting=Non
         prompt = (result or {}).get('reaction_prompt')
         if prompt:
             frame.update(in_flight=True, prompt=deepcopy(prompt))
+            if prompt.get('trigger') == 'return_checkpoint':
+                from services.combat_banishment_return_owned_move_service import suspend_return_move
+                return await suspend_return_move(db, session, combat, owner_id, frame)
             save_movement_frame(combat, owner_id, frame)
             save_return_ready(combat, event['id'], ready_wait=prompt['pending_reaction_id'],
                 ready_index=frame['ready_index'], ready_results=entries)
@@ -121,7 +127,7 @@ async def begin_return_ready(db, *, session, combat, owner_id, after):
     from services.combat_move_continuation_service import movement_waiting_prompt
     from services.combat_reaction_command_service import project_pending_reactions
     for event in _events(combat):
-        if event_turn(event) != _current_turn(combat) or event['status'] == 'complete':
+        if event_turn(event) != _current_turn(combat) or event['status'] == 'complete' or event.get('ready_movement'):
             continue
         if event.get('hazard') and event.get('hazard_result') is None:
             continue
@@ -136,6 +142,7 @@ async def begin_return_ready(db, *, session, combat, owner_id, after):
             raise HTTPException(409, '返场准备动作的等待状态不一致，请恢复原选择。')
         frame = {'kind': 'banishment_return', 'depth': 0, 'phase': 'ready',
             'return_event_id': event['id'], 'turn_start_owner_id': owner_id, 'after': deepcopy(after),
+            'known_return_ids': [item['id'] for item in _events(combat)],
             'turn_token': turn_token(combat), 'origin': deepcopy(event['position']),
             'ready_actions': deepcopy(event.get('ready_results') or []), 'ready_index': event['ready_index'],
             'ready_trigger_index': 0, 'ready_triggers': [{'target_id': target_id, 'from': None, 'to': event['position']}],
@@ -143,6 +150,15 @@ async def begin_return_ready(db, *, session, combat, owner_id, after):
         result = await advance_return_ready(db, session, combat, target_id, frame)
         if result['reaction_prompt']:
             return result['reaction_prompt']
+        # A child just created arrivals. Drain their contacts before more Ready.
+        if event_for(combat, event['id']).get('ready_movement'):
+            return None
+    suspended = [event for event in _events(combat)
+        if event_turn(event) == _current_turn(combat) and event.get('ready_movement')]
+    if suspended:
+        from services.combat_banishment_return_owned_move_service import resume_return_move
+        result = await resume_return_move(db, session, combat, suspended[-1])
+        return result.get('reaction_prompt')
     return None
 
 

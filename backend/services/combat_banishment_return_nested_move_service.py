@@ -30,6 +30,8 @@ def ready_return_source(combat, source):
         parent = movement_frame(combat, owner, depth)
         if not parent:
             return False
+        if parent.get('kind') == 'banishment_return':
+            return True
         if not parent.get('kind'):
             return bool(parent.get('route') and (parent.get('request') or {}).get('request_id'))
         source = parent.get('source') or {}
