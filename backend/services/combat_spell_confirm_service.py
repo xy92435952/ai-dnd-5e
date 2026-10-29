@@ -1,4 +1,5 @@
 from dataclasses import dataclass, field
+from copy import deepcopy
 from typing import Any, Callable
 
 from fastapi import HTTPException
@@ -68,6 +69,7 @@ class ConfirmedSpellResult:
     spell_resource: dict[str, Any] | None = None
     cancelled: bool = False
     target_results: list[dict[str, Any]] = field(default_factory=list)
+    ready_contact: dict[str, Any] | None = None
 
 
 async def confirm_pending_spell(
@@ -283,6 +285,10 @@ async def confirm_pending_spell(
     from services.combat_ready_spell_damage_service import supports_ready_damage
     ready_damage = bool(save_origin and save_origin.get('source') == 'ready_spell'
         and supports_ready_damage(combat_obj, save_origin.get('ready_action'), spell))
+    if ready_damage and 'ready_contact' not in pending:
+        from services.combat_ready_contact_service import capture_ready_contact
+        pending['ready_contact'] = await capture_ready_contact(db, session, caster_entity_id,
+            target_ids[0] if target_ids else None, spell, attack_roll)
     if (pending.get('ray_sequence') or ready_damage) and save_origin and combat_obj is not None and session is not None:
         damage_checkpoint = pending.setdefault('ready_damage' if ready_damage else 'ray_damage', {})
         checkpoint_cast_state = resolution or {'origin': deepcopy(save_origin), 'spell': deepcopy(spell),
@@ -491,6 +497,7 @@ async def finish_pending_spell(db, *, session_id, session, combat_obj, caster, c
         caster_state=caster_state,
         concentration_effect_updates=concentration_effect_updates,
         spell_resource=spell_resource,
+        ready_contact=deepcopy(pending.get('ready_contact')),
     )
 
 

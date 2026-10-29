@@ -15,12 +15,21 @@ def supports_ready_damage(combat, ready, spell):
         and ready_parent_durable(combat, ready))
 
 
-async def settle_ready_damage(db, *, session, combat, ready, spell, result, context=None):
+async def settle_ready_damage(db, *, session, combat, ready, spell, result, context=None, contact=None):
     if not supports_ready_damage(combat, ready, spell) or (result.get('dice_detail') or {}).get('rays'):
         return result
     context = deepcopy(context or {})
     context['completed_ready_result'] = deepcopy(result)
     context.setdefault('damage_concentration', {'started': False})
+    phase = context['damage_concentration']
+    if 'target_concentration' not in phase:
+        from services.concentration_identity_service import bind_concentration_check
+        target = await db.get(Character, result['target_id'])
+        identity = {'spell_name': target.concentration if target else None}
+        if target and target.concentration:
+            bind_concentration_check(target, identity)
+        phase['target_concentration'] = identity
+    context.setdefault('contact', deepcopy(contact))
     return await advance_ready_damage(db, session, combat, ready, spell, context)
 
 
@@ -45,14 +54,19 @@ async def advance_ready_damage(db, session, combat, ready, spell, context):
     caster_id, target_id = str(ready['actor_id']), str(result['target_id'])
     target = await db.get(Character, target_id)
     phase = context['damage_concentration']
-    prompt = None
-    if target and str(target.session_id) == str(session.id) and not phase['started']:
+    from services.combat_ready_contact_service import advance_ready_contact
+    prompt = await advance_ready_contact(db, session, combat, ready, context)
+    if not prompt and not reaction_returns_pending(combat) and target and str(target.session_id) == str(session.id) and not phase['started']:
         phase['started'] = True
         damage = (result.get('target_state') or {}).get('damage', 0)
         origin = {'source': 'ready_spell_damage', 'caster_id': caster_id, 'target_id': target_id,
             'movement_owner_id': ready.get('_movement_owner_id') or target_id}
-        log = await do_concentration_check(target, damage, str(session.id), session=session,
-            combat=combat, continuation=origin, context=f"{ready['spell_name']}伤害后的专注豁免")
+        from services.concentration_identity_service import saved_concentration_replaced
+        identity = phase.get('target_concentration')
+        still_same = (identity is None or identity.get('spell_name') == target.concentration
+            and not saved_concentration_replaced(target, identity))
+        log = (await do_concentration_check(target, damage, str(session.id), session=session,
+            combat=combat, continuation=origin, context=f"{ready['spell_name']}伤害后的专注豁免")) if still_same else None
         if result.get('target_state'):
             await finish_check(db, session, combat, ready, context, target, log)
         pending = get_turn_state(combat, target_id).get('pending_indomitable') or {}

@@ -1375,7 +1375,8 @@ async def _resolve_enemy_ready_spell(
         moving_id=moving_id, ready_action=ready_action, spell=spell, enemy_actor=enemy_actor,
         target_character=target_character, resolution=resolution, turn_state=turn_state)
     from services.combat_ready_spell_damage_service import settle_ready_damage
-    return await settle_ready_damage(db, session=session, combat=combat, ready=ready_action, spell=spell, result=result)
+    return await settle_ready_damage(db, session=session, combat=combat, ready=ready_action, spell=spell,
+        result=result, contact=getattr(resolution, 'ready_contact', None))
 
 
 def finish_enemy_ready_spell(*, db, session, combat, actor_id, moving_id, ready_action,
@@ -1712,11 +1713,13 @@ async def _resolve_ready_spell(
             "actor_state": actor_state,
         }
 
+    contact = getattr(result, 'ready_contact', None)
     result = finish_character_ready_spell(db=db, session=session, combat=combat, actor=actor,
         actor_id=actor_id, moving_id=moving_id, ready_action=ready_action, spell=spell,
         result=result, turn_state=turn_state, enemies=enemies)
     from services.combat_ready_spell_damage_service import settle_ready_damage
-    return await settle_ready_damage(db, session=session, combat=combat, ready=ready_action, spell=spell, result=result)
+    return await settle_ready_damage(db, session=session, combat=combat, ready=ready_action, spell=spell,
+        result=result, contact=contact)
 
 
 def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving_id,

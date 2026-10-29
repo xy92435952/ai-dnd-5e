@@ -4,6 +4,35 @@ const { useReaction } = vi.hoisted(() => ({ useReaction: vi.fn() }))
 vi.mock('../../api/client', () => ({ gameApi: { useReaction } }))
 import { useCombatReactionFlow } from '../useCombatReactionFlow'
 
+it.each(['contact', 'target', 'arrival', 'private-target', 'complete'])('restores a Ready caster contact save without replaying either injury (%s)', async phase => {
+  sessionStorage.clear()
+  useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  const prompt = { trigger: 'failed_saving_throw', pending_reaction_id: 'ready-contact',
+    reactor_character_id: 'hero', combat_id: 'battle', damage_applied: true, applied_damage: 5 }
+  const first = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: prompt })))
+  await act(async () => first.result.current.handleReaction('indomitable', 'hero', 'hero'))
+  const original = useReaction.mock.calls[0]
+  first.unmount()
+  const waiting = phase !== 'complete'
+  const next = waiting && phase !== 'private-target' ? { trigger: 'failed_saving_throw',
+    pending_reaction_id: phase, reactor_character_id: phase === 'contact' ? 'hero' : 'ally', combat_id: 'battle' } : null
+  useReaction.mockResolvedValue({ reaction_resolved: true, pending_movement: waiting,
+    pending_save: waiting, pending_concentration: ['contact', 'target', 'private-target'].includes(phase),
+    reaction_prompt: next, remaining_slots: { '3rd': 1 }, damage: 9,
+    actor_state: { target_id: 'hero', hp_current: 95 },
+    target_state: { target_id: 'ally', hp_current: 96, retaliation: { damage: 5, target_id: 'hero' } },
+    dice_result: { type: 'ready_action', damage: 9 }, reaction_effect: { concentration_check: { broke: false } } })
+  const deps = props({ reactionPrompt: null })
+  const restored = renderHook(() => useCombatReactionFlow(deps))
+  await act(async () => restored.result.current.handleReaction('decline'))
+  expect(useReaction.mock.calls[1]).toEqual(original)
+  expect(deps.setReactionPrompt).toHaveBeenCalledWith(next)
+  expect(deps.showDice).not.toHaveBeenCalled()
+  expect(deps.setPlayerSpellSlots).toHaveBeenCalledWith({ '3rd': 1 })
+  expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: !waiting })
+  expect(restored.result.current.reactionRetryPending).toBe(false)
+})
+
 it.each(['damage', 'concentration', 'arrival', 'private-arrival', 'complete'])('restores a Ready mitigation command across later choices (%s)', async phase => {
   sessionStorage.clear()
   useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))

@@ -9,6 +9,10 @@ async def apply_ready_enemy_damage(db, *, session, combat, caster_id, caster_nam
     from services.combat_ready_spell_hit_service import stage_ready_spell_hit
     context['resolved_saves'] = deepcopy(resolved_saves)
     checkpoint = context.setdefault('ready_damage', {})
+    if 'ready_contact' not in context:
+        from services.combat_ready_contact_service import capture_ready_contact
+        context['ready_contact'] = await capture_ready_contact(db, session, caster_id,
+            resolution.spell_target, resolution.spell_data, resolution.attack_roll)
 
     async def before_damage(saved):
         if not allow_hit_reactions:
@@ -35,3 +39,4 @@ async def apply_ready_enemy_damage(db, *, session, combat, caster_id, caster_nam
     resolution.target_new_hp = result.target_new_hp
     resolution.target_name = (result.target_state or {}).get('target_name', resolution.target_name)
     resolution.save_result = (result.target_state or {}).get('save')
+    resolution.ready_contact = deepcopy(context.get('ready_contact'))

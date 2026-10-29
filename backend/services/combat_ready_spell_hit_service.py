@@ -317,7 +317,8 @@ async def _resume_ready_hit(db, *, session, combat, character, req, effect, fram
         flag_modified(session, 'game_state')
     from services.combat_ready_spell_damage_service import settle_ready_damage
     return await settle_ready_damage(db, session=session, combat=combat, ready=ready, spell=spell,
-        result=ready_result, context={'ready_receipts': context.get('ready_receipts', [])})
+        result=ready_result, context={'ready_receipts': context.get('ready_receipts', [])},
+        contact=getattr(result, 'ready_contact', None))
 
 
 def refresh_defender(result, character, req, effect):
