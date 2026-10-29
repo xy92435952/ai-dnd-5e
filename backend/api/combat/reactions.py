@@ -415,8 +415,12 @@ async def use_reaction(
     async def resolve_with_miss(session_id, req, db, user_id):
         return await finish_active_miss(db, session_id=session_id, req=req,
             user_id=user_id, resolve_reaction=resolve_with_protection)
-    return await finish_active_after_damage(db, session_id=session_id, req=req,
-        user_id=user_id, resolve_reaction=_use_reaction, resolve_other=resolve_with_miss)
+    async def resolve_with_damage(session_id, req, db, user_id):
+        return await finish_active_after_damage(db, session_id=session_id, req=req,
+            user_id=user_id, resolve_reaction=_use_reaction, resolve_other=resolve_with_miss)
+    from services.combat_banishment_return_boss_service import finish_boss_return_reaction
+    return await finish_boss_return_reaction(db, session_id=session_id, req=req,
+        user_id=user_id, resolve_reaction=resolve_with_damage)
 
 
 async def _use_reaction(

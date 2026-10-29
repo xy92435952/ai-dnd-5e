@@ -114,7 +114,7 @@ async def use_legendary_action(
         actor=actor, spent=spent, effect=effect, user_id=user_id)
 
 
-async def _finish_legendary_action(db, *, session, combat, req, actor, spent, effect, user_id):
+async def _finish_legendary_action(db, *, session, combat, req, actor, spent, effect, user_id, defer_returns=False):
     """Publish an already paid action; continuations must never spend it again."""
     session_id = str(session.id)
     action = spent['action']
@@ -204,12 +204,19 @@ async def _finish_legendary_action(db, *, session, combat, req, actor, spent, ef
     }
     response.update(effect.get("response", {}))
     response.update(window_id=req.window_id, combat_id=req.combat_id, combat_revision=revision)
+    if not defer_returns:
+        from services.combat_banishment_return_boss_service import begin_boss_return
+        response = await begin_boss_return(db, session=session, combat=combat, req=req,
+            kind='legendary', actor_id=actor_id, response=response)
+        combat_over, outcome, combat_snapshot = response['combat_over'], response['outcome'], response['combat']
+        dice_result = response['dice_result']
+        target_state = response['target_state']
     remember_combat_response(session, key=boss_command_key(req, "legendary"), combat_id=req.combat_id,
         actor_id=actor_id, payload=boss_command_payload(req, kind="legendary", skip=False), response=response)
     await commit_revisioned(db, session, session_changed=bool(combat_over), combat_changed=True)
     await db.refresh(session)
 
-    response_fields = effect.get("response", {})
+    response_fields = response
     await _broadcast_combat(
         session,
         combat,
@@ -242,6 +249,8 @@ async def _finish_legendary_action(db, *, session, combat, req, actor, spent, ef
             concentration_effect_updates=response_fields.get("concentration_effect_updates") or [],
             dice_result=dice_result,
             special_action=dice_result,
+            **({name: response.get(name) for name in ('return_boss', 'banishment_return',
+                'pending_save', 'awaiting_attack', 'awaiting_reaction')} if response.get('return_boss') else {}),
         ),
         db=db,
     )

@@ -863,3 +863,26 @@ it('shows only the resumed attack die while another player must finish an interr
   expect(deps.showDice).toHaveBeenCalledWith({ ...dice, source: 'server' })
   expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
 })
+
+
+it.each(['legendary', 'lair'])('restores a %s arrival choice and waits for a private Ready decision', async kind => {
+  sessionStorage.clear()
+  useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  const prompt = { trigger: 'failed_saving_throw', pending_reaction_id: 'boss-arrival',
+    reactor_character_id: 'hero', combat_id: 'battle' }
+  const first = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: prompt })))
+  await act(async () => first.result.current.handleReaction('decline', 'hero', 'hero'))
+  const original = useReaction.mock.calls[0]
+  first.unmount()
+  useReaction.mockResolvedValue({ reaction_resolved: true, pending_save: false, pending_movement: false,
+    awaiting_attack: true, awaiting_reaction: true, reaction_prompt: null, return_boss: kind,
+    [kind + '_action']: { total_damage: 3, awaiting_reaction: true } })
+  const deps = props({ reactionPrompt: null })
+  const restored = renderHook(() => useCombatReactionFlow(deps))
+  await act(async () => restored.result.current.handleReaction('indomitable'))
+  expect(useReaction.mock.calls[1]).toEqual(original)
+  expect(deps.setReactionPrompt).toHaveBeenCalledWith(null)
+  expect(deps.showDice).not.toHaveBeenCalled()
+  expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
+  expect(restored.result.current.reactionRetryPending).toBe(false)
+})

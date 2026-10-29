@@ -35,6 +35,7 @@ async def test_return_records_one_unrolled_event_across_reload_and_reentry(
     session, hero, combat, headers = fighter_battle
     target_id, caster_id = (hero.id, 'target') if enemy_caster else ('target', hero.id)
     origin = deepcopy(combat.entity_positions[target_id])
+    original_resources = deepcopy(hero.class_resources)
     await begin(db_session, fighter_battle, enemy_caster=enemy_caster)
     combat.turn_states = {caster_id: {'ready_action': ready(caster_id, target_id),
         'reaction_used': False, 'movement_used': 15, 'action_used': True}}
@@ -85,8 +86,9 @@ async def test_return_records_one_unrolled_event_across_reload_and_reentry(
     if not enemy_caster:
         assert hero.class_resources == before[1]
     else:
-        assert hero.class_resources == {k: v for k, v in before[1].items()
-            if k not in {'banishment', 'current_plane', 'condition_sources'}}
+        # Restore the pre-absence location, not the transient location=None
+        # marker captured after begin(). All ordinary resources are preserved.
+        assert hero.class_resources == {**original_resources, 'native_plane': 'material'}
 
     # Later grid/declaration changes must not replace the occurrence's facts.
     combat.grid_data = {key: value for key, value in combat.grid_data.items() if key.startswith('_')}

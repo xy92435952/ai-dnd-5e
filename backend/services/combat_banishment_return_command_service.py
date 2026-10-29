@@ -152,6 +152,12 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
         owner_id=frame['turn']['actor_id'], after=context)
     placement_pending, over, outcome = False, False, None
     followups, handed_off = {}, False
+    if not prompt and frame['kind'] == 'boss_action':
+        # The same cleanup loop drains arrivals created by victory ending a
+        # different Banishment before deleting the battlefield.
+        from services.combat_banishment_return_spell_service import finish_spell_return
+        followups, prompt = await finish_spell_return(db, session=session, combat=combat, frame=frame)
+        over, outcome = followups.get('combat_over', False), followups.get('outcome')
     if not prompt and frame['kind'] == 'spell':
         from services.combat_banishment_return_spell_service import finish_spell_return
         followups, prompt = await finish_spell_return(db, session=session, combat=combat, frame=frame)
@@ -210,6 +216,9 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
         from services.combat_banishment_return_attack_service import refresh_attack_return_state
         await refresh_attack_return_state(db, session, combat, response, frame['actor_id'])
     await refresh_linked_effects(db, session, combat, response)
+    if frame['kind'] == 'boss_action':
+        from services.combat_banishment_return_boss_service import refresh_boss_return_state
+        await refresh_boss_return_state(db, session, response)
     if frame['kind'] == 'ordinary_move':
         response['pending_movement'] = bool(prompt)
         response['movement'] = {**(response.get('movement') or {}), 'pending': bool(prompt)}
@@ -280,6 +289,10 @@ async def refresh_return_command_receipts(db, session, combat, command_id, respo
         if not previous or (previous.get('banishment_return') or {}).get('command_id') != command_id:
             continue
         previous.update({key: deepcopy(response.get(key)) for key in fields})
+        if previous.get('return_boss'):
+            from services.combat_banishment_return_boss_service import boss_return_fields, refresh_boss_return_state
+            previous.update(boss_return_fields(response))
+            await refresh_boss_return_state(db, session, previous)
         if previous.get('return_spell'):
             from services.combat_banishment_return_spell_service import refresh_spell_return_state
             for key in ('pending_defense', 'pending_concentration', 'pending_after_damage'):
@@ -359,5 +372,7 @@ async def resume_return_command_hazard(db, *, session, combat, character, req, c
         CombatUpdate(action='saving_throw', actor_id=str(character.id), narration=narration,
             target_state=response['target_state'], dice_result=response['dice_result'],
             reaction_prompt=root['reaction_prompt'], pending_save=response['pending_save'],
-            banishment_return=root['banishment_return'], combat_over=root['combat_over'], outcome=root['outcome']), db=db)
+            banishment_return=root['banishment_return'], combat_over=root['combat_over'], outcome=root['outcome'],
+            **({name: root.get(name) for name in ('return_boss', 'awaiting_attack', 'awaiting_reaction',
+                'legendary_action', 'lair_action')} if root.get('return_boss') else {})), db=db)
     return response

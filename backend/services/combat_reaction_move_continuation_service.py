@@ -185,6 +185,8 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
             reaction_effect=response.get('reaction_effect'), entity_positions=response['entity_positions'],
             dice_result=response.get('dice_result'), combat_over=response['combat_over'], outcome=response['outcome'],
             **({'banishment_return': response['banishment_return'], 'pending_save': response['pending_save'],
+                **({name: response.get(name) for name in ('return_boss', 'awaiting_attack', 'awaiting_reaction',
+                    'legendary_action', 'lair_action')} if response.get('return_boss') else {}),
                 'pending_return_placement': response['pending_return_placement']} if return_command else
                 {field: response.get(field) for field in ('turn_start_hazard', 'turn_start_hazard_log',
                 'confusion_turn', 'next_turn_index', 'round_number', 'pending_save',

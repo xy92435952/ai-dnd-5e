@@ -229,6 +229,7 @@ def serialize_combat(combat: CombatState) -> dict:
     from services.combat_turn_start_effect_service import LEDGER_KEY as TURN_START_EFFECTS
     grid.pop(TURN_START_EFFECTS, None)
     grid.pop('_banishment_return_command', None)
+    grid.pop('_boss_return_resolution', None)
     # The author-only resolution text and reward references are not battlefield clues.
     objective = grid.get('_authored_objective')
     if isinstance(objective, dict) and isinstance(objective.get('definition'), dict):

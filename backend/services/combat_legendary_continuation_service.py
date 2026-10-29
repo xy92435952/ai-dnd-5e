@@ -4,6 +4,7 @@ The boss window owns the action and dice. Each player owns their choice receipt.
 All receipts advance together, so a retry can never replay an intermediate hit.
 """
 from copy import deepcopy
+from contextlib import nullcontext
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -16,7 +17,7 @@ from services.combat_protection_service import offer_protection
 from services.combat_reaction_command_service import project_pending_reactions, reaction_command_payload
 from services.combat_temporary_hp_service import build_character_target_state
 from services.combat_turn_state_service import get_turn_state, save_turn_state
-from services.state_revision_service import atomic_combat_batch, combat_revision_after_commit, commit_revisioned
+from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch, combat_revision_after_commit, commit_revisioned
 
 FRAME = 'pending_legendary_resolution'
 CHILD_KEYS = ('pending_protection', 'pending_attack_reaction', 'pending_indomitable',
@@ -98,7 +99,7 @@ async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_rea
     original = LegendaryActionRequest(**frame['request'])
     root_key = boss_command_key(original, 'legendary')
 
-    with atomic_combat_batch(db):
+    with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         response = await resolve_reaction(session_id, req, db, user_id)
         frame = deepcopy(get_turn_state(combat, actor_id).get(FRAME) or frame)
         frame['receipts'].append({'key': key, 'actor_id': req.character_id, 'payload': payload})
@@ -121,7 +122,7 @@ async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_rea
                     combat=combat, actor=actor, enemies=enemies, action=frame['spent']['action'], target_id=frame['target_id'])
             frame['phase'] = 'effects'
             await _finish_legendary_action(db, session=session, combat=combat, req=original,
-                actor=actor, spent=frame['spent'], effect=effect, user_id=user_id)
+                actor=actor, spent=frame['spent'], effect=effect, user_id=user_id, defer_returns=True)
 
         prompts = await _prompts(db, combat)
         prompt = next((item for item in prompts if str(item.get('reactor_character_id')) == req.character_id), None)
