@@ -1,6 +1,6 @@
 # Goal 3.1-B：B1–B4 联合验收
 
-2026-10-30。本页按原 Goal 的退出条件验收，不以累计测试数代替规则完成度。B 的基线为 A2 提交 `19cdaaa5857bd7c5521b79472f54084ee227a75f`；本轮生产版本为 `01ead39064a54c44024b28f7718605e12ff171eb`，新增横扫测试后未修改生产代码。联合门禁正在运行，结果及提交信息将在通过后补齐。
+2026-10-30。本页按原 Goal 的退出条件签收 B1–B4。B 的基线为 A2 提交 `19cdaaa5857bd7c5521b79472f54084ee227a75f`；本轮生产版本为 `01ead39064a54c44024b28f7718605e12ff171eb`，横扫专项提交为 `65ee342dbe286c6c32d46ee71ec65baaa15d2b19`。联合回归期间未修改生产代码；门禁已全部通过，提交后的文件哈希、最终HEAD和逐项用例身份保存在证据目录。
 
 ## 逐项核对
 
@@ -21,7 +21,7 @@
 | B2/B3：当前操作者与私有数据 | 控制交接后旧用户不能提交，新用户可读取并完成原选择；HTTP／WS 只发有权看到的提示和当前版本，内部返场、移动、Boss 帧及 NPC 位面资料不公开。 | 各父入口 controller／handoff 用例；横扫新增3项；`test_banishment_world_reconciliation.py`；`test_state_revision_service.py` |
 | B3：状态和世界事实 | active、return_pending、returned、departed 分开保存；同位面提前返回与异位面满时限离场分开处理。实际 HP、位面、场景及角色归属保留；战后将 departed 转为世界在场标记，不改成死亡。 | `test_banishment_world_presence.py`、`test_banishment_lifecycle.py`、`test_combat_banishment.py` |
 | B3：消费方与后发现 NPC | 队伍名册保留离场角色；探索、休息、AI 上下文和新战斗使用在场成员。NPC 按稳定身份绑定，不按同名／共享模板合并；叙事不能重建离场对象或抹掉实际伤势。前端显示离场状态、保留人物资料，禁止本地交谈并支持切换在场队员。 | `test_banishment_world_presence.py`、`test_banishment_world_reconciliation.py`、`test_character_roster.py`、`test_entity_visual.py`；前端 PartyHud、AdventurePeople、useAdventureSession／Actions |
-| B4：可复现门禁与版本 | 80个后端相关文件、前端全量、strict lint、build、OpenAPI/types；保存命令、退出码、XML、源文件哈希和本地提交。仅 SQLite 隔离数据库、模拟 AI 意图。 | 工作区 `../outputs/banishment-b4-20261030/`；结果待本轮结束后填写 |
+| B4：可复现门禁与版本 | 后端80文件3013项、前端全量234文件2292项、strict lint、build、OpenAPI113/types全部通过；契约无差异。命令、退出码、XML、源码哈希和本地提交可复核。 | 工作区 `../outputs/banishment-b4-20261030/` 的 verification-summary.json 与 completion-audit.json；本地SQLite／模拟AI，不是公网或PostgreSQL验收 |
 
 ## 保留的明确边界
 
@@ -30,3 +30,13 @@
 - 旧档只迁移实际可确认的身份及离场事实，不按同名猜测 NPC。缺失目标等不一致数据保留原账本并报告冲突，不虚构目标完成返回。
 - 本轮没有真实模型、浏览器实机、PostgreSQL、线上站点或真人存档验收。桌面／窄屏、完整单人／AI／双人体验及是否开放目录属于 C。
 - 放逐目录继续 `unsupported`。B 的通过不等于奥法骑士法术目录、完整战士或 PHB／Xanathar／Tasha 三书目标已完成；后续顺序仍为 C → D → E → F → G。
+
+
+## 最终结果
+
+- 后端80文件 **3013 passed**，无失败、错误或跳过；pytest用时 **1588.310s**，含启动的命令用时 **1629.58s**。本次是完整重新运行该80文件集合，不是将历史通过数相加；包含横扫新增35项。它是B相关回归，不称后端整库。
+- 前端全量 **234文件／2292 passed**，无失败或跳过；strict lint、build（命令用时5.5s）、OpenAPI **113**／types通过，生成契约相对本批生产基线无差异。
+- `run_checks.py`、`backend-files.json` 固定本次集合；`production-before.json` 与最终源码比较；`verify.py --finalize` 校验退出码、每个测试文件实际运行、工作区／Git哈希和干净提交；`make_audit.py` 将上述14项人工代码核对关联至真实XML用例身份。
+- 联合回归无中途生产修订或失败补算。横扫开发期夹具修正及各历史批次原始失败保留于原记录，不改写为首次全绿。
+
+B 的原退出条件在上述范围内已满足。C继续完成桌面／窄屏、单人／AI／双人操作和断线恢复的整体验收；目录在C签收前保持unsupported。完整战士和三书目标不随B关闭。
