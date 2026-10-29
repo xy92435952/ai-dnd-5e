@@ -235,6 +235,18 @@ describe('combat grid helpers', () => {
     expect(collectSpellCastTargetIds({ ...cappedArgs, ignoreTargetCap: true })).toEqual(['player', 'ally1', 'ally2', 'ally3'])
   })
 
+  it('validates the chosen spell action cost while allowing the spellbook to stay open', () => {
+    const args = { spell: { type: 'utility', level: 4, casting_time: 'action' }, level: 4, playerId: 'hero',
+      combat: { turn_states: { hero: { action_used: true } } } }
+    expect(getSpellCastDisabledReason(args)).toBe('本回合动作已使用')
+    const bonus = { ...args, spell: { ...args.spell, casting_time: 'bonus_action' } }
+    expect(getSpellCastDisabledReason(bonus)).toBe('')
+    expect(getSpellCastDisabledReason({ ...bonus, combat: { turn_states: { hero: { bonus_action_used: true } } } }))
+      .toBe('本回合附赠动作已使用')
+    expect(getSpellCastDisabledReason({ ...args, spell: { ...args.spell, casting_time: 'reaction' },
+      combat: { turn_states: { hero: { reaction_used: true } } } })).toBe('本回合反应已使用')
+  })
+
   it.each([0, 1])('disables bonus spell level %s after an own-turn reaction and clears after refresh', (level) => {
     const args = { spell: { type: 'utility', level, casting_time: 'bonus_action' }, level, playerId: 'hero',
       combat: { turn_states: { hero: { own_turn_reaction_spell_cast: true } } } }

@@ -7,7 +7,7 @@ from services.combat_reaction_service import available_shield_slots
 
 def build_skill_bar(player: Any) -> list[dict[str, Any]]:
     """
-    根据玩家职业 / 等级 / 法术位 / 资源动态生成 10 个数字快捷键与额外救援操作。
+    根据玩家职业 / 等级 / 法术位 / 资源生成 10 个数字快捷键与额外操作入口。
     key 1-9+0 对应位置 0-9。
     """
     derived = player.derived or {}
@@ -291,6 +291,14 @@ def build_skill_bar(player: Any) -> list[dict[str, Any]]:
                 'key': '', 'kind': 'bonus', 'available': True, 'requires_target': False,
                 'weapon_choices': [{'value': b['weapon_id'], 'label': b['name']} for b in bonds],
                 'desc': '以附赠动作将一把绑定武器召回空手。同一位面内不限距离；每次仅召回一把。'})
+    has_spells = any(getattr(player, field, None) for field in ('known_spells', 'prepared_spells', 'cantrips'))
+    has_spell_slots = any((value or 0) > 0 for value in [*slots.values(), *(derived.get('spell_slots_max') or {}).values()])
+    if has_spells or has_spell_slots:
+        shaped = bool(resources.get('wild_shape_active'))
+        bar.append({'k': 'spell', 'label': '法术书', 'glyph': '✦', 'key': '',
+            'kind': 'spell', 'cost': '选择法术', 'available': not shaped, 'requires_target': False,
+            'reason': '野性变身中请先恢复原形' if shaped else None,
+            'desc': '查看已准备法术与戏法，选择目标和施法环级。打开法术书不消耗动作，确认施法时按所选法术结算。'})
     return bar
 
 

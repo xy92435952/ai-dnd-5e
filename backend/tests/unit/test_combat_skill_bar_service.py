@@ -39,6 +39,29 @@ def test_build_skill_bar_returns_ten_slots_with_attack_first():
     assert any(slot["k"] == "grapple" and slot["available"] is True for slot in bar)
 
 
+def test_spellbook_is_available_without_low_level_slots_or_a_target():
+    wizard = _character('Wizard', level=9, slots={'1st': 0, '5th': 2}, known_spells=['驱逐术'])
+    book = next(item for item in build_skill_bar(wizard) if item['k'] == 'spell')
+    assert book['available'] and not book['requires_target']
+    assert book['key'] == '' and book['cost'] == '选择法术'
+
+
+def test_spellbook_covers_feat_cantrips_and_exhausted_prepared_casters():
+    fighter = _character('Fighter')
+    fighter.cantrips = ['火焰箭']
+    cleric = _character('Cleric', slots={'1st': 0})
+    cleric.prepared_spells = ['祝福']
+    for actor in (fighter, cleric):
+        assert next(item for item in build_skill_bar(actor) if item['k'] == 'spell')['available']
+
+
+def test_spellbook_keeps_the_wild_shape_casting_restriction():
+    druid = _character('Druid', level=2, known_spells=['纠缠术'], class_resources={'wild_shape_active': 'Wolf'})
+    book = next(item for item in build_skill_bar(druid) if item['k'] == 'spell')
+    assert book['available'] is False
+    assert book['reason'] == '野性变身中请先恢复原形'
+
+
 def test_action_surge_explains_unlock_level_separately_from_used_resource():
     locked = next(slot for slot in build_skill_bar(_character("Fighter", level=1, resources={"action_surge_remaining": 1})) if slot["k"] == "action_surge")
     spent = next(slot for slot in build_skill_bar(_character("Fighter", level=2, class_resources={"action_surge_used": True})) if slot["k"] == "action_surge")

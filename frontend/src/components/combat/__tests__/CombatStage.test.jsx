@@ -7,6 +7,24 @@ vi.mock('../../Sprite', () => ({
 }))
 
 describe('CombatStage', () => {
+  it('keeps a spectator battlefield mounted after handing away the only controlled character', () => {
+    const props = { viewWidth: 2, viewHeight: 1, cam: { x0: 5, y0: 5 },
+      walls: new Set(), hazards: new Set(), objectives: new Set(), threatCells: new Set(),
+      aoeCells: { center: null, ring: new Set() }, tacticalContext: { hasContext: false },
+      entities: { hero: { id: 'hero', name: 'Hero', hp_current: 20 } },
+      entityPositions: { hero: { x: 5, y: 5 } }, currentTurnCharacterId: 'hero',
+      turnState: {}, floats: [], moveMode: false }
+    const { rerender } = render(<CombatStage {...props} playerId="hero" />)
+    expect(screen.getByRole('button', { name: '定位我的角色' })).toBeEnabled()
+    rerender(<CombatStage {...props} playerId={undefined} />)
+    expect(screen.getByRole('button', { name: '定位我的角色' })).toBeDisabled()
+    expect(screen.getByRole('group', { name: '战场视野' })).toBeInTheDocument()
+    rerender(<CombatStage {...props} playerId={null} />)
+    expect(screen.getByRole('group', { name: '战场视野' })).toBeInTheDocument()
+    rerender(<CombatStage {...props} playerId="hero" />)
+    expect(screen.getByRole('button', { name: '定位我的角色' })).toBeEnabled()
+  })
+
   it('restores the in-flight notice from a combat snapshot and clears it after landing', () => {
     const props = { viewWidth: 2, viewHeight: 1, cam: { x0: 5, y0: 5 },
       walls: new Set(), hazards: new Set(), objectives: new Set(), threatCells: new Set(),

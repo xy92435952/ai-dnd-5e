@@ -267,7 +267,7 @@ function reasonPriority(reason = '') {
 
 function skillButtonLabel(skill = {}, unavailableReason = '') {
   const status = unavailableReason || '可用'
-  const cost = skill.cost ? `，消耗 ${skill.cost}` : ''
+  const cost = skill.k === 'spell' ? '，打开后选择法术与环级' : skill.cost ? `，消耗 ${skill.cost}` : ''
   const key = skill.key ? `，栏内按键 ${skill.key}` : ''
   return `${skill.label || '技能'}：${status}${cost}${key}`
 }

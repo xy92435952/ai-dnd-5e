@@ -10,6 +10,18 @@ function preflight(plan, key) {
 }
 
 describe('buildSpellCastPlan', () => {
+  it('summarizes every selected Banishment target and target growth without treating it as area damage', () => {
+    const plan = buildSpellCastPlan({ spell: { name: '驱逐术', name_en: 'Banishment', type: 'utility', level: 4, save: 'cha', concentration: true },
+      level: 5, slots: { '5th': 1 }, selectedTarget: 'guard', selectedTargetIds: ['guard', 'visitor'], playerId: 'hero',
+      combat: { entities: { guard: { name: '石门守卫' }, visitor: { name: '异界访客' } } } })
+    expect(row(plan, '目标').value).toBe('2/2 个：石门守卫、异界访客')
+    expect(preflight(plan, 'target').value).toBe('2/2 个：石门守卫、异界访客')
+    expect(row(plan, '升环').value).toBe('+1 环 · 最多 2 个目标，每个目标独立豁免')
+    expect(row(plan, '消耗').value).toContain('剩余 1 -> 0')
+    expect(row(plan, '范围').value).toContain('不会影响未勾选')
+    expect(plan.aoeBreakdown).toBeNull()
+  })
+
   it('explains upcast dispelling, beneficial effects and unknown legacy sources', () => {
     const plan = buildSpellCastPlan({ spell: { name: '消除魔法', name_en: 'Dispel Magic', type: 'utility', level: 3 },
       level: 5, slots: { '5th': 1 }, selectedTarget: 'ally', playerId: 'hero',

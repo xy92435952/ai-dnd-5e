@@ -259,7 +259,12 @@ export function getSpellCastDisabledReason({
   const isCantrip = spell.level === 0 || (cantrips || []).some(name => spellNameMatches(spell, name))
   if (!isCantrip && typeof available === 'function' && available(level) <= 0) return `没有可用的 ${level} 环法术位`
   const turn = combat?.turn_states?.[playerId] || {}
-  const bonus = String(spell.casting_time).includes('bonus')
+  const castingTime = String(spell.casting_time || '').toLowerCase()
+  const bonus = /bonus|附赠/.test(castingTime)
+  const reaction = /reaction|反应/.test(castingTime)
+  if (bonus && turn.bonus_action_used) return '本回合附赠动作已使用'
+  if (reaction && turn.reaction_used) return '本回合反应已使用'
+  if (!bonus && !reaction && turn.action_used) return '本回合动作已使用'
   if (bonus && turn.own_turn_reaction_spell_cast) return '本回合已施放反应法术，不能再施放附赠动作法术'
   if (bonus && turn.leveled_action_spell_cast) return '本回合已施放有环数的动作法术，不能再施放附赠动作法术'
   if (!bonus && !isCantrip && turn.bonus_spell_cast) return '施放附赠动作法术后，本回合只能再施放动作戏法'
@@ -1146,7 +1151,8 @@ export function getSkillUnavailableReason({
     if (key === 'off_attack' && Number(turnState?.attacks_made ?? 0) + Number(turnState?.attacks_previous_actions ?? 0) <= 0) return '需要先完成主手攻击'
   }
 
-  const consumesAction = ['attack', 'spell', 'action', 'item'].includes(kind) || ['dash', 'disg', 'dodge', 'help'].includes(key)
+  // The spellbook opens a picker; the selected spell validates its own action cost.
+  const consumesAction = key !== 'spell' && (['attack', 'spell', 'action', 'item'].includes(kind) || ['dash', 'disg', 'dodge', 'help'].includes(key))
   if (key === 'action_surge' && turnState?.action_surge_used_this_turn) return '每回合只能使用一次动作如潮'
   if (consumesAction && turnState?.action_used) return '本回合动作已使用'
   if (kind === 'move' && key !== 'dash' && (turnState?.movement_max ?? 0) - (turnState?.movement_used ?? 0) <= 0) {

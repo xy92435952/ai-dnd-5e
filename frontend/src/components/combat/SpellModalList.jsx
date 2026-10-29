@@ -1,5 +1,6 @@
 import React from 'react'
 import { spellDamageDice } from '../../utils/cantripScaling'
+import { isBanishment } from '../../utils/banishment'
 import RuleSupportNote from '../RuleSupportNote'
 import { SpellIcon, HeartIcon } from '../Icons'
 import { buildConditionImpactTags } from '../../utils/conditionRules'
@@ -110,6 +111,8 @@ export default function SpellModalList({
 }
 
 function buildSpellTargetFit(spell = {}, { combat = null, playerId = null, selectedTarget = null } = {}) {
+  if (isBanishment(spell)) return [{ key: 'banishment-targets', label: '逐个选目标',
+    title: '选择法术后在面板勾选目标；升环时可选择多个生物。' }]
   if (!spell) return []
 
   if (spell.teleport_range) return [{ key: 'teleport', label: '选空位', tone: 'warning', title: '在下方棋盘选择 30 尺内可见空位。' }]

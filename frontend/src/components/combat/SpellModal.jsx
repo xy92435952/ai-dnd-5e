@@ -65,7 +65,8 @@ export default function SpellModal({
   const [banishChoice, setBanishChoice] = useState(null)
   const banishing = isBanishment(selectedSpell)
   const banishKey = `${selectedSpell?.name}:${level}`
-  const banishIds = banishChoice?.key === banishKey ? banishChoice.ids : selectedTarget ? [selectedTarget] : []
+  const banishIds = useMemo(() => banishChoice?.key === banishKey ? banishChoice.ids : selectedTarget ? [selectedTarget] : [],
+    [banishChoice, banishKey, selectedTarget])
   const primaryTarget = banishing ? banishIds[0] || null : selectedTarget
   const rayCount = spellRayCount(selectedSpell, level)
   const rayKey = `${selectedSpell?.name}:${level}`
@@ -127,13 +128,14 @@ export default function SpellModal({
     cantrips,
     slots,
     selectedTarget: primaryTarget,
+    selectedTargetIds: banishing ? banishIds : [],
     playerId,
     combat,
     aoeHover: effectiveAoe,
     destination: teleport ? selectedPoint : null,
     aoeLockedCenter: selectedPoint || aoeLockedCenter,
     disabledReason: castDisabledReason,
-  }), [effectiveAoe, aoeLockedCenter, cantrips, castDisabledReason, combat, level, playerId, effectiveSpell, primaryTarget, slots, teleport, selectedPoint])
+  }), [effectiveAoe, aoeLockedCenter, cantrips, castDisabledReason, combat, level, playerId, effectiveSpell, primaryTarget, slots, teleport, selectedPoint, banishing, banishIds])
   const castPlanId = 'spell-modal-cast-plan'
 
   return (

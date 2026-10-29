@@ -62,6 +62,7 @@ function requiresAttackRoll(spell = {}) {
 }
 
 function effectPreview(spell = {}, { caster } = {}) {
+  if (String(spell.name_en || '').toLowerCase() === 'banishment') return '放逐所选生物，维持专注直到返场或离场'
   if (spell.hp_pool_dice) return `睡眠生命池 ${spell.hp_pool_dice}，升环每环增加 2d8`
   if (spell.teleport_range) return '瞬移至可见空位，不消耗移动力'
   const damage = spellDamageDice(spell, caster)
@@ -95,7 +96,7 @@ function resolvePreview(spell = {}, { caster = null } = {}) {
 function timingPreview(spell = {}) {
   const parts = [
     timingText(spell.casting_time || spell.action_type || ''),
-    spell.range ? `射程 ${spell.range}` : '',
+    spell.range ? `射程 ${typeof spell.range === 'number' ? `${spell.range * 5} 尺（${spell.range} 格）` : spell.range}` : '',
     spell.duration ? `持续 ${spell.duration}` : '',
   ].filter(Boolean)
   if (spell.concentration && !parts.some(part => /concentration/i.test(String(part)))) {
@@ -129,6 +130,7 @@ function typeLabel(value) {
     damage: '伤害',
     control: '控制',
     buff: '增益',
+    utility: '特殊效果',
   })[key] || value
 }
 

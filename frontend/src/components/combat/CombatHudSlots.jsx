@@ -9,12 +9,13 @@ export default function CombatHudSlots({
   onEndConcentration,
 }) {
   const caster = character || session?.player
-  const slotMax = caster?.derived?.spell_slots_max || session?.player?.derived?.spell_slots_max || {}
+  const slotMax = caster?.derived?.spell_slots_max || {}
   const canEndConcentration = Boolean(caster?.concentration && onEndConcentration && !disabled)
   const concentrationLabel = formatConcentrationLabel(caster?.concentration)
-  const slotRows = Object.entries(playerSpellSlots || {})
-    .filter(([lvl, cur]) => cur > 0 || /^(1st|2nd|3rd)$/.test(lvl))
-    .slice(0, 4)
+  const slotRows = [...new Set([...Object.keys(slotMax), ...Object.keys(playerSpellSlots || {})])]
+    .map(lvl => [lvl, playerSpellSlots?.[lvl] ?? 0])
+    .filter(([lvl, cur]) => cur > 0 || slotMax[lvl] > 0)
+    .sort(([left], [right]) => Number.parseInt(left, 10) - Number.parseInt(right, 10))
 
   return (
     <section className="combat-spell-slot-panel" aria-label="法术位与专注">

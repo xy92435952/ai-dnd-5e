@@ -60,7 +60,7 @@ export default function CombatStage({
   const [evasiveChoice, setEvasiveChoice] = useState(null)
   const [jumpChoice, setJumpChoice] = useState(null)
   const jumpProfile = entities?.[playerId]?.derived?.jump
-  const jumpMode = !readyMove && jumpChoice?.actorId === playerId ? jumpChoice.mode : null
+  const jumpMode = !readyMove && playerId && jumpChoice?.actorId === playerId ? jumpChoice.mode : null
   const useEvasive = evasiveAvailable && evasiveChoice === playerId
   const moveTo = (x, y) => {
     setEvasiveChoice(null)

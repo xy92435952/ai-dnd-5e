@@ -3,6 +3,28 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import CombatHudSlots from '../CombatHudSlots'
 
 describe('CombatHudSlots', () => {
+  it('shows high-level and exhausted slots in level order without borrowing another player capacity', () => {
+    const { rerender } = render(<CombatHudSlots
+      character={{ derived: { spell_slots_max: { '5th': 2, '4th': 3, '1st': 4 } } }}
+      playerSpellSlots={{ '5th': 1, '4th': 0, '1st': 2 }}
+    />)
+    expect(screen.getAllByRole('listitem').map(row => row.getAttribute('aria-label'))).toEqual([
+      '1st 法术位 2/4', '4th 法术位 0/3', '5th 法术位 1/2',
+    ])
+    rerender(<CombatHudSlots
+      session={{ player: { derived: { spell_slots_max: { '5th': 2 } } } }}
+      character={{ derived: {} }} playerSpellSlots={{}}
+    />)
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0)
+  })
+
+  it('keeps all nine supported levels visible, including an exhausted highest slot', () => {
+    const max = { '1st': 4, '2nd': 3, '3rd': 3, '4th': 3, '5th': 3, '6th': 2, '7th': 2, '8th': 1, '9th': 1 }
+    render(<CombatHudSlots character={{ derived: { spell_slots_max: max } }} playerSpellSlots={{ ...max, '9th': 0 }} />)
+    expect(screen.getAllByRole('listitem')).toHaveLength(9)
+    expect(screen.getByRole('listitem', { name: '9th 法术位 0/1' })).toBeInTheDocument()
+  })
+
   it('uses the controlled character concentration over the session player', () => {
     render(
       <CombatHudSlots

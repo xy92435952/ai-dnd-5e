@@ -8,6 +8,7 @@ import {
 } from './combat'
 import { buildConditionImpactTags } from './conditionRules'
 import { spellDamageDice } from './cantripScaling'
+import { isBanishment } from './banishment'
 
 const SLOT_LABELS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
 
@@ -310,7 +311,7 @@ function buildSpellSaveDefenseGroupSummary({ spell, combat, playerId, targetIds 
 
   return {
     value: `${countLabel} · 平均 ${average}%通过 · 最高 ${highest}% / 最低 ${lowest}%`,
-    compactLabel: `均 ${average}%通过`,
+    compactLabel: `${summaries.length < targetIds.length ? `已知 ${summaries.length}/${targetIds.length} · ` : ''}均 ${average}%通过`,
     passChance: average,
     tone: highest >= 60 ? 'warning' : 'ready',
     title: `范围目标豁免预估：${summaries.map(item => `${item.name}: ${item.summary.value}`).join(' / ')}。实际结算仍以后端骰子、条件和临时修正为准。`,
@@ -467,7 +468,7 @@ function buildRuleRows({ spell, combat, playerId, castLevel, baseLevel }) {
     const upcast = upcastDiceLabel(spell)
     rows.push({
       label: '升环',
-      value: upcast
+      value: isBanishment(spell) ? `+${levelsUp} 环 · 最多 ${castLevel - 3} 个目标，每个目标独立豁免` : upcast
         ? `+${levelsUp} 环 · 每环 ${upcast}`
         : `+${levelsUp} 环 · 未记录额外成长`,
     })
@@ -672,6 +673,7 @@ export function buildSpellCastPlan({
   cantrips = [],
   slots = {},
   selectedTarget = null,
+  selectedTargetIds = [],
   playerId = null,
   combat = null,
   aoeHover = null,
@@ -738,7 +740,18 @@ export function buildSpellCastPlan({
       detail: '旧效果缺少实际环级时会保留并提示；物体与独立场景魔法暂未接入。' })
   }
 
-  if (spell.teleport_range) {
+  if (isBanishment(spell)) {
+    const ids = [...new Set(selectedTargetIds)]
+    const maximum = Math.max(1, castLevel - 3)
+    const value = ids.length ? `${ids.length}/${maximum} 个：${ids.map(id => entityName(combat, id)).join('、')}` : `请选择 1–${maximum} 个不同目标`
+    const defense = buildSpellSaveDefenseGroupSummary({ spell, combat, playerId, targetIds: ids })
+    targetPreflight = { key: 'target', label: '目标', value, tone: ids.length ? 'ready' : 'warning' }
+    rulePreflight = spellRulePreflight({ spell, combat, playerId, targetId: ids[0], defenseSummary: defense })
+    rows.push({ label: '目标', value, tone: targetPreflight.tone })
+    rows.push({ label: '范围', value: '每个目标都须在 60 尺内且可见；不会影响未勾选的生物' })
+    const saveRow = spellSaveDefenseGroupRow({ spell, combat, playerId, targetIds: ids })
+    if (saveRow) rows.push(saveRow)
+  } else if (spell.teleport_range) {
     rows.push({ label: '落点', value: destination ? `(${destination.replace('_', ', ')}) · 附赠动作` : '请选择可见空格' })
     rows.push({ label: '移动', value: '不消耗移动力，不触发借机攻击' })
   } else if (spell.aoe) {

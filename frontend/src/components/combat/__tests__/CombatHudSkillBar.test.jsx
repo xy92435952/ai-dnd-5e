@@ -10,6 +10,17 @@ function setup(overrides = {}) {
 const selectAttack = () => fireEvent.click(screen.getByRole('button', { name: /^攻击：/ }))
 
 describe('CombatHudSkillBar decision flow', () => {
+  it('opens the spellbook without a target after the action is spent, but still blocks during sync', async () => {
+    const spellbook = { k: 'spell', label: '法术书', kind: 'spell', cost: '选择法术', available: true, requires_target: false }
+    const { props, rerender } = setup({ skillBar: [spellbook], selectedTarget: null, turnState: { action_used: true } })
+    fireEvent.click(screen.getByRole('button', { name: /^法术书：/ }))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '继续：法术书' })))
+    expect(props.onSkillClick).toHaveBeenCalledExactlyOnceWith(spellbook)
+    rerender(<CombatHudSkillBar {...props} syncBlocked />)
+    fireEvent.click(screen.getByRole('button', { name: /^法术书：/ }))
+    expect(screen.getByRole('button', { name: '继续：法术书' })).toBeDisabled()
+  })
+
   it('selects a specific bonded weapon even when the names match', async () => {
     const skill = { k: 'weapon_recall', label: '召回绑定武器', kind: 'bonus', available: true,
       weapon_choices: [{ value: 'first', label: 'Dagger' }, { value: 'second', label: 'Dagger' }] }
