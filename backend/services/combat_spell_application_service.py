@@ -411,7 +411,9 @@ async def apply_confirmed_spell_effects(
             )
             if target is not None and attack_hit is True:
                 from services.combat_spell_hit_rider_service import add_spell_hit_riders
-                caster = await db.get(Character, caster_id) if caster_id else None
+                caster = next((enemy for enemy in enemies if caster_id and str(enemy.get('id')) == str(caster_id)), None)
+                if caster is None and caster_id:
+                    caster = await db.get(Character, caster_id)
                 result.result_damage, result.dice_detail, damage_components = add_spell_hit_riders(
                     caster=caster, combat=combat, spell_name=spell_name, spell=spell, attack_roll=attack_roll,
                     damage=result.result_damage, dice_detail=result.dice_detail, components=damage_components)
@@ -429,18 +431,18 @@ async def apply_confirmed_spell_effects(
                 from copy import deepcopy
                 damage_checkpoint.update(rolled=True, raw_damage=result.result_damage,
                     dice_detail=deepcopy(result.dice_detail), save_damage=deepcopy(save_damage),
-                    save_result=deepcopy(save_result), components=deepcopy(save_components))
+                    save_result=deepcopy(save_result), components=deepcopy(save_components),
+                    raw_components=deepcopy(damage_components), save_ability=save_ability,
+                    half_on_save=spell_half_on_save(spell, default=False))
         damage_resolution = None
         if damage_checkpoint is not None:
             if before_damage and not damage_checkpoint.get('resolved') and save_damage['damage'] > 0:
                 await before_damage(damage_checkpoint)
             if damage_checkpoint.get('resolved'):
-                from services.combat_resistance_service import resolve_incoming_damage_details
+                from services.combat_spell_damage_choice_service import resolve_selected_spell_damage
                 target = await db.get(Character, target_id)
                 effect = damage_checkpoint['reaction_effect']
-                damage_resolution = resolve_incoming_damage_details(target, damage_checkpoint['incoming'],
-                    damage_prevented=effect.get('damage_prevented', 0),
-                    reaction_type=damage_checkpoint['reaction_type'])
+                damage_resolution = resolve_selected_spell_damage(target, damage_checkpoint)
                 result.dice_detail['damage_reaction'] = {
                     'type': damage_checkpoint['reaction_type'], **effect}
         applied, concentration_log = await apply_spell_damage_to_target(

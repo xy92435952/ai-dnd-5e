@@ -11,6 +11,8 @@ def saved_spell_defense_kind(pending, combat=None):
     if (pending.get('resolution_stage') == 'before_hit_confirmation'
             and any(pending.get(k) for k in ('spell_hit_owner_id', 'ai_spell_hit_owner_id', 'ready_spell_hit_owner_id'))):
         return 'spell_hit'
+    if pending.get('resolution_stage') == 'before_damage' and pending.get('ready_spell_hit_owner_id'):
+        return 'spell_hit'
     return None
 
 
@@ -48,5 +50,6 @@ async def cancelled_ai_spell_hit(db, *, session, caster, saved, enemies):
         is_cantrip=saved['spell_data'].get('level', 0) == 0,
         attack_roll=deepcopy(saved.get('attack_roll')), spell_attack_required=bool(saved.get('attack_roll')),
         target_state=state, target_new_hp=state['new_hp'], target_name=state['target_name'],
-        dice_detail=cancelled_spell_hit_dice(saved.get('attack_roll')),
+        dice_detail={**deepcopy((saved.get('ready_damage') or {}).get('dice_detail') or {}),
+            **cancelled_spell_hit_dice(saved.get('attack_roll'))},
         narration_parts=[message], mechanical_narration=message)

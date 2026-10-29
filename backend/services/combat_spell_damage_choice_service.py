@@ -18,10 +18,11 @@ def damage_trigger(target, *, caster_id, caster_name, attack_roll, spell, checkp
     from services.combat_spell_roll_service import spell_attack_is_ranged
     from services.combat_spell_damage_type_service import resolve_spell_damage_type
     incoming = capture_incoming_hit(target, attacker_id=caster_id, attacker_name=caster_name,
-        attack_roll=attack_roll, damage=checkpoint['save_damage']['damage'],
+        attack_roll=attack_roll or {'hit': True}, damage=checkpoint['save_damage']['damage'],
         damage_type=resolve_spell_damage_type(spell.get('name'), spell),
         is_ranged=spell_attack_is_ranged(spell), damage_components=checkpoint['components'])
-    incoming.update(hit_confirmed=True, damage_rolled=True, damage_source='spell', spell_name=spell_name)
+    incoming.update(hit_confirmed=True, damage_rolled=True, damage_source='spell', spell_name=spell_name,
+        is_attack=bool(attack_roll))
     if sequence:
         incoming['ray_progress'] = {'current': sequence['index'] + 1, 'total': len(sequence['targets'])}
     return incoming
@@ -60,6 +61,21 @@ def choose_spell_damage_reaction(*, character, combat, state, incoming, req, che
         words = spend_cutting_words_resource(character, cutting_words_roll=None)
         effect.update(cutting_words=words,
             **calculate_cutting_words_damage_prevention(incoming, cutting_words_roll=words['roll']))
+        if checkpoint.get('save_result') and checkpoint.get('raw_components'):
+            from services.combat_spell_damage_component_service import group_spell_damage_components, apply_save_to_damage_components
+            raw = group_spell_damage_components(checkpoint['raw_components'])
+            remaining = words['roll']
+            for component in raw:
+                reduction = min(component['damage'], remaining)
+                component['damage'] -= reduction
+                remaining -= reduction
+            reduced = apply_save_to_damage_components(raw, save_result=checkpoint['save_result'],
+                save_ability=checkpoint['save_ability'], half_on_save=checkpoint['half_on_save'], target=character)
+            checkpoint['reduced_components'] = reduced
+            before = sum(item['damage'] for item in checkpoint['components'])
+            after = sum(item['damage'] for item in reduced)
+            effect.update(original_damage=before, reduced_damage=after, damage_prevented=before-after,
+                damage_roll_before=checkpoint['raw_damage'], damage_roll_after=max(0, checkpoint['raw_damage']-words['roll']))
     elif req.reaction_type == 'parry':
         from services.combat_parry_service import resolve_parry
         effect.update(resolve_parry(character, incoming))
@@ -69,3 +85,17 @@ def choose_spell_damage_reaction(*, character, combat, state, incoming, req, che
     checkpoint.update(resolved=True, incoming=deepcopy(incoming),
         reaction_type=req.reaction_type, reaction_effect=deepcopy(effect))
     return effect
+
+
+def resolve_selected_spell_damage(target, checkpoint):
+    from services.combat_resistance_service import resolve_incoming_damage_details, resolve_typed_damage_resistance, group_damage_components
+    if checkpoint['reaction_type'] == 'cutting_words_damage' and 'reduced_components' in checkpoint:
+        result = resolve_typed_damage_resistance(target, checkpoint['reduced_components'])
+        original = group_damage_components(checkpoint['components'])
+        for item in result['components']:
+            item['damage_before_reaction'] = original.get(item['damage_type'], 0)
+            item['reaction_reduction'] = item['damage_before_reaction'] - item['damage_before_resistance']
+        return result
+    return resolve_incoming_damage_details(target, checkpoint['incoming'],
+        damage_prevented=checkpoint['reaction_effect'].get('damage_prevented', 0),
+        reaction_type=checkpoint['reaction_type'])

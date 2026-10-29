@@ -248,7 +248,7 @@ async def confirm_pending_spell(
                 'bardic': {'use': use_bardic_inspiration, 'roll': bardic_inspiration_roll,
                     'target': resolved_bardic_target_id}})
     resolved_saves = None
-    if save_origin and combat_obj is not None and session is not None and spell.get('save'):
+    if save_origin and combat_obj is not None and session is not None and spell.get('save') and not (pending.get('ready_damage') or {}).get('rolled'):
         from services.combat_spell_save_phase_service import (
             advance_spell_save_phase, needs_human_spell_save_phase, SpellSavePending,
         )
@@ -280,25 +280,29 @@ async def confirm_pending_spell(
                 raise SpellSavePending(prompt)
             resolved_saves = phase['results']
     damage_checkpoint, before_damage, after_damage = None, None, None
-    if pending.get('ray_sequence') and save_origin and combat_obj is not None and session is not None:
-        damage_checkpoint = pending.setdefault('ray_damage', {})
+    from services.combat_ready_spell_damage_service import supports_ready_damage
+    ready_damage = bool(save_origin and save_origin.get('source') == 'ready_spell'
+        and supports_ready_damage(combat_obj, save_origin.get('ready_action'), spell))
+    if (pending.get('ray_sequence') or ready_damage) and save_origin and combat_obj is not None and session is not None:
+        damage_checkpoint = pending.setdefault('ready_damage' if ready_damage else 'ray_damage', {})
         checkpoint_cast_state = resolution or {'origin': deepcopy(save_origin), 'spell': deepcopy(spell),
             'spell_resource': spell_resource, 'spell_context': spell_context,
             'concentration_effect_updates': concentration_effect_updates,
             'bardic': {'use': use_bardic_inspiration, 'roll': bardic_inspiration_roll,
                 'target': resolved_bardic_target_id}}
-        pending['ray_cast_state'] = deepcopy(checkpoint_cast_state)
+        if pending.get('ray_sequence'):
+            pending['ray_cast_state'] = deepcopy(checkpoint_cast_state)
         async def before_damage(checkpoint):
             from services.combat_spell_hit_reaction_service import stage_spell_hit
             await stage_spell_hit(db, session=session, combat=combat_obj, caster=caster,
                 pending=pending, spell=spell, damage_checkpoint=checkpoint,
                 cast_state=checkpoint_cast_state)
-        async def after_damage(checkpoint, application):
-            from services.combat_ray_concentration_service import advance_character_ray_after_damage
-            await advance_character_ray_after_damage(db, session=session, combat=combat_obj, caster=caster,
-                pending=pending, spell=spell, cast_state=checkpoint_cast_state,
-                checkpoint=checkpoint, application=application)
-    from services.combat_ready_spell_damage_service import supports_ready_damage
+        if pending.get('ray_sequence'):
+            async def after_damage(checkpoint, application):
+                from services.combat_ray_concentration_service import advance_character_ray_after_damage
+                await advance_character_ray_after_damage(db, session=session, combat=combat_obj, caster=caster,
+                    pending=pending, spell=spell, cast_state=checkpoint_cast_state,
+                    checkpoint=checkpoint, application=application)
     spell_application = await apply_confirmed_spell_effects(
         db,
         session=session,
@@ -332,6 +336,8 @@ async def confirm_pending_spell(
         defer_concentration=bool(not pending.get('ray_sequence') and save_origin
             and supports_ready_damage(combat_obj, save_origin.get('ready_action'), spell)),
     )
+    if ready_damage and spell_application.target_state and 'damage' in spell_application.target_state:
+        spell_application.result_damage = spell_application.target_state['damage']
     if spell_application.enemies_changed:
         state["enemies"] = enemies
         if session is not None:

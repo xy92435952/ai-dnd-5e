@@ -537,8 +537,8 @@ async def resolve_ai_spell_action(
             saved=resume_hit, enemies=enemies)
         if cancelled_hit:
             return cancelled_hit
-    resolved_saves = None
-    if combat is not None and (not ready_cast or core_kind == 'banishment' or spell_type == 'damage') and spell_data.get('save') and core_kind in {None, 'banishment'} and spell_type in {'damage', 'control', 'utility'}:
+    resolved_saves = deepcopy((resume_hit or {}).get('resolved_saves'))
+    if combat is not None and not ((resume_hit or {}).get('ready_damage') or {}).get('rolled') and (not ready_cast or core_kind == 'banishment' or spell_type == 'damage') and spell_data.get('save') and core_kind in {None, 'banishment'} and spell_type in {'damage', 'control', 'utility'}:
         from services.combat_spell_save_phase_service import (
             advance_spell_save_phase, needs_human_spell_save_phase, SpellSavePending,
         )
@@ -614,6 +614,7 @@ async def resolve_ai_spell_action(
                 'character_level': character_level, 'bonus_healing': bonus_healing,
                 'planned_area': list(planned_area) if planned_area is not None else None,
                 'attack_roll': attack_roll, 'attack_target_name': attack_target_name,
+                'ready_receipts': deepcopy((resumed or {}).get('ready_receipts', [])),
             }
             if ready_cast and allow_hit_reactions:
                 from services.combat_ready_spell_hit_service import stage_ready_spell_hit
@@ -633,24 +634,33 @@ async def resolve_ai_spell_action(
             else:
                 resolution.narration_parts.append("法术攻击检定命中。")
         if attack_roll is None or attack_roll.get("hit"):
-            await _apply_ai_damage_spell(
-                db,
-                resolution=resolution,
-                session=session,
-                enemies=enemies,
-                enemies_alive=[e for e in enemies_alive if str(e.get('id')) in planned_area] if planned_area is not None else enemies_alive,
-                all_characters=[c for c in all_characters if str(c.get('id')) in planned_area] if planned_area is not None else all_characters,
-                is_enemy=is_enemy,
-                spell_mod=spell_mod,
-                spell_save_dc=spell_save_dc,
-                state=state,
-                caster=caster, combat=combat, resolved_saves=resolved_saves,
-                character_level=character_level,
-                spell_service_obj=spell_service_obj,
-                combat_service=combat_service,
-                flag_modified_func=flag_modified_func,
-                roll_dice_func=roll_dice_func,
-            )
+            from services.combat_ready_spell_damage_service import supports_ready_damage
+            if ready_cast and supports_ready_damage(combat, ready_cast, spell_data):
+                from services.combat_ready_damage_defense_service import apply_ready_enemy_damage
+                await apply_ready_enemy_damage(db, session=session, combat=combat, caster_id=caster_id,
+                    caster_name=actor_name, ready=ready_cast, resolution=resolution,
+                    context=resume_hit if resume_hit is not None else context, enemies=enemies,
+                    resolved_saves=resolved_saves, spell_service=spell_service_obj,
+                    allow_hit_reactions=allow_hit_reactions)
+            else:
+                await _apply_ai_damage_spell(
+                    db,
+                    resolution=resolution,
+                    session=session,
+                    enemies=enemies,
+                    enemies_alive=[e for e in enemies_alive if str(e.get('id')) in planned_area] if planned_area is not None else enemies_alive,
+                    all_characters=[c for c in all_characters if str(c.get('id')) in planned_area] if planned_area is not None else all_characters,
+                    is_enemy=is_enemy,
+                    spell_mod=spell_mod,
+                    spell_save_dc=spell_save_dc,
+                    state=state,
+                    caster=caster, combat=combat, resolved_saves=resolved_saves,
+                    character_level=character_level,
+                    spell_service_obj=spell_service_obj,
+                    combat_service=combat_service,
+                    flag_modified_func=flag_modified_func,
+                    roll_dice_func=roll_dice_func,
+                )
     elif spell_type == "heal":
         await _apply_ai_heal_spell(
             db,

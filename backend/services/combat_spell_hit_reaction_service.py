@@ -208,7 +208,8 @@ def _cancel_spell(combat, caster_id, pending, *, caster=None):
     state = complete_pending_spell(combat, caster_id, is_cantrip=pending['is_cantrip'],
         action_cost=pending.get('action_cost', 'action'))
     from services.combat_spell_hit_absence_service import cancelled_spell_hit_dice
-    dice = cancelled_spell_hit_dice(pending.get('attack_roll'))
+    dice = {**deepcopy((pending.get('ready_damage') or {}).get('dice_detail') or {}),
+        **cancelled_spell_hit_dice(pending.get('attack_roll'))}
     slots = dict(caster.spell_slots or {}) if caster else {}
     message = '法术参与者已离场，本次法术不再造成伤害；保留原骰及已付施法资源，不消耗护盾术。'
     return ConfirmedSpellResult(narration=message, mechanical_narration=message,

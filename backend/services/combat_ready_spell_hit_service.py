@@ -28,7 +28,7 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
     initial_save = ((after_prompt or {}).get('continuation') or {}).get('kind') == 'spell_save'
     if initial_save:
         target_id = after_prompt['reactor_character_id']
-    if not combat or spell.get('aoe') or (not initial_save and not choosing_target and not missile and not (attack_roll or {}).get('hit')):
+    if not combat or spell.get('aoe') or (damage_checkpoint is None and not initial_save and not choosing_target and not missile and not (attack_roll or {}).get('hit')):
         return
     target = await db.get(Character, caster_id if choosing_target else target_id)
     if (not target or str(target.session_id) != str(session.id)
@@ -55,6 +55,12 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
         incoming['ray_progress'] = {'current': seq['index'] + 1, 'total': len(seq['targets'])}
     prompt = after_prompt or await offer_incoming_reaction(db, session, combat, target, incoming)
     if not prompt:
+        if damage_checkpoint is not None:
+            from services.combat_parry_service import automatic_parry
+            automatic = automatic_parry(session, combat, target, incoming)
+            if automatic:
+                damage_checkpoint.update(resolved=True, incoming=deepcopy(incoming),
+                    reaction_type='parry', reaction_effect={'hit_blocked': False, **automatic})
         return
     # The energy has been released: an instantaneous spell no longer needs
     # the Ready hold while its targets resolve defensive choices.
@@ -92,6 +98,7 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
     state.pop('ready_action', None)
     state['ready_action_resolved'] = {'action_type': 'spell', 'spell_name': spell_name,
         'target_id': str(target_id), 'damage': damage, 'awaiting_damage': True}
+    context.setdefault('ready_receipts', deepcopy((context.get('pending') or {}).get('ready_receipts', [])))
     state[FRAME] = {'combat_id': str(combat.id), 'turn_token': turn_token(combat),
         'pending_reaction_id': prompt['pending_reaction_id'], 'target_id': str(target_id),
         'ready_action': deepcopy(ready_action), 'spell': deepcopy(spell),
@@ -143,7 +150,8 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req):
     if damage_choice and not absent:
         from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
         effect = choose_spell_damage_reaction(character=character, combat=combat, state=ts,
-            incoming=incoming, req=req, checkpoint=(context.get('pending') or context)['ray_damage'])
+            incoming=incoming, req=req, checkpoint=(context.get('pending') or context)[
+                'ready_damage' if 'ready_damage' in (context.get('pending') or context) else 'ray_damage'])
     elif req.reaction_type == 'shield' and not absent:
         from services.combat_action_rules_service import can_take_reaction
         from services.combat_reaction_prompt_service import build_reaction_prompt
@@ -272,6 +280,7 @@ async def _resume_ready_hit(db, *, session, combat, character, req, effect, fram
         if not caster or str(caster.session_id) != str(session.id):
             raise HTTPException(409, '原准备法术的施法者已离场，请刷新。')
         pending = context['pending']
+        pending['ready_receipts'] = deepcopy(context.get('ready_receipts', []))
         pending['hit_resolution'] = context['cast_state']
         if effect.get('cancelled_action') == 'spell_hit':
             from services.combat_spell_hit_reaction_service import _cancel_spell
@@ -296,7 +305,8 @@ async def _resume_ready_hit(db, *, session, combat, character, req, effect, fram
             caster=caster, actor_derived={}, decided_target_id=str(character.id), decided_reason='', decision={},
             state=session.game_state or {}, enemies=enemies, enemies_alive=[],
             all_characters=[_character_ai_spell_snapshot(c) for c in await CharacterRoster(db, session).party()],
-            combat=combat, **({'resume_save': context, 'ready_cast': ready} if frame.get('initial_save') else {'resume_hit': context}))
+            combat=combat, ready_cast=ready,
+            **({'resume_save': context} if frame.get('initial_save') else {'resume_hit': context}))
         if req is not None:
             refresh_defender(result, character, req, effect)
         ready_result = finish_enemy_ready_spell(db=db, session=session, combat=combat, actor_id=caster_id,

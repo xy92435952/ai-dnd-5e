@@ -4,6 +4,32 @@ const { useReaction } = vi.hoisted(() => ({ useReaction: vi.fn() }))
 vi.mock('../../api/client', () => ({ gameApi: { useReaction } }))
 import { useCombatReactionFlow } from '../useCombatReactionFlow'
 
+it.each(['damage', 'concentration', 'arrival', 'private-arrival', 'complete'])('restores a Ready mitigation command across later choices (%s)', async phase => {
+  sessionStorage.clear()
+  useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  const prompt = { trigger: 'incoming_attack', resolution_stage: 'before_damage',
+    pending_reaction_id: 'ready-mitigation', reactor_character_id: 'hero', attacker_id: 'mage', combat_id: 'battle' }
+  const first = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: prompt })))
+  await act(async () => first.result.current.handleReaction('absorb_elements', 'mage', 'hero'))
+  const original = useReaction.mock.calls[0]
+  first.unmount()
+  const waiting = phase !== 'complete'
+  const next = waiting && phase !== 'private-arrival' ? { trigger: phase === 'damage' ? 'incoming_attack' : 'failed_saving_throw',
+    pending_reaction_id: phase, reactor_character_id: 'hero', combat_id: 'battle' } : null
+  useReaction.mockResolvedValue({ reaction_resolved: true, pending_movement: waiting,
+    pending_save: waiting, pending_defense: phase === 'damage', pending_concentration: phase === 'concentration',
+    reaction_prompt: next, damage: 3, target_new_hp: 97, dice_result: { type: 'ready_action', damage: 3 },
+    reaction_effect: { damage_type: 'fire', damage_prevented: 3, slot_used: '1st' } })
+  const deps = props({ reactionPrompt: null })
+  const restored = renderHook(() => useCombatReactionFlow(deps))
+  await act(async () => restored.result.current.handleReaction('decline'))
+  expect(useReaction.mock.calls[1]).toEqual(original)
+  expect(deps.setReactionPrompt).toHaveBeenCalledWith(next)
+  expect(deps.showDice).not.toHaveBeenCalled()
+  expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: !waiting })
+  expect(restored.result.current.reactionRetryPending).toBe(false)
+})
+
 it.each(['rebuke-save', 'private-save', 'arrival', 'complete'])('restores a Ready injury reaction without casting twice (%s)', async phase => {
   sessionStorage.clear()
   useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
