@@ -54,6 +54,33 @@ beforeEach(() => {
 
 
 describe('useAdventureSession', () => {
+  it('does not restore old banishment markers over a newer party and NPC return snapshot', async () => {
+    const away = { session_id: 's1', session_revision: 4, combat_active: false, logs: [], companions: [],
+      player: { id: 'hero', class_resources: { world_presence: { status: 'departed', reason: 'banishment' } } },
+      game_state: { npcs: [{ id: 'guard', name: 'Guard', banishment: { status: 'departed' } }] } }
+    const returned = { ...away, session_revision: 5, player: { id: 'hero', class_resources: {} },
+      game_state: { npcs: [{ id: 'guard', name: 'Guard', location_name: 'Mine' }] } }
+    gameApi.getSession.mockResolvedValueOnce(away)
+    const onLoaded = vi.fn()
+    const { result, unmount } = renderHook(() => {
+      const revisionSync = useRevisionedSync('s1')
+      return useAdventureSession({ sessionId: 's1', onLoaded, revisionSync })
+    }, { wrapper: routerWrapper })
+    await waitFor(() => expect(result.current.session?.session_revision).toBe(4))
+    const oldResponse = deferred()
+    gameApi.getSession.mockReturnValueOnce(oldResponse.promise).mockResolvedValueOnce(returned)
+    await act(async () => {
+      const oldRequest = result.current.loadSession()
+      await result.current.loadSession()
+      oldResponse.resolve(away)
+      await oldRequest
+    })
+    expect(result.current.session).toEqual(returned)
+    expect(result.current.player.class_resources).toEqual({})
+    expect(onLoaded).toHaveBeenLastCalledWith(returned)
+    expect(onLoaded).toHaveBeenCalledTimes(2)
+    unmount()
+  })
   it('recovers an initial offline load when the network returns', async () => {
     gameApi.getSession.mockRejectedValueOnce(new Error('Network Error'))
       .mockResolvedValue({ session_id: 's1', session_revision: 2, logs: [] })

@@ -36,6 +36,9 @@ def public_npc_portraits(parsed, public_gameplay, *, viewer_character_id=None):
             continue
         npc = {"id": entity["id"], "name": entity["name"],
                "location_id": entity.get("location_id")}
+        status = (entity.get('state') or {}).get('banishment_status')
+        if status in {'active', 'return_pending', 'departed'}:
+            npc['banishment'] = {'status': status}
         source = sources.get(entity["id"], {})
         portrait = public_entity_portrait(source.get("visual"),
             viewer_character_id=viewer_character_id, known_fact_ids=world.get("facts", {}))

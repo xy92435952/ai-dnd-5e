@@ -44,9 +44,14 @@ def _apply_patch(state, patch: WorldPatch, *, source_action_id: str, minute: int
             values["state"] = {**current.state, **entity.state}
             if current.state.get('banishment_status') in {'active', 'return_pending', 'departed'}:
                 # Narrative patches cannot undo an authoritative planar absence.
+                from services.banishment_world_service import PRESENCE_FIELDS, HEALTH_FIELDS
                 values['location_id'] = current.location_id
-                for key in ('present', 'departed', 'current_plane', 'banishment_status'):
-                    values['state'][key] = current.state.get(key)
+                values['kind'] = current.kind
+                for key in (*PRESENCE_FIELDS, *HEALTH_FIELDS):
+                    if key in current.state:
+                        values['state'][key] = current.state[key]
+                    else:
+                        values['state'].pop(key, None)
             # Optional profile fields are serialized with defaults in saved
             # events. A location/mood/HP patch must not erase other mechanics.
             incoming_stats = values.pop('statistics', None)
@@ -69,6 +74,8 @@ def _apply_patch(state, patch: WorldPatch, *, source_action_id: str, minute: int
 def apply_world_patch(session, patch: WorldPatch, *, source_action_id: str):
     state = read_gameplay_state(session)
     _apply_patch(state, patch, source_action_id=source_action_id, minute=state.world.clock.elapsed_minutes)
+    from services.banishment_world_service import reconcile_world_presence
+    reconcile_world_presence(session, state)
     write_gameplay_state(session, state)
 
 
@@ -88,6 +95,8 @@ def advance_world_time(session, minutes: int, *, source_action_id: str, resting:
         at = max(start, event.due_minute)
         _apply_patch(state, event.effects, source_action_id=event.id, minute=at,
                      rest_location_ids=event.rest_location_ids)
+        from services.banishment_world_service import reconcile_world_presence
+        reconcile_world_presence(session, state)
         state.world.facts[f"event:{event.id}"] = WorldFact(
             id=f"event:{event.id}"[:100], subject_id=event.id, text=event.description,
             visibility=event.visibility, source_action_id=event.id, updated_at_minute=at,

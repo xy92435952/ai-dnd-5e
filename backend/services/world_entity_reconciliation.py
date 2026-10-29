@@ -12,6 +12,21 @@ def enemy_life_state(enemy):
     return enemy.get("life_state") if enemy.get("life_state") in {"unconscious", "stable"} else "dead"
 
 
+def enemy_world_health(enemy):
+    if 'hp_current' not in enemy:
+        return {}
+    life = enemy_life_state(enemy)
+    return {'hp': enemy['hp_current'], 'hp_current': enemy['hp_current'],
+        'dead': life == 'dead', 'life_state': life}
+
+
+def unique_enemy_source_id(enemy, enemies):
+    source = enemy.get('source_monster_id') or enemy.get('entity_id')
+    if source and sum((e.get('source_monster_id') or e.get('entity_id')) == source for e in enemies) == 1:
+        return str(source)
+    return None
+
+
 def canonicalize_npc_patch(session, patch, characters, module_content):
     known = {entity.id: entity.name for entity in read_gameplay_state(session).world.entities.values()
              if entity.kind == "npc"}
@@ -48,7 +63,7 @@ def canonicalize_npc_patch(session, patch, characters, module_content):
 def npc_for_enemy(state, enemy, enemies):
     source = enemy.get('source_monster_id') or enemy.get('entity_id')
     if source:
-        if sum((e.get('source_monster_id') or e.get('entity_id')) == source for e in enemies) != 1:
+        if not unique_enemy_source_id(enemy, enemies):
             return None
         entity = state.world.entities.get(source)
         return entity if entity and entity.kind == 'npc' else None
@@ -63,17 +78,18 @@ def sync_npc_combat_state(session, enemies=None):
     enemies = [e for e in enemies or [] if isinstance(e, dict)]
     if not enemies:
         return
+    from services.banishment_world_service import sync_banished_enemy_health, reconcile_world_presence
+    sync_banished_enemy_health(session, enemies)
     state = read_gameplay_state(session)
     changed = False
     for enemy in enemies:
         entity = npc_for_enemy(state, enemy, enemies)
         if entity is None or entity.kind != "npc" or "hp_current" not in enemy:
             continue
-        values = {**entity.state, "hp": enemy["hp_current"], "hp_current": enemy["hp_current"]}
-        life = enemy_life_state(enemy)
-        values.update(dead=life == "dead", life_state=life)
+        values = {**entity.state, **enemy_world_health(enemy)}
         if values != entity.state:
             entity.state = values
             changed = True
-    if changed:
+    presence_changed = reconcile_world_presence(session, state)
+    if changed or presence_changed:
         write_gameplay_state(session, state)

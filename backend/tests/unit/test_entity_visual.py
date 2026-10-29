@@ -69,6 +69,14 @@ def test_npc_join_is_by_id_and_only_uses_public_entities_and_facts():
     assert public_npc_portraits({"npcs": [{"name": "同名人物", "visual": {"asset_id": ART}}]}, public)[0].get("portrait") is None
 
 
+@pytest.mark.parametrize('status', ['active', 'return_pending', 'departed'])
+def test_absent_npc_portrait_projects_status_without_plane_or_private_record(status):
+    public = {'world': {'entities': {'guard': {'id': 'guard', 'kind': 'npc', 'name': 'Guard',
+        'state': {'banishment_status': status, 'current_plane': 'secret-plane'}, 'location_id': None}}}}
+    result = public_npc_portraits({}, public)
+    assert result == [{'id': 'guard', 'name': 'Guard', 'banishment': {'status': status}, 'facts': []}]
+
+
 def test_authored_visual_validation_and_rag_exclusion():
     root = Path(__file__).parents[3]
     raw = json.loads((root / "examples/modules/the-last-beacon.json").read_text(encoding="utf-8"))

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import AdventurePeople from '../AdventurePeople'
 import DialogueStagePlayer from '../DialogueStagePlayer'
 import { publicSpeaker } from '../../../utils/publicSpeaker'
@@ -9,6 +9,24 @@ const person = { id: 'guard', name: '艾拉', location_name: '码头',
   portrait: { source: 'builtin', asset_id: 'npc-guard-v1' }, facts: [{ id: 'met', text: '守卫请求你帮助灯塔。' }] }
 
 describe('public world portraits', () => {
+  it.each(['active', 'return_pending', 'departed'])('keeps %s NPC knowledge while blocking local conversation, then refreshes a return', status => {
+    const onDraft = vi.fn()
+    const away = { ...person, location_name: undefined, banishment: { status } }
+    const { rerender } = render(<AdventurePeople people={[away]} onDraft={onDraft} />)
+    fireEvent.click(screen.getByText('已知人物'))
+    fireEvent.click(screen.getByRole('button', { name: '查看人物 艾拉' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('守卫请求你帮助灯塔。')
+    expect(screen.getByRole('status')).toHaveTextContent('目前无法在此处交谈')
+    const talk = screen.getByRole('button', { name: '准备交谈内容' })
+    expect(talk).toBeDisabled()
+    fireEvent.click(talk)
+    expect(onDraft).not.toHaveBeenCalled()
+    rerender(<AdventurePeople people={[person]} onDraft={onDraft} />)
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '准备交谈内容' })).not.toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '准备交谈内容' }))
+    expect(onDraft).toHaveBeenCalledWith('我想与艾拉交谈：')
+  })
   it('updates the dialogue portrait when public knowledge is revoked', () => {
     const props = { dialogueQueue: [{role:'npc',speaker:'艾拉',text:'请帮助灯塔。'}],dialogueIdx:0,typingText:'请帮助灯塔。',typingDone:true,onAdvanceDialogue:()=>{} }
     const { rerender } = render(<DialogueStagePlayer {...props} people={[person]} />)
