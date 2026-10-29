@@ -114,6 +114,11 @@ class CharacterRoster:
         self._party_cache = list({c.id: c for c in players + result}.values())
         return self._party_cache
 
+    async def present_party(self) -> list[Character]:
+        """Scene participants; absence never removes party identity or ownership."""
+        from services.banishment_world_service import present_in_scene
+        return [character for character in await self.party() if present_in_scene(character, self.session)]
+
     async def companions(self) -> list[Character]:
         """Return only AI-controlled party members for automatic reaction logic."""
         from services.character_control_service import is_ai_controlled

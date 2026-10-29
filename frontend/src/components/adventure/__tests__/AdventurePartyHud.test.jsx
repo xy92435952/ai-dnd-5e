@@ -3,6 +3,22 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import AdventurePartyHud from '../AdventurePartyHud'
 
 describe('AdventurePartyHud', () => {
+  it.each(['active', 'return_pending', 'departed'])('keeps an absent %s member inspectable without making them the current actor', status => {
+    const onOpenCharacter = vi.fn()
+    const label = status === 'active' ? '暂时放逐' : status === 'return_pending' ? '等待返场空格' : '已放逐离场'
+    render(<AdventurePartyHud activeId="away" onOpenCharacter={onOpenCharacter} allMembers={[{
+      id: 'away', name: 'Lost friend', hp_current: 20, hp_max: 20, isPlayer: true,
+      class_resources: { [status === 'departed' ? 'world_presence' : 'banishment']: { status } },
+    }]} />)
+    const sheet = screen.getByRole('button', { name: new RegExp(`Lost friend.*${label}`) })
+    expect(sheet).toBeEnabled()
+    expect(sheet).not.toHaveAttribute('aria-current')
+    expect(sheet).toHaveAttribute('title', expect.stringContaining('角色仍在队伍中'))
+    expect(screen.getByText(`${label} · 不在当前场景`)).toBeInTheDocument()
+    fireEvent.click(sheet)
+    expect(onOpenCharacter).toHaveBeenCalledWith('away')
+  })
+
   it('exposes party health and character-sheet actions as a named status list', () => {
     const onOpenCharacter = vi.fn()
 

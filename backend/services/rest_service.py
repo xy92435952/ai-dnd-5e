@@ -63,6 +63,9 @@ async def spend_rest_hit_die(*, db, session, user_id, rest_id, request):
         raise HTTPException(409, "本次短休已结束，不能继续消耗生命骰")
     assert_no_pending_adjudication(session)
     character = next(c for c in party if c.id == request.character_id)
+    from services.banishment_world_service import present_in_scene
+    if not present_in_scene(character, session):
+        raise HTTPException(409, '该角色不在当前营地，不能参与这次队伍休息。')
     result = spend_hit_dice(character, 1)
     if not result["hit_dice_spent"]:
         raise HTTPException(409, "当前角色不能消耗生命骰：生命值已满、骰子不足或无法接受治疗")
@@ -88,7 +91,9 @@ async def take_party_rest(*, db, session, user_id: str, rest_type: str, request:
         if cached["rest_type"] != rest_type:
             raise HTTPException(409, "休息编号已用于另一种休息")
         return cached
-    party = await CharacterRoster(db, session).party()
+    party = await CharacterRoster(db, session).present_party()
+    if not party:
+        raise HTTPException(409, '当前场景没有在场队员，无法发起队伍休息。')
     owners = await rest_controllers(db, session, party)
     required_users = sorted(set(owners.values()) - {None})
     if user_id not in required_users:

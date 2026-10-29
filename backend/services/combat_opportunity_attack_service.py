@@ -197,7 +197,7 @@ async def resolve_opportunity_attacks(
                     await finish_enemy_injury_result(db, session, enemies, retaliation)
                     if retaliation:
                         state["enemies"] = enemies
-                        session.game_state = dict(state)
+                        session.game_state = {**(session.game_state or state), 'enemies': enemies}
                         flag_modified(session, "game_state")
 
                 narration = svc._build_narration(

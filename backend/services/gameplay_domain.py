@@ -78,6 +78,9 @@ def public_gameplay_state(session, *, viewer_character_id: CharacterView = None)
     public = state.model_dump(mode="json", exclude={"adjudication", "rests", "progression"})
     for entity in public['world']['entities'].values():
         entity.pop('statistics', None)
+        if entity.get('state', {}).get('banishment_status') in {'active', 'return_pending', 'departed'}:
+            entity['state'].pop('current_plane', None)
+            entity['state'].pop('native_plane', None)
     public["pending_rest"] = state.rests.pending.model_dump(mode="json") if state.rests.pending else None
     public["hit_dice_window"] = state.rests.hit_dice_window.model_dump(mode="json") if state.rests.hit_dice_window else None
     public["progression"] = {

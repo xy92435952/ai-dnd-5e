@@ -299,7 +299,7 @@ async def clear_concentration_effects_for_caster(
 
     if enemies_changed:
         state["enemies"] = enemies
-        session.game_state = dict(state)
+        session.game_state = {**(session.game_state or state), 'enemies': enemies}
         try:
             flag_modified(session, "game_state")
         except Exception:

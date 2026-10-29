@@ -11,7 +11,34 @@ from services.state_revision_service import (
     advance_revisions,
     commit_revisioned,
     current_revision_stamp,
+    mark_session_revision_changed,
 )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('rollback', [False, True])
+async def test_nested_world_changes_advance_once_and_do_not_leak_transactions(db_session, rollback):
+    session = Session(id='world-revision', module_id='module', game_state={})
+    other = Session(id='other-world-revision', module_id='module', game_state={})
+    db_session.add_all([session, other])
+    await db_session.commit()
+    session.current_scene = 'Changed by a combat effect'
+    mark_session_revision_changed(session)
+    # Autoflush and multiple nested advances must retain one campaign stamp.
+    await db_session.flush()
+    for _ in range(2):
+        stamp = await advance_revisions(db_session, session, session_changed=False, combat_changed=True)
+        assert (stamp.session_revision, stamp.combat_revision) == (1, 1)
+    other_stamp = await advance_revisions(db_session, other, session_changed=False, combat_changed=True)
+    assert (other_stamp.session_revision, other_stamp.combat_revision) == (0, 1)
+    if rollback:
+        await db_session.rollback()
+    else:
+        await db_session.commit()
+    await db_session.refresh(session)
+    before = session.session_revision
+    stamp = await commit_revisioned(db_session, session, session_changed=False, combat_changed=True)
+    assert stamp.session_revision == before == (0 if rollback else 1)
 
 
 def test_current_revision_stamp_is_an_immutable_snapshot():

@@ -3,7 +3,7 @@ export function isBanishment(spell) {
 }
 
 export function banishmentStatus(entity) {
-  return entity?.banishment || entity?.class_resources?.banishment || null
+  return entity?.banishment || entity?.class_resources?.banishment || entity?.class_resources?.world_presence || null
 }
 
 export function isBanished(entity) {
@@ -17,6 +17,10 @@ export function banishmentLabel(entity) {
   if (status?.status === 'active') return Number.isFinite(status.rounds_remaining)
     ? `暂时放逐 · 剩余 ${status.rounds_remaining} 轮` : '暂时放逐'
   return ''
+}
+
+export function banishmentActionReason(entity) {
+  return isBanished(entity) ? `${banishmentLabel(entity)}；请切换至在场队员继续冒险。角色卡和存档仍然保留。` : ''
 }
 
 export function banishmentTargetError({ ids, level, playerId, combat }) {

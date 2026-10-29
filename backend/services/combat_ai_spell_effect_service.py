@@ -66,7 +66,7 @@ async def apply_ai_heal_spell(
             resolution.target_state = _enemy_heal_target_state(target_enemy)
             if session is not None and state is not None and enemies is not None:
                 state["enemies"] = enemies
-                session.game_state = dict(state)
+                session.game_state = {**(session.game_state or state), 'enemies': enemies}
                 flag_modified_func(session, "game_state")
     resolution.heal = total_heal
 
@@ -130,5 +130,5 @@ async def apply_ai_control_spell(
     description = f'陷入{condition}状态' if applied['applied'] else '免疫该状态' if applied['immune'] else '通过豁免'
     resolution.narration_parts.append(f'{resolution.target_name}：{description}。')
     state['enemies'] = enemies
-    session.game_state = dict(state)
+    session.game_state = {**(session.game_state or state), 'enemies': enemies}
     flag_modified_func(session, 'game_state')

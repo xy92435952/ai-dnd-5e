@@ -299,6 +299,10 @@ async def assert_can_act(
         raise HTTPException(403, "这不是你当前控制的角色")
 
     if not allow_incapacitated:
+        if not session.combat_active:
+            from services.banishment_world_service import present_in_scene
+            if not present_in_scene(char, session):
+                raise HTTPException(409, '该角色不在当前场景，请切换至在场队员继续冒险；角色与存档仍然保留。')
         from services.combat_action_rules_service import action_blocking_reasons
         reasons = action_blocking_reasons(char)
         if reasons:

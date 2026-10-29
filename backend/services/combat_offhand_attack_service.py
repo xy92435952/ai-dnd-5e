@@ -169,7 +169,7 @@ async def resolve_offhand_attack(
         )
         if target["is_enemy"]:
             state["enemies"] = enemies
-            session.game_state = dict(state)
+            session.game_state = {**(session.game_state or state), 'enemies': enemies}
             flag_modified_func(session, "game_state")
 
     turn_state["bonus_action_used"] = True

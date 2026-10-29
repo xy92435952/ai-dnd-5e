@@ -49,7 +49,7 @@ def _world_target(entity, actor, session):
 async def observation_targets(db, session, actor):
     location = current_location_id(session)
     targets = []
-    for member in await CharacterRoster(db, session).party():
+    for member in await CharacterRoster(db, session).present_party():
         if str(member.id) == str(actor.id) or plane_of(member, session) != plane_of(actor, session):
             continue
         member_location = (member.class_resources or {}).get('current_location_id', location)

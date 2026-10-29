@@ -72,12 +72,15 @@ def _assert_session(session, combat):
 
 def is_banished(entity):
     marker = (field(entity, 'class_resources', {}) or {}).get(RESOURCE_KEY) or {}
-    return bool(marker.get('combat_id') and marker.get('cast_id') and marker.get('status') in AWAY_STATUSES)
+    world = (field(entity, 'class_resources', {}) or {}).get('world_presence') or {}
+    return bool(marker.get('combat_id') and marker.get('cast_id') and marker.get('status') in AWAY_STATUSES
+        or world.get('status') == 'departed' and world.get('reason') == 'banishment')
 
 
 def permanently_banished(entity):
     marker = (field(entity, 'class_resources', {}) or {}).get(RESOURCE_KEY) or {}
-    return is_banished(entity) and marker.get('status') == 'departed'
+    return is_banished(entity) and (marker.get('status') == 'departed'
+        or ((field(entity, 'class_resources', {}) or {}).get('world_presence') or {}).get('status') == 'departed')
 
 
 def _owns_marker(entity, combat, cast_id):
@@ -220,6 +223,8 @@ async def begin_banishment(db, *, session, combat, caster_id, target_ids, spell_
             banishment={'combat_id': str(combat.id), 'cast_id': cast_id, 'status': 'active'})
         _write(target, 'class_resources', resources)
         positions.pop(target_id)
+        from services.banishment_world_service import sync_presence
+        sync_presence(session, combat, cast_id, target, record)
     _write(combat, 'entity_positions', positions)
     _release_physical_links(actors, set(target_ids))
     _sync_enemies(session, enemies)
@@ -235,7 +240,7 @@ async def begin_banishment(db, *, session, combat, caster_id, target_ids, spell_
     return _summary(cast_id, _ledger(combat)['casts'][cast_id])
 
 
-def _finish_target(target, record, *, combat, cast_id, caster_id, positions, mature):
+def _finish_target(target, record, *, session, combat, cast_id, caster_id, positions, mature):
     from services.combat_concentration_effect_service import clear_concentration_sources_from_target
     if not _owns_marker(target, combat, cast_id):
         raise HTTPException(409, '放逐目标的离场来源不一致，请先恢复原状态。')
@@ -248,6 +253,8 @@ def _finish_target(target, record, *, combat, cast_id, caster_id, positions, mat
         record['status'] = 'departed'
         resources[RESOURCE_KEY] = {'combat_id': str(combat.id), 'cast_id': cast_id, 'status': 'departed'}
         _write(target, 'class_resources', resources)
+        from services.banishment_world_service import sync_presence
+        sync_presence(session, combat, cast_id, target, record)
         return
     point = nearest_return_position(record['origin'], positions, combat.grid_data or {})
     if point is None:
@@ -262,6 +269,8 @@ def _finish_target(target, record, *, combat, cast_id, caster_id, positions, mat
         else:
             resources.pop('current_plane', None)
     _write(target, 'class_resources', resources)
+    from services.banishment_world_service import sync_presence
+    sync_presence(session, combat, cast_id, target, record)
     return record['status'] == 'returned'
 
 
@@ -292,7 +301,7 @@ async def end_banishments_for_caster(db, *, session, combat, caster_id, reason='
             if record['status'] != 'active':
                 continue
             record.update(ended_reason=reason, full_duration=mature)
-            if _finish_target(actors[target_id], record, combat=combat, cast_id=cast_id,
+            if _finish_target(actors[target_id], record, session=session, combat=combat, cast_id=cast_id,
                     caster_id=str(caster_id), positions=positions, mature=mature):
                 returned.append((cast_id, target_id))
         results.append(_summary(cast_id, cast))
@@ -347,7 +356,7 @@ async def retry_banishment_returns(db, *, session, combat, at_turn_start=False):
                 continue
             if target_id not in actors:
                 raise HTTPException(409, '待返场目标已缺失，必须保留返场账本。')
-            if _finish_target(actors[target_id], record, combat=combat, cast_id=cast_id,
+            if _finish_target(actors[target_id], record, session=session, combat=combat, cast_id=cast_id,
                     caster_id=cast['caster_id'], positions=positions, mature=False):
                 returned.append((cast_id, target_id))
                 changed = True
@@ -377,5 +386,18 @@ async def finish_combat_banishments(db, *, session, combat):
             caster_id=caster_id, reason='combat_end')
     await retry_banishment_returns(db, session=session, combat=combat)
     ledger = _ledger(combat)
-    return not any(r['status'] in {'active', 'return_pending'}
+    finished = not any(r['status'] in {'active', 'return_pending'}
         for c in ledger['casts'].values() for r in c['targets'].values())
+    if finished:
+        from services.banishment_world_service import archive_departed_marker, sync_presence
+        actors, enemies = await _participants(db, session, combat)
+        for cast_id, cast in ledger['casts'].items():
+            for target_id, record in cast['targets'].items():
+                if record['status'] == 'departed' and target_id in actors:
+                    if _owns_marker(actors[target_id], combat, cast_id):
+                        # Upgrade an older combat's completed departure before
+                        # removing the only marker that still identifies it.
+                        sync_presence(session, combat, cast_id, actors[target_id], record)
+                    archive_departed_marker(actors[target_id], combat, cast_id)
+        _sync_enemies(session, enemies)
+    return finished

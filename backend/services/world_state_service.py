@@ -42,6 +42,11 @@ def _apply_patch(state, patch: WorldPatch, *, source_action_id: str, minute: int
         if current:
             values = entity.model_dump(exclude_unset=True)
             values["state"] = {**current.state, **entity.state}
+            if current.state.get('banishment_status') in {'active', 'return_pending', 'departed'}:
+                # Narrative patches cannot undo an authoritative planar absence.
+                values['location_id'] = current.location_id
+                for key in ('present', 'departed', 'current_plane', 'banishment_status'):
+                    values['state'][key] = current.state.get(key)
             # Optional profile fields are serialized with defaults in saved
             # events. A location/mood/HP patch must not erase other mechanics.
             incoming_stats = values.pop('statistics', None)

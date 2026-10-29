@@ -154,7 +154,7 @@ async def divine_smite(
     save_turn_state(combat, player.id, player_turn_state)
 
     state["enemies"] = enemies
-    session.game_state = dict(state)
+    session.game_state = {**(session.game_state or state), 'enemies': enemies}
     flag_modified(session, "game_state")
 
     undead_note = " with extra undead/fiend radiance" if target_is_undead_or_fiend else ""

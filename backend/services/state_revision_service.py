@@ -4,12 +4,31 @@ from contextlib import contextmanager
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
+from sqlalchemy.orm import object_session
 
 from models import Session
 
 
 _REVISION_TX_KEY = "state_revision_transaction"
+_WORLD_CHANGE_TX_KEY = "world_change_transaction"
 COMBAT_BATCH_KEY = "atomic_combat_command_batch"
+
+
+def mark_session_revision_changed(session):
+    """World effects inside a combat command also invalidate campaign snapshots.
+
+    Bind the marker to the current transaction so rollback, commit and a reused
+    ORM session cannot carry the invalidation into an unrelated command.
+    """
+    db = object_session(session) if hasattr(session, '_sa_instance_state') else None
+    if db is None:
+        return
+    transaction = db.get_transaction()
+    marker = db.info.get(_WORLD_CHANGE_TX_KEY)
+    if marker is None or marker['transaction'] is not transaction:
+        marker = {'transaction': transaction, 'sessions': set()}
+        db.info[_WORLD_CHANGE_TX_KEY] = marker
+    marker['sessions'].add(session.id)
 
 
 @contextmanager
@@ -58,6 +77,10 @@ async def advance_revisions(
     session_changed: bool,
     combat_changed: bool,
 ) -> RevisionStamp:
+    world_change = db.sync_session.info.get(_WORLD_CHANGE_TX_KEY)
+    if (world_change and world_change['transaction'] is db.sync_session.get_transaction()
+            and session.id in world_change['sessions']):
+        session_changed = True
     await db.flush()
     if not db.in_transaction():
         await db.begin()

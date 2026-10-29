@@ -102,6 +102,7 @@ def public_game_state(
     # Combat/exploration must expose their own scoped, visible item projections.
     public_state.pop('ground_items', None)
     public_state.pop('world_weapon_locations', None)
+    public_state.pop('_banishment_world', None)
     if "gameplay" in public_state:
         public_state["gameplay"] = public_gameplay_state(
             SimpleNamespace(game_state=game_state), viewer_character_id=viewer_character_id,
@@ -120,6 +121,11 @@ def public_game_state(
         # expose a scoped held-object projection, never this entire ledger.
         enemy.pop('equipment', None)
         enemy.pop('physical_weapons_version', None)
+        resources = dict(enemy.get('class_resources') or {})
+        for name in ('native_plane', 'current_plane', 'current_location_id'):
+            resources.pop(name, None)
+        if 'class_resources' in enemy:
+            enemy['class_resources'] = resources
         if portrait:
             enemy["portrait"] = portrait
     public_state.pop("active_lair_action_prompt", None)

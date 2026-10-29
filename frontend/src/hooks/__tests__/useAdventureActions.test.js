@@ -58,6 +58,23 @@ beforeEach(() => {
 
 
 describe('useAdventureActions', () => {
+  it('blocks an absent actor without blocking a checkpoint or a journal', async () => {
+    const deps = makeDeps({ actorBlockedReason: '角色已放逐离场，请切换至在场队员。' })
+    gameApi.saveCheckpoint.mockResolvedValueOnce({ ok: true })
+    gameApi.generateJournal.mockResolvedValueOnce({ journal: '保留的冒险记录' })
+    const { result } = renderHook(() => useAdventureActions(deps))
+    await act(async () => {
+      await result.current.handleAction()
+      await result.current.handleDiceRoll()
+      await result.current.handleCheckpoint()
+      await result.current.handleGenerateJournal()
+    })
+    expect(gameApi.action).not.toHaveBeenCalled()
+    expect(deps.rollPending).not.toHaveBeenCalled()
+    expect(deps.setError).toHaveBeenCalledWith(deps.actorBlockedReason)
+    expect(gameApi.saveCheckpoint).toHaveBeenCalledWith('sess-1')
+    expect(gameApi.generateJournal).toHaveBeenCalledWith('sess-1')
+  })
   it('recovers the original exploration die choice after an unknown response and remount', async () => {
     gameApi.useExplorationReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValueOnce({ narrative: '豁免成功', dice_display: [], exploration_reaction_prompt: { id: 'fall-2', type: 'feather_fall' } })

@@ -104,7 +104,9 @@ export function useAdventureActions({
   rollPending,
   onRestResult,
   actionBlockedReason = '',
+  actorBlockedReason = '',
 }) {
+  const actionSubmissionBlockedReason = actionBlockedReason || actorBlockedReason
   const restRetry = useRef(null)
   const hitDieRetry = useRef(null)
   const reactionBusy = useRef(false)
@@ -123,8 +125,8 @@ export function useAdventureActions({
   const handleAction = useCallback(async (overrideText, options = {}) => {
     const text = (overrideText ?? input).trim()
     if (!text || isLoading) return
-    if (actionBlockedReason) {
-      setError(actionBlockedReason)
+    if (actionSubmissionBlockedReason) {
+      setError(actionSubmissionBlockedReason)
       inputRef.current?.focus()
       return
     }
@@ -214,7 +216,7 @@ export function useAdventureActions({
     }
   }, [
     addLog,
-    actionBlockedReason,
+    actionSubmissionBlockedReason,
     actorId,
     buildDialogueQueue,
     companions,
@@ -306,8 +308,8 @@ export function useAdventureActions({
   ])
 
   const handleDiceRoll = useCallback(async () => {
-    if (actionBlockedReason) {
-      setError(actionBlockedReason)
+    if (actionSubmissionBlockedReason) {
+      setError(actionSubmissionBlockedReason)
       inputRef.current?.focus()
       return
     }
@@ -319,7 +321,7 @@ export function useAdventureActions({
       }), 800)
     }
     inputRef.current?.focus()
-  }, [actionBlockedReason, handleAction, inputRef, rollPending, setError])
+  }, [actionSubmissionBlockedReason, handleAction, inputRef, rollPending, setError])
 
   const handleRest = useCallback(async (restType, options = {}) => {
     if (actionBlockedReason) {

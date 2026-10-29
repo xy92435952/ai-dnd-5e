@@ -335,7 +335,7 @@ async def confirm_pending_spell(
     if spell_application.enemies_changed:
         state["enemies"] = enemies
         if session is not None:
-            session.game_state = dict(state)
+            session.game_state = {**(session.game_state or state), 'enemies': enemies}
             flag_modified_func(session, "game_state")
 
     if defer_cast_completion:

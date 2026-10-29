@@ -124,9 +124,11 @@ class StateApplicator:
                 raise ValueError("Invalid action time cost")
         except (ValidationError, ValueError) as exc:
             raise HTTPException(502, "DM 世界变化格式无效，当前行动未提交，请重试") from exc
+        from services.banishment_world_service import present_in_scene
+        present_characters = [character for character in characters if present_in_scene(character, session)]
         if minutes and not session.combat_active:
             advance_world_time(session, minutes, source_action_id=source_action_id)
-            for character in characters:
+            for character in present_characters:
                 advance_character_time(character, minutes)
         if patch.entities or patch.facts or patch.rest_conditions is not None or patch.location_rest_conditions:
             if patch.entities:
@@ -135,10 +137,10 @@ class StateApplicator:
             apply_world_patch(session, patch, source_action_id=source_action_id)
 
         # 建立角色索引（id → Character 对象）
-        char_map = {str(c.id): c for c in characters}
+        char_map = {str(c.id): c for c in present_characters}
         from services.character_control_service import character_operator
         self._reaction_operators = {
-            str(c.id): await character_operator(self.db, session, c) for c in characters
+            str(c.id): await character_operator(self.db, session, c) for c in present_characters
         }
 
         # ── 应用角色状态变化 ──

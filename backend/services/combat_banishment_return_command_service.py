@@ -135,7 +135,7 @@ async def refresh_linked_effects(db, session, combat, response):
         if 'class_resources' in update:
             update['class_resources'] = public_class_resources(entity)
             if isinstance(entity, dict):
-                for private in ('native_plane', 'current_plane', 'condition_sources'):
+                for private in ('native_plane', 'current_plane', 'current_location_id', 'condition_sources'):
                     update['class_resources'].pop(private, None)
         if 'banishment' in update:
             update['banishment'] = deepcopy(public.get(identity))

@@ -158,6 +158,8 @@ async def init_combat(
     db: AsyncSession,
 ) -> None:
     """Initialize combat state using DM-specified enemies, module monsters, or a fallback enemy."""
+    from services.banishment_world_service import present_in_scene
+    characters = [character for character in characters if present_in_scene(character, session)]
     from services.rest_service import close_hit_dice_window
     close_hit_dice_window(session)
     enemies, encounter_template = _resolve_initial_enemies(
@@ -166,6 +168,16 @@ async def init_combat(
         game_state=session.game_state,
         characters=characters,
     )
+    from services.world_entity_reconciliation import npc_for_enemy
+    from services.gameplay_domain import read_gameplay_state
+    from services.banishment_world_service import AWAY
+    world = read_gameplay_state(session)
+    present_enemies = [enemy for enemy in enemies
+        if not ((npc := npc_for_enemy(world, enemy, enemies)) and npc.state.get('banishment_status') in AWAY)]
+    if enemies and not present_enemies:
+        from fastapi import HTTPException
+        raise HTTPException(409, '这些敌人已被放逐离场，不能重新加入当前战斗。')
+    enemies = present_enemies
     for enemy in enemies:
         enemy["is_enemy"] = True
         enemy.setdefault("is_player", False)

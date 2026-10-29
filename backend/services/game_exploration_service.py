@@ -42,6 +42,10 @@ async def execute_exploration_action(
     turn_user_id: str | None = None,
 ) -> dict:
     """Run the shared exploration DM flow used by /game/action and AI takeover."""
+    from fastapi import HTTPException
+    from services.banishment_world_service import present_in_scene
+    if actor is not None and not present_in_scene(actor, session):
+        raise HTTPException(409, '该角色不在当前场景，请切换至在场队员继续冒险；离场不会删除角色。')
     builder = ContextBuilder(
         session=session,
         module=module,

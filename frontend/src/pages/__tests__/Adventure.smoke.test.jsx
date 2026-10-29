@@ -277,6 +277,34 @@ describe('Adventure render smoke', () => {
     cleanup()
   })
 
+  it('keeps an absent hero viewable and allows switching to a present hero to act', async () => {
+    const hero = { id: 'hero', name: 'Absent hero', char_class: 'Fighter', race: 'Human', level: 1,
+      hp_current: 12, hp_max: 12, derived: {}, class_resources: { world_presence: { status: 'departed', reason: 'banishment' } } }
+    const companion = { ...hero, id: 'scout', name: 'Present scout', class_resources: {} }
+    getSessionMock.mockResolvedValue({ ...sessionFixture, player: hero, companions: [companion],
+      controlled_character_ids: ['hero', 'scout'], game_state: {
+        gameplay: { controllers: { hero: { kind: 'human' }, scout: { kind: 'human' } } },
+        last_turn: { player_choices: [{ text: 'Inspect the door', tags: [] }] },
+      } })
+    actionMock.mockResolvedValue({ type: 'exploration', narrative: '', needs_check: { required: false } })
+    render(<MemoryRouter initialEntries={['/adventure/sess-1']}><Routes>
+      <Route path="/adventure/:sessionId" element={<Adventure />} />
+    </Routes></MemoryRouter>)
+    const selector = await screen.findByRole('combobox', { name: '行动角色' })
+    expect(selector).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: /Inspect the door/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /发送自由行动/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Absent hero，Absent hero HP/ })).not.toBeDisabled()
+    expect(actionMock).not.toHaveBeenCalled()
+    fireEvent.change(selector, { target: { value: 'scout' } })
+    expect(screen.queryByRole('button', { name: /Inspect the door/ })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('✎ 自由行动')).not.toBeDisabled()
+    fireEvent.change(screen.getByLabelText('✎ 自由行动'), { target: { value: 'The scout inspects the door' } })
+    fireEvent.click(screen.getByRole('button', { name: '发送自由行动' }))
+    await waitFor(() => expect(actionMock).toHaveBeenCalledWith(expect.objectContaining({ character_id: 'scout' })))
+    cleanup()
+  })
+
   it('clears a stale exploration reaction prompt after multiplayer reconnect refresh', async () => {
     const pendingPrompt = {
       type: 'feather_fall',

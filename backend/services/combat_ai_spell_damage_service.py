@@ -148,7 +148,7 @@ async def apply_ai_damage_spell(
             resolution.damage += damage_this
 
         state["enemies"] = enemies
-        session.game_state = dict(state)
+        session.game_state = {**(session.game_state or state), 'enemies': enemies}
         flag_modified_func(session, "game_state")
         return
 
@@ -201,7 +201,7 @@ async def apply_ai_damage_spell(
             damage=total_damage, save_result=save_damage['save_result']), **injured['target_state']}
         resolution.target_name = target_enemy.get("name", "敌人")
         state["enemies"] = enemies
-        session.game_state = dict(state)
+        session.game_state = {**(session.game_state or state), 'enemies': enemies}
         flag_modified_func(session, "game_state")
     else:
         if target_character:

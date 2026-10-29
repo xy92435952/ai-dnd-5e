@@ -172,7 +172,11 @@ def build_game_state_payload(
             current_actor_id=current_actor_id,
         )
 
-    state["characters"] = [build_character_snapshot(char) for char in characters]
+    from services.banishment_world_service import present_in_scene, public_presence
+    present_characters = [char for char in characters if present_in_scene(char, session)]
+    state["characters"] = [build_character_snapshot(char) for char in present_characters]
+    state['absent_party'] = [{'id': char.id, 'name': char.name, 'presence': public_presence(char, session),
+        'life_state': get_life_state(char)} for char in characters if not present_in_scene(char, session)]
     gameplay = read_gameplay_state(session)
     state["rules_profile"] = gameplay.rules.model_dump(mode="json")
     state["world_state"] = gameplay.world.model_dump(mode="json")
@@ -206,7 +210,7 @@ def build_game_state_payload(
             list(gameplay.rests.preparation_windows) if not session.combat_active else []
         ),
     }
-    for snapshot, character in zip(state["characters"], characters):
+    for snapshot, character in zip(state["characters"], present_characters):
         snapshot["controller"] = controller_for(session, character, state=gameplay).model_dump(mode="json")
         snapshot["is_player"] = snapshot["controller"]["kind"] == "human"
         if not session.combat_active:

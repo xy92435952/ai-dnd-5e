@@ -326,7 +326,7 @@ def _persist_enemy_caster_state(
     if not isinstance(caster, dict):
         return
     state["enemies"] = enemies
-    session.game_state = dict(state)
+    session.game_state = {**(session.game_state or state), 'enemies': enemies}
     flag_modified_func(session, "game_state")
 
 
@@ -594,7 +594,7 @@ async def resolve_ai_spell_action(
         resolution.target_new_hp = applied.target_new_hp
         resolution.narration_parts.append(applied.dice_detail['mechanical_summary'])
         state['enemies'] = enemies
-        session.game_state = dict(state)
+        session.game_state = {**(session.game_state or state), 'enemies': enemies}
         flag_modified_func(session, 'game_state')
     elif spell_type == "damage":
         if resume_hit:

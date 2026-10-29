@@ -1,6 +1,4 @@
 """Reconcile narrative NPC references with authored IDs and combat results."""
-from collections import Counter
-
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 
 
@@ -47,23 +45,28 @@ def canonicalize_npc_patch(session, patch, characters, module_content):
     return patch
 
 
+def npc_for_enemy(state, enemy, enemies):
+    source = enemy.get('source_monster_id') or enemy.get('entity_id')
+    if source:
+        if sum((e.get('source_monster_id') or e.get('entity_id')) == source for e in enemies) != 1:
+            return None
+        entity = state.world.entities.get(source)
+        return entity if entity and entity.kind == 'npc' else None
+    if sum(e.get('name') == enemy.get('name') for e in enemies) != 1:
+        return None
+    matches = [e for e in state.world.entities.values() if e.kind == 'npc' and e.name == enemy.get('name')]
+    return matches[0] if len(matches) == 1 else None
+
+
 def sync_npc_combat_state(session, enemies=None):
     enemies = enemies if enemies is not None else (session.game_state or {}).get("enemies", [])
     enemies = [e for e in enemies or [] if isinstance(e, dict)]
     if not enemies:
         return
     state = read_gameplay_state(session)
-    counts = Counter(e.get("name") for e in enemies)
-    sources = Counter(e.get("source_monster_id") or e.get("entity_id") for e in enemies)
     changed = False
     for enemy in enemies:
-        source = enemy.get("source_monster_id") or enemy.get("entity_id")
-        if source and sources[source] > 1:
-            continue  # A monster template shared by several combatants is not one NPC.
-        entity = state.world.entities.get(source)
-        if entity is None and not source and counts[enemy.get("name")] == 1:
-            matches = [e for e in state.world.entities.values() if e.kind == "npc" and e.name == enemy.get("name")]
-            entity = matches[0] if len(matches) == 1 else None
+        entity = npc_for_enemy(state, enemy, enemies)
         if entity is None or entity.kind != "npc" or "hp_current" not in enemy:
             continue
         values = {**entity.state, "hp": enemy["hp_current"], "hp_current": enemy["hp_current"]}

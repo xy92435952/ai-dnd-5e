@@ -30,6 +30,7 @@ import { useSkillCheck } from '../hooks/useSkillCheck'
 import { useDialogueFlow } from '../hooks/useDialogueFlow'
 import { useAdventureSession } from '../hooks/useAdventureSession'
 import { useAdventureActions } from '../hooks/useAdventureActions'
+import { banishmentActionReason } from '../utils/banishment'
 import { useAdventureMultiplayer } from '../hooks/useAdventureMultiplayer'
 import { useAdventureRoom } from '../hooks/useAdventureRoom'
 import { useAdventureDerivedState, useAdventureUiState } from '../hooks/useAdventureUiState'
@@ -238,6 +239,7 @@ export default function Adventure() {
     !room || !wsConnected || sessionRevisionBlocked
   )
   const gameplayBlocked = multiplayerSyncBlocked || Boolean(pendingAction)
+  const actorBlockedReason = banishmentActionReason(actingCharacter)
   const actionBlockedReason = pendingAction
     ? '请先确认上一行动的结果，再继续冒险。'
     : !multiplayerSyncBlocked
@@ -335,6 +337,7 @@ export default function Adventure() {
     enterDialogueStage,
     rollPending,
     actionBlockedReason,
+    actorBlockedReason,
   })
 
   const handleChangeControl = async (characterId, kind) => {
@@ -645,7 +648,7 @@ export default function Adventure() {
           room={room}
           isMySpeakTurn={isMySpeakTurn}
           multiplayerSyncBlocked={multiplayerSyncBlocked}
-          actionBlockedReason={actionBlockedReason}
+          actionBlockedReason={actionBlockedReason || actorBlockedReason}
         />
 
         <AdventurePeople people={illustratedPeople} onDraft={text => {

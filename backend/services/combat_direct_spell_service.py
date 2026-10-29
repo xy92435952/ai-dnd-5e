@@ -349,7 +349,7 @@ async def cast_direct_spell(
         concentration_logs = spell_application.concentration_logs
         if spell_application.enemies_changed:
             state["enemies"] = enemies
-            session.game_state = dict(state)
+            session.game_state = {**(session.game_state or state), 'enemies': enemies}
             flag_modified_func(session, "game_state")
 
     narration = build_spell_mechanical_narration(
