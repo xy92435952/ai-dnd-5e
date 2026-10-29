@@ -13,7 +13,7 @@ def cancelled_damage_concentration(character, continuation):
 def damage_concentration_cancellation_reason(character, continuation):
     check = continuation.get('check') or {}
     if (continuation.get('kind') != 'concentration'
-            or continuation.get('source') not in {'active_attack', 'incoming_hit', 'ray_spell', 'ai_spell_damage'}
+            or continuation.get('source') not in {'active_attack', 'incoming_hit', 'ray_spell', 'ai_spell_damage', 'ready_spell_damage'}
             or not check.get('spell_name')):
         return None
     if saved_concentration_replaced(character, check):

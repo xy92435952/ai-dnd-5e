@@ -175,6 +175,7 @@ async def apply_confirmed_spell_effects(
     damage_checkpoint=None,
     before_damage=None,
     after_damage=None,
+    defer_concentration=False,
 ) -> SpellApplicationResult:
     result = SpellApplicationResult()
     if damage_checkpoint is not None and damage_checkpoint.get('application'):
@@ -455,7 +456,7 @@ async def apply_confirmed_spell_effects(
             damage_components=save_components,
             session=session,
             damage_resolution=damage_resolution,
-            defer_concentration=after_damage is not None,
+            defer_concentration=defer_concentration or after_damage is not None,
         )
         if applied:
             applied.update({

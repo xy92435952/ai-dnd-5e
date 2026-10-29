@@ -298,6 +298,7 @@ async def confirm_pending_spell(
             await advance_character_ray_after_damage(db, session=session, combat=combat_obj, caster=caster,
                 pending=pending, spell=spell, cast_state=checkpoint_cast_state,
                 checkpoint=checkpoint, application=application)
+    from services.combat_ready_spell_damage_service import supports_ready_damage
     spell_application = await apply_confirmed_spell_effects(
         db,
         session=session,
@@ -328,6 +329,8 @@ async def confirm_pending_spell(
         damage_checkpoint=damage_checkpoint,
         before_damage=before_damage,
         after_damage=after_damage,
+        defer_concentration=bool(not pending.get('ray_sequence') and save_origin
+            and supports_ready_damage(combat_obj, save_origin.get('ready_action'), spell)),
     )
     if spell_application.enemies_changed:
         state["enemies"] = enemies

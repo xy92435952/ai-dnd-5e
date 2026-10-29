@@ -538,7 +538,7 @@ async def resolve_ai_spell_action(
         if cancelled_hit:
             return cancelled_hit
     resolved_saves = None
-    if combat is not None and (not ready_cast or core_kind == 'banishment') and spell_data.get('save') and core_kind in {None, 'banishment'} and spell_type in {'damage', 'control', 'utility'}:
+    if combat is not None and (not ready_cast or core_kind == 'banishment' or spell_type == 'damage') and spell_data.get('save') and core_kind in {None, 'banishment'} and spell_type in {'damage', 'control', 'utility'}:
         from services.combat_spell_save_phase_service import (
             advance_spell_save_phase, needs_human_spell_save_phase, SpellSavePending,
         )

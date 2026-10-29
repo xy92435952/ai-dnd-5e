@@ -4,6 +4,32 @@ const { useReaction } = vi.hoisted(() => ({ useReaction: vi.fn() }))
 vi.mock('../../api/client', () => ({ gameApi: { useReaction } }))
 import { useCombatReactionFlow } from '../useCombatReactionFlow'
 
+it.each(['concentration', 'arrival', 'private-arrival', 'complete'])('restores a paid Ready damage choice after disconnection (%s)', async phase => {
+  sessionStorage.clear()
+  useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  const prompt = { trigger: 'failed_saving_throw', pending_reaction_id: 'ready-damage-check',
+    reactor_character_id: 'hero', combat_id: 'battle', damage_applied: true, applied_damage: 12 }
+  const first = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: prompt })))
+  await act(async () => first.result.current.handleReaction('decline'))
+  const original = useReaction.mock.calls[0]
+  first.unmount()
+  const waiting = phase !== 'complete'
+  const next = waiting && phase !== 'private-arrival' ? { trigger: 'failed_saving_throw',
+    pending_reaction_id: phase, reactor_character_id: 'hero', combat_id: 'battle' } : null
+  useReaction.mockResolvedValue({ reaction_resolved: true, pending_movement: waiting,
+    pending_save: waiting, pending_concentration: phase === 'concentration', reaction_prompt: next,
+    damage: 12, target_new_hp: 88, dice_result: { type: 'ready_action', damage: 12 },
+    banishment_return: { pending_reaction_id: phase.includes('arrival') ? 'arrival-check' : null } })
+  const deps = props({ reactionPrompt: null })
+  const restored = renderHook(() => useCombatReactionFlow(deps))
+  await act(async () => restored.result.current.handleReaction('indomitable'))
+  expect(useReaction.mock.calls[1]).toEqual(original)
+  expect(deps.setReactionPrompt).toHaveBeenCalledWith(next)
+  expect(deps.showDice).not.toHaveBeenCalled()
+  expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: !waiting })
+  expect(restored.result.current.reactionRetryPending).toBe(false)
+})
+
 it.each(['arrival', 'private-arrival', 'next-ray', 'complete'])('recovers a Ready spell release through arrivals (%s)', async phase => {
   sessionStorage.clear()
   useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))

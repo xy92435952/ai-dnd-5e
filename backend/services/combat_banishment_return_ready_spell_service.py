@@ -14,17 +14,21 @@ def ready_return_frame(combat, caster_id, ready):
         for key in ('_movement_owner_id', '_movement_depth', 'target_id')) else None
 
 
-async def stage_ready_ray_return(db, *, session, combat, caster_id, caster_name, ready,
-        spell, context, engine, between=False):
-    from services.combat_banishment_return_reaction_move_service import reaction_returns_pending
+def ready_parent_durable(combat, ready):
     from services.combat_banishment_return_move_service import _ordinary_owner
     from services.combat_banishment_return_nested_move_service import _return_route_frames
     from services.combat_movement_frame_service import movement_frame
     owner, depth = (ready or {}).get('_movement_owner_id'), (ready or {}).get('_movement_depth', 0)
     parent = movement_frame(combat, owner, depth) if owner else None
-    durable = owner and (_ordinary_owner.get() == owner or (owner, depth) in _return_route_frames.get()
+    return bool(owner and (_ordinary_owner.get() == owner or (owner, depth) in _return_route_frames.get()
         or parent and (parent.get('route') or parent.get('kind') in {'reaction', 'pushing', 'banishment_return'}))
-    if not ready or not durable or not reaction_returns_pending(combat):
+    )
+
+
+async def stage_ready_ray_return(db, *, session, combat, caster_id, caster_name, ready,
+        spell, context, engine, between=False):
+    from services.combat_banishment_return_reaction_move_service import reaction_returns_pending
+    if not ready or not ready_parent_durable(combat, ready) or not reaction_returns_pending(combat):
         return
     context = deepcopy(context)
     pending = context.get('pending') or context
@@ -88,7 +92,12 @@ async def resume_ready_return(db, session, combat, caster_id, frame):
     if reaction_returns_pending(combat):
         return deepcopy(frame['result'])
     from services.combat_ready_spell_hit_service import _resume_ready_hit
-    target = await db.get(Character, frame['target_id'])
+    if (frame.get('context') or {}).get('completed_ready_result'):
+        from types import SimpleNamespace
+        # The spell is already paid and applied, even if its target left meanwhile.
+        target = SimpleNamespace(id=frame['target_id'])
+    else:
+        target = await db.get(Character, frame['target_id'])
     if target is None:
         from types import SimpleNamespace
         enemy = next(e for e in (session.game_state or {}).get('enemies', []) if str(e.get('id')) == frame['target_id'])
@@ -109,7 +118,7 @@ async def sync_ready_return_receipts(db, session, combat, frame, result):
     from services.combat_command_service import combat_receipt, remember_combat_response
     context = frame['context']
     seq = (context.get('pending') or context).get('ray_sequence') or {}
-    for item in seq.get('reactions', []):
+    for item in seq.get('reactions', context.get('ready_receipts', [])):
         record = combat_receipt(session, item['key'])
         if not record or not record.response:
             continue

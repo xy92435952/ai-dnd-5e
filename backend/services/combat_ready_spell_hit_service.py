@@ -136,7 +136,7 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req):
     if not damage_choice and req.reaction_type not in {'shield', 'decline'}:
         raise HTTPException(409, '请先完成准备法术的护盾术选择。')
     context = frame['context']
-    roll = context['pending'].get('attack_roll') if frame['engine'] == 'character' else context.get('attack_roll')
+    roll = (context.get('pending') or context).get('attack_roll') or (context.get('completed_ready_result') or {}).get('attack_result')
     from services.combat_spell_hit_absence_service import cancelled_saved_spell_defense
     absent = await cancelled_saved_spell_defense(db, session, combat, character, incoming, req)
     effect = absent or {'hit_blocked': False}
@@ -177,9 +177,15 @@ async def continue_ready_spell_choice(db, *, session, combat, character, req, ef
     from services.combat_movement_frame_service import movement_frame, save_movement_frame
     owner_id = str(frame['ready_action'].get('_movement_owner_id') or character.id)
     depth = frame['ready_action'].get('_movement_depth', 0)
-    roll = context['pending'].get('attack_roll') if frame['engine'] == 'character' else context.get('attack_roll')
+    roll = (context.get('pending') or context).get('attack_roll') or (context.get('completed_ready_result') or {}).get('attack_result')
     ready, spell = frame['ready_action'], frame['spell']
     seq = (context.get('pending') or context).get('ray_sequence')
+    if not seq:
+        from services.combat_reaction_command_service import reaction_command_payload
+        receipts = context.setdefault('ready_receipts', [])
+        if not any(item['key'] == f'reaction:{req.pending_reaction_id}' for item in receipts):
+            receipts.append({'key': f'reaction:{req.pending_reaction_id}', 'actor_id': str(character.id),
+                'payload': reaction_command_payload(req)})
     if seq:
         from services.combat_reaction_command_service import reaction_command_payload
         from services.combat_ray_spell_service import remember_ray_choice
@@ -188,6 +194,8 @@ async def continue_ready_spell_choice(db, *, session, combat, character, req, ef
     try:
         ready_result = await _resume_ready_hit(db, session=session, combat=combat, character=character,
             req=req, effect=effect, frame=frame, context=context, caster_id=caster_id)
+        if ready_result.get('awaiting_damage'):
+            raise ReadySpellHitPending(ready_result)
         ready_result.update(awaiting_damage=False, pending_defense=False, pending_concentration=False, pending_after_damage=False)
         ready_result['turn_state']['ready_action_resolved']['awaiting_damage'] = False
         save_turn_state(combat, caster_id, ready_result['turn_state'])
@@ -243,11 +251,17 @@ async def continue_ready_spell_choice(db, *, session, combat, character, req, ef
     if seq:
         from services.combat_ray_aftermath_service import refresh_ray_aftermath_receipts
         await refresh_ray_aftermath_receipts(db, session, combat, seq, response)
+    else:
+        from services.combat_banishment_return_ready_spell_service import sync_ready_return_receipts
+        await sync_ready_return_receipts(db, session, combat, {**frame, 'context': context}, ready_result)
     return response
 
 
 async def _resume_ready_hit(db, *, session, combat, character, req, effect, frame, context, caster_id):
     ready, spell = frame['ready_action'], frame['spell']
+    if context.get('completed_ready_result'):
+        from services.combat_ready_spell_damage_service import advance_ready_damage
+        return await advance_ready_damage(db, session, combat, ready, spell, context)
     enemies = list((session.game_state or {}).get('enemies') or [])
     from services.combat_ready_action_service import finish_character_ready_spell, finish_enemy_ready_spell
     if frame['engine'] == 'character':
@@ -289,7 +303,9 @@ async def _resume_ready_hit(db, *, session, combat, character, req, effect, fram
         from sqlalchemy.orm.attributes import flag_modified
         session.game_state = {**(session.game_state or {}), 'enemies': enemies}
         flag_modified(session, 'game_state')
-    return ready_result
+    from services.combat_ready_spell_damage_service import settle_ready_damage
+    return await settle_ready_damage(db, session=session, combat=combat, ready=ready, spell=spell,
+        result=ready_result, context={'ready_receipts': context.get('ready_receipts', [])})
 
 
 def refresh_defender(result, character, req, effect):

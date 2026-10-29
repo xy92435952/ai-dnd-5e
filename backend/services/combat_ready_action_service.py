@@ -1371,9 +1371,11 @@ async def _resolve_enemy_ready_spell(
     if resolution is None:
         return fail_ready_spell("enemy_ready_spell_resolution_failed")
 
-    return finish_enemy_ready_spell(db=db, session=session, combat=combat, actor_id=actor_id,
+    result = finish_enemy_ready_spell(db=db, session=session, combat=combat, actor_id=actor_id,
         moving_id=moving_id, ready_action=ready_action, spell=spell, enemy_actor=enemy_actor,
         target_character=target_character, resolution=resolution, turn_state=turn_state)
+    from services.combat_ready_spell_damage_service import settle_ready_damage
+    return await settle_ready_damage(db, session=session, combat=combat, ready=ready_action, spell=spell, result=result)
 
 
 def finish_enemy_ready_spell(*, db, session, combat, actor_id, moving_id, ready_action,
@@ -1635,7 +1637,7 @@ async def _resolve_ready_spell(
         turn_state = get_turn_state(combat, actor_id)
         from services.combat_magic_missile_service import is_magic_missile
         from services.combat_core_spell_service import core_spell_kind
-        if (spell_requires_attack_roll(spell_name, spell) or is_magic_missile(spell_name, spell)
+        if (spell.get('type') == 'damage' or spell_requires_attack_roll(spell_name, spell) or is_magic_missile(spell_name, spell)
                 or core_spell_kind(spell_name, spell) == 'banishment'):
             result = await _resolve_ready_spell_attack(
                 db=db,
@@ -1710,9 +1712,11 @@ async def _resolve_ready_spell(
             "actor_state": actor_state,
         }
 
-    return finish_character_ready_spell(db=db, session=session, combat=combat, actor=actor,
+    result = finish_character_ready_spell(db=db, session=session, combat=combat, actor=actor,
         actor_id=actor_id, moving_id=moving_id, ready_action=ready_action, spell=spell,
         result=result, turn_state=turn_state, enemies=enemies)
+    from services.combat_ready_spell_damage_service import settle_ready_damage
+    return await settle_ready_damage(db, session=session, combat=combat, ready=ready_action, spell=spell, result=result)
 
 
 def finish_character_ready_spell(*, db, session, combat, actor, actor_id, moving_id,
