@@ -90,7 +90,7 @@ def load_ray_frame(combat, origin):
     elif family == 'ai':
         frame = deepcopy(state.get('ai_spell_continuation') or {})
         context = frame.get('hit_resolution') or {}
-    elif family == 'ready':
+    elif family in {'ready', 'ready_damage'}:
         frame = deepcopy(state.get('pending_ready_spell_hit') or {})
         context = frame.get('context') or {}
     else:

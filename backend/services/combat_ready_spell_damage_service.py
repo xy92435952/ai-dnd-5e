@@ -1,5 +1,6 @@
 """Keep a paid single-target Ready result through concentration and arrivals."""
 from copy import deepcopy
+from types import SimpleNamespace
 
 from fastapi import HTTPException
 from models import Character
@@ -63,14 +64,30 @@ async def advance_ready_damage(db, session, combat, ready, spell, context):
             save_turn_state(combat, target_id, state)
             prompt = public_hazard_choices(pending)
     waiting_return = not prompt and reaction_returns_pending(combat)
+    aftermath = False
+    if target and (result.get('target_state') or {}).get('damage', 0) > 0 and not prompt and not waiting_return:
+        from services.combat_ray_aftermath_service import advance_ray_aftermath
+        phase['application'] = {key: deepcopy(context['completed_ready_result'].get(key))
+            for key in ('dice_detail', 'target_state', 'target_new_hp')}
+        application = SimpleNamespace(**deepcopy(phase['application']))
+        prompt = await advance_ray_aftermath(db, session=session, combat=combat,
+            checkpoint=phase, application=application,
+            origin={'family': 'ready_damage', 'caster_id': caster_id, 'target_id': target_id,
+                'movement_owner_id': str(ready.get('_movement_owner_id') or target_id)},
+            caster_name=result['actor_name'], spell_name=ready['spell_name'],
+            spell=spell, attack_roll=result.get('attack_result'))
+        context['completed_ready_result'].update(deepcopy(phase['application']))
+        aftermath = bool(prompt)
+        waiting_return = not prompt and reaction_returns_pending(combat)
     result = deepcopy(context['completed_ready_result'])
     result.update(awaiting_damage=bool(prompt or waiting_return), awaiting_return=bool(waiting_return),
-        pending_defense=False, pending_concentration=bool(prompt), pending_after_damage=False,
+        pending_defense=False, pending_concentration=bool(prompt) and not aftermath, pending_after_damage=aftermath,
         pending_save=bool(prompt or waiting_return), reaction_prompt=prompt)
     state = get_turn_state(combat, caster_id)
     state.pop(FRAME, None)
     if prompt or waiting_return:
-        result['narration'] += ('；伤害已结算，等待专注选择。' if prompt else '；先处理放逐返场后果。')
+        result['narration'] += ('；伤害已结算，等待伤后反应。' if aftermath else
+            '；伤害已结算，等待专注选择。' if prompt else '；先处理放逐返场后果。')
         state['ready_action_resolved'] = {**state.get('ready_action_resolved', {}), 'awaiting_damage': True}
         state[FRAME] = {'combat_id': str(combat.id), 'turn_token': turn_token(combat),
             'pending_reaction_id': (prompt or {}).get('pending_reaction_id'), 'return_wait': bool(waiting_return),

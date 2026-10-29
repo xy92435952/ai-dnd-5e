@@ -125,7 +125,8 @@ async def sync_ready_return_receipts(db, session, combat, frame, result):
         value = deepcopy(record.response)
         for key in ('damage', 'target_state', 'target_new_hp', 'target_results', 'narration',
                 'pending_defense', 'pending_concentration', 'pending_after_damage'):
-            value[key] = bool(result.get(key)) if key.startswith('pending_') else deepcopy(result.get(key))
+            value[key] = (bool(result.get(key)) if key.startswith('pending_') else
+                deepcopy(result.get(key) or []) if key == 'target_results' else deepcopy(result.get(key)))
         value['pending_save'] = bool(result.get('awaiting_damage'))
         value['dice_result'] = {**(value.get('dice_result') or {}), 'dice': deepcopy(result.get('dice_detail')),
             'damage': result['damage']}
@@ -134,6 +135,11 @@ async def sync_ready_return_receipts(db, session, combat, frame, result):
             value.update(remaining_slots=dict(actor.spell_slots or {}), class_resources=dict(actor.class_resources or {}))
         remember_combat_response(session, key=item['key'], combat_id=str(combat.id),
             actor_id=item['actor_id'], payload=item['payload'], response=value)
+    if context.get('aftermath_receipts'):
+        from services.combat_ray_aftermath_service import refresh_ray_aftermath_receipts
+        await refresh_ray_aftermath_receipts(db, session, combat, context,
+            {**result, 'target_results': result.get('target_results') or [],
+                'pending_save': bool(result.get('awaiting_damage'))})
 
 
 async def finish_absent_ready_returns(db, session, combat, owner_id, depth, results):

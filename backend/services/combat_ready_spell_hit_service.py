@@ -221,7 +221,7 @@ async def continue_ready_spell_choice(db, *, session, combat, character, req, ef
         'remaining_slots': dict(character.spell_slots or {}), 'class_resources': dict(character.class_resources or {}),
         'damage': ready_result['damage'], 'target_state': ready_result.get('target_state'),
         'target_new_hp': ready_result.get('target_new_hp') if effect.get('ray_target_choice') else character.hp_current,
-        'target_results': ready_result.get('target_results', []),
+        'target_results': ready_result.get('target_results') or [],
         'narration': ready_result['narration'],
         'dice_result': {'type': 'ready_action', 'actor_id': caster_id, 'attack': deepcopy(roll),
             'dice': ready_result.get('dice_detail'), 'spell': {'name': ready['spell_name']},
@@ -254,6 +254,8 @@ async def continue_ready_spell_choice(db, *, session, combat, character, req, ef
     else:
         from services.combat_banishment_return_ready_spell_service import sync_ready_return_receipts
         await sync_ready_return_receipts(db, session, combat, {**frame, 'context': context}, ready_result)
+        from services.combat_ray_aftermath_service import refresh_ray_aftermath_receipts
+        await refresh_ray_aftermath_receipts(db, session, combat, context, response)
     return response
 
 

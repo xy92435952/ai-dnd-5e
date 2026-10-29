@@ -1,4 +1,4 @@
-"""A paid ray owns every reaction spawned by its injury, across both actors."""
+"""A paid spell injury owns its reactions across both actors and Ready parents."""
 from contextlib import nullcontext
 from copy import deepcopy
 from uuid import uuid4
@@ -32,7 +32,8 @@ async def waiting_ray_prompt(db, combat, origin):
     return None
 
 
-async def advance_ray_aftermath(db, *, session, combat, checkpoint, application, origin, caster_name, spell_name):
+async def advance_ray_aftermath(db, *, session, combat, checkpoint, application, origin, caster_name, spell_name,
+        spell=None, attack_roll=None):
     from services.combat_incoming_attack_service import capture_incoming_hit, offer_after_incoming_damage
     from services.combat_ray_concentration_service import finish_ray_concentration
     target = await db.get(Character, origin['target_id'])
@@ -40,11 +41,18 @@ async def advance_ray_aftermath(db, *, session, combat, checkpoint, application,
     if after is None:
         origin = {**deepcopy(origin), 'event_id': uuid4().hex}
         after = checkpoint['aftermath'] = {'origin': origin}
+        from services.combat_spell_damage_type_service import resolve_spell_damage_type
+        from services.combat_spell_roll_service import spell_attack_is_ranged
         incoming = capture_incoming_hit(target, attacker_id=origin['caster_id'], attacker_name=caster_name,
-            attack_roll={'hit': True}, damage=application.target_state['damage'], damage_type='fire', is_ranged=True)
+            attack_roll=attack_roll or {'hit': True}, damage=application.target_state['damage'],
+            damage_type=resolve_spell_damage_type(spell_name, spell) if spell else 'fire',
+            is_ranged=spell_attack_is_ranged(spell) if spell else True)
         incoming.update({ORIGIN: origin, 'movement_owner_id': origin.get('movement_owner_id'),
-            'damage_source': 'spell', 'spell_name': spell_name,
-            'ray_progress': {'current': origin['ray_index'] + 1, 'total': origin['ray_total']}})
+            'damage_source': 'spell', 'spell_name': spell_name})
+        if origin.get('family') == 'ready_damage':
+            incoming['is_attack'] = bool(attack_roll)
+        else:
+            incoming['ray_progress'] = {'current': origin['ray_index'] + 1, 'total': origin['ray_total']}
         await offer_after_incoming_damage(db, session, combat, target, incoming, application.target_state['damage'])
     await finish_ray_concentration(db, session, combat, target, checkpoint, None, origin['caster_id'])
     application.target_state = deepcopy(checkpoint['application']['target_state'])
@@ -129,11 +137,16 @@ async def finish_ray_aftermath(db, *, session_id, req, user_id, resolve_reaction
     if replay is not None:
         return await _project_combat_event_for_user(db, session, user_id, replay)
     frame, context, pending = load_ray_frame(combat, origin)
-    seq, checkpoint = pending.get('ray_sequence') or {}, pending.get('ray_damage') or {}
+    ready_damage = origin.get('family') == 'ready_damage'
+    seq = context if ready_damage else pending.get('ray_sequence') or {}
+    checkpoint = (context.get('damage_concentration') if ready_damage else pending.get('ray_damage')) or {}
     after = checkpoint.get('aftermath') or {}
     if (req.pending_spell_id or req.combat_id != str(combat.id) or frame.get('turn_token') != turn_token(combat)
-            or seq.get('index') != origin['ray_index'] or after.get('origin') != origin):
-        raise HTTPException(409, '伤后反应所属射线已经改变，请刷新。')
+            or frame.get('combat_id', str(combat.id)) != str(combat.id)
+            or (not ready_damage and seq.get('index') != origin['ray_index'])
+            or (ready_damage and (context.get('completed_ready_result') or {}).get('target_id') != origin['target_id'])
+            or after.get('origin') != origin):
+        raise HTTPException(409, '伤后反应所属法术已经改变，请刷新。')
     if selected.get('resolution_stage') in {'before_damage', 'after_damage'} and req.reaction_type != 'decline':
         projected = (await project_pending_reactions(db, combat))[req.character_id]['pending_attack_reaction']
         if (projected.get('cancellation_reason') != 'participant_absent'
