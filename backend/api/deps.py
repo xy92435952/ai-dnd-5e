@@ -174,6 +174,8 @@ def char_brief(char: Character) -> dict:
         "concentration":    char.concentration,
         "class_resources":  public_class_resources(char),
         "known_spells":     char.known_spells or [],
+        "prepared_spells":  char.prepared_spells or [],
+        "subclass":         char.subclass,
         "cantrips":         char.cantrips or [],
         "equipment":        char.equipment or {},
         "fighting_style":   char.fighting_style,

@@ -1,5 +1,6 @@
 import { isBanished } from './banishment'
 import { DEFAULT_SKILL_BAR } from '../data/combat'
+import { createSpellReferences } from './spellReferences'
 
 /**
  * utils/combat.js — 战斗场景下用到的纯工具函数。
@@ -939,13 +940,16 @@ export function getPlayerAvailableSpells({
   cantrips = [],
   playerClass = '',
   feats = [],
+  identityRecord = null,
 }) {
+  const references = createSpellReferences({ spells, record: identityRecord })
+  if (references.error) return []
   const magicInitiateNames = getMagicInitiateSpellNames(feats)
   const known = new Set([
     ...(knownSpells || []),
     ...(cantrips || []),
     ...magicInitiateNames,
-  ].map(normalizeSpellKey))
+  ].map(references.canonical).map(normalizeSpellKey))
   if (known.size > 0) {
     return spells.filter(s => known.has(normalizeSpellKey(s.name)) || known.has(normalizeSpellKey(s.name_en)))
   }
@@ -963,9 +967,19 @@ export function normalizeSpellKey(value) {
     .replace(/[\s_-]+/g, '')
 }
 
-export function spellNameMatches(spell, targetName) {
-  const target = normalizeSpellKey(targetName)
+export function spellNameMatches(spell, targetName, identityRecord = null) {
+  const references = createSpellReferences({ spells: spell ? [spell] : [], record: identityRecord })
+  if (references.error) return false
+  const target = normalizeSpellKey(references.canonical(targetName))
   return !!target && [spell?.name, spell?.name_en].some(name => normalizeSpellKey(name) === target)
+}
+
+export function getPlayerSpellIssues({ spells = [], knownSpells = [], cantrips = [], feats = [], identityRecord = null }) {
+  const references = createSpellReferences({ spells, record: identityRecord })
+  // Known and prepared lists deliberately overlap; only report unresolved
+  // identities here. Learning handles duplicate entries within its own lists.
+  const names = [...(knownSpells || []), ...(cantrips || []), ...getMagicInitiateSpellNames(feats)]
+  return references.issues([...new Map(names.map(name => [references.canonical(name), name])).values()])
 }
 
 export const MAGIC_INITIATE_RESOURCE_KEY = 'magic_initiate_spell_uses_remaining'
@@ -1000,7 +1014,7 @@ export function getMagicInitiateSpellCastInfo({
 } = {}) {
   const effectiveFeats = feats || character?.feats || []
   const resources = classResources || character?.class_resources || {}
-  const matches = isMagicInitiateLeveledSpell(spell, effectiveFeats, castLevel)
+  const matches = isMagicInitiateLeveledSpell(spell, effectiveFeats, castLevel, resources.spell_identity_record)
   const rawRemaining = Number(resources?.[MAGIC_INITIATE_RESOURCE_KEY] || 0)
   const remaining = Number.isFinite(rawRemaining) ? Math.max(0, rawRemaining) : 0
   return {
@@ -1010,7 +1024,7 @@ export function getMagicInitiateSpellCastInfo({
   }
 }
 
-export function isMagicInitiateLeveledSpell(spell, feats = [], castLevel = spell?.level ?? 0) {
+export function isMagicInitiateLeveledSpell(spell, feats = [], castLevel = spell?.level ?? 0, identityRecord = null) {
   if (!spell || Number(spell.level || 0) !== 1 || Number(castLevel || 0) !== 1) return false
   return (feats || []).some(feat => {
     if (!isMagicInitiateFeat(feat)) return false
@@ -1020,7 +1034,7 @@ export function isMagicInitiateLeveledSpell(spell, feats = [], castLevel = spell
       || feat?.learned_spell
       || feat?.magic_initiate_spell
       || ''
-    return spellNameMatches(spell, chosenSpell)
+    return spellNameMatches(spell, chosenSpell, identityRecord)
   })
 }
 

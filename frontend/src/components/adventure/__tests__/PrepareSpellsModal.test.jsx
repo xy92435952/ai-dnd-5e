@@ -34,6 +34,34 @@ function renderModal(player, onSave = vi.fn(), onClose = vi.fn()) {
 }
 
 describe('PrepareSpellsModal', () => {
+  const missile = { name: '魔法飞弹', name_en: 'Magic Missile', level: 1, identity: {
+    spell_id: '5e_2014:spell:magic-missile', canonical_name: 'Magic Missile',
+    aliases: ['旧飞弹'], rules_version: '5e_2014', books: ['PHB2014'],
+  } }
+
+  it('keeps an ID-based preparation selected and submits the current name without changing the old sheet', async () => {
+    charactersOptionsMock.mockResolvedValue({ spell_preparation_type: { Wizard: 'spellbook' }, class_spell_details: { Wizard: [missile] } })
+    const player = { id: 'legacy', char_class: 'Wizard', level: 3, derived: baseDerived,
+      known_spells: ['旧飞弹'], prepared_spells: ['5e_2014:spell:magic-missile'] }
+    const before = structuredClone(player)
+    const { onSave } = renderModal(player)
+    await waitFor(() => expect(screen.getByRole('button', { name: /魔法飞弹/ })).toHaveAttribute('aria-pressed', 'true'))
+    await act(async () => fireEvent.click(screen.getByLabelText('保存准备法术')))
+    expect(onSave).toHaveBeenCalledWith(['魔法飞弹'])
+    expect(player).toEqual(before)
+  })
+
+  it('shows missing old definitions and retains their saved preparation instead of silently dropping them', async () => {
+    charactersOptionsMock.mockResolvedValue({ spell_preparation_type: { Wizard: 'spellbook' }, class_spell_details: { Wizard: [missile] } })
+    const { onSave } = renderModal({ id: 'legacy', char_class: 'Wizard', level: 3, derived: baseDerived,
+      known_spells: ['迷失的法术'], prepared_spells: ['迷失的法术'] })
+    expect(await screen.findByRole('alert')).toHaveTextContent('原记录已保留')
+    expect(screen.getByRole('button', { name: /迷失的法术/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByLabelText('保存准备法术')).toBeDisabled()
+    fireEvent.click(screen.getByLabelText('保存准备法术'))
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
   })
@@ -116,6 +144,7 @@ describe('PrepareSpellsModal', () => {
       class_spell_details: {
         Warlock: [
           { name: 'Hex', level: 1 },
+          { name: 'Armor of Agathys', level: 1 },
           { name: 'Command', level: 1 },
         ],
       },

@@ -190,6 +190,12 @@ async def test_preparing_old_binding_advances_correct_time_once(client, db_sessi
     initialize_gameplay(sample_session, [sample_character])
     await db_session.commit()
     auth = await headers(client, sample_user)
+    saved_preparation = deepcopy(sample_character.prepared_spells)
+    saved_resources = deepcopy(sample_character.class_resources)
+    snapshot = await client.get(f'/game/sessions/{sample_session.id}', headers=auth)
+    assert snapshot.status_code == 200, snapshot.text
+    assert snapshot.json()['player']['prepared_spells'] == saved_preparation
+    assert snapshot.json()['player']['class_resources'][RECORD_KEY] == saved_resources[RECORD_KEY]
     result, body = await prepare(client, sample_character, auth, [sid('Magic Missile')])
     assert result.status_code == 200, result.text
     assert result.json()['prepared_spells'] == ['旧飞弹']

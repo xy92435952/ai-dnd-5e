@@ -36,6 +36,15 @@ def reference_identity(value):
             or identity_for_id(_legacy_aliases().get(_key(value))))
 
 
+def public_spell_identity(name, spell):
+    """Expose reviewed legacy labels for read-only clients, without new spells."""
+    identity = identity_for_catalog_spell(name, spell)
+    if identity:
+        old_names = [alias for alias, spell_id in _legacy_aliases().items() if spell_id == identity['spell_id']]
+        identity['aliases'] = list(dict.fromkeys([*identity['aliases'], *old_names]))
+    return identity
+
+
 def character_spell_index(character=None):
     """Read saved bindings without migrating names, slots, or command receipts."""
     resources = (character.get('class_resources') if isinstance(character, dict)

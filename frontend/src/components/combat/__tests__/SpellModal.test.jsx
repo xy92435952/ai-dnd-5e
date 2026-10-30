@@ -3,6 +3,20 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import SpellModal from '../SpellModal'
 
 describe('SpellModal', () => {
+  it('blocks stale casting and Ready when the current spell list no longer contains the selection', async () => {
+    const spell = { name: '魔法飞弹', name_en: 'Magic Missile', level: 1, type: 'damage', casting_time: 'action' }
+    const props = { slots: { '1st': 2 }, quickPick: spell.name, playerId: 'p', selectedTarget: 'e',
+      combat: { entities: { p: { id: 'p' }, e: { id: 'e', hp_current: 20, is_enemy: true } } },
+      onCast: vi.fn(), onReady: vi.fn(), onClose: vi.fn() }
+    const { rerender } = render(<SpellModal {...props} spells={[spell]} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: /施放/ })).toBeEnabled())
+    rerender(<SpellModal {...props} spells={[]} identityIssues={['法术资料已变化，请核实。']} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('法术资料已变化')
+    expect(screen.getByRole('button', { name: /施放/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '准备【魔法飞弹】' })).toBeDisabled()
+    expect(props.onCast).not.toHaveBeenCalled()
+  })
+
   it('selects quickened with a bonus-action preview and preserves the selected spell', async () => {
     const spell = { name:'魔法飞弹', name_en:'Magic Missile', level:1, type:'damage', casting_time:'action' }
     const onCast=vi.fn()

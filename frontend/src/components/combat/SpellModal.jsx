@@ -38,6 +38,7 @@ function isCantripSpell(spell, cantripNames) {
 
 export default function SpellModal({
   spells = [],
+  identityIssues = [],
   cantrips = [],
   slots = {},
   quickPick,
@@ -107,7 +108,8 @@ export default function SpellModal({
   const isSorcerer = ['Sorcerer', '术士'].includes(caster?.char_class) && caster?.level >= 3
   const sorceryPoints = caster?.class_resources?.sorcery_points ?? (caster?.level || 0)
   const metamagicCost = metamagic === 'quickened' ? 2 : metamagic === 'extended' ? 1 : 0
-  const castDisabledReason = (banishing ? banishmentTargetError({ ids: banishIds, level, playerId, combat }) : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || (rayCount ? spellRayDisabledReason({spell: effectiveSpell, level, available: selectedAvailable, playerId, combat}, submittedRayTargets) : getSpellCastDisabledReason({
+  const selectionUnavailable = Boolean(selectedSpell && !spells.some(spell => spell.name === selectedSpell.name))
+  const castDisabledReason = (selectionUnavailable ? '该法术已不在当前角色的可用列表中，请重新选择。' : '') || (banishing ? banishmentTargetError({ ids: banishIds, level, playerId, combat }) : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || (rayCount ? spellRayDisabledReason({spell: effectiveSpell, level, available: selectedAvailable, playerId, combat}, submittedRayTargets) : getSpellCastDisabledReason({
     spell: effectiveSpell,
     level,
     cantrips,
@@ -163,6 +165,7 @@ export default function SpellModal({
           </button>
         </div>
 
+        {identityIssues.length > 0 && <p role="alert" className="spell-identity-notice">{identityIssues.join(' ')}</p>}
         <SpellModalTabs
           level={level}
           setLevel={setLevel}
@@ -231,7 +234,7 @@ export default function SpellModal({
         />
         <ReadySpellControl spell={selectedSpell} level={level} targetId={primaryTarget} playerId={playerId}
           rayTargeting={rayMode}
-          combat={combat} slots={slots} metamagic={metamagic} disabled={readyDisabled} onReady={onReady} />
+          combat={combat} slots={slots} metamagic={metamagic} disabled={readyDisabled || selectionUnavailable} onReady={onReady} />
       </section>
     </div>
   )

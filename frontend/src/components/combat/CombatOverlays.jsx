@@ -27,6 +27,7 @@ export default function CombatOverlays({
   spellModalOpen,
   spellQuickPick,
   playerAvailableSpells,
+  spellIdentityIssues,
   playerCantrips,
   selectedTarget,
   playerId,
@@ -84,7 +85,9 @@ export default function CombatOverlays({
 
       {spellModalOpen && (
         <SpellModal
+          key={playerId}
           spells={playerAvailableSpells}
+          identityIssues={spellIdentityIssues}
           cantrips={playerCantrips}
           slots={playerSpellSlots}
           quickPick={spellQuickPick}

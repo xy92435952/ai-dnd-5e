@@ -438,6 +438,7 @@ describe('CharacterSheet inventory integration', () => {
       target: { value: 'Hellish Rebuke' },
     })
     expect(replacementNew).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Level Up' })).toBeDisabled()
     fireEvent.change(replacementNew, {
       target: { value: 'Hex' },
     })
@@ -507,6 +508,8 @@ describe('CharacterSheet inventory integration', () => {
       target: { value: 'Hex' },
     })
     fireEvent.click(screen.getByLabelText('Learn Hex'))
+    expect(screen.getByRole('button', { name: 'Level Up' })).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Replace known spell'), { target: { value: '' } })
     fireEvent.click(screen.getByRole('button', { name: 'Level Up' }))
 
     await waitFor(() => {

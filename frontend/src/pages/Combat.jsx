@@ -147,6 +147,7 @@ export default function Combat() {
     initiativeChips,
     skillBar,
     playerAvailableSpells,
+    spellIdentityIssues,
     threatCells,
     aoeCells,
   } = derived
@@ -610,6 +611,7 @@ export default function Combat() {
         spellModalOpen={spellModalOpen}
         spellQuickPick={spellQuickPick}
         playerAvailableSpells={playerAvailableSpells}
+        spellIdentityIssues={spellIdentityIssues}
         playerCantrips={playerCantrips}
         selectedTarget={selectedTarget}
         playerId={effectivePlayerId || playerId}

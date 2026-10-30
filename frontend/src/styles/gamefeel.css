@@ -5873,6 +5873,8 @@ button.companion-signal-item:focus-visible {
 }
 .prepare-spell-option {
   min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
   justify-content: flex-start;
   text-align: left;
   overflow-wrap: anywhere;
@@ -8162,6 +8164,16 @@ button.companion-signal-item:focus-visible {
   justify-content: space-between;
   gap: 10px;
   margin-bottom: 12px;
+}
+
+.spell-identity-notice {
+  margin: 0.75rem 0;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--gold-dim, #8b7148);
+  border-radius: 6px;
+  font-size: 0.85rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 .spell-modal-title {
   display: inline-flex;

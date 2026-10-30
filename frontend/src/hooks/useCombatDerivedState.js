@@ -9,6 +9,7 @@ import {
   getCombatSkillBar,
   getCurrentTurnLabel,
   getPlayerAvailableSpells,
+  getPlayerSpellIssues,
   isMyCombatTurn,
   isPlayerCombatTurn,
 } from '../utils/combat'
@@ -57,8 +58,7 @@ export function useCombatDerivedState({
     getCurrentTurnLabel({ room, combat }),
   [room, combat])
 
-  const playerAvailableSpells = useMemo(() =>
-    getPlayerAvailableSpells({
+  const spellSelection = useMemo(() => ({
       spells,
       knownSpells: [
         ...(controlledCharacter?.known_spells || playerKnownSpells || []),
@@ -67,8 +67,11 @@ export function useCombatDerivedState({
       cantrips: controlledCharacter?.cantrips || playerCantrips,
       playerClass: controlledCharacter?.char_class || playerClass,
       feats: controlledCharacter?.feats || [],
+      identityRecord: controlledCharacter?.class_resources?.spell_identity_record,
     }),
   [spells, controlledCharacter, playerKnownSpells, playerCantrips, playerClass])
+  const playerAvailableSpells = useMemo(() => getPlayerAvailableSpells(spellSelection), [spellSelection])
+  const spellIdentityIssues = useMemo(() => getPlayerSpellIssues(spellSelection), [spellSelection])
 
   const threatCells = useMemo(() =>
     buildThreatCells({ showThreat: showThreat && !!combat, entityPositions, entities }),
@@ -119,6 +122,7 @@ export function useCombatDerivedState({
     initiativeChips,
     skillBar,
     playerAvailableSpells,
+    spellIdentityIssues,
     threatCells,
     aoeCells,
   }

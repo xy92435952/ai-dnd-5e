@@ -4,6 +4,21 @@ import { DEFAULT_SKILL_BAR } from '../../data/combat'
 import { useCombatDerivedState } from '../useCombatDerivedState'
 
 describe('useCombatDerivedState', () => {
+  it('switches identity bindings with the controlled character and does not borrow the primary hero spell', () => {
+    const spell = { name: '魔法飞弹', level: 1, identity: { spell_id: '5e_2014:spell:magic-missile',
+      canonical_name: 'Magic Missile', aliases: [], rules_version: '5e_2014' } }
+    const base = { spells: [spell], playerId: 'hero', controlledCharacterIds: ['hero', 'companion'],
+      playerKnownSpells: [], playerCantrips: [], combat: { entities: { hero: { id: 'hero' }, companion: { id: 'companion' } } },
+      session: { player: { id: 'hero', known_spells: ['旧飞弹'], class_resources: { spell_identity_record: {
+        version: 1, bindings: { '旧飞弹': '5e_2014:spell:magic-missile' } } } },
+        companions: [{ id: 'companion', known_spells: ['旧飞弹'], class_resources: {} }] } }
+    const { result, rerender } = renderHook(props => useCombatDerivedState(props), { initialProps: base })
+    expect(result.current.playerAvailableSpells).toEqual([spell])
+    rerender({ ...base, playerId: 'companion' })
+    expect(result.current.playerAvailableSpells).toEqual([])
+    expect(result.current.spellIdentityIssues.join(' ')).toContain('旧飞弹')
+  })
+
   it('keeps the controlled companion equipment with fresh combat HP after switching actors', () => {
     const base = {
       combat: { entities: {

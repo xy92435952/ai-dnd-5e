@@ -15,6 +15,7 @@ import MagicInitiateChoiceFields from '../components/feats/MagicInitiateChoiceFi
 import SubclassChoiceFields from '../components/SubclassChoiceFields'
 import ThirdCasterSpellChoices from '../components/ThirdCasterSpellChoices'
 import { unrestrictedSelection } from '../utils/thirdCaster'
+import { spellReferencesForOptions } from '../utils/spellReferences'
 import { availableSubclassChoices } from '../utils/subclassChoices'
 import { getClassEnKey } from '../utils/characterCreate'
 import {
@@ -145,6 +146,7 @@ export default function CharacterSheet() {
     () => (char ? buildLevelUpSpellChoicePlan({ ...char, subclass: levelUpSelections.subclassName || char.subclass }, characterOptions || {}, { replacementOld: levelUpSelections.replacementOld }) : null),
     [char, characterOptions, levelUpSelections.subclassName, levelUpSelections.replacementOld],
   )
+  const spellReferences = useMemo(() => spellReferencesForOptions(characterOptions || {}, char || {}), [characterOptions, char])
   const levelUpAbilityPlan = useMemo(
     () => (char ? buildLevelUpAbilityChoicePlan(char, characterOptions || {}) : null),
     [char, characterOptions],
@@ -237,7 +239,7 @@ export default function CharacterSheet() {
   }, [levelUpAbilityPlan])
 
   const handleLevelUp = useCallback(async () => {
-    if (!char || levelUpBusy) return
+    if (!char || levelUpBusy || levelUpSpellPlan?.identityError) return
     setLevelUpBusy(true)
     setError('')
     setLevelUpNotice('')
@@ -635,9 +637,9 @@ export default function CharacterSheet() {
                       key={s}
                       className="character-sheet-spell-tag character-sheet-spell-tag-cantrip"
                       role="listitem"
-                      aria-label={s}
+                      aria-label={spellReferences.canonical(s)}
                     >
-                      {s}
+                      {spellReferences.canonical(s)}
                     </span>
                   ))}
                 </div>
@@ -655,9 +657,9 @@ export default function CharacterSheet() {
                       key={s}
                       className="character-sheet-spell-tag character-sheet-spell-tag-prepared"
                       role="listitem"
-                      aria-label={s}
+                      aria-label={spellReferences.canonical(s)}
                     >
-                      {s}
+                      {spellReferences.canonical(s)}
                     </span>
                   ))}
                 </div>
@@ -675,9 +677,9 @@ export default function CharacterSheet() {
                       key={s}
                       className="character-sheet-spell-tag character-sheet-spell-tag-known"
                       role="listitem"
-                      aria-label={s}
+                      aria-label={spellReferences.canonical(s)}
                     >
-                      {s}
+                      {spellReferences.canonical(s)}
                     </span>
                   ))}
                 </div>
@@ -828,7 +830,7 @@ function LevelUpPanel({
   const selectedLearnedSpells = new Set(selections.spells || [])
   const replacementNewOptions = (spellPlan?.replacementNewOptions || [])
     .filter(spell => !selectedLearnedSpells.has(spell))
-  const hasReplacementChoices = spellPlan?.canReplaceSpell && replacementNewOptions.length > 0
+  const hasReplacementChoices = spellPlan?.canReplaceSpell && (replacementNewOptions.length > 0 || Boolean(selections.replacementOld))
   const hasAbilityChoices = abilityPlan?.isAsiLevel && abilityPlan.abilityCapacity > 0
   const hasFeatChoices = featPlan?.isFeatChoiceLevel && (featPlan?.featOptions || []).length > 0
   const hasSubclassChoices = subclassPlan?.isSubclassChoiceLevel && (subclassPlan?.subclassOptions || []).length > 0
@@ -875,6 +877,8 @@ function LevelUpPanel({
     && (!spellPlan.thirdCaster.required_cantrip || selections.cantrips.includes(spellPlan.thirdCaster.required_cantrip))
     && (!selections.replacementNew || replacementNewOptions.includes(selections.replacementNew)))
   const canSubmitLevelUp = hasCompletedAsiChoice
+    && !spellPlan?.identityError
+    && (!selections.replacementOld || replacementNewOptions.includes(selections.replacementNew))
     && advancement?.available !== false
     && hasCompletedSubclassChoice
     && hasCompletedFightingStyleChoice
@@ -892,6 +896,7 @@ function LevelUpPanel({
       aria-label={`Level Up ${plan.currentLevel} to ${plan.nextLevel}`}
     >
       <SectionTitle>Level Up</SectionTitle>
+      {spellPlan?.identityError && <p role="alert">{spellPlan.identityError}</p>}
       {advancement?.mode === 'milestone' && <p role="status">
         {advancement.available ? `已获得成长里程碑，可成长至 ${advancement.level_cap} 级。`
           : advancement.configured ? '完成下一阶段成长里程碑后开放升级。' : '本战役尚未配置成长里程碑，当前等级保持不变。'}
@@ -1197,7 +1202,7 @@ function LevelUpPanel({
             >
               <option value="">None</option>
               {spellPlan.replacementKnownOptions.map(spell => (
-                <option key={spell} value={spell}>{spell}</option>
+                <option key={spell} value={spell}>{spellPlan.replacementLabels?.[spell] || spell}</option>
               ))}
             </select>
           </label>

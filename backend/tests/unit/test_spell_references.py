@@ -9,11 +9,22 @@ from services.spell_service import SPELL_REGISTRY
 from services.subclass_choice_service import preserve_learned_resources
 from services.character_leveling_service import CharacterLevelingError
 from services.character_starting_spell_service import CharacterStartingSpellError
+from services.spell_reference_service import public_spell_identity
 from tests.unit.test_third_caster_learning import create_choices, level_up
 
 
 def sid(english):
     return reference_identity(english)['spell_id']
+
+
+def test_public_catalog_preserves_frozen_localized_alias_without_mutating_source_manifest():
+    from services.spell_identity_service import identity_for_id
+    before = identity_for_id(sid('Shield'))
+    projected = public_spell_identity('守护屏障', {**SPELL_REGISTRY['护盾'], 'name': '守护屏障'})
+    assert projected['spell_id'] == sid('Shield') and '护盾' in projected['aliases']
+    assert '睡眠' not in projected['aliases']
+    assert identity_for_id(sid('Shield')) == before
+    assert public_spell_identity('守护屏障', {**SPELL_REGISTRY['护盾'], 'rules_version': '5e_2024'}) is None
 
 
 def test_exact_localized_english_canonical_and_id_references_share_identity():

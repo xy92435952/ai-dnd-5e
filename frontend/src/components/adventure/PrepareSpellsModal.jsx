@@ -13,6 +13,7 @@ import { charactersApi } from '../../api/client'
 import { getClassEnKey } from '../../utils/characterCreate'
 import Overlay from './Overlay'
 import { BookIcon } from '../Icons'
+import { spellReferencesForOptions } from '../../utils/spellReferences'
 
 const HALF_PREPARED_CLASSES = new Set(['Paladin'])
 
@@ -120,10 +121,12 @@ export default function PrepareSpellsModal({ player, onSave, onClose, onRecovere
   const spellMod = derived.spell_ability ? (mods[derived.spell_ability] || 0) : 0
   const classKey = getClassEnKey(player.char_class)
   const [options, setOptions] = useState(null)
+  const [optionsFailed, setOptionsFailed] = useState(false)
+  const references = useMemo(() => spellReferencesForOptions(options || {}, player), [options, player])
   const preparationType = options?.spell_preparation_type?.[classKey] || player.preparation_type || ''
   const availableSpellNames = useMemo(
-    () => buildAvailableSpellNames(player, options || {}, classKey, preparationType),
-    [player, options, classKey, preparationType],
+    () => [...new Set(buildAvailableSpellNames(player, options || {}, classKey, preparationType).map(references.canonical))],
+    [player, options, classKey, preparationType, references],
   )
   const maxPrepared = maxPreparedSpells(player, classKey, spellMod, preparationType)
   const knownCasterLocked = preparationType === 'known'
@@ -139,7 +142,7 @@ export default function PrepareSpellsModal({ player, onSave, onClose, onRecovere
         if (active) setOptions(data || {})
       })
       .catch(() => {
-        if (active) setOptions({})
+        if (active) { setOptions({}); setOptionsFailed(true) }
       })
     return () => {
       active = false
@@ -154,11 +157,21 @@ export default function PrepareSpellsModal({ player, onSave, onClose, onRecovere
     if (options === null) return
 
     setSelected((prev) => {
-      const available = new Set(availableSpellNames)
-      const next = new Set([...prev].filter(spell => available.has(spell)))
+      // Preserve unresolved selections so a failed lookup cannot erase a saved
+      // preparation. Only reconcile equivalent names after the catalog loads.
+      const next = new Set([...prev].map(references.canonical))
       return setsEqual(prev, next) ? prev : next
     })
-  }, [availableSpellNames, knownCasterLocked, options])
+  }, [availableSpellNames, knownCasterLocked, options, references])
+
+  const identityIssues = [...new Set([
+    ...references.issues(player.known_spells || []),
+    ...references.issues(player.prepared_spells || []),
+    ...[...selected].filter(name => options && !availableSpellNames.includes(name))
+      .map(name => `「${name}」已保留，但目前不在可准备列表中，请先核实。`),
+  ])]
+  const identityBlocked = options === null || optionsFailed || identityIssues.length > 0
+  const shownSpells = [...new Set([...availableSpellNames, ...selected])]
 
   const toggle = (spell) => setSelected(prev => {
     if (knownCasterLocked || preparationBlocked || saving) return prev
@@ -196,21 +209,23 @@ export default function PrepareSpellsModal({ player, onSave, onClose, onRecovere
       </div>
       <p>{preparationBlocked ? player.preparation.reason : '完成长休后更换每日法术；准备时间为所选法术环级合计的分钟数，期间世界仍会推进。'}</p>
       {error && <p role="alert">{error}</p>}
+      {optionsFailed && <p role="alert">法术资料读取失败，请关闭后重新打开。</p>}
+      {identityIssues.length > 0 && <p role="alert" className="spell-identity-notice">{identityIssues.join(' ')}</p>}
       <CharacterCommandRecovery characterId={player.id} onRecovered={onRecovered} onError={setError} />
 
       <div className="prepare-spell-list" aria-label="可准备法术列表" aria-live="polite">
-        {availableSpellNames.map(spell => {
+        {shownSpells.map(spell => {
           const selectedSpell = selected.has(spell)
           const canSelect = selectedSpell || selected.size < maxPrepared
           return (
             <button
               key={spell}
               onClick={() => toggle(spell)}
-              disabled={knownCasterLocked || preparationBlocked || saving || !canSelect}
+              disabled={identityBlocked || knownCasterLocked || preparationBlocked || saving || !canSelect}
               aria-pressed={selectedSpell}
               className={`btn-fantasy prepare-spell-option ${selectedSpell ? 'selected' : ''} ${!canSelect ? 'capped' : ''}`}
             >
-              {selectedSpell ? '\u2713 ' : ''}{spell}
+              <span>{selectedSpell ? '\u2713 ' : ''}{spell}</span>
               <RuleSupportNote support={options?.rules_support?.spells?.[spell]} expanded={selectedSpell} />
             </button>
           )
@@ -226,7 +241,7 @@ export default function PrepareSpellsModal({ player, onSave, onClose, onRecovere
         <button
           aria-label="保存准备法术"
           className="btn-gold"
-          disabled={preparationBlocked || saving}
+          disabled={identityBlocked || preparationBlocked || saving}
           onClick={async () => {
             if (savingRef.current) return
             savingRef.current = true
