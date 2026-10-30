@@ -762,13 +762,6 @@ async def handle_ai_attack_action(
                             getattr(result_obj, 'damage_type', None) or actor_derived.get("damage_type")
                             or "piercing"
                         )
-                        atk_damage = svc.apply_damage_with_resistance(
-                            atk_damage,
-                            weapon_damage_type,
-                            target_enemy_data.get("resistances", []),
-                            target_enemy_data.get("immunities", []),
-                            target_enemy_data.get("vulnerabilities", []),
-                        )
                 else:
                     weapon_damage_type = getattr(result_obj, 'damage_type', None) or actor_derived.get("damage_type", "bludgeoning")
                 sustained = apply_sustained_damage_effects(
@@ -780,7 +773,8 @@ async def handle_ai_attack_action(
                     target_is_enemy=target_is_enemy,
                     enemies=enemies,
                     weapon_damage_type=weapon_damage_type,
-                    apply_damage_with_resistance=svc.apply_damage_with_resistance,
+                    weapon_magical=(attack_derived.get('_weapon_profile') or {}).get('magical'),
+                    apply_damage_with_resistance=lambda amount, *_args: amount,
                     is_crit=bool(result_obj.attack_roll.get("is_crit")),
                 )
                 atk_damage = sustained.damage
@@ -789,6 +783,8 @@ async def handle_ai_attack_action(
                 if target_is_enemy:
                     for enemy in enemies:
                         if enemy["id"] == target_id:
+                            from services.combat_resistance_service import apply_typed_damage_resistance
+                            atk_damage = apply_typed_damage_resistance(enemy, sustained.damage_components)
                             from services.combat_enemy_damage_service import apply_enemy_injury
                             injury = await apply_enemy_injury(db, session=session, enemy=enemy,
                                 enemies=enemies, damage=atk_damage, combat=combat)

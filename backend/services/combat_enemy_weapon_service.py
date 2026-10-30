@@ -186,6 +186,7 @@ def choose_enemy_action(enemy, *, is_ranged=False, distance=None, include_stowed
 
 
 def enemy_action_derived(enemy, action):
+    from services.combat_damage_origin_service import enemy_attack_origin
     derived = dict(enemy.get('derived') or {})
     damage = str(action.get('damage_dice') or action.get('damage') or enemy.get('damage_dice') or '').replace(' ', '').lower()
     match = re.fullmatch(r'(\d+)d(\d+)([+-]\d+)?', damage)
@@ -201,7 +202,8 @@ def enemy_action_derived(enemy, action):
         'hit_die': int(match.group(2)) if match else 0,
         'modifier': int(match.group(3) or 0) if match else int(damage),
         'attack_bonus': bonus, 'damage_type': action.get('damage_type') or enemy.get('damage_type', 'bludgeoning'),
-        'unarmed': bool(action.get('_unarmed_fallback')), 'static': not bool(match)}
+        'unarmed': bool(action.get('_unarmed_fallback')), 'static': not bool(match),
+        'magical': enemy_attack_origin(action)}
     return {**derived, 'name': enemy.get('name', '敌人'), 'attack_bonus': bonus,
         'ranged_attack_bonus': bonus, 'damage_type': profile['damage_type'], '_weapon_profile': profile}
 

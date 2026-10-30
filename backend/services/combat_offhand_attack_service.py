@@ -112,20 +112,8 @@ async def resolve_offhand_attack(
     if attack.attack_roll["hit"]:
         player_derived = player.derived or {} if player else {}
         damage_type = attack_derived['damage_type']
-        resistance_func = getattr(
-            combat_service,
-            "apply_damage_with_resistance",
-            svc.apply_damage_with_resistance,
-        )
-        if target["is_enemy"]:
-            enemy_data = next((enemy for enemy in enemies if enemy["id"] == target["id"]), {})
-            damage = resistance_func(
-                damage,
-                damage_type,
-                enemy_data.get("resistances", []),
-                enemy_data.get("immunities", []),
-                enemy_data.get("vulnerabilities", []),
-            )
+        def resistance_func(amount, *_args):
+            return amount  # Defend the complete typed hit once, after riders.
         sustained = apply_sustained_damage_effects(
             damage=damage,
             extra_damage_notes=extra_damage_notes,
@@ -135,6 +123,7 @@ async def resolve_offhand_attack(
             target_is_enemy=target["is_enemy"],
             enemies=enemies,
             weapon_damage_type=damage_type,
+            weapon_magical=(attack_derived.get('_weapon_profile') or {}).get('magical'),
             apply_damage_with_resistance=resistance_func,
             is_crit=bool(attack.attack_roll.get("is_crit")),
         )
@@ -154,6 +143,10 @@ async def resolve_offhand_attack(
         )
         damage = absorb.damage
         extra_damage_notes = absorb.extra_damage_notes
+        from services.combat_resistance_service import apply_typed_damage_resistance
+        defender = (next((enemy for enemy in enemies if enemy['id'] == target['id']), None)
+            if target['is_enemy'] else await db.get(Character, target['id']))
+        damage = apply_typed_damage_resistance(defender, sustained.damage_components + absorb.damage_components)
         target_new_hp, concentration_log, target_state = await apply_attack_damage_to_target(
             db,
             session_id=session_id,

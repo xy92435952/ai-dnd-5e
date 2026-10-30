@@ -37,8 +37,8 @@ def capture_incoming_hit(character, *, attacker_id, attacker_name, attack_roll, 
             pending['deferred_hit_effects'] = deepcopy(deferred_hit_effects)
         pending.update({"resolution_stage": "before_damage", "is_ranged": bool(is_ranged),
                         "damage_basis": "raw_v1"})
-        pending["events"][0]["damage_components"] = list(damage_components or
-            [{"damage": damage, "damage_type": damage_type}])
+        pending["events"][0]["damage_components"] = deepcopy(list(damage_components or
+            [{"damage": damage, "damage_type": damage_type}]))
     return pending
 
 

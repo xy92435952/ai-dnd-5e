@@ -1,6 +1,7 @@
 from typing import Any
 
-from services.combat_damage_service import apply_damage_with_resistance, normalize_damage_type
+from services.combat_damage_service import apply_damage_with_resistance, normalize_damage_type, damage_adjustments
+from services.combat_damage_origin_service import group_damage_origins, magical_origin
 from services.dnd_character_rules import _normalize_class
 
 
@@ -66,6 +67,7 @@ def apply_enemy_damage_resistance(
     damage_type: str | None,
     *,
     extra_conditions: list[Any] | None = None,
+    magical: bool | None = None,
 ) -> tuple[int, bool]:
     """Apply enemy-side resistance, immunity, vulnerability, and condition resistance."""
     final_damage = max(0, int(damage or 0))
@@ -78,6 +80,7 @@ def apply_enemy_damage_resistance(
         enemy_damage_resistances(enemy, extra_conditions),
         enemy.get("immunities", []),
         enemy.get("vulnerabilities", []),
+        magical=magical,
     )
     return applied, applied != final_damage
 
@@ -86,6 +89,8 @@ def apply_character_damage_resistance(
     target_character,
     damage: int,
     damage_type: str | None,
+    *,
+    magical: bool | None = None,
 ) -> tuple[int, bool]:
     """Apply character-side damage resistance, immunity, and vulnerability rules."""
     final_damage = max(0, int(damage or 0))
@@ -93,6 +98,13 @@ def apply_character_damage_resistance(
     if not normalized_type or not target_character:
         return final_damage, False
 
+    resistances, immunities, vulnerabilities = _character_defenses(target_character, normalized_type)
+    applied_damage = apply_damage_with_resistance(final_damage, normalized_type,
+        list(resistances), list(immunities), list(vulnerabilities), magical=magical)
+    return applied_damage, applied_damage != final_damage
+
+
+def _character_defenses(target_character, normalized_type):
     immunities = {
         normalize_damage_type(value)
         for value in _character_damage_types(target_character, "immunities")
@@ -117,9 +129,7 @@ def apply_character_damage_resistance(
         elif normalized_type in PHYSICAL_DAMAGE_TYPES:
             resistances.add(normalized_type)
 
-    applied_damage = apply_damage_with_resistance(final_damage, normalized_type,
-        list(resistances), list(immunities), list(vulnerabilities))
-    return applied_damage, applied_damage != final_damage
+    return resistances, immunities, vulnerabilities
 
 
 def group_damage_components(components, *, default_type=None):
@@ -138,10 +148,23 @@ def apply_typed_damage_resistance(target, components):
 
 def resolve_typed_damage_resistance(target, components):
     """Keep raw and defended totals for every type, including cancelling adjustments."""
-    defend = apply_enemy_damage_resistance if isinstance(target, dict) else apply_character_damage_resistance
+    # Different origins share a division when their actual defenses match.
+    # Splitting every magical/nonmagical part would round universal resistance twice.
+    groups = {}
+    for part in group_damage_origins(components):
+        kind = part['damage_type']
+        defenses = ((enemy_damage_resistances(target), target.get('immunities', []),
+            target.get('vulnerabilities', [])) if isinstance(target, dict)
+            else _character_defenses(target, kind))
+        adjustments = damage_adjustments(kind, *defenses, magical=magical_origin(part)) if kind else (False, False, False)
+        by_defense = groups.setdefault(kind, {})
+        by_defense[adjustments] = by_defense.get(adjustments, 0) + part['damage']
     resolved = []
-    for kind, amount in group_damage_components(components).items():
-        final, changed = defend(target, amount, kind)
+    for kind, by_defense in groups.items():
+        amount, final = sum(by_defense.values()), 0
+        for (immune, resistant, vulnerable), raw in by_defense.items():
+            final += 0 if immune else (raw // 2 if resistant else raw) * (2 if vulnerable else 1)
+        changed = final != amount
         resolved.append({'damage_type': kind, 'damage_before_resistance': amount,
             'damage_after_resistance': final, 'resistance_applied': changed})
     return {'raw_damage': sum(item['damage_before_resistance'] for item in resolved),
@@ -165,8 +188,9 @@ def resolve_incoming_damage_details(character, pending, *, damage_prevented=0, r
         damage = max(0, int(event["damage"]) - max(0, int(damage_prevented)))
         return {'damage': damage, 'raw_damage': damage, 'components': [],
             'resistance_applied': False, 'resistance_sources': []}
-    grouped = group_damage_components(event.get("damage_components") or [event],
+    parts = group_damage_origins(event.get("damage_components") or [event],
         default_type=event.get("damage_type"))
+    grouped = group_damage_components(parts)
     remaining = max(0, int(damage_prevented)) if reaction_type != "absorb_elements" else 0
     rebuke = pending.get('active_rebuke_event') or pending.get('ray_rebuke_event')
     if rebuke and reaction_type == 'cutting_words_damage':
@@ -176,14 +200,19 @@ def resolve_incoming_damage_details(character, pending, *, damage_prevented=0, r
             half_on_save=True, target=character)['damage']
         remaining = max(0, int(event['damage']) - after_save)
     reduced = []
-    for kind, amount in grouped.items():
+    cumulative = {}
+    for part in parts:
+        kind, amount = part['damage_type'], part['damage']
         if reaction_type == "uncanny_dodge":
-            amount //= 2
+            # Allocate the existing per-type halved total in stable source order.
+            previous = cumulative.get(kind, 0)
+            cumulative[kind] = previous + amount
+            amount = (previous + amount) // 2 - previous // 2
         else:
             reduction = min(amount, remaining)
             amount -= reduction
             remaining -= reduction
-        reduced.append({'damage_type': kind, 'damage': amount})
+        reduced.append({**part, 'damage': amount})
     result = resolve_typed_damage_resistance(character, reduced)
     for component in result['components']:
         component['damage_before_reaction'] = grouped[component['damage_type']]

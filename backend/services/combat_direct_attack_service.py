@@ -429,6 +429,7 @@ async def finish_direct_attack(db, *, combat, player, player_id, enemies, contex
             target_is_enemy=target.is_enemy,
             enemies=enemies,
             weapon_damage_type=damage_type,
+            weapon_magical=attack_attacker_derived['_weapon_profile'].get('magical'),
             # Build the whole raw hit before applying any defenses.
             apply_damage_with_resistance=lambda amount, *_args: amount,
             is_crit=bool(attack_result.get("is_crit")),

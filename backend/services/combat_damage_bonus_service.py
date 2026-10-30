@@ -125,10 +125,11 @@ def apply_sustained_damage_effects(
     apply_damage_with_resistance: Callable[[int, str, list, list, list], int],
     roll_dice_func: Callable[[str], dict[str, Any]] | None = None,
     is_crit: bool = False,
+    weapon_magical: bool | None = None,
 ) -> DamageExtraResult:
     """Apply concentration-based on-hit damage such as Hex and Divine Favor."""
     notes = list(extra_damage_notes)
-    components = [{"damage": damage, "damage_type": weapon_damage_type}]
+    components = [{"damage": damage, "damage_type": weapon_damage_type, "magical": weapon_magical}]
     target_condition_keys = {
         _normalize_effect_token(condition)
         for condition in (target_conditions or [])
@@ -160,7 +161,7 @@ def apply_sustained_damage_effects(
             apply_damage_with_resistance=apply_damage_with_resistance,
         )
         damage += applied_extra
-        components.append({"damage": applied_extra, "damage_type": damage_type})
+        components.append({"damage": applied_extra, "damage_type": damage_type, "magical": True})
         if applied_extra == raw_extra:
             notes.append(f"{effect['note']}+{applied_extra}")
         else:
@@ -223,7 +224,7 @@ def apply_absorb_elements_damage_rider(
         damage=damage + applied_extra,
         extra_damage_notes=notes,
         # Only this rider: callers can append it to an already typed base hit.
-        damage_components=({'damage': applied_extra, 'damage_type': damage_type},),
+        damage_components=({'damage': applied_extra, 'damage_type': damage_type, 'magical': True},),
     )
 
 
@@ -495,6 +496,7 @@ def resolve_damage_extras(
         target_is_enemy=target_is_enemy,
         enemies=enemies,
         weapon_damage_type=damage_type,
+        weapon_magical=(pending.get('weapon_profile') or {}).get('magical'),
         apply_damage_with_resistance=apply_damage_with_resistance,
         is_crit=is_crit,
     )

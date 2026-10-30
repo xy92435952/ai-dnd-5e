@@ -87,7 +87,22 @@ def apply_damage_with_resistance(
     resistances: list,
     immunities: list,
     vulnerabilities: list = None,
+    *,
+    magical: bool | None = None,
 ) -> int:
+    immune, resistant, vulnerable = damage_adjustments(damage_type, resistances,
+        immunities, vulnerabilities, magical=magical)
+    if immune:
+        return 0
+    if resistant:
+        base_damage //= 2
+    if vulnerable:
+        base_damage *= 2
+    return base_damage
+
+
+def damage_adjustments(damage_type, resistances, immunities, vulnerabilities=None, *, magical=None):
+    """Return defenses without rounding, so one hit can group like adjustments."""
     if vulnerabilities is None:
         vulnerabilities = []
     normalized_type = normalize_damage_type(damage_type)
@@ -95,10 +110,7 @@ def apply_damage_with_resistance(
     normalized_vulnerabilities = _normalized_damage_types(vulnerabilities)
     normalized_resistances = _normalized_damage_types(resistances)
 
-    if normalized_type in normalized_immunities or "all" in normalized_immunities:
-        return 0
-    if normalized_type in normalized_resistances or "all" in normalized_resistances:
-        base_damage //= 2
-    if normalized_type in normalized_vulnerabilities or "all" in normalized_vulnerabilities:
-        base_damage *= 2
-    return base_damage
+    def matches(values):
+        return normalized_type in values or 'all' in values or (
+            magical is False and f'nonmagical_{normalized_type}' in values)
+    return matches(normalized_immunities), matches(normalized_resistances), matches(normalized_vulnerabilities)

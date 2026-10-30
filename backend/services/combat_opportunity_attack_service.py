@@ -122,9 +122,10 @@ async def resolve_opportunity_attacks(
                 from services.combat_distracting_service import consume_distracting
                 if await consume_distracting(db, session=session, combat=combat, target_id=moving_char.id, attacker_id=enemy["id"], enemies=enemies):
                     advantage = True
+                attacker_derived = enemy_action_derived(enemy, enemy_action)
                 result = svc.resolve_melee_attack(
                     combat=combat,
-                    attacker_derived=enemy_action_derived(enemy, enemy_action),
+                    attacker_derived=attacker_derived,
                     attacker_entity=enemy, target_id=moving_id,
                     fear_visible=await fear_in_sight(db, enemy, combat=combat, session=session, positions=positions),
                     target_derived=get_effective_derived(moving_char),
@@ -148,6 +149,7 @@ async def resolve_opportunity_attacks(
                         target_is_enemy=False,
                         enemies=enemies,
                         weapon_damage_type=getattr(result, 'damage_type', None) or enemy_action.get('damage_type', 'bludgeoning'),
+                        weapon_magical=attacker_derived['_weapon_profile'].get('magical'),
                         apply_damage_with_resistance=svc.apply_damage_with_resistance,
                     )
                     result.damage = sustained.damage
@@ -169,6 +171,8 @@ async def resolve_opportunity_attacks(
 
                 if result.attack_roll["hit"]:
                     armor_retaliation_damage = get_armor_of_agathys_retaliation_damage(moving_char)
+                    from services.combat_resistance_service import apply_typed_damage_resistance
+                    result.damage = apply_typed_damage_resistance(moving_char, sustained.damage_components)
                     apply_character_damage(
                         moving_char,
                         result.damage,
@@ -421,6 +425,7 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
             attacker_concentration=getattr(actor, 'concentration', None), target_conditions=context['target_conditions'],
             target_id=target_id, target_is_enemy=True, enemies=enemies,
             weapon_damage_type=getattr(result, 'damage_type', None) or context['attack_attacker_derived'].get('damage_type', 'piercing'),
+            weapon_magical=(context['attack_attacker_derived'].get('_weapon_profile') or {}).get('magical'),
             apply_damage_with_resistance=lambda amount, *_args: amount, is_crit=bool(result.attack_roll.get('is_crit')))
         from services.combat_resistance_service import apply_typed_damage_resistance
         result.damage = apply_typed_damage_resistance(target, sustained.damage_components)

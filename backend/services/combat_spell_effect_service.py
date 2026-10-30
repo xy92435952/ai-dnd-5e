@@ -311,6 +311,7 @@ def _apply_character_damage_components(
                 character,
                 base_damage,
                 damage_type,
+                magical=True,
             )
         else:
             applied_damage = base_damage
@@ -553,6 +554,7 @@ async def apply_spell_damage_to_target(
             target_character,
             damage_before_resistance,
             damage_type,
+            magical=True,
         )
     if damage_resolution is not None:
         # This hit already passed the shared reaction/resistance ordering.

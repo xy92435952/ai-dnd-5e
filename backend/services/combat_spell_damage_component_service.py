@@ -121,6 +121,7 @@ def _normalize_component(component: dict[str, Any]) -> dict[str, Any] | None:
     normalized = {
         "damage": damage,
         "damage_type": damage_type or None,
+        "magical": True,  # This module only handles damage directly from spells.
     }
     for key in ("notation", "rolls", "source", "damage_before_save"):
         if key in component:
@@ -147,7 +148,7 @@ def group_spell_damage_components(components: list[dict[str, Any]] | None) -> li
     for component in normalize_damage_components(components):
         groups.setdefault(component.get('damage_type'), []).append(component)
     return [values[0] if len(values) == 1 else {
-        'damage_type': kind, 'damage': sum(value['damage'] for value in values),
+        'damage_type': kind, 'damage': sum(value['damage'] for value in values), 'magical': True,
         'parts': values,
     } for kind, values in groups.items()]
 

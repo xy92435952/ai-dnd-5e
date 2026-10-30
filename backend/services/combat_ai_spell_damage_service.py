@@ -486,6 +486,7 @@ def apply_character_spell_damage(
             character,
             component["damage"],
             component.get("damage_type"),
+            magical=True,
         )
         component_results.append(component_damage)
     if component_results:
@@ -495,5 +496,6 @@ def apply_character_spell_damage(
         character,
         damage,
         damage_type,
+        magical=True,
     )
     return applied_damage

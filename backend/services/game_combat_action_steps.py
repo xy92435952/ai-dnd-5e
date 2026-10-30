@@ -177,18 +177,8 @@ def execute_attack_action(
     if hit:
         extra_damage_notes: list[str] = []
         damage_type = getattr(attack_result, 'damage_type', None) or player_derived.get("damage_type", "piercing")
-        resistance_func = getattr(
-            combat_service,
-            "apply_damage_with_resistance",
-            lambda value, *_args: value,
-        )
-        damage = resistance_func(
-            damage,
-            damage_type,
-            target_enemy.get("resistances", []),
-            target_enemy.get("immunities", []),
-            target_enemy.get("vulnerabilities", []),
-        )
+        def resistance_func(amount, *_args):
+            return amount
         sustained = apply_sustained_damage_effects(
             damage=damage,
             extra_damage_notes=extra_damage_notes,
@@ -198,6 +188,7 @@ def execute_attack_action(
             target_is_enemy=True,
             enemies=enemies,
             weapon_damage_type=damage_type,
+            weapon_magical=(player_derived.get('_weapon_profile') or {}).get('magical'),
             apply_damage_with_resistance=resistance_func,
         )
         damage = sustained.damage
@@ -215,6 +206,8 @@ def execute_attack_action(
         )
         damage = absorb.damage
         extra_damage_notes = absorb.extra_damage_notes
+        from services.combat_resistance_service import apply_typed_damage_resistance
+        damage = apply_typed_damage_resistance(target_enemy, sustained.damage_components + absorb.damage_components)
         from services.combat_core_spell_service import wake_magical_sleep
         wake_magical_sleep(target_enemy, damage)
         target_enemy["hp_current"] = combat_service.apply_damage(

@@ -1016,6 +1016,7 @@ async def _resolve_enemy_ready_attack(
             attacker_concentration=enemy_actor.get('concentration'), target_conditions=target_conditions,
             target_id=target.id, target_is_enemy=target.is_enemy, enemies=enemies,
             weapon_damage_type=attack_result_obj.damage_type or enemy_action.get('damage_type', 'bludgeoning'),
+            weapon_magical=(attacker_derived.get('_weapon_profile') or {}).get('magical'),
             # Defenses wait until all components of this hit have been grouped.
             apply_damage_with_resistance=lambda amount, *_args: amount,
             is_crit=bool(attack_result.get('is_crit')))

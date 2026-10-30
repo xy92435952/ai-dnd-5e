@@ -3,6 +3,7 @@ import re
 
 from services.combat_attack_roll_service import CombatAttackRollError
 from services.weapon_grip_service import weapon_data, attack_grip, two_handed_damage
+from services.combat_damage_origin_service import weapon_damage_origin
 
 
 def dueling_damage_bonus(derived, weapon, equipment):
@@ -68,7 +69,7 @@ def build_weapon_profile(derived, weapon, *, is_ranged=False, is_offhand=False, 
         value = max(0, 1 + strength)
         return {'name': '徒手攻击', 'dice': str(value), 'base_dice': None, 'hit_die': 0,
             'modifier': value, 'attack_bonus': attack_bonus, 'ability': 'str',
-            'damage_type': 'bludgeoning', 'unarmed': True, 'sneak_attack_eligible': False}
+            'damage_type': 'bludgeoning', 'magical': False, 'unarmed': True, 'sneak_attack_eligible': False}
     damage = str(data.get('damage') or '').strip().lower().replace(' ', '')
     grip = attack_grip(data, is_ranged=is_ranged, equipment=equipment,
         extra_hands=derived.get('_attack_extra_hands', 0))
@@ -91,6 +92,7 @@ def build_weapon_profile(derived, weapon, *, is_ranged=False, is_offhand=False, 
         'base_dice': base, 'hit_die': int(match.group(2)), 'modifier': flat + modifier,
         'attack_bonus': attack_bonus, 'ability': ability,
         'damage_type': data.get('damage_type', 'bludgeoning'), 'unarmed': False,
+        'magical': weapon_damage_origin(weapon),
         'dueling_bonus': dueling_damage_bonus(derived, {**weapon, 'grip': grip}, equipment),
         'sneak_attack_eligible': finesse or 'ranged' in weapon_type or '远程' in weapon_type,
         'grip': grip, 'two_handed': grip == 'two_handed',
