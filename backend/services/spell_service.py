@@ -24,7 +24,7 @@ def _load_spell_registry() -> dict[str, dict]:
         with open(json_path, encoding="utf-8") as f:
             raw = f.read()
         # 剥离 // 注释行（避免误删字符串中的 //）
-        cleaned = re.sub(r"//[^\n]*", "", raw)
+        cleaned = re.sub(r"(?m)^\s*//[^\n]*", "", raw)
         spells = json.loads(cleaned)
         registry = {}
         for spell in spells:

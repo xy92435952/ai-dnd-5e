@@ -1,0 +1,1623 @@
+{
+  "audit_phase": "inventory_only",
+  "goal_complete": false,
+  "rules_target": "5e_2014",
+  "registry_count": 101,
+  "wizard_0_to_4_count": 45,
+  "level_counts": {
+    "0": 12,
+    "1": 9,
+    "2": 9,
+    "3": 8,
+    "4": 7
+  },
+  "support_counts": {
+    "narrative": 5,
+    "simplified": 30,
+    "unsupported": 10
+  },
+  "missing_source_metadata_count": 45,
+  "restricted_candidate_counts": {
+    "1": 6,
+    "2": 2,
+    "3": 4,
+    "4": 2
+  },
+  "source_sha256": "e4019f74a907fda954852944b238c37c0edd24ab1644670d35f82809739c5cc1",
+  "limits": [
+    "Only existing entries; absence from this report does not imply absence from PHB.",
+    "Support labels and candidate file names are discovery evidence, not executor acceptance.",
+    "Full PHB roster plus Xanathar/Tasha attribution and implementation estimates remain pending."
+  ],
+  "rows": [
+    {
+      "name": "酸液飞溅",
+      "name_en": "Acid Splash",
+      "level": 0,
+      "school": "咒法",
+      "classes": [
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "combat_mode": "action",
+        "limitations": [
+          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
+          "物质材料和仪式施法流程尚未完整实现。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "冰刃",
+      "name_en": "Chill Touch",
+      "level": 0,
+      "school": "死灵",
+      "classes": [
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "combat_mode": "action",
+        "limitations": [
+          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
+          "物质材料和仪式施法流程尚未完整实现。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "幻光术",
+      "name_en": "Dancing Lights",
+      "level": 0,
+      "school": "塑能",
+      "classes": [
+        "Bard",
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "unsupported",
+        "label": "未支持",
+        "summary": "此能力尚无已接入的战斗效果，暂不能在战斗中施放。",
+        "combat_mode": "unavailable",
+        "limitations": [],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "火焰射线",
+      "name_en": "Fire Bolt",
+      "level": 0,
+      "school": "塑能",
+      "classes": [
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "combat_mode": "action",
+        "limitations": [
+          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
+          "物质材料和仪式施法流程尚未完整实现。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "光明术",
+      "name_en": "Light",
+      "level": 0,
+      "school": "塑能",
+      "classes": [
+        "Bard",
+        "Cleric",
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "narrative",
+        "label": "叙事用途",
+        "summary": "可向主持描述用途；没有自动战斗效果，叙事不代表数值已经生效。",
+        "combat_mode": "unavailable",
+        "limitations": [],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "法师之手",
+      "name_en": "Mage Hand",
+      "level": 0,
+      "school": "咒法",
+      "classes": [
+        "Bard",
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "narrative",
+        "label": "叙事用途",
+        "summary": "可向主持描述用途；没有自动战斗效果，叙事不代表数值已经生效。",
+        "combat_mode": "unavailable",
+        "limitations": [],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "次级幻象",
+      "name_en": "Minor Illusion",
+      "level": 0,
+      "school": "幻术",
+      "classes": [
+        "Bard",
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "narrative",
+        "label": "叙事用途",
+        "summary": "可向主持描述用途；没有自动战斗效果，叙事不代表数值已经生效。",
+        "combat_mode": "unavailable",
+        "limitations": [],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "毒液喷射",
+      "name_en": "Poison Spray",
+      "level": 0,
+      "school": "咒法",
+      "classes": [
+        "Druid",
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "combat_mode": "action",
+        "limitations": [
+          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
+          "物质材料和仪式施法流程尚未完整实现。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "预知",
+      "name_en": "Prestidigitation",
+      "level": 0,
+      "school": "变化",
+      "classes": [
+        "Bard",
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "narrative",
+        "label": "叙事用途",
+        "summary": "可向主持描述用途；没有自动战斗效果，叙事不代表数值已经生效。",
+        "combat_mode": "unavailable",
+        "limitations": [],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "霜能射线",
+      "name_en": "Ray of Frost",
+      "level": 0,
+      "school": "塑能",
+      "classes": [
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "combat_mode": "action",
+        "limitations": [
+          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
+          "物质材料和仪式施法流程尚未完整实现。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "电击抓握",
+      "name_en": "Shocking Grasp",
+      "level": 0,
+      "school": "塑能",
+      "classes": [
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "combat_mode": "action",
+        "limitations": [
+          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
+          "物质材料和仪式施法流程尚未完整实现。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "法力打击",
+      "name_en": "Toll the Dead",
+      "level": 0,
+      "school": "死灵",
+      "classes": [
+        "Cleric",
+        "Warlock",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "combat_mode": "action",
+        "limitations": [
+          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
+          "物质材料和仪式施法流程尚未完整实现。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "吸收元素",
+      "name_en": "Absorb Elements",
+      "level": 1,
+      "school": "防护",
+      "classes": [
+        "Druid",
+        "Ranger",
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": true,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "通过元素伤害反应提示使用；抗性到下一回合开始，附伤限下一回合首次近战命中，含武器、徒手及近战法术。",
+        "combat_mode": "reaction",
+        "limitations": [
+          "已接灼热射线逐束伤害减免；其他法术攻击和范围伤害的完整防御反应窗口仍待接入。",
+          "目前自动使用最低可用普通法术位；施法成分、契约及种族资源尚未完整接入。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "灼热之手",
+      "name_en": "Burning Hands",
+      "level": 1,
+      "school": "塑能",
+      "classes": [
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": true,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "combat_mode": "action",
+        "limitations": [
+          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
+          "物质材料和仪式施法流程尚未完整实现。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "侦测魔法",
+      "name_en": "Detect Magic",
+      "level": 1,
+      "school": "占卜",
+      "classes": [
+        "Bard",
+        "Cleric",
+        "Druid",
+        "Paladin",
+        "Ranger",
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "narrative",
+        "label": "叙事用途",
+        "summary": "可向主持描述用途；没有自动战斗效果，叙事不代表数值已经生效。",
+        "combat_mode": "unavailable",
+        "limitations": [],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "跌落之羽",
+      "name_en": "Feather Fall",
+      "level": 1,
+      "school": "变化",
+      "classes": [
+        "Bard",
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "通过对应反应提示使用；不能作为普通行动直接施放。",
+        "combat_mode": "reaction",
+        "limitations": [
+          "仅覆盖已实现的触发条件与目标。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "魔法护甲",
+      "name_en": "Mage Armor",
+      "level": 1,
+      "school": "防护",
+      "classes": [
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": true,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "触及一名未穿甲的队伍角色，基础 AC 采用 13＋敏捷；与其他基础公式取较高值，可持盾，持续 8 小时且无需专注，穿甲时结束。",
+        "combat_mode": "action",
+        "limitations": [
+          "当前默认队伍角色愿意接受增益；战外采用同场景可接近触及的抽象；非队伍 NPC 与怪物目标尚未接入。",
+          "角色卡支持战外施放和原施法者用动作解除；施法成分与延时超魔尚未接入，重复施放刷新一个效果，不叠加。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": "backend/services/mage_armor_service.py",
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "魔法飞弹",
+      "name_en": "Magic Missile",
+      "level": 1,
+      "school": "塑能",
+      "classes": [
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": true,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "当前将全部飞弹集中到一个目标，不掷攻击骰；护盾术可以抵消飞弹伤害。",
+        "combat_mode": "action",
+        "limitations": [
+          "逐弹分配目标、逐弹专注与濒死伤害事件仍待完善；当前每枚骰子合并为一次伤害事件。",
+          "普通真人、AI施法及普通移动（含AI移动）触发的准备法术可等待护盾选择，普通拖拽及角色机动攻击／准备移动搬运的角色也可选择，支持嵌套恢复；怪物准备移动与护盾决策仍待完善。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "护盾",
+      "name_en": "Shield",
+      "level": 1,
+      "school": "防护",
+      "classes": [
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": true,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "普通真人、AI施法及正常移动触发的准备法术，可在伤害前等待角色选择护盾术；已有护盾免疫魔法飞弹。",
+        "combat_mode": "reaction",
+        "limitations": [
+          "准备法术的护盾选择覆盖普通移动（含AI移动）中的移动者和被拖拽角色，以及角色机动攻击／准备移动搬运的角色，支持普通移动与反应移动嵌套恢复；怪物准备移动与护盾决策仍待完善。",
+          "可选择1–9环的现有法术位，效果不随环级增加；独立契约资源、专长／种族免费次数与施法成分尚未完整接入。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "睡眠",
+      "name_en": "Sleep",
+      "level": 1,
+      "school": "惑控",
+      "classes": [
+        "Bard",
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "按当前生命值从低到高分配睡眠池，含友军；免疫者跳过，受伤或被唤醒解除，最多 10 回合。",
+        "combat_mode": "action",
+        "limitations": [
+          "采用当前 5 尺方格战场；光照、材料和装备掉落细节未完整模拟。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": "backend/services/combat_core_spell_service.py",
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "雷鸣波",
+      "name_en": "Thunderwave",
+      "level": 1,
+      "school": "塑能",
+      "classes": [
+        "Bard",
+        "Cleric",
+        "Druid",
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": true,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "combat_mode": "action",
+        "limitations": [
+          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
+          "物质材料和仪式施法流程尚未完整实现。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "失明/耳聋",
+      "name_en": "Blindness/Deafness",
+      "level": 2,
+      "school": "死灵",
+      "classes": [
+        "Bard",
+        "Cleric",
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "支持已映射的状态与专注；不代表描述中的全部特殊效果。",
+        "combat_mode": "action",
+        "limitations": [
+          "目标数量、区域持续与特殊解除条件仍需逐法术验收。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "隐形术",
+      "name_en": "Invisibility",
+      "level": 2,
+      "school": "幻术",
+      "classes": [
+        "Bard",
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "unsupported",
+        "label": "未支持",
+        "summary": "此能力尚无已接入的战斗效果，暂不能在战斗中施放。",
+        "combat_mode": "unavailable",
+        "limitations": [],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "幻象分身",
+      "name_en": "Mirror Image",
+      "level": 2,
+      "school": "幻术",
+      "classes": [
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "unsupported",
+        "label": "未支持",
+        "summary": "此能力尚无已接入的战斗效果，暂不能在战斗中施放。",
+        "combat_mode": "unavailable",
+        "limitations": [],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "冥界步伐",
+      "name_en": "Misty Step",
+      "level": 2,
+      "school": "咒法",
+      "classes": [
+        "Bard",
+        "Paladin",
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "附赠动作瞬移至 30 尺内可见空格，不消耗移动力，不触发借机攻击。",
+        "combat_mode": "action",
+        "limitations": [
+          "采用当前 5 尺方格战场；光照、材料和装备掉落细节未完整模拟。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": "backend/services/combat_core_spell_service.py",
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "灼热射线",
+      "name_en": "Scorching Ray",
+      "level": 2,
+      "school": "塑能",
+      "classes": [
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": true,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "支持看完上一束结果再选下一目标，也可提前分配全部射线；独立攻击与防御选择，整次施法消耗一个法术位。",
+        "combat_mode": "action",
+        "limitations": [
+          "普通施法和角色准备释放可逐束选目标；准备释放的第一束仍沿用移动触发目标。AI与敌人既存准备释放目前默认集火。",
+          "逐束减伤、专注不屈与伤后地狱斥责已接入，含反击自身的豁免和减伤选择；地狱斥责目前仅支持已学法术与1环普通法术位。",
+          "采用逐束结算的项目裁定：施法者受反击失去行动能力后停止尚未结算的射线；已结算伤害和法术位保留。",
+          "完整施法成分、失去视野时的盲射及怪物护盾决策尚未实现。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": "backend/services/combat_ray_spell_service.py",
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "暗影刃",
+      "name_en": "Shadow Blade",
+      "level": 2,
+      "school": "幻术",
+      "classes": [
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "combat_mode": "action",
+        "limitations": [
+          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
+          "物质材料和仪式施法流程尚未完整实现。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "碎裂术",
+      "name_en": "Shatter",
+      "level": 2,
+      "school": "塑能",
+      "classes": [
+        "Bard",
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": true,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "combat_mode": "action",
+        "limitations": [
+          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
+          "物质材料和仪式施法流程尚未完整实现。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "蜘蛛爬行",
+      "name_en": "Spider Climb",
+      "level": 2,
+      "school": "变化",
+      "classes": [
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "unsupported",
+        "label": "未支持",
+        "summary": "此能力尚无已接入的战斗效果，暂不能在战斗中施放。",
+        "combat_mode": "unavailable",
+        "limitations": [],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "网",
+      "name_en": "Web",
+      "level": 2,
+      "school": "咒法",
+      "classes": [
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "支持已映射的状态与专注；不代表描述中的全部特殊效果。",
+        "combat_mode": "action",
+        "limitations": [
+          "目标数量、区域持续与特殊解除条件仍需逐法术验收。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "反制法术",
+      "name_en": "Counterspell",
+      "level": 3,
+      "school": "防护",
+      "classes": [
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": true,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "通过对应反应提示使用；不能作为普通行动直接施放。",
+        "combat_mode": "reaction",
+        "limitations": [
+          "仅覆盖已实现的触发条件与目标。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "消除魔法",
+      "name_en": "Dispel Magic",
+      "level": 3,
+      "school": "防护",
+      "classes": [
+        "Bard",
+        "Cleric",
+        "Druid",
+        "Paladin",
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": true,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "选择120尺内一名战场生物；按每个持续法术的实际环级分别驱散。低于或等于所用法术位自动结束，更高环级进行施法属性检定（DC 10＋环级）。",
+        "combat_mode": "action",
+        "limitations": [
+          "仅结束选中目标上的法术，包括有益效果；不清除其他目标或非法术能力。旧来源环级未知时保留并提示。",
+          "物体、独立场景魔法与战外施放尚未接入；沿用当前同名状态与持续时间模型。",
+          "支持诗人半熟练、防护法师10级熟练加值与能力检定劣势；神导术自动用于首个检定，可选吟游激励等额外窗口未接入。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": "backend/services/dispel_magic_service.py",
+      "existing_acceptance_document": "docs/dispel-magic-b05.md",
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "恐惧术",
+      "name_en": "Fear",
+      "level": 3,
+      "school": "幻术",
+      "classes": [
+        "Bard",
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "支持已映射的状态与专注；不代表描述中的全部特殊效果。",
+        "combat_mode": "action",
+        "limitations": [
+          "目标数量、区域持续与特殊解除条件仍需逐法术验收。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "火球术",
+      "name_en": "Fireball",
+      "level": 3,
+      "school": "塑能",
+      "classes": [
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": true,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "combat_mode": "action",
+        "limitations": [
+          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
+          "物质材料和仪式施法流程尚未完整实现。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "飞行术",
+      "name_en": "Fly",
+      "level": 3,
+      "school": "变化",
+      "classes": [
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "unsupported",
+        "label": "未支持",
+        "summary": "此能力尚无已接入的战斗效果，暂不能在战斗中施放。",
+        "combat_mode": "unavailable",
+        "limitations": [],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "闪电箭",
+      "name_en": "Lightning Bolt",
+      "level": 3,
+      "school": "塑能",
+      "classes": [
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": true,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "combat_mode": "action",
+        "limitations": [
+          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
+          "物质材料和仪式施法流程尚未完整实现。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "缓慢术",
+      "name_en": "Slow",
+      "level": 3,
+      "school": "变化",
+      "classes": [
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "unsupported",
+        "label": "未支持",
+        "summary": "此能力尚无已接入的战斗效果，暂不能在战斗中施放。",
+        "combat_mode": "unavailable",
+        "limitations": [],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "吸血鬼之触",
+      "name_en": "Vampiric Touch",
+      "level": 3,
+      "school": "死灵",
+      "classes": [
+        "Warlock",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "combat_mode": "action",
+        "limitations": [
+          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
+          "物质材料和仪式施法流程尚未完整实现。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "驱逐术",
+      "name_en": "Banishment",
+      "level": 4,
+      "school": "防护",
+      "classes": [
+        "Cleric",
+        "Paladin",
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": true,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "选择60尺内可见生物进行魅力豁免；4环一个目标，每升一环增加一个。提前结束专注会返场；维持十轮后，本位面原生目标返场，异位面原生目标离场并保留角色与世界记录。",
+        "combat_mode": "action",
+        "limitations": [
+          "一分钟按战斗十轮计时，不按现实时间；未知原生位面的旧生物视为本位面原生。战斗结束时未满时限的目标提前返场。",
+          "采用20×12的二维5尺方格，返场优先原格、否则最近合法空格，同距按行列排序；全图占满时等待空格，不覆盖棋子。",
+          "返场接入普通格子危险与现有固定准备动作触发；完整立体空间、感官与施法成分尚未模拟。仅提供战斗施法入口。",
+          "完整时限离场的角色保留归属、HP和已知信息，不参加当前场景行动、休息或新战斗；尚无跨位面寻回的游戏流程。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": "backend/services/combat_banishment_cast_service.py",
+      "existing_acceptance_document": "docs/banishment-c-acceptance.md",
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "枯萎",
+      "name_en": "Blight",
+      "level": 4,
+      "school": "死灵",
+      "classes": [
+        "Cleric",
+        "Druid",
+        "Sorcerer",
+        "Warlock",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "combat_mode": "action",
+        "limitations": [
+          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
+          "物质材料和仪式施法流程尚未完整实现。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "混乱术",
+      "name_en": "Confusion",
+      "level": 4,
+      "school": "惑控",
+      "classes": [
+        "Bard",
+        "Druid",
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "unsupported",
+        "label": "未支持",
+        "summary": "此能力尚无已接入的战斗效果，暂不能在战斗中施放。",
+        "combat_mode": "unavailable",
+        "limitations": [],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "高等隐形",
+      "name_en": "Greater Invisibility",
+      "level": 4,
+      "school": "幻术",
+      "classes": [
+        "Bard",
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "unsupported",
+        "label": "未支持",
+        "summary": "此能力尚无已接入的战斗效果，暂不能在战斗中施放。",
+        "combat_mode": "unavailable",
+        "limitations": [],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "冰风暴",
+      "name_en": "Ice Storm",
+      "level": 4,
+      "school": "塑能",
+      "classes": [
+        "Druid",
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": true,
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "支持当前伤害或治疗结算；特殊附加效果请查看限制。",
+        "combat_mode": "action",
+        "limitations": [
+          "持续区域、再次施放、特殊目标与附加效果尚未逐项完成规则验收。",
+          "物质材料和仪式施法流程尚未完整实现。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "变形术",
+      "name_en": "Polymorph",
+      "level": 4,
+      "school": "变化",
+      "classes": [
+        "Bard",
+        "Druid",
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "unsupported",
+        "label": "未支持",
+        "summary": "此能力尚无已接入的战斗效果，暂不能在战斗中施放。",
+        "combat_mode": "unavailable",
+        "limitations": [],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    },
+    {
+      "name": "石皮",
+      "name_en": "Stoneskin",
+      "level": 4,
+      "school": "变化",
+      "classes": [
+        "Druid",
+        "Ranger",
+        "Sorcerer",
+        "Wizard"
+      ],
+      "can_use_restricted_slot": false,
+      "runtime_support": {
+        "status": "unsupported",
+        "label": "未支持",
+        "summary": "此能力尚无已接入的战斗效果，暂不能在战斗中施放。",
+        "combat_mode": "unavailable",
+        "limitations": [],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {},
+      "source_review": "pending_official_2014_and_book_crosscheck",
+      "executor_candidate": null,
+      "existing_acceptance_document": null,
+      "behavior_review": {
+        "target_cost": "pending",
+        "duration_end": "pending",
+        "persistence_replay": "pending",
+        "multiplayer": "pending",
+        "ui": "pending"
+      },
+      "estimate_days": null
+    }
+  ]
+}
