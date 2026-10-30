@@ -6,6 +6,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
 import audit_eldritch_spell_catalog as audit
+from eldritch_spell_audit_plan import BATCHES, validate_dependencies
 from collect_eldritch_spell_sources import parse_page, verify_document_filters, verify_url
 
 
@@ -18,7 +19,7 @@ def test_official_roster_deduplicates_named_aliases_without_losing_srd_spells():
     assert len({row['name_en'] for row in report['rows']}) == 192
     assert len(next(row for row in report['rows'] if row['name_en'] == 'Acid Arrow')['source_entries']) == 2
     assert report['goal_complete'] is False
-    assert all(row['estimate_days'] is None for row in report['rows'])
+    assert all(0 < row['estimate_days'][0] <= row['estimate_days'][1] for row in report['rows'])
 
 
 def test_misleveled_spells_are_reported_instead_of_silently_filtered_out(monkeypatch):
@@ -63,3 +64,62 @@ def test_empty_or_access_challenge_page_is_not_treated_as_an_empty_book():
 def test_partial_spell_metadata_is_rejected_instead_of_claiming_completeness():
     with pytest.raises(AssertionError, match='layout changed'):
         parse_page('<div class="info" data-type="spells" data-slug="unknown"><div>Truncated</div>')
+
+
+def test_scope_partition_and_estimates_do_not_double_count_shared_foundations():
+    report = audit.enrich_inventory(audit.inventory())
+    summary = report['implementation_summary']
+    core = {row['name_en'] for row in report['rows'] if row['implementation_plan']['phase'] == 'Goal3.1-E'}
+    assert core == {row['name_en'] for row in report['rows'] if 'PHB2014' in row['books']} | {
+        'Absorb Elements', 'Toll the Dead', 'Shadow Blade'}
+    assert summary['Goal3.1-E']['spell_count'] == 135 and summary['Goal12']['spell_count'] == 57
+    for phase, data in summary.items():
+        assert data['spell_count'] == sum(batch['spell_count'] for batch in data['batches'].values())
+        for index in (0, 1):
+            assert data['incremental_spell_days'][index] == sum(
+                batch['incremental_spell_days'][index] for batch in data['batches'].values())
+            assert data['total_engineer_days'][index] == data['incremental_spell_days'][index] + data['shared_days'][index]
+    assert all(batch['shared_days'] == [0, 0] for batch in summary['Goal12']['batches'].values())
+
+
+def test_every_spell_has_work_source_gate_and_lifecycle_acceptance_without_promoting_support():
+    report = audit.enrich_inventory(audit.inventory())
+    for row in report['rows']:
+        plan = row['implementation_plan']
+        assert plan['acceptance_focus'] and plan['source_gate'] and plan['risk']
+        assert len(plan['acceptance_required']) == 6
+        assert plan['depends_on'] == [*BATCHES[plan['batch']]['depends_on'], plan['batch'] + '-shared']
+        if row['rule_text_review'].endswith('_pending'):
+            assert plan['estimate_confidence'] == 'low_source_text_pending'
+        if row['catalog_state'] == 'missing':
+            assert row['runtime_support'] is None and row['review_status'] == 'not_implemented'
+    assert report['goal_complete'] is False
+
+
+@pytest.mark.parametrize('broken', [
+    {'E00': {'depends_on': ['E01']}, 'E01': {'depends_on': ['E00']}},
+    {'E00': {'depends_on': ['missing']}},
+])
+def test_unexecutable_batch_dependencies_are_rejected(broken):
+    with pytest.raises(AssertionError):
+        validate_dependencies(broken)
+
+
+def test_learning_audit_separates_primary_source_expectations_from_observed_code():
+    review = audit.learning_audit()
+    matched = [row for row in review['levels'] if row['review'] == 'source_code_match']
+    assert [row['current_code']['level'] for row in matched] == [3, 4, 5, 6]
+    # Literal facts read from the official Essentials PDF table (printed p18),
+    # not the implementation's threshold dict used by the old route test.
+    assert [(row['current_code']['cantrips'], row['current_code']['known_spells'],
+             row['current_code']['slots']) for row in matched] == [
+        (2, 3, {'1st': 2}), (2, 4, {'1st': 3}), (2, 4, {'1st': 3}), (2, 4, {'1st': 3})]
+    assert review['unrestricted_thresholds_match_errata'] is True
+    assert all(row['official_expected'] is None for row in review['levels'] if row['current_code']['level'] >= 7)
+    assert {item['id'] for item in review['sources']['unresolved']} == {'S01', 'S02', 'S03', 'S04'}
+
+
+def test_learning_source_mismatch_cannot_be_reported_as_verified(monkeypatch):
+    monkeypatch.setattr(audit, 'third_caster_known', lambda level: 99)
+    review = audit.learning_audit()
+    assert [row['current_code']['level'] for row in review['levels'] if row['review'] == 'source_code_mismatch'] == [3, 4, 5, 6]

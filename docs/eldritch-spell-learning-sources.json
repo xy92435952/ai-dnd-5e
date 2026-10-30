@@ -1,0 +1,31 @@
+{
+  "rules_target": "5e_2014",
+  "review_date": "2026-10-30",
+  "essentials": {
+    "url": "https://media.wizards.com/2020/dnd/downloads/dnd_essentials_rulebook.pdf",
+    "sha256": "6900c715e807b66fd6afc93a20f1ed94959f066999466670cbba249c54cddbbb",
+    "printed_page": 18,
+    "pdf_page": 19,
+    "visual_review": "Poppler rendered page inspected: table and both text columns",
+    "scope": "2014-era official Essentials, levels 3-6 only; NOT evidence for the full PHB 3-20 table",
+    "progression": [
+      {"level": 3, "cantrips": 2, "known_spells": 3, "slots": {"1st": 2}},
+      {"level": 4, "cantrips": 2, "known_spells": 4, "slots": {"1st": 3}},
+      {"level": 5, "cantrips": 2, "known_spells": 4, "slots": {"1st": 3}},
+      {"level": 6, "cantrips": 2, "known_spells": 4, "slots": {"1st": 3}}
+    ],
+    "verified_constraints": ["Wizard list", "INT", "initial two abjuration/evocation and one unrestricted", "one known spell replacement per Fighter level", "replacement limited by slots and original school slot", "spell slots recover after long rest"]
+  },
+  "phb_2014_errata": {
+    "url": "https://www.dndbeyond.com/sources/dnd/sae/players-handbook-2014",
+    "section": "Fighter / Spells Known of 1st-Level and Higher (p. 75)",
+    "original_unrestricted_levels": [3, 8, 14, 20],
+    "scope": "The any-school replacement exception follows the spell learned in the original unrestricted slot. Does not verify all known/slot counts."
+  },
+  "unresolved": [
+    {"id": "S01", "scope": "PHB2014 Eldritch Knight full levels 7-20 table, learning wording and related errata", "gate": "E00 before claiming full progression; F cannot sign off without source and independent expectations", "status": "official_full_text_not_obtained"},
+    {"id": "S02", "scope": "9 PHB non-SRD Wizard spells", "gate": "each E batch before implementation/support promotion", "status": "public_index_verified_full_2014_text_pending"},
+    {"id": "S03", "scope": "XGE45/TCE15 full 2014 spell text and applicable errata", "gate": "existing3 in E; remaining57 in Goal9-12 before implementation", "status": "public_index_verified_full_2014_text_pending"},
+    {"id": "S04", "scope": "Tasha optional additional Wizard spells and applicability to third casters", "gate": "Goal9 verify applicability and separate explicit campaign option; do not silently alter old campaigns", "status": "not_in_the_192_source_roster; names/count/effort_not_assumed"}
+  ]
+}

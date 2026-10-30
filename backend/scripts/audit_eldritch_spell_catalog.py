@@ -1,7 +1,7 @@
-"""Reproducible offline B07 source/code audit, NOT an acceptance claim.
+"""Reproducible offline B07 source/code/effort audit, NOT gameplay acceptance.
 
-No network/database writes. Output path is explicit; source/effort/behavior
-reviews stay unresolved until the per-spell audit supplies actual evidence.
+No network/database writes. Output path is explicit; unavailable rule text and
+unverified gameplay remain visible even when the dependency audit is complete.
 """
 import argparse
 from collections import Counter
@@ -16,7 +16,10 @@ sys.path.insert(0, str(BACKEND))
 from services.spell_service import SPELL_REGISTRY  # noqa: E402
 from services.rule_support_service import spell_support  # noqa: E402
 from services.third_caster_learning_service import school_is_allowed  # noqa: E402
+from services.third_caster_service import (third_caster_cantrips, third_caster_known,
+    third_caster_slots, third_caster_unrestricted_count, UNRESTRICTED_LEVELS)  # noqa: E402
 from eldritch_spell_audit_reviews import ALIASES, SCHOOLS, REVIEWS, resolved_review  # noqa: E402
+from eldritch_spell_audit_plan import implementation_plan, summarize_plan  # noqa: E402
 
 ROOT = BACKEND.parent
 
@@ -70,6 +73,23 @@ def inventory():
 def canonical_name(name):
     name = name.replace('’', "'")
     return ALIASES.get(name, name)
+
+
+def learning_audit():
+    source = json.loads((ROOT / 'docs/eldritch-spell-learning-sources.json').read_text(encoding='utf-8'))
+    expected = {row['level']: row for row in source['essentials']['progression']}
+    levels = []
+    for level in range(1, 21):
+        observed = {'level': level, 'cantrips': third_caster_cantrips('Fighter', level),
+            'known_spells': third_caster_known(level), 'slots': third_caster_slots(level)}
+        levels.append({'current_code': observed, 'unrestricted_count': third_caster_unrestricted_count(level),
+            'official_expected': expected.get(level),
+            'review': ('source_code_match' if observed == expected[level] else 'source_code_mismatch')
+                if level in expected else 'not_independently_verified_by_full_table'})
+    return {'sources': source, 'levels': levels,
+        'unrestricted_thresholds_match_errata': list(UNRESTRICTED_LEVELS) == source['phb_2014_errata']['original_unrestricted_levels'],
+        'limits': ['Current code values outside levels 3-6 are observations, not independently verified rule facts.',
+                   'Source/code matches do not accept create/upgrade/restore/browser behavior; see the learning audit.']}
 
 
 def enrich_inventory(report):
@@ -126,6 +146,9 @@ def enrich_inventory(report):
                 estimate_days=None, estimate_status='pending_dependency_batch_sizing')
         for path in [*row['executor'], *row['evidence']]:
             assert (ROOT / path).is_file(), f'Invalid evidence locator: {path}'
+        row['implementation_plan'] = implementation_plan(row)
+        row['estimate_days'] = row['implementation_plan']['estimate_days']
+        row['estimate_status'] = row['implementation_plan']['estimate_status']
         rows.append(row)
     books = {}
     for book in source['books']:
@@ -135,23 +158,33 @@ def enrich_inventory(report):
             'existing_wizard_entries': sum(row['catalog_state'] == 'wizard_entry' for row in book_rows),
             'catalog_metadata_errors': sum(row['catalog_state'] == 'catalog_metadata_error' for row in book_rows),
             'missing': sum(row['catalog_state'] == 'missing' for row in book_rows)}
-    return {**report, 'audit_phase': 'source_roster_and_existing_code_review', 'rows': rows,
+    return {**report, 'audit_phase': 'source_code_dependency_and_effort_audit', 'rows': rows,
+        'implementation_summary': summarize_plan(rows),
+        'estimate_unit': '8-hour engineer-day; judgment range, not measured AI elapsed time or delivery promise',
+        'audit_acceptance_document': 'docs/eldritch-spell-b07-audit.md',
+        'learning_review_document': 'docs/eldritch-spell-learning-audit.md',
+        'learning_audit': learning_audit(),
         'official_unique_count': len(rows), 'books': books, 'srd_crosscheck_count': len(srd['rows']),
         'metadata_mismatch_count': sum(bool(row['metadata_mismatches']) for row in rows),
         'review_counts': dict(sorted(Counter(row['review_status'] for row in rows).items())),
         'index_sha256': hashlib.sha256(source_path.read_bytes()).hexdigest(),
+        'audit_inputs_sha256': {path: hashlib.sha256((ROOT / path).read_bytes()).hexdigest() for path in (
+            'backend/scripts/audit_eldritch_spell_catalog.py',
+            'backend/scripts/eldritch_spell_audit_reviews.py', 'backend/scripts/eldritch_spell_audit_plan.py',
+            'docs/eldritch-spell-srd-crosscheck.json', 'docs/eldritch-spell-learning-sources.json')},
         'limits': ['Public index verifies names/levels/schools/book membership, not full rule text or executable coverage.',
             'Only Wizard membership audited; other classes in current catalog may include erroneous subclass-expanded lists.',
             'Tasha optional additional class-list features are not included by this spell-source index; separate verification required.',
             'Non-SRD PHB and XGE/TCE full text/errata need accessible official 2014 evidence before detailed implementation.',
             'Evidence paths locate prior tests/reviews; not claims of new test execution or full acceptance.',
-            'Per-spell effort/dependency batches, full learning audit and revised E/F/G schedule remain pending.']}
+            'Estimates separate incremental spell work and shared foundations; source gaps block implementation acceptance, not their explicit audit.',
+            'goal_complete is deliberately false: generation cannot sign off the Goal; use the human acceptance audit and Goal tool.']}
 
 
 def markdown_table(report):
     lines = ['# B07 逐项目录与现有执行链审计', '',
         '由 `backend/scripts/audit_eldritch_spell_catalog.py` 生成；审查输入在 `eldritch_spell_audit_reviews.py`。', '',
-        '这是来源/代码审计检查点，不是完整规则验收。估算仍待拆批，D未完成。完整五维审查、证据路径和别名见JSON。', '',
+        '这是来源/代码/依赖审计，不是完整规则验收。完整五维审查、证据路径和别名见JSON；D签收见专项报告。', '',
         '## 现有条目（45项及1项误标环级）', '', '| 环级/法术 | 来源 | 产品标签 | 实际差距/边界 |', '| --- | --- | --- | --- |']
     for row in report['rows']:
         if row['catalog_state'] != 'missing':
@@ -164,7 +197,26 @@ def markdown_table(report):
             link = next(item['url'] for item in row['source_entries'] if item['book'] == book)
             restricted = '是' if row['official_restricted_candidate'] else '戏法不限学派' if row['level'] == 0 else '需不限学派名额'
             lines.append(f"| {row['level']} | {row['name_en']} | {row['school']} | {restricted} | [条目]({link}) |")
-    lines += ['', '缺项不表示只有目录数据工作量；每项仍需执行、状态结束、持久化/重放、多人和玩家入口。', '']
+    lines += ['', '缺项不表示只有目录数据工作量；每项仍需执行、状态结束、持久化/重放、多人和玩家入口。', '',
+        '## 实现批次与预算', '',
+        '单位为8小时工程人日，是判断区间，不是AI运行耗时或日历承诺。逐法术增量不含共用基础；实现前须核对官方2014正文。', '',
+        '| 阶段 | 法术数 | 逐项增量 | 共用/适配 | 合计 |', '| --- | ---: | --- | --- | --- |']
+    def span(values):
+        return '–'.join(f'{value:g}' for value in values)
+    for phase, summary in report['implementation_summary'].items():
+        lines.append(f"| {phase} | {summary['spell_count']} | {span(summary['incremental_spell_days'])} | {span(summary['shared_days'])} | {span(summary['total_engineer_days'])} |")
+    lines += ['', 'E范围为PHB132项与已存在的3个XGE条目修复；其余57项保留在Goal9来源核实后的Goal10–12序列，主账列Goal12，相关子职依赖可提前。Tasha可选新增职业列表须另核实，不包含在192中。', '',
+        '| 批次 | 交付 | 前置批次 | E共用基础人日 | 风险 |', '| --- | --- | --- | --- | --- |']
+    for batch, data in report['implementation_summary']['Goal3.1-E']['batches'].items():
+        lines.append(f"| {batch} | {data['title']} | {', '.join(data['depends_on']) or '无'} | {span(data['shared_days'])} | {data['risk']} |")
+    lines += ['', '## 全部192项的增量工作', '',
+        '每行还必须通过目标/成本、结束、保存重载/提交故障/原请求重放、多人权限和桌面/窄屏检查；具体适用分支及缺口见JSON，不以自动生成的表代表这些测试已通过。', '',
+        '| 法术 | 阶段/批次 | 人日 | 专属实现与验收重点 | 正文门禁 |', '| --- | --- | --- | --- | --- |']
+    for row in report['rows']:
+        plan = row['implementation_plan']
+        gate = '官方2014全文待取得/核实' if row['rule_text_review'].endswith('_pending') else 'SRD5.1可读，实施前逐项复核'
+        lines.append(f"| {row['level']} · {row['name_en']} | {plan['phase']}/{plan['batch']} | {span(row['estimate_days'])} | {plan['acceptance_focus']} | {gate} |")
+    lines += ['', '具体依赖=该批前置批次+该批共用基础；风险继承批次，待正文核实的条目额外受来源门禁约束。估算不包含尚未核实的Tasha可选名单。', '']
     return '\n'.join(lines)
 
 
