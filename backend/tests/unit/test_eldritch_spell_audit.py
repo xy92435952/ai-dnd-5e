@@ -1,0 +1,65 @@
+"""Keep public-source filtering and audit omission detection fail-closed."""
+from pathlib import Path
+import sys
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scripts'))
+import audit_eldritch_spell_catalog as audit
+from collect_eldritch_spell_sources import parse_page, verify_document_filters, verify_url
+
+
+def test_official_roster_deduplicates_named_aliases_without_losing_srd_spells():
+    report = audit.enrich_inventory(audit.inventory())
+    assert report['official_unique_count'] == 192
+    assert report['books']['PHB2014']['unique_spells'] == 132
+    assert report['books']['PHB2014']['level_counts'] == {0: 16, 1: 30, 2: 34, 3: 29, 4: 23}
+    assert report['srd_crosscheck_count'] == 123
+    assert len({row['name_en'] for row in report['rows']}) == 192
+    assert len(next(row for row in report['rows'] if row['name_en'] == 'Acid Arrow')['source_entries']) == 2
+    assert report['goal_complete'] is False
+    assert all(row['estimate_days'] is None for row in report['rows'])
+
+
+def test_misleveled_spells_are_reported_instead_of_silently_filtered_out(monkeypatch):
+    # A live catalog mistake must stay visible even though the initial inventory
+    # only selects 0-4. This caught the real Animate Dead level-5 entry.
+    baseline = audit.inventory()
+    name = next(name for name, spell in audit.SPELL_REGISTRY.items() if spell['name_en'] == 'Sleep')
+    monkeypatch.setitem(audit.SPELL_REGISTRY, name, {**audit.SPELL_REGISTRY[name], 'level': 7})
+    baseline['rows'] = [row for row in baseline['rows'] if row['name_en'] != 'Sleep']
+    report = audit.enrich_inventory(baseline)
+    sleep = next(row for row in report['rows'] if row['name_en'] == 'Sleep')
+    assert sleep['catalog_state'] == 'catalog_metadata_error'
+    assert sleep['level'] == 1 and sleep['catalog']['level'] == 7
+    assert 'level' in sleep['metadata_mismatches']
+    assert sleep['executor']  # Existing executor evidence was not discarded.
+
+
+@pytest.mark.parametrize('change', ['filter-class=2190886', 'filter-source=145', 'filter-level=5'])
+def test_modern_or_out_of_scope_query_cannot_be_accepted(change):
+    url = 'https://www.dndbeyond.com/spells?filter-class=8&filter-source=2&filter-level=0&filter-level=1&filter-level=2&filter-level=3&filter-level=4'
+    if change.startswith('filter-class'):
+        url = url.replace('filter-class=8', change)
+    elif change.startswith('filter-source'):
+        url = url.replace('filter-source=2', change)
+    else:
+        url = url.replace('filter-level=4', change)
+    with pytest.raises(AssertionError):
+        verify_url(url, '2')
+
+
+def test_server_ignoring_requested_legacy_filter_is_rejected():
+    document = '<select id="filter-class"><option value="2190886" selected="selected">Wizard</option></select>'
+    with pytest.raises(AssertionError, match='Filter not honored: filter-class'):
+        verify_document_filters(document, '2')
+
+
+def test_empty_or_access_challenge_page_is_not_treated_as_an_empty_book():
+    with pytest.raises(AssertionError, match='Empty page or access challenge'):
+        parse_page('<html><h1>Sign in</h1></html>')
+
+
+def test_partial_spell_metadata_is_rejected_instead_of_claiming_completeness():
+    with pytest.raises(AssertionError, match='layout changed'):
+        parse_page('<div class="info" data-type="spells" data-slug="unknown"><div>Truncated</div>')

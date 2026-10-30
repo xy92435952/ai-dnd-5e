@@ -1,0 +1,504 @@
+{
+  "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf",
+  "sha256": "2504d2a0abb0a4d491a939be4f17910a2dde0312570ab8d208080225ccf0a1f0",
+  "pdf_pages": [
+    111,
+    112
+  ],
+  "visual_review": "2026-10-30: both columns and page continuation inspected",
+  "attribution": "This work includes material taken from the System Reference Document 5.1 (\"SRD 5.1\") by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode.",
+  "rows": [
+    {
+      "name_en": "Acid Splash",
+      "level": 0
+    },
+    {
+      "name_en": "Chill Touch",
+      "level": 0
+    },
+    {
+      "name_en": "Dancing Lights",
+      "level": 0
+    },
+    {
+      "name_en": "Fire Bolt",
+      "level": 0
+    },
+    {
+      "name_en": "Light",
+      "level": 0
+    },
+    {
+      "name_en": "Mage Hand",
+      "level": 0
+    },
+    {
+      "name_en": "Mending",
+      "level": 0
+    },
+    {
+      "name_en": "Message",
+      "level": 0
+    },
+    {
+      "name_en": "Minor Illusion",
+      "level": 0
+    },
+    {
+      "name_en": "Poison Spray",
+      "level": 0
+    },
+    {
+      "name_en": "Prestidigitation",
+      "level": 0
+    },
+    {
+      "name_en": "Ray of Frost",
+      "level": 0
+    },
+    {
+      "name_en": "Shocking Grasp",
+      "level": 0
+    },
+    {
+      "name_en": "True Strike",
+      "level": 0
+    },
+    {
+      "name_en": "Alarm",
+      "level": 1
+    },
+    {
+      "name_en": "Burning Hands",
+      "level": 1
+    },
+    {
+      "name_en": "Charm Person",
+      "level": 1
+    },
+    {
+      "name_en": "Color Spray",
+      "level": 1
+    },
+    {
+      "name_en": "Comprehend Languages",
+      "level": 1
+    },
+    {
+      "name_en": "Detect Magic",
+      "level": 1
+    },
+    {
+      "name_en": "Disguise Self",
+      "level": 1
+    },
+    {
+      "name_en": "Expeditious Retreat",
+      "level": 1
+    },
+    {
+      "name_en": "False Life",
+      "level": 1
+    },
+    {
+      "name_en": "Feather Fall",
+      "level": 1
+    },
+    {
+      "name_en": "Find Familiar",
+      "level": 1
+    },
+    {
+      "name_en": "Floating Disk",
+      "level": 1
+    },
+    {
+      "name_en": "Fog Cloud",
+      "level": 1
+    },
+    {
+      "name_en": "Grease",
+      "level": 1
+    },
+    {
+      "name_en": "Hideous Laughter",
+      "level": 1
+    },
+    {
+      "name_en": "Identify",
+      "level": 1
+    },
+    {
+      "name_en": "Illusory Script",
+      "level": 1
+    },
+    {
+      "name_en": "Jump",
+      "level": 1
+    },
+    {
+      "name_en": "Longstrider",
+      "level": 1
+    },
+    {
+      "name_en": "Mage Armor",
+      "level": 1
+    },
+    {
+      "name_en": "Magic Missile",
+      "level": 1
+    },
+    {
+      "name_en": "Protection from Evil and Good",
+      "level": 1
+    },
+    {
+      "name_en": "Shield",
+      "level": 1
+    },
+    {
+      "name_en": "Silent Image",
+      "level": 1
+    },
+    {
+      "name_en": "Sleep",
+      "level": 1
+    },
+    {
+      "name_en": "Thunderwave",
+      "level": 1
+    },
+    {
+      "name_en": "Unseen Servant",
+      "level": 1
+    },
+    {
+      "name_en": "Acid Arrow",
+      "level": 2
+    },
+    {
+      "name_en": "Alter Self",
+      "level": 2
+    },
+    {
+      "name_en": "Arcane Lock",
+      "level": 2
+    },
+    {
+      "name_en": "Arcanist's Magic Aura",
+      "level": 2
+    },
+    {
+      "name_en": "Blindness/Deafness",
+      "level": 2
+    },
+    {
+      "name_en": "Blur",
+      "level": 2
+    },
+    {
+      "name_en": "Continual Flame",
+      "level": 2
+    },
+    {
+      "name_en": "Darkness",
+      "level": 2
+    },
+    {
+      "name_en": "Darkvision",
+      "level": 2
+    },
+    {
+      "name_en": "Detect Thoughts",
+      "level": 2
+    },
+    {
+      "name_en": "Enlarge/Reduce",
+      "level": 2
+    },
+    {
+      "name_en": "Flaming Sphere",
+      "level": 2
+    },
+    {
+      "name_en": "Gentle Repose",
+      "level": 2
+    },
+    {
+      "name_en": "Gust of Wind",
+      "level": 2
+    },
+    {
+      "name_en": "Hold Person",
+      "level": 2
+    },
+    {
+      "name_en": "Invisibility",
+      "level": 2
+    },
+    {
+      "name_en": "Knock",
+      "level": 2
+    },
+    {
+      "name_en": "Levitate",
+      "level": 2
+    },
+    {
+      "name_en": "Locate Object",
+      "level": 2
+    },
+    {
+      "name_en": "Magic Mouth",
+      "level": 2
+    },
+    {
+      "name_en": "Magic Weapon",
+      "level": 2
+    },
+    {
+      "name_en": "Mirror Image",
+      "level": 2
+    },
+    {
+      "name_en": "Misty Step",
+      "level": 2
+    },
+    {
+      "name_en": "Ray of Enfeeblement",
+      "level": 2
+    },
+    {
+      "name_en": "Rope Trick",
+      "level": 2
+    },
+    {
+      "name_en": "Scorching Ray",
+      "level": 2
+    },
+    {
+      "name_en": "See Invisibility",
+      "level": 2
+    },
+    {
+      "name_en": "Shatter",
+      "level": 2
+    },
+    {
+      "name_en": "Spider Climb",
+      "level": 2
+    },
+    {
+      "name_en": "Suggestion",
+      "level": 2
+    },
+    {
+      "name_en": "Web",
+      "level": 2
+    },
+    {
+      "name_en": "Animate Dead",
+      "level": 3
+    },
+    {
+      "name_en": "Bestow Curse",
+      "level": 3
+    },
+    {
+      "name_en": "Blink",
+      "level": 3
+    },
+    {
+      "name_en": "Clairvoyance",
+      "level": 3
+    },
+    {
+      "name_en": "Counterspell",
+      "level": 3
+    },
+    {
+      "name_en": "Dispel Magic",
+      "level": 3
+    },
+    {
+      "name_en": "Fear",
+      "level": 3
+    },
+    {
+      "name_en": "Fireball",
+      "level": 3
+    },
+    {
+      "name_en": "Fly",
+      "level": 3
+    },
+    {
+      "name_en": "Gaseous Form",
+      "level": 3
+    },
+    {
+      "name_en": "Glyph of Warding",
+      "level": 3
+    },
+    {
+      "name_en": "Haste",
+      "level": 3
+    },
+    {
+      "name_en": "Hypnotic Pattern",
+      "level": 3
+    },
+    {
+      "name_en": "Lightning Bolt",
+      "level": 3
+    },
+    {
+      "name_en": "Magic Circle",
+      "level": 3
+    },
+    {
+      "name_en": "Major Image",
+      "level": 3
+    },
+    {
+      "name_en": "Nondetection",
+      "level": 3
+    },
+    {
+      "name_en": "Phantom Steed",
+      "level": 3
+    },
+    {
+      "name_en": "Protection from Energy",
+      "level": 3
+    },
+    {
+      "name_en": "Remove Curse",
+      "level": 3
+    },
+    {
+      "name_en": "Sending",
+      "level": 3
+    },
+    {
+      "name_en": "Sleet Storm",
+      "level": 3
+    },
+    {
+      "name_en": "Slow",
+      "level": 3
+    },
+    {
+      "name_en": "Stinking Cloud",
+      "level": 3
+    },
+    {
+      "name_en": "Tiny Hut",
+      "level": 3
+    },
+    {
+      "name_en": "Tongues",
+      "level": 3
+    },
+    {
+      "name_en": "Vampiric Touch",
+      "level": 3
+    },
+    {
+      "name_en": "Water Breathing",
+      "level": 3
+    },
+    {
+      "name_en": "Arcane Eye",
+      "level": 4
+    },
+    {
+      "name_en": "Banishment",
+      "level": 4
+    },
+    {
+      "name_en": "Black Tentacles",
+      "level": 4
+    },
+    {
+      "name_en": "Blight",
+      "level": 4
+    },
+    {
+      "name_en": "Confusion",
+      "level": 4
+    },
+    {
+      "name_en": "Conjure Minor Elementals",
+      "level": 4
+    },
+    {
+      "name_en": "Control Water",
+      "level": 4
+    },
+    {
+      "name_en": "Dimension Door",
+      "level": 4
+    },
+    {
+      "name_en": "Fabricate",
+      "level": 4
+    },
+    {
+      "name_en": "Faithful Hound",
+      "level": 4
+    },
+    {
+      "name_en": "Fire Shield",
+      "level": 4
+    },
+    {
+      "name_en": "Greater Invisibility",
+      "level": 4
+    },
+    {
+      "name_en": "Hallucinatory Terrain",
+      "level": 4
+    },
+    {
+      "name_en": "Ice Storm",
+      "level": 4
+    },
+    {
+      "name_en": "Locate Creature",
+      "level": 4
+    },
+    {
+      "name_en": "Phantasmal Killer",
+      "level": 4
+    },
+    {
+      "name_en": "Polymorph",
+      "level": 4
+    },
+    {
+      "name_en": "Private Sanctum",
+      "level": 4
+    },
+    {
+      "name_en": "Resilient Sphere",
+      "level": 4
+    },
+    {
+      "name_en": "Secret Chest",
+      "level": 4
+    },
+    {
+      "name_en": "Stone Shape",
+      "level": 4
+    },
+    {
+      "name_en": "Stoneskin",
+      "level": 4
+    },
+    {
+      "name_en": "Wall of Fire",
+      "level": 4
+    }
+  ]
+}
