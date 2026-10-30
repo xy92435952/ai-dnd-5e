@@ -48,3 +48,13 @@ def identity_for_catalog_spell(name, spell):
         return None
     identity = _identity_index().get(_key(spell.get('name_en') or name))
     return deepcopy(identity) if identity else None
+
+
+@lru_cache(maxsize=1)
+def _identities_by_id():
+    return {row['spell_id']: row for row in _identity_index().values()}
+
+
+def identity_for_id(spell_id):
+    identity = _identities_by_id().get(spell_id) if isinstance(spell_id, str) else None
+    return deepcopy(identity) if identity else None

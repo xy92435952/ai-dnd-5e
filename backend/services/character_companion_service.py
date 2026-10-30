@@ -36,6 +36,9 @@ def build_companion_character(payload: dict, *, fallback_level: int) -> Characte
         proficient_skills=proficient_skills,
     )
 
+    from services.spell_reference_service import SpellReferenceIndex, with_spell_identity_record
+    references = SpellReferenceIndex()
+    known, cantrips = references.choices(payload.get('known_spells')), references.choices(payload.get('cantrips'))
     return Character(
         gender=payload.get('gender') if payload.get('gender') in ('male', 'female', 'custom') else 'unspecified',
         gender_label=str(payload.get('gender_label') or '')[:40] if payload.get('gender') == 'custom' else '',
@@ -51,8 +54,9 @@ def build_companion_character(payload: dict, *, fallback_level: int) -> Characte
         derived=derived,
         hp_current=derived["hp_max"],
         spell_slots=dict(derived.get("spell_slots_max", {})),
-        known_spells=payload.get("known_spells", []),
-        cantrips=payload.get("cantrips", []),
+        known_spells=known,
+        cantrips=cantrips,
+        class_resources=with_spell_identity_record({}, known, cantrips),
         proficient_skills=proficient_skills,
         proficient_saves=save_proficiencies,
         personality=payload.get("personality_traits", ""),

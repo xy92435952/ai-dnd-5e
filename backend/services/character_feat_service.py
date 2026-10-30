@@ -283,6 +283,9 @@ def _magic_initiate_choice_entry(
             )
         canonical_cantrips.append(canonical)
 
+    if len(set(canonical_cantrips)) != len(canonical_cantrips):
+        raise CharacterFeatError(400, "Magic Initiate cantrips must be different; aliases name the same spell.")
+
     canonical_spell = spell_lookup.get(requested_spell.lower())
     if not canonical_spell:
         raise CharacterFeatError(
@@ -366,6 +369,10 @@ def _spell_name_lookup(spells: list[Any]) -> dict[str, str]:
             names = [spell.get("name"), spell.get("name_en")]
         if not canonical:
             continue
+        from services.spell_reference_service import reference_identity
+        identity = reference_identity(canonical)
+        if identity:
+            names.extend([identity['spell_id'], identity['canonical_name'], *identity['aliases']])
         for name in names:
             key = str(name or "").strip().lower()
             if key:

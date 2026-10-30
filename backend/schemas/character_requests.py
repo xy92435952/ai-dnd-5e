@@ -27,14 +27,14 @@ class CreateCharacterRequest(CharacterAppearance):
     subclass: Optional[str] = None
     feature_choices: dict[str, str] = Field(default_factory=dict)
     maneuver_choices: Optional[list[str]] = None
-    unrestricted_spells: list[str] = Field(default_factory=list)
+    unrestricted_spells: list[str] = Field(default_factory=list, description='本次不限学派选择；接受现有法术名或已注册的2014稳定法术ID。')
     level: int = 1
     background: Optional[str] = None
     alignment: Optional[str] = None
     ability_scores: AbilityScores
     proficient_skills: list[str] = []
-    known_spells: list[str] = []
-    cantrips: list[str] = []
+    known_spells: list[str] = Field(default=[], description='建角已知法术；接受现有名、已核别名或已注册的2014稳定ID，不会解锁缺失法术。')
+    cantrips: list[str] = Field(default=[], description='建角戏法；接受现有名、已核别名或已注册的2014稳定ID。')
     multiclass_info: Optional[dict] = None
     fighting_style: Optional[str] = None
     equipment_choice: Optional[int] = None
@@ -94,8 +94,8 @@ class RecallWeaponRequest(CharacterCommand):
 
 
 class SpellReplacementRequest(BaseModel):
-    old_spell: str
-    new_spell: str
+    old_spell: str = Field(description='已知法术的原名、已核别名或稳定ID；按同一身份校验原学习名额。')
+    new_spell: str = Field(description='替换目标的现有名、已核别名或稳定ID；仍须符合本团来源和学习资格。')
 
 
 class ManeuverReplacementRequest(BaseModel):
@@ -111,12 +111,12 @@ class LevelUpRequest(BaseModel):
     feat_choice: Optional[dict] = None
     subclass_choice: Optional[str] = None
     feature_choices: dict[str, str] = Field(default_factory=dict)
-    unrestricted_spells: list[str] = Field(default_factory=list)
+    unrestricted_spells: list[str] = Field(default_factory=list, description='本次新增不限学派选择；接受现有名或稳定ID，不能借别名挪动旧名额。')
     fighting_style_choice: Optional[str] = None
     maneuver_choices: list[str] = []
     maneuver_replacement: Optional[ManeuverReplacementRequest] = None
-    learned_spells: list[str] = []
-    learned_cantrips: list[str] = []
+    learned_spells: list[str] = Field(default=[], description='本次新学法术的现有名、已核别名或已注册2014稳定ID。请求原文参与幂等校验。')
+    learned_cantrips: list[str] = Field(default=[], description='本次新学戏法的现有名、已核别名或已注册2014稳定ID。')
     spell_replacements: list[SpellReplacementRequest] = []
 
 

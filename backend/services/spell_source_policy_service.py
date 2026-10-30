@@ -4,6 +4,7 @@ from pydantic import ValidationError
 
 from schemas.spell_sources import SpellSourcePolicy
 from services.spell_identity_service import identity_for_catalog_spell
+from services.spell_reference_service import reference_identity
 
 POLICY_KEY = 'spell_source_policy'
 
@@ -30,7 +31,10 @@ def learning_source_error(names, policy=None, *, catalog=None):
     # Exact current localized names plus official English aliases; existing
     # class/level/known-spell validation still owns eligibility and duplicates.
     for name in names:
-        identity = identity_for_catalog_spell(name, catalog.get(name, {}))
+        entry = catalog.get(name, {})
+        identity = identity_for_catalog_spell(name, entry)
+        if not identity and entry.get('rules_version', '5e_2014') == '5e_2014':
+            identity = reference_identity(name)
         if identity and not set(identity['books']).intersection(policy.allowed_books):
             return f'本团未启用【{name}】所属的法术来源（{", ".join(identity["books"])}）；不能新学习或替换为此法术。已学法术保留。'
     return None
@@ -44,7 +48,14 @@ def feat_spell_names(feats):
 
 def validate_generated_party_sources(companions, policy):
     # Validate the whole generated batch before adding/flushing any character.
+    from services.spell_reference_service import SpellReferenceIndex
+    references = SpellReferenceIndex()
     for companion in companions:
+        try:
+            references.validate_saved_choices(companion.get('known_spells'))
+            references.validate_saved_choices(companion.get('cantrips'))
+        except ValueError as exc:
+            raise HTTPException(422, f'生成的队友重复选择了同一法术，请重新生成。{exc}') from exc
         error = learning_source_error([*(companion.get('known_spells') or []),
             *(companion.get('cantrips') or [])], policy)
         if error:

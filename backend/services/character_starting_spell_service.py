@@ -46,10 +46,13 @@ def validate_starting_spell_choices(
     spell_sources=None,
 ) -> dict:
     cls_key = _normalize_class(char_class)
-    requested_cantrips = _clean_choices(cantrips)
-    requested_spells = _clean_choices(known_spells)
     from services.spell_source_policy_service import learning_source_error
     catalog = {spell['name']: spell for spell in spell_service.get_for_class(spell_list_class(cls_key, subclass, level))}
+    from services.spell_reference_service import SpellReferenceIndex
+    references = SpellReferenceIndex(catalog)
+    requested_cantrips = references.choices(_clean_choices(cantrips))
+    requested_spells = references.choices(_clean_choices(known_spells))
+    unrestricted_spells = references.choices(unrestricted_spells)
     source_error = learning_source_error([*requested_cantrips, *requested_spells], spell_sources, catalog=catalog)
     if source_error:
         raise CharacterStartingSpellError(400, source_error)

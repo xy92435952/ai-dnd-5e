@@ -1,0 +1,131 @@
+"""Identity-aware learning without rewriting saved names or command payloads.
+
+Only exact, reviewed references are merged. Missing runtime entries remain
+unavailable; metadata does not install spells or grant casting permission.
+"""
+from copy import deepcopy
+from functools import lru_cache
+import json
+from pathlib import Path
+
+from services.spell_identity_service import identity_for_catalog_spell, identity_for_id
+
+RECORD_KEY = 'spell_identity_record'
+
+
+def _key(value):
+    return ' '.join(str(value or '').replace('’', "'").split()).casefold()
+
+
+@lru_cache(maxsize=1)
+def _legacy_aliases():
+    document = json.loads((Path(__file__).resolve().parents[1] / 'data/spell_legacy_aliases_2014.json').read_text(encoding='utf-8'))
+    if document['version'] != 1:
+        raise ValueError('未知的法术旧名清单版本。')
+    aliases = {}
+    for name, spell_id in document['aliases'].items():
+        if not identity_for_id(spell_id) or _key(name) in aliases:
+            raise ValueError('法术旧名清单包含无效身份或重复别名。')
+        aliases[_key(name)] = spell_id
+    return aliases
+
+
+def reference_identity(value):
+    value = str(value or '').strip()
+    return (identity_for_id(value) or identity_for_catalog_spell(value, {})
+            or identity_for_id(_legacy_aliases().get(_key(value))))
+
+
+class SpellReferenceIndex:
+    def __init__(self, catalog=None, record=None):
+        if catalog is None:
+            from services.spell_service import SPELL_REGISTRY
+            catalog = SPELL_REGISTRY
+        self.catalog = catalog
+        self.names_by_id = {}
+        self.ids_by_name = {}
+        for name, spell in catalog.items():
+            if spell.get('rules_version', '5e_2014') != '5e_2014':
+                continue
+            identity = identity_for_catalog_spell(name, spell) or (reference_identity(name) if not spell.get('name_en') else None)
+            if identity:
+                spell_id = identity['spell_id']
+                prior = reference_identity(name)
+                if prior and prior['spell_id'] != spell_id:
+                    raise ValueError('目录复用了另一法术的既有别名，须先核实身份迁移。')
+                if spell_id in self.names_by_id and self.names_by_id[spell_id] != name:
+                    raise ValueError('目录中存在重复法术身份，须先核实，不能按名字猜测。')
+                self.names_by_id[spell_id] = name
+                self.ids_by_name[name] = spell_id
+        self.bindings = {}
+        if record is not None:
+            if not isinstance(record, dict) or record.get('version') != 1 or not isinstance(record.get('bindings'), dict):
+                raise ValueError('已保存的法术身份记录格式不受支持，请先核实存档。')
+            for name, spell_id in record['bindings'].items():
+                identity = reference_identity(name)
+                current = self.ids_by_name.get(name)
+                if (not identity_for_id(spell_id) or (identity and identity['spell_id'] != spell_id)
+                        or (current and current != spell_id) or (name in catalog and catalog[name].get('rules_version', '5e_2014') != '5e_2014')):
+                    raise ValueError(f'已保存的【{name}】法术身份发生冲突，请先核实存档。')
+                self.bindings[name] = spell_id
+
+    def identity_id(self, value):
+        if value in self.catalog:
+            # An explicitly modern/unreviewed runtime entry cannot inherit a
+            # legacy identity just because its display label is reused.
+            return self.ids_by_name.get(value)
+        identity = reference_identity(value)
+        return self.bindings.get(value) or (identity['spell_id'] if identity else None)
+
+    def canonical(self, value):
+        value = str(value).strip()
+        spell_id = self.identity_id(value)
+        return self.names_by_id.get(spell_id, value)
+
+    def choices(self, values):
+        return [self.canonical(value) for value in values or []]
+
+    def preserve_names(self, original, updated):
+        previous = {self.canonical(name): name for name in original or []}
+        return [previous.get(name, name) for name in updated]
+
+    def validate_saved_choices(self, values):
+        keys = [self.identity_id(value) or str(value) for value in values or []]
+        if len(keys) != len(set(keys)):
+            raise ValueError('旧存档重复记录了同一法术，请先核实；不会自动合并或重新分配学习名额。')
+
+
+def validate_saved_spell_identity(resources, known, cantrips):
+    record = (resources or {}).get(RECORD_KEY)
+    index = SpellReferenceIndex(record=record)
+    index.validate_saved_choices(known)
+    index.validate_saved_choices(cantrips)
+    free = (resources or {}).get('third_caster_unrestricted_spells', [])
+    index.validate_saved_choices(free)
+    known_keys = {index.identity_id(name) or name for name in known or []}
+    if any((index.identity_id(name) or name) not in known_keys for name in free):
+        raise ValueError('已保存的不限学派名额不属于已知法术，请先核实存档。')
+    if record is not None:
+        free_ids = [index.identity_id(name) for name in free]
+        if record.get('unrestricted_spell_ids') != free_ids:
+            raise ValueError('已保存的不限学派法术身份与原名额不一致，请先核实存档。')
+    return index
+
+
+def with_spell_identity_record(resources, known, cantrips, *, unrestricted_origin=None, feats=None):
+    result = deepcopy(resources or {})
+    previous = result.get(RECORD_KEY)
+    index = SpellReferenceIndex(record=previous)
+    index.validate_saved_choices(known)
+    index.validate_saved_choices(cantrips)
+    feat_names = [name for feat in feats or [] if isinstance(feat, dict) and feat.get('name') == 'Magic Initiate'
+        for name in [*(feat.get('cantrips') or []), feat.get('spell')] if name]
+    names = list(dict.fromkeys([*(known or []), *(cantrips or []), *feat_names, *result.get('third_caster_unrestricted_spells', [])]))
+    bindings = {name: index.identity_id(name) for name in names if index.identity_id(name)}
+    result[RECORD_KEY] = {
+        'version': 1, 'bindings': bindings,
+        'unresolved': [name for name in names if name not in bindings],
+        'unrestricted_origin': (previous or {}).get('unrestricted_origin') or unrestricted_origin or 'none',
+        'unrestricted_spell_ids': [bindings.get(name) for name in result.get('third_caster_unrestricted_spells', [])],
+    }
+    return result

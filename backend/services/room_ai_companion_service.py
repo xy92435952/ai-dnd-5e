@@ -105,6 +105,9 @@ async def fill_with_ai_companions(
 
     new_ids = []
     for c in companions_data[:need]:
+        from services.spell_reference_service import SpellReferenceIndex, with_spell_identity_record
+        references = SpellReferenceIndex()
+        known, cantrips = references.choices(c.get('known_spells')), references.choices(c.get('cantrips'))
         base_scores = c.get("ability_scores", {
             "str": 10, "dex": 10, "con": 10, "int": 10, "wis": 10, "cha": 10,
         })
@@ -143,9 +146,9 @@ async def fill_with_ai_companions(
             derived=derived,
             hp_current=derived["hp_max"],
             spell_slots=spell_slots,
-            known_spells=c.get("known_spells", []),
-            cantrips=c.get("cantrips", []),
-            class_resources={POLICY_KEY: policy.model_dump()},
+            known_spells=known,
+            cantrips=cantrips,
+            class_resources=with_spell_identity_record({POLICY_KEY: policy.model_dump()}, known, cantrips),
             proficient_skills=ai_skills,
             proficient_saves=save_profs,
             personality=c.get("personality_traits", ""),

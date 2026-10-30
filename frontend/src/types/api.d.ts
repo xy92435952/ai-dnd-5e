@@ -3232,6 +3232,7 @@ export interface components {
             bonus_languages: string[];
             /**
              * Cantrips
+             * @description 建角戏法；接受现有名、已核别名或已注册的2014稳定ID。
              * @default []
              */
             cantrips: string[];
@@ -3269,6 +3270,7 @@ export interface components {
             gender_label: string;
             /**
              * Known Spells
+             * @description 建角已知法术；接受现有名、已核别名或已注册的2014稳定ID，不会解锁缺失法术。
              * @default []
              */
             known_spells: string[];
@@ -3304,7 +3306,10 @@ export interface components {
             spell_sources?: components["schemas"]["SpellSourcePolicy"] | null;
             /** Subclass */
             subclass?: string | null;
-            /** Unrestricted Spells */
+            /**
+             * Unrestricted Spells
+             * @description 本次不限学派选择；接受现有法术名或已注册的2014稳定法术ID。
+             */
             unrestricted_spells?: string[];
         };
         /** CreateRoomRequest */
@@ -3920,11 +3925,13 @@ export interface components {
             fighting_style_choice?: string | null;
             /**
              * Learned Cantrips
+             * @description 本次新学戏法的现有名、已核别名或已注册2014稳定ID。
              * @default []
              */
             learned_cantrips: string[];
             /**
              * Learned Spells
+             * @description 本次新学法术的现有名、已核别名或已注册2014稳定ID。请求原文参与幂等校验。
              * @default []
              */
             learned_spells: string[];
@@ -3943,7 +3950,10 @@ export interface components {
             spell_replacements: components["schemas"]["SpellReplacementRequest"][];
             /** Subclass Choice */
             subclass_choice?: string | null;
-            /** Unrestricted Spells */
+            /**
+             * Unrestricted Spells
+             * @description 本次新增不限学派选择；接受现有名或稳定ID，不能借别名挪动旧名额。
+             */
             unrestricted_spells?: string[];
             /**
              * Use Average Hp
@@ -5196,9 +5206,15 @@ export interface components {
         };
         /** SpellReplacementRequest */
         SpellReplacementRequest: {
-            /** New Spell */
+            /**
+             * New Spell
+             * @description 替换目标的现有名、已核别名或稳定ID；仍须符合本团来源和学习资格。
+             */
             new_spell: string;
-            /** Old Spell */
+            /**
+             * Old Spell
+             * @description 已知法术的原名、已核别名或稳定ID；按同一身份校验原学习名额。
+             */
             old_spell: string;
         };
         /** SpellRequest */

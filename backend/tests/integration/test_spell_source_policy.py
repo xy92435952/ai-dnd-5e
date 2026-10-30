@@ -154,6 +154,8 @@ async def test_legacy_cached_upgrade_is_not_revalidated_or_rewritten(client, db_
     legacy['character'].pop('spell_source_policy')
     legacy['character']['class_resources'].pop('spell_source_policy')
     legacy['level_up_details']['class_resources'].pop('spell_source_policy')
+    legacy['character']['class_resources'].pop('spell_identity_record', None)
+    legacy['level_up_details']['class_resources'].pop('spell_identity_record', None)
     state = read_gameplay_state(sample_session)
     state.progression.level_up_results[body['request_id']]['response'] = legacy
     state.rules.spell_sources = SpellSourcePolicy(**PHB)

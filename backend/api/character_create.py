@@ -198,6 +198,9 @@ async def create_player_character(
     if feature_choices:
         class_resources['feature_choices'] = feature_choices
     class_resources.update(feat_resource_defaults(feats))
+    from services.spell_reference_service import with_spell_identity_record
+    class_resources = with_spell_identity_record(class_resources, spell_choices['known_spells'], spell_choices['cantrips'], feats=feats,
+        unrestricted_origin='new_selection' if 'unrestricted_spells' in spell_choices else 'none')
 
     await validate_appearance(req, db, user_id)
     character = Character(

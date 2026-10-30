@@ -123,6 +123,11 @@ def build_level_up_update(
     spell_sources=None,
 ) -> dict:
     from services.spell_source_policy_service import learning_source_error, source_policy, feat_spell_names, POLICY_KEY
+    from services.spell_reference_service import validate_saved_spell_identity, RECORD_KEY
+    try:
+        validate_saved_spell_identity(class_resources, known_spells, cantrips)
+    except ValueError as exc:
+        raise CharacterLevelingError(409, str(exc)) from exc
     policy = source_policy(spell_sources if spell_sources is not None else (class_resources or {}).get(POLICY_KEY))
     source_error = learning_source_error([*(learned_spells or []), *(learned_cantrips or []),
         *(replacement.get('new_spell') for replacement in spell_replacements or [])], policy)
@@ -287,9 +292,16 @@ def build_level_up_update(
         spell_replacements=spell_replacements,
         available_class_spells=available_class_spells,
         available_class_cantrips=available_class_cantrips,
+        identity_record=(class_resources or {}).get(RECORD_KEY),
     )
     if 'unrestricted_spells' in spell_learning:
         next_class_resources['third_caster_unrestricted_spells'] = spell_learning['unrestricted_spells']
+    from services.spell_reference_service import with_spell_identity_record
+    next_class_resources = with_spell_identity_record(next_class_resources,
+        spell_learning['known_spells'], spell_learning['cantrips'], feats=next_feats,
+        unrestricted_origin=('saved_names' if 'third_caster_unrestricted_spells' in (class_resources or {})
+            else 'legacy_inferred' if 'unrestricted_spells' in spell_learning and old_level >= 3
+            else 'new_selection' if 'unrestricted_spells' in spell_learning else 'none'))
     if selected_feat_choice:
         try:
             validate_feat_prerequisites(
@@ -628,18 +640,36 @@ def _advance_spell_learning(
     subclass: str | None = None,
     unrestricted_spells: list[str] | None = None,
     previous_unrestricted: list[str] | None = None,
+    identity_record: dict | None = None,
 ) -> dict:
     from services.third_caster_service import is_third_caster, third_caster_known, third_caster_cantrips
     from services.third_caster_learning_service import assign_unrestricted_spells, school_is_allowed, require_mage_hand
+    from services.spell_reference_service import SpellReferenceIndex
+    catalog = {spell if isinstance(spell, str) else spell['name']: {} if isinstance(spell, str) else spell
+        for spell in available_class_spells or [] if isinstance(spell, str) or isinstance(spell, dict) and spell.get('name')}
+    for name in available_class_cantrips or []:
+        catalog.setdefault(name, {})
+    try:
+        references = SpellReferenceIndex(catalog, record=identity_record)
+        references.validate_saved_choices(known_spells)
+        references.validate_saved_choices(cantrips)
+    except ValueError as exc:
+        raise CharacterLevelingError(409, str(exc)) from exc
+    original_known, original_cantrips = list(known_spells or []), list(cantrips or [])
+    known_spells, cantrips = references.choices(known_spells), references.choices(cantrips)
+    unrestricted_spells = references.choices(unrestricted_spells)
+    if previous_unrestricted is not None:
+        previous_unrestricted = references.choices(previous_unrestricted)
     third_caster = is_third_caster(cls_key, subclass, new_level)
     preparation_type = SPELL_PREPARATION_TYPE.get(cls_key)
     if third_caster:
         preparation_type = 'known'
     elif unrestricted_spells:
         raise CharacterLevelingError(400, '当前职业没有第三施法者的不限学派名额。')
-    requested_spells = _clean_choices(learned_spells)
-    requested_cantrips = _clean_choices(learned_cantrips)
+    requested_spells = references.choices(_clean_choices(learned_spells))
+    requested_cantrips = references.choices(_clean_choices(learned_cantrips))
     requested_replacements = _clean_replacements(spell_replacements)
+    requested_replacements = [{key: references.canonical(value) for key, value in item.items()} for item in requested_replacements]
     next_known_spells = list(known_spells or [])
     next_cantrips = list(cantrips or [])
 
@@ -655,6 +685,8 @@ def _advance_spell_learning(
     )
     free_spells = []
     if third_caster:
+        if any(name not in catalog for name in next_known_spells):
+            raise CharacterLevelingError(409, '旧存档中有无法匹配当前目录的法术，请先核实；不会重新分配不限学派名额。')
         spell_capacity = max(0, third_caster_known(new_level) - len(next_known_spells))
         cantrip_capacity = max(0, third_caster_cantrips(cls_key, new_level) - len(next_cantrips))
         if len(requested_spells) != spell_capacity or len(requested_cantrips) != cantrip_capacity:
@@ -769,6 +801,9 @@ def _advance_spell_learning(
             require_mage_hand(cls_key, next_cantrips, [{'name': name} for name in (available_class_cantrips or [])])
         except ValueError as exc:
             raise CharacterLevelingError(400, str(exc)) from exc
+        result['unrestricted_spells'] = references.preserve_names(original_known, result['unrestricted_spells'])
+    result['known_spells'] = references.preserve_names(original_known, result['known_spells'])
+    result['cantrips'] = references.preserve_names(original_cantrips, result['cantrips'])
     return result
 
 
