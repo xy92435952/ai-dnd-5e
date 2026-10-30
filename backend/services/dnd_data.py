@@ -626,6 +626,7 @@ SHOP_GEAR = {
     "Thieves' Tools":     {"zh": "盗贼工具",     "cost": 25,   "weight": 1,   "consumable": False, "description": "盗贼工具（开锁/拆陷阱）"},
     "Holy Symbol":        {"zh": "圣徽",         "cost": 5,    "weight": 1,   "consumable": False, "description": "圣徽（施法聚焦）"},
     "Arcane Focus":       {"zh": "奥术法器",     "cost": 10,   "weight": 1,   "consumable": False, "description": "奥术法器（施法聚焦）"},
+    "Diamond Dust (100 gp)": {"zh": "钻石粉（100金币）", "cost": 100, "weight": 0, "consumable": False, "description": "石皮术的专用材料；每次施放消耗一份。"},
     "Component Pouch":    {"zh": "材料包",       "cost": 25,   "weight": 2,   "consumable": False, "description": "材料包（施法材料）"},
     "Grappling Hook":     {"zh": "抓钩",         "cost": 2,    "weight": 4,   "consumable": False, "description": "抓钩"},
     "Oil (flask)":        {"zh": "灯油",         "cost": 1,    "weight": 1,   "consumable": True,  "description": "灯油（可泼洒引燃，5尺区域2d6火焰伤害）"},

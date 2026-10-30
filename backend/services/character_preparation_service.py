@@ -8,7 +8,7 @@ receive a new opportunity after their next eligible long rest.
 from fastapi import HTTPException
 
 from models import GameLog
-from services.character_rest_service import advance_character_time
+from services.character_rest_service import advance_character_time_in_session
 from services.character_roster import CharacterRoster
 from services.dnd_rules import SPELL_PREPARATION_TYPE, _normalize_class
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
@@ -64,7 +64,7 @@ async def apply_preparation(db, session, character, result):
                                 resting=True, preparing_spells=True)
     party = await CharacterRoster(db, session).party()
     for member in party:
-        advance_character_time(member, timing["elapsed_minutes"])
+        await advance_character_time_in_session(db, session, member, timing["elapsed_minutes"])
     state = read_gameplay_state(session)
     state.rests.preparation_windows.pop(str(character.id), None)
     if timing["interrupted"]:

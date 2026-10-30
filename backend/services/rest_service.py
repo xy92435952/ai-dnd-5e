@@ -11,7 +11,7 @@ from services.character_roster import CharacterRoster
 from services.gameplay_domain import controller_for, read_gameplay_state, write_gameplay_state
 from services.state_revision_service import commit_revisioned
 from services.world_state_service import advance_world_time, effective_rest_conditions
-from services.character_rest_service import advance_character_time, spend_hit_dice
+from services.character_rest_service import advance_character_time_in_session, spend_hit_dice
 from services.combat_ai_control_service import ai_combat_driver_user_id
 
 
@@ -162,7 +162,7 @@ async def take_party_rest(*, db, session, user_id: str, rest_type: str, request:
     results = []
     conditions = effective_rest_conditions(session, state)
     for character in party:
-        expired = advance_character_time(character, timing["elapsed_minutes"])
+        expired = await advance_character_time_in_session(db, session, character, timing["elapsed_minutes"])
         if interrupted or character.id in ineligible:
             result = _interrupted_rest_result(character, rest_type)
             result["ineligible_reason"] = ineligible.get(character.id)

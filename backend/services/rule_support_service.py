@@ -17,6 +17,7 @@ NARRATIVE = {'Mage Hand', 'Light', 'Prestidigitation', 'Druidcraft', 'Minor Illu
 # These descriptions promise specific mechanics which a generic status cannot
 # reproduce. Enable each only when its own executor and persistence are present.
 MISSING = {
+    'Stoneskin': '材料扣费与持续效果执行器正在内部验收；完整伤害来源、自愿目标及施法成分尚待补齐，暂不开放施放。',
     'Mass Heal': '共享治疗池的分配流程正在补齐，不能按每个目标各恢复700点结算。',
     'Delayed Blast Fireball': '蓄能、触碰与延迟引爆流程正在补齐。',
     'Regenerate': '一分钟施法与逐回合再生流程正在补齐。',
@@ -46,6 +47,8 @@ def spell_support(name, spell):
         return support_entry('unsupported', MISSING[canonical])
     from services.combat_core_spell_service import core_spell_kind
     core = core_spell_kind(canonical, spell)
+    if core == 'stoneskin':
+        return support_entry('unsupported', MISSING['Stoneskin'])
     if core == 'banishment':
         return support_entry('simplified', '选择60尺内可见生物进行魅力豁免；4环一个目标，每升一环增加一个。提前结束专注会返场；维持十轮后，本位面原生目标返场，异位面原生目标离场并保留角色与世界记录。',
             combat_mode='action', limitations=[

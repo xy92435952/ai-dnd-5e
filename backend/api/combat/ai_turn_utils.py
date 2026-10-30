@@ -282,7 +282,11 @@ async def resolve_ai_end_of_turn(db, **kwargs):
     if finish_ai_action(kwargs.get('combat'), actor):
         return []
     sources = await load_spell_sources(db, kwargs['session'], actor, kwargs.get('enemies', []))
-    return tick_ai_actor_conditions(**kwargs, spell_sources=sources)
+    logs = tick_ai_actor_conditions(**kwargs, spell_sources=sources)
+    if not kwargs.get('is_enemy') and actor:
+        from services.stoneskin_service import advance_stoneskin_clock
+        await advance_stoneskin_clock(db, kwargs['session'], actor)
+    return logs
 
 
 def tick_ai_actor_conditions(

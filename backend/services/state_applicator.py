@@ -49,7 +49,7 @@ from services.state_log_service import append_session_history, write_game_logs
 from services.graphs.dm_agent_output_validator import validate_dm_output_adjudication
 from schemas.gameplay import WorldPatch
 from services.world_state_service import apply_world_patch, advance_world_time
-from services.character_rest_service import advance_character_time
+from services.character_rest_service import advance_character_time_in_session
 
 logger = logging.getLogger(__name__)
 
@@ -129,7 +129,7 @@ class StateApplicator:
         if minutes and not session.combat_active:
             advance_world_time(session, minutes, source_action_id=source_action_id)
             for character in present_characters:
-                advance_character_time(character, minutes)
+                await advance_character_time_in_session(self.db, session, character, minutes)
         if patch.entities or patch.facts or patch.rest_conditions is not None or patch.location_rest_conditions:
             if patch.entities:
                 from services.world_entity_reconciliation import canonicalize_npc_patch

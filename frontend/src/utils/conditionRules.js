@@ -31,6 +31,7 @@ const CONDITION_LABELS = {
   burning: '燃烧',
   webbed: '蛛网束缚',
   mage_armor: '魔法护甲',
+  stoneskin: '石皮术',
   blessed: '祝福',
   bless: '祝福',
   baned: '灾祸术',
@@ -117,6 +118,7 @@ const CONDITION_RULES = {
 
 const BENEFICIAL_RULES = {
   mage_armor: '基础 AC 采用 13＋敏捷；与其他基础公式取较高值，可持盾，穿甲时结束。无需专注，最多持续 8 小时。',
+  stoneskin: '对非魔法钝击、穿刺和斩击伤害具有抗性；魔法伤害不因此减半。由施法者维持专注，至多 1 小时；同名效果不叠加。',
   blessed: '激活期间，攻击和豁免获得额外骰。',
   bless: '激活期间，攻击和豁免获得额外骰。',
   resistance: '激活期间，豁免检定获得额外骰。',
@@ -473,7 +475,7 @@ export function formatConditionWithDuration(condition, durations = {}) {
   }
   const label = conditionLabel(key)
   const duration = conditionDuration(condition, key, durations)
-  return duration ? `${label} (${key === 'mage_armor' ? mageArmorDuration(duration) : formatShortDuration(duration)})` : label
+  return duration ? `${label} (${['mage_armor', 'stoneskin'].includes(key) ? longSpellDuration(duration) : formatShortDuration(duration)})` : label
 }
 
 export function formatConditionExpiryLog(message = '') {
@@ -616,7 +618,7 @@ function conditionSummary(condition, durations = {}) {
   const beneficial = Object.prototype.hasOwnProperty.call(BENEFICIAL_RULES, key)
   const label = conditionLabel(key)
   const rule = BENEFICIAL_RULES[key] || CONDITION_RULES[key] || '状态已生效；查看日志确认具体来源和持续时间。'
-  const durationText = duration ? ` 持续：${key === 'mage_armor' ? mageArmorDuration(duration) : `${duration} 轮`}。` : ''
+  const durationText = duration ? ` 持续：${['mage_armor', 'stoneskin'].includes(key) ? longSpellDuration(duration) : `${duration} 轮`}。` : ''
 
   return {
     key,
@@ -691,7 +693,7 @@ function conditionImpactSourceLabel(condition, key, durations = {}) {
     return level ? `${label} ${level}` : label
   }
   const duration = conditionDuration(condition, key, durations)
-  return duration ? `${label} (${key === 'mage_armor' ? mageArmorDuration(duration) : formatShortDuration(duration)})` : label
+  return duration ? `${label} (${['mage_armor', 'stoneskin'].includes(key) ? longSpellDuration(duration) : formatShortDuration(duration)})` : label
 }
 
 function exhaustionSummary(condition, durations = {}) {
@@ -819,7 +821,7 @@ function conditionLabel(key) {
     .join(' ')
 }
 
-function mageArmorDuration(rounds) {
+function longSpellDuration(rounds) {
   if (rounds >= 600 && rounds % 600 === 0) return `${rounds / 600} 小时`
   if (rounds >= 10) return `约 ${Math.ceil(rounds / 10)} 分钟`
   return `${rounds} 轮`

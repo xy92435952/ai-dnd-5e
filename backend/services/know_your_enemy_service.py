@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from schemas.gameplay import FactVisibility, WorldFact
 from services.battle_master_service import battle_master_level
 from services.character_roster import CharacterRoster
-from services.character_rest_service import advance_character_time
+from services.character_rest_service import advance_character_time_in_session
 from services.dnd_rules import _normalize_class, get_effective_derived, get_incapacitating_reasons, normalize_conditions
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.weapon_bond_service import plane_of, read
@@ -151,7 +151,7 @@ async def observe_enemy(db, session, actor, request):
     timing = advance_world_time(session, 1, source_action_id=request.request_id, observing=True,
         observation_validator=continuous)
     for member in await CharacterRoster(db, session).party():
-        advance_character_time(member, timing['elapsed_minutes'])
+        await advance_character_time_in_session(db, session, member, timing['elapsed_minutes'])
     current = next((row for row in await observation_targets(db, session, actor) if row['id'] == request.target_id), None)
     completed = (not timing['interrupted'] and timing['elapsed_minutes'] >= 1 and current is not None
         and not get_incapacitating_reasons(actor) and _accessible(actor, current, request.method))

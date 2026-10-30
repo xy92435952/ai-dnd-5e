@@ -14,6 +14,7 @@ from services.combat_movement_cost_service import build_movement_path_cells
 from services.combat_tactical_service import terrain_kind, WALL_TERRAIN, TOTAL_COVER_TERRAIN
 
 CORE_NAMES = {
+    'stoneskin': 'stoneskin', '石皮': 'stoneskin', '石皮术': 'stoneskin',
     'banishment': 'banishment', '驱逐术': 'banishment', '放逐术': 'banishment',
     'dispel magic': 'dispel', '消除魔法': 'dispel', '驱散魔法': 'dispel',
     'mage armor': 'mage_armor', '魔法护甲': 'mage_armor', '法师护甲': 'mage_armor',
@@ -86,6 +87,10 @@ async def validate_core_spell(db, *, name, spell, caster, caster_id, positions, 
         from services.dispel_magic_service import validate_dispel_target
         return await validate_dispel_target(db, session=session, caster=caster, caster_id=caster_id,
             target_ids=target_ids, enemies=enemies, positions=positions, grid=grid)
+    if kind == 'stoneskin':
+        from services.stoneskin_service import validate_stoneskin
+        return await validate_stoneskin(db, session=session, caster=caster, caster_id=caster_id,
+            target_ids=target_ids, positions=positions, grid=grid)
     if kind == 'mage_armor':
         from services.mage_armor_service import validate_mage_armor
         return await validate_mage_armor(db, session=session, caster=caster, caster_id=caster_id,
@@ -163,7 +168,16 @@ async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_
         from services.dispel_magic_service import apply_dispel_magic
         return await apply_dispel_magic(db, caster=caster or await resolve_target(db, enemies, caster_id),
             target=await resolve_target(db, enemies, target_ids[0]), spell_level=spell_level,
-            spell_mod=spell_mod, roller=roller or roll_dice)
+            spell_mod=spell_mod, roller=roller or roll_dice, session=session)
+    if kind == 'stoneskin':
+        from services.stoneskin_service import apply_stoneskin
+        target = await resolve_target(db, enemies, target_ids[0])
+        result.target_state = apply_stoneskin(caster or await resolve_target(db, enemies, caster_id),
+            target, spell_level=spell_level)
+        result.target_new_hp = field(target, 'hp_current')
+        result.condition_name = 'stoneskin'
+        result.dice_detail = {'mechanical_summary': f"{field(target, 'name')}获得石皮术：非魔法钝击、穿刺、斩击抗性；专注至多1小时，已消耗100金币钻石粉。"}
+        return result
     if kind == 'mage_armor':
         from services.mage_armor_service import apply_mage_armor
         target = await resolve_target(db, enemies, target_ids[0])

@@ -1,0 +1,127 @@
+"""2014 Stoneskin execution; admission remains gated until all paths are audited.
+
+Each cast owns one clock on the caster's concentration instance. The target's
+duration is a display projection, never a second clock or a restoration stack.
+"""
+from uuid import uuid4
+
+from fastapi import HTTPException
+from sqlalchemy.orm.attributes import flag_modified
+
+from services.combat_core_spell_service import field, put
+from services.combat_concentration_effect_service import (
+    _source_map, _set_source_map, track_concentration_condition,
+)
+from services.concentration_identity_service import INSTANCE_KEY
+from services.spell_effect_identity_service import same_effect_spell
+
+SPELL = {'spell_name': 'Stoneskin'}
+
+
+def _save_resources(entity, resources):
+    put(entity, 'class_resources', resources)
+    if hasattr(entity, '_sa_instance_state'):
+        flag_modified(entity, 'class_resources')
+
+
+def project_stoneskin(target):
+    """Same spell never stacks; each remaining source keeps its own paid clock."""
+    records = [r for r in _source_map(target).get('stoneskin', [])
+               if r.get('clock') == 'caster_turn' and r.get('duration_rounds', 0) > 0]
+    conditions = [c for c in field(target, 'conditions', []) or [] if c != 'stoneskin']
+    durations = dict(field(target, 'condition_durations', {}) or {})
+    if records:
+        record = records[-1]
+        conditions.append('stoneskin')
+        durations['stoneskin'] = {key: record[key] for key in
+            ('spell_name', 'spell_identity', 'spell_level', 'duration_rounds', 'clock')}
+        durations['stoneskin']['source_id'] = record['caster_id']
+    else:
+        durations.pop('stoneskin', None)
+    put(target, 'conditions', conditions)
+    put(target, 'condition_durations', durations)
+
+
+async def validate_stoneskin(db, *, session, caster, caster_id, target_ids, positions, grid):
+    from services.character_roster import CharacterRoster
+    from services.combat_grid_service import chebyshev_distance
+    from services.dispel_magic_service import dispel_path_blocked
+    from services.weapon_bond_service import plane_of
+    if session is None or isinstance(caster, dict):
+        raise HTTPException(400, '石皮术的非队伍生物自愿目标流程尚未接入。')
+    ids = list(dict.fromkeys(str(i) for i in (target_ids or [caster_id])))
+    if len(ids) != 1:
+        raise HTTPException(400, '石皮术需要选择一名自愿目标。')
+    party = {str(c.id): c for c in await CharacterRoster(db, session).party()}
+    target = party.get(ids[0])
+    if target is None:
+        raise HTTPException(400, '请选择自己或队伍角色作为石皮术目标。')
+    if ('dead' in (target.conditions or [])
+            or int((target.death_saves or {}).get('failures', 0)) >= 3):
+        raise HTTPException(400, '石皮术不能施放于已经死亡的目标。')
+    origin, point = positions.get(str(caster_id)), positions.get(ids[0])
+    if (not origin or not point or chebyshev_distance(origin, point) > 1
+            or dispel_path_blocked(grid, origin, point)):
+        raise HTTPException(400, '石皮术需要触及目标（5尺内且没有实体阻隔）。')
+    if plane_of(caster, session) != plane_of(target, session):
+        raise HTTPException(400, '石皮术目标必须位于同一位面。')
+    # Party consent follows the existing beneficial-spell convention for this
+    # internal executor. Explicit multiplayer consent is still an admission gate.
+    return ids
+
+
+def apply_stoneskin(caster, target, *, spell_level):
+    resources = dict(field(caster, 'class_resources', {}) or {})
+    instance = dict(resources.get(INSTANCE_KEY) or {})
+    if (not instance.get('id') or instance.get('spell_name') != field(caster, 'concentration')
+            or not same_effect_spell(instance, SPELL)):
+        raise HTTPException(409, '石皮术缺少已建立的专注实例。')
+    effect_id = uuid4().hex
+    instance['timed_effect'] = {'condition': 'stoneskin', 'effect_id': effect_id,
+        'target_id': str(field(target, 'id')), 'duration_rounds': 600}
+    resources[INSTANCE_KEY] = instance
+    _save_resources(caster, resources)
+    track_concentration_condition(target, 'stoneskin', caster_id=str(field(caster, 'id')),
+        spell_name='Stoneskin', condition_preexisting='stoneskin' in (field(target, 'conditions', []) or []),
+        spell_level=spell_level)
+    sources = _source_map(target)
+    record = next(r for r in sources['stoneskin'] if r['caster_id'] == str(field(caster, 'id')))
+    record.update(clock='caster_turn', duration_rounds=600, effect_id=effect_id)
+    _set_source_map(target, sources)
+    project_stoneskin(target)
+    return {'target_id': str(field(target, 'id')), 'target_name': field(target, 'name'),
+        'hp_current': field(target, 'hp_current'), 'new_hp': field(target, 'hp_current'),
+        'conditions': field(target, 'conditions'), 'condition_durations': field(target, 'condition_durations')}
+
+
+async def advance_stoneskin_clock(db, session, caster, *, elapsed_rounds=1):
+    """Called once per caster turn or elapsed world interval, in its transaction.
+
+    Ready concentration has no timed_effect until release. Replaced casts cannot be
+    ended by an old target clock, even when the new spell has the same name.
+    """
+    resources = dict(field(caster, 'class_resources', {}) or {})
+    instance = dict(resources.get(INSTANCE_KEY) or {})
+    timer = dict(instance.get('timed_effect') or {})
+    if (session is None or timer.get('condition') != 'stoneskin'
+            or instance.get('spell_name') != field(caster, 'concentration')
+            or not same_effect_spell(instance, SPELL)):
+        return []
+    from models import Character
+    target = await db.get(Character, timer['target_id'])
+    sources = _source_map(target) if target is not None else {}
+    record = next((r for r in sources.get('stoneskin', [])
+                   if r.get('effect_id') == timer['effect_id']), None)
+    remaining = max(0, timer['duration_rounds'] - max(0, int(elapsed_rounds)))
+    if record is None or remaining == 0:
+        from services.combat_concentration_effect_service import set_concentration_with_cleanup
+        return await set_concentration_with_cleanup(db, session, caster, None)
+    timer['duration_rounds'] = remaining
+    instance['timed_effect'] = timer
+    resources[INSTANCE_KEY] = instance
+    _save_resources(caster, resources)
+    record['duration_rounds'] = remaining
+    # Caster can also be the target: reload the ledger after updating its clock.
+    _set_source_map(target, sources)
+    project_stoneskin(target)
+    return []

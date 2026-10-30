@@ -14,6 +14,16 @@ def advance_character_time(character, minutes: int) -> list[str]:
     return tick_character_conditions(character, elapsed_rounds=minutes * 10)
 
 
+async def advance_character_time_in_session(db, session, character, minutes):
+    removed = advance_character_time(character, minutes)
+    from services.stoneskin_service import advance_stoneskin_clock
+    changes = await advance_stoneskin_clock(db, session, character, elapsed_rounds=max(0, minutes) * 10)
+    for change in changes:
+        if change.get('target_id') == str(character.id):
+            removed.extend(change.get('removed_conditions', []))
+    return list(dict.fromkeys(removed))
+
+
 def spend_hit_dice(character, count: int, *, roller=None) -> dict:
     roller = roller or roll_dice
     derived = character.derived or {}

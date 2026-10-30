@@ -258,6 +258,9 @@ def clear_concentration_sources_from_target(
         _set_conditions(target, conditions)
         _set_durations(target, durations)
         _set_source_map(target, sources)
+        if any(r.get('clock') == 'caster_turn' for r in sources.get('stoneskin', [])) or 'stoneskin' in removed_conditions:
+            from services.stoneskin_service import project_stoneskin
+            project_stoneskin(target)
     return removed_conditions
 
 

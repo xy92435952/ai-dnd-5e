@@ -22,6 +22,8 @@ def tick_character_conditions(char, *, elapsed_rounds: int = 1, turn_end: bool =
     for condition in list(durations.keys()):
         if condition not in active_conditions:
             continue
+        if condition == 'stoneskin' and isinstance(durations[condition], dict) and durations[condition].get('clock') == 'caster_turn':
+            continue  # This projection is advanced once on its caster, not its target.
         # End-of-turn ticks must not expire effects whose boundary is turn start.
         # Larger elapsed-time ticks (travel/rest) still expire these normally.
         if turn_end and elapsed_rounds == 1 and _expires_at_turn_start(condition, durations[condition]):
@@ -87,6 +89,8 @@ def tick_enemy_conditions(enemy: dict[str, Any]) -> list[str]:
     for condition in list(durations.keys()):
         if condition not in active_conditions:
             continue
+        if condition == 'stoneskin' and isinstance(durations[condition], dict) and durations[condition].get('clock') == 'caster_turn':
+            continue  # This projection is advanced once on its caster, not its target.
         remaining = _decrement_duration_value(durations[condition])
         if remaining is None:
             continue

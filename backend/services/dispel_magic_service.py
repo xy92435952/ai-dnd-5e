@@ -166,6 +166,10 @@ def end_spell_source(target, group):
             if not _source_map(target).get(condition):
                 put(target, 'conditions', [c for c in field(target, 'conditions', []) or [] if c != condition])
 
+    if any(ref[1] == 'stoneskin' for ref in group['refs']):
+        from services.stoneskin_service import project_stoneskin
+        project_stoneskin(target)
+
 
 def dispel_check(caster, dc, spell_mod, roller):
     from services.dnd_character_rules import get_ability_check_disadvantage_reasons, get_effective_derived
@@ -198,7 +202,7 @@ def dispel_check(caster, dc, spell_mod, roller):
         'dc': dc, 'total': total, 'success': total >= dc}
 
 
-async def apply_dispel_magic(db, *, caster, target, spell_level, spell_mod, roller):
+async def apply_dispel_magic(db, *, caster, target, spell_level, spell_mod, roller, session=None):
     from services.combat_spell_application_service import SpellApplicationResult
     from services.dnd_rules import get_effective_derived, get_temporary_hp
     outcomes, summaries = [], []
@@ -218,6 +222,13 @@ async def apply_dispel_magic(db, *, caster, target, spell_level, spell_mod, roll
             detail = '自动解除' if check is None else f"检定 {check['total']} / DC {check['dc']}，{'解除' if success else '未解除'}"
             summaries.append(f"{group['spell_name']}（{level}环）：{detail}")
         outcomes.append(outcome)
+    if session is not None:
+        from models import Character
+        from services.stoneskin_service import advance_stoneskin_clock
+        for source_id in {o['source_id'] for o in outcomes if o['spell_name'] == 'Stoneskin' and o['status'] == 'ended'}:
+            owner = await db.get(Character, source_id)
+            if owner is not None:
+                await advance_stoneskin_clock(db, session, owner, elapsed_rounds=0)
     for entity in (target, caster):
         if hasattr(entity, '_sa_instance_state'):
             for key in ('conditions', 'condition_durations', 'class_resources'):

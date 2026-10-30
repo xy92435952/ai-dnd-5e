@@ -98,6 +98,8 @@ async def advance_exploration_action(db, session, source_id):
         advance_world_time(session, rounds // 10, source_action_id=source_id)
     for member in await CharacterRoster(db, session).party():
         tick_character_conditions(member, turn_end=False)
+        from services.stoneskin_service import advance_stoneskin_clock
+        await advance_stoneskin_clock(db, session, member)
 
 
 async def resolve_armor_command(db, session, caster, req, *, combat=None):

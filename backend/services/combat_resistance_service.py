@@ -33,6 +33,9 @@ def condition_damage_resistances(conditions: list[Any] | tuple[Any, ...] | set[A
     }
     resistances: set[str] = set()
     for condition in keys:
+        if condition == 'stoneskin':
+            resistances.update('nonmagical_' + kind for kind in PHYSICAL_DAMAGE_TYPES)
+            continue
         if condition in ALL_DAMAGE_RESISTANCE_CONDITIONS:
             resistances.add(ALL_DAMAGE_RESISTANCE)
             continue
