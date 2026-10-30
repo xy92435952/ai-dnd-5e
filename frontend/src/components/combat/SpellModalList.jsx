@@ -6,6 +6,7 @@ import { SpellIcon, HeartIcon } from '../Icons'
 import { buildConditionImpactTags } from '../../utils/conditionRules'
 import { buildSpellAttackDefenseSummary, buildSpellSaveDefenseSummary } from '../../utils/spellCastPlan'
 import { buildSpellRuleBadges, buildSpellRulePreview } from '../../utils/spellRuleBadges'
+import { spellMaterialReason, spellMaterialSummary } from '../../utils/spellMaterials'
 
 export default function SpellModalList({
   level,
@@ -102,6 +103,9 @@ export default function SpellModalList({
               </div>
             )}
             {spell.desc && <p className="spell-modal-list-desc">{spell.desc}</p>}
+            {spell.material_component && <p className="spell-modal-list-desc is-material" aria-label={`施法材料 ${spell.name}`}>
+              {spellMaterialReason(spell, caster) || spellMaterialSummary(spell)}
+            </p>}
             <RuleSupportNote support={spell.support} expanded={isSel} />
           </div>
         )

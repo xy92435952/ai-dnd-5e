@@ -1,5 +1,6 @@
 import { isBanishment, isBanished } from '../../utils/banishment'
 import { spellRayCount } from '../../utils/spellRays'
+import { spellMaterialReason } from '../../utils/spellMaterials'
 
 export default function ReadySpellControl({ spell, level, targetId, playerId, combat, slots,
   metamagic, disabled, onReady, rayTargeting }) {
@@ -21,7 +22,7 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
     : actor?.conditions?.includes('silenced') ? '沉默中无法准备需要言语成分的法术'
     : actor?.class_resources?.wild_shape_active && (actor.level || 1) < 18 ? '野性变身中不能准备法术'
     : spell.level > 0 && !(slots?.[slot] > 0) ? '没有所选环级的法术位'
-    : ''
+    : spellMaterialReason(spell, actor)
   return <div className="spell-modal-actions" aria-label="准备所选法术">
     <button type="button" className="btn-fantasy" disabled={Boolean(reason)} title={reason || '消耗动作准备，目标移动时再选择是否释放'}
       onClick={() => rays && rayTargeting ? onReady(spell, spell.level === 0 ? 0 : level, targetId, { ray_targeting: rayTargeting }) : onReady(spell, spell.level === 0 ? 0 : level, targetId)}>准备【{spell.name}】</button>

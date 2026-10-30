@@ -1,0 +1,40 @@
+import { describe, it, expect } from 'vitest'
+import { spellMaterialReason, spellMaterialSummary } from '../spellMaterials'
+
+const spell = { material_component: { spell_id: '5e_2014:spell:mage-armor', label: '鞣制皮革', items: ['Cured Leather', '鞣制皮革'],
+  focus_classes: ['Wizard', 'Sorcerer'], cost_gp: 0, consumed: false } }
+
+describe('server material previews', () => {
+  it.each([
+    ['Fighter', 'Component Pouch', true], ['Rogue', 'Arcane Focus', false],
+    ['Wizard', 'Arcane Focus', true], ['法师', '奥术法器', true],
+    ['术士', 'Arcane Focus', true], ['Fighter', '鞣制皮革', true],
+    ['Wizard', { name: 'Component Pouch', quantity: 0 }, false],
+    ['Wizard', { name: 'Component Pouch', quantity: '1' }, false],
+    ['Wizard', { name: 'Component Pouch', quantity: true }, false],
+    ['Wizard', { name: 'Component Pouch', quantity: null }, false],
+    ['Wizard', { name: 'Component Pouch', quantity: 1 }, true],
+  ])('checks class and inventory without writing', (char_class, item, allowed) => {
+    const caster = { char_class, equipment: { gear: [item] } }
+    const before = JSON.stringify(caster)
+    expect(spellMaterialReason(spell, caster) === '').toBe(allowed)
+    expect(JSON.stringify(caster)).toBe(before)
+  })
+
+  it('describes consumed materials and never treats gold or a focus as payment', () => {
+    const priced = { material_component: { ...spell.material_component,
+      label: '价值100金币的钻石粉', items: ['Diamond Dust (100 gp)'], cost_gp: 100, consumed: true } }
+    expect(spellMaterialReason(priced, { char_class: 'Wizard', equipment: { gold: 9999, gear: ['Arcane Focus'] } })).toContain('不能替代')
+    expect(spellMaterialSummary(priced)).toContain('每次施法消耗')
+    expect(spellMaterialSummary(spell)).toContain('不消耗')
+  })
+
+  it('does not invent requirements for unaudited definitions', () => {
+    expect(spellMaterialReason({}, {})).toBe('')
+    expect(spellMaterialSummary({})).toBe('')
+    expect(spellMaterialReason(spell, null)).toContain('尚未载入')
+    expect(spellMaterialReason(spell, {})).toContain('尚未载入')
+    expect(spellMaterialReason(spell, { spell_material_status: { '5e_2014:spell:mage-armor': null } })).toBe('')
+    expect(spellMaterialReason(spell, { spell_material_status: { '5e_2014:spell:mage-armor': '缺少材料包' } })).toBe('缺少材料包')
+  })
+})

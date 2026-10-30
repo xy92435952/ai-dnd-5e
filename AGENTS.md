@@ -1,6 +1,6 @@
 # AGENTS.md — AI 跑团平台项目档案
 
-> 当前Goal3.1-E（active）：2026-10-31：E00-3b第三批接通pending/Ready/反制/AI逐束的稳定身份续行，保留原名称、专注标记和父回执；修复敌方Ready在等待防御时改名导致0伤害。后端20文件670项、前端6文件150项和strict lint/build/OpenAPI113/types通过；独立库4例经3个HTTP进程恢复、单次费用和双账号HTTP控制交接已验。活动效果结束链、未绑定升级回执及未决UI/双浏览器联合验收待续；E00-3与135项完整验收未完成，仅本地，详见docs/eldritch-e-implementation.md。
+> 当前Goal3.1-E（active）：2026-11-01批次：E00-4a首个增量完成，魔法护甲检查普通材料/法器资格，未付确认重验、已付Ready及旧回执不重收；有价消耗材料目前仅成本契约，石皮仍unsupported。后端14文件359、前端5文件62、lint/build/OpenAPI113/types通过；隔离库3进程、桌面/390px真实购买/响应丢失重试/未决恢复已验。4a尚需真实消耗链、持握和后续材料定义，4b–4d待续；E保持active，135项完整验收仍0，F/G未开始，仅本地。详见docs/eldritch-e-implementation.md。
 
 > B07/D最终审计（2026-10-30，仅本地）：192项官方目录已落逐项来源/执行与缺口/估算/依赖，现有45+1项五维审查；学习12项与S01–S04来源门禁见docs/eldritch-spell-learning-audit.md。最终相关47项通过，清单离线可重建。本地提交后结束D并创建E00，E包含PHB132+现有3项XGE修复，扩展剩余57项仍归Goal9–12。原五天E窗口不再预测完整交付，E/F/G按批次验收顺延。完整战士/三书未完成，未推送部署；下方检查点仅历史。
 
@@ -626,6 +626,7 @@ npm run dev
 6. **JSON 字段修改必须显式持久化**
    - 修改 `game_state`、`campaign_state`、`turn_states`、`derived` 等 JSON 列时，遵守 `docs/json-field-convention.md`
    - 浅拷贝、重新赋值，并在嵌套修改后调用 `flag_modified`
+   - 新施法的材料计划必须在资源支付前校验，并在同一事务内应用；未付pending确认重验，已付Ready/续行及原回执重放不得补收材料。未知材料定义不代表无需材料；战斗公开快照只提供资格结果，不附加完整背包。
 
 7. **发布结论必须绑定证据**
    - 本地门禁：后端 pytest、前端 Vitest、Vite build、OpenAPI/type 同步

@@ -498,9 +498,16 @@ async def resolve_ai_spell_action(
                     legal_targets=all_characters if is_enemy else enemies_alive, ready_cast=ready_cast)
             except HTTPException:
                 return None
+        from services.spell_material_service import plan_spell_material, pay_spell_material
+        try:
+            material_plan = None if ready_cast else plan_spell_material(caster, spell_data)
+        except HTTPException:
+            return None
         if not is_cantrip and caster and not (ready_cast or {}).get('slot_already_consumed'):
             if not consume_ai_spell_slot(caster, spell_level):
                 return None
+        pay_spell_material(caster, material_plan)
+        if material_plan or (not is_cantrip and caster and not (ready_cast or {}).get('slot_already_consumed')):
             _persist_enemy_caster_state(
                 session=session,
                 state=state,

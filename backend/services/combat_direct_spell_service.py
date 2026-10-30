@@ -265,6 +265,8 @@ async def cast_direct_spell(
     except BardicInspirationError as exc:
         raise CombatDirectSpellError(exc.status_code, exc.detail) from exc
 
+    from services.spell_material_service import plan_spell_material, pay_spell_material
+    material_plan = None if ready_cast else plan_spell_material(caster, spell)
     spell_resource = None
     if skip_slot_consumption:
         new_slots = dict(caster.spell_slots or {})
@@ -294,6 +296,7 @@ async def cast_direct_spell(
                 raise CombatDirectSpellError(exc.status_code, exc.detail) from exc
             caster.spell_slots = new_slots
 
+    pay_spell_material(caster, material_plan)
     if ready_cast:
         spell_name = ready_cast['spell_name']
     if spell.get("concentration"):

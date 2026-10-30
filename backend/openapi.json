@@ -3343,6 +3343,27 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "spell_material_status": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spell Material Status"
           }
         },
         "required": [

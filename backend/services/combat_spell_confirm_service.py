@@ -199,6 +199,10 @@ async def confirm_pending_spell(
         bardic_target_id=bardic_target_id,
     )
 
+    from services.spell_material_service import plan_spell_material, pay_spell_material, material_receipt
+    material_plan = None
+    if not resolution and not pending.get('cast_costs_paid') and not pending.get('slot_already_consumed'):
+        material_plan = plan_spell_material(caster, spell)
     spell_resource = resolution.get('spell_resource') if resolution else None
     if pending.get("slot_already_consumed"):
         new_slots = dict(caster.spell_slots or {})
@@ -218,6 +222,9 @@ async def confirm_pending_spell(
         )
         caster.spell_slots = new_slots
 
+    pay_spell_material(caster, material_plan)
+    if material_plan:
+        pending['material_cost'] = material_receipt(material_plan)
     concentration_effect_updates: list[dict[str, Any]] = resolution.get('concentration_effect_updates', []) if resolution else []
     if spell.get("concentration") and not resolution:
         concentration_effect_updates = await set_concentration_with_cleanup(

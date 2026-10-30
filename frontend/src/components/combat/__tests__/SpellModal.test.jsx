@@ -3,6 +3,27 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import SpellModal from '../SpellModal'
 
 describe('SpellModal', () => {
+  it('blocks missing materials for cast and Ready, then recovers from a fresh server snapshot', async () => {
+    const spell = { name: '魔法护甲', name_en: 'Mage Armor', level: 1, type: 'utility', casting_time: 'action',
+      material_component: { spell_id: '5e_2014:spell:mage-armor', label: '鞣制皮革',
+        items: ['Cured Leather'], focus_classes: ['Wizard', 'Sorcerer'], consumed: false, cost_gp: 0 } }
+    const hero = { id: 'p', char_class: 'Fighter', spell_material_status: { '5e_2014:spell:mage-armor': '缺少施法材料：鞣制皮革；可使用材料包。' } }
+    const props = { spells: [spell], slots: { '1st': 2 }, quickPick: spell.name, playerId: 'p', selectedTarget: 'ally',
+      combat: { entities: { p: hero, ally: { id: 'ally', name: '同伴', is_enemy: false, hp_current: 20 } } },
+      onCast: vi.fn(), onReady: vi.fn(), onClose: vi.fn() }
+    const { rerender } = render(<SpellModal {...props} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: /施放/ })).toBeDisabled())
+    expect(screen.getByRole('button', { name: '准备【魔法护甲】' })).toBeDisabled()
+    expect(screen.getByLabelText('施法材料 魔法护甲')).toHaveTextContent('缺少施法材料')
+    rerender(<SpellModal {...props} combat={{ entities: { ...props.combat.entities,
+      p: { ...hero, spell_material_status: { '5e_2014:spell:mage-armor': null } } } }} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: /施放/ })).toBeEnabled())
+    expect(screen.getByRole('button', { name: '准备【魔法护甲】' })).toBeEnabled()
+    expect(screen.getByLabelText('施法材料 魔法护甲')).toHaveTextContent('不消耗')
+    fireEvent.click(screen.getByRole('button', { name: /施放/ }))
+    expect(props.onCast).toHaveBeenCalledTimes(1)
+  })
+
   it('blocks stale casting and Ready when the current spell list no longer contains the selection', async () => {
     const spell = { name: '魔法飞弹', name_en: 'Magic Missile', level: 1, type: 'damage', casting_time: 'action' }
     const props = { slots: { '1st': 2 }, quickPick: spell.name, playerId: 'p', selectedTarget: 'e',

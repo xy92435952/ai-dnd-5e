@@ -178,6 +178,9 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
         from services.combat_ray_spell_service import is_ray_spell
         if spell_admission_error(name, spell):
             continue
+        from services.spell_material_service import material_error
+        if material_error(actor, spell):
+            continue
         level = _available_spell_level(actor, spell)
         kind = spell.get('type')
         if level is None or spell.get('casting_time', 'action') not in {'action', 'bonus_action'}:

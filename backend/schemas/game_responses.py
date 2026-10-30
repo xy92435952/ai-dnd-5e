@@ -229,6 +229,7 @@ class EntitySnapshot(BaseModel):
     condition_durations: dict[str, Any] = {}
     death_saves: Optional[dict[str, Any]] = None
     life_state: Optional[str] = None
+    spell_material_status: Optional[dict[str, Optional[str]]] = None
     derived: dict[str, Any] = {}
 
 

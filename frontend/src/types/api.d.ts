@@ -3545,6 +3545,10 @@ export interface components {
             life_state?: string | null;
             /** Name */
             name: string;
+            /** Spell Material Status */
+            spell_material_status?: {
+                [key: string]: string | null;
+            } | null;
         } & {
             [key: string]: unknown;
         };

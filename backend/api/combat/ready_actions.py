@@ -132,6 +132,8 @@ async def ready_action(
             validate_spell_turn_state(turn_state, is_cantrip=spell.get('level', 0) == 0)
         except CombatSpellRollError as exc:
             raise HTTPException(exc.status_code, exc.detail) from exc
+        from services.spell_material_service import plan_spell_material, pay_spell_material, material_receipt
+        material_plan = plan_spell_material(actor, spell)
         slot_already_consumed = False
         slot_key = None
         slots_remaining = None
@@ -144,6 +146,7 @@ async def ready_action(
             remaining_slots = new_slots
             slots_remaining = int(new_slots.get(slot_key, 0) or 0)
             slot_already_consumed = True
+        pay_spell_material(actor, material_plan)
         concentration_spell_name, concentration_effect_updates = await set_ready_spell_concentration_hold(
             db,
             session,
@@ -169,6 +172,8 @@ async def ready_action(
             concentration_spell_name=concentration_spell_name,
             trigger_match=req.trigger_match,
         )
+        if material_plan:
+            ready_payload['material_cost'] = material_receipt(material_plan)
         from services.cantrip_scaling_service import spell_damage_level
         ready_payload['character_level'] = spell_damage_level(actor)
         if req.ray_targeting:

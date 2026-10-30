@@ -190,6 +190,7 @@ def char_brief(char: Character) -> dict:
 
 def entity_snapshot(char: Character, is_enemy: bool = False) -> dict:
     """战斗地图上的实体快照"""
+    from services.spell_material_service import material_status
     base_derived = char.derived or {}
     from services.character_serializer import with_character_action_options
     derived = with_character_action_options(char, get_effective_derived(char))
@@ -217,6 +218,7 @@ def entity_snapshot(char: Character, is_enemy: bool = False) -> dict:
         "level": char.level,
         "feats": char.feats or [],
         "known_spells": char.known_spells or [],
+        "spell_material_status": material_status(char),
         "prepared_spells": char.prepared_spells or [],
         "cantrips": char.cantrips or [],
     }

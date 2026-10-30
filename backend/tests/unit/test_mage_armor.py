@@ -92,11 +92,14 @@ def test_returning_to_armor_ends_effect_and_cannot_revive_by_undressing():
     assert 'mage_armor' not in hero.conditions
 
 
-@pytest.mark.parametrize('blocked', [None, 'armor', 'active', 'far', 'plane', 'enemy'])
+@pytest.mark.parametrize('blocked', [None, 'armor', 'active', 'far', 'plane', 'enemy', 'materials'])
 def test_ai_only_offers_useful_legal_party_buff(blocked):
     from copy import deepcopy
     from services.combat_ai_options import build_decision_options
     hero = vars(character('Wizard'))
+    hero['equipment']['gear'] = ['Component Pouch']
+    if blocked == 'materials':
+        hero['equipment']['gear'] = []
     hero.update(known_spells=['魔法护甲'], prepared_spells=['魔法护甲'], spell_slots={'1st': 2})
     if blocked == 'armor':
         hero['equipment']['armor'][0]['equipped'] = True

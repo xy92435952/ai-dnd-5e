@@ -82,6 +82,9 @@ async def prepare_spell_roll(
         third_caster_spell_access_error(caster, spell_name, spell, spell_level) if not release_readied_spell else None)
     if support_error:
         raise CombatSpellRollError(400, support_error)
+    if not release_readied_spell:
+        from services.spell_material_service import plan_spell_material
+        plan_spell_material(caster, spell)
     try:
         if not release_readied_spell:
             validate_can_take_action(caster)

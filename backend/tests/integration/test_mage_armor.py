@@ -14,7 +14,7 @@ async def knight(db, fixture):
     session, hero, combat, headers = fixture
     hero.level, hero.subclass = 7, 'Eldritch Knight'
     hero.ability_scores = {**hero.ability_scores, 'dex': 16}
-    hero.equipment = {'armor': [{'name': 'Chain Mail', 'equipped': False}]}
+    hero.equipment = {'armor': [{'name': 'Chain Mail', 'equipped': False}], 'gear': ['Component Pouch']}
     hero.derived = calc_derived('Fighter', 7, hero.ability_scores, hero.subclass, equipment=hero.equipment)
     hero.known_spells = ['魔法护甲']
     hero.prepared_spells = ['魔法护甲']

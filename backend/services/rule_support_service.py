@@ -61,7 +61,7 @@ def spell_support(name, spell):
     if core == 'mage_armor':
         return support_entry('simplified', '触及一名未穿甲的队伍角色，基础 AC 采用 13＋敏捷；与其他基础公式取较高值，可持盾，持续 8 小时且无需专注，穿甲时结束。',
             combat_mode='action', limitations=['当前默认队伍角色愿意接受增益；战外采用同场景可接近触及的抽象；非队伍 NPC 与怪物目标尚未接入。',
-                '角色卡支持战外施放和原施法者用动作解除；施法成分与延时超魔尚未接入，重复施放刷新一个效果，不叠加。'])
+                '角色卡支持战外施放和原施法者用动作解除；已检查背包中的鞣制皮革、材料包或本职业可用法器，材料不消耗。持握、完整言语/姿势与延时超魔尚未接入；重复施放刷新一个效果，不叠加。'])
     if core:
         summaries = {'sleep': '按当前生命值从低到高分配睡眠池，含友军；免疫者跳过，受伤或被唤醒解除，最多 10 回合。',
             'teleport': '附赠动作瞬移至 30 尺内可见空格，不消耗移动力，不触发借机攻击。',
@@ -111,7 +111,10 @@ def spell_support(name, spell):
 
 def with_spell_support(name, spell):
     from services.spell_reference_service import public_spell_identity
+    from services.spell_material_service import material_requirement
+    material = material_requirement(spell)
     return {'name': name, **spell, 'support': spell_support(name, spell),
+            **({'material_component': material} if material else {}),
             'identity': public_spell_identity(name, spell)}
 
 
