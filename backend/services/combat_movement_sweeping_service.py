@@ -65,7 +65,7 @@ async def _advance(db, session, combat, actor, frame):
         result = AttackResult(roll, summary['damage_before_resistance'], summary['damage_roll'], '', summary['damage_type'])
         entry = await resolve_movement_hit(db, session, combat, target,
             attacker={'id': str(actor.id), 'name': actor.name}, result=result,
-            damage_components=[{'damage': result.damage, 'damage_type': result.damage_type}],
+            damage_components=[{'damage': result.damage, 'damage_type': result.damage_type, 'magical': summary.get('magical')}],
             is_ranged=False, source='sweeping', movement_owner_id=frame['owner_id'],
             pending_metadata={'movement_sweep_actor_id': str(actor.id), 'movement_sweep_id': pending['pending_attack_id']})
         prompt = entry['reaction_prompt']

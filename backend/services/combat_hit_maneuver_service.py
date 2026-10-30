@@ -155,17 +155,19 @@ async def prepare_sweeping_damage(db, *, session, combat, character, pending, en
     hit = bool(natural_crit or roll['attack_total'] >= target_ac)
     dice = deepcopy(pending.get('sweeping_damage_roll')) or roll_dice(maneuver['die'])
     damage_type = pending.get('damage_type') or get_effective_derived(character).get('damage_type', 'bludgeoning')
+    from services.combat_damage_origin_service import magical_origin, damage_origin_fields
+    origin = magical_origin(pending.get('weapon_profile'))
     raw = dice['total'] if hit else 0
     if target.is_enemy:
         entity = next(e for e in enemies if str(e['id']) == str(target.id))
-        damage, resisted = apply_enemy_damage_resistance(entity, raw, damage_type)
+        damage, resisted = apply_enemy_damage_resistance(entity, raw, damage_type, magical=origin)
     else:
         entity = await db.get(Character, target.id)
-        damage, resisted = apply_character_damage_resistance(entity, raw, damage_type)
+        damage, resisted = apply_character_damage_resistance(entity, raw, damage_type, magical=origin)
     return {'target_id': target.id, 'target_name': target.name, 'target_ac': target_ac,
         'target_is_enemy': target.is_enemy, 'hit': hit, 'attack_total': roll['attack_total'], 'damage_roll': dice,
         'damage_type': damage_type, 'damage_before_resistance': raw, 'total_damage': damage,
-        'resistance_applied': resisted}
+        'resistance_applied': resisted, **damage_origin_fields({'magical': origin})}
 
 
 async def apply_sweeping_damage(db, *, session, combat, character, pending, enemies, prepared=None):

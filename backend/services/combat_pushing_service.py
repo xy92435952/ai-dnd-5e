@@ -140,7 +140,8 @@ async def _hazard_damage(db, session, combat, enemies, target_id, point, *, haza
         if saving_throw is _UNROLLED_SAVE else saving_throw)
     after_save = _damage_after_hazard_save(hazard['rolled_damage'], hazard, save)
     resist = apply_enemy_damage_resistance if is_enemy else apply_character_damage_resistance
-    damage, resisted = resist(target, after_save, hazard['damage_type'])
+    from services.combat_damage_origin_service import magical_origin
+    damage, resisted = resist(target, after_save, hazard['damage_type'], magical=magical_origin(hazard))
     hp, concentration, state = await apply_attack_damage_to_target(db, session_id=session.id,
         session=session, enemies=enemies, target_id=target_id, target_is_enemy=is_enemy,
         damage=damage, is_melee=False)

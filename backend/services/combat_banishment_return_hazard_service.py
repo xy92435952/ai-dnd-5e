@@ -48,7 +48,7 @@ def has_unfinished_returns(combat):
 
 def public_return_hazard(result):
     # Return aggregation is public tactical feedback, not another character sheet.
-    fields = {'trigger', 'cell', 'position', 'label', 'damage_dice', 'damage_type', 'damage_roll',
+    fields = {'trigger', 'cell', 'position', 'label', 'damage_dice', 'damage_type', 'magical', 'damage_roll',
         'rolled_damage', 'damage_after_save', 'damage', 'final_damage', 'applied', 'target_id',
         'target_name', 'target_type', 'hp_before', 'hp_after', 'temporary_hp_before', 'temporary_hp_after',
         'conditions', 'dead', 'saving_throw', 'save_success', 'cancelled', 'cancellation_reason'}

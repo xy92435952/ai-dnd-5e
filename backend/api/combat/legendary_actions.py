@@ -32,7 +32,8 @@ from services.combat_boss_command_service import (
 from services.combat_incoming_attack_service import capture_incoming_hit, offer_incoming_reaction, settle_incoming_hit
 from services.combat_outcome_service import check_and_cleanup_combat_outcome
 from services.combat_ready_spell_concentration_service import clear_ready_spell_for_lost_concentration
-from services.combat_resistance_service import apply_enemy_damage_resistance
+from services.combat_resistance_service import apply_enemy_damage_resistance, apply_character_damage_resistance
+from services.combat_damage_origin_service import magical_origin, enemy_attack_origin, damage_origin_fields
 from services.combat_service import CombatService
 from services.combat_temporary_hp_service import build_character_target_state
 from services.dnd_rules import (
@@ -450,6 +451,7 @@ async def _resolve_legendary_attack(
             pending = capture_incoming_hit(target_character,
                 attacker_id=str(actor["id"]), attacker_name=attacker["name"],
                 attack_roll=attack_roll, damage=rolled_damage, damage_type=damage_type,
+                damage_components=[{"damage": rolled_damage, "damage_type": damage_type, "magical": enemy_attack_origin(action)}],
                 is_ranged=_is_ranged_legendary_action(action))
             reaction_prompt = await offer_incoming_reaction(db, session, combat, target_character, pending)
             awaiting_reaction = bool(reaction_prompt)
@@ -468,6 +470,7 @@ async def _resolve_legendary_attack(
                 target_enemy,
                 rolled_damage,
                 damage_type,
+                magical=enemy_attack_origin(action),
             )
             from services.combat_enemy_damage_service import apply_enemy_injury
             injury = await apply_enemy_injury(db, session=session, session_id=session_id,
@@ -495,6 +498,7 @@ async def _resolve_legendary_attack(
         "damage_roll": damage_roll,
         "damage_dice": damage_dice,
         "damage_type": damage_type,
+        **damage_origin_fields(action),
     }
     response = {
         "resolution": "attack",
@@ -506,6 +510,7 @@ async def _resolve_legendary_attack(
         "damage_roll": damage_roll,
         "damage_dice": damage_dice,
         "damage_type": damage_type,
+        **damage_origin_fields(action),
         "attack": attack_roll,
         "player_targeted": player_targeted,
         "player_can_react": player_can_react,
@@ -653,6 +658,7 @@ async def _resolve_legendary_save_many(
         "damage_roll": damage_roll,
         "damage_dice": damage_dice,
         "damage_type": damage_type,
+        **damage_origin_fields(action),
         "half_on_save": half_on_save,
     }
     response = {
@@ -669,6 +675,7 @@ async def _resolve_legendary_save_many(
         "damage_roll": damage_roll,
         "damage_dice": damage_dice,
         "damage_type": damage_type,
+        **damage_origin_fields(action),
         "half_on_save": half_on_save,
     }
     if concentration_check:
@@ -736,7 +743,8 @@ async def _resolve_legendary_save_target(
 
     if damage_after_save > 0:
         if target_character:
-            applied_damage = damage_after_save
+            applied_damage, _resistance_applied = apply_character_damage_resistance(
+                target_character, damage_after_save, damage_type, magical=magical_origin(action))
             apply_character_damage(target_character, applied_damage)
             concentration_log = await do_concentration_check(target_character, applied_damage, session_id)
             if concentration_log and concentration_log.dice_result and concentration_log.dice_result.get("broke"):
@@ -770,6 +778,7 @@ async def _resolve_legendary_save_target(
                 target_enemy,
                 damage_after_save,
                 damage_type,
+                magical=magical_origin(action),
             )
             from services.combat_enemy_damage_service import apply_enemy_injury
             injury = await apply_enemy_injury(db, session=session, session_id=session_id,
@@ -842,6 +851,7 @@ async def _resolve_legendary_save_target(
         "damage_roll": damage_roll,
         "damage_dice": damage_dice,
         "damage_type": damage_type,
+        **damage_origin_fields(action),
         "half_on_save": half_on_save,
     }
     if condition_result:
@@ -860,6 +870,7 @@ async def _resolve_legendary_save_target(
         "damage_roll": damage_roll,
         "damage_dice": damage_dice,
         "damage_type": damage_type,
+        **damage_origin_fields(action),
         "half_on_save": half_on_save,
     }
     if condition_result:
@@ -1227,6 +1238,7 @@ def _legendary_target_result(effect: dict) -> dict[str, Any]:
         "damage_after_save": response.get("damage_after_save"),
         "total_damage": response.get("total_damage", response.get("damage", 0)),
         "damage_type": response.get("damage_type"),
+        **damage_origin_fields(response),
         "save": response.get("save") or target_state.get("save"),
         "condition_result": response.get("condition_result"),
         "forced_movement": response.get("forced_movement"),

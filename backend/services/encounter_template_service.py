@@ -1052,6 +1052,7 @@ def _hazard_list(value: Any) -> list[Any]:
 
 def _hazard_dict(item: dict[str, Any]) -> dict[str, Any]:
     allowed = {
+        "magical",
         "label",
         "name",
         "description",

@@ -11385,13 +11385,16 @@ async def test_spell_roll_then_confirm_aoe_control_applies_condition_durations(
     data = confirm.json()
     assert data["is_concentration"] is True
     assert [item["target_id"] for item in data["aoe_results"]] == ["goblin-1", "goblin-2"]
-    assert data["aoe_results"][0]["condition_durations"] == {"restrained": {"duration_rounds": 600, "source_id": sample_character.id, "spell_name": "网", "spell_level": 2}}
+    expected_duration = {"restrained": {"duration_rounds": 600, "source_id": sample_character.id,
+        "spell_name": "网", "spell_level": 2,
+        "spell_identity": {"version": 1, "spell_id": "5e_2014:spell:web"}}}
+    assert data["aoe_results"][0]["condition_durations"] == expected_duration
     await db_session.refresh(sample_session)
     enemies = sample_session.game_state["enemies"]
     assert enemies[0]["conditions"] == ["restrained"]
     assert enemies[1]["conditions"] == ["restrained"]
-    assert enemies[0]["condition_durations"] == {"restrained": {"duration_rounds": 600, "source_id": sample_character.id, "spell_name": "网", "spell_level": 2}}
-    assert enemies[1]["condition_durations"] == {"restrained": {"duration_rounds": 600, "source_id": sample_character.id, "spell_name": "网", "spell_level": 2}}
+    assert enemies[0]["condition_durations"] == expected_duration
+    assert enemies[1]["condition_durations"] == expected_duration
     await db_session.refresh(sample_character)
     assert sample_character.concentration == "网"
 

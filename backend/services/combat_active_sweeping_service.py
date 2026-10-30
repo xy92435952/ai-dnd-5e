@@ -62,7 +62,9 @@ async def advance_active_sweep(db, session, combat, actor, frame):
     roll = {**deepcopy(original), 'target_ac': summary['target_ac'], 'hit': True,
         'is_crit': bool(original.get('is_crit') and not original.get('forced_crit')), 'forced_crit': None}
     incoming = capture_incoming_hit(target, attacker_id=str(actor.id), attacker_name=actor.name,
-        attack_roll=roll, damage=summary['damage_before_resistance'], damage_type=summary['damage_type'], is_ranged=False)
+        attack_roll=roll, damage=summary['damage_before_resistance'], damage_type=summary['damage_type'],
+        damage_components=[{'damage': summary['damage_before_resistance'], 'damage_type': summary['damage_type'],
+            'magical': summary.get('magical')}], is_ranged=False)
     incoming.update({OWNER: str(actor.id), 'pending_attack_id': pending['pending_attack_id'],
         'active_sweep_id': pending['pending_attack_id']})
     prompt = await offer_incoming_reaction(db, session, combat, target, incoming)

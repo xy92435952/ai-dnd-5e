@@ -77,6 +77,7 @@ def normalize_recharge_abilities(monster: dict[str, Any] | None) -> list[dict[st
             ability["last_recharge_roll"] = candidate.get("last_recharge_roll")
 
         for field in (
+            "magical",
             "type",
             "description",
             "attack_bonus",

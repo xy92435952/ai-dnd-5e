@@ -10,6 +10,12 @@ def magical_origin(source):
     return value if type(value) is bool else None
 
 
+def damage_origin_fields(source):
+    """Add known provenance without changing legacy unknown event payloads."""
+    value = magical_origin(source)
+    return {'magical': value} if value is not None else {}
+
+
 def weapon_damage_origin(weapon):
     from services.dnd_data import WEAPONS
 

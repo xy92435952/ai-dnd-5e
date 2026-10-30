@@ -5,7 +5,8 @@ from typing import Any
 from sqlalchemy.orm.attributes import flag_modified
 
 from models import Character, CombatState, Session
-from services.combat_resistance_service import apply_character_damage_resistance
+from services.combat_resistance_service import apply_character_damage_resistance, enemy_damage_resistances
+from services.combat_damage_origin_service import magical_origin, damage_origin_fields
 from services.combat_service import CombatService
 from services.dnd_rules import apply_character_damage, roll_dice, roll_saving_throw
 
@@ -50,6 +51,7 @@ def describe_movement_hazard(
         "label": label[:120],
         "damage_dice": damage_dice,
         "damage_type": damage_type,
+        **damage_origin_fields(metadata),
         **_hazard_save_metadata(metadata),
     }
 
@@ -198,9 +200,10 @@ def apply_hazard_damage_to_enemy(
     final_damage = service.apply_damage_with_resistance(
         damage_after_save,
         damage_type,
-        enemy.get("resistances", []),
+        enemy_damage_resistances(enemy),
         enemy.get("immunities", []),
         enemy.get("vulnerabilities", []),
+        magical=magical_origin(hazard),
     )
     from services.combat_enemy_damage_service import apply_enemy_hit_points
     injury = apply_enemy_hit_points(enemy, final_damage)
@@ -245,6 +248,7 @@ def apply_hazard_damage_to_character(
         character,
         damage_after_save,
         damage_type,
+        magical=magical_origin(hazard),
     )
     damage_result = apply_character_damage(character, final_damage)
 
@@ -280,6 +284,7 @@ def hazard_result_to_dice_display(hazard: dict[str, Any] | None) -> dict[str, An
         "label": f"{hazard.get('label') or 'Hazard'} damage",
         "kind": "damage",
         "damage_type": hazard.get("damage_type"),
+        **damage_origin_fields(hazard),
         "formula": hazard.get("damage_dice"),
         "rolls": damage_roll.get("rolls", []),
         "raw": hazard.get("rolled_damage", damage_roll.get("total", 0)),
@@ -415,10 +420,13 @@ def _hazard_metadata_for_cell(grid_data: dict, cell: str) -> dict[str, Any] | No
         return None
 
     template_metadata = _template_hazard_metadata(grid_data)
-    return {
-        **template_metadata,
-        **cell_metadata,
-    }
+    merged = {**template_metadata, **cell_metadata}
+    if isinstance(cell_value, dict):
+        # An authored cell is its own source; an unrelated template's first
+        # hazard cannot classify it. Missing/invalid metadata stays unknown.
+        merged.pop('magical', None)
+        merged.update(damage_origin_fields(cell_metadata))
+    return merged
 
 
 def _coerce_cell_hazard(value: Any) -> dict[str, Any] | None:
@@ -453,7 +461,8 @@ def _template_hazard_metadata(grid_data: dict) -> dict[str, Any]:
         return {
             key: value
             for key, value in first.items()
-            if key in {
+            if (key != "magical" or len(hazards) == 1) and key in {
+                "magical",
                 "label",
                 "name",
                 "description",

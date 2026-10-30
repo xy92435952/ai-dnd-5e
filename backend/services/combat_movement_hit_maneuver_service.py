@@ -28,6 +28,7 @@ async def save_movement_hit_offer(db, session, combat, actor, context, attack, *
         'target_id': context['target_id'], 'target_name': context['target_name'], 'target_is_enemy': context['target_is_enemy'],
         'hit': roll['hit'], 'is_crit': bool(roll.get('is_crit')), 'is_ranged': context['is_ranged'],
         'attack_roll': deepcopy(roll), 'damage_type': attack.damage_type,
+        'weapon_profile': deepcopy((context.get('attack_attacker_derived') or {}).get('_weapon_profile')),
         'maneuver': context.get('attack_maneuver') or roll.get('precision_attack') or roll.get('feinting_attack')}
     prompt = await offer_hit_maneuver(db, session=session, combat=combat, character=actor,
         pending=pending, origin={'kind': 'movement_attack', 'movement_owner_id': owner_id, 'movement_depth': depth},
@@ -71,6 +72,9 @@ async def resolve_movement_hit_maneuver(db, *, session, combat, character, req):
     state = get_turn_state(combat, character.id)
     frame, prompt = deepcopy(state.get(FRAME) or {}), state.get(PROMPT) or {}
     context, pending = frame.get('context') or {}, frame.get('hit_pending') or {}
+    # Older pending offers still retain the original attack context. Never use
+    # the actor's current equipment to classify an already rolled attack.
+    pending.setdefault('weapon_profile', deepcopy((context.get('attack_attacker_derived') or {}).get('_weapon_profile')))
     offered = any(opt.get('type') == req.reaction_type and opt.get('target_id') == req.target_id
         and opt.get('maneuver_item_key') == req.maneuver_item_key
         and opt.get('maneuver_distance_ft') == req.maneuver_distance_ft for opt in prompt.get('options', []))
