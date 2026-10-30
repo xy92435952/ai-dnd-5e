@@ -127,9 +127,11 @@ class StateApplicator:
         from services.banishment_world_service import present_in_scene
         present_characters = [character for character in characters if present_in_scene(character, session)]
         if minutes and not session.combat_active:
-            advance_world_time(session, minutes, source_action_id=source_action_id)
+            timing = advance_world_time(session, minutes, source_action_id=source_action_id)
+            from services.stoneskin_service import advance_encounter_stoneskin_time
+            await advance_encounter_stoneskin_time(self.db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)
             for character in present_characters:
-                await advance_character_time_in_session(self.db, session, character, minutes)
+                await advance_character_time_in_session(self.db, session, character, timing['elapsed_minutes'])
         if patch.entities or patch.facts or patch.rest_conditions is not None or patch.location_rest_conditions:
             if patch.entities:
                 from services.world_entity_reconciliation import canonicalize_npc_patch

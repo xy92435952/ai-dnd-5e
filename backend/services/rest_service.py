@@ -161,8 +161,12 @@ async def take_party_rest(*, db, session, user_id: str, rest_type: str, request:
     state = read_gameplay_state(session)
     results = []
     conditions = effective_rest_conditions(session, state)
+    from services.stoneskin_service import advance_encounter_stoneskin_time
+    encounter_expired = await advance_encounter_stoneskin_time(db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)
     for character in party:
         expired = await advance_character_time_in_session(db, session, character, timing["elapsed_minutes"])
+        expired.extend(condition for change in encounter_expired if change['target_id'] == str(character.id)
+                       for condition in change['removed_conditions'])
         if interrupted or character.id in ineligible:
             result = _interrupted_rest_result(character, rest_type)
             result["ineligible_reason"] = ineligible.get(character.id)

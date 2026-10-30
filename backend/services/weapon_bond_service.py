@@ -111,6 +111,8 @@ async def conduct_weapon_bond(db, session, character, request):
         from services.character_roster import CharacterRoster
         from services.world_state_service import advance_world_time
         timing = advance_world_time(session, 60, source_action_id=request.request_id, resting=True)
+        from services.stoneskin_service import advance_encounter_stoneskin_time
+        await advance_encounter_stoneskin_time(db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)
         for member in await CharacterRoster(db, session).party():
             await advance_character_time_in_session(db, session, member, timing['elapsed_minutes'])
     result = finish_weapon_bond(character, interrupted=timing['interrupted'] or timing['elapsed_minutes'] < 60)

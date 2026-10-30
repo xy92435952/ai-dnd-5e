@@ -63,6 +63,8 @@ async def apply_preparation(db, session, character, result):
     timing = advance_world_time(session, minutes, source_action_id=f"prepare:{character.id}",
                                 resting=True, preparing_spells=True)
     party = await CharacterRoster(db, session).party()
+    from services.stoneskin_service import advance_encounter_stoneskin_time
+    await advance_encounter_stoneskin_time(db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)
     for member in party:
         await advance_character_time_in_session(db, session, member, timing["elapsed_minutes"])
     state = read_gameplay_state(session)

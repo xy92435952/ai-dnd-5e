@@ -96,6 +96,8 @@ async def advance_exploration_action(db, session, source_id):
     write_gameplay_state(session, state)
     if rounds >= 10:
         advance_world_time(session, rounds // 10, source_action_id=source_id)
+    from services.stoneskin_service import advance_encounter_stoneskin_time
+    await advance_encounter_stoneskin_time(db, session, elapsed_rounds=1)
     for member in await CharacterRoster(db, session).party():
         tick_character_conditions(member, turn_end=False)
         from services.stoneskin_service import advance_stoneskin_clock

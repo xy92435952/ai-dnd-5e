@@ -42,31 +42,41 @@ def project_stoneskin(target):
     put(target, 'condition_durations', durations)
 
 
-async def validate_stoneskin_willingness(db, *, session, caster, caster_id, target_ids, grid):
+async def validate_stoneskin_willingness(db, *, session, caster, caster_id, target_ids, grid, enemies=None):
     from services.character_roster import CharacterRoster
-    if session is None or isinstance(caster, dict):
+    if session is None:
         raise HTTPException(400, '石皮术的非队伍生物自愿目标流程尚未接入。')
     ids = list(dict.fromkeys(str(i) for i in (target_ids or [caster_id])))
     if len(ids) != 1:
         raise HTTPException(400, '石皮术需要选择一名自愿目标。')
-    party = {str(c.id): c for c in await CharacterRoster(db, session).party()}
-    target = party.get(ids[0])
+    if isinstance(caster, dict):
+        enemies = (session.game_state or {}).get('enemies', []) if enemies is None else enemies
+        # An actor choosing to cast on itself expresses its own willingness.
+        # It conveys no permission on behalf of another NPC or party member.
+        if ids != [str(caster_id)] or not any(str(e.get('id')) == str(caster_id) for e in enemies):
+            raise HTTPException(400, '非队伍施法者目前只可为自己确认石皮术意愿；其他目标的意愿流程尚未接入。')
+        target = caster
+    else:
+        party = {str(c.id): c for c in await CharacterRoster(db, session).party()}
+        target = party.get(ids[0])
     if target is None:
         raise HTTPException(400, '请选择自己或队伍角色作为石皮术目标。')
-    if ('dead' in (target.conditions or [])
-            or int((target.death_saves or {}).get('failures', 0)) >= 3):
+    if ('dead' in (field(target, 'conditions', []) or [])
+            or int((field(target, 'death_saves', {}) or {}).get('failures', 0)) >= 3
+            or isinstance(target, dict) and (target.get('dead') or target.get('hp_current', 0) <= 0)):
         raise HTTPException(400, '石皮术不能施放于已经死亡的目标。')
     from services.spell_consent_service import require_spell_consent
-    await require_spell_consent(db, session, grid, caster, target)
+    if not isinstance(caster, dict):
+        await require_spell_consent(db, session, grid, caster, target)
     return ids, target
 
 
-async def validate_stoneskin(db, *, session, caster, caster_id, target_ids, positions, grid):
+async def validate_stoneskin(db, *, session, caster, caster_id, target_ids, positions, grid, enemies=None):
     from services.combat_grid_service import chebyshev_distance
     from services.dispel_magic_service import dispel_path_blocked
     from services.weapon_bond_service import plane_of
     ids, target = await validate_stoneskin_willingness(db, session=session, caster=caster,
-        caster_id=caster_id, target_ids=target_ids, grid=grid)
+        caster_id=caster_id, target_ids=target_ids, grid=grid, enemies=enemies)
     origin, point = positions.get(str(caster_id)), positions.get(ids[0])
     if (not origin or not point or chebyshev_distance(origin, point) > 1
             or dispel_path_blocked(grid, origin, point)):
@@ -100,7 +110,7 @@ def apply_stoneskin(caster, target, *, spell_level):
         'conditions': field(target, 'conditions'), 'condition_durations': field(target, 'condition_durations')}
 
 
-async def advance_stoneskin_clock(db, session, caster, *, elapsed_rounds=1):
+async def advance_stoneskin_clock(db, session, caster, *, elapsed_rounds=1, enemies=None):
     """Called once per caster turn or elapsed world interval, in its transaction.
 
     Ready concentration has no timed_effect until release. Replaced casts cannot be
@@ -113,15 +123,20 @@ async def advance_stoneskin_clock(db, session, caster, *, elapsed_rounds=1):
             or instance.get('spell_name') != field(caster, 'concentration')
             or not same_effect_spell(instance, SPELL)):
         return []
-    from models import Character
-    target = await db.get(Character, timer['target_id'])
+    # Use the caller's live encounter objects: spell application / dispelling can
+    # have changed a copied enemy list before Session.game_state is reassigned.
+    enemies = list((session.game_state or {}).get('enemies') or []) if enemies is None else enemies
+    from services.combat_core_spell_service import resolve_target
+    target = caster if str(timer['target_id']) == str(field(caster, 'id')) else await resolve_target(db, enemies, timer['target_id'])
     sources = _source_map(target) if target is not None else {}
     record = next((r for r in sources.get('stoneskin', [])
                    if r.get('effect_id') == timer['effect_id']), None)
     remaining = max(0, timer['duration_rounds'] - max(0, int(elapsed_rounds)))
     if record is None or remaining == 0:
         from services.combat_concentration_effect_service import set_concentration_with_cleanup
-        return await set_concentration_with_cleanup(db, session, caster, None)
+        changes = await set_concentration_with_cleanup(db, session, caster, None, enemies=enemies)
+        _persist_clock_enemies(session, enemies, caster, target)
+        return changes
     timer['duration_rounds'] = remaining
     instance['timed_effect'] = timer
     resources[INSTANCE_KEY] = instance
@@ -130,4 +145,26 @@ async def advance_stoneskin_clock(db, session, caster, *, elapsed_rounds=1):
     # Caster can also be the target: reload the ledger after updating its clock.
     _set_source_map(target, sources)
     project_stoneskin(target)
+    _persist_clock_enemies(session, enemies, caster, target)
     return []
+
+
+def _persist_clock_enemies(session, enemies, caster, target):
+    if not any(isinstance(entity, dict) for entity in (caster, target)):
+        return
+    session.game_state = {**(session.game_state or {}), 'enemies': enemies}
+    flag_modified(session, 'game_state')
+
+
+async def advance_encounter_stoneskin_time(db, session, *, elapsed_rounds):
+    """Advance non-party sources once per world interval, not once per member.
+
+    The retained encounter also exists after combat ends. Party clocks are still
+    advanced by advance_character_time_in_session; never tick them again here.
+    """
+    changes = []
+    enemies = list((session.game_state or {}).get('enemies') or [])
+    for enemy in enemies:
+        changes.extend(await advance_stoneskin_clock(db, session, enemy,
+            elapsed_rounds=elapsed_rounds, enemies=enemies))
+    return changes

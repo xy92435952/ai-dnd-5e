@@ -376,6 +376,7 @@ async def set_concentration_with_cleanup(
     *,
     caster_id: str | None = None,
     spell=None,
+    enemies=None,
 ) -> list[dict[str, Any]]:
     """Replace a caster's concentration and clear effects from the previous spell."""
     resolved_caster_id = caster_id or _target_id(caster)
@@ -391,6 +392,7 @@ async def set_concentration_with_cleanup(
             session,
             resolved_caster_id,
             spell_name=previous_spell,
+            enemies=enemies,
         )
 
     if isinstance(caster, dict):
