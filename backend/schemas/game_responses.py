@@ -289,7 +289,8 @@ class CreateSessionResponse(BaseModel):
 
 # ─── /characters/options ───────────────────────────────────
 
-from schemas.rule_support import RuleSupportCatalog, SubclassChoiceDefinition, ThirdCasterRules
+from schemas.rule_support import RuleSupportCatalog, SubclassChoiceDefinition, ThirdCasterRules, SpellIdentity
+from schemas.spell_sources import SpellSourcePolicy
 
 
 class CharacterOptionsResponse(BaseModel):
@@ -310,6 +311,8 @@ class CharacterOptionsResponse(BaseModel):
     rules_support: RuleSupportCatalog = Field(default_factory=RuleSupportCatalog)
     subclass_feature_choices: dict[str, dict[str, dict[str, SubclassChoiceDefinition]]] = Field(default_factory=dict)
     third_caster_rules: dict[str, ThirdCasterRules] = Field(default_factory=dict)
+    spell_source_default: SpellSourcePolicy = Field(default_factory=SpellSourcePolicy)
+    spell_source_catalog: dict[str, SpellIdentity] = Field(default_factory=dict)
 
 
 # ─── 完整角色详情（GET /characters/{id} + POST /characters/create） ─

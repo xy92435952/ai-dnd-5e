@@ -3,7 +3,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.deps import assert_module_access
-from models import Character, Module
+from models import Character, Module, Session
+from services.spell_source_policy_service import effective_spell_sources, source_policy, learning_source_error, feat_spell_names, POLICY_KEY
 from schemas.character_requests import CreateCharacterRequest
 from services.character_creation_service import (
     CharacterCreationError,
@@ -45,6 +46,7 @@ async def create_player_character(
     req: CreateCharacterRequest,
     user_id: str | None = None,
 ) -> dict:
+    spell_sources = source_policy(req.spell_sources)
     result = await db.execute(select(Module).where(Module.id == req.module_id))
     module = result.scalar_one_or_none()
     if not module:
@@ -57,6 +59,9 @@ async def create_player_character(
         room_module = await require_room_module(db, req.room_session_id, user_id)
         if room_module.id != module.id:
             raise HTTPException(403, "模组不属于该房间")
+        spell_sources = effective_spell_sources(await db.get(Session, req.room_session_id))
+        if req.spell_sources is not None and req.spell_sources != spell_sources:
+            raise HTTPException(409, '角色必须使用房间的法术来源配置，请刷新建角信息。')
     elif user_id is not None:
         assert_module_access(module, user_id)
     if module.parse_status != "done":
@@ -111,6 +116,9 @@ async def create_player_character(
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     final_scores = apply_resilient_ability_bonuses(final_scores, feats)
+    source_error = learning_source_error(feat_spell_names(feats), spell_sources)
+    if source_error:
+        raise HTTPException(400, source_error)
     save_profs = list(dict.fromkeys([
         *CLASS_SAVE_PROFICIENCIES.get(cls_key, []),
         *resilient_ability_choices(feats),
@@ -144,6 +152,7 @@ async def create_player_character(
             cantrips=req.cantrips,
             known_spells=req.known_spells,
             unrestricted_spells=req.unrestricted_spells,
+            spell_sources=spell_sources,
         )
     except CharacterStartingSpellError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
@@ -176,6 +185,7 @@ async def create_player_character(
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     class_resources = get_class_resource_defaults(cls_key, req.level, subclass=req.subclass)
+    class_resources[POLICY_KEY] = spell_sources.model_dump()
     from services.battle_master_service import initial_maneuvers
     try:
         learned_maneuvers = initial_maneuvers(cls_key, req.subclass, req.level, req.maneuver_choices)

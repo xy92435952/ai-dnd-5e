@@ -20,6 +20,7 @@ import CharacterCreateStepFeats from '../components/character-create/CharacterCr
 import CharacterCreateStepParty from '../components/character-create/CharacterCreateStepParty'
 import RulesPanel from '../components/RulesPanel'
 import { defaultRulesProfile } from '../data/rulesProfile'
+import { filterFeatSpellSources } from '../utils/spellSources'
 import { DM_STYLES, DEFAULT_DM_STYLE, getDmStyle } from '../data/dmStyles'
 import {
   SCORE_COSTS,
@@ -117,6 +118,7 @@ export default function CharacterCreate() {
       setModule(mod)
       setSelectedModule(mod)
       setOptions(normalizeCharacterOptions(opts))
+      if (roomSessionId) setRules(mod.rules || defaultRulesProfile())
       setForm(f => ({ ...f, level: mod.level_min || 1 }))
       setPartySize(Math.min(4, Math.max(1, Number(mod.recommended_party_size) || 4)))
     } catch (e) {
@@ -150,6 +152,7 @@ export default function CharacterCreate() {
     chosenSpells,
     chosenFeats,
     isMultiplayerCreate,
+    rules,
   }), [
     form,
     options,
@@ -161,6 +164,7 @@ export default function CharacterCreate() {
     chosenSpells,
     chosenFeats,
     isMultiplayerCreate,
+    rules,
   ])
 
   const {
@@ -265,6 +269,7 @@ export default function CharacterCreate() {
       const char = await charactersApi.create({
         module_id:         moduleId,
         ...(roomSessionId ? { room_session_id: roomSessionId } : {}),
+        spell_sources: rules.spell_sources,
         name:              form.name,
         gender:            form.gender,
         gender_label:      form.gender_label,
@@ -382,7 +387,8 @@ export default function CharacterCreate() {
     setForm,
     appearanceBusy,
     setAppearanceBusy,
-    options,
+    options: { ...options, magic_initiate_spell_options: filterFeatSpellSources(
+      options.magic_initiate_spell_options, options.spell_source_catalog, rules.spell_sources) },
     classEnKey,
     classInfo,
     raceEnKey,
@@ -549,6 +555,7 @@ export default function CharacterCreate() {
       </aside>}
       {step === 2 && recommendation && <aside className="create-starter"><p>可采用偏向当前职业的标准数组，再自行调整。近战、远程等不同玩法仍可重新分配。</p><button type="button" className="btn-ghost" onClick={applyRecommendedAbilities}>采用职业推荐属性</button></aside>}
       {step === 1 && <CharacterCreateStepBasics ctx={ctx} />}
+      {step === 1 && <RulesPanel rules={rules} onChange={isMultiplayerCreate || savedCharId ? undefined : setRules} />}
       {step === 2 && <CharacterCreateStepAbilities ctx={ctx} />}
       {step === 3 && <CharacterCreateStepSkills ctx={ctx} />}
       {step === 4 && <CharacterCreateStepEquipment ctx={ctx} />}
@@ -558,7 +565,7 @@ export default function CharacterCreate() {
 
       {step === styleStep && !isMultiplayerCreate && (
         <div className="step-pane">
-          <RulesPanel rules={rules} onChange={setRules} />
+          <RulesPanel rules={rules} onChange={setRules} sourcesReadOnly />
           <div className="step-title">✦ 选择你的 DM 风格 ✦</div>
           <div className="step-sub">
             这个选择会在冒险创建时锁定，之后不能更改。它会影响叙事语气、节奏、选项设计和队友反应。

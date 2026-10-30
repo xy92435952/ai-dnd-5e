@@ -2,6 +2,7 @@
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from schemas.spell_sources import SpellSourcePolicy
 
 
 class DomainModel(BaseModel):
@@ -18,6 +19,7 @@ class RulesProfile(DomainModel):
     ruleset_id: Literal["dnd5e-2014"] = "dnd5e-2014"
     version: Literal[1] = 1
     house_rules: HouseRules = Field(default_factory=HouseRules)
+    spell_sources: SpellSourcePolicy = Field(default_factory=SpellSourcePolicy)
 
 
 class WorldClock(DomainModel):

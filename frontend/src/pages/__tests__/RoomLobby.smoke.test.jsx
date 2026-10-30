@@ -101,6 +101,7 @@ describe('RoomLobby multiplayer entry', () => {
     await waitFor(() => {
       expect(roomCreateMock).toHaveBeenCalledWith('mod-1', 'Friday Table', 3, 'dark_fantasy', {
         ruleset_id: 'dnd5e-2014', version: 1, house_rules: { ability_check_critical_outcomes: true },
+        spell_sources: { rules_version: '5e_2014', scope: 'wizard_0_4', allowed_books: ['PHB2014', 'XGE'] },
       })
     })
     expect(await screen.findByTestId('room-route')).toHaveTextContent('room loaded')

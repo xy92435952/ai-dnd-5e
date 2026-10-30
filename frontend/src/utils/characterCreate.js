@@ -6,6 +6,7 @@ import {
 } from '../data/dnd5e.js'
 import { thirdCasterPlan, unrestrictedSelection } from './thirdCaster'
 import { creationManeuverPlan } from './battleMaster'
+import { spellSourceAllowed, filterFeatSpellSources } from './spellSources'
 
 export const POINT_BUY_TOTAL = 27
 export const SCORE_COSTS = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 }
@@ -384,6 +385,7 @@ export function buildCharacterCreateModel({
   chosenSpells,
   chosenFeats,
   isMultiplayerCreate = false,
+  rules,
 }) {
   const classEnKey = getClassEnKey(form?.char_class)
   const classInfo = CLASS_INFO[classEnKey] || null
@@ -423,7 +425,8 @@ export function buildCharacterCreateModel({
   const isSpellcaster = !!thirdCaster || !!options?.spellcaster_classes?.includes(classEnKey)
   const cantripCount = thirdCaster?.cantripCount ?? options?.starting_cantrips_count?.[classEnKey] ?? 0
   const spellCount = thirdCaster?.knownCount ?? options?.starting_spells_count?.[classEnKey] ?? 0
-  const availableCantrips = options?.class_cantrips?.[thirdCaster?.spell_list_class || classEnKey] || []
+  const sourceAllowed = name => spellSourceAllowed(name, options?.spell_source_catalog, rules?.spell_sources || options?.spell_source_default)
+  const availableCantrips = (options?.class_cantrips?.[thirdCaster?.spell_list_class || classEnKey] || []).filter(sourceAllowed)
   const thirdCasterDetails = options?.class_spell_details?.[thirdCaster?.spell_list_class] || []
   const unrestricted = unrestrictedSelection(thirdCaster, chosenSpells, thirdCasterDetails, form?.unrestricted_spells)
   const availableSpells = buildStartingSpellOptions(
@@ -431,7 +434,7 @@ export function buildCharacterCreateModel({
     classEnKey,
     form?.subclass,
     form?.level || 1,
-  )
+  ).filter(sourceAllowed)
 
   const hasFightingStyle = !!(
     options?.fighting_style_classes?.[classEnKey]
@@ -483,7 +486,8 @@ export function buildCharacterCreateModel({
       isSpellcaster,
       knownSpells: chosenSpells,
       cantrips: chosenCantrips,
-      magicInitiateSpellOptions: options?.magic_initiate_spell_options,
+      magicInitiateSpellOptions: filterFeatSpellSources(options?.magic_initiate_spell_options,
+        options?.spell_source_catalog, rules?.spell_sources || options?.spell_source_default),
     })
   })
 

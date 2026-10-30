@@ -2,6 +2,7 @@ from typing import Optional, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from schemas.character_appearance import CharacterAppearance
+from schemas.spell_sources import SpellSourcePolicy
 
 
 class AbilityScores(BaseModel):
@@ -19,6 +20,7 @@ class CreateCharacterRequest(CharacterAppearance):
     model_config = ConfigDict(extra='ignore')
     module_id: str
     room_session_id: Optional[str] = None
+    spell_sources: SpellSourcePolicy | None = None
     name: str
     race: str
     char_class: str

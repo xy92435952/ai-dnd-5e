@@ -17,6 +17,7 @@ from services.character_leveling_service import CharacterLevelingError, build_le
 from services.character_serializer import serialize_character
 from services.character_spell_service import CharacterSpellError, build_prepared_spells_update
 from services.third_caster_service import spell_list_class
+from services.spell_source_policy_service import effective_spell_sources
 from services.dnd_rules import (
     _normalize_class,
     clamp_current_hp_to_effective_max,
@@ -167,6 +168,7 @@ async def _level_up_character_locked(*, db, character_id, req, user_id):
             ],
             condition_durations=char.condition_durations,
             feature_choices=req.feature_choices,
+            spell_sources=effective_spell_sources(session, char),
         )
     except CharacterLevelingError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
@@ -193,7 +195,8 @@ async def _level_up_character_locked(*, db, character_id, req, user_id):
     clamp_current_hp_to_effective_max(char)
 
     response = {
-        "character": {**serialize_character(char), "advancement": character_advancement(session, char)},
+        "character": {**serialize_character(char), "advancement": character_advancement(session, char),
+                      "spell_source_policy": effective_spell_sources(session, char).model_dump()},
         "level_up_details": {
             "old_level": update["old_level"],
             "new_level": update["new_level"],

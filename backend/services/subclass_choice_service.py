@@ -88,7 +88,7 @@ def preserve_learned_resources(character, recovered):
         recovered['maneuvers_known'] = deepcopy(previous['maneuvers'])
     for key in ('feature_choices', 'maneuvers_known', 'metamagic_known', 'invocations_known',
                 'pact_boon', 'mystic_arcanum', 'companion_id', 'third_caster_unrestricted_spells',
-                'weapon_bonds', 'pending_weapon_bond', 'current_plane'):
+                'weapon_bonds', 'pending_weapon_bond', 'current_plane', 'spell_source_policy'):
         if key in previous:
             recovered[key] = deepcopy(previous[key])
     return recovered

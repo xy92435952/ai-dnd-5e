@@ -2742,6 +2742,11 @@ export interface components {
              */
             races: unknown[];
             rules_support?: components["schemas"]["RuleSupportCatalog"];
+            /** Spell Source Catalog */
+            spell_source_catalog?: {
+                [key: string]: components["schemas"]["SpellIdentity"];
+            };
+            spell_source_default?: components["schemas"]["SpellSourcePolicy"];
             /**
              * Spellcaster Classes
              * @default []
@@ -3296,6 +3301,7 @@ export interface components {
             room_session_id?: string | null;
             /** Speech Style */
             speech_style?: string | null;
+            spell_sources?: components["schemas"]["SpellSourcePolicy"] | null;
             /** Subclass */
             subclass?: string | null;
             /** Unrestricted Spells */
@@ -4665,6 +4671,7 @@ export interface components {
             name: string;
             /** Recommended Party Size */
             recommended_party_size: number;
+            rules?: components["schemas"]["RulesProfile"];
         };
         /** RoomInfo */
         RoomInfo: {
@@ -4810,6 +4817,7 @@ export interface components {
              * @constant
              */
             ruleset_id: "dnd5e-2014";
+            spell_sources?: components["schemas"]["SpellSourcePolicy"];
             /**
              * Version
              * @default 1
@@ -5263,6 +5271,26 @@ export interface components {
             target_id?: string | null;
             /** Target Ids */
             target_ids?: string[] | null;
+        };
+        /**
+         * SpellSourcePolicy
+         * @description Source restrictions for the audited Wizard 0-4 list, not all game content.
+         */
+        SpellSourcePolicy: {
+            /** Allowed Books */
+            allowed_books?: ("PHB2014" | "XGE" | "TCE")[];
+            /**
+             * Rules Version
+             * @default 5e_2014
+             * @constant
+             */
+            rules_version: "5e_2014";
+            /**
+             * Scope
+             * @default wizard_0_4
+             * @constant
+             */
+            scope: "wizard_0_4";
         };
         /** SubclassChoiceDefinition */
         SubclassChoiceDefinition: {

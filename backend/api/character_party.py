@@ -3,7 +3,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from api.deps import assert_character_access, assert_module_access
-from models import Character, Module
+from models import Character, Module, Session
+from services.spell_source_policy_service import effective_spell_sources, validate_generated_party_sources, POLICY_KEY
 from schemas.character_requests import GeneratePartyRequest
 from services.character_companion_service import build_companion_character
 from services.character_serializer import serialize_character
@@ -42,8 +43,12 @@ async def generate_ai_party(
     )
 
     companions = []
+    session = await db.get(Session, player.session_id) if player.session_id else None
+    policy = effective_spell_sources(session, player)
+    validate_generated_party_sources(companions_data, policy)
     for data in companions_data:
         companion = build_companion_character(data, fallback_level=player.level)
+        companion.class_resources = {**(companion.class_resources or {}), POLICY_KEY: policy.model_dump()}
         db.add(companion)
         await db.flush()
         companions.append(serialize_character(companion))

@@ -120,7 +120,14 @@ def build_level_up_update(
     feature_choices: dict | None = None,
     unrestricted_spells: list[str] | None = None,
     maneuver_replacement: dict | None = None,
+    spell_sources=None,
 ) -> dict:
+    from services.spell_source_policy_service import learning_source_error, source_policy, feat_spell_names, POLICY_KEY
+    policy = source_policy(spell_sources if spell_sources is not None else (class_resources or {}).get(POLICY_KEY))
+    source_error = learning_source_error([*(learned_spells or []), *(learned_cantrips or []),
+        *(replacement.get('new_spell') for replacement in spell_replacements or [])], policy)
+    if source_error:
+        raise CharacterLevelingError(400, source_error)
     old_level = level
     new_level = old_level + 1
     if new_level > 20:
@@ -169,6 +176,9 @@ def build_level_up_update(
             if feat_name not in FEATS:
                 raise CharacterLevelingError(400, f"未知专长：{feat_name}")
             next_feats.append(feat_choice)
+            source_error = learning_source_error(feat_spell_names([feat_choice]), policy)
+            if source_error:
+                raise CharacterLevelingError(400, source_error)
             selected_feat_choice = feat_choice
         elif ability_score_increases:
             total_increase = sum(ability_score_increases.values())
@@ -254,6 +264,10 @@ def build_level_up_update(
         replacement=maneuver_replacement,
     )
     next_class_resources = maneuver_learning["class_resources"]
+    # Preserve an unbound character's creation policy. Bound campaigns remain
+    # authoritative; do not copy their policy into old names or learning slots.
+    if POLICY_KEY in (class_resources or {}):
+        next_class_resources[POLICY_KEY] = (class_resources or {})[POLICY_KEY]
     if next_choices:
         next_class_resources['feature_choices'] = next_choices
     if selected_feat_choice:

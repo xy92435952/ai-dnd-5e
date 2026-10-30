@@ -372,12 +372,16 @@ async def get_character_setup(
     from services.room_character_setup_service import require_room_module
 
     module = await require_room_module(db, session_id, user_id)
+    from models import Session
+    from services.gameplay_domain import read_gameplay_state
+    session = await db.get(Session, session_id)
     return RoomCharacterSetup(
         id=module.id,
         name=module.name,
         level_min=module.level_min or 1,
         level_max=module.level_max or 5,
         recommended_party_size=module.recommended_party_size or 4,
+        rules=read_gameplay_state(session).rules,
     )
 
 

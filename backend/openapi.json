@@ -1311,6 +1311,16 @@
           "rules_support": {
             "$ref": "#/components/schemas/RuleSupportCatalog"
           },
+          "spell_source_catalog": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/SpellIdentity"
+            },
+            "title": "Spell Source Catalog",
+            "type": "object"
+          },
+          "spell_source_default": {
+            "$ref": "#/components/schemas/SpellSourcePolicy"
+          },
           "spellcaster_classes": {
             "default": [],
             "items": {},
@@ -2646,6 +2656,16 @@
               }
             ],
             "title": "Speech Style"
+          },
+          "spell_sources": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpellSourcePolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "subclass": {
             "anyOf": [
@@ -6436,6 +6456,9 @@
           "recommended_party_size": {
             "title": "Recommended Party Size",
             "type": "integer"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/RulesProfile"
           }
         },
         "required": [
@@ -6750,6 +6773,9 @@
             "default": "dnd5e-2014",
             "title": "Ruleset Id",
             "type": "string"
+          },
+          "spell_sources": {
+            "$ref": "#/components/schemas/SpellSourcePolicy"
           },
           "version": {
             "const": 1,
@@ -8004,6 +8030,38 @@
           "expected_turn_token"
         ],
         "title": "SpellRollRequest",
+        "type": "object"
+      },
+      "SpellSourcePolicy": {
+        "additionalProperties": false,
+        "description": "Source restrictions for the audited Wizard 0-4 list, not all game content.",
+        "properties": {
+          "allowed_books": {
+            "items": {
+              "enum": [
+                "PHB2014",
+                "XGE",
+                "TCE"
+              ],
+              "type": "string"
+            },
+            "title": "Allowed Books",
+            "type": "array"
+          },
+          "rules_version": {
+            "const": "5e_2014",
+            "default": "5e_2014",
+            "title": "Rules Version",
+            "type": "string"
+          },
+          "scope": {
+            "const": "wizard_0_4",
+            "default": "wizard_0_4",
+            "title": "Scope",
+            "type": "string"
+          }
+        },
+        "title": "SpellSourcePolicy",
         "type": "object"
       },
       "SubclassChoiceDefinition": {

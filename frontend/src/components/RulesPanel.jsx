@@ -1,10 +1,24 @@
 import './RulesPanel.css'
+import { allowedSpellBooks } from '../utils/spellSources'
 
-export default function RulesPanel({ rules, onChange }) {
+export default function RulesPanel({ rules, onChange, sourcesReadOnly = false }) {
   const critical = rules?.house_rules?.ability_check_critical_outcomes === true
+  const books = allowedSpellBooks(rules?.spell_sources)
   const content = (
     <>
       <p>规则基础：D&amp;D 5e 2014。规则随本次冒险保存。</p>
+      <div role="group" aria-label="法师法术来源">
+        <strong>法师法术来源（0–4环）</strong>
+        <p>PHB2014《玩家手册》始终启用。</p>
+        {['XGE', 'TCE'].map(book => <label className="rules-panel-choice" key={book}>
+          <input type="checkbox" checked={books.includes(book)} disabled={!onChange || sourcesReadOnly}
+            onChange={event => onChange({ ...rules, spell_sources: { rules_version: '5e_2014', scope: 'wizard_0_4',
+              allowed_books: ['PHB2014', 'XGE', 'TCE'].filter(item => item === 'PHB2014' ||
+                (item === book ? event.target.checked : books.includes(item))) } })} />
+          <span>{book === 'XGE' ? 'Xanathar 扩展法术' : 'Tasha 扩展法术'}</span>
+        </label>)}
+        <p className="rules-panel-note">约束已核实的0–4环法师法术；其他职业和高环的来源限制仍待补齐。已学法术保留；启用来源不会解锁尚未实现的法术或可选职业规则。</p>
+      </div>
       {onChange ? (
         <label className="rules-panel-choice">
           <input type="checkbox" checked={critical} onChange={event => onChange({

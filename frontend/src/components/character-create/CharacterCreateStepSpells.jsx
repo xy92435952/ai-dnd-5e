@@ -25,6 +25,10 @@ export default function CharacterCreateStepSpells({ ctx }) {
   return (
     <div className="step-pane">
       <div className="step-title">✧ 第五章 · 秘术与祷言 ✧</div>
+      {[...chosenCantrips.filter(name => !availableCantrips.includes(name)), ...chosenSpells.filter(name => !availableSpells.includes(name))].map(name =>
+        <p role="alert" key={name}>当前选择的【{name}】已不在可选列表，请移除后重新选择。
+          <button type="button" className="btn-ghost" onClick={() => chosenCantrips.includes(name) ? toggleCantrip(name) : toggleSpell(name)}>移除{name}</button>
+        </p>)}
       <CharacterCreateStepSpellsHeader
         classEnKey={classEnKey}
         classInfo={classInfo}

@@ -99,6 +99,9 @@ async def fill_with_ai_companions(
         party_size=need,
         module_data=get_module_content(module),
     )
+    from services.spell_source_policy_service import effective_spell_sources, validate_generated_party_sources, POLICY_KEY
+    policy = effective_spell_sources(session)
+    validate_generated_party_sources(companions_data, policy)
 
     new_ids = []
     for c in companions_data[:need]:
@@ -142,6 +145,7 @@ async def fill_with_ai_companions(
             spell_slots=spell_slots,
             known_spells=c.get("known_spells", []),
             cantrips=c.get("cantrips", []),
+            class_resources={POLICY_KEY: policy.model_dump()},
             proficient_skills=ai_skills,
             proficient_saves=save_profs,
             personality=c.get("personality_traits", ""),

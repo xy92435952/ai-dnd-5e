@@ -69,6 +69,7 @@ class RoomCharacterSetup(BaseModel):
     level_min: int
     level_max: int
     recommended_party_size: int
+    rules: RulesProfile = Field(default_factory=RulesProfile)
 
 
 class MemberInfo(BaseModel):

@@ -95,7 +95,9 @@ async def get_character(
                    "expected_turn_token": turn_token(combat) if combat else None,
                    "combat_active": bool(session.combat_active)} if session else None
         from services.character_preparation_service import preparation_status
+        from services.spell_source_policy_service import effective_spell_sources
         return {**serialize_character(char), "advancement": advancement, "command_context": context,
+                "spell_source_policy": effective_spell_sources(session, char).model_dump(),
                 "preparation": preparation_status(session, char)}
 
 

@@ -319,7 +319,8 @@ describe('CharacterCreate shell polish', () => {
         companion_ids: ['ally-1'],
         save_name: 'Mira的冒险',
         dm_style: 'epic_crpg',
-        rules: { ruleset_id: 'dnd5e-2014', version: 1, house_rules: { ability_check_critical_outcomes: true } },
+        rules: { ruleset_id: 'dnd5e-2014', version: 1, house_rules: { ability_check_critical_outcomes: true },
+          spell_sources: { rules_version: '5e_2014', scope: 'wizard_0_4', allowed_books: ['PHB2014', 'XGE'] } },
       }))
     })
     fireEvent.click(await screen.findByTestId('legend-forge'))
@@ -339,7 +340,8 @@ describe('CharacterCreate shell polish', () => {
     fireEvent.click(screen.getByRole('button', { name: /开始冒险/ }))
     await waitFor(() => expect(createSessionMock).toHaveBeenCalledWith(expect.objectContaining({
       player_character_id: 'char-1', companion_ids: [],
-      rules: { ruleset_id: 'dnd5e-2014', version: 1, house_rules: { ability_check_critical_outcomes: false } },
+      rules: { ruleset_id: 'dnd5e-2014', version: 1, house_rules: { ability_check_critical_outcomes: false },
+        spell_sources: { rules_version: '5e_2014', scope: 'wizard_0_4', allowed_books: ['PHB2014', 'XGE'] } },
     })))
     expect(generatePartyMock).not.toHaveBeenCalled()
     cleanup()

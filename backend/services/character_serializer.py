@@ -12,6 +12,7 @@ def with_character_action_options(char, derived):
 
 
 def serialize_character(char: Any) -> dict:
+    from services.spell_source_policy_service import effective_spell_sources
     from services.concentration_identity_service import public_class_resources
     derived = with_character_action_options(char, get_effective_derived(char))
     from services.dnd_rules import SPELL_PREPARATION_TYPE, _normalize_class
@@ -62,4 +63,5 @@ def serialize_character(char: Any) -> dict:
         "subclass_effects": derived.get("subclass_effects", {}),
         "condition_durations": char.condition_durations or {},
         "class_resources": public_class_resources(char),
+        "spell_source_policy": effective_spell_sources(character=char).model_dump(),
     }

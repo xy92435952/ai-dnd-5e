@@ -82,6 +82,8 @@ async def test_guest_can_create_and_claim_from_room_without_reading_private_modu
     path = f"/game/rooms/{room['session_id']}/character-setup"
     expected = {"id": module.id, "name": module.name, "level_min": 1,
                 "level_max": 3, "recommended_party_size": 4}
+    from schemas.gameplay import RulesProfile
+    expected['rules'] = RulesProfile().model_dump()
     for user in (host, guest):
         summary = await client.get(path, headers=_h(user["token"]))
         assert summary.status_code == 200, summary.text

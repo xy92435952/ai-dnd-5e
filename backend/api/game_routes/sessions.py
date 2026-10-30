@@ -41,6 +41,11 @@ async def create_session(
 
     assert_module_access(module, user_id)
     await _assert_session_roster_access(db, req, user_id)
+    from services.spell_source_policy_service import effective_spell_sources
+    player = await db.get(Character, req.player_character_id)
+    rules = req.rules
+    if 'spell_sources' not in rules.model_fields_set:
+        rules = rules.model_copy(update={'spell_sources': effective_spell_sources(character=player)})
 
     parsed = get_module_content(module)
     raw_scene = get_first_scene_description(parsed)
@@ -74,7 +79,7 @@ async def create_session(
     if player:
         player.session_id = session.id
 
-    initialize_gameplay(session, await roster.party(), rules=req.rules)
+    initialize_gameplay(session, await roster.party(), rules=rules)
     initialize_module_world(session, parsed)
     initialize_module_progression(session, parsed, await roster.party())
 

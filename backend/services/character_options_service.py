@@ -38,6 +38,8 @@ from services.subclass_spell_service import all_subclass_bonus_spell_details
 
 
 def build_character_options(spell_service) -> dict:
+    from services.spell_identity_service import identity_for_catalog_spell
+    from schemas.spell_sources import SpellSourcePolicy
     from services.subclass_coverage_service import subclass_coverage_catalog
     from services.subclass_choice_service import choice_catalog
     from services.third_caster_service import third_caster_catalog
@@ -66,6 +68,10 @@ def build_character_options(spell_service) -> dict:
     }
 
     return {
+        'spell_source_default': SpellSourcePolicy().model_dump(),
+        'spell_source_catalog': {spell['name']: identity for cls in SPELLCASTER_CLASSES
+            for spell in spell_service.get_for_class(cls)
+            if (identity := identity_for_catalog_spell(spell['name'], spell)) is not None},
         "rules_support": {"classes": class_support_catalog(), "spells": spell_support_catalog,
                           "subclasses": subclass_coverage_catalog()},
         "races": RACES,
