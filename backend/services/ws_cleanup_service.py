@@ -17,6 +17,7 @@ from services.room_member_service import (
     list_stale_members,
 )
 from services.state_revision_service import commit_revisioned
+from services.gameplay_lock import gameplay_session_lock
 from services.ws_manager import ws_manager
 
 
@@ -49,13 +50,17 @@ async def cleanup_stale_ws_connections(
 
     transitioned_members: list[tuple[str, str]] = []
     for session_id, user_ids in stale_user_ids_by_session.items():
-        async with ws_manager.presence_lock(session_id):
+        async with ws_manager.presence_lock(session_id), gameplay_session_lock(session_id):
             commit_completed = False
             try:
                 session = await db.get(Session, session_id)
                 if session is None:
                     await db.commit()
                     continue
+
+                # The cleanup DB may have loaded this room before an action
+                # committed. Refresh under the same mutation lock as commands.
+                await db.refresh(session)
 
                 changed_user_ids = []
                 for user_id in user_ids:

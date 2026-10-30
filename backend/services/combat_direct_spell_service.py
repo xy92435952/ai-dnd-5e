@@ -294,6 +294,8 @@ async def cast_direct_spell(
                 raise CombatDirectSpellError(exc.status_code, exc.detail) from exc
             caster.spell_slots = new_slots
 
+    if ready_cast:
+        spell_name = ready_cast['spell_name']
     if spell.get("concentration"):
         await set_concentration_with_cleanup(
             db,

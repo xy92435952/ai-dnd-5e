@@ -509,6 +509,8 @@ async def resolve_ai_spell_action(
                 flag_modified_func=flag_modified_func,
             )
 
+        if ready_cast:
+            spell_name = ready_cast['spell_name']
         caster_id = _caster_id(caster)
         if spell_data.get("concentration") and caster:
             await set_concentration_with_cleanup(

@@ -1904,6 +1904,9 @@ async def _resolve_ready_spell_attack(
         ray_targeting=(ready_action or {}).get('ray_targeting'),
     )
     pending_spell = dict(prepared.pending_spell)
+    # Resolve/validate with today's catalog, but continue the paid declaration's
+    # original label in effects, concentration and defensive continuations.
+    pending_spell['spell_name'] = ready_action['spell_name']
     pending_spell['action_cost'] = 'none'  # Ready paid its action at declaration; release is a reaction.
     pending_spell['cast_costs_paid'] = True
     if character_level is not None:
