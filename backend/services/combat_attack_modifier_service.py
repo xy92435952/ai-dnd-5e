@@ -189,5 +189,6 @@ def build_weapon_damage_dice(
     """Build the damage dice expression used by the two-step attack flow."""
     from services.combat_weapon_profile_service import build_weapon_profile
     selected = weapon if weapon is not None else choose_attack_weapon(character.equipment or {}, is_ranged=is_ranged)
-    profile = build_weapon_profile(character.derived or {}, selected, is_ranged=is_ranged, is_offhand=is_offhand)
+    profile = build_weapon_profile(character.derived or {}, selected, is_ranged=is_ranged,
+        is_offhand=is_offhand, actor=character)
     return WeaponDamageDice(damage_dice=profile['dice'], hit_die=profile['hit_die'], dmg_mod=profile['modifier'])

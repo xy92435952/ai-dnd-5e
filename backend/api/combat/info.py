@@ -239,7 +239,8 @@ async def predict_action_endpoint(
         try:
             from services.weapon_grip_service import attack_hand_extras
             a_derived = {**a_derived, '_attack_extra_hands': await attack_hand_extras(db, session, combat, attacker)}
-            a_derived = with_weapon_profile(a_derived, weapon, is_ranged=req.is_ranged, equipment=attacker.equipment or {})
+            a_derived = with_weapon_profile(a_derived, weapon, is_ranged=req.is_ranged,
+                equipment=attacker.equipment or {}, actor=attacker)
         except CombatAttackRollError as exc:
             raise HTTPException(exc.status_code, exc.detail) from exc
         profile = a_derived['_weapon_profile']

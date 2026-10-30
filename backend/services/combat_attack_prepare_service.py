@@ -343,7 +343,7 @@ async def prepare_attack_roll(
         build_martial_arts_attack_derived(player, player_derived)
         if is_martial_arts
         else with_weapon_profile(player_derived, weapon_resource_use.weapon if weapon_resource_use else None,
-            is_ranged=is_ranged, is_offhand=is_offhand, equipment=weapon_equipment)
+            is_ranged=is_ranged, is_offhand=is_offhand, equipment=weapon_equipment, actor=player)
     )
     attack_attacker_derived, attack_target_derived = build_attack_deriveds(
         attacker_derived=attack_source_derived,
@@ -502,8 +502,7 @@ async def prepare_attack_roll(
         is_martial_arts=is_martial_arts,
         damage_type="bludgeoning" if is_martial_arts else attack_source_derived['damage_type'],
     )
-    if not is_martial_arts:
-        pending_attack['weapon_profile'] = attack_source_derived['_weapon_profile']
+    pending_attack['weapon_profile'] = attack_source_derived['_weapon_profile']
     if player_class == 'Rogue':
         from services.combat_sneak_attack_service import capture_sneak_context
         pending_attack['sneak_attack_context'] = await capture_sneak_context(db,

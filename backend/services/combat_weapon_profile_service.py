@@ -3,7 +3,7 @@ import re
 
 from services.combat_attack_roll_service import CombatAttackRollError
 from services.weapon_grip_service import weapon_data, attack_grip, two_handed_damage
-from services.combat_damage_origin_service import weapon_damage_origin
+from services.combat_damage_origin_service import weapon_damage_origin, unarmed_damage_origin
 
 
 def dueling_damage_bonus(derived, weapon, equipment):
@@ -37,7 +37,7 @@ def dueling_damage_bonus(derived, weapon, equipment):
     return max(0, int(derived.get('melee_damage_bonus', 0))) if same_weapon else 0
 
 
-def build_weapon_profile(derived, weapon, *, is_ranged=False, is_offhand=False, equipment=None):
+def build_weapon_profile(derived, weapon, *, is_ranged=False, is_offhand=False, equipment=None, actor=None):
     """Snapshot dice, flat damage, damage type and ability for the chosen attack.
 
     Missing melee equipment is a normal unarmed strike (1 + Strength), never
@@ -69,7 +69,8 @@ def build_weapon_profile(derived, weapon, *, is_ranged=False, is_offhand=False, 
         value = max(0, 1 + strength)
         return {'name': '徒手攻击', 'dice': str(value), 'base_dice': None, 'hit_die': 0,
             'modifier': value, 'attack_bonus': attack_bonus, 'ability': 'str',
-            'damage_type': 'bludgeoning', 'magical': False, 'unarmed': True, 'sneak_attack_eligible': False}
+            'damage_type': 'bludgeoning', 'magical': unarmed_damage_origin(actor),
+            'unarmed': True, 'sneak_attack_eligible': False}
     damage = str(data.get('damage') or '').strip().lower().replace(' ', '')
     grip = attack_grip(data, is_ranged=is_ranged, equipment=equipment,
         extra_hands=derived.get('_attack_extra_hands', 0))
@@ -101,8 +102,9 @@ def build_weapon_profile(derived, weapon, *, is_ranged=False, is_offhand=False, 
             and (derived.get('style_effects') or {}).get('reroll_low'))}
 
 
-def with_weapon_profile(derived, weapon, *, is_ranged=False, is_offhand=False, equipment=None):
-    profile = build_weapon_profile(derived, weapon, is_ranged=is_ranged, is_offhand=is_offhand, equipment=equipment)
+def with_weapon_profile(derived, weapon, *, is_ranged=False, is_offhand=False, equipment=None, actor=None):
+    profile = build_weapon_profile(derived, weapon, is_ranged=is_ranged, is_offhand=is_offhand,
+        equipment=equipment, actor=actor)
     return {**derived, 'ranged_attack_bonus' if is_ranged else 'attack_bonus': profile['attack_bonus'],
         'damage_type': profile['damage_type'], '_weapon_profile': profile}
 
@@ -112,4 +114,5 @@ def character_attack_profile(actor, derived, *, is_ranged=False, is_offhand=Fals
     from services.combat_ammunition_service import choose_attack_weapon
     equipment = getattr(actor, 'equipment', None) or {}
     weapon = choose_attack_weapon(equipment, is_ranged=is_ranged)
-    return with_weapon_profile(derived, weapon, is_ranged=is_ranged, is_offhand=is_offhand, equipment=equipment)
+    return with_weapon_profile(derived, weapon, is_ranged=is_ranged, is_offhand=is_offhand,
+        equipment=equipment, actor=actor)

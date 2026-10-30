@@ -134,3 +134,9 @@ NPC 放在 `content.npcs`，`entity_id` 必须引用 `gameplay_world.entities` �
 目标需有已公开身份及可靠在场信息：队伍角色、当前地点的世界NPC，或明确记录当前 `location_id` 的活敌人。已离场、隐藏、其他地点或异位面目标不能选；旧战斗残留敌人不会自动视作仍在附近。普通观察需要能看见，互动需要能接触响应目标；完整特殊感官及远距感知仍待统一。目标记录的 `state.present/hidden/dead/departed/visible/invisible/can_interact/unresponsive/current_plane` 可表达当前接触条件。
 
 世界事件可使用 `interrupts_observation: true` 中断观察；可选 `observation_location_ids` 将中断限定在指定已定义地点，空列表表示不限定。该字段独立于 `interrupts_rest`。事件导致目标离场、隐去或无法继续接触时也会中断，已经过的时间保留，尚未完成一分钟不返回比较结果；目标后来回来不会补算此前观察。网络重试复用同一请求，不重复消耗一分钟。
+
+## 攻击伤害的魔法属性
+
+怪物actions及支持此字段的伤害能力可填写`magical: true`或`magical: false`；未知时省略或填null。该值用于克服非魔法伤害抗性/免疫，字符串"false"和数字0不会被当作布尔值。`natural: true`只说明天生武器，不能据此推断魔法属性；不要依据名字、伤害类型或命中加值分类。例：`{"name":"爪击","type":"melee_attack","natural":true,"magical":false,"attack_bonus":4,"damage_dice":"1d6+2","damage_type":"slashing"}`仅适用于作者已确认的普通爪击。
+
+若原资料明确某怪物的武器攻击视为魔法，请逐个在适用动作上标true，不要默认波及吐息、环境危险或全部传奇能力。自然语言特性描述本身不会自动改写结算。目录内确定的普通装备可按既有规则判非魔法，未知旧动作保持未知；对于需要“非魔法”前提的减伤，未知不会擅自满足前提。持久待结算使用攻击时已保存的来源，后改模组/装备不会追溯改变原攻击。PDF/DOCX提取已增加该字段提示，仍需作者核对；未验证真实模型的自动标注正确率。

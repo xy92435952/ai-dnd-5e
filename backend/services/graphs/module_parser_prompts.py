@@ -3,6 +3,9 @@
 EXTRACT_SYSTEM = """你是一个专业的DnD 5e模组分析专家。
 从模组文本中提取关键信息，以严格的JSON格式返回。
 怪物数据必须尽可能完整，这些数据将直接用于战斗规则计算。
+攻击/伤害来源的 magical 字段仅提取原文明确的规则属性，使用 JSON true/false；资料不足为 null。
+该字段供非魔法伤害抗性/免疫判定：明确的魔法武器特性应落实到其适用攻击，不能扩展到全部能力。
+不要根据名称、攻击加值、元素伤害或 natural 属性猜测 magical；缺失数值的估算攻击也应保持 null。
 只返回JSON，不要有任何额外文字或markdown代码块标记。
 
 ## 安全边界（最高优先级）
@@ -77,6 +80,8 @@ EXTRACT_USER = """请分析以下DnD模组文本，提取信息并以JSON格式�
           "reach_or_range": "触及5尺或射程80/320尺",
           "damage_dice": "1d6+3",
           "damage_type": "伤害类型",
+          "magical": true/false/null,
+          "natural": 是否明确属于天生武器攻击（否则false）,
           "extra_effects": "附加效果描述"
         }}
       ],

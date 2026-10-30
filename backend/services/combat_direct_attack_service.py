@@ -255,7 +255,7 @@ async def prepare_direct_attack(
 
     from services.combat_weapon_profile_service import with_weapon_profile
     attack_attacker_derived = with_weapon_profile(attack_attacker_derived, weapon_resource_use.weapon,
-        is_ranged=is_ranged, equipment=weapon_equipment)
+        is_ranged=is_ranged, equipment=weapon_equipment, actor=player)
     if after_roll is not None and session is not None:
         from services.character_control_service import is_ai_controlled
         attack_attacker_derived['_manual_gwf'] = not is_ai_controlled(session, player)

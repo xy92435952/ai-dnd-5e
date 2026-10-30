@@ -16,6 +16,19 @@ def damage_origin_fields(source):
     return {'magical': value} if value is not None else {}
 
 
+def unarmed_damage_origin(actor=None):
+    """2014 Ki-Empowered Strikes, only for resistance/immunity resolution.
+
+    Capture from the actor when the strike is made. This needs no ki payment
+    and is independent of Martial Arts' equipment restrictions. It does not
+    turn a held weapon or a beast form's natural weapon into a magic weapon.
+    """
+    from services.dnd_rules import _normalize_class
+
+    return (_normalize_class(getattr(actor, 'char_class', '') or '') == 'Monk'
+        and int(getattr(actor, 'level', 0) or 0) >= 6)
+
+
 def weapon_damage_origin(weapon):
     from services.dnd_data import WEAPONS
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from services.combat_attack_roll_service import CombatAttackRollError
+from services.combat_damage_origin_service import unarmed_damage_origin
 from services.dnd_rules import _normalize_class, proficiency_bonus
 
 MARTIAL_ARTS_SHIELD_MESSAGE = "Martial Arts cannot be used while an equipped shield is worn"
@@ -61,6 +62,15 @@ def build_martial_arts_attack_derived(actor: Any, derived: dict[str, Any]) -> di
     fallback_proficiency = proficiency_bonus(int(getattr(actor, "level", 1) or 1))
     proficiency = max(int(updated.get("proficiency_bonus", 0) or 0), fallback_proficiency)
     updated["attack_bonus"] = proficiency + _martial_arts_ability_modifier(actor)
+    dice, die, modifier = build_martial_arts_damage_dice(actor)
+    modifiers = (getattr(actor, 'derived', None) or {}).get('ability_modifiers') or {}
+    ability = 'dex' if int(modifiers.get('dex', 0) or 0) > int(modifiers.get('str', 0) or 0) else 'str'
+    updated['damage_type'] = 'bludgeoning'
+    updated['_weapon_profile'] = {'name': '武艺徒手攻击', 'dice': dice,
+        'base_dice': f'1d{die}', 'hit_die': die, 'modifier': modifier,
+        'attack_bonus': updated['attack_bonus'], 'ability': ability,
+        'damage_type': 'bludgeoning', 'magical': unarmed_damage_origin(actor),
+        'unarmed': True, 'sneak_attack_eligible': False}
     return updated
 
 

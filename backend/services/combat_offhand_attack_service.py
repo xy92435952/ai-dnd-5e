@@ -84,7 +84,7 @@ async def resolve_offhand_attack(
     from services.combat_two_weapon_service import select_offhand_weapon
     from services.combat_weapon_profile_service import with_weapon_profile
     attack_derived = with_weapon_profile(get_effective_derived(player), select_offhand_weapon(player, turn_state),
-        is_offhand=True, equipment=player.equipment or {})
+        is_offhand=True, equipment=player.equipment or {}, actor=player)
     from services.combat_distracting_service import consume_distracting
     if await consume_distracting(db, session=session, combat=combat, target_id=target['id'], attacker_id=player_id, enemies=enemies):
         advantage = True
