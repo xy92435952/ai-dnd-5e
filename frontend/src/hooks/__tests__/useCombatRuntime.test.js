@@ -100,6 +100,17 @@ vi.mock('../useCombatReconnectRefresh', () => ({
 import { useCombatRuntime } from '../useCombatRuntime'
 
 describe('useCombatRuntime', () => {
+  it.each([true, false])('refreshes an AI response prompt only when its owner is controlled (%s)', owned => {
+    renderRuntime({ page: {
+      session: { player: { id: 'hero-1' }, companions: [{ id: 'ally' }],
+        controlled_character_ids: owned ? ['hero-1', 'ally'] : ['hero-1'] },
+      combat: { turn_order: [{ character_id: 'enemy', is_player: false }], turn_states: {} },
+      reactionPrompt: { trigger: 'failed_saving_throw', reactor_character_id: 'ally', pending_reaction_id: 'arrival' },
+    } })
+    if (owned) expect(loadCombatMock).toHaveBeenCalledWith({ scheduleAi: false })
+    else expect(loadCombatMock).not.toHaveBeenCalled()
+  })
+
   it('reloads paired resources when a realtime prompt selects another controlled character', () => {
     renderRuntime({ page: {
       session: { player: { id: 'hero-1' }, companions: [{ id: 'caster' }], controlled_character_ids: ['hero-1', 'caster'] },

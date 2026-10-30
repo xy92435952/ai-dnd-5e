@@ -11,6 +11,7 @@ import { RestIcon } from '../Icons'
 import { summarizeRestPreview } from '../../utils/restPreview'
 import { useState } from 'react'
 import { getRestAvailability } from '../../utils/restAvailability'
+import { banishmentLabel, isBanished } from '../../utils/banishment'
 
 function RestOption({ type, title, subtitle, summary, selected, onSelect }) {
   return (
@@ -76,11 +77,14 @@ function PartyRestPreview({ preview, availability }) {
 export default function RestModal({ party = [], worldState, myUserId, controlledIds, pendingRest, hitDiceWindow, onSpendHitDie, disabled, onRest, onClose }) {
   const [selectedRestType, setSelectedRestType] = useState(pendingRest?.rest_type || (hitDiceWindow ? 'short' : 'long'))
   const [hitDice, setHitDice] = useState({})
-  const longSummary = summarizeRestPreview(party, 'long')
-  const shortSummary = summarizeRestPreview(party, 'short')
+  const presentParty = party.filter(member => !isBanished(member))
+  const absentParty = party.filter(isBanished)
+  const longSummary = summarizeRestPreview(presentParty, 'long')
+  const shortSummary = summarizeRestPreview(presentParty, 'short')
   const selectedSummary = selectedRestType === 'long' ? longSummary : shortSummary
   const selectedLabel = selectedRestType === 'long' ? '长休' : '短休'
-  const availability = getRestAvailability(party, worldState, selectedRestType)
+  const availability = getRestAvailability(presentParty, worldState, selectedRestType)
+  const noParticipants = presentParty.length === 0 && absentParty.length > 0
   const alreadyAgreed = Boolean(myUserId && pendingRest?.accepted_user_ids?.includes(myUserId))
 
   return (
@@ -119,6 +123,10 @@ export default function RestModal({ party = [], worldState, myUserId, controlled
         />
       </div>
       <PartyRestPreview preview={selectedSummary.previews} availability={availability} />
+      {absentParty.length > 0 && <section aria-label="未参与休息的队员">
+        {absentParty.map(member => <p key={member.id}>{member.name}：{banishmentLabel(member)}，不参与本次休息，生命值与资源保持不变。</p>)}
+      </section>}
+      {noParticipants && <p role="status">没有在场队员可以参与休息。</p>}
       {(availability.blockedReason || availability.members.length > 0 || availability.warning) && (
         <section className="rest-eligibility" aria-label="休息资格" aria-live="polite">
           {availability.blockedReason && <strong>{availability.blockedReason}</strong>}
@@ -128,7 +136,7 @@ export default function RestModal({ party = [], worldState, myUserId, controlled
         </section>
       )}
       {selectedRestType === 'short' && hitDiceWindow && <p role="note">这一小时短休已完成。可以逐颗消耗生命骰，继续行动后结束本次选择。</p>}
-      {selectedRestType === 'short' && party.filter(member => !controlledIds || controlledIds.includes(member.id)).map(member => hitDiceWindow ? (
+      {selectedRestType === 'short' && presentParty.filter(member => !controlledIds || controlledIds.includes(member.id)).map(member => hitDiceWindow ? (
         <button key={member.id} className="btn-fantasy" disabled={disabled || !(member.hit_dice_remaining ?? member.level) || member.hp_current >= (member.hp_max ?? member.derived?.hp_max)}
           onClick={() => onSpendHitDie(hitDiceWindow.rest_id, member.id)}>{member.name} 再消耗一颗生命骰</button>
       ) : (
@@ -143,9 +151,9 @@ export default function RestModal({ party = [], worldState, myUserId, controlled
         </label>
       ))}
       <div className="rest-modal-actions" role="group" aria-label="休息操作">
-        {!(selectedRestType === 'short' && hitDiceWindow) && <button className="btn-fantasy" disabled={disabled || Boolean(availability.blockedReason) || alreadyAgreed} onClick={() => onRest(selectedRestType, {
+        {!(selectedRestType === 'short' && hitDiceWindow) && <button className="btn-fantasy" disabled={disabled || noParticipants || Boolean(availability.blockedReason) || alreadyAgreed} onClick={() => onRest(selectedRestType, {
           ...(pendingRest ? { proposal_id: pendingRest.id } : {}),
-          ...(selectedRestType === 'short' ? { hit_dice: hitDice } : {}),
+          ...(selectedRestType === 'short' ? { hit_dice: Object.fromEntries(Object.entries(hitDice).filter(([id]) => presentParty.some(member => member.id === id))) } : {}),
         })} aria-label={`执行${selectedLabel}`}>
           {alreadyAgreed ? '已同意，等待队友' : `${pendingRest ? '同意' : '执行'}${selectedLabel}`}
         </button>}

@@ -47,7 +47,12 @@ def spell_support(name, spell):
     from services.combat_core_spell_service import core_spell_kind
     core = core_spell_kind(canonical, spell)
     if core == 'banishment':
-        return support_entry('unsupported', '放逐术正在进行施法与生命周期联合验收，暂不能在战斗中施放。')
+        return support_entry('simplified', '选择60尺内可见生物进行魅力豁免；4环一个目标，每升一环增加一个。提前结束专注会返场；维持十轮后，本位面原生目标返场，异位面原生目标离场并保留角色与世界记录。',
+            combat_mode='action', limitations=[
+                '一分钟按战斗十轮计时，不按现实时间；未知原生位面的旧生物视为本位面原生。战斗结束时未满时限的目标提前返场。',
+                '采用20×12的二维5尺方格，返场优先原格、否则最近合法空格，同距按行列排序；全图占满时等待空格，不覆盖棋子。',
+                '返场接入普通格子危险与现有固定准备动作触发；完整立体空间、感官与施法成分尚未模拟。仅提供战斗施法入口。',
+                '完整时限离场的角色保留归属、HP和已知信息，不参加当前场景行动、休息或新战斗；尚无跨位面寻回的游戏流程。'])
     if core == 'dispel':
         return support_entry('simplified', '选择120尺内一名战场生物；按每个持续法术的实际环级分别驱散。低于或等于所用法术位自动结束，更高环级进行施法属性检定（DC 10＋环级）。',
             combat_mode='action', limitations=['仅结束选中目标上的法术，包括有益效果；不清除其他目标或非法术能力。旧来源环级未知时保留并提示。',

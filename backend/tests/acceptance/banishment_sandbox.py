@@ -68,7 +68,14 @@ async def seed():
                 password_hash=bcrypt.hashpw(b'acceptance-only-password', bcrypt.gensalt()).decode())
             db.add(guest)
             await db.commit()
-        for kind in ('core', 'return', 'multiplayer'):
+        labels = {'core': '基础与升环', 'return': '返场与准备', 'multiplayer': '双人恢复',
+            'range': '距离遮挡与请求前故障', 'expiry': '完整十轮与世界离场',
+            'fullgrid': '满图等待与局面恢复', 'ai_parent': '敌人AI原攻击续算',
+            'party_departure': '队友离场后的探索休息与新战斗'}
+        cases = os.environ.get('BANISHMENT_C_CASES', 'core,return,multiplayer').split(',')
+        if len(set(cases)) != len(cases) or any(kind not in labels for kind in cases):
+            raise SystemExit('BANISHMENT_C_CASES contains an unknown or repeated case')
+        for kind in cases:
             result = await seed_smoke_scenario(db, slug='banishment_c_'+kind,
                 username='banishment_host', password='acceptance-only-password')
             session = await db.get(Session, result.session_id)
@@ -76,7 +83,7 @@ async def seed():
             hero = await db.get(Character, result.character_id)
             ally = await db.get(Character, result.companion_ids[0])
             combat = await db.get(CombatState, result.combat_state_id)
-            module.name = '放逐验收 · '+{'core': '基础与升环', 'return': '返场与准备', 'multiplayer': '双人恢复'}[kind]
+            module.name = '放逐验收 · '+labels[kind]
             session.save_name = module.name
             session.current_scene = '石门前的训练场。守卫、异界访客与队员的位置均可见。'
             hero.name, hero.char_class, hero.level, hero.subclass = '奥术师林恩', 'Wizard', 9, None
@@ -127,17 +134,49 @@ async def seed():
             combat.current_turn_index, combat.round_number = 0, 1
             combat.turn_states = {row['character_id']: deepcopy(DEFAULT_TURN_STATE) for row in combat.turn_order}
             combat.grid_data = {}
-            if kind != 'core':
+            if kind in {'return', 'multiplayer', 'ai_parent'}:
                 combat.grid_data = {'7_5': {'type': 'hazard', 'damage_dice': '1d6', 'damage_type': 'fire',
                     'save_dc': 20, 'save_ability': 'dex', 'half_on_save': True}}
                 combat.turn_states[watcher.id]['ready_action'] = build_ready_attack_payload(
                     actor_id=watcher.id, actor_name=watcher.name, target_id=ally.id, target_name=ally.name)
+            if kind == 'range':
+                combat.grid_data = {'6_5': 'wall'}
+                combat.entity_positions = {**combat.entity_positions,
+                    'guard': {'x': 18, 'y': 5}, ally.id: {'x': 4, 'y': 7}}
+            if kind in {'expiry', 'party_departure'}:
+                enemies[0]['hp_current'] = enemies[0]['derived']['hp_max'] = 8
+                for person in (ally, watcher):
+                    set_character_control(session, person, user_id=None, policy='automatic')
+            if kind == 'party_departure':
+                ally.hp_current = 101
+                ally.class_resources = {**ally.class_resources, 'native_plane': 'astral',
+                    'indomitable_remaining': 0}
+            if kind == 'ai_parent':
+                enemies[0]['name'] = '突袭守卫'
+                combat.entity_positions = {**combat.entity_positions, 'guard': {'x': 5, 'y': 5}}
+                order = combat.turn_order
+                combat.turn_order = [order[0], {**order[3], 'name': '突袭守卫'}, order[1], order[2], order[4]]
+            if kind == 'fullgrid':
+                from services.combat_banishment_service import begin_banishment
+                hero.concentration = 'Banishment'
+                hero.spell_slots = {**hero.spell_slots, '4th': hero.spell_slots['4th']-1}
+                await db.flush()
+                await begin_banishment(db, session=session, combat=combat, caster_id=hero.id,
+                    target_ids=[ally.id], spell_level=4, cast_id='seed-fullgrid-prior-cast')
+                combat.entity_positions = {hero.id: {'x': 4, 'y': 5}, watcher.id: {'x': 5, 'y': 5},
+                    'guard': {'x': 6, 'y': 5}, 'visitor': {'x': 7, 'y': 5}}
+                combat.grid_data = {**combat.grid_data, **{f'{x}_{y}': 'wall'
+                    for x in range(20) for y in range(12) if (x,y) not in {(4,5),(5,5),(6,5),(7,5)}}}
+                for person in (ally, watcher):
+                    set_character_control(session, person, user_id=None, policy='automatic')
+            # World metadata must use the same final enemies as the combat seed.
+            session.game_state = {**session.game_state, 'enemies': enemies}
             combat.combat_log = ['本地验收场景：由服务器测试骰结算，所有行为通过真实接口。']
             world = read_gameplay_state(session)
             for enemy in enemies:
                 npc_id = enemy['source_monster_id']
                 world.world.entities[npc_id] = WorldEntity(id=npc_id, name=enemy['name'], kind='npc',
-                    location_id='training-ground', state={'hp_current': 50, 'present': True, 'life_state': 'alive', 'dead': False})
+                    location_id='training-ground', state={'hp_current': enemy['hp_current'], 'present': True, 'life_state': 'alive', 'dead': False})
             write_gameplay_state(session, world)
             if kind == 'multiplayer':
                 session.is_multiplayer, session.host_user_id, session.room_code = True, hero.user_id, 'BC1030'
@@ -161,10 +200,6 @@ def application():
         async def ainvoke(self, messages):
             return SimpleNamespace(content='本地验收：行动已按服务器规则结算。')
     llm.get_llm = lambda *args, **kwargs: LocalNarrator()
-    from services import rule_support_service as support
-    original = support.spell_support
-    support.spell_support = lambda name, spell: support.support_entry('simplified',
-        '仅本地C验收：目录尚未正式开放。', combat_mode='action') if spell.get('name_en') == 'Banishment' else original(name, spell)
     from services import dnd_dice
     def randint(low, high):
         plan_path = OUT/'dice-plan.json'
@@ -179,17 +214,28 @@ def application():
     dnd_dice.random.randint = randint
     from services import ai_combat_agent
     async def decide(**kwargs):
-        record({'kind': 'ai_intent', 'actor': kwargs['actor'].get('id'), 'action': 'dodge'})
-        return {'action_type': 'dodge', 'target_id': None, 'reason': '本地验收：观察并闪避。'}
+        actor = kwargs['actor']
+        attack = actor.get('name') == '突袭守卫'
+        manifest = json.loads((OUT/'manifest.json').read_text(encoding='utf-8'))
+        target = next(row['hero_id'] for row in manifest['scenarios'] if row['kind'] == 'ai_parent') if attack else None
+        action = 'attack' if attack else 'dodge'
+        record({'kind': 'ai_intent', 'actor': actor.get('id'), 'actor_name': actor.get('name'), 'action': action, 'target': target})
+        return {'action_type': action, 'target_id': target, 'reason': '本地验收：固定合法意图，执行器决定结果。'}
     ai_combat_agent.get_ai_decision = decide
     from services import combat_narrator
     combat_narrator.get_llm = llm.get_llm
     from services.langgraph_client import langgraph_client
     async def dm(**kwargs):
+        plan_path = OUT/'dm-plan.json'
+        plan = json.loads(plan_path.read_text(encoding='utf-8')) if plan_path.exists() else {}
+        if plan:
+            plan_path.write_text('{}', encoding='utf-8')
+        record({'kind': 'dm_intent', 'session_id': kwargs.get('conversation_id'),
+            'game_state': kwargs.get('game_state'), 'plan': plan})
         return {'success': True, 'result': json.dumps({'action_type': 'exploration',
             'narrative': '本地验收：在场队员继续观察训练场。', 'player_choices': [],
             'companion_reactions': '', 'state_delta': {}, 'needs_check': {'required': False},
-            'combat_triggered': False, 'combat_ended': False, 'dice_display': []}, ensure_ascii=False)}
+            'combat_triggered': False, 'combat_ended': False, 'dice_display': [], **plan}, ensure_ascii=False)}
     langgraph_client.call_dm_agent = dm
     from services.graphs import dm_agent
     async def no_memory(): return None
@@ -216,15 +262,28 @@ class Recorder:
                 return await self.app(scope, receive, send)
             finally:
                 record({'kind': 'ws_close', 'path': scope.get('path')})
-        if scope['type'] != 'http' or not scope.get('path', '').startswith('/game/combat/'):
+        if scope['type'] != 'http' or not scope.get('path', '').startswith('/game/'):
             return await self.app(scope, receive, send)
         fault_path = OUT/'fault-plan.json'
         fault = json.loads(fault_path.read_text(encoding='utf-8')) if fault_path.exists() else {}
         suppress = scope['method'] == 'POST' and fault.get('path') == scope['path']
         if suppress:
-            # A one-shot local gateway failure after the real handler commits.
-            # The ordinary endpoint and transaction still execute unchanged.
             fault_path.write_text('{}', encoding='utf-8')
+            if fault.get('phase') == 'before_handler':
+                request = bytearray()
+                while True:
+                    message = await receive()
+                    request.extend(message.get('body', b''))
+                    if not message.get('more_body', False):
+                        break
+                record({'kind': 'fault_before_handler', 'path': scope['path'],
+                    'request': request.decode(errors='replace'), 'status': 503})
+                await send({'type': 'http.response.start', 'status': 503,
+                    'headers': [(b'content-type', b'application/json')]})
+                await send({'type': 'http.response.body',
+                    'body': b'{"detail":"Local acceptance gateway failed before submission"}'})
+                return
+            # Otherwise the real handler commits before its response is lost.
         request, response, status = bytearray(), bytearray(), 0
         async def observe_receive():
             message = await receive()

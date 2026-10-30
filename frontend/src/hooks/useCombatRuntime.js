@@ -197,13 +197,17 @@ export function useCombatRuntime({
   })
   const loadCombat = flow.loadCombat
   const snapshotActorId = selectCombatCharacter(combat, session)?.id
+  const promptActorId = reactionPrompt?.reactor_character_id
   useEffect(() => {
     // Realtime combat updates can move initiative or issue a reaction for another
-    // owned sheet. Reload the paired session snapshot to switch its resources too.
-    if (combat && Array.isArray(controlledCharacterIds) && snapshotActorId !== playerId) {
+    // owned sheet. An AI response may carry the next prompt before its turn-state
+    // snapshot arrives; refresh that owner's resources before showing their choice.
+    const ownedPromptChanged = promptActorId && controlledCharacterIds?.includes(promptActorId)
+      && promptActorId !== playerId
+    if (combat && Array.isArray(controlledCharacterIds) && (snapshotActorId !== playerId || ownedPromptChanged)) {
       void loadCombat({ scheduleAi: false })
     }
-  }, [combat, controlledCharacterIds, snapshotActorId, playerId, loadCombat])
+  }, [combat, controlledCharacterIds, snapshotActorId, promptActorId, playerId, loadCombat])
 
   const {
     onWsEvent,

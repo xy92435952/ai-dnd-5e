@@ -34,6 +34,16 @@ def test_reactions_and_narrative_magic_are_distinguished():
     assert not spell_admission_error('Bless', {'type': 'utility'})
 
 
+def test_banishment_catalog_opens_only_its_disclosed_battle_implementation():
+    spell = spell_service.get('驱逐术')
+    support = spell_support('驱逐术', spell)
+    assert support['status'] == 'simplified' and support['combat_mode'] == 'action'
+    assert not spell_admission_error('驱逐术', spell)
+    limits = ' '.join(support['limitations'])
+    for boundary in ['十轮', '未知原生位面', '战斗结束', '20×12', '固定准备动作', '施法成分', '跨位面寻回']:
+        assert boundary in limits
+
+
 @pytest.mark.asyncio
 async def test_spell_prepare_rejects_no_effect_before_dice_turn_or_resources():
     from services.combat_spell_prepare_service import prepare_spell_roll

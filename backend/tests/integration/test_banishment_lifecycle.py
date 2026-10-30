@@ -126,22 +126,33 @@ async def test_no_free_space_survives_reload_and_later_retries(db_session, fight
 
 
 @pytest.mark.parametrize('two_stage', [False, True])
-async def test_b06a_does_not_open_unfinished_cast_path(client, db_session, fighter_battle, two_stage):
+async def test_c_public_admission_casts_and_replays_without_override(client, db_session, fighter_battle,
+        two_stage, combat_server_dice):
     session, hero, combat, headers = fighter_battle
     hero.level, hero.subclass = 19, 'Eldritch Knight'
     hero.derived = calc_derived('Fighter', 19, hero.ability_scores, hero.subclass)
     hero.known_spells = hero.prepared_spells = ['驱逐术']
     hero.spell_slots = {'4th': 1}
     await db_session.commit()
-    before = (deepcopy(session.game_state), deepcopy(combat.entity_positions), deepcopy(hero.class_resources))
-    result = await client.post(f'/game/combat/{session.id}/' + ('spell-roll' if two_stage else 'spell'),
-        headers=headers, json={'request_id': str(uuid4()), 'combat_id': combat.id,
+    combat_server_dice(d20=[1])
+    url = f'/game/combat/{session.id}/'
+    body = {'request_id': str(uuid4()), 'combat_id': combat.id,
             'expected_turn_token': f'1:0:{hero.id}', 'caster_id': hero.id, 'entity_id': hero.id,
-            'spell_name': '驱逐术', 'spell_level': 4, 'target_id': 'target'})
-    assert result.status_code == 400, result.text
-    assert '暂不能在战斗中施放' in result.json()['detail']
+            'spell_name': '驱逐术', 'spell_level': 4, 'target_id': 'target'}
+    endpoint = 'spell-roll' if two_stage else 'spell'
+    result = await client.post(url + endpoint, headers=headers, json=body)
+    assert result.status_code == 200, result.text
+    if two_stage:
+        await db_session.refresh(hero)
+        assert hero.spell_slots == {'4th': 1}
+        body = {'pending_spell_id': result.json()['pending_spell_id']}
+        endpoint = 'spell-confirm'
+        result = await client.post(url + endpoint, headers=headers, json=body)
+        assert result.status_code == 200, result.text
+    replay = await client.post(url + endpoint, headers=headers, json=body)
+    assert replay.status_code == 200 and replay.json() == result.json()
     for obj in (session, hero, combat):
         await db_session.refresh(obj)
-    assert (session.game_state, combat.entity_positions, hero.class_resources) == before
-    assert hero.spell_slots == {'4th': 1} and hero.concentration is None
-    assert LEDGER_KEY not in combat.grid_data
+    assert hero.spell_slots == {'4th': 0} and hero.concentration == '驱逐术'
+    assert 'target' not in combat.entity_positions
+    assert LEDGER_KEY in combat.grid_data and combat.turn_states[hero.id]['action_used']

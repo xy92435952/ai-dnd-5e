@@ -1,4 +1,4 @@
-"""B06b real commands behind a TEST-ONLY admission override; public gate stays closed."""
+"""B06 cast commands through the production admission policy, enabled by C."""
 from copy import deepcopy
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -15,11 +15,6 @@ pytestmark = pytest.mark.integration
 
 
 async def setup(db, battle, monkeypatch):
-    from services import rule_support_service as support
-    original = support.spell_support
-    monkeypatch.setattr(support, 'spell_support', lambda name, spell:
-        support.support_entry('simplified', 'B06b test fixture only', combat_mode='action')
-        if spell.get('name_en') == 'Banishment' else original(name, spell))
     session, hero, combat, _ = battle[:4]
     hero.char_class, hero.level, hero.subclass = 'Wizard', 9, None
     hero.ability_scores = {**hero.ability_scores, 'int': 18}
