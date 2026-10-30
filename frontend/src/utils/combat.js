@@ -2,6 +2,7 @@ import { isBanished } from './banishment'
 import { DEFAULT_SKILL_BAR } from '../data/combat'
 import { createSpellReferences } from './spellReferences'
 import { spellMaterialReason } from './spellMaterials'
+import { spellConsentReason } from './spellConsent'
 
 /**
  * utils/combat.js — 战斗场景下用到的纯工具函数。
@@ -288,6 +289,8 @@ export function getSpellCastDisabledReason({
     playerId,
   })
   if (targetIssue) return targetIssue
+  const consentReason = spellConsentReason(spell, combat, playerId, selectedTargetId)
+  if (consentReason) return consentReason
 
   if (isAoe && template !== 'aura' && !aoeHover) {
     return '请先在战场上确认法术中心点'

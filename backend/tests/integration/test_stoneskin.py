@@ -58,6 +58,19 @@ def dust(hero):
                if isinstance(i, dict) and i.get('name') == 'Diamond Dust (100 gp)')
 
 
+async def consent_to(client, fixture, target, *, target_headers=None):
+    session, hero, combat, headers = fixture
+    url = f'/game/combat/{session.id}/spell-consent'
+    body = {'combat_id': combat.id, 'caster_id': hero.id, 'target_id': target.id,
+            'action': 'request', 'request_id': str(uuid4()), 'expected_version': 0}
+    requested = await client.post(url, headers=headers, json=body)
+    assert requested.status_code == 200, requested.text
+    accepted = await client.post(url, headers=target_headers or headers,
+        json={**body, 'request_id': str(uuid4()), 'action': 'accept', 'expected_version': requested.json()['version']})
+    assert accepted.status_code == 200, accepted.text
+    return body, accepted.json()
+
+
 @pytest.mark.parametrize('route', ['spell', 'spell-roll', 'ready-action'])
 async def test_default_admission_remains_blocked(client, db_session, fighter_battle, route):
     _, hero, _, headers = fighter_battle
@@ -78,6 +91,8 @@ async def test_real_cast_cost_resistance_and_replay(client, db_session, fighter_
     _, hero, combat, headers = fighter_battle
     url, body = await prepare(db_session, fighter_battle)
     target = hero if self_target else await friend(db_session, fighter_battle)
+    if not self_target:
+        await consent_to(client, fighter_battle, target)
     body['target_id'] = target.id
     endpoint = '/spell'
     if two_stage:
@@ -119,11 +134,13 @@ async def test_rejects_before_any_cost(client, db_session, fighter_battle, inter
         body.update(target_ids=[hero.id, 'target'], target_id=None)
     else:
         ally = await friend(db_session, fighter_battle)
+        await consent_to(client, fighter_battle, ally)
+        await db_session.refresh(combat)
         body['target_id'] = ally.id
         if invalid == 'range':
             combat.entity_positions = {**combat.entity_positions, ally.id: {'x': 12, 'y': 6}}
         else:
-            combat.grid_data = {'5_6': 'wall'}
+            combat.grid_data = {**combat.grid_data, '5_6': 'wall'}
     await db_session.commit()
     before = deepcopy((hero.equipment, hero.spell_slots, hero.class_resources))
     response = await client.post(url+'/spell-roll', headers=headers, json=body)
@@ -203,6 +220,7 @@ async def test_casting_turn_and_world_time_expire_once(client, db_session, fight
     session, hero, _, headers = fighter_battle
     url, body = await prepare(db_session, fighter_battle)
     ally = await friend(db_session, fighter_battle)
+    await consent_to(client, fighter_battle, ally)
     body['target_id'] = ally.id
     result = await client.post(url+'/spell', headers=headers, json=body)
     assert result.status_code == 200, result.text
@@ -268,6 +286,7 @@ async def test_ready_pays_on_declaration_without_starting_effect_clock(client, d
     combat.entity_positions = {**combat.entity_positions, ally.id: {'x': 4, 'y': 6}}
     await db_session.commit()
     body.update(action_type='spell', trigger='target_moves', target_id=ally.id)
+    await consent_to(client, fighter_battle, ally)
     declared = await client.post(url+'/ready-action', headers=headers, json=body)
     assert declared.status_code == 200, declared.text
     await db_session.refresh(hero)
@@ -311,6 +330,7 @@ async def test_multiplayer_permission_and_reload(client, db_session, fighter_bat
     await db_session.commit()
     body['target_id'] = ally.id
     guest_headers = {'Authorization': f'Bearer {create_token(guest.id, guest.username)}'}
+    await consent_to(client, fighter_battle, ally, target_headers=guest_headers)
     forbidden = await client.post(url+'/spell', headers=guest_headers, json=body)
     assert forbidden.status_code == 403, forbidden.text
     response = await client.post(url+'/spell', headers=headers, json=body)
@@ -327,6 +347,7 @@ async def test_proposal_invalidated_touch_cancels_without_cost(client, db_sessio
     _, hero, combat, headers = fighter_battle
     url, body = await prepare(db_session, fighter_battle)
     ally = await friend(db_session, fighter_battle)
+    await consent_to(client, fighter_battle, ally)
     body['target_id'] = ally.id
     proposal = await client.post(url+'/spell-roll', headers=headers, json=body)
     assert proposal.status_code == 200, proposal.text

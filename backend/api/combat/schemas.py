@@ -8,6 +8,17 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictBool, model_
 from schemas.combat_commands import CombatTurnCommand
 
 
+class SpellConsentRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    request_id: str = Field(min_length=1, max_length=100)
+    combat_id: str = Field(min_length=1, max_length=100)
+    caster_id: str = Field(min_length=1, max_length=100)
+    target_id: str = Field(min_length=1, max_length=100)
+    spell_name: Literal['Stoneskin'] = 'Stoneskin'
+    action: Literal['request', 'accept', 'decline', 'revoke']
+    expected_version: StrictInt = Field(ge=0)
+
+
 class MoveRequest(BaseModel):
     request_id: Optional[str] = Field(default=None, min_length=1, max_length=100)
     combat_id: Optional[str] = None

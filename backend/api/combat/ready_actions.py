@@ -128,6 +128,11 @@ async def ready_action(
         if error:
             raise HTTPException(400, error)
         tune_spell(actor, spell)
+        from services.combat_core_spell_service import core_spell_kind
+        if core_spell_kind(spell_name, spell) == 'stoneskin':
+            from services.stoneskin_service import validate_stoneskin_willingness
+            await validate_stoneskin_willingness(db, session=session, caster=actor, caster_id=actor.id,
+                target_ids=[req.target_id], grid=combat.grid_data)
         try:
             validate_spell_turn_state(turn_state, is_cantrip=spell.get('level', 0) == 0)
         except CombatSpellRollError as exc:

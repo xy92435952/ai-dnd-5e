@@ -1207,6 +1207,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/game/combat/{session_id}/spell-consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Spell Consent */
+        post: operations["spell_consent_game_combat__session_id__spell_consent_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/game/combat/{session_id}/spell-roll": {
         parameters: {
             query?: never;
@@ -3164,6 +3181,11 @@ export interface components {
             round_number: number;
             /** Session Id */
             session_id: string;
+            /**
+             * Spell Consents
+             * @default []
+             */
+            spell_consents: components["schemas"]["SpellConsentView"][];
             /**
              * Turn Order
              * @default []
@@ -5184,6 +5206,75 @@ export interface components {
              * @default false
              */
             use_bardic_inspiration: boolean;
+        };
+        /** SpellConsentRequest */
+        SpellConsentRequest: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "request" | "accept" | "decline" | "revoke";
+            /** Caster Id */
+            caster_id: string;
+            /** Combat Id */
+            combat_id: string;
+            /** Expected Version */
+            expected_version: number;
+            /** Request Id */
+            request_id: string;
+            /**
+             * Spell Name
+             * @default Stoneskin
+             * @constant
+             */
+            spell_name: "Stoneskin";
+            /** Target Id */
+            target_id: string;
+        };
+        /** SpellConsentResult */
+        SpellConsentResult: {
+            /** Caster Id */
+            caster_id: string;
+            /** Consent Id */
+            consent_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "accepted" | "declined" | "revoked";
+            /** Target Id */
+            target_id: string;
+            /** Version */
+            version: number;
+        };
+        /** SpellConsentView */
+        SpellConsentView: {
+            /** Can Decide */
+            can_decide: boolean;
+            /** Caster Id */
+            caster_id: string;
+            /** Caster Name */
+            caster_name: string;
+            /** Id */
+            id: string;
+            /** Spell Id */
+            spell_id: string;
+            /**
+             * Spell Name
+             * @constant
+             */
+            spell_name: "Stoneskin";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "accepted" | "declined" | "revoked" | "expired";
+            /** Target Id */
+            target_id: string;
+            /** Target Name */
+            target_name: string;
+            /** Version */
+            version: number;
         };
         /** SpellIdentity */
         SpellIdentity: {
@@ -7733,6 +7824,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CombatActionResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    spell_consent_game_combat__session_id__spell_consent_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpellConsentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpellConsentResult"];
                 };
             };
             /** @description Validation Error */

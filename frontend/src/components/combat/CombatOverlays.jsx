@@ -41,6 +41,7 @@ export default function CombatOverlays({
   onSpellHover,
   useBardicSpellSave,
   onToggleBardicSpellSave,
+  consentCommand,
   maneuverModalOpen,
   playerSubclassEffects,
   classResources,
@@ -104,6 +105,7 @@ export default function CombatOverlays({
           onResetAoeCenter={onResetAoeCenter}
           useBardicSpellSave={useBardicSpellSave}
           onToggleBardicSpellSave={onToggleBardicSpellSave}
+          consentCommand={consentCommand}
         />
       )}
 

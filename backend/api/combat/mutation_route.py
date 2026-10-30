@@ -34,7 +34,9 @@ async def require_completed_attack(session_id: str, request: Request, db: AsyncS
 
 class CombatMutationRoute(APIRoute):
     def __init__(self, path, *args, **kwargs):
-        guarded = set(kwargs.get("methods") or ()).intersection({"POST", "PUT", "PATCH", "DELETE"})
+        # Willingness is an out-of-turn choice and may revoke a pending spell.
+        guarded = (not path.endswith('/spell-consent') and
+                   set(kwargs.get("methods") or ()).intersection({"POST", "PUT", "PATCH", "DELETE"}))
         if guarded and not path.endswith(("/ready-action", "/ai-turn")) and not path.endswith(("/concentration/end", "/end", "/action", "/move", "/class-feature", "/predict", "/reaction-move-preview", "/attack-roll", "/damage-roll", "/spell-roll", "/spell-confirm", "/spell", "/death-save", "/smite", "/reaction", "/maneuver", "/legendary-action", "/legendary-action/skip", "/lair-action", "/lair-action/skip", "/end-turn", "/delay-turn", "/grapple-shove", "/grapple-escape", "/inspect")):
             dependencies = list(kwargs.get("dependencies") or [])
             if not any(item.dependency is require_completed_attack for item in dependencies):

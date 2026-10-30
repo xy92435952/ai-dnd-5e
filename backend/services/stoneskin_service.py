@@ -42,11 +42,8 @@ def project_stoneskin(target):
     put(target, 'condition_durations', durations)
 
 
-async def validate_stoneskin(db, *, session, caster, caster_id, target_ids, positions, grid):
+async def validate_stoneskin_willingness(db, *, session, caster, caster_id, target_ids, grid):
     from services.character_roster import CharacterRoster
-    from services.combat_grid_service import chebyshev_distance
-    from services.dispel_magic_service import dispel_path_blocked
-    from services.weapon_bond_service import plane_of
     if session is None or isinstance(caster, dict):
         raise HTTPException(400, '石皮术的非队伍生物自愿目标流程尚未接入。')
     ids = list(dict.fromkeys(str(i) for i in (target_ids or [caster_id])))
@@ -59,14 +56,23 @@ async def validate_stoneskin(db, *, session, caster, caster_id, target_ids, posi
     if ('dead' in (target.conditions or [])
             or int((target.death_saves or {}).get('failures', 0)) >= 3):
         raise HTTPException(400, '石皮术不能施放于已经死亡的目标。')
+    from services.spell_consent_service import require_spell_consent
+    await require_spell_consent(db, session, grid, caster, target)
+    return ids, target
+
+
+async def validate_stoneskin(db, *, session, caster, caster_id, target_ids, positions, grid):
+    from services.combat_grid_service import chebyshev_distance
+    from services.dispel_magic_service import dispel_path_blocked
+    from services.weapon_bond_service import plane_of
+    ids, target = await validate_stoneskin_willingness(db, session=session, caster=caster,
+        caster_id=caster_id, target_ids=target_ids, grid=grid)
     origin, point = positions.get(str(caster_id)), positions.get(ids[0])
     if (not origin or not point or chebyshev_distance(origin, point) > 1
             or dispel_path_blocked(grid, origin, point)):
         raise HTTPException(400, '石皮术需要触及目标（5尺内且没有实体阻隔）。')
     if plane_of(caster, session) != plane_of(target, session):
         raise HTTPException(400, '石皮术目标必须位于同一位面。')
-    # Party consent follows the existing beneficial-spell convention for this
-    # internal executor. Explicit multiplayer consent is still an admission gate.
     return ids
 
 

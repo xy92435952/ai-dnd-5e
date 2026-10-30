@@ -1,0 +1,20 @@
+.spell-consent-panel, .spell-consent-request {
+  color: var(--text-primary, #e6dfd0);
+  background: var(--bg-panel, #211f29);
+  border: 1px solid var(--border-gold, #625538);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin: 8px 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.spell-consent-panel h3 { font-size: 14px; margin: 0 0 4px; }
+.spell-consent-panel p, .spell-consent-request p { font-size: 13px; line-height: 1.5; margin: 4px 0; }
+.spell-consent-list { max-height: 180px; overflow-y: auto; }
+.spell-consent-entry { padding: 8px 0; font-size: 13px; }
+.spell-consent-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.spell-consent-panel button, .spell-consent-request button {
+  border: 1px solid #7d6c47; border-radius: 4px; background: #302b23; color: #f1e7cf;
+  min-height: 40px; padding: 6px 12px; cursor: pointer; max-width: 100%;
+}
+.spell-consent-panel button:disabled, .spell-consent-request button:disabled { opacity: .55; cursor: default; }

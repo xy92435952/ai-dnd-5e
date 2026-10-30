@@ -36,6 +36,8 @@ function isCantripSpell(spell, cantripNames) {
   return spell.level === 0 || (cantripNames || []).some(name => spellNameMatches(spell, name))
 }
 
+import { requiresSpellConsent, findSpellConsent, consentStatusLabels } from '../../utils/spellConsent'
+
 export default function SpellModal({
   spells = [],
   identityIssues = [],
@@ -55,6 +57,7 @@ export default function SpellModal({
   onResetAoeCenter,
   useBardicSpellSave = false,
   onToggleBardicSpellSave,
+  consentCommand,
 }) {
   const [selectedSpell, setSelectedSpell] = useState(null)
   const appliedQuickPick = useRef(null)
@@ -139,6 +142,9 @@ export default function SpellModal({
     disabledReason: castDisabledReason,
   }), [effectiveAoe, aoeLockedCenter, cantrips, castDisabledReason, combat, level, playerId, effectiveSpell, primaryTarget, slots, teleport, selectedPoint, banishing, banishIds])
   const castPlanId = 'spell-modal-cast-plan'
+  const consent = findSpellConsent(combat, playerId, primaryTarget)
+  const showConsent = requiresSpellConsent(selectedSpell) && primaryTarget && primaryTarget !== playerId
+    && !combat?.entities?.[primaryTarget]?.is_enemy && selectedSpell.support?.combat_mode !== 'unavailable'
 
   return (
     <div className="spell-modal-backdrop" onClick={onClose}>
@@ -207,6 +213,16 @@ export default function SpellModal({
           bonus={metamagic === 'quickened'} onChange={(index, value) => setRayChoice({key: rayKey,
             targets: rayTargets.map((target, i) => i === index ? value : target)})} />
           : <SpellCastPlan id={castPlanId} plan={castPlan} onResetAoeCenter={onResetAoeCenter} />}
+
+        {showConsent && <div className="spell-consent-request" aria-label="请求施法意愿">
+          <p>{consentStatusLabels[consent?.status] || '请先向目标请求施法意愿。'} 同意仅对本场战斗有效，可撤回。</p>
+          {consentCommand?.error && <p role="alert">{consentCommand.error}</p>}
+          {consentCommand && (!consent || consent.status === 'expired') && <button type="button"
+            disabled={consentCommand.busy || consentCommand.needsRecovery}
+            onClick={() => consentCommand.execute({ caster_id: playerId, target_id: primaryTarget,
+              action: 'request', expected_version: consent?.version || 0 })}>请求目标同意</button>}
+          <p>请求不消耗资源，也不会自动施法；目标可在战场的“施法意愿”中回应。</p>
+        </div>}
 
         {showBardicSpellSave && (
           <div className="spell-modal-bardic-row" aria-label="Bardic spell save">

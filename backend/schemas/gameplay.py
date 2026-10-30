@@ -171,6 +171,8 @@ class CombatCommandReceipt(DomainModel):
 
 
 class AdjudicationState(DomainModel):
+    # Private generations prevent a handoff away and back restoring old consent.
+    control_epochs: dict[str, str] = Field(default_factory=dict)
     active_check_id: str | None = None
     checks: dict[str, CheckResolution] = Field(default_factory=dict)
     reactions: dict[str, dict] = Field(default_factory=dict)

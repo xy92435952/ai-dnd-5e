@@ -236,6 +236,9 @@ class EntitySnapshot(BaseModel):
 from schemas.encounter_objective import ObjectiveProgress
 
 
+from schemas.combat_responses import SpellConsentView
+
+
 class CombatStateResponse(BaseModel):
     """对应 api.combat.info.get_combat_state 的返回。"""
     model_config = ConfigDict(extra="allow")
@@ -252,6 +255,7 @@ class CombatStateResponse(BaseModel):
     grid_data: dict[str, Any] = {}
     entities: dict[str, EntitySnapshot] = {}
     ground_items: list[dict[str, Any]] = []
+    spell_consents: list[SpellConsentView] = []
     turn_states: dict[str, Any] = {}
     lair_action_prompt: Optional[dict[str, Any]] = None
     legendary_action_prompt: Optional[dict[str, Any]] = None

@@ -219,6 +219,7 @@ async def _build_combat_snapshot(
         if str(character.id) in viewer_ids:
             ground.update({entry['id']: entry for entry in public_ground_items(session, combat, viewer=character)})
     from services.encounter_objectives import objective_progress
+    from services.spell_consent_service import public_consents
     from services.combat_banishment_hooks import public_banishments
     for entity_id, status in public_banishments(combat).items():
         if entity_id in entities:
@@ -235,6 +236,7 @@ async def _build_combat_snapshot(
         "combat_revision": int(session.combat_revision or 0),
         "entities": entities,
         "ground_items": list(ground.values()),
+        "spell_consents": await public_consents(db, session, combat, await roster.party(), viewer_ids),
         "turn_states": _project_turn_states_for_viewer(
             projected_states,
             viewer_character_id=viewer_character_id,

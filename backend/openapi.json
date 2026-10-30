@@ -2334,6 +2334,14 @@
             "title": "Session Id",
             "type": "string"
           },
+          "spell_consents": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SpellConsentView"
+            },
+            "title": "Spell Consents",
+            "type": "array"
+          },
           "turn_order": {
             "default": [],
             "items": {},
@@ -7718,6 +7726,171 @@
         "title": "SpellConfirmRequest",
         "type": "object"
       },
+      "SpellConsentRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "request",
+              "accept",
+              "decline",
+              "revoke"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "caster_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Caster Id",
+            "type": "string"
+          },
+          "combat_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Combat Id",
+            "type": "string"
+          },
+          "expected_version": {
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "request_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "spell_name": {
+            "const": "Stoneskin",
+            "default": "Stoneskin",
+            "title": "Spell Name",
+            "type": "string"
+          },
+          "target_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Target Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "combat_id",
+          "caster_id",
+          "target_id",
+          "action",
+          "expected_version"
+        ],
+        "title": "SpellConsentRequest",
+        "type": "object"
+      },
+      "SpellConsentResult": {
+        "properties": {
+          "caster_id": {
+            "title": "Caster Id",
+            "type": "string"
+          },
+          "consent_id": {
+            "title": "Consent Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "accepted",
+              "declined",
+              "revoked"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target_id": {
+            "title": "Target Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "consent_id",
+          "status",
+          "version",
+          "caster_id",
+          "target_id"
+        ],
+        "title": "SpellConsentResult",
+        "type": "object"
+      },
+      "SpellConsentView": {
+        "properties": {
+          "can_decide": {
+            "title": "Can Decide",
+            "type": "boolean"
+          },
+          "caster_id": {
+            "title": "Caster Id",
+            "type": "string"
+          },
+          "caster_name": {
+            "title": "Caster Name",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "spell_id": {
+            "title": "Spell Id",
+            "type": "string"
+          },
+          "spell_name": {
+            "const": "Stoneskin",
+            "title": "Spell Name",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "accepted",
+              "declined",
+              "revoked",
+              "expired"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target_id": {
+            "title": "Target Id",
+            "type": "string"
+          },
+          "target_name": {
+            "title": "Target Name",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "spell_id",
+          "spell_name",
+          "caster_id",
+          "target_id",
+          "caster_name",
+          "target_name",
+          "version",
+          "status",
+          "can_decide"
+        ],
+        "title": "SpellConsentView",
+        "type": "object"
+      },
       "SpellIdentity": {
         "properties": {
           "aliases": {
@@ -11910,6 +12083,58 @@
           }
         },
         "summary": "Spell Confirm",
+        "tags": [
+          "combat"
+        ]
+      }
+    },
+    "/game/combat/{session_id}/spell-consent": {
+      "post": {
+        "operationId": "spell_consent_game_combat__session_id__spell_consent_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpellConsentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpellConsentResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Spell Consent",
         "tags": [
           "combat"
         ]

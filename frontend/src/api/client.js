@@ -235,6 +235,7 @@ export const gameApi = {
       to_y: toY,
       ...(expectedTurnToken ? { expected_turn_token: expectedTurnToken } : {}),
     }),
+  spellConsent: (sessionId, intent) => api.post(`/game/combat/${sessionId}/spell-consent`, intent),
   castSpell: (sessionId, intent) =>
     api.post(`/game/combat/${sessionId}/spell`, {
       request_id: intent.request_id, combat_id: intent.combat_id,

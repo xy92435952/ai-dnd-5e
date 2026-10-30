@@ -23,6 +23,8 @@ import CombatOutcomeOverlay from '../components/combat/CombatOutcomeOverlay'
 import { useCombatFeedback } from '../hooks/useCombatFeedback'
 import CombatHud from '../components/combat/CombatHud'
 import CombatOverlays from '../components/combat/CombatOverlays'
+import SpellConsentPanel from '../components/combat/SpellConsentPanel'
+import { useSpellConsentCommand } from '../hooks/useSpellConsentCommand'
 import PartyControlPanel from '../components/adventure/PartyControlPanel'
 import { COMBAT_GRID } from '../utils/combatPage'
 import { buildCombatTacticalContext } from '../utils/combatTacticalContext'
@@ -307,6 +309,8 @@ export default function Combat() {
     onBlocked: () => page.setError(combatSyncBlockedReason),
   })
   const tacticalContext = buildCombatTacticalContext({ combat, session })
+  const consentCommand = useSpellConsentCommand({ sessionId, combatId: combat?.combat_id,
+    userId: myUserId, loadCombat: runtime.reloadCombat })
   const returnNeedsRecovery = runtime.concentrationNeedsRecovery || (endNeedsRecovery && !endWaitingPlacement)
   const tokenLabels = buildCombatTokenLabels(entities)
   const [changingController, setChangingController] = useState(false)
@@ -426,6 +430,8 @@ export default function Combat() {
         <button type="button" className="btn-primary" disabled={isProcessing || combatSyncBlocked}
           onClick={() => actions.handleCastSpell()}>{runtime.spellWaiting ? '刷新法术进度' : '继续结算法术'}</button>
       </div>}
+
+      <SpellConsentPanel combat={combat} command={consentCommand} disabled={combatSyncBlocked || combatOver} />
 
       <MultiplayerTurnBar
         room={room}
@@ -602,6 +608,7 @@ export default function Combat() {
       />
 
       <CombatOverlays
+        consentCommand={consentCommand}
         smitePrompt={smitePrompt || smiteRecoveryPrompt}
         smiteRetryPending={smiteRetryPending}
         isProcessing={isProcessing}

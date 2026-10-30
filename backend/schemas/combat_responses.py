@@ -11,9 +11,30 @@
 """
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Optional, Literal
 
 from pydantic import BaseModel, ConfigDict
+
+
+class SpellConsentResult(BaseModel):
+    consent_id: str
+    status: Literal['pending', 'accepted', 'declined', 'revoked']
+    version: int
+    caster_id: str
+    target_id: str
+
+
+class SpellConsentView(BaseModel):
+    id: str
+    spell_id: str
+    spell_name: Literal['Stoneskin']
+    caster_id: str
+    target_id: str
+    caster_name: str
+    target_name: str
+    version: int
+    status: Literal['pending', 'accepted', 'declined', 'revoked', 'expired']
+    can_decide: bool
 
 
 class CombatActionResult(BaseModel):

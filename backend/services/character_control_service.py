@@ -4,6 +4,7 @@ Room services stage these changes in their existing transaction. AI operators ar
 resolved from current presence; a previous owner who left cannot strand the party.
 """
 from copy import deepcopy
+from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.orm.attributes import flag_modified
@@ -50,6 +51,8 @@ def set_character_control(session, character, *, user_id: str | None, policy: st
         owner_user_id=previous.owner_user_id or previous.user_id or (str(user_id) if user_id else None),
         policy="manual" if user_id else policy,
     )
+    if state.controllers[str(character.id)] != previous:
+        state.adjudication.control_epochs[str(character.id)] = uuid4().hex
     write_gameplay_state(session, state)
 
 
