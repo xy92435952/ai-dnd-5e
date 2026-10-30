@@ -1,4 +1,5 @@
 from services.dnd_rules import get_effective_derived
+from services.spell_effect_identity_service import effect_identity_fields
 """
 services.combat_spell_effect_service — shared spell damage/healing effect helpers.
 """
@@ -198,6 +199,7 @@ def _apply_condition_to_enemy(
     spell_name: str | None = None,
     is_concentration: bool = False,
     spell_level: int | None = None,
+    spell_identity=None,
 ) -> None:
     conditions = list(enemy.get("conditions", []))
     condition_preexisting = condition_name in conditions
@@ -209,7 +211,7 @@ def _apply_condition_to_enemy(
     enemy["conditions"] = conditions
     if duration_rounds is not None:
         durations[condition_name] = ({'duration_rounds': duration_rounds, 'source_id': str(caster_id),
-            'spell_name': spell_name, 'spell_level': spell_level}
+            'spell_name': spell_name, 'spell_level': spell_level, **effect_identity_fields(spell_name, pin=spell_identity)}
             if caster_id and spell_name and spell_level is not None else duration_rounds)
         enemy["condition_durations"] = durations
     if caster_id and spell_name:
@@ -223,6 +225,7 @@ def _apply_condition_to_enemy(
             had_previous_duration=had_previous_duration,
             spell_level=spell_level,
             source_type='concentration' if is_concentration else 'spell',
+            spell_identity=spell_identity,
         )
 
 
@@ -235,6 +238,7 @@ def _apply_condition_to_character(
     spell_name: str | None = None,
     is_concentration: bool = False,
     spell_level: int | None = None,
+    spell_identity=None,
 ) -> None:
     conditions = list(character.conditions or [])
     condition_preexisting = condition_name in conditions
@@ -246,7 +250,7 @@ def _apply_condition_to_character(
     character.conditions = conditions
     if duration_rounds is not None:
         durations[condition_name] = ({'duration_rounds': duration_rounds, 'source_id': str(caster_id),
-            'spell_name': spell_name, 'spell_level': spell_level}
+            'spell_name': spell_name, 'spell_level': spell_level, **effect_identity_fields(spell_name, pin=spell_identity)}
             if caster_id and spell_name and spell_level is not None else duration_rounds)
         character.condition_durations = durations
     if caster_id and spell_name:
@@ -260,6 +264,7 @@ def _apply_condition_to_character(
             had_previous_duration=had_previous_duration,
             spell_level=spell_level,
             source_type='concentration' if is_concentration else 'spell',
+            spell_identity=spell_identity,
         )
 
 
@@ -704,6 +709,7 @@ async def apply_control_spell_to_target(
     session=None,
     combat=None,
     resolved_saves=None,
+    spell_identity=None,
 ):
     """Resolve a control spell save and apply its condition if the target fails."""
     saved = False
@@ -746,6 +752,7 @@ async def apply_control_spell_to_target(
                     spell_name=spell_name,
                     is_concentration=is_concentration,
                     spell_level=spell_level,
+                    spell_identity=spell_identity,
                 )
         elif target_character:
             if is_condition_immune(target_character, condition_name):
@@ -759,6 +766,7 @@ async def apply_control_spell_to_target(
                     spell_name=spell_name,
                     is_concentration=is_concentration,
                     spell_level=spell_level,
+                    spell_identity=spell_identity,
                 )
                 concentration_log = break_concentration_if_incapacitated(target_character, session_id)
 
@@ -777,6 +785,7 @@ async def apply_control_spell_to_target(
         metadata = build_repeat_save_condition_metadata(condition_name, save_ability=save_ability,
             spell_save_dc=spell_save_dc, caster_id=caster_id, spell_name=spell_name)
         if metadata:
+            metadata.update(effect_identity_fields(spell_name, pin=spell_identity))
             if spell_level is not None:
                 metadata['spell_level'] = spell_level
             target = target_enemy if target_enemy is not None else target_character

@@ -226,6 +226,7 @@ async def confirm_pending_spell(
             caster,
             spell_name,
             caster_id=caster_entity_id,
+            spell=spell,
         )
 
     from services.metamagic_service import spend_metamagic

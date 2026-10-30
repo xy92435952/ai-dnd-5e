@@ -5,34 +5,33 @@ from fastapi import HTTPException
 from sqlalchemy.orm.attributes import flag_modified
 
 from services.combat_core_spell_service import field, put, resolve_target
+from services.spell_effect_identity_service import effect_spell_key, effect_spell_name
 from services.combat_concentration_effect_service import (
     _source_map, _set_source_map, clear_concentration_sources_from_target,
 )
 
 
 def canonical_spell(name):
-    from services.spell_service import SPELL_REGISTRY
-    key = str(name or '').strip().casefold()
-    for local, data in SPELL_REGISTRY.items():
-        if key in {local.casefold(), str(data.get('name_en', '')).casefold()}:
-            return data.get('name_en', local)
-    return str(name or '').strip()
+    return effect_spell_name({'spell_name': name})
 
 
 def _identity(metadata):
     if not isinstance(metadata, dict) or not metadata.get('spell_name'):
         return None
+    if metadata.get('source_type') not in {None, 'concentration', 'spell'}:
+        return None
     return (str(metadata.get('source_id') or metadata.get('caster_id') or ''),
-            canonical_spell(metadata['spell_name']))
+            effect_spell_key(metadata))
 
 
 def spell_sources(target):
     """Internal groups contain cleanup references, not client-controlled instructions."""
     groups = {}
 
-    def add(name, caster, level, ref, instance=''):
-        name = canonical_spell(name)
-        key = (str(caster or ''), name, str(instance))
+    def add(name, caster, level, ref, instance='', metadata=None):
+        metadata = metadata or {'spell_name': name}
+        name = effect_spell_name(metadata)
+        key = (str(caster or ''), effect_spell_key(metadata), str(instance))
         group = groups.setdefault(key, {'spell_name': name, 'source_id': key[0],
             'instance_id': key[2], 'levels': [], 'refs': []})
         group['levels'].append(level if type(level) is int and 0 <= level <= 9 else None)
@@ -47,7 +46,7 @@ def spell_sources(target):
         for record in records:
             if record.get('source_type') in {'concentration', 'spell'} and record.get('spell_name'):
                 add(record['spell_name'], record.get('caster_id'), record.get('spell_level'),
-                    ('source', condition, deepcopy(record)))
+                    ('source', condition, deepcopy(record)), metadata=record)
     for condition, value in durations.items():
         if condition not in conditions and condition != 'magical_sleep':
             continue
@@ -57,7 +56,7 @@ def spell_sources(target):
             if any(_identity(r) == identity and r.get('source_type') in {'concentration', 'spell'}
                    for r in sources.get(condition, [])):
                 continue
-            add(value['spell_name'], identity[0], value.get('spell_level'), ('duration', condition, None))
+            add(value['spell_name'], identity[0], value.get('spell_level'), ('duration', condition, None), metadata=value)
     if 'shield_spell' in conditions and not _identity(durations.get('shield_spell')):
         value = durations.get('shield_spell')
         add('Shield', field(target, 'id'), value.get('spell_level') if isinstance(value, dict) else None,
@@ -130,7 +129,7 @@ def _end_source(target, record):
                 if _identity(d) and any(_identity(r) == _identity(d) for r in remaining)), None)
     _set_source_map(target, sources)
     clear_concentration_sources_from_target(target, caster_id=record['caster_id'],
-        spell_name=record['spell_name'], source_type=record['source_type'])
+        spell_name=record['spell_name'], source_type=record['source_type'], spell_identity=record.get('spell_identity'))
     durations = dict(field(target, 'condition_durations', {}) or {})
     for condition, previous in replacement.items():
         if previous is not None:

@@ -1,7 +1,6 @@
-"""2014 Banishment lifecycle, staged behind the spell's unsupported admission gate.
+"""2014 Banishment lifecycle behind the combat spell admission policy.
 
-B06a provides transactional mechanics, not a public casting endpoint. Callers must
-authorize/validate the cast and finish saves first. They own the lock, payment,
+Callers must authorize/validate the cast and finish saves first. They own the lock, payment,
 receipt, turn hooks, log publication and commit; reads never advance this clock.
 """
 from copy import deepcopy
@@ -21,6 +20,12 @@ RESOURCE_KEY = 'banishment'
 SOURCE_TYPE = 'banishment'
 SPELL_NAMES = {'banishment', '驱逐术', '放逐术'}
 AWAY_STATUSES = {'active', 'return_pending', 'departed'}
+
+
+def has_banishment_concentration(caster):
+    from services.spell_effect_identity_service import concentration_metadata, same_effect_spell
+    metadata = concentration_metadata(caster)
+    return same_effect_spell(metadata, {'spell_name': 'Banishment'}) or str(metadata['spell_name'] or '').casefold() in SPELL_NAMES
 
 
 def _write(entity, key, value):
@@ -174,7 +179,7 @@ async def begin_banishment(db, *, session, combat, caster_id, target_ids, spell_
     start = _clock(combat)
     actors, enemies = await _participants(db, session, combat)
     caster = actors.get(caster_id)
-    if caster is None or str(field(caster, 'concentration') or '').casefold() not in SPELL_NAMES:
+    if caster is None or not has_banishment_concentration(caster):
         raise HTTPException(409, '放逐效果需要已经建立的施法者专注。')
     if is_banished(caster) or caster_id not in (combat.entity_positions or {}):
         raise HTTPException(409, '放逐施法者必须仍在当前战场。')
@@ -293,7 +298,7 @@ async def end_banishments_for_caster(db, *, session, combat, caster_id, reason='
     results = []
     returned = []
     caster = actors.get(str(caster_id))
-    concentration_intact = caster is not None and str(field(caster, 'concentration') or '').casefold() in SPELL_NAMES
+    concentration_intact = caster is not None and has_banishment_concentration(caster)
     for cast_id, cast in selected.items():
         # A missing/lost caster cannot prove an uninterrupted minute retrospectively.
         mature = concentration_intact and reason != 'concentration_lost' and _due(combat, cast)
@@ -328,7 +333,7 @@ async def advance_banishments(db, *, session, combat):
         if not any(r['status'] == 'active' for r in cast['targets'].values()):
             continue
         caster = actors.get(cast['caster_id'])
-        if caster is None or str(field(caster, 'concentration') or '').casefold() not in SPELL_NAMES:
+        if caster is None or not has_banishment_concentration(caster):
             ending[cast['caster_id']] = 'concentration_lost'
         elif _due(combat, cast):
             ending[cast['caster_id']] = 'duration'

@@ -275,6 +275,7 @@ async def apply_confirmed_spell_effects(
             result.condition_name, save_ability = resolve_spell_condition(spell_name, spell)
             duration_rounds = resolve_spell_condition_duration(spell_name, spell)
 
+            from services.spell_effect_identity_service import effect_identity_fields
             for target_id in target_ids:
                 control_result = await apply_control_spell_to_target(
                     db,
@@ -284,6 +285,7 @@ async def apply_confirmed_spell_effects(
                     session=session,
                     combat=combat,
                     condition_name=result.condition_name,
+                    **effect_identity_fields(spell_name, spell=spell),
                     save_ability=save_ability,
                     spell_save_dc=spell_save_dc,
                     duration_rounds=duration_rounds,
@@ -520,6 +522,7 @@ async def apply_confirmed_spell_effects(
             result.target_state = applied
 
     elif target_id and spell_applies_condition(spell_type, spell_name, spell):
+        from services.spell_effect_identity_service import effect_identity_fields
         result.condition_name, save_ability = resolve_spell_condition(spell_name, spell)
         duration_rounds = resolve_spell_condition_duration(spell_name, spell)
         control_result = await apply_control_spell_to_target(
@@ -530,6 +533,7 @@ async def apply_confirmed_spell_effects(
             session=session,
             combat=combat,
             condition_name=result.condition_name,
+            **effect_identity_fields(spell_name, spell=spell),
             save_ability=save_ability,
             spell_save_dc=spell_save_dc,
             duration_rounds=duration_rounds,

@@ -517,6 +517,7 @@ async def resolve_ai_spell_action(
                 caster,
                 spell_name,
                 caster_id=caster_id,
+                spell=spell_data,
             )
             _persist_enemy_caster_state(
                 session=session,

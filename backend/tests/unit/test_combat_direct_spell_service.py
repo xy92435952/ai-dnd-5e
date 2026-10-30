@@ -692,9 +692,9 @@ async def test_cast_direct_aoe_control_defaults_to_alive_enemies():
     )
 
     assert [item["target_id"] for item in result.aoe_results] == ["goblin-1", "orc-1"]
-    assert session.game_state["enemies"][0]["condition_durations"] == {"restrained": {"duration_rounds": 600, "source_id": caster.id, "spell_name": "网", "spell_level": 2}}
+    assert session.game_state["enemies"][0]["condition_durations"] == {"restrained": {"duration_rounds": 600, "source_id": caster.id, "spell_name": "网", "spell_level": 2, "spell_identity": {"version": 1, "spell_id": "5e_2014:spell:web"}}}
     assert session.game_state["enemies"][1].get("condition_durations") is None
-    assert session.game_state["enemies"][2]["condition_durations"] == {"restrained": {"duration_rounds": 600, "source_id": caster.id, "spell_name": "网", "spell_level": 2}}
+    assert session.game_state["enemies"][2]["condition_durations"] == {"restrained": {"duration_rounds": 600, "source_id": caster.id, "spell_name": "网", "spell_level": 2, "spell_identity": {"version": 1, "spell_id": "5e_2014:spell:web"}}}
     assert result.remaining_slots == {"2nd": 0}
     assert caster.concentration == "网"
 

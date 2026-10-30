@@ -86,11 +86,11 @@ async def test_core_spell_level_is_the_paid_level(kind):
     assert metadata['spell_level'] == 4 and metadata['source_id'] == 'caster'
 
 
-def test_catalog_only_admits_the_implemented_executor():
+def test_catalog_preserves_limited_executor_support():
     from services.spell_service import spell_service
     from services.rule_support_service import spell_support
     dispel, banish = spell_service.get('消除魔法'), spell_service.get('驱逐术')
     assert '法术攻击检定' not in dispel['desc'] and '施法关键属性检定' in dispel['desc']
     assert '维持满1分钟' in banish['desc']
     assert spell_support('Dispel Magic', dispel)['status'] == 'simplified'
-    assert spell_support('Banishment', banish)['status'] == 'unsupported'
+    assert spell_support('Banishment', banish)['status'] == 'simplified'

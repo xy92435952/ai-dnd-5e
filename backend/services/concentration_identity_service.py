@@ -2,6 +2,7 @@
 from uuid import uuid4
 
 from sqlalchemy.orm.attributes import flag_modified
+from services.spell_effect_identity_service import effect_identity_fields
 
 INSTANCE_KEY = '_concentration_instance'
 CHECK_KEY = '_concentration_instance_id'
@@ -16,9 +17,10 @@ def _identity(entity):
     return record if record.get('spell_name') == _field(entity, 'concentration') and record.get('id') else {}
 
 
-def _write(entity, spell_name, *, legacy):
+def _write(entity, spell_name, *, legacy, spell=None):
     resources = dict(_field(entity, 'class_resources') or {})
-    resources[INSTANCE_KEY] = {'id': uuid4().hex, 'spell_name': spell_name, 'legacy': legacy}
+    resources[INSTANCE_KEY] = {'id': uuid4().hex, 'spell_name': spell_name, 'legacy': legacy,
+        **(effect_identity_fields(spell_name, spell=spell) if spell_name else {})}
     if isinstance(entity, dict):
         entity['class_resources'] = resources
     else:
@@ -34,11 +36,11 @@ def bind_concentration_check(entity, check):
     check[CHECK_KEY] = record.get('id') or _write(entity, _field(entity, 'concentration'), legacy=True)
 
 
-def record_concentration_transition(entity, spell_name):
+def record_concentration_transition(entity, spell_name, *, spell=None):
     # Retain a tombstone when an actual concentration ends. A bare resource
     # reset or old save without an ID is not evidence of a replacement cast.
     if spell_name or (_field(entity, 'class_resources') or {}).get(INSTANCE_KEY):
-        _write(entity, spell_name, legacy=False)
+        _write(entity, spell_name, legacy=False, spell=spell)
 
 
 def saved_concentration_replaced(entity, check):

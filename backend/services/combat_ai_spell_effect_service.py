@@ -114,10 +114,12 @@ async def apply_ai_control_spell(
     roll_dice_func: Callable[[str], dict[str, Any]] = roll_dice,
 ) -> None:
     from services.combat_spell_effect_service import apply_control_spell_to_target
+    from services.spell_effect_identity_service import effect_identity_fields
     condition, save = resolve_spell_condition(resolution.spell_name, resolution.spell_data)
     if not resolution.spell_target:
         return
     applied = await apply_control_spell_to_target(db, enemies, resolution.spell_target,
+        **effect_identity_fields(resolution.spell_name, spell=resolution.spell_data),
         session_id=str(getattr(session, 'id', '')), condition_name=condition,
         save_ability=save, spell_save_dc=spell_save_dc,
         duration_rounds=resolve_spell_condition_duration(resolution.spell_name, resolution.spell_data),

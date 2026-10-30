@@ -37,8 +37,10 @@ async def on_banishment_turn_start(db, session, combat):
     _log_events(db, session, events)
 
 
-async def on_banishment_concentration_end(db, session, caster_id, spell_name, *, characters, enemies):
-    if spell_name is not None and str(spell_name).casefold() not in SPELL_NAMES:
+async def on_banishment_concentration_end(db, session, caster_id, spell_name, *, characters, enemies, spell_identity=None):
+    from services.spell_effect_identity_service import same_effect_spell
+    metadata = {'spell_name': spell_name, **({'spell_identity': spell_identity} if spell_identity is not None else {})}
+    if spell_name is not None and not same_effect_spell(metadata, {'spell_name': 'Banishment'}) and str(spell_name).casefold() not in SPELL_NAMES:
         return []
     if not any(is_banished(entity) for entity in [*characters, *enemies]):
         return []

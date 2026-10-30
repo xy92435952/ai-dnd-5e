@@ -301,6 +301,7 @@ async def cast_direct_spell(
             caster,
             spell_name,
             caster_id=caster_id,
+            spell=spell,
         )
 
     result_damage = 0

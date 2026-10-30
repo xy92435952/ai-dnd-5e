@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from typing import Any
+from copy import deepcopy
 
 from sqlalchemy.orm.attributes import flag_modified
 
 from services.character_roster import CharacterRoster
+from services.spell_effect_identity_service import effect_identity_fields, same_effect_spell, concentration_metadata
 
 CONDITION_SOURCES_KEY = "condition_sources"
 CONCENTRATION_SOURCE_TYPE = "concentration"
@@ -66,7 +68,7 @@ def _source_map(target: Any) -> dict[str, list[dict[str, Any]]]:
             records = [records]
         if not isinstance(records, list):
             continue
-        clean_records = [dict(record) for record in records if isinstance(record, dict)]
+        clean_records = [deepcopy(record) for record in records if isinstance(record, dict)]
         if clean_records:
             normalized[str(condition)] = clean_records
     return normalized
@@ -91,12 +93,17 @@ def _set_source_map(target: Any, sources: dict[str, list[dict[str, Any]]]) -> No
 
 
 def _same_source(record: dict[str, Any], *, caster_id: str, spell_name: str | None,
-                 source_type: str = CONCENTRATION_SOURCE_TYPE) -> bool:
+                 source_type: str = CONCENTRATION_SOURCE_TYPE, spell_identity=None) -> bool:
     if str(record.get("caster_id")) != str(caster_id):
         return False
     if record.get("source_type") != source_type:
         return False
-    return spell_name is None or _spell_matches(record.get("spell_name"), spell_name)
+    if spell_name is None:
+        return True
+    if source_type in {'concentration', 'spell'}:
+        return same_effect_spell(record, {'spell_name': spell_name,
+            **({'spell_identity': spell_identity} if spell_identity is not None else {})})
+    return _spell_matches(record.get("spell_name"), spell_name)
 
 
 def _normalized_spell(value: str | None) -> str:
@@ -107,6 +114,15 @@ def _spell_matches(left: str | None, right: str | None) -> bool:
     left_key = _normalized_spell(left)
     right_key = _normalized_spell(right)
     return bool(left_key and right_key and left_key == right_key)
+
+
+def _duration_from_sources(duration, records):
+    if (not isinstance(duration, dict) or not duration.get('spell_name')
+            or duration.get('source_type') not in {None, 'concentration', 'spell'}):
+        return False
+    caster = str(duration.get('source_id') or duration.get('caster_id') or '')
+    return any(str(record.get('caster_id') or '') == caster and same_effect_spell(duration, record)
+        for record in records if record.get('source_type') in {'concentration', 'spell'})
 
 
 def track_concentration_condition(
@@ -120,23 +136,28 @@ def track_concentration_condition(
     had_previous_duration: bool = False,
     source_type: str = CONCENTRATION_SOURCE_TYPE,
     spell_level: int | None = None,
+    spell_identity=None,
 ) -> None:
     """Track a condition source; the default keeps existing spell callers stable."""
     if not caster_id or not spell_name or not condition:
         return
 
     sources = _source_map(target)
+    identity_fields = effect_identity_fields(spell_name, pin=spell_identity) if source_type in {'concentration', 'spell'} else {}
     previous = next((record for record in sources.get(condition, [])
-        if _same_source(record, caster_id=str(caster_id), spell_name=spell_name, source_type=source_type)), None)
+        if _same_source(record, caster_id=str(caster_id), spell_name=spell_name, source_type=source_type,
+            spell_identity=identity_fields.get('spell_identity'))), None)
     records = [
         record
         for record in sources.get(condition, [])
-        if not _same_source(record, caster_id=str(caster_id), spell_name=spell_name, source_type=source_type)
+        if not _same_source(record, caster_id=str(caster_id), spell_name=spell_name, source_type=source_type,
+            spell_identity=identity_fields.get('spell_identity'))
     ]
     records.append({
         "source_type": source_type,
         "caster_id": str(caster_id),
         "spell_name": spell_name,
+        **identity_fields,
         **({'spell_level': spell_level} if type(spell_level) is int and 0 <= spell_level <= 9 else {}),
         "target_id": _target_id(target),
         "added_condition": previous.get('added_condition', not condition_preexisting) if previous else not condition_preexisting,
@@ -153,6 +174,7 @@ def clear_concentration_sources_from_target(
     caster_id: str,
     spell_name: str | None = None,
     source_type: str = CONCENTRATION_SOURCE_TYPE,
+    spell_identity=None,
 ) -> list[str]:
     """Clear conditions that were introduced by one caster's concentration."""
     sources = _source_map(target)
@@ -168,7 +190,7 @@ def clear_concentration_sources_from_target(
         matching = [
             record
             for record in records
-            if _same_source(record, caster_id=str(caster_id), spell_name=spell_name, source_type=source_type)
+            if _same_source(record, caster_id=str(caster_id), spell_name=spell_name, source_type=source_type, spell_identity=spell_identity)
         ]
         if not matching:
             continue
@@ -176,11 +198,27 @@ def clear_concentration_sources_from_target(
         remaining = [
             record
             for record in records
-            if not _same_source(record, caster_id=str(caster_id), spell_name=spell_name, source_type=source_type)
+            if not _same_source(record, caster_id=str(caster_id), spell_name=spell_name, source_type=source_type, spell_identity=spell_identity)
         ]
         changed = True
 
         if remaining:
+            if source_type in {'concentration', 'spell'}:
+                # A later source can remember an ended effect in its restoration
+                # chain. Remove that link, and restore the remaining source's own
+                # saved clock/save DC when the current duration belonged to us.
+                baseline = matching[0]
+                for other in remaining:
+                    if _duration_from_sources(other.get('previous_duration'), matching):
+                        other['previous_duration'] = deepcopy(baseline.get('previous_duration'))
+                        other['had_previous_duration'] = baseline.get('had_previous_duration', False)
+                if _duration_from_sources(durations.get(condition), matching):
+                    previous = next((record.get('previous_duration') for record in reversed(matching)
+                        if _duration_from_sources(record.get('previous_duration'), remaining)), None)
+                    if previous is not None:
+                        durations[condition] = deepcopy(previous)
+                    else:
+                        durations.pop(condition, None)
             # Independently timed effects have their own source-turn clocks. A concentration
             # duration must not remain attached to them after the spell ends.
             if source_type == CONCENTRATION_SOURCE_TYPE and all(r.get('source_type') in INDEPENDENT_SOURCE_TYPES for r in remaining):
@@ -285,15 +323,20 @@ async def clear_concentration_effects_for_caster(
     removed: list[dict[str, Any]] = []
     state = dict(getattr(session, "game_state", None) or {})
     enemies = list(state.get("enemies") or []) if enemies is None else enemies
+    characters = characters if characters is not None else await _session_characters(db, session)
+    caster = next((entity for entity in [*characters, *enemies] if _target_id(entity) == str(caster_id)), None)
+    identity = concentration_metadata(caster, spell_name).get('spell_identity') if caster is not None and spell_name else None
     enemies_changed = False
 
     for enemy in enemies:
+        before = deepcopy(enemy)
         target_removed = clear_concentration_sources_from_target(
             enemy,
             caster_id=str(caster_id),
             spell_name=spell_name,
+            spell_identity=identity,
         )
-        if target_removed:
+        if enemy != before:
             enemies_changed = True
             removed.append(_concentration_effect_update(enemy, target_removed, is_enemy=True))
 
@@ -305,19 +348,20 @@ async def clear_concentration_effects_for_caster(
         except Exception:
             pass
 
-    characters = characters if characters is not None else await _session_characters(db, session)
     for character in characters:
+        before = deepcopy((_conditions(character), _durations(character), _source_map(character)))
         target_removed = clear_concentration_sources_from_target(
             character,
             caster_id=str(caster_id),
             spell_name=spell_name,
+            spell_identity=identity,
         )
-        if target_removed:
+        if before != (_conditions(character), _durations(character), _source_map(character)):
             removed.append(_concentration_effect_update(character, target_removed, is_enemy=False))
 
     from services.combat_banishment_hooks import on_banishment_concentration_end
     removed.extend(await on_banishment_concentration_end(db, session, caster_id, spell_name,
-        characters=characters, enemies=enemies))
+        characters=characters, enemies=enemies, spell_identity=identity))
     return removed
 
 
@@ -328,6 +372,7 @@ async def set_concentration_with_cleanup(
     spell_name: str,
     *,
     caster_id: str | None = None,
+    spell=None,
 ) -> list[dict[str, Any]]:
     """Replace a caster's concentration and clear effects from the previous spell."""
     resolved_caster_id = caster_id or _target_id(caster)
@@ -350,5 +395,5 @@ async def set_concentration_with_cleanup(
     else:
         caster.concentration = spell_name
     from services.concentration_identity_service import record_concentration_transition
-    record_concentration_transition(caster, spell_name)
+    record_concentration_transition(caster, spell_name, spell=spell)
     return removed
