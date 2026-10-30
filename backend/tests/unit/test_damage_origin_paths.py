@@ -39,3 +39,4 @@ def test_enemy_condition_resistance_applies_to_hazard(origin, expected):
     result = apply_hazard_damage_to_enemy(enemy, {'triggered': True, 'rolled_damage': 9,
         'damage_type': 'piercing', **damage_origin_fields({'magical': origin})})
     assert result['final_damage'] == expected and enemy['hp_current'] == 30 - expected
+    assert bool(result.get('damage_resolution_components')) is (origin is None)

@@ -149,6 +149,13 @@ def apply_typed_damage_resistance(target, components):
     return resolve_typed_damage_resistance(target, components)['damage']
 
 
+def unknown_origin_fields(resolution):
+    """Persist the explanation with the damage, without adding empty legacy fields."""
+    components = resolution.get('components') or []
+    return ({'damage_resolution_components': components}
+        if any(part.get('unverified_origin_damage') for part in components) else {})
+
+
 def resolve_typed_damage_resistance(target, components):
     """Keep raw and defended totals for every type, including cancelling adjustments."""
     # Different origins share a division when their actual defenses match.

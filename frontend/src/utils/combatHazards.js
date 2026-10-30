@@ -158,6 +158,7 @@ export function buildHazardDiceResult(hazard = null) {
     damage: rolledDamage ?? finalDamage ?? 0,
     total_damage: finalDamage ?? rolledDamage ?? 0,
     damage_type: hazard.damage_type,
+    damage_resolution_components: hazard.damage_resolution_components,
     damage_roll: hazard.damage_roll,
     damage_before_resistance: resistanceApplied ? beforeResistance : undefined,
     damage_after_resistance: resistanceApplied ? afterResistance : undefined,

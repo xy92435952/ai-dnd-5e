@@ -70,6 +70,9 @@ async def test_hazard_snapshot_survives_choice_and_changed_terrain(client, db_se
     expected = after_save // 2 if origin is False else after_save
     assert hazard['rolled_damage'] == 9 and hazard['final_damage'] == expected
     assert hazard.get('magical') is (origin if isinstance(origin, bool) else None)
+    assert bool(hazard.get('damage_resolution_components')) is (type(origin) is not bool)
+    if type(origin) is not bool:
+        assert hazard['damage_resolution_components'][0]['unverified_origin_damage'] == after_save
     await db_session.refresh(hero)
     assert hero.hp_current == 60 - expected
     assert hero.class_resources['indomitable_remaining'] == (1 if reroll else 2)
@@ -125,6 +128,9 @@ async def test_legendary_save_damage_applies_save_then_resistance(client, db_ses
     await db_session.refresh(ward)
     assert ward.hp_current == 30 - expected
     assert result['damage'] == expected
+    assert bool(result.get('damage_resolution_components')) is (origin is None)
+    if origin is None:
+        assert result['dice_result']['damage_resolution_components'][0]['unverified_origin_damage'] == expected
     assert (await client.post(f'/game/combat/{session.id}/legendary-action', headers=headers, json=root)).json() == result
 
 
@@ -210,6 +216,10 @@ async def test_ai_recharge_authored_origin_and_save_cost(client, db_session, inc
     if origin is False: expected //= 2
     assert result.json()['damage'] == expected, result.text
     assert result.json()['special_action'].get('magical') is origin
+    target_result = result.json()['target_results'][0]
+    assert bool(target_result.get('damage_resolution_components')) is (origin is None and expected > 0)
+    if origin is None and expected:
+        assert target_result['damage_resolution_components'][0]['unverified_origin_damage'] == expected
     await db_session.refresh(hero)
     await db_session.refresh(session)
     assert hero.hp_current == 30 - expected
@@ -247,12 +257,13 @@ async def test_push_hazard_uses_saved_source_after_choice(client, db_session, pu
 
 
 @pytest.mark.parametrize('after_commit', [False, True])
+@pytest.mark.parametrize('origin', [False,None])
 async def test_resisted_hazard_recovers_commit_failure_once(client, db_session, hazard_battle,
-        combat_server_dice, monkeypatch, after_commit):
+        combat_server_dice, monkeypatch, after_commit, origin):
     from services import state_revision_service
     session, hero, combat, headers, body = hazard_battle
     await stone(db_session, session, hero)
-    combat.grid_data = {'2_1': {**combat.grid_data['2_1'], 'magical': False,
+    combat.grid_data = {'2_1': {**combat.grid_data['2_1'], 'magical': origin,
         'damage_type': 'piercing', 'damage_dice': '1d10'}}
     await db_session.commit()
     url = f'/game/combat/{session.id}'
@@ -273,8 +284,11 @@ async def test_resisted_hazard_recovers_commit_failure_once(client, db_session, 
     result = await client.post(url+'/reaction', headers=headers, json=answer)
     assert result.status_code == 200, result.text
     await db_session.refresh(hero)
-    assert hero.hp_current == 58 and hero.class_resources['indomitable_remaining'] == 1
+    assert hero.hp_current == (58 if origin is False else 56) and hero.class_resources['indomitable_remaining'] == 1
     assert result.json()['movement_result']['hazard_results'][0]['rolled_damage'] == 9
+    evidence = result.json()['movement_result']['hazard_results'][0].get('damage_resolution_components')
+    assert bool(evidence) is (origin is None)
+    if evidence: assert evidence[0]['unverified_origin_damage'] == 4
     assert (await client.post(url+'/move', headers=headers, json=body)).json() == result.json()['movement_result']
 
 
@@ -290,6 +304,7 @@ async def test_recharge_enemy_condition_defense(db_session, incoming_battle, com
         combat=combat, actor_id='enemy', target=enemy, enemies=enemies,
         ability={'magical': origin}, base_damage=9, damage_type='slashing')
     assert result['damage'] == expected and enemy['hp_current'] == 30 - expected
+    assert bool(result.get('damage_resolution_components')) is (origin is None)
 
 
 @pytest.mark.parametrize('defenses,expected', [({'resistances': ['fire']}, 4),

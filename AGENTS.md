@@ -1,6 +1,6 @@
 # AGENTS.md — AI 跑团平台项目档案
 
-> 当前Goal3.1-E（active）：E00-4a第六批：明确怪物魔法武器特性/武器与法术攻击类型，AI/Ready/借机/传奇捕获原来源；反应与战报显示来源未知说明。扩大274项、最终相关67项（重叠）、前端229及lint/build/OpenAPI113/types通过；独立三进程390px丢响应恢复，HP60→59一次。仍仅本地，E active，石皮unsupported，135项完整验收仍0；其余职业增强/完整提示/自愿与成分待续。详见docs/eldritch-e-implementation.md。
+> 当前Goal3.1-E（active）：E00-4a第七批：危险/充能/传奇豁免与AI对敌方逐目标保存未知来源说明，原伤害与豁免算法不变。后端12文件394项、前端5文件87项及lint/build/OpenAPI113/types通过；独立三进程390px丢响应恢复，HP60→51、移动2格、不屈2次，回执重放不重复写入。仍仅本地，E active，石皮unsupported，135项完整验收仍0；旧攻击分支说明/临时战报去重/自愿与成分待续。详见docs/eldritch-e-implementation.md。
 
 > B07/D最终审计（2026-10-30，仅本地）：192项官方目录已落逐项来源/执行与缺口/估算/依赖，现有45+1项五维审查；学习12项与S01–S04来源门禁见docs/eldritch-spell-learning-audit.md。最终相关47项通过，清单离线可重建。本地提交后结束D并创建E00，E包含PHB132+现有3项XGE修复，扩展剩余57项仍归Goal9–12。原五天E窗口不再预测完整交付，E/F/G按批次验收顺延。完整战士/三书未完成，未推送部署；下方检查点仅历史。
 

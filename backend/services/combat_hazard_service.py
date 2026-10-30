@@ -5,7 +5,7 @@ from typing import Any
 from sqlalchemy.orm.attributes import flag_modified
 
 from models import Character, CombatState, Session
-from services.combat_resistance_service import apply_character_damage_resistance, enemy_damage_resistances
+from services.combat_resistance_service import resolve_typed_damage_resistance, unknown_origin_fields
 from services.combat_damage_origin_service import magical_origin, damage_origin_fields
 from services.combat_service import CombatService
 from services.dnd_rules import apply_character_damage, roll_dice, roll_saving_throw
@@ -187,7 +187,6 @@ def apply_hazard_damage_to_enemy(
     *,
     combat_service: CombatService | None = None,
 ) -> dict[str, Any]:
-    service = combat_service or CombatService()
     hp_before = max(0, int(enemy.get("hp_current", 0) or 0))
     rolled_damage = max(0, int(hazard.get("rolled_damage", hazard.get("damage", 0)) or 0))
     damage_type = str(hazard.get("damage_type") or DEFAULT_HAZARD_DAMAGE_TYPE)
@@ -197,20 +196,16 @@ def apply_hazard_damage_to_enemy(
         hazard,
         saving_throw,
     )
-    final_damage = service.apply_damage_with_resistance(
-        damage_after_save,
-        damage_type,
-        enemy_damage_resistances(enemy),
-        enemy.get("immunities", []),
-        enemy.get("vulnerabilities", []),
-        magical=magical_origin(hazard),
-    )
+    resolution = resolve_typed_damage_resistance(enemy, [{'damage': damage_after_save,
+        'damage_type': damage_type, 'magical': magical_origin(hazard)}])
+    final_damage = resolution['damage']
     from services.combat_enemy_damage_service import apply_enemy_hit_points
     injury = apply_enemy_hit_points(enemy, final_damage)
     hp_after = injury['hp_after']
 
     return {
         **hazard,
+        **unknown_origin_fields(resolution),
         "applied": True,
         "target_id": str(enemy.get("id", "")),
         "target_name": enemy.get("name") or "Enemy",
@@ -244,16 +239,14 @@ def apply_hazard_damage_to_character(
         hazard,
         saving_throw,
     )
-    final_damage, resisted = apply_character_damage_resistance(
-        character,
-        damage_after_save,
-        damage_type,
-        magical=magical_origin(hazard),
-    )
+    resolution = resolve_typed_damage_resistance(character, [{'damage': damage_after_save,
+        'damage_type': damage_type, 'magical': magical_origin(hazard)}])
+    final_damage, resisted = resolution['damage'], resolution['resistance_applied']
     damage_result = apply_character_damage(character, final_damage)
 
     return {
         **hazard,
+        **unknown_origin_fields(resolution),
         "applied": True,
         "target_id": str(character.id),
         "target_name": character.name,

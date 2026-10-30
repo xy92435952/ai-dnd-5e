@@ -20,6 +20,22 @@ describe('unknown damage origin evidence', () => {
       damage_resolution_components: [{ ...component, unverified_origin_damage: amount }] } })
     expect(JSON.stringify(result)).not.toContain('未注明')
   })
+  it('keeps a persisted hazard explanation after adapting its dice display', () => {
+    const result = buildCombatLogView({ dice_result: { hazard: { damage: 9, damage_type: 'slashing',
+      target_name: '同伴', damage_resolution_components: [component] } } })
+    expect(result.sections.find(section => section.kind === 'dice').items).toContain(warning)
+  })
+  it.each(['target_results', 'special'])('labels each %s target without conflating their sources', shape => {
+    const targets = [{ target_id: 'a', target_name: '同伴', damage_resolution_components: [component] },
+      { target_id: 'b', target_name: '敌人', damage_resolution_components: [{ ...component, unverified_origin_damage: 4 }] },
+      { target_id: 'c', target_name: '普通目标' }]
+    const dice = shape === 'special' ? { special: { targets } } : { target_results: targets, aoe_results: targets }
+    const result = buildCombatLogView({ dice_result: dice })
+    const entries = result.sections.find(section => section.kind === 'dice').items
+    expect(entries.filter(item => item.includes('未注明'))).toHaveLength(2)
+    expect(entries).toContain(`同伴：${warning}`)
+    expect(entries).toContain('敌人：挥砍中有 4 点伤害未注明是否属于魔法；此次未套用要求非魔法来源的防护。')
+  })
   it('shows uncertainty before choosing a reaction and hides it from other controllers', () => {
     const prompt = { reactor_character_id: 'hero', attacker_id: 'foe', pending_reaction_id: 'original-hit',
       resolution_stage: 'before_damage', incoming_damage: 9, damage_without_reaction: 9,

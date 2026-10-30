@@ -476,6 +476,12 @@ function buildDiceSections(dice = null) {
     }
   }
   const maneuver = displayDice.maneuver_damage || displayDice.dice?.maneuver_damage || displayDice.damage_roll?.maneuver_damage
+  const originTargets = uniqueResultTargets({ ...displayDice,
+    target_results: displayDice.target_results || displayDice.special?.targets })
+  for (const target of originTargets) {
+    entries.push(...damageOriginWarnings(target.damage_resolution_components)
+      .map(message => `${target.target_name || target.target_id || '目标'}：${message}`))
+  }
   if (['lunging', 'trip', 'goading', 'menacing', 'pushing', 'disarm', 'distracting', 'maneuvering', 'feinting', 'commanders'].includes(maneuver?.name)) {
     const label = { lunging: '突刺', trip: '绊摔', goading: '挑衅', menacing: '威吓', pushing: '推离', disarm: '缴械', distracting: '扰乱', maneuvering: '机动', feinting: '佯攻', commanders: '指挥官突击' }[maneuver.name]
     entries.push(`${label} ${maneuver.count}d${maneuver.faces} (${maneuver.rolls.join('+')}) = ${maneuver.total}`)

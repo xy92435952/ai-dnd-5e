@@ -783,8 +783,15 @@ async def handle_ai_attack_action(
                 if target_is_enemy:
                     for enemy in enemies:
                         if enemy["id"] == target_id:
-                            from services.combat_resistance_service import apply_typed_damage_resistance
-                            atk_damage = apply_typed_damage_resistance(enemy, sustained.damage_components)
+                            from services.combat_resistance_service import resolve_typed_damage_resistance, unknown_origin_fields
+                            resolution = resolve_typed_damage_resistance(enemy, sustained.damage_components)
+                            atk_damage = resolution['damage']
+                            origin_fields = unknown_origin_fields(resolution)
+                            if origin_fields:
+                                db.add(GameLog(session_id=session.id, role='system', log_type='combat',
+                                    content=f'{actor_name} 对 {enemy["name"]} 的伤害来源说明。',
+                                    dice_result={'type': 'damage_origin', 'attacker_id': actor_id,
+                                        'target_id': enemy['id'], **origin_fields}))
                             from services.combat_enemy_damage_service import apply_enemy_injury
                             injury = await apply_enemy_injury(db, session=session, enemy=enemy,
                                 enemies=enemies, damage=atk_damage, combat=combat)

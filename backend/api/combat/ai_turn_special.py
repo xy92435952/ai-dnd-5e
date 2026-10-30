@@ -16,7 +16,7 @@ from services.combat_concentration_effect_service import clear_concentration_eff
 from services.combat_concentration_service import break_concentration_if_incapacitated
 from services.combat_grid_service import chebyshev_distance
 from services.combat_recharge_service import choose_recharge_ability, mark_recharge_ability_used
-from services.combat_resistance_service import apply_character_damage_resistance, apply_enemy_damage_resistance
+from services.combat_resistance_service import resolve_typed_damage_resistance, unknown_origin_fields
 from services.combat_damage_origin_service import magical_origin, damage_origin_fields
 from services.combat_temporary_hp_service import build_character_target_state
 from services.dnd_rules import apply_character_damage, get_life_state, roll_dice, roll_saving_throw
@@ -253,12 +253,9 @@ async def _apply_recharge_damage_to_target(
 
     if target_character:
         target_name = target_character.name
-        applied_damage, _resisted = apply_character_damage_resistance(
-            target_character,
-            damage_after_save,
-            damage_type,
-            magical=magical_origin(ability),
-        )
+        resolution = resolve_typed_damage_resistance(target_character, [{'damage': damage_after_save,
+            'damage_type': damage_type, 'magical': magical_origin(ability)}])
+        applied_damage = resolution['damage']
         apply_character_damage(target_character, applied_damage)
         condition_result = await _apply_recharge_condition_to_target(
             db,
@@ -288,6 +285,7 @@ async def _apply_recharge_damage_to_target(
             save_detail=save_detail,
         )
         return {
+            **unknown_origin_fields(resolution),
             "target_id": str(target_character.id),
             "target_name": target_name,
             "is_enemy": False,
@@ -311,8 +309,9 @@ async def _apply_recharge_damage_to_target(
         return None
 
     target_name = target_enemy.get("name", target_name)
-    applied_damage, _resisted = apply_enemy_damage_resistance(
-        target_enemy, damage_after_save, damage_type, magical=magical_origin(ability))
+    resolution = resolve_typed_damage_resistance(target_enemy, [{'damage': damage_after_save,
+        'damage_type': damage_type, 'magical': magical_origin(ability)}])
+    applied_damage = resolution['damage']
     from services.combat_enemy_damage_service import apply_enemy_injury
     injury = await apply_enemy_injury(db, session=session, session_id=session_id,
         enemy=target_enemy, enemies=enemies, damage=applied_damage, combat=combat)
@@ -334,6 +333,7 @@ async def _apply_recharge_damage_to_target(
         save_detail=save_detail,
     )
     return {
+        **unknown_origin_fields(resolution),
         "target_id": str(target_enemy.get("id")),
         "target_name": target_name,
         "is_enemy": True,
