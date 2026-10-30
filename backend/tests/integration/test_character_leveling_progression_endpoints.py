@@ -1,3 +1,4 @@
+from tests.level_up_helpers import level_up_intent
 import uuid
 
 import pytest
@@ -23,14 +24,14 @@ async def test_subclass_choices_survive_http_leveling_and_reject_respec(client, 
     await db_session.commit()
     headers = await _auth_headers(client, sample_user)
     url = f'/characters/{character.id}/level-up'
-    chosen = await client.post(url, headers=headers, json={'expected_level': 2,
-        'subclass_choice': 'Hunter', 'feature_choices': {'hunter_prey': 'horde_breaker'}})
+    chosen = await client.post(url, headers=headers, json=level_up_intent(character, {'expected_level': 2,
+        'subclass_choice': 'Hunter', 'feature_choices': {'hunter_prey': 'horde_breaker'}}))
     assert chosen.status_code == 200, chosen.text
     await db_session.refresh(character)
     assert character.class_resources['feature_choices'] == {'hunter_prey': 'horde_breaker'}
     assert not character.derived['subclass_effects'].get('colossus_slayer')
-    denied = await client.post(url, headers=headers, json={'expected_level': 3,
-        'feature_choices': {'hunter_prey': 'colossus_slayer'}})
+    denied = await client.post(url, headers=headers, json=level_up_intent(character, {'expected_level': 3,
+        'feature_choices': {'hunter_prey': 'colossus_slayer'}}))
     assert denied.status_code == 400, denied.text
     await db_session.refresh(character)
     assert character.level == 3
@@ -169,7 +170,7 @@ async def test_level_up_endpoint_supports_level_one_to_twenty_for_all_classes(
         response = await client.post(
             f"/characters/{character.id}/level-up",
             headers=headers,
-            json=payload,
+            json=level_up_intent(character, payload),
         )
 
         assert response.status_code == 200, response.text

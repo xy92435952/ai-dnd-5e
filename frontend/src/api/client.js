@@ -494,7 +494,7 @@ Object.assign(charactersApi, {
   useItem: (charId, itemName, options = {}) =>
     characterCommands.run(charId, 'post', 'use-item', { item_name: itemName, ...options }),
   levelUp: (charId, choices = {}) =>
-    api.post(`/characters/${charId}/level-up`, choices),
+    characterCommands.run(charId, 'post', 'level-up', choices),
   updateGold: (charId, amount, reason = '') =>
     api.patch(`/characters/${charId}/gold`, { amount, reason }),
   updateExhaustion: (charId, change = 1) =>

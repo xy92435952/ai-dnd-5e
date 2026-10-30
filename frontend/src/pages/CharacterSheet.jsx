@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useSyncExternalStore } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { charactersApi, gameApi } from '../api/client'
 import {
@@ -11,6 +11,7 @@ import CharacterAppearanceSettings from '../components/CharacterAppearanceSettin
 import { genderLabel, portraitAsset } from '../utils/characterArt'
 import { Divider } from '../components/Ornaments'
 import InventoryPanel from '../components/inventory/InventoryPanel'
+import CharacterCommandRecovery from '../components/inventory/CharacterCommandRecovery'
 import MagicInitiateChoiceFields from '../components/feats/MagicInitiateChoiceFields'
 import SubclassChoiceFields from '../components/SubclassChoiceFields'
 import ThirdCasterSpellChoices from '../components/ThirdCasterSpellChoices'
@@ -62,12 +63,16 @@ const SKILL_ABILITY_MAP = {
 const ALL_SKILLS = [
   '运动',
   '体操', '巧手', '隐匿',
-  '奥秘', '历史', '调查', '自然', '���教',
+  '奥秘', '历史', '调查', '自然', '宗教',
   '驯兽', '洞悉', '医药', '感知', '求生',
   '欺瞒', '恐吓', '表演', '游说',
 ]
 
 const LEVEL_UP_DESCRIPTION_KEYS = ['desc', 'description', 'summary', 'effect', 'details', 'text']
+const subscribeCharacterCommand = callback => {
+  window.addEventListener('character-command-change', callback)
+  return () => window.removeEventListener('character-command-change', callback)
+}
 
 function levelUpOptionLabel(option, fallback = '') {
   if (typeof option === 'string') return option
@@ -113,7 +118,8 @@ export default function CharacterSheet() {
     maneuvers: [],
   })
   const [levelUpBusy, setLevelUpBusy] = useState(false)
-  const levelUpRetry = useRef(null)
+  const pendingCommand = useSyncExternalStore(subscribeCharacterCommand,
+    () => charactersApi.pendingCommand?.(characterId) || null)
   const [levelUpNotice, setLevelUpNotice] = useState('')
   const [error, setError] = useState('')
 
@@ -239,7 +245,7 @@ export default function CharacterSheet() {
   }, [levelUpAbilityPlan])
 
   const handleLevelUp = useCallback(async () => {
-    if (!char || levelUpBusy || levelUpSpellPlan?.identityError) return
+    if (!char || levelUpBusy || pendingCommand || levelUpSpellPlan?.identityError) return
     setLevelUpBusy(true)
     setError('')
     setLevelUpNotice('')
@@ -286,17 +292,9 @@ export default function CharacterSheet() {
     }
 
     try {
-      if (char.advancement?.mode === 'milestone') {
-        payload.expected_level = char.level
-        const fingerprint = JSON.stringify([char.id, payload])
-        if (levelUpRetry.current?.fingerprint !== fingerprint) {
-          levelUpRetry.current = { fingerprint, requestId: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}` }
-        }
-        payload.request_id = levelUpRetry.current.requestId
-      }
+      payload.expected_level = char.level
       const result = await charactersApi.levelUp(char.id, payload)
-      levelUpRetry.current = null
-      if (result?.character) setChar(result.character)
+      if (result?.character_snapshot || result?.character) setChar(result.character_snapshot || result.character)
       resetLevelUpSelections()
       setLevelUpNotice('Level up complete')
     } catch (e) {
@@ -304,7 +302,7 @@ export default function CharacterSheet() {
     } finally {
       setLevelUpBusy(false)
     }
-  }, [char, levelUpBusy, levelUpSelections, levelUpSpellPlan, levelUpManeuverPlan?.canReplace, resetLevelUpSelections])
+  }, [char, levelUpBusy, pendingCommand, levelUpSelections, levelUpSpellPlan, levelUpManeuverPlan?.canReplace, resetLevelUpSelections])
 
   if (error && !char) {
     return (
@@ -551,12 +549,22 @@ export default function CharacterSheet() {
 
         <InventoryPanel
           character={char}
+          showRecovery={false}
           partyMembers={partyMembers}
           onCharacterChange={setChar}
           onError={setError}
         />
 
+        <CharacterCommandRecovery characterId={char.id} onError={setError} onRecovered={result => {
+          if (result.character_snapshot) setChar(result.character_snapshot)
+          if (result.level_up_details) {
+            resetLevelUpSelections()
+            setLevelUpNotice('升级结果已确认')
+          }
+          setError(null)
+        }} />
         <LevelUpPanel
+          blocked={Boolean(pendingCommand)}
           featureChoices={availableSubclassChoices(characterOptions?.subclass_feature_choices, getClassEnKey(char.char_class),
             levelUpSelections.subclassName || char.subclass, char.level + 1, char.class_resources?.feature_choices, char.fighting_style)}
           advancement={char.advancement}
@@ -820,6 +828,7 @@ function LevelUpPanel({
   onSelectionChange,
   onLevelUp,
   busy,
+  blocked,
   notice,
 }) {
   const plan = spellPlan || abilityPlan || featPlan || subclassPlan || fightingStylePlan || maneuverPlan
@@ -920,7 +929,7 @@ function LevelUpPanel({
           type="button"
           className="btn-fantasy character-sheet-level-up-submit"
           onClick={onLevelUp}
-          disabled={busy || !canSubmitLevelUp}
+          disabled={busy || blocked || !canSubmitLevelUp}
         >
           {busy ? 'Leveling...' : 'Level Up'}
         </button>

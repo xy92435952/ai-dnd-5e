@@ -1,6 +1,7 @@
 """Representative 1-5 builds through create/level-up/combat APIs and real rest settlement.
 No model calls: this suite validates mechanics, not narrative quality or class balance.
 """
+from tests.level_up_helpers import level_up_intent
 from copy import deepcopy
 from uuid import uuid4
 from unittest.mock import AsyncMock
@@ -47,7 +48,7 @@ async def test_created_level_one_to_five_build_uses_core_action_and_rest(cls,cli
         if cls in {'Paladin','Ranger'} and level==2:payload['fighting_style_choice']='Defense'
         chosen=character.subclass or payload.get('subclass_choice','')
         if 'Battle Master' in chosen and level==3:payload['maneuver_choices']=['precision','trip','disarm']
-        response=await client.post(f'/characters/{character.id}/level-up',headers=headers,json=payload)
+        response=await client.post(f'/characters/{character.id}/level-up',headers=headers,json=level_up_intent(character, payload))
         assert response.status_code==200,(cls,level,response.text)
         await db_session.refresh(character)
         assert character.level==level

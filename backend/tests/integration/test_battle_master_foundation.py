@@ -1,3 +1,4 @@
+from tests.level_up_helpers import level_up_intent
 import pytest
 import asyncio
 from sqlalchemy import select
@@ -23,11 +24,11 @@ async def test_student_tool_persists_through_http_creation_and_cannot_be_respecc
     actor = await db_session.get(Character, character['id'])
     assert actor.class_resources['maneuvers_known'] == (selected or ['precision', 'trip', 'disarm'])
     assert '织布工具' in actor.tool_proficiencies and '铁匠工具' not in actor.tool_proficiencies
-    invalid = await client.post(f'/characters/{actor.id}/level-up', headers=headers, json={
-        'expected_level': 3, 'ability_score_increases': {'str': 2}, 'feature_choices': {'student_of_war_tool': 'smith'}})
+    invalid = await client.post(f'/characters/{actor.id}/level-up', headers=headers, json=level_up_intent(actor, {
+        'expected_level': 3, 'ability_score_increases': {'str': 2}, 'feature_choices': {'student_of_war_tool': 'smith'}}))
     assert invalid.status_code == 400, invalid.text
-    advanced = await client.post(f'/characters/{actor.id}/level-up', headers=headers, json={
-        'expected_level': 3, 'ability_score_increases': {'str': 2}})
+    advanced = await client.post(f'/characters/{actor.id}/level-up', headers=headers, json=level_up_intent(actor, {
+        'expected_level': 3, 'ability_score_increases': {'str': 2}}))
     assert advanced.status_code == 200, advanced.text
     await db_session.refresh(actor)
     assert actor.level == 4 and actor.tool_proficiencies.count('织布工具') == 1
@@ -42,9 +43,9 @@ async def test_student_tool_unlocks_at_level_three_with_existing_background_tool
     db_session.add(actor)
     await db_session.commit()
     headers = {'Authorization': f'Bearer {create_token(sample_user.id, sample_user.username)}'}
-    response = await client.post(f'/characters/{actor.id}/level-up', headers=headers, json={
+    response = await client.post(f'/characters/{actor.id}/level-up', headers=headers, json=level_up_intent(actor, {
         'expected_level': 2, 'subclass_choice': 'Battle Master', 'maneuver_choices': ['trip', 'precision', 'disarm'],
-        'feature_choices': {'student_of_war_tool': 'alchemist'}})
+        'feature_choices': {'student_of_war_tool': 'alchemist'}}))
     assert response.status_code == 200, response.text
     await db_session.refresh(actor)
     assert actor.tool_proficiencies == ['盗贼工具', '炼金工具']
@@ -99,14 +100,14 @@ async def test_learning_and_optional_replacement_commit_once_with_milestone(clie
         payload['maneuver_replacement'] = {'old_maneuver': 'trip', 'new_maneuver': 'feinting'}
     headers = {'Authorization': f'Bearer {create_token(sample_user.id, sample_user.username)}'}
     url = f'/characters/{hero.id}/level-up'
-    results = await asyncio.gather(*(client.post(url, headers=headers, json=payload) for _ in range(2)))
+    results = await asyncio.gather(*(client.post(url, headers=headers, json=level_up_intent(hero, payload)) for _ in range(2)))
     assert all(r.status_code == 200 for r in results), [r.text for r in results]
     assert results[0].json() == results[1].json()
     await db_session.refresh(hero)
     assert hero.level == 7 and hero.class_resources['superiority_dice_remaining'] == 3
     assert hero.class_resources['maneuvers_known'] == ['precision', 'feinting' if replace else 'trip', 'disarm', 'rally', 'lunging']
     altered = {**payload, 'maneuver_replacement': {'old_maneuver': 'disarm', 'new_maneuver': 'evasive'}}
-    assert (await client.post(url, headers=headers, json=altered)).status_code == 409
+    assert (await client.post(url, headers=headers, json=level_up_intent(hero, altered))).status_code == 409
     await db_session.refresh(sample_session)
     receipt = read_gameplay_state(sample_session).progression.level_up_results['learn-seven']
     assert ('maneuver_replacement' in receipt['payload']) == replace

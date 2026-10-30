@@ -1,3 +1,4 @@
+from tests.level_up_helpers import level_up_intent
 import uuid
 
 import pytest
@@ -98,7 +99,7 @@ async def test_level_up_adds_new_spell_slots_without_refilling_spent_slots(clien
     response = await client.post(
         f"/characters/{wizard.id}/level-up",
         headers=headers,
-        json={"use_average_hp": True},
+        json=level_up_intent(wizard, {"use_average_hp": True}),
     )
 
     assert response.status_code == 200, response.text
@@ -134,7 +135,7 @@ async def test_level_up_updates_class_resources_and_serializes_them(client, db_s
     response = await client.post(
         f"/characters/{fighter.id}/level-up",
         headers=headers,
-        json={"use_average_hp": True},
+        json=level_up_intent(fighter, {"use_average_hp": True}),
     )
 
     assert response.status_code == 200, response.text
@@ -175,12 +176,12 @@ async def test_level_up_endpoint_applies_subclass_style_and_maneuver_choices(cli
     response = await client.post(
         f"/characters/{fighter.id}/level-up",
         headers=headers,
-        json={
+        json=level_up_intent(fighter, {
             "use_average_hp": True,
             "subclass_choice": "Battle Master",
             "fighting_style_choice": "Defense",
             "maneuver_choices": ["precision", "trip", "disarm"],
-        },
+        }),
     )
 
     assert response.status_code == 200, response.text
@@ -228,7 +229,7 @@ async def test_level_up_endpoint_requires_subclass_choice_at_unlock(client, db_s
     response = await client.post(
         f"/characters/{fighter.id}/level-up",
         headers=headers,
-        json={"use_average_hp": True},
+        json=level_up_intent(fighter, {"use_average_hp": True}),
     )
 
     assert response.status_code == 400, response.text
@@ -275,14 +276,14 @@ async def test_level_up_endpoint_canonicalizes_feat_choice(client, db_session, s
     response = await client.post(
         f"/characters/{fighter.id}/level-up",
         headers=headers,
-        json={
+        json=level_up_intent(fighter, {
             "use_average_hp": True,
             "feat_choice": {
                 "name": "Tough",
                 "desc": "client supplied text",
                 "effects": {"hp_per_level": 99, "no_surprise": True},
             },
-        },
+        }),
     )
 
     assert response.status_code == 200, response.text
@@ -345,10 +346,10 @@ async def test_level_up_endpoint_initializes_lucky_feat_resource(client, db_sess
     response = await client.post(
         f"/characters/{fighter.id}/level-up",
         headers=headers,
-        json={
+        json=level_up_intent(fighter, {
             "use_average_hp": True,
             "feat_choice": {"name": "Lucky", "effects": {"lucky_points": 99}},
-        },
+        }),
     )
 
     assert response.status_code == 200, response.text
@@ -398,7 +399,7 @@ async def test_level_up_endpoint_canonicalizes_magic_initiate_choices(client, db
     response = await client.post(
         f"/characters/{fighter.id}/level-up",
         headers=headers,
-        json={
+        json=level_up_intent(fighter, {
             "use_average_hp": True,
             "feat_choice": {
                 "name": "Magic Initiate",
@@ -407,7 +408,7 @@ async def test_level_up_endpoint_canonicalizes_magic_initiate_choices(client, db
                 "spell": "Shield",
                 "effects": {"magic_initiate": False},
             },
-        },
+        }),
     )
 
     assert response.status_code == 200, response.text
@@ -461,10 +462,10 @@ async def test_level_up_endpoint_rejects_ritual_caster_without_int_or_wis_13(cli
     response = await client.post(
         f"/characters/{fighter.id}/level-up",
         headers=headers,
-        json={
+        json=level_up_intent(fighter, {
             "use_average_hp": True,
             "feat_choice": {"name": "Ritual Caster"},
-        },
+        }),
     )
 
     assert response.status_code == 400, response.text
@@ -508,10 +509,10 @@ async def test_level_up_endpoint_applies_resilient_ability_and_save_proficiency(
     response = await client.post(
         f"/characters/{fighter.id}/level-up",
         headers=headers,
-        json={
+        json=level_up_intent(fighter, {
             "use_average_hp": True,
             "feat_choice": {"name": "Resilient", "ability": "dex"},
-        },
+        }),
     )
 
     assert response.status_code == 200, response.text
@@ -562,7 +563,7 @@ async def test_level_up_adds_requested_wizard_spell_learning(client, db_session,
     response = await client.post(
         f"/characters/{wizard.id}/level-up",
         headers=headers,
-        json={"use_average_hp": True, "learned_spells": learned_spells},
+        json=level_up_intent(wizard, {"use_average_hp": True, "learned_spells": learned_spells}),
     )
 
     assert response.status_code == 200, response.text
@@ -626,11 +627,11 @@ async def test_level_up_endpoint_persists_higher_level_known_caster_spell_and_ca
     response = await client.post(
         f"/characters/{bard.id}/level-up",
         headers=headers,
-        json={
+        json=level_up_intent(bard, {
             "use_average_hp": True,
             "learned_spells": learned_spells,
             "learned_cantrips": learned_cantrips,
-        },
+        }),
     )
 
     assert response.status_code == 200, response.text
@@ -700,11 +701,11 @@ async def test_level_up_endpoint_persists_higher_level_wizard_spellbook_and_cant
     response = await client.post(
         f"/characters/{wizard.id}/level-up",
         headers=headers,
-        json={
+        json=level_up_intent(wizard, {
             "use_average_hp": True,
             "learned_spells": learned_spells,
             "learned_cantrips": learned_cantrips,
-        },
+        }),
     )
 
     assert response.status_code == 200, response.text
@@ -766,7 +767,7 @@ async def test_level_up_endpoint_allows_subclass_expanded_known_spell_learning(
     response = await client.post(
         f"/characters/{warlock.id}/level-up",
         headers=headers,
-        json={"use_average_hp": True, "learned_spells": [command_spell]},
+        json=level_up_intent(warlock, {"use_average_hp": True, "learned_spells": [command_spell]}),
     )
 
     assert response.status_code == 200, response.text
@@ -819,10 +820,10 @@ async def test_level_up_replaces_known_caster_spell(client, db_session, sample_u
     response = await client.post(
         f"/characters/{sorcerer.id}/level-up",
         headers=headers,
-        json={
+        json=level_up_intent(sorcerer, {
             "use_average_hp": True,
             "spell_replacements": [{"old_spell": old_spell, "new_spell": new_spell}],
-        },
+        }),
     )
 
     assert response.status_code == 200, response.text
@@ -876,11 +877,11 @@ async def test_level_up_rejects_relearning_replaced_spell(client, db_session, sa
     response = await client.post(
         f"/characters/{sorcerer.id}/level-up",
         headers=headers,
-        json={
+        json=level_up_intent(sorcerer, {
             "use_average_hp": True,
             "learned_spells": [old_spell],
             "spell_replacements": [{"old_spell": old_spell, "new_spell": replacement_spell}],
-        },
+        }),
     )
 
     assert response.status_code == 400, response.text

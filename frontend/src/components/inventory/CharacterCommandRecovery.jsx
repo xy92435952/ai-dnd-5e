@@ -18,8 +18,10 @@ export default function CharacterCommandRecovery({ characterId, onRecovered, onE
   }, [characterId])
   const pending = useSyncExternalStore(subscribe, () => charactersApi.pendingCommand?.(characterId) || null)
   if (!pending) return null
+  let upgrade = false
+  try { upgrade = JSON.parse(pending).path === 'level-up' } catch { /* Recovery reports unreadable saved commands. */ }
   return <div role="status" className="inventory-message">
-    有一项角色操作等待确认。
+    {upgrade ? '有一次升级尚未确认，确认后再进行下一次升级。' : '有一项角色操作等待确认。'}
     <button type="button" className="btn-ghost" disabled={busy} onClick={async () => {
       if (busyRef.current) return
       busyRef.current = true
@@ -33,6 +35,6 @@ export default function CharacterCommandRecovery({ characterId, onRecovered, onE
       finally {
         if (activeGeneration === generation.current) { busyRef.current = false; setBusy(false) }
       }
-    }}>{busy ? '确认中…' : '确认角色操作结果'}</button>
+    }}>{busy ? '确认中…' : upgrade ? '确认升级结果' : '确认角色操作结果'}</button>
   </div>
 }

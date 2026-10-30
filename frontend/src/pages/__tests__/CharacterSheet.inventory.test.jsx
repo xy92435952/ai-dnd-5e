@@ -8,6 +8,8 @@ const {
   charactersOptionsMock,
   equipItemMock,
   levelUpMock,
+  pendingCommandMock,
+  recoverCommandMock,
   useItemMock,
   gameGetSessionMock,
 } = vi.hoisted(() => ({
@@ -43,6 +45,8 @@ const {
   charactersOptionsMock: vi.fn(),
   equipItemMock: vi.fn(),
   levelUpMock: vi.fn(),
+  pendingCommandMock: vi.fn(),
+  recoverCommandMock: vi.fn(),
   useItemMock: vi.fn(),
   gameGetSessionMock: vi.fn(),
 }))
@@ -54,6 +58,8 @@ vi.mock('../../api/client', () => ({
     getShopInventory: vi.fn(),
     equipItem: equipItemMock,
     levelUp: levelUpMock,
+    pendingCommand: pendingCommandMock,
+    recoverCommand: recoverCommandMock,
     useItem: useItemMock,
     sellItem: vi.fn(),
     transferItem: vi.fn(),
@@ -74,6 +80,7 @@ import CharacterSheet from '../CharacterSheet'
 describe('CharacterSheet inventory integration', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    pendingCommandMock.mockReturnValue(null)
     charactersGetMock.mockResolvedValue(characterFixture)
     charactersOptionsMock.mockResolvedValue({
       spell_preparation_type: { Fighter: null },
@@ -109,18 +116,38 @@ describe('CharacterSheet inventory integration', () => {
     expect(screen.getByRole('button', { name: 'Level Up' })).toBeDisabled()
   })
 
-  it('sends the earned current level and a retry identifier', async () => {
-    charactersGetMock.mockResolvedValue({ ...characterFixture, advancement: { mode: 'milestone', configured: true, available: true, level_cap: 2 } })
-    levelUpMock.mockRejectedValueOnce(new Error('connection lost'))
+  it.each([undefined, { mode: 'milestone', configured: true, available: true, level_cap: 2 }])('sends the displayed level to the persistent command API (%j)', async advancement => {
+    charactersGetMock.mockResolvedValue({ ...characterFixture, advancement })
     levelUpMock.mockResolvedValueOnce({ character: { ...characterFixture, level: 2, advancement: { mode: 'milestone', available: false, configured: true, level_cap: 2 } }, level_up_details: { new_level: 2, hp_gain: 8 } })
     render(<MemoryRouter initialEntries={['/character/char-1?sessionId=sess-1']}><Routes><Route path="/character/:characterId" element={<CharacterSheet />} /></Routes></MemoryRouter>)
-    await screen.findByText('已获得成长里程碑，可成长至 2 级。')
+    await screen.findByText(characterFixture.name)
     fireEvent.click(screen.getByRole('button', { name: 'Level Up' }))
-    await screen.findByText('connection lost')
-    fireEvent.click(screen.getByRole('button', { name: 'Level Up' }))
-    await waitFor(() => expect(levelUpMock).toHaveBeenCalledTimes(2))
-    expect(levelUpMock.mock.calls[0][1]).toMatchObject({ expected_level: 1, request_id: expect.any(String) })
-    expect(levelUpMock.mock.calls[1][1]).toEqual(levelUpMock.mock.calls[0][1])
+    await waitFor(() => expect(levelUpMock).toHaveBeenCalledTimes(1))
+    expect(levelUpMock.mock.calls[0][1]).toMatchObject({ expected_level: 1, use_average_hp: true })
+  })
+
+  it('restores an unresolved upgrade after remount and shows the current snapshot', async () => {
+    pendingCommandMock.mockReturnValue(JSON.stringify({ path: 'level-up', body: { expected_level: 1, request_id: 'saved-upgrade' } }))
+    const current = { ...characterFixture, level: 2, hp_current: 3 }
+    charactersGetMock.mockResolvedValue(current)
+    recoverCommandMock.mockImplementation(async () => {
+      pendingCommandMock.mockReturnValue(null)
+      window.dispatchEvent(new Event('character-command-change'))
+      return { character: { ...current, hp_current: 12 }, character_snapshot: current, level_up_details: { new_level: 2 } }
+    })
+    const renderSheet = () => render(<MemoryRouter initialEntries={['/character/char-1']}><Routes><Route path="/character/:characterId" element={<CharacterSheet />} /></Routes></MemoryRouter>)
+    renderSheet()
+    await screen.findByRole('button', { name: '确认升级结果' })
+    cleanup()
+    renderSheet()
+    const recover = await screen.findByRole('button', { name: '确认升级结果' })
+    expect(screen.getByRole('button', { name: 'Level Up' })).toBeDisabled()
+    fireEvent.click(recover)
+    await screen.findByText('升级结果已确认')
+    expect(recoverCommandMock).toHaveBeenCalledWith('char-1')
+    expect(levelUpMock).not.toHaveBeenCalled()
+    expect(screen.getByRole('listitem', { name: '生命值 3 / 12' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '确认升级结果' })).not.toBeInTheDocument()
   })
 
   it('renders responsive sheet shell and major stat grids', async () => {
@@ -365,6 +392,7 @@ describe('CharacterSheet inventory integration', () => {
 
     await waitFor(() => {
       expect(levelUpMock).toHaveBeenCalledWith('char-1', {
+        expected_level: expect.any(Number),
         use_average_hp: true,
         ability_score_increases: { int: 2 },
         learned_spells: ['Shield', 'Shatter'],
@@ -446,6 +474,7 @@ describe('CharacterSheet inventory integration', () => {
 
     await waitFor(() => {
       expect(levelUpMock).toHaveBeenCalledWith('char-1', {
+        expected_level: expect.any(Number),
         use_average_hp: true,
         spell_replacements: [{ old_spell: 'Hellish Rebuke', new_spell: 'Hex' }],
       })
@@ -514,6 +543,7 @@ describe('CharacterSheet inventory integration', () => {
 
     await waitFor(() => {
       expect(levelUpMock).toHaveBeenCalledWith('char-1', {
+        expected_level: expect.any(Number),
         use_average_hp: true,
         learned_spells: ['Hex'],
       })
@@ -584,6 +614,7 @@ describe('CharacterSheet inventory integration', () => {
 
     await waitFor(() => {
       expect(levelUpMock).toHaveBeenCalledWith('char-1', {
+        expected_level: expect.any(Number),
         use_average_hp: true,
         learned_spells: ['Command'],
       })
@@ -638,6 +669,7 @@ describe('CharacterSheet inventory integration', () => {
 
     await waitFor(() => {
       expect(levelUpMock).toHaveBeenCalledWith('char-1', {
+        expected_level: expect.any(Number),
         use_average_hp: true,
         ability_score_increases: { str: 1, con: 1 },
       })
@@ -698,6 +730,7 @@ describe('CharacterSheet inventory integration', () => {
 
     await waitFor(() => {
       expect(levelUpMock).toHaveBeenCalledWith('char-1', {
+        expected_level: expect.any(Number),
         use_average_hp: true,
         feat_choice: { name: 'Tough' },
       })
@@ -758,6 +791,7 @@ describe('CharacterSheet inventory integration', () => {
 
     await waitFor(() => {
       expect(levelUpMock).toHaveBeenCalledWith('char-1', {
+        expected_level: expect.any(Number),
         use_average_hp: true,
         feat_choice: { name: 'Resilient', ability: 'dex' },
       })
@@ -853,6 +887,7 @@ describe('CharacterSheet inventory integration', () => {
 
     await waitFor(() => {
       expect(levelUpMock).toHaveBeenCalledWith('char-1', {
+        expected_level: expect.any(Number),
         use_average_hp: true,
         feat_choice: {
           name: 'Magic Initiate',
@@ -970,6 +1005,7 @@ describe('CharacterSheet inventory integration', () => {
 
     await waitFor(() => {
       expect(levelUpMock).toHaveBeenCalledWith('char-1', {
+        expected_level: expect.any(Number),
         use_average_hp: true,
         subclass_choice: 'Battle Master',
         fighting_style_choice: 'Defense',

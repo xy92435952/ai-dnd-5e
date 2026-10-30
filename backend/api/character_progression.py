@@ -104,6 +104,10 @@ async def _level_up_character_locked(*, db, character_id, req, user_id):
     payload = req.model_dump()
     if req.maneuver_replacement is None:
         payload.pop('maneuver_replacement', None)
+    from services.character_level_up_receipt_service import replay_level_up, remember_level_up
+    cached = replay_level_up(char, req.request_id, payload)
+    if cached is not None:
+        return cached
     if session:
         state = read_gameplay_state(session)
         cached = state.progression.level_up_results.get(req.request_id or "")
@@ -116,8 +120,8 @@ async def _level_up_character_locked(*, db, character_id, req, user_id):
         assert_no_pending_adjudication(session)
         if not character_advancement(session, char)["available"]:
             raise HTTPException(409, "尚未获得下一等级的成长里程碑")
-        if not req.request_id or req.expected_level is None:
-            raise HTTPException(400, "战役升级需要请求编号和当前等级，请更新客户端")
+    if not req.request_id or req.expected_level is None:
+        raise HTTPException(400, "升级需要请求编号和当前等级，请更新客户端")
     if req.expected_level is not None and req.expected_level != char.level:
         raise HTTPException(409, "角色等级已变化，请刷新后重新选择")
     old_level = char.level
@@ -230,6 +234,9 @@ async def _level_up_character_locked(*, db, character_id, req, user_id):
             from services.ws_manager import ws_manager
             await ws_manager.broadcast(session.id, GameplayUpdated(reason="advancement").with_revisions(session_revision=session.session_revision))
     else:
+        from schemas.game_responses import LevelUpResult
+        response = LevelUpResult.model_validate(response).model_dump(mode='json')
+        remember_level_up(char, req.request_id, payload, response)
         await commit_character_changes(db)
     return response
 

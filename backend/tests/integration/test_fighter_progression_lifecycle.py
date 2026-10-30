@@ -81,7 +81,7 @@ async def test_fighter_creation_to_twenty_preserves_choices_and_spending_through
         assert reloaded.json()['class_resources'] == hero.class_resources
         assert reloaded.json()['level'] == level
         duplicate = await client.post(url + '/level-up', headers=headers, json=request)
-        assert duplicate.status_code == 409
+        assert duplicate.status_code == 200 and duplicate.json() == advanced.json()
         await db_session.refresh(hero)
         assert hero.level == level
 

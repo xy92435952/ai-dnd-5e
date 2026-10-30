@@ -73,7 +73,7 @@ function mergeCharacterInventory(char, payload) {
   }
 }
 
-export default function InventoryPanel({ character, partyMembers = [], onCharacterChange, onError }) {
+export default function InventoryPanel({ character, partyMembers = [], onCharacterChange, onError, showRecovery = true }) {
   const busyRef = useRef(false)
   const generation = useRef(0)
   const [busyKey, setBusyKey] = useState('')
@@ -214,7 +214,7 @@ export default function InventoryPanel({ character, partyMembers = [], onCharact
 
   return (
     <div className="panel inventory-panel">
-      <CharacterCommandRecovery characterId={character?.id} onRecovered={applyResult} onError={onError} />
+      {showRecovery && <CharacterCommandRecovery characterId={character?.id} onRecovered={applyResult} onError={onError} />}
       <SecondWindPanel character={character} busy={Boolean(busyKey)}
         onUse={() => runAction('second-wind', () => charactersApi.secondWind(character.id), payload => payload.narration)} />
       <MageArmorPanel key={character.id} character={character} busy={Boolean(busyKey)}

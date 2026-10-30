@@ -104,6 +104,22 @@ def test_stamped_baseline_preserves_existing_data(migration_db):
     assert_legacy_save(migration_db)
 
 
+@pytest.mark.parametrize('compat_first', [False, True])
+def test_private_upgrade_receipts_preserve_legacy_save(migration_db, compat_first):
+    config = migration_config(migration_db)
+    command.upgrade(config, '20261010_0009_portrait_generation')
+    seed_legacy_save(migration_db)
+    if compat_first:
+        # Reproduce the nullable column added by init_db before Alembic adoption.
+        migration_db.exec_driver_sql('ALTER TABLE characters ADD COLUMN level_up_receipts JSON')
+    command.upgrade(config, 'head')
+    assert_current_schema(migration_db)
+    assert_legacy_save(migration_db)
+    assert migration_db.execute(sa.text("SELECT level_up_receipts FROM characters WHERE id='hero'")).scalar_one() is None
+    column = next(c for c in sa.inspect(migration_db).get_columns('characters') if c['name'] == 'level_up_receipts')
+    assert column['nullable']
+
+
 def test_roundtrip_to_baseline_and_upgrade_preserves_save(migration_db):
     config = migration_config(migration_db)
     command.upgrade(config, BASELINE)

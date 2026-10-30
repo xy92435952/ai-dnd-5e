@@ -10,6 +10,23 @@ const intent = { item_name: 'Healing Potion', target_character_id: 'ally' }
 describe('campaign character command recovery', () => {
   beforeEach(() => sessionStorage.clear())
 
+  it('persists unbound level-up intent and restores current state after a lost response and reload', async () => {
+    const api = { get: vi.fn().mockResolvedValue({ ...snapshot, session_id: null, level: 4 }),
+      post: vi.fn().mockRejectedValue(new Error('response lost')) }
+    const choices = { expected_level: 3, learned_spells: ['original spell'], use_average_hp: false }
+    const commands = createCharacterCommands(api)
+    await expect(commands.run('hero', 'post', 'level-up', choices)).rejects.toThrow('response lost')
+    const sent = api.post.mock.calls[0]
+    expect(sent[1]).toEqual({ ...choices, request_id: expect.any(String) })
+    await expect(commands.run('hero', 'post', 'level-up', { expected_level: 4 })).rejects.toThrow('确认待处理操作')
+    api.post.mockResolvedValue({ character: { level: 4, hp_current: 20 }, level_up_details: { new_level: 4 } })
+    api.get.mockResolvedValue({ ...snapshot, level: 4, hp_current: 3 })
+    const result = await createCharacterCommands(api).recover('hero')
+    expect(api.post.mock.calls[1]).toEqual(sent)
+    expect(result.character_snapshot.hp_current).toBe(3)
+    expect(commands.pending('hero')).toBeNull()
+  })
+
   it.each(['use-item', 'second-wind'])('recovers %s after remount using the original request and current character', async path => {
     const api = { get: vi.fn().mockResolvedValue(snapshot), post: vi.fn().mockRejectedValue(new Error('connection lost')) }
     const commands = createCharacterCommands(api)
@@ -43,7 +60,7 @@ describe('campaign character command recovery', () => {
     const api = { get: vi.fn().mockResolvedValue(snapshot), post: vi.fn().mockRejectedValue(new Error('lost')) }
     const commands = createCharacterCommands(api)
     await expect(commands.run('hero', 'post', 'use-item', intent)).rejects.toThrow('lost')
-    await expect(commands.run('hero', 'post', 'shop/buy', { item_name: 'Rope' })).rejects.toThrow('确认角色操作结果')
+    await expect(commands.run('hero', 'post', 'shop/buy', { item_name: 'Rope' })).rejects.toThrow('确认待处理操作')
     expect(api.post).toHaveBeenCalledTimes(1)
   })
 

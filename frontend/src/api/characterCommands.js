@@ -41,16 +41,16 @@ export function createCharacterCommands(api, storage = () => sessionStorage) {
       return send(id, JSON.parse(saved))
     }),
     run: (id, method, path, intent) => exclusively(id, async () => {
-      if (pending(id)) throw new Error('上一次角色操作的结果尚未确认，请先点击“确认角色操作结果”')
+      if (pending(id)) throw new Error('上一次角色操作的结果尚未确认，请先确认待处理操作')
       const character = await api.get(`/characters/${id}`)
       const context = character.command_context || {}
       const { expected_session_revision, combat_id, expected_turn_token } = context
       const command = { method, path, body: {
-        expected_session_revision, combat_id, expected_turn_token,
+        ...(path === 'level-up' ? {} : { expected_session_revision, combat_id, expected_turn_token }),
         ...intent, request_id: crypto.randomUUID(),
       } }
-      // Unbound characters are authoring data and have no campaign receipt ledger.
-      if (!character.session_id) {
+      // Upgrades have a private character ledger even before joining a campaign.
+      if (!character.session_id && path !== 'level-up') {
         const result = await api[method](`/characters/${id}/${path}`, command.body)
         return { ...result, character_snapshot: await api.get(`/characters/${id}`) }
       }

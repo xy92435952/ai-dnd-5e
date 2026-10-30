@@ -96,7 +96,8 @@ async def test_pending_check_cannot_earn_proposed_milestone(client, sample_sessi
 
 
 async def test_unbound_character_retains_creation_workflow(client, sample_character, sample_user, db_session):
-    response = await client.post(f"/characters/{sample_character.id}/level-up", headers=auth(sample_user), json={"use_average_hp": True})
+    from tests.level_up_helpers import level_up_intent
+    response = await client.post(f"/characters/{sample_character.id}/level-up", headers=auth(sample_user), json=level_up_intent(sample_character, {"use_average_hp": True}))
     assert response.status_code == 200, response.text
     assert response.json()["character"]["advancement"]["mode"] == "character_creation"
 

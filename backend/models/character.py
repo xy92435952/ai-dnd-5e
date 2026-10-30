@@ -27,6 +27,9 @@ class Character(Base):
     char_class = Column(String(50),  nullable=False)
     subclass   = Column(String(100), nullable=True)
     level      = Column(Integer,     default=1)
+    # Private durable receipts for upgrades performed before joining a campaign.
+    # Never serialize into a character sheet or reset with class resources.
+    level_up_receipts = Column(JSON, nullable=True)
     background = Column(String(100), nullable=True)
     alignment  = Column(String(50),  nullable=True)
 

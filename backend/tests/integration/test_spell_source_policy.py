@@ -1,3 +1,4 @@
+from tests.level_up_helpers import level_up_intent
 from copy import deepcopy
 from uuid import uuid4
 
@@ -83,20 +84,20 @@ async def test_bound_learning_old_spell_retention_and_replay(client, db_session,
     before = deepcopy((hero.known_spells, hero.spell_slots, hero.class_resources))
     url = f'/characters/{hero.id}/level-up'
     body = {'expected_level': 3, 'request_id': str(uuid4()), 'learned_spells': ['魔法护甲']}
-    invalid = await client.post(url, headers=headers, json={**body, 'spell_sources': {'allowed_books': ['PHB2014', 'XGE']},
-        'spell_replacements': [{'old_spell': '护盾', 'new_spell': spell('Shadow Blade')}]})
+    invalid = await client.post(url, headers=headers, json=level_up_intent(hero, {**body, 'spell_sources': {'allowed_books': ['PHB2014', 'XGE']},
+        'spell_replacements': [{'old_spell': '护盾', 'new_spell': spell('Shadow Blade')}]}))
     assert invalid.status_code == 400 and '未启用' in invalid.text, invalid.text
     await db_session.refresh(hero)
     assert hero.level == 3 and (hero.known_spells, hero.spell_slots, hero.class_resources) == before
     detail = await client.get(f'/characters/{hero.id}', headers=headers)
     assert detail.json()['spell_source_policy']['allowed_books'] == ['PHB2014']
-    first = await client.post(url, headers=headers, json=body)
+    first = await client.post(url, headers=headers, json=level_up_intent(hero, body))
     assert first.status_code == 200, first.text
     assert first.json()['character']['spell_slots'] == {'1st': 1}
     assert spell('Absorb Elements') in first.json()['character']['known_spells']
-    second = await client.post(url, headers=headers, json=body)
+    second = await client.post(url, headers=headers, json=level_up_intent(hero, body))
     assert second.status_code == 200 and second.json() == first.json()
-    conflict = await client.post(url, headers=headers, json={**body, 'learned_spells': [spell('Absorb Elements')]})
+    conflict = await client.post(url, headers=headers, json=level_up_intent(hero, {**body, 'learned_spells': [spell('Absorb Elements')]}))
     assert conflict.status_code == 409
     await db_session.refresh(hero)
     assert hero.class_resources['third_caster_unrestricted_spells'] == ['护盾']
@@ -144,7 +145,7 @@ async def test_legacy_cached_upgrade_is_not_revalidated_or_rewritten(client, db_
     await db_session.commit()
     body = {'expected_level': 3, 'request_id': str(uuid4()), 'learned_spells': [spell('Absorb Elements')]}
     url = f'/characters/{hero.id}/level-up'
-    first = await client.post(url, headers=headers, json=body)
+    first = await client.post(url, headers=headers, json=level_up_intent(hero, body))
     assert first.status_code == 200, first.text
     # Simulate a pre-policy receipt and a stricter imported campaign. Replaying a
     # completed request must return the original receipt before new eligibility.
@@ -162,7 +163,7 @@ async def test_legacy_cached_upgrade_is_not_revalidated_or_rewritten(client, db_
     write_gameplay_state(sample_session, state)
     await db_session.commit()
     before = deepcopy((hero.level, hero.hp_current, hero.spell_slots, hero.class_resources, sample_session.session_revision))
-    replay = await client.post(url, headers=headers, json=body)
+    replay = await client.post(url, headers=headers, json=level_up_intent(hero, body))
     assert replay.status_code == 200 and replay.json() == legacy, replay.text
     await db_session.refresh(hero)
     await db_session.refresh(sample_session)

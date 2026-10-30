@@ -1,4 +1,5 @@
 """Learning choices must reach authoritative combat, persist, and reject bypasses."""
+from tests.level_up_helpers import level_up_intent
 import asyncio
 from uuid import uuid4
 
@@ -39,17 +40,17 @@ async def test_creation_learning_replacement_and_no_free_rest(client, db_session
     url = f'/characters/{hero.id}/level-up'
     body = {'expected_level': 3, 'learned_spells': ['魔法护甲'],
         'spell_replacements': [{'old_spell': '护盾', 'new_spell': '睡眠'}]}
-    result = await client.post(url, headers=headers, json=body)
+    result = await client.post(url, headers=headers, json=level_up_intent(hero, body))
     assert result.status_code == 200, result.text
     await db_session.refresh(hero)
     assert hero.known_spells == ['魔法飞弹', '睡眠', '灼热之手', '魔法护甲']
     assert hero.prepared_spells == hero.known_spells
     assert hero.spell_slots == {'1st': 1}
     assert hero.class_resources['third_caster_unrestricted_spells'] == ['睡眠']
-    repeated = await client.post(url, headers=headers, json=body)
+    repeated = await client.post(url, headers=headers, json=level_up_intent(hero, body))
     assert repeated.status_code == 409
-    denied = await client.post(url, headers=headers, json={'expected_level': 4,
-        'spell_replacements': [{'old_spell': '魔法护甲', 'new_spell': '侦测魔法'}]})
+    denied = await client.post(url, headers=headers, json=level_up_intent(hero, {'expected_level': 4,
+        'spell_replacements': [{'old_spell': '魔法护甲', 'new_spell': '侦测魔法'}]}))
     assert denied.status_code == 400 and '受限学派' in denied.text
     await db_session.refresh(hero)
     assert hero.level == 4 and hero.spell_slots == {'1st': 1}
