@@ -52,6 +52,7 @@ async def update_character_prepared_spells(
             derived=char.derived,
             char_class=cls_key,
             subclass=char.subclass,
+            identity_record=(char.class_resources or {}).get('spell_identity_record'),
             available_class_spells=[
                 spell["name"]
                 for spell in available_spells_with_subclass_bonus(

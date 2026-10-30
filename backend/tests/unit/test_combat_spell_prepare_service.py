@@ -62,7 +62,7 @@ async def test_prepare_spell_roll_builds_cantrip_preview_without_consuming_slot(
     assert prepared.damage_dice == "1d10"
     assert prepared.is_cantrip is True
     assert prepared.targets == [{"id": "goblin-1", "name": "哥布林"}]
-    assert prepared.pending_spell["spell_name"] == "Fire Bolt"
+    assert prepared.pending_spell["spell_name"] == "火焰射线"
     assert prepared.pending_spell["action_cost"] == "action"
     assert prepared.spell_attack_required is True
     assert prepared.attack_roll_result["d20"] >= 1

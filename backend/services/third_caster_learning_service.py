@@ -51,9 +51,14 @@ def third_caster_spell_access_error(character, spell_name, spell, slot_level):
     read = character.get if isinstance(character, dict) else lambda key, default=None: getattr(character, key, default)
     if not is_third_caster(_normalize_class(read('char_class', '')), read('subclass'), read('level', 1)):
         return None
-    names = {str(name).strip().casefold() for name in (spell_name, spell.get('name'), spell.get('name_en')) if name}
+    from services.spell_reference_service import character_spell_index
+    try:
+        index = character_spell_index(character)
+    except ValueError as exc:
+        return str(exc)
+    names = {index.canonical(name).casefold() for name in (spell_name, spell.get('name'), spell.get('name_en')) if name}
     learned = read('cantrips', []) if spell.get('level') == 0 else read('known_spells', [])
-    if names.intersection(str(name).strip().casefold() for name in learned or []):
+    if names.intersection(index.canonical(name).casefold() for name in learned or []):
         return None
     resource = magic_initiate_spell_resource(character, spell_name=spell_name, spell=spell, spell_level=slot_level)
     if resource and resource['uses_remaining'] > 0:

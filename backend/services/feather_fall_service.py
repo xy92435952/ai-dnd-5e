@@ -228,11 +228,8 @@ def apply_feather_fall_damage_prevention(
 
 
 def _character_spell_keys(character: Any) -> set[str]:
-    spells = []
-    for field in ("known_spells", "prepared_spells", "spellbook", "spells"):
-        value = getattr(character, field, None)
-        if isinstance(value, list):
-            spells.extend(value)
+    from services.spell_reference_service import character_spell_names
+    spells = character_spell_names(character, ('known_spells', 'prepared_spells', 'spellbook', 'spells'))
     return {_normalize_spell_key(spell) for spell in spells}
 
 

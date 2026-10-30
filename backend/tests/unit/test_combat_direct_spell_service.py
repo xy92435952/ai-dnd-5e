@@ -707,14 +707,14 @@ async def test_cast_direct_concentration_spell_clears_previous_tracked_effects()
         def get(self, name):
             return {
                 "name": name,
-                "name_en": "Web" if name == "Web" else "Bless",
-                "level": 2 if name == "Web" else 1,
+                "name_en": "Web" if name in {"Web", "网"} else "Bless",
+                "level": 2 if name in {"Web", "网"} else 1,
                 "type": "utility",
-                "aoe": name == "Web",
-                "condition": "restrained" if name == "Web" else "blessed",
+                "aoe": name in {"Web", "网"},
+                "condition": "restrained" if name in {"Web", "网"} else "blessed",
                 "save": None,
                 "concentration": True,
-                "duration_rounds": 600 if name == "Web" else 10,
+                "duration_rounds": 600 if name in {"Web", "网"} else 10,
             }
 
         def consume_slot(self, slots, spell_level):
@@ -748,7 +748,7 @@ async def test_cast_direct_concentration_spell_clears_previous_tracked_effects()
     assert [item["target_id"] for item in web.aoe_results] == ["goblin-1", "orc-1"]
     assert session.game_state["enemies"][0]["conditions"] == ["restrained"]
     assert session.game_state["enemies"][0]["condition_sources"]["restrained"][0]["caster_id"] == "caster-1"
-    assert caster.concentration == "Web"
+    assert caster.concentration == "网"
 
     combat.turn_states["caster-1"]["action_used"] = False
     bless = await cast_direct_spell(

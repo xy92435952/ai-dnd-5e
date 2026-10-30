@@ -49,7 +49,7 @@ def decision_allowed(state, decision, *, actor=None):
     spell = None
     if decision.get('action_type') == 'spell':
         from services.combat_ai_role_decision_service import _resolve_spell_name
-        resolved = _resolve_spell_name(decision.get('action_name') or '')
+        resolved = _resolve_spell_name(decision.get('action_name') or '', actor)
         spell = resolved[1] if resolved else None
     return action_allowed(state, decision.get('action_type', 'attack'), spell)
 

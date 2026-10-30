@@ -65,6 +65,11 @@ async def spell_roll(
     不实际掷伤害骰、不消耗法术位、不应用效果。
     将 pending_spell 存入 turn_states。
     """
+    return await prepare_spell_command(session_id, req, db, user_id)
+
+
+async def prepare_spell_command(session_id, req, db, user_id, *, direct=False):
+    """Keep the original payload for replay; resolve references only for execution."""
     session = await get_session_or_404(session_id, db)
     await assert_session_access(session, user_id, db)
     receipt_key = f"spell-roll:{req.request_id}"
@@ -79,17 +84,25 @@ async def spell_roll(
     # 多人联机：校验该用户有权操作施法者
     await assert_can_act(session, user_id, req.caster_id, db)
 
-    spell = spell_service.get(req.spell_name)
-    if not spell:
-        raise HTTPException(400, f"未知法术：{req.spell_name}")
-
-    err = spell_service.validate_slot_level(req.spell_name, req.spell_level)
-    if err:
-        raise HTTPException(400, err)
-
     caster = await db.get(Character, req.caster_id)
     if not caster:
         raise HTTPException(404, "施法者不存在")
+    from services.spell_reference_service import canonical_spell_name
+    try:
+        spell_name = canonical_spell_name(req.spell_name, caster)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    spell = spell_service.get(spell_name)
+    if not spell:
+        raise HTTPException(400, f"未知法术：{req.spell_name}")
+
+    if direct:
+        from services.combat_spell_roll_service import spell_requires_attack_roll
+        if spell_requires_attack_roll(spell_name, spell) and not spell.get('aoe'):
+            raise HTTPException(400, '该法术需要先进行法术攻击检定，请使用 spell-roll 流程')
+    err = spell_service.validate_slot_level(spell_name, req.spell_level)
+    if err:
+        raise HTTPException(400, err)
 
     # ── 检查行动配额 ──
     await assert_character_in_session(caster, session, db)
@@ -112,7 +125,7 @@ async def spell_roll(
             session=session,
             caster=caster,
             caster_id=req.caster_id,
-            spell_name=req.spell_name,
+            spell_name=spell_name,
             spell_level=req.spell_level,
             spell=spell,
             target_id=req.target_id,
@@ -137,7 +150,7 @@ async def spell_roll(
         "type": "spell_prepare",
         "actor_id": str(req.caster_id),
         "actor_name": caster.name,
-        "spell_name": req.spell_name,
+        "spell_name": spell_name,
         "spell_level": req.spell_level,
         "spell_type": spell["type"],
         "damage_dice": prepared.damage_dice,
@@ -161,9 +174,9 @@ async def spell_roll(
         if isinstance(target, dict) and target.get("name")
     )
     narration = (
-        f"{caster.name} prepares {req.spell_name} toward {target_names}."
+        f"{caster.name} prepares {spell_name} toward {target_names}."
         if target_names
-        else f"{caster.name} prepares {req.spell_name}."
+        else f"{caster.name} prepares {spell_name}."
     )
 
     db.add(GameLog(

@@ -351,6 +351,11 @@ def _best_spell(
 
 
 def _actor_spell_names(actor: dict[str, Any]) -> list[str]:
+    from services.spell_reference_service import character_spell_index
+    try:
+        index = character_spell_index(actor)
+    except ValueError:
+        return []
     names: list[str] = []
     for key in ("prepared_spells", "known_spells", "cantrips", "spells"):
         values = actor.get(key) or []
@@ -359,13 +364,18 @@ def _actor_spell_names(actor: dict[str, Any]) -> list[str]:
         if not isinstance(values, (list, tuple, set)):
             continue
         for value in values:
-            text = str(value or "").strip()
+            text = index.canonical(value) if value else ''
             if text and text not in names:
                 names.append(text)
     return names
 
 
-def _resolve_spell_name(name: str) -> tuple[str, dict[str, Any]] | None:
+def _resolve_spell_name(name: str, actor=None) -> tuple[str, dict[str, Any]] | None:
+    from services.spell_reference_service import canonical_spell_name
+    try:
+        name = canonical_spell_name(name, actor)
+    except ValueError:
+        return None
     exact = spell_service.get(name)
     if exact:
         return name, exact

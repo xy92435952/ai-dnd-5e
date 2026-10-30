@@ -210,6 +210,12 @@ async def handle_ai_spell_action(
             _save_ts(combat, resume_reactor_id, resume_ts)
 
     spell_name = decision.get("action_name")
+    if decision.get('action_type') == 'spell' and spell_name:
+        from services.spell_reference_service import canonical_spell_name
+        try:
+            spell_name = canonical_spell_name(spell_name, None if resume_cast else (enemy if is_enemy else achar))
+        except ValueError:
+            return None
     spell_data = spell_service.get(spell_name) if decision.get("action_type") == "spell" and spell_name else None
     if is_enemy and spell_data and not resume_spell and not resume_cast:
         spell_level = resolve_ai_spell_level(decision, spell_data)

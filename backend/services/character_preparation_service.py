@@ -39,8 +39,14 @@ def preparation_status(session, character):
 async def apply_preparation(db, session, character, result):
     """Stage changes only; the character-command transaction commits the receipt."""
     selected = result["prepared_spells"]
-    if set(selected) == set(character.prepared_spells or []):
-        return {**result, "status": "unchanged", "preparation_minutes": 0}
+    from services.spell_reference_service import character_spell_index
+    try:
+        index = character_spell_index(character)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    if set(index.choices(selected)) == set(index.choices(character.prepared_spells)):
+        return {**result, 'prepared_spells': list(character.prepared_spells or []),
+                "status": "unchanged", "preparation_minutes": 0}
     if not session or not daily_preparation(character):
         character.prepared_spells = selected
         return {**result, "status": "completed", "preparation_minutes": 0}
@@ -49,7 +55,7 @@ async def apply_preparation(db, session, character, result):
         raise HTTPException(409, status["reason"])
     minutes = 0
     for name in selected:
-        spell = spell_service.get(name) or next((entry for entry in spell_service.get_all()
+        spell = spell_service.get(index.canonical(name)) or next((entry for entry in spell_service.get_all()
                                                 if str(entry.get("name_en", "")).casefold() == name.casefold()), None)
         if not spell or int(spell.get("level", 0)) < 1:
             raise HTTPException(400, f"法术资料无法确定备法时间：{name}")

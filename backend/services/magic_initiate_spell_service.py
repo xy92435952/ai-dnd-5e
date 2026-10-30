@@ -55,7 +55,12 @@ def is_magic_initiate_leveled_spell(
     chosen_spell = _magic_initiate_chosen_spell(character)
     if not chosen_spell:
         return False
-    return _name_matches_any(chosen_spell, _spell_names(spell_name, spell))
+    from services.spell_reference_service import character_spell_index
+    try:
+        index = character_spell_index(character)
+    except ValueError:
+        return False
+    return _name_matches_any(index.canonical(chosen_spell), index.choices(_spell_names(spell_name, spell)))
 
 
 def magic_initiate_spell_uses_remaining(character: Any) -> int:

@@ -84,6 +84,7 @@ async def build_ai_turn_context(db, session: Session, combat: CombatState, actor
             "tactics": e.get("tactics", ""), "type": e.get("type", ""),
             "tactical_role": e.get("tactical_role"),
             "known_spells": e.get("known_spells", []),
+            "class_resources": dict(e.get('class_resources') or {}),
             "prepared_spells": e.get("prepared_spells", []),
             "cantrips": e.get("cantrips", []),
             "spell_slots": e.get("spell_slots", {}),

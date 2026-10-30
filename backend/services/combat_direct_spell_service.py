@@ -157,6 +157,11 @@ async def cast_direct_spell(
     bardic_inspiration_roll: int | None = None,
     bardic_target_id: str | None = None,
 ) -> DirectSpellResult:
+    from services.spell_reference_service import canonical_spell_name
+    try:
+        spell_name = canonical_spell_name(spell_name, caster)
+    except ValueError as exc:
+        raise CombatDirectSpellError(409, str(exc)) from exc
     spell = spell_service_obj.get(spell_name)
     if not spell:
         raise CombatDirectSpellError(400, f"未知法术：{spell_name}")

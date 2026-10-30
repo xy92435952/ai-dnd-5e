@@ -21,14 +21,21 @@ def build_prepared_spells_update(
     char_class: str | None = None,
     subclass: str | None = None,
     available_class_spells: list[str] | None = None,
+    identity_record: dict | None = None,
 ) -> dict:
     cls_key = _normalize_class(char_class) if char_class else None
     preparation_type = SPELL_PREPARATION_TYPE.get(cls_key) if cls_key else None
     from services.third_caster_service import is_third_caster
     if is_third_caster(cls_key, subclass, level):
         preparation_type = 'known'
-    known = set(known_spells or [])
-    requested = list(requested_spells)
+    from services.spell_reference_service import SpellReferenceIndex
+    try:
+        index = SpellReferenceIndex(record=identity_record)
+        index.validate_saved_choices(known_spells)
+    except ValueError as exc:
+        raise CharacterSpellError(409, str(exc)) from exc
+    known = set(index.choices(known_spells))
+    requested = index.choices(requested_spells)
     if len(set(requested)) != len(requested):
         raise CharacterSpellError(400, "准备法术列表不能包含重复法术")
 
@@ -43,7 +50,7 @@ def build_prepared_spells_update(
 
     allowed_spells = known
     if preparation_type == "prepared" and available_class_spells is not None:
-        allowed_spells = set(available_class_spells)
+        allowed_spells = set(index.choices(available_class_spells))
 
     for spell in requested:
         if spell not in allowed_spells:
@@ -69,7 +76,7 @@ def build_prepared_spells_update(
         )
 
     return {
-        "prepared_spells": requested,
+        "prepared_spells": index.preserve_names(known_spells, requested),
         "max_prepared": max_prepared,
         "preparation_type": preparation_type or "spellbook",
     }

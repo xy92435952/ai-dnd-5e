@@ -36,6 +36,35 @@ def reference_identity(value):
             or identity_for_id(_legacy_aliases().get(_key(value))))
 
 
+def character_spell_index(character=None):
+    """Read saved bindings without migrating names, slots, or command receipts."""
+    resources = (character.get('class_resources') if isinstance(character, dict)
+                 else getattr(character, 'class_resources', None)) or {}
+    return SpellReferenceIndex(record=resources.get(RECORD_KEY))
+
+
+def canonical_spell_name(value, character=None):
+    return character_spell_index(character).canonical(value)
+
+
+def character_spell_names(character, fields):
+    """Project learned names for rule checks; corrupt records grant no access."""
+    read = character.get if isinstance(character, dict) else lambda key: getattr(character, key, None)
+    try:
+        index = character_spell_index(character)
+    except ValueError:
+        return []
+    names = []
+    for field in fields:
+        values = read(field)
+        for name in values if isinstance(values, list) else []:
+            names.append(index.canonical(name))
+            identity = identity_for_id(index.identity_id(name))
+            if identity:
+                names.append(identity['canonical_name'])
+    return names
+
+
 class SpellReferenceIndex:
     def __init__(self, catalog=None, record=None):
         if catalog is None:

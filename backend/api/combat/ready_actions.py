@@ -108,7 +108,12 @@ async def ready_action(
     concentration_spell_name = None
     concentration_effect_updates = []
     if req.action_type == "spell":
-        spell = validate_ready_spell(req.spell_name, req.spell_level)
+        from services.spell_reference_service import canonical_spell_name
+        try:
+            spell_name = canonical_spell_name(req.spell_name, actor)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        spell = validate_ready_spell(spell_name, req.spell_level)
         if req.ray_targeting:
             from services.combat_ray_spell_service import is_ray_spell
             if not is_ray_spell(spell):
@@ -118,8 +123,8 @@ async def ready_action(
         from services.rule_support_service import spell_admission_error
         from services.metamagic_service import tune_spell
         from services.combat_spell_roll_service import validate_spell_turn_state, CombatSpellRollError
-        error = spell_admission_error(req.spell_name, spell) or third_caster_spell_access_error(
-            actor, req.spell_name, spell, effective_spell_level)
+        error = spell_admission_error(spell_name, spell) or third_caster_spell_access_error(
+            actor, spell_name, spell, effective_spell_level)
         if error:
             raise HTTPException(400, error)
         tune_spell(actor, spell)
@@ -143,7 +148,7 @@ async def ready_action(
             db,
             session,
             actor,
-            spell_name=req.spell_name or "",
+            spell_name=spell_name,
             caster_id=str(req.entity_id),
         )
         actor_state = build_ready_spell_actor_state(actor)
@@ -155,7 +160,7 @@ async def ready_action(
             actor_name=actor.name,
             target_id=req.target_id,
             target_name=target_name,
-            spell_name=req.spell_name or "",
+            spell_name=spell_name,
             spell_level=effective_spell_level,
             condition_text=req.condition_text,
             slot_already_consumed=slot_already_consumed,

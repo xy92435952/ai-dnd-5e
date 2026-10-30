@@ -366,8 +366,8 @@ def _normalized_spell_key(value: Any) -> str:
 
 
 def _character_spells(character: Any) -> set[str]:
-    known = set(getattr(character, "known_spells", None) or [])
-    known |= set(getattr(character, "prepared_spells", None) or [])
+    from services.spell_reference_service import character_spell_names
+    known = character_spell_names(character, ('known_spells', 'prepared_spells'))
     return {_normalized_spell_key(spell) for spell in known}
 
 

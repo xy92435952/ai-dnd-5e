@@ -387,7 +387,11 @@ async def resolve_ai_spell_action(
         if not (decision.get("action_type") == "spell" and decision.get("action_name")):
             return None
 
-        spell_name = decision["action_name"]
+        from services.spell_reference_service import canonical_spell_name
+        try:
+            spell_name = canonical_spell_name(decision["action_name"], caster)
+        except ValueError:
+            return None
         spell_target = decided_target_id
         spell_data = spell_service_obj.get(spell_name)
         if not spell_data:

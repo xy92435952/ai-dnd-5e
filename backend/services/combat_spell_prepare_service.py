@@ -72,6 +72,11 @@ async def prepare_spell_roll(
     store_pending_spell_result: bool = True,
     release_readied_spell: bool = False,
 ) -> PreparedSpellRoll:
+    from services.spell_reference_service import canonical_spell_name
+    try:
+        spell_name = canonical_spell_name(spell_name, None if release_readied_spell else caster)
+    except ValueError as exc:
+        raise CombatSpellRollError(409, str(exc)) from exc
     from services.rule_support_service import spell_admission_error
     support_error = spell_admission_error(spell_name, spell) or (
         third_caster_spell_access_error(caster, spell_name, spell, spell_level) if not release_readied_spell else None)
