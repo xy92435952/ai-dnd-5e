@@ -216,6 +216,7 @@ async def resolve_commanders_attack(db, *, session, combat, character, req, cont
             damage_components=list(attack.damage_components), maneuver_damage=attack.maneuver_damage,
             sneak_attack_damage=attack.sneak_attack_damage, weapon_resource=attack.weapon_resource)
         if attack.target_is_enemy:
+            effect.update(attack.damage_evidence)
             if attack.attack_result['hit']:
                 from services.combat_attack_damage_service import apply_attack_damage_to_target
                 _, _, target_state = await apply_attack_damage_to_target(db, session=session, session_id=session.id,

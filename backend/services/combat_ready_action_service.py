@@ -651,6 +651,8 @@ async def _resolve_ready_attack(
         "total_damage": damage,
         "raw_damage": prepared.raw_damage,
         "damage_components": list(prepared.damage_components),
+        **(prepared.damage_evidence if incoming_result is None else {}),
+        **({'incoming_attack': incoming_result.get('incoming_attack')} if incoming_result else {}),
         "reaction_used": True,
         "actor_state": actor_state,
         **({'sweeping_attack': sweeping} if sweeping else {}),
@@ -691,6 +693,7 @@ async def _resolve_ready_attack(
         "damage": damage,
         "raw_damage": prepared.raw_damage,
         "damage_components": list(prepared.damage_components),
+        **(prepared.damage_evidence if incoming_result is None else {}),
         "damage_roll": prepared.damage_roll,
         "target_new_hp": target_new_hp,
         "target_state": target_state,
@@ -1008,6 +1011,7 @@ async def _resolve_enemy_ready_attack(
     concentration_log = None
     incoming_result = None
     reaction_prompt = None
+    damage_evidence = {}
     if attack_result.get("hit"):
         from services.eldritch_knight_service import record_eldritch_strike
         record_eldritch_strike(enemy_actor, combat, target.id)
@@ -1037,8 +1041,10 @@ async def _resolve_enemy_ready_attack(
             enemies[:] = list((session.game_state or {}).get('enemies') or [])
         else:
             defender = (_ready_enemy_by_id(enemies, target.id) if target.is_enemy else await db.get(Character, target.id))
-            from services.combat_resistance_service import apply_typed_damage_resistance
-            attack_result_obj.damage = apply_typed_damage_resistance(defender, sustained.damage_components)
+            from services.combat_resistance_service import resolve_typed_damage_resistance, unknown_origin_fields
+            resolution = resolve_typed_damage_resistance(defender, sustained.damage_components)
+            attack_result_obj.damage = resolution['damage']
+            damage_evidence = unknown_origin_fields(resolution)
             target_new_hp, concentration_log, target_state = await apply_attack_damage_to_target(
                 db, session_id=str(session.id), enemies=enemies, target_id=target.id,
                 target_is_enemy=target.is_enemy, damage=int(attack_result_obj.damage or 0),
@@ -1093,6 +1099,8 @@ async def _resolve_enemy_ready_attack(
         "target_is_enemy": target.is_enemy,
         "attack": attack_result,
         "damage": attack_result_obj.damage_roll,
+        **damage_evidence,
+        **({'incoming_attack': incoming_result.get('incoming_attack')} if incoming_result else {}),
         "total_damage": damage,
         "reaction_used": True,
         **({'awaiting_damage': incoming_result['awaiting_damage']} if incoming_result else {}),
@@ -1123,6 +1131,7 @@ async def _resolve_enemy_ready_attack(
         "attack_result": attack_result,
         "damage": damage,
         "damage_roll": attack_result_obj.damage_roll,
+        **damage_evidence,
         "target_new_hp": target_new_hp,
         "target_state": target_state,
         "turn_state": updated_turn_state,

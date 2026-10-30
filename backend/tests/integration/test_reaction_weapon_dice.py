@@ -12,7 +12,7 @@ from services.dnd_rules import calc_derived
 pytestmark = pytest.mark.integration
 
 
-async def offered(client, db, incoming, cross, dice, kind, critical=False, kill=False):
+async def offered(client, db, incoming, cross, dice, kind, critical=False, kill=False, origin=False):
     if kind == 'riposte':
         session, actor, combat, headers, decisions = incoming
         await prepare(db, incoming)
@@ -29,7 +29,7 @@ async def offered(client, db, incoming, cross, dice, kind, critical=False, kill=
         session, source, actor, combat, decisions, _, headers = cross
         _, command = await begin(client, db, cross, declare=False)
     actor.fighting_style = 'Great Weapon Fighting'
-    actor.equipment = {'weapons': [{'name': 'Greatsword', 'equipped': True}]}
+    actor.equipment = {'weapons': [{'name': 'Greatsword', 'equipped': True, 'magical': origin}]}
     actor.derived = {**calc_derived('Fighter', actor.level, actor.ability_scores, actor.subclass,
         fighting_style=actor.fighting_style), 'hp_max': 30, 'ac': 14}
     if kill:

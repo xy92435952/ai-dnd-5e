@@ -169,10 +169,13 @@ async def resolve_opportunity_attacks(
                         break
                     continue
 
+                damage_evidence = {}
                 if result.attack_roll["hit"]:
                     armor_retaliation_damage = get_armor_of_agathys_retaliation_damage(moving_char)
-                    from services.combat_resistance_service import apply_typed_damage_resistance
-                    result.damage = apply_typed_damage_resistance(moving_char, sustained.damage_components)
+                    from services.combat_resistance_service import resolve_typed_damage_resistance, unknown_origin_fields
+                    resolution = resolve_typed_damage_resistance(moving_char, sustained.damage_components)
+                    result.damage = resolution['damage']
+                    damage_evidence = unknown_origin_fields(resolution)
                     apply_character_damage(
                         moving_char,
                         result.damage,
@@ -217,7 +220,7 @@ async def resolve_opportunity_attacks(
                     new_pos=new_pos,
                     attack_hit=result.attack_roll["hit"],
                 )
-                result_payload = result.to_dict()
+                result_payload = {**result.to_dict(), **damage_evidence}
                 if movement_stop:
                     result_payload["movement_stop"] = movement_stop
 
@@ -233,6 +236,7 @@ async def resolve_opportunity_attacks(
                             "attack": result.attack_roll,
                             "damage": result.damage,
                             "opportunity": True,
+                            **damage_evidence,
                             "retaliation": retaliation if result.attack_roll["hit"] else None,
                             "movement_stop": movement_stop,
                         },
@@ -414,6 +418,7 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
                     'reaction_used': True, 'narration': f'{actor.name}的借机攻击等待巨武器逐骰选择。'}}
     extra_damage_notes = []
     maneuver_effect = None
+    damage_evidence = {}
     if result.attack_roll['hit']:
         if hit_pending and hit_pending.get('maneuver_damage'):
             dice = hit_pending['maneuver_damage']
@@ -427,8 +432,10 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
             weapon_damage_type=getattr(result, 'damage_type', None) or context['attack_attacker_derived'].get('damage_type', 'piercing'),
             weapon_magical=(context['attack_attacker_derived'].get('_weapon_profile') or {}).get('magical'),
             apply_damage_with_resistance=lambda amount, *_args: amount, is_crit=bool(result.attack_roll.get('is_crit')))
-        from services.combat_resistance_service import apply_typed_damage_resistance
-        result.damage = apply_typed_damage_resistance(target, sustained.damage_components)
+        from services.combat_resistance_service import resolve_typed_damage_resistance, unknown_origin_fields
+        resolution = resolve_typed_damage_resistance(target, sustained.damage_components)
+        result.damage = resolution['damage']
+        damage_evidence = unknown_origin_fields(resolution)
         extra_damage_notes = sustained.extra_damage_notes
         from services.combat_core_spell_service import wake_magical_sleep
         wake_magical_sleep(target, result.damage)
@@ -463,7 +470,8 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
             movement_stop = {'reason': 'displaced', 'to': deepcopy(combat.entity_positions[target_id])}
     from services.combat_movement_maneuvering_service import start_movement_maneuvering
     maneuvering_prompt = await start_movement_maneuvering(db, session=session, combat=combat, actor=actor, pending=hit_pending)
-    result_payload = {**result.to_dict(), 'actor_id': actor_id, 'target_id': target_id, 'narration': narration}
+    result_payload = {**result.to_dict(), **damage_evidence,
+        'actor_id': actor_id, 'target_id': target_id, 'narration': narration}
     if sweeping:
         result_payload['sweeping_attack'] = sweeping
     if hit_pending and hit_pending.get('maneuver'):
@@ -477,6 +485,7 @@ async def _resolve_character_opportunity(db, session, combat, actor, target, ene
         'log': GameLog(session_id=session.id, role='player' if actor_id == str(session.player_character_id) else f'companion_{actor.name}',
             content=f'⚔️ 借机攻击！{narration}', log_type='combat', dice_result={'attack': result.attack_roll,
                 'damage': result.damage, 'opportunity': True, 'movement_stop': movement_stop,
+                **damage_evidence,
                 'maneuver': deepcopy((hit_pending or {}).get('maneuver')), 'maneuver_effect': maneuver_effect,
                 'maneuver_damage': deepcopy((hit_pending or {}).get('maneuver_damage'))})}
 

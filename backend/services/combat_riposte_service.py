@@ -193,6 +193,8 @@ async def resolve_riposte(db, *, session, combat, character, req, continuation=N
             effect['incoming_attack'] = settled
         elif next_prompt and next_prompt.get('resolution_stage') == 'before_damage':
             effect.update(damage=None, awaiting_damage=True)
+        if not character_ready:
+            effect.update(attack.damage_evidence)
         attack_dice = [attack.attack_result['d20']]
         if attack.attack_result.get('other_roll') is not None:
             attack_dice.append(attack.attack_result['other_roll'])

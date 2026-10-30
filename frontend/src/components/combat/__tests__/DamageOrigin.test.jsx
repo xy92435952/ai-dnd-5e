@@ -10,10 +10,12 @@ const warning = '挥砍中有 9 点伤害未注明是否属于魔法；此次未
 describe('unknown damage origin evidence', () => {
   it.each(['root', 'incoming'])('shows the server explanation in persisted %s combat logs', shape => {
     const evidence = { damage_resolution_components: [component] }
-    const result = buildCombatLogView({ dice_result: shape === 'root' ? evidence : { incoming_attack: evidence } })
+    const result = buildCombatLogView({ dice_result: { target_id: 'foe', damage: 9,
+      ...(shape === 'root' ? evidence : { incoming_attack: evidence }) } })
     const entries = result.sections.find(section => section.kind === 'dice').items
     expect(entries).toContain(warning)
     expect(entries).toContain('挥砍：9 → 9')
+    expect(entries.filter(item => item.includes('未注明'))).toHaveLength(1)
   })
   it.each([0, -1, null, undefined, '9'])('does not invent a warning for invalid or absent evidence %s', amount => {
     const result = buildCombatLogView({ dice_result: {

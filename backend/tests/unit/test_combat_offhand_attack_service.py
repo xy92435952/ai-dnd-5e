@@ -89,7 +89,8 @@ def save_turn_state(combat, entity_id, turn_state):
 
 
 @pytest.mark.asyncio
-async def test_resolve_offhand_attack_damages_enemy_and_spends_bonus_action():
+@pytest.mark.parametrize('origin,expected', [(None, 4), (False, 2), (True, 4)])
+async def test_resolve_offhand_attack_damages_enemy_and_spends_bonus_action(origin, expected):
     from services.combat_offhand_attack_service import resolve_offhand_attack
 
     enemies = [{
@@ -97,16 +98,21 @@ async def test_resolve_offhand_attack_damages_enemy_and_spends_bonus_action():
         "name": "哥布林",
         "hp_current": 6,
         "derived": {"hp_max": 6, "ac": 12},
+        'resistances': ['nonmagical_piercing'],
     }]
     combat = FakeCombat()
     service = FakeCombatService()
+    from copy import deepcopy
+    player = FakePlayer()
+    player.equipment = deepcopy(player.equipment)
+    player.equipment['weapons'][1]['magical'] = origin
 
     result = await resolve_offhand_attack(
         FakeDb(),
         session_id="sess-1",
         session=FakeSession(),
         combat=combat,
-        player=FakePlayer(),
+        player=player,
         player_id="char-1",
         player_name="战士",
         target_id="goblin-1",
@@ -119,9 +125,12 @@ async def test_resolve_offhand_attack_damages_enemy_and_spends_bonus_action():
 
     assert service.last_attack_kwargs["is_offhand"] is True
     assert result.target_id == "goblin-1"
-    assert result.target_new_hp == 2
+    assert result.target_new_hp == 6 - expected
     assert result.turn_state["bonus_action_used"] is True
-    assert enemies[0]["hp_current"] == 2
+    assert enemies[0]["hp_current"] == 6 - expected
+    assert bool(result.damage_evidence) is (origin is None)
+    if origin is None:
+        assert result.damage_evidence['damage_resolution_components'][0]['unverified_origin_damage'] == 4
 
 
 @pytest.mark.asyncio

@@ -1,5 +1,5 @@
 from services.dnd_rules import get_effective_derived
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from copy import deepcopy
 from typing import Any, Callable
 
@@ -24,7 +24,7 @@ from services.combat_defender_reaction_service import apply_defender_interceptio
 from services.combat_guiding_bolt_service import consume_guiding_bolt_condition
 from services.combat_service import CombatService
 from services.combat_temporary_hp_service import apply_generic_temporary_hp_to_character
-from services.combat_resistance_service import apply_typed_damage_resistance
+from services.combat_resistance_service import resolve_typed_damage_resistance, unknown_origin_fields
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.dnd_rules import _normalize_class, roll_dice
 
@@ -59,6 +59,7 @@ class PreparedDirectAttack:
     damage_components: tuple[dict[str, Any], ...]
     deferred_hit_effects: dict[str, Any]
     maneuver_damage: dict[str, Any] | None = None
+    damage_evidence: dict[str, Any] = field(default_factory=dict)
 
 
 async def prepare_direct_attack(
@@ -458,7 +459,8 @@ async def finish_direct_attack(db, *, combat, player, player_id, enemies, contex
         raw_damage = damage
         defender = (next((enemy for enemy in enemies if enemy['id'] == resolved_target_id), None)
             if target.is_enemy else await db.get(Character, resolved_target_id))
-        damage = apply_typed_damage_resistance(defender, damage_components)
+        resolution = resolve_typed_damage_resistance(defender, damage_components)
+        damage = resolution['damage']
 
     save_turn_state_func(combat, player_id, turn_state)
 
@@ -489,6 +491,7 @@ async def finish_direct_attack(db, *, combat, player, player_id, enemies, contex
         damage_components=damage_components,
         deferred_hit_effects=deferred_hit_effects,
         maneuver_damage=maneuver_damage,
+        damage_evidence=unknown_origin_fields(resolution) if attack_result['hit'] else {},
     )
 
 

@@ -75,3 +75,25 @@ def test_canonical_damage_types_share_one_rounding_and_reduction_window(reaction
     pending = {'damage_basis': 'raw_v1', 'events': [{'damage': 6, 'damage_type': 'piercing', 'damage_components': components}]}
     assert resolve_incoming_damage(defender, pending, reaction_type=reaction, damage_prevented=prevention) == expected
     assert components == before
+
+
+@pytest.mark.parametrize('origin,expected', [(None, 8), (False, 5), (True, 8)])
+async def test_direct_evidence_excludes_known_spell_rider(monkeypatch, origin, expected):
+    monkeypatch.setattr('services.combat_damage_bonus_service.roll_dice',
+        lambda expr: {'formula': expr, 'rolls': [3], 'total': 3})
+    actor = javelin_fighter()
+    actor.equipment = {'weapons': [{'name': 'Javelin', 'equipped': True, 'magical': origin}]}
+    actor.concentration = "Hunter's Mark"
+    enemy = {'id': 'goblin-1', 'name': 'Target', 'hp_current': 18, 'derived': {'ac': 15},
+        'conditions': ['hunters_marked'], 'resistances': ['nonmagical_piercing']}
+    class Db:
+        async def get(self, *_): return None
+    prepared = await prepare_direct_attack(Db(), combat=FakeCombat(), player=actor,
+        player_id=actor.id, target_id=enemy['id'], enemies=[enemy], is_ranged=False,
+        combat_service=FakeCombatService(), save_turn_state_func=save_turn_state)
+    assert prepared.damage == expected
+    assert bool(prepared.damage_evidence) is (origin is None)
+    if origin is None:
+        component = prepared.damage_evidence['damage_resolution_components'][0]
+        assert component['unverified_origin_damage'] == 5
+        assert component['damage_before_resistance'] == 8

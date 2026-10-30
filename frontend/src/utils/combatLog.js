@@ -476,7 +476,7 @@ function buildDiceSections(dice = null) {
     }
   }
   const maneuver = displayDice.maneuver_damage || displayDice.dice?.maneuver_damage || displayDice.damage_roll?.maneuver_damage
-  const originTargets = uniqueResultTargets({ ...displayDice,
+  const originTargets = uniqueResultTargets({ aoe_results: displayDice.aoe_results,
     target_results: displayDice.target_results || displayDice.special?.targets })
   for (const target of originTargets) {
     entries.push(...damageOriginWarnings(target.damage_resolution_components)

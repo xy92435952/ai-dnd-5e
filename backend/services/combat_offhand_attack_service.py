@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from sqlalchemy.orm.attributes import flag_modified
@@ -35,6 +35,7 @@ class OffhandAttackResult:
     extra_damage_notes: list[str]
     combat_over: bool
     outcome: str | None
+    damage_evidence: dict[str, Any] = field(default_factory=dict)
 
 
 async def resolve_offhand_attack(
@@ -143,10 +144,11 @@ async def resolve_offhand_attack(
         )
         damage = absorb.damage
         extra_damage_notes = absorb.extra_damage_notes
-        from services.combat_resistance_service import apply_typed_damage_resistance
+        from services.combat_resistance_service import resolve_typed_damage_resistance, unknown_origin_fields
         defender = (next((enemy for enemy in enemies if enemy['id'] == target['id']), None)
             if target['is_enemy'] else await db.get(Character, target['id']))
-        damage = apply_typed_damage_resistance(defender, sustained.damage_components + absorb.damage_components)
+        resolution = resolve_typed_damage_resistance(defender, sustained.damage_components + absorb.damage_components)
+        damage = resolution['damage']
         target_new_hp, concentration_log, target_state = await apply_attack_damage_to_target(
             db,
             session_id=session_id,
@@ -199,6 +201,7 @@ async def resolve_offhand_attack(
         extra_damage_notes=extra_damage_notes,
         combat_over=combat_over,
         outcome=outcome,
+        damage_evidence=unknown_origin_fields(resolution) if attack.attack_roll['hit'] else {},
     )
 
 
