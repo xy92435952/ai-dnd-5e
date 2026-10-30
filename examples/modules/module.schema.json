@@ -469,6 +469,72 @@
       "title": "CombatStartCell",
       "type": "object"
     },
+    "CreatureStatistics": {
+      "additionalProperties": false,
+      "description": "Authored mechanics; excluded from player world snapshots.",
+      "properties": {
+        "ability_scores": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "propertyNames": {
+            "enum": [
+              "str",
+              "dex",
+              "con",
+              "int",
+              "wis",
+              "cha"
+            ]
+          },
+          "title": "Ability Scores",
+          "type": "object"
+        },
+        "ac": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ac"
+        },
+        "hp_current": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hp Current"
+        },
+        "class_levels": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Class Levels"
+        }
+      },
+      "title": "CreatureStatistics",
+      "type": "object"
+    },
     "EncounterObjective": {
       "additionalProperties": false,
       "properties": {
@@ -802,6 +868,13 @@
     "WorldClock": {
       "additionalProperties": false,
       "properties": {
+        "subminute_rounds": {
+          "default": 0,
+          "maximum": 9,
+          "minimum": 0,
+          "title": "Subminute Rounds",
+          "type": "integer"
+        },
         "elapsed_minutes": {
           "default": 0,
           "minimum": 0,
@@ -877,6 +950,17 @@
         },
         "visibility": {
           "$ref": "#/$defs/FactVisibility"
+        },
+        "statistics": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CreatureStatistics"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -911,6 +995,19 @@
           "default": false,
           "title": "Interrupts Rest",
           "type": "boolean"
+        },
+        "interrupts_observation": {
+          "default": false,
+          "title": "Interrupts Observation",
+          "type": "boolean"
+        },
+        "observation_location_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Observation Location Ids",
+          "type": "array"
         },
         "rest_location_ids": {
           "items": {
@@ -1434,6 +1531,16 @@
           "minimum": 0,
           "title": "Guard Radius",
           "type": "integer"
+        },
+        "stoneskin_willingness": {
+          "default": "refuse",
+          "enum": [
+            "refuse",
+            "same_side",
+            "any_caster"
+          ],
+          "title": "Stoneskin Willingness",
+          "type": "string"
         }
       },
       "title": "EnemyBehavior",

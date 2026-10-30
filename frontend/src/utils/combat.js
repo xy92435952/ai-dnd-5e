@@ -2,7 +2,7 @@ import { isBanished } from './banishment'
 import { DEFAULT_SKILL_BAR } from '../data/combat'
 import { createSpellReferences } from './spellReferences'
 import { spellMaterialReason } from './spellMaterials'
-import { spellConsentReason } from './spellConsent'
+import { requiresSpellConsent, spellConsentReason } from './spellConsent'
 
 /**
  * utils/combat.js — 战斗场景下用到的纯工具函数。
@@ -194,6 +194,7 @@ export function getSpellMaxTargets(spell = {}, level = spell?.level ?? 0) {
 }
 
 function getSpellTargetSide(spell = {}) {
+  if (requiresSpellConsent(spell)) return 'any'
   const targeting = spell.targeting && typeof spell.targeting === 'object' ? spell.targeting : {}
   const targetType = normalizeTargetHint(
     spell.target_type

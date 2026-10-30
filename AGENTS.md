@@ -1,6 +1,6 @@
 # AGENTS.md — AI 跑团平台项目档案
 
-> 当前Goal3.1-E（active）：E00-4a第十批：敌方自施石皮内部执行、角色/敌方双向效果时钟、驱散清理和战后保留遭遇的世界耗时已接通；不替其他生物推定意愿。后端14文件274项及追加后专项29项（重叠）、前端5文件61项通过，lint/build/OpenAPI114/types通过；独立SQLite三进程验了提交丢响应、恢复不重复收费、到期后重载/原休息重放。E active、石皮unsupported、135项完整验收仍0；其他NPC明确意愿、新战场替换后的来源存续、持握/V/S/超魔等待续。仅本地，详见docs/eldritch-e-implementation.md。
+> 当前Goal3.1-E（active）：E00-4a第十一批：非队伍生物石皮意愿接入作者明确策略，NPC请求玩家须等当前控制者确认；未获同意时暂缓并闪避，不误攻或提前反制。修复旧友方标签阻挡合法NPC目标。后端11文件247、前端9文件140、lint/build/OpenAPI114/types通过；双账号桌面/390px、跨进程丢响应恢复及玩家/NPC实际各一次付费已验。E active、石皮unsupported、135项完整验收仍0；新遭遇来源存续、持握/V/S/超魔及退出联合门禁继续。仅本地，详见docs/eldritch-e-implementation.md。
 
 > B07/D最终审计（2026-10-30，仅本地）：192项官方目录已落逐项来源/执行与缺口/估算/依赖，现有45+1项五维审查；学习12项与S01–S04来源门禁见docs/eldritch-spell-learning-audit.md。最终相关47项通过，清单离线可重建。本地提交后结束D并创建E00，E包含PHB132+现有3项XGE修复，扩展剩余57项仍归Goal9–12。原五天E窗口不再预测完整交付，E/F/G按批次验收顺延。完整战士/三书未完成，未推送部署；下方检查点仅历史。
 
@@ -631,6 +631,7 @@ npm run dev
 
    - 石皮的目标持续时间仅为投影；独立时钟在施法者专注实例内。角色世界耗时调用advance_character_time_in_session，保留遭遇内的非队伍来源每段实际耗时只调用一次advance_encounter_stoneskin_time，不能按队伍人数重复计时。敌方回合、驱散须传递当前enemies对象并重新赋值/flag_modified；不能将已付Ready持有当作效果已释放。
    - 石皮队伍目标需显式意愿；grid_data内_spell_consents仅服务端使用，公开序列化必须剔除并按当前控制者投影。意愿与成本分开，普通/确认/Ready释放重验；旧回执不可覆盖后来撤回，撤回不等于驱散已生效法术。控制交接须经set_character_control保存私有代次，不能只改前端controller或遗留user_id。
+   - 非队伍石皮目标只接受经校验的ai_behavior.stoneskin_willingness作者策略；缺失/非法默认拒绝，房主不得替NPC回应。NPC向角色发请求不能自动同意；待确认/拒绝应明确闪避，不返回普通攻击兜底，也不提前开反制窗口。前端不可沿旧ally标签挡住自愿NPC；正式目录准入保护仍保留。
 
 7. **发布结论必须绑定证据**
    - 本地门禁：后端 pytest、前端 Vitest、Vite build、OpenAPI/type 同步

@@ -429,6 +429,7 @@ async def resolve_ai_spell_action(
             except CombatSpellRollError:
                 return None
         from services.combat_core_spell_service import validate_core_spell, core_spell_kind
+        from services.spell_consent_service import SpellConsentRequired
         from fastapi import HTTPException
         core_kind = core_spell_kind(spell_name, spell_data)
         core_targets = []
@@ -441,6 +442,8 @@ async def resolve_ai_spell_action(
                     caster=caster, caster_id=_caster_id(caster), positions=positions or {}, grid=grid_data or {},
                     enemies=enemies, target_ids=[str(spell_target)] if spell_target else [],
                     aoe_center=center, destination=decision.get('_spell_destination'), spell_level=spell_level)
+            except SpellConsentRequired:
+                raise  # The API must not turn a deferred protective spell into an attack.
             except HTTPException:
                 return None
         planned_area = None

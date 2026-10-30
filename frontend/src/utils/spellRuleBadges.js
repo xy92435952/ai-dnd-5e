@@ -1,4 +1,5 @@
 import { spellDamageDice } from './cantripScaling'
+import { requiresSpellConsent } from './spellConsent'
 
 export function buildSpellRuleBadges(spell = {}, { isCantrip = false } = {}) {
   if (!spell) return []
@@ -45,6 +46,7 @@ export function buildSpellRulePreview(spell = {}, context = {}) {
 }
 
 function targetLabel(spell = {}) {
+  if (requiresSpellConsent(spell)) return '自愿生物'
   const raw = String(spell.target_type || spell.targetType || spell.target || spell.targets || '').toLowerCase()
   if (!raw) return ''
   if (raw.includes('self') || raw.includes('自身')) return '自身'

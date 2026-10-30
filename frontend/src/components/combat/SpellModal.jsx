@@ -144,7 +144,7 @@ export default function SpellModal({
   const castPlanId = 'spell-modal-cast-plan'
   const consent = findSpellConsent(combat, playerId, primaryTarget)
   const showConsent = requiresSpellConsent(selectedSpell) && primaryTarget && primaryTarget !== playerId
-    && !combat?.entities?.[primaryTarget]?.is_enemy && selectedSpell.support?.combat_mode !== 'unavailable'
+    && selectedSpell.support?.combat_mode !== 'unavailable'
 
   return (
     <div className="spell-modal-backdrop" onClick={onClose}>
@@ -221,7 +221,8 @@ export default function SpellModal({
             disabled={consentCommand.busy || consentCommand.needsRecovery}
             onClick={() => consentCommand.execute({ caster_id: playerId, target_id: primaryTarget,
               action: 'request', expected_version: consent?.version || 0 })}>请求目标同意</button>}
-          <p>请求不消耗资源，也不会自动施法；目标可在战场的“施法意愿”中回应。</p>
+          <p>请求不消耗资源，也不会自动施法；{combat?.entities?.[primaryTarget]?.is_enemy
+            ? '该生物会自行决定是否接受。' : '目标可在战场的“施法意愿”中回应。'}</p>
         </div>}
 
         {showBardicSpellSave && (

@@ -1,6 +1,7 @@
 import React from 'react'
 import { spellDamageDice } from '../../utils/cantripScaling'
 import { isBanishment } from '../../utils/banishment'
+import { requiresSpellConsent } from '../../utils/spellConsent'
 import RuleSupportNote from '../RuleSupportNote'
 import { SpellIcon, HeartIcon } from '../Icons'
 import { buildConditionImpactTags } from '../../utils/conditionRules'
@@ -139,7 +140,8 @@ function buildSpellTargetFit(spell = {}, { combat = null, playerId = null, selec
   const selectedConditionFit = buildSelectedTargetConditionFit(selected)
   const selectedDefenseFit = buildSelectedTargetDefenseFit(spell, { combat, playerId, selectedTarget })
   const wantsSelf = /self|自身/.test(targetText)
-  const wantsAlly = type === 'heal' || /ally|friend|willing|队友|友方/.test(targetText)
+  const wantsWilling = requiresSpellConsent(spell)
+  const wantsAlly = !wantsWilling && (type === 'heal' || /ally|friend|willing|队友|友方/.test(targetText))
   const wantsEnemy = type === 'damage' || /enemy|hostile|foe|敌/.test(targetText)
 
   if (wantsSelf) {
@@ -154,7 +156,7 @@ function buildSpellTargetFit(spell = {}, { combat = null, playerId = null, selec
   if (!selectedTarget) {
     return [{
       key: 'target-needed',
-      label: wantsAlly ? '选友方' : wantsEnemy ? '选敌方' : '选目标',
+      label: wantsWilling ? '选自愿生物' : wantsAlly ? '选友方' : wantsEnemy ? '选敌方' : '选目标',
       tone: 'warning',
       title: '先在战场上选择一个适配目标。',
     }]

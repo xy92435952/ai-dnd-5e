@@ -9,6 +9,7 @@ import {
 import { buildConditionImpactTags } from './conditionRules'
 import { spellDamageDice } from './cantripScaling'
 import { isBanishment } from './banishment'
+import { requiresSpellConsent } from './spellConsent'
 
 const SLOT_LABELS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
 
@@ -478,6 +479,7 @@ function buildRuleRows({ spell, combat, playerId, castLevel, baseLevel }) {
 }
 
 function targetKindLabel(spell = {}) {
+  if (requiresSpellConsent(spell)) return '自愿生物（含自己）'
   const target = String(spell.target_type || spell.targetType || spell.target || spell.targets || '').toLowerCase()
   if (/self|自身/.test(target)) return '自身'
   if (/ally|friend|willing|队友|友方/.test(target)) return '队友或自己'

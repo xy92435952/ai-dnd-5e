@@ -42,41 +42,46 @@ def project_stoneskin(target):
     put(target, 'condition_durations', durations)
 
 
-async def validate_stoneskin_willingness(db, *, session, caster, caster_id, target_ids, grid, enemies=None):
+async def stoneskin_target(db, *, session, caster, caster_id, target_ids, enemies=None):
     from services.character_roster import CharacterRoster
     if session is None:
         raise HTTPException(400, '石皮术的非队伍生物自愿目标流程尚未接入。')
     ids = list(dict.fromkeys(str(i) for i in (target_ids or [caster_id])))
     if len(ids) != 1:
         raise HTTPException(400, '石皮术需要选择一名自愿目标。')
-    if isinstance(caster, dict):
-        enemies = (session.game_state or {}).get('enemies', []) if enemies is None else enemies
-        # An actor choosing to cast on itself expresses its own willingness.
-        # It conveys no permission on behalf of another NPC or party member.
-        if ids != [str(caster_id)] or not any(str(e.get('id')) == str(caster_id) for e in enemies):
-            raise HTTPException(400, '非队伍施法者目前只可为自己确认石皮术意愿；其他目标的意愿流程尚未接入。')
-        target = caster
-    else:
-        party = {str(c.id): c for c in await CharacterRoster(db, session).party()}
-        target = party.get(ids[0])
+    enemies = (session.game_state or {}).get('enemies', []) if enemies is None else enemies
+    entities = {str(c.id): c for c in await CharacterRoster(db, session).party()}
+    entities.update({str(e['id']): e for e in enemies if e.get('id')})
+    if str(caster_id) not in entities or str(field(caster, 'id')) != str(caster_id):
+        raise HTTPException(400, '石皮术施法者不在当前战役或遭遇中。')
+    target = caster if ids[0] == str(caster_id) else entities.get(ids[0])
     if target is None:
-        raise HTTPException(400, '请选择自己或队伍角色作为石皮术目标。')
+        raise HTTPException(400, '请选择当前战役或遭遇内的生物作为石皮术目标。')
     if ('dead' in (field(target, 'conditions', []) or [])
             or int((field(target, 'death_saves', {}) or {}).get('failures', 0)) >= 3
             or isinstance(target, dict) and (target.get('dead') or target.get('hp_current', 0) <= 0)):
         raise HTTPException(400, '石皮术不能施放于已经死亡的目标。')
-    from services.spell_consent_service import require_spell_consent
-    if not isinstance(caster, dict):
-        await require_spell_consent(db, session, grid, caster, target)
     return ids, target
 
 
-async def validate_stoneskin(db, *, session, caster, caster_id, target_ids, positions, grid, enemies=None):
+async def validate_stoneskin_willingness(db, *, session, caster, caster_id, target_ids, grid, enemies=None):
+    ids, target = await stoneskin_target(db, session=session, caster=caster, caster_id=caster_id,
+        target_ids=target_ids, enemies=enemies)
+    from services.spell_consent_service import require_spell_consent
+    await require_spell_consent(db, session, grid, caster, target)
+    return ids, target
+
+
+async def validate_stoneskin(db, *, session, caster, caster_id, target_ids, positions, grid, enemies=None,
+                            check_willingness=True):
     from services.combat_grid_service import chebyshev_distance
     from services.dispel_magic_service import dispel_path_blocked
     from services.weapon_bond_service import plane_of
-    ids, target = await validate_stoneskin_willingness(db, session=session, caster=caster,
-        caster_id=caster_id, target_ids=target_ids, grid=grid, enemies=enemies)
+    ids, target = await stoneskin_target(db, session=session, caster=caster,
+        caster_id=caster_id, target_ids=target_ids, enemies=enemies)
+    if check_willingness:
+        from services.spell_consent_service import require_spell_consent
+        await require_spell_consent(db, session, grid, caster, target)
     origin, point = positions.get(str(caster_id)), positions.get(ids[0])
     if (not origin or not point or chebyshev_distance(origin, point) > 1
             or dispel_path_blocked(grid, origin, point)):

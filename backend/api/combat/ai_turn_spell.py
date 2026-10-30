@@ -218,6 +218,36 @@ async def handle_ai_spell_action(
         except ValueError:
             return None
     spell_data = spell_service.get(spell_name) if decision.get("action_type") == "spell" and spell_name else None
+    from services.spell_consent_service import SpellConsentRequired
+    async def defer_unwilling_spell():
+        from api.combat.ai_turn_actions import handle_ai_simple_action
+        db.add(GameLog(session_id=session_id, role='system', log_type='combat',
+            content=f'{actor_name}本回合暂缓石皮术，采取闪避。'))
+        return await handle_ai_simple_action(combat, session, db, turn_order, next_index,
+            actor_id, actor_name, 'dodge', None, '本回合暂缓石皮术。', dict(combat.entity_positions or {}),
+            is_enemy, enemy=enemy, character=achar, enemies=enemies, session_id=session_id)
+
+    if is_enemy and spell_data and not resume_spell and not resume_cast:
+        from fastapi import HTTPException
+        from services.combat_core_spell_service import core_spell_kind, resolve_target
+        if core_spell_kind(spell_name, spell_data) == 'stoneskin':
+            from services.rule_support_service import spell_admission_error
+            if spell_admission_error(spell_name, spell_data):
+                return None
+            from services.stoneskin_service import validate_stoneskin
+            from services.spell_consent_service import request_npc_cast_consent
+            try:
+                ids = await validate_stoneskin(db, session=session, caster=enemy, caster_id=actor_id,
+                    target_ids=[str(decided_target_id)] if decided_target_id else [],
+                    positions=combat.entity_positions or {}, grid=combat.grid_data or {},
+                    enemies=enemies, check_willingness=False)
+                consent = await request_npc_cast_consent(db, session=session, combat=combat, caster=enemy,
+                    target=await resolve_target(db, enemies, ids[0]))
+            except HTTPException:
+                return None
+            if consent and consent['status'] != 'accepted':
+                return await defer_unwilling_spell()
+
     if is_enemy and spell_data and not resume_spell and not resume_cast:
         spell_level = resolve_ai_spell_level(decision, spell_data)
         for reactor in await _counterspell_reactor_candidates(db, session, decided_target_id):
@@ -295,6 +325,8 @@ async def handle_ai_spell_action(
             combat=combat, declared_cast=resume_spell, resume_save=(resume_cast or {}).get('save_resolution'),
             resume_hit=(resume_cast or {}).get('hit_resolution'),
         )
+    except SpellConsentRequired:
+        return await defer_unwilling_spell()
     except AiSpellReturnPending as waiting:
         return await begin_ai_spell_return(db, session=session, combat=combat, actor_id=actor_id,
             actor_name=actor_name, saved={**cast_saved, 'hit_resolution': waiting.context})

@@ -8,6 +8,8 @@ class EnemyBehavior(DomainModel):
     archetype: Literal['auto', 'beast', 'raider', 'guard', 'mindless', 'leader'] = 'auto'
     retreat_threshold: float | None = Field(default=None, ge=0, le=1, strict=True)
     guard_radius: int = Field(default=3, ge=0, le=20, strict=True)
+    # An authored NPC choice, not a rule that allies are automatically willing.
+    stoneskin_willingness: Literal['refuse', 'same_side', 'any_caster'] = 'refuse'
 
 
 def behavior_profile(actor: dict) -> dict:

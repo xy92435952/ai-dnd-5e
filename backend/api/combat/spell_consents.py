@@ -33,10 +33,13 @@ async def spell_consent(session_id: str, req: SpellConsentRequest,
     if not session.combat_active or not combat or str(combat.id) != req.combat_id:
         raise HTTPException(409, '战斗已改变，请刷新后重试。')
     party = {str(c.id): c for c in await CharacterRoster(db, session).party()}
-    caster, target = party.get(req.caster_id), party.get(req.target_id)
+    entities = {**party, **{str(e['id']): e for e in (session.game_state or {}).get('enemies', []) if e.get('id')}}
+    caster, target = entities.get(req.caster_id), entities.get(req.target_id)
     if caster is None or target is None:
-        raise HTTPException(400, '本轮意愿确认仅支持本战役队伍角色。')
+        raise HTTPException(400, '请选择当前战役和遭遇内的生物。')
     actor_id = req.caster_id if req.action == 'request' else req.target_id
+    if actor_id not in party:
+        raise HTTPException(403, '非队伍生物的意愿由其自身决定，不能替它请求或回应。')
     await assert_can_act(session, user_id, actor_id, db,
                          require_current_turn=False, allow_incapacitated=True)
     if req.action == 'request':
