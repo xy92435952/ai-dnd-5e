@@ -5136,6 +5136,7 @@ export interface components {
         };
         /** SpellCatalogEntry */
         SpellCatalogEntry: {
+            identity?: components["schemas"]["SpellIdentity"] | null;
             /** Level */
             level: number;
             /** Name */
@@ -5161,6 +5162,29 @@ export interface components {
              * @default false
              */
             use_bardic_inspiration: boolean;
+        };
+        /** SpellIdentity */
+        SpellIdentity: {
+            /** Aliases */
+            aliases: string[];
+            /** Books */
+            books: ("PHB2014" | "XGE" | "TCE")[];
+            /** Canonical Name */
+            canonical_name: string;
+            /**
+             * Rules Version
+             * @constant
+             */
+            rules_version: "5e_2014";
+            /** Source Urls */
+            source_urls: string[];
+            /** Spell Id */
+            spell_id: string;
+            /**
+             * Verification
+             * @constant
+             */
+            verification: "official_legacy_wizard_index_only";
         };
         /** SpellReplacementRequest */
         SpellReplacementRequest: {

@@ -1,0 +1,2907 @@
+{
+  "manifest_version": 1,
+  "scope": "B07 Wizard 0-4 source identities; not executable spell definitions",
+  "source_index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
+  "entries": [
+    {
+      "spell_id": "5e_2014:spell:absorb-elements",
+      "canonical_name": "Absorb Elements",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Absorb Elements"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2368-absorb-elements"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:acid-arrow",
+      "canonical_name": "Acid Arrow",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Acid Arrow",
+        "Melf's Acid Arrow"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/1988-acid-arrow",
+        "https://www.dndbeyond.com/spells/2330-melfs-acid-arrow"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:acid-splash",
+      "canonical_name": "Acid Splash",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Acid Splash"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/1989-acid-splash"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:aganazzar-s-scorcher",
+      "canonical_name": "Aganazzar's Scorcher",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Aganazzar's Scorcher"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2369-aganazzars-scorcher"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:alarm",
+      "canonical_name": "Alarm",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Alarm"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/1991-alarm"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:alter-self",
+      "canonical_name": "Alter Self",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Alter Self"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/1992-alter-self"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:animate-dead",
+      "canonical_name": "Animate Dead",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Animate Dead"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/1996-animate-dead"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:arcane-eye",
+      "canonical_name": "Arcane Eye",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Arcane Eye"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2001-arcane-eye"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:arcane-lock",
+      "canonical_name": "Arcane Lock",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Arcane Lock"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2003-arcane-lock"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:arcanist-s-magic-aura",
+      "canonical_name": "Arcanist's Magic Aura",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Arcanist's Magic Aura",
+        "Nystul's Magic Aura"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2005-arcanists-magic-aura",
+        "https://www.dndbeyond.com/spells/2331-nystuls-magic-aura"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:banishment",
+      "canonical_name": "Banishment",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Banishment"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2010-banishment"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:bestow-curse",
+      "canonical_name": "Bestow Curse",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Bestow Curse"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2013-bestow-curse"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:black-tentacles",
+      "canonical_name": "Black Tentacles",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Black Tentacles",
+        "Evard's Black Tentacles"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2014-black-tentacles",
+        "https://www.dndbeyond.com/spells/2344-evards-black-tentacles"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:blade-ward",
+      "canonical_name": "Blade Ward",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Blade Ward"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2307-blade-ward"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:blight",
+      "canonical_name": "Blight",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Blight"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2017-blight"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:blindness-deafness",
+      "canonical_name": "Blindness/Deafness",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Blindness/Deafness"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2018-blindness-deafness"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:blink",
+      "canonical_name": "Blink",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Blink"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2019-blink"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:blur",
+      "canonical_name": "Blur",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Blur"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2020-blur"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:booming-blade",
+      "canonical_name": "Booming Blade",
+      "rules_version": "5e_2014",
+      "books": [
+        "TCE"
+      ],
+      "aliases": [
+        "Booming Blade"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2410-booming-blade"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:burning-hands",
+      "canonical_name": "Burning Hands",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Burning Hands"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2021-burning-hands"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:catapult",
+      "canonical_name": "Catapult",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Catapult"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2372-catapult"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:catnap",
+      "canonical_name": "Catnap",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Catnap"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/14754-catnap"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:cause-fear",
+      "canonical_name": "Cause Fear",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Cause Fear"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/14758-cause-fear"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:charm-monster",
+      "canonical_name": "Charm Monster",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Charm Monster"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/14763-charm-monster"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:charm-person",
+      "canonical_name": "Charm Person",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Charm Person"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2025-charm-person"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:chill-touch",
+      "canonical_name": "Chill Touch",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Chill Touch"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2026-chill-touch"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:chromatic-orb",
+      "canonical_name": "Chromatic Orb",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Chromatic Orb"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2312-chromatic-orb"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:clairvoyance",
+      "canonical_name": "Clairvoyance",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Clairvoyance"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2028-clairvoyance"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:cloud-of-daggers",
+      "canonical_name": "Cloud of Daggers",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Cloud of Daggers"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2327-cloud-of-daggers"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:color-spray",
+      "canonical_name": "Color Spray",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Color Spray"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2031-color-spray"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:comprehend-languages",
+      "canonical_name": "Comprehend Languages",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Comprehend Languages"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2035-comprehend-languages"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:confusion",
+      "canonical_name": "Confusion",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Confusion"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2038-confusion"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:conjure-minor-elementals",
+      "canonical_name": "Conjure Minor Elementals",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Conjure Minor Elementals"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2043-conjure-minor-elementals"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:continual-flame",
+      "canonical_name": "Continual Flame",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Continual Flame"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2048-continual-flame"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:control-flames",
+      "canonical_name": "Control Flames",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Control Flames"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2374-control-flames"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:control-water",
+      "canonical_name": "Control Water",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Control Water"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2049-control-water"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:counterspell",
+      "canonical_name": "Counterspell",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Counterspell"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2051-counterspell"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:create-bonfire",
+      "canonical_name": "Create Bonfire",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Create Bonfire"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2373-create-bonfire"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:crown-of-madness",
+      "canonical_name": "Crown of Madness",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Crown of Madness"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2329-crown-of-madness"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:dancing-lights",
+      "canonical_name": "Dancing Lights",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Dancing Lights"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2057-dancing-lights"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:darkness",
+      "canonical_name": "Darkness",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Darkness"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2058-darkness"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:darkvision",
+      "canonical_name": "Darkvision",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Darkvision"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2059-darkvision"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:detect-magic",
+      "canonical_name": "Detect Magic",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Detect Magic"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2065-detect-magic"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:detect-thoughts",
+      "canonical_name": "Detect Thoughts",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Detect Thoughts"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2067-detect-thoughts"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:dimension-door",
+      "canonical_name": "Dimension Door",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Dimension Door"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2068-dimension-door"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:disguise-self",
+      "canonical_name": "Disguise Self",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Disguise Self"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2069-disguise-self"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:dispel-magic",
+      "canonical_name": "Dispel Magic",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Dispel Magic"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2072-dispel-magic"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:dragon-s-breath",
+      "canonical_name": "Dragon's Breath",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Dragon's Breath"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/14832-dragons-breath"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:dust-devil",
+      "canonical_name": "Dust Devil",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Dust Devil"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2376-dust-devil"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:earth-tremor",
+      "canonical_name": "Earth Tremor",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Earth Tremor"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2378-earth-tremor"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:earthbind",
+      "canonical_name": "Earthbind",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Earthbind"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2377-earthbind"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:elemental-bane",
+      "canonical_name": "Elemental Bane",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Elemental Bane"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2379-elemental-bane"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:enemies-abound",
+      "canonical_name": "Enemies Abound",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Enemies Abound"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/14836-enemies-abound"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:enlarge-reduce",
+      "canonical_name": "Enlarge/Reduce",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Enlarge/Reduce"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2084-enlarge-reduce"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:erupting-earth",
+      "canonical_name": "Erupting Earth",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Erupting Earth"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2380-erupting-earth"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:expeditious-retreat",
+      "canonical_name": "Expeditious Retreat",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Expeditious Retreat"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2088-expeditious-retreat"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:fabricate",
+      "canonical_name": "Fabricate",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Fabricate"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2090-fabricate"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:faithful-hound",
+      "canonical_name": "Faithful Hound",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Faithful Hound",
+        "Mordenkainen's Faithful Hound"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2092-faithful-hound",
+        "https://www.dndbeyond.com/spells/2347-mordenkainens-faithful-hound"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:false-life",
+      "canonical_name": "False Life",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "False Life"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2093-false-life"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:fear",
+      "canonical_name": "Fear",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Fear"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2094-fear"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:feather-fall",
+      "canonical_name": "Feather Fall",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Feather Fall"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2095-feather-fall"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:feign-death",
+      "canonical_name": "Feign Death",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Feign Death"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2338-feign-death"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:find-familiar",
+      "canonical_name": "Find Familiar",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Find Familiar"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2097-find-familiar"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:fire-bolt",
+      "canonical_name": "Fire Bolt",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Fire Bolt"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2103-fire-bolt"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:fire-shield",
+      "canonical_name": "Fire Shield",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Fire Shield"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2104-fire-shield"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:fireball",
+      "canonical_name": "Fireball",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Fireball"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2102-fireball"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:flame-arrows",
+      "canonical_name": "Flame Arrows",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Flame Arrows"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2381-flame-arrows"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:flaming-sphere",
+      "canonical_name": "Flaming Sphere",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Flaming Sphere"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2108-flaming-sphere"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:floating-disk",
+      "canonical_name": "Floating Disk",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Floating Disk",
+        "Tenser's Floating Disk"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2110-floating-disk",
+        "https://www.dndbeyond.com/spells/2321-tensers-floating-disk"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:fly",
+      "canonical_name": "Fly",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Fly"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2111-fly"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:fog-cloud",
+      "canonical_name": "Fog Cloud",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Fog Cloud"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2112-fog-cloud"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:friends",
+      "canonical_name": "Friends",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Friends"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2308-friends"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:frostbite",
+      "canonical_name": "Frostbite",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Frostbite"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2382-frostbite"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:gaseous-form",
+      "canonical_name": "Gaseous Form",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Gaseous Form"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2118-gaseous-form"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:gentle-repose",
+      "canonical_name": "Gentle Repose",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Gentle Repose"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2121-gentle-repose"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:glyph-of-warding",
+      "canonical_name": "Glyph of Warding",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Glyph of Warding"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2125-glyph-of-warding"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:grease",
+      "canonical_name": "Grease",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Grease"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2127-grease"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:greater-invisibility",
+      "canonical_name": "Greater Invisibility",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Greater Invisibility"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2128-greater-invisibility"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:green-flame-blade",
+      "canonical_name": "Green-Flame Blade",
+      "rules_version": "5e_2014",
+      "books": [
+        "TCE"
+      ],
+      "aliases": [
+        "Green-Flame Blade"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2411-green-flame-blade"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:gust",
+      "canonical_name": "Gust",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Gust"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2383-gust"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:gust-of-wind",
+      "canonical_name": "Gust of Wind",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Gust of Wind"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2134-gust-of-wind"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:hallucinatory-terrain",
+      "canonical_name": "Hallucinatory Terrain",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Hallucinatory Terrain"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2136-hallucinatory-terrain"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:haste",
+      "canonical_name": "Haste",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Haste"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2138-haste"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:hideous-laughter",
+      "canonical_name": "Hideous Laughter",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Hideous Laughter",
+        "Tasha's Hideous Laughter"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2145-hideous-laughter",
+        "https://www.dndbeyond.com/spells/2320-tashas-hideous-laughter"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:hold-person",
+      "canonical_name": "Hold Person",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Hold Person"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2147-hold-person"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:hypnotic-pattern",
+      "canonical_name": "Hypnotic Pattern",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Hypnotic Pattern"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2150-hypnotic-pattern"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:ice-knife",
+      "canonical_name": "Ice Knife",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Ice Knife"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2384-ice-knife"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:ice-storm",
+      "canonical_name": "Ice Storm",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Ice Storm"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2151-ice-storm"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:identify",
+      "canonical_name": "Identify",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Identify"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2152-identify"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:illusory-script",
+      "canonical_name": "Illusory Script",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Illusory Script"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2153-illusory-script"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:infestation",
+      "canonical_name": "Infestation",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Infestation"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/14878-infestation"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:intellect-fortress",
+      "canonical_name": "Intellect Fortress",
+      "rules_version": "5e_2014",
+      "books": [
+        "TCE"
+      ],
+      "aliases": [
+        "Intellect Fortress"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/718549-intellect-fortress"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:invisibility",
+      "canonical_name": "Invisibility",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Invisibility"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2159-invisibility"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:jump",
+      "canonical_name": "Jump",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Jump"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2161-jump"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:knock",
+      "canonical_name": "Knock",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Knock"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2162-knock"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:levitate",
+      "canonical_name": "Levitate",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Levitate"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2165-levitate"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:life-transference",
+      "canonical_name": "Life Transference",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Life Transference"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/14880-life-transference"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:light",
+      "canonical_name": "Light",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Light"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2166-light"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:lightning-bolt",
+      "canonical_name": "Lightning Bolt",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Lightning Bolt"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2167-lightning-bolt"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:lightning-lure",
+      "canonical_name": "Lightning Lure",
+      "rules_version": "5e_2014",
+      "books": [
+        "TCE"
+      ],
+      "aliases": [
+        "Lightning Lure"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2412-lightning-lure"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:locate-creature",
+      "canonical_name": "Locate Creature",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Locate Creature"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2169-locate-creature"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:locate-object",
+      "canonical_name": "Locate Object",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Locate Object"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2170-locate-object"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:longstrider",
+      "canonical_name": "Longstrider",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Longstrider"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2171-longstrider"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:mage-armor",
+      "canonical_name": "Mage Armor",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Mage Armor"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2172-mage-armor"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:mage-hand",
+      "canonical_name": "Mage Hand",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Mage Hand"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2173-mage-hand"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:magic-circle",
+      "canonical_name": "Magic Circle",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Magic Circle"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2174-magic-circle"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:magic-missile",
+      "canonical_name": "Magic Missile",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Magic Missile"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2176-magic-missile"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:magic-mouth",
+      "canonical_name": "Magic Mouth",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Magic Mouth"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2177-magic-mouth"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:magic-weapon",
+      "canonical_name": "Magic Weapon",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Magic Weapon"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2178-magic-weapon"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:major-image",
+      "canonical_name": "Major Image",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Major Image"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2180-major-image"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:maximilian-s-earthen-grasp",
+      "canonical_name": "Maximilian's Earthen Grasp",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Maximilian's Earthen Grasp"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2392-maximilians-earthen-grasp"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:melf-s-minute-meteors",
+      "canonical_name": "Melf's Minute Meteors",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Melf's Minute Meteors"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2393-melfs-minute-meteors"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:mending",
+      "canonical_name": "Mending",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Mending"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2187-mending"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:message",
+      "canonical_name": "Message",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Message"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2188-message"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:mind-sliver",
+      "canonical_name": "Mind Sliver",
+      "rules_version": "5e_2014",
+      "books": [
+        "TCE"
+      ],
+      "aliases": [
+        "Mind Sliver"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/718568-mind-sliver"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:mind-spike",
+      "canonical_name": "Mind Spike",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Mind Spike"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/14482-mind-spike"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:minor-illusion",
+      "canonical_name": "Minor Illusion",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Minor Illusion"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2191-minor-illusion"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:mirror-image",
+      "canonical_name": "Mirror Image",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Mirror Image"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2193-mirror-image"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:misty-step",
+      "canonical_name": "Misty Step",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Misty Step"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2195-misty-step"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:mold-earth",
+      "canonical_name": "Mold Earth",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Mold Earth"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2394-mold-earth"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:nondetection",
+      "canonical_name": "Nondetection",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Nondetection"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2199-nondetection"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:phantasmal-force",
+      "canonical_name": "Phantasmal Force",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Phantasmal Force"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2332-phantasmal-force"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:phantasmal-killer",
+      "canonical_name": "Phantasmal Killer",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Phantasmal Killer"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2202-phantasmal-killer"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:phantom-steed",
+      "canonical_name": "Phantom Steed",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Phantom Steed"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2203-phantom-steed"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:poison-spray",
+      "canonical_name": "Poison Spray",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Poison Spray"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2208-poison-spray"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:polymorph",
+      "canonical_name": "Polymorph",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Polymorph"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2209-polymorph"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:prestidigitation",
+      "canonical_name": "Prestidigitation",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Prestidigitation"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2213-prestidigitation"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:private-sanctum",
+      "canonical_name": "Private Sanctum",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Mordenkainen's Private Sanctum",
+        "Private Sanctum"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2216-private-sanctum",
+        "https://www.dndbeyond.com/spells/2348-mordenkainens-private-sanctum"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:protection-from-energy",
+      "canonical_name": "Protection from Energy",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Protection from Energy"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2220-protection-from-energy"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:protection-from-evil-and-good",
+      "canonical_name": "Protection from Evil and Good",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Protection from Evil and Good"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2221-protection-from-evil-and-good"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:pyrotechnics",
+      "canonical_name": "Pyrotechnics",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Pyrotechnics"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2396-pyrotechnics"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:ray-of-enfeeblement",
+      "canonical_name": "Ray of Enfeeblement",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Ray of Enfeeblement"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2225-ray-of-enfeeblement"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:ray-of-frost",
+      "canonical_name": "Ray of Frost",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Ray of Frost"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2226-ray-of-frost"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:ray-of-sickness",
+      "canonical_name": "Ray of Sickness",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Ray of Sickness"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2318-ray-of-sickness"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:remove-curse",
+      "canonical_name": "Remove Curse",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Remove Curse"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2229-remove-curse"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:resilient-sphere",
+      "canonical_name": "Resilient Sphere",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Otiluke's Resilient Sphere",
+        "Resilient Sphere"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2230-resilient-sphere",
+        "https://www.dndbeyond.com/spells/2349-otilukes-resilient-sphere"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:rope-trick",
+      "canonical_name": "Rope Trick",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Rope Trick"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2235-rope-trick"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:scorching-ray",
+      "canonical_name": "Scorching Ray",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Scorching Ray"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2238-scorching-ray"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:secret-chest",
+      "canonical_name": "Secret Chest",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Leomund's Secret Chest",
+        "Secret Chest"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2240-secret-chest",
+        "https://www.dndbeyond.com/spells/2346-leomunds-secret-chest"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:see-invisibility",
+      "canonical_name": "See Invisibility",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "See Invisibility"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2242-see-invisibility"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:sending",
+      "canonical_name": "Sending",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Sending"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2243-sending"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:shadow-blade",
+      "canonical_name": "Shadow Blade",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Shadow Blade"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/14595-shadow-blade"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:shape-water",
+      "canonical_name": "Shape Water",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Shape Water"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2397-shape-water"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:shatter",
+      "canonical_name": "Shatter",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Shatter"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2246-shatter"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:shield",
+      "canonical_name": "Shield",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Shield"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2247-shield"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:shocking-grasp",
+      "canonical_name": "Shocking Grasp",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Shocking Grasp"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2250-shocking-grasp"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:sickening-radiance",
+      "canonical_name": "Sickening Radiance",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Sickening Radiance"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/14597-sickening-radiance"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:silent-image",
+      "canonical_name": "Silent Image",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Silent Image"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2252-silent-image"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:skywrite",
+      "canonical_name": "Skywrite",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Skywrite"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2398-skywrite"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:sleep",
+      "canonical_name": "Sleep",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Sleep"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2254-sleep"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:sleet-storm",
+      "canonical_name": "Sleet Storm",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Sleet Storm"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2255-sleet-storm"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:slow",
+      "canonical_name": "Slow",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Slow"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2256-slow"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:snare",
+      "canonical_name": "Snare",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Snare"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/14600-snare"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:snilloc-s-snowball-swarm",
+      "canonical_name": "Snilloc's Snowball Swarm",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Snilloc's Snowball Swarm"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2399-snillocs-snowball-swarm"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:spider-climb",
+      "canonical_name": "Spider Climb",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Spider Climb"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2261-spider-climb"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:spirit-shroud",
+      "canonical_name": "Spirit Shroud",
+      "rules_version": "5e_2014",
+      "books": [
+        "TCE"
+      ],
+      "aliases": [
+        "Spirit Shroud"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/718581-spirit-shroud"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:stinking-cloud",
+      "canonical_name": "Stinking Cloud",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Stinking Cloud"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2265-stinking-cloud"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:stone-shape",
+      "canonical_name": "Stone Shape",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Stone Shape"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2267-stone-shape"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:stoneskin",
+      "canonical_name": "Stoneskin",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Stoneskin"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2266-stoneskin"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:storm-sphere",
+      "canonical_name": "Storm Sphere",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Storm Sphere"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2400-storm-sphere"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:suggestion",
+      "canonical_name": "Suggestion",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Suggestion"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2269-suggestion"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:summon-aberration",
+      "canonical_name": "Summon Aberration",
+      "rules_version": "5e_2014",
+      "books": [
+        "TCE"
+      ],
+      "aliases": [
+        "Summon Aberration"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/718613-summon-aberration"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:summon-construct",
+      "canonical_name": "Summon Construct",
+      "rules_version": "5e_2014",
+      "books": [
+        "TCE"
+      ],
+      "aliases": [
+        "Summon Construct"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/721195-summon-construct"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:summon-elemental",
+      "canonical_name": "Summon Elemental",
+      "rules_version": "5e_2014",
+      "books": [
+        "TCE"
+      ],
+      "aliases": [
+        "Summon Elemental"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/721199-summon-elemental"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:summon-fey",
+      "canonical_name": "Summon Fey",
+      "rules_version": "5e_2014",
+      "books": [
+        "TCE"
+      ],
+      "aliases": [
+        "Summon Fey"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/721204-summon-fey"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:summon-greater-demon",
+      "canonical_name": "Summon Greater Demon",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Summon Greater Demon"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/14603-summon-greater-demon"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:summon-lesser-demons",
+      "canonical_name": "Summon Lesser Demons",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Summon Lesser Demons"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/14604-summon-lesser-demons"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:summon-shadowspawn",
+      "canonical_name": "Summon Shadowspawn",
+      "rules_version": "5e_2014",
+      "books": [
+        "TCE"
+      ],
+      "aliases": [
+        "Summon Shadowspawn"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/719948-summon-shadowspawn"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:summon-undead",
+      "canonical_name": "Summon Undead",
+      "rules_version": "5e_2014",
+      "books": [
+        "TCE"
+      ],
+      "aliases": [
+        "Summon Undead"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/719951-summon-undead"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:sword-burst",
+      "canonical_name": "Sword Burst",
+      "rules_version": "5e_2014",
+      "books": [
+        "TCE"
+      ],
+      "aliases": [
+        "Sword Burst"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2413-sword-burst"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:tasha-s-caustic-brew",
+      "canonical_name": "Tasha's Caustic Brew",
+      "rules_version": "5e_2014",
+      "books": [
+        "TCE"
+      ],
+      "aliases": [
+        "Tasha's Caustic Brew"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/719953-tashas-caustic-brew"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:tasha-s-mind-whip",
+      "canonical_name": "Tasha's Mind Whip",
+      "rules_version": "5e_2014",
+      "books": [
+        "TCE"
+      ],
+      "aliases": [
+        "Tasha's Mind Whip"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/719959-tashas-mind-whip"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:thunder-step",
+      "canonical_name": "Thunder Step",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Thunder Step"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/14613-thunder-step"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:thunderclap",
+      "canonical_name": "Thunderclap",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Thunderclap"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2401-thunderclap"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:thunderwave",
+      "canonical_name": "Thunderwave",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Thunderwave"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2278-thunderwave"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:tidal-wave",
+      "canonical_name": "Tidal Wave",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Tidal Wave"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2402-tidal-wave"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:tiny-hut",
+      "canonical_name": "Tiny Hut",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Leomund's Tiny Hut",
+        "Tiny Hut"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2280-tiny-hut",
+        "https://www.dndbeyond.com/spells/2340-leomunds-tiny-hut"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:tiny-servant",
+      "canonical_name": "Tiny Servant",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Tiny Servant"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/14614-tiny-servant"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:toll-the-dead",
+      "canonical_name": "Toll the Dead",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Toll the Dead"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/14615-toll-the-dead"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:tongues",
+      "canonical_name": "Tongues",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Tongues"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2281-tongues"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:true-strike",
+      "canonical_name": "True Strike",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "True Strike"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2287-true-strike"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:unseen-servant",
+      "canonical_name": "Unseen Servant",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Unseen Servant"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2288-unseen-servant"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:vampiric-touch",
+      "canonical_name": "Vampiric Touch",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Vampiric Touch"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2289-vampiric-touch"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:vitriolic-sphere",
+      "canonical_name": "Vitriolic Sphere",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Vitriolic Sphere"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2404-vitriolic-sphere"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:wall-of-fire",
+      "canonical_name": "Wall of Fire",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Wall of Fire"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2291-wall-of-fire"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:wall-of-sand",
+      "canonical_name": "Wall of Sand",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Wall of Sand"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2405-wall-of-sand"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:wall-of-water",
+      "canonical_name": "Wall of Water",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Wall of Water"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2406-wall-of-water"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:warding-wind",
+      "canonical_name": "Warding Wind",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Warding Wind"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2407-warding-wind"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:water-breathing",
+      "canonical_name": "Water Breathing",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Water Breathing"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2297-water-breathing"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:watery-sphere",
+      "canonical_name": "Watery Sphere",
+      "rules_version": "5e_2014",
+      "books": [
+        "XGE"
+      ],
+      "aliases": [
+        "Watery Sphere"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2408-watery-sphere"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:web",
+      "canonical_name": "Web",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Web"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2299-web"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:witch-bolt",
+      "canonical_name": "Witch Bolt",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Witch Bolt"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells/2323-witch-bolt"
+      ],
+      "verification": "official_legacy_wizard_index_only"
+    }
+  ]
+}

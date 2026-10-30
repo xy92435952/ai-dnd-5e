@@ -7576,6 +7576,16 @@
       "SpellCatalogEntry": {
         "additionalProperties": true,
         "properties": {
+          "identity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpellIdentity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "level": {
             "title": "Level",
             "type": "integer"
@@ -7653,6 +7663,65 @@
           "pending_spell_id"
         ],
         "title": "SpellConfirmRequest",
+        "type": "object"
+      },
+      "SpellIdentity": {
+        "properties": {
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Aliases",
+            "type": "array"
+          },
+          "books": {
+            "items": {
+              "enum": [
+                "PHB2014",
+                "XGE",
+                "TCE"
+              ],
+              "type": "string"
+            },
+            "title": "Books",
+            "type": "array"
+          },
+          "canonical_name": {
+            "title": "Canonical Name",
+            "type": "string"
+          },
+          "rules_version": {
+            "const": "5e_2014",
+            "title": "Rules Version",
+            "type": "string"
+          },
+          "source_urls": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Source Urls",
+            "type": "array"
+          },
+          "spell_id": {
+            "title": "Spell Id",
+            "type": "string"
+          },
+          "verification": {
+            "const": "official_legacy_wizard_index_only",
+            "title": "Verification",
+            "type": "string"
+          }
+        },
+        "required": [
+          "spell_id",
+          "canonical_name",
+          "rules_version",
+          "books",
+          "aliases",
+          "source_urls",
+          "verification"
+        ],
+        "title": "SpellIdentity",
         "type": "object"
       },
       "SpellReplacementRequest": {

@@ -110,7 +110,9 @@ def spell_support(name, spell):
 
 
 def with_spell_support(name, spell):
-    return {'name': name, **spell, 'support': spell_support(name, spell)}
+    from services.spell_identity_service import identity_for_catalog_spell
+    return {'name': name, **spell, 'support': spell_support(name, spell),
+            'identity': identity_for_catalog_spell(name, spell)}
 
 
 def spell_admission_error(name, spell):

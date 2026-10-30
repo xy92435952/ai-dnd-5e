@@ -51,9 +51,20 @@ class RuleSupportCatalog(BaseModel):
     subclasses: dict[str, dict[str, SubclassCoverage]] = Field(default_factory=dict)
 
 
+class SpellIdentity(BaseModel):
+    spell_id: str
+    canonical_name: str
+    rules_version: Literal['5e_2014']
+    books: list[Literal['PHB2014', 'XGE', 'TCE']]
+    aliases: list[str]
+    source_urls: list[str]
+    verification: Literal['official_legacy_wizard_index_only']
+
+
 class SpellCatalogEntry(BaseModel):
     model_config = ConfigDict(extra='allow')
     name: str
     level: int
     type: str
     support: RuleSupport
+    identity: SpellIdentity | None = None
