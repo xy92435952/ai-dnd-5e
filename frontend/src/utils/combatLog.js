@@ -1,5 +1,6 @@
 import { buildHazardDiceResult, localizedDamageType, localizedSaveAbility } from './combatHazards'
 import { buildCombatRuleTags } from './combatRuleTags'
+import { damageOriginWarnings } from './damageOrigin'
 
 const ROLE_LABELS = {
   player: '玩家',
@@ -459,8 +460,10 @@ function buildDiceSections(dice = null) {
       entries.push(`吸收元素附伤（${localizedDamageType(roll.damage_type) || '元素'}） ${roll.notation} (${roll.rolls.join('+')}) = ${roll.total}`)
     }
   }
-  if (Array.isArray(displayDice.damage_resolution_components)) {
-    for (const component of displayDice.damage_resolution_components) {
+  const damageComponents = displayDice.damage_resolution_components || displayDice.incoming_attack?.damage_resolution_components
+  if (Array.isArray(damageComponents)) {
+    entries.push(...damageOriginWarnings(damageComponents))
+    for (const component of damageComponents) {
       const before = component?.damage_before_resistance
       const after = component?.damage_after_resistance
       if (Number.isFinite(before) && Number.isFinite(after)) {

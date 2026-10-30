@@ -5,6 +5,7 @@ EXTRACT_SYSTEM = """你是一个专业的DnD 5e模组分析专家。
 怪物数据必须尽可能完整，这些数据将直接用于战斗规则计算。
 攻击/伤害来源的 magical 字段仅提取原文明确的规则属性，使用 JSON true/false；资料不足为 null。
 该字段供非魔法伤害抗性/免疫判定：明确的魔法武器特性应落实到其适用攻击，不能扩展到全部能力。
+weapon_attacks_magical仅在原文明确所有武器攻击为魔法时为true，其他情况为null；attack_kind仅按原文Weapon Attack/Spell Attack区分weapon/spell，未知为null，不根据动作名推断。
 不要根据名称、攻击加值、元素伤害或 natural 属性猜测 magical；缺失数值的估算攻击也应保持 null。
 只返回JSON，不要有任何额外文字或markdown代码块标记。
 
@@ -68,6 +69,7 @@ EXTRACT_USER = """请分析以下DnD模组文本，提取信息并以JSON格式�
       "special_abilities": [
         {{"name": "能力名", "description": "效果描述"}}
       ],
+      "weapon_attacks_magical": true/null,
       "recharge_abilities": [
         {{"name": "Recharge ability", "recharge": "5-6", "description": "Recharge ability effect; use an empty array when none exists", "condition_on_failed_save": "poisoned|frightened|stunned|paralyzed|restrained|prone or null", "condition_duration_rounds": number or null}}
       ],
@@ -81,6 +83,7 @@ EXTRACT_USER = """请分析以下DnD模组文本，提取信息并以JSON格式�
           "damage_dice": "1d6+3",
           "damage_type": "伤害类型",
           "magical": true/false/null,
+          "attack_kind": "weapon|spell 或 null",
           "natural": 是否明确属于天生武器攻击（否则false）,
           "extra_effects": "附加效果描述"
         }}

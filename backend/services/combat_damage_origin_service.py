@@ -52,6 +52,22 @@ def enemy_attack_origin(action):
     return None
 
 
+def capture_enemy_attack_origin(enemy, action):
+    """Resolve authored attack facts once, before an attack can be paused.
+
+    attack_kind is an explicit rules field, not a guess from an action's name
+    or melee/ranged type. A per-action magical value remains authoritative;
+    malformed values stay unknown. Missing/null values can use known facts.
+    """
+    captured = dict(action)
+    if action.get('magical') is not None:
+        return captured
+    kind = action.get('attack_kind')
+    if kind == 'spell' or (kind == 'weapon' and enemy.get('weapon_attacks_magical') is True):
+        captured['magical'] = True
+    return captured
+
+
 def group_damage_origins(components, *, default_type=None):
     """Keep same-type magical and ordinary parts separate until defense is known."""
     from services.combat_damage_service import normalize_damage_type

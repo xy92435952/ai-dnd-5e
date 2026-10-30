@@ -1,6 +1,6 @@
 """Pure incoming-attack reaction choices shared by live prompts and saved snapshots."""
 from types import SimpleNamespace
-from services.combat_resistance_service import resolve_incoming_damage
+from services.combat_resistance_service import resolve_incoming_damage, resolve_incoming_damage_details
 from services.combat_action_rules_service import can_take_reaction
 from services.dnd_rules import _normalize_class
 from services.combat_reaction_service import (
@@ -195,8 +195,11 @@ def build_reaction_prompt(
         return True, False, None
 
     damage_without_reaction = total_damage
+    origin_components = []
     if pending_reaction.get("damage_basis") == "raw_v1" and stage != 'before_hit_confirmation':
-        damage_without_reaction = resolve_incoming_damage(player_check, pending_reaction)
+        preview = resolve_incoming_damage_details(player_check, pending_reaction)
+        damage_without_reaction = preview['damage']
+        origin_components = [part for part in preview['components'] if part.get('unverified_origin_damage')]
         for reaction in available_reactions:
             if reaction["type"] not in {"shield", "uncanny_dodge", "absorb_elements"}:
                 continue
@@ -230,6 +233,7 @@ def build_reaction_prompt(
         "incoming_damage": total_damage,
         "damage_basis": pending_reaction.get("damage_basis"),
         "damage_without_reaction": damage_without_reaction,
+        **({'damage_resolution_components': origin_components} if origin_components else {}),
         "target_hp_before_damage": pending_reaction.get("target_hp_before_damage"),
         "target_hp_after_damage": (pending_reaction.get("events") or [{}])[-1].get("hp_after"),
         "target_temporary_hp_before_damage": pending_reaction.get("target_temporary_hp_before_damage"),

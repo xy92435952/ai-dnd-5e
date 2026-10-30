@@ -16,7 +16,7 @@ from services.combat_temporary_hp_service import (
     get_armor_of_agathys_retaliation_damage,
 )
 from services.combat_turn_state_service import get_turn_state, save_turn_state
-from services.combat_resistance_service import resolve_incoming_damage
+from services.combat_resistance_service import resolve_incoming_damage_details
 from services.dnd_rules import apply_character_damage, get_temporary_hp, get_wild_shape_hp
 
 
@@ -104,8 +104,9 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
                 dice_result={'type': 'reaction', 'reaction_type': 'parry', 'character_id': character.id,
                     'attacker_id': pending['attacker_id'], **automatic}))
     event = pending["events"][0]
-    damage = resolve_incoming_damage(character, pending, damage_prevented=damage_prevented,
+    damage_details = resolve_incoming_damage_details(character, pending, damage_prevented=damage_prevented,
         reaction_type=reaction_type, hit_blocked=hit_blocked)
+    damage = damage_details['damage']
     enemies = list((session.game_state or {}).get("enemies", []))
     attacker = next((enemy for enemy in enemies if str(enemy.get("id")) == str(pending["attacker_id"])), None)
     retaliation_amount = (get_armor_of_agathys_retaliation_damage(character)
@@ -209,6 +210,8 @@ async def settle_incoming_hit(db, session, combat, character, pending, *,
             prompt = await offer_after_incoming_damage(db, session, combat, character, pending, damage)
     prompt = prompt or retaliation_prompt
     return {"damage": damage, "damage_before_reaction": int(event["damage"]),
+        **({'damage_resolution_components': damage_details['components']}
+            if any(part.get('unverified_origin_damage') for part in damage_details['components']) else {}),
         **({'automatic_reaction': {'reaction_type': 'parry', **automatic}} if automatic else {}),
         **{key: pending[key] for key in ('movement_sweep_id', 'movement_sweep_actor_id',
             'active_sweep_id', 'active_sweep_retaliation') if key in pending},

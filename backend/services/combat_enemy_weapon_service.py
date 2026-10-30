@@ -22,6 +22,7 @@ from services.combat_enemy_ammunition_service import (
 )
 from services.combat_weapon_profile_service import weapon_data
 from services.dnd_data import WEAPONS
+from services.combat_damage_origin_service import capture_enemy_attack_origin
 
 
 def _catalog_name(name):
@@ -52,7 +53,7 @@ def initialize_enemy_weapons(enemy, *, fresh_instance=False):
             continue
         if action.get('ammo') is None:
             action.pop('ammo', None)
-        if action.get('natural') or 'spell' in str(action.get('type', '')).lower():
+        if action.get('natural') or action.get('attack_kind') == 'spell' or 'spell' in str(action.get('type', '')).lower():
             continue
         explicit = action.get('weapon_name') or action.get('required_weapon')
         name = explicit or _catalog_name(action.get('name'))
@@ -145,7 +146,7 @@ def available_enemy_actions(enemy, *, include_stowed=False, others=()):
             for key in ('ammo', 'quantity'):
                 if key in weapon:
                     action[key] = weapon[key]
-        result.append(action)
+        result.append(capture_enemy_attack_origin(enemy, action))
     legacy = {**(enemy.get('derived') or {}), **enemy}
     if not result and not enemy.get('actions') and legacy.get('damage_dice'):
         result.append({'name': '攻击', 'type': 'melee_attack',
@@ -162,8 +163,9 @@ def unarmed_action(enemy):
     except (ValueError, ZeroDivisionError):
         challenge = 0
     prof = int(derived.get('proficiency_bonus') or max(2, 2 + (challenge - 1) // 4))
-    return {'name': '徒手攻击', 'type': 'melee_attack', 'attack_bonus': strength + prof,
-        'damage_dice': str(max(0, 1 + strength)), 'damage_type': 'bludgeoning', '_unarmed_fallback': True}
+    return capture_enemy_attack_origin(enemy, {
+        'name': '徒手攻击', 'type': 'melee_attack', 'attack_kind': 'weapon', 'attack_bonus': strength + prof,
+        'damage_dice': str(max(0, 1 + strength)), 'damage_type': 'bludgeoning', '_unarmed_fallback': True})
 
 
 def choose_enemy_action(enemy, *, is_ranged=False, distance=None, include_stowed=False, index=0, count=1, melee_only=False, others=()):

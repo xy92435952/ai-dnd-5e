@@ -98,6 +98,8 @@ def build_enemy_from_module(monster: dict) -> dict:
         "vulnerabilities": monster.get("vulnerabilities", []),
         "condition_immunities": monster.get("condition_immunities", []),
         "special_abilities": monster.get("special_abilities", []),
+        **({'weapon_attacks_magical': monster['weapon_attacks_magical']}
+            if type(monster.get('weapon_attacks_magical')) is bool else {}),
         "actions": monster.get("actions", []),
         **({'equipment': deepcopy(monster['equipment'])} if isinstance(monster.get('equipment'), dict) else {}),
         **{key: deepcopy(monster[key]) for key in ('multiattack_actions', 'multiattack_sequence') if key in monster},

@@ -827,6 +827,12 @@ async def handle_ai_attack_action(
                                 ready_action_results, opportunity_attacks, concentration_checks, preserved_ready_states)
                         if pending_hit:
                             settled = await settle_incoming_hit(db, session, combat, tchar, pending_hit)
+                            if settled.get('damage_resolution_components'):
+                                db.add(GameLog(session_id=session.id, role='system', log_type='combat',
+                                    content=f'{actor_name} 对 {tchar.name} 的伤害来源说明。',
+                                    dice_result={'type': 'damage_origin', 'attacker_id': actor_id,
+                                        'target_id': tchar.id,
+                                        'damage_resolution_components': settled['damage_resolution_components']}))
                             applied_damage = settled["damage"]
                             target_state = settled["target_state"]
                             if settled.get('automatic_reaction'):

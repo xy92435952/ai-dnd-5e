@@ -154,12 +154,16 @@ def resolve_typed_damage_resistance(target, components):
     # Different origins share a division when their actual defenses match.
     # Splitting every magical/nonmagical part would round universal resistance twice.
     groups = {}
+    unverified = {}
     for part in group_damage_origins(components):
         kind = part['damage_type']
         defenses = ((enemy_damage_resistances(target), target.get('immunities', []),
             target.get('vulnerabilities', [])) if isinstance(target, dict)
             else _character_defenses(target, kind))
         adjustments = damage_adjustments(kind, *defenses, magical=magical_origin(part)) if kind else (False, False, False)
+        if (kind and part['damage'] > 0 and magical_origin(part) is None and not adjustments[0]
+                and adjustments[:2] != damage_adjustments(kind, *defenses, magical=False)[:2]):
+            unverified[kind] = unverified.get(kind, 0) + part['damage']
         by_defense = groups.setdefault(kind, {})
         by_defense[adjustments] = by_defense.get(adjustments, 0) + part['damage']
     resolved = []
@@ -169,7 +173,8 @@ def resolve_typed_damage_resistance(target, components):
             final += 0 if immune else (raw // 2 if resistant else raw) * (2 if vulnerable else 1)
         changed = final != amount
         resolved.append({'damage_type': kind, 'damage_before_resistance': amount,
-            'damage_after_resistance': final, 'resistance_applied': changed})
+            'damage_after_resistance': final, 'resistance_applied': changed,
+            **({'unverified_origin_damage': unverified[kind]} if kind in unverified else {})})
     return {'raw_damage': sum(item['damage_before_resistance'] for item in resolved),
         'damage': sum(item['damage_after_resistance'] for item in resolved), 'components': resolved,
         'resistance_applied': any(item['resistance_applied'] for item in resolved),

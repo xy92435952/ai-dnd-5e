@@ -2,6 +2,7 @@ import { useId } from 'react'
 import ManeuverMovementPrompt from './ManeuverMovementPrompt'
 import WeaponDicePrompt from './WeaponDicePrompt'
 import ReadySpellReleaseChoice from './ReadySpellReleaseChoice'
+import { damageOriginWarnings } from '../../utils/damageOrigin'
 import {
   getReactionPromptContext,
   getReactionPromptMeta,
@@ -94,6 +95,9 @@ export default function ReactionPrompt({
             {meta.map(item => <span key={item}>{item}</span>)}
           </div>
         )}
+        {damageOriginWarnings(prompt.damage_resolution_components).map(warning => (
+          <p key={warning} className="reaction-prompt-context">{warning}</p>
+        ))}
         {choosingRay && <ol aria-label="已结算射线" className="reaction-prompt-results">
           {(prompt.ray_results || []).map(ray => <li key={ray.index}>
             第 {ray.index} 束 → {ray.target_state?.target_name || ray.target_id}：

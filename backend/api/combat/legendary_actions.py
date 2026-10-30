@@ -87,7 +87,11 @@ async def use_legendary_action(
     if not spent.get("spent"):
         raise HTTPException(400, _legendary_action_error(spent))
 
+    from services.combat_damage_origin_service import capture_enemy_attack_origin
     action = spent["action"]
+    if _is_attack_legendary_action(action) and not _is_save_legendary_action(action):
+        action = capture_enemy_attack_origin(actor, action)
+    spent = {**spent, 'action': action}
     target_ids = window["selected_target_ids"]
 
     # Publish the spent resource before resolving effects. Concentration cleanup
@@ -431,6 +435,7 @@ async def _resolve_legendary_attack(
     reaction_prompt = None
     awaiting_reaction = False
 
+    origin_components = []
     if attack_roll.get("hit"):
         damage_roll = roll_dice(damage_dice)
         rolled_damage = int(damage_roll.get("total", 0) or 0)
@@ -460,6 +465,7 @@ async def _resolve_legendary_attack(
                 target_state["target_name"] = target_name
             else:
                 settled = await settle_incoming_hit(db, session, combat, target_character, pending)
+                origin_components = settled.get('damage_resolution_components') or []
                 applied_damage = settled["damage"]
                 target_state = settled["target_state"]
                 concentration_check = settled["concentration_check"]
@@ -488,6 +494,7 @@ async def _resolve_legendary_attack(
     player_can_react = bool(reaction_prompt)
 
     dice_result = {
+        **({'damage_resolution_components': origin_components} if origin_components else {}),
         "resolution": "attack",
         "awaiting_reaction": awaiting_reaction,
         "target_id": target_id,
