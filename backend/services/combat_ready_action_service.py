@@ -106,6 +106,8 @@ def build_ready_spell_payload(
         "condition_text": condition_text or f"当 {target_name} 移动时施放 {spell_name}",
     }
     payload["requires_concentration"] = True
+    from services.combat_spell_reference_service import execution_identity_fields
+    payload.update(execution_identity_fields(spell_name))
     payload["concentration_spell_name"] = concentration_spell_name or build_ready_spell_concentration_name(spell_name)
     if slot_already_consumed:
         payload["slot_already_consumed"] = True
@@ -222,6 +224,8 @@ def build_ready_action_expiry_log(session_id: str, expiry: dict[str, Any]) -> Ga
 def validate_ready_spell(spell_name: str | None, spell_level: int) -> dict[str, Any]:
     if not spell_name:
         raise HTTPException(400, "准备法术需要指定法术")
+    from services.combat_spell_reference_service import saved_spell_name
+    spell_name = saved_spell_name({'spell_name': spell_name})
     spell = spell_service.get(spell_name)
     if not spell:
         raise HTTPException(400, f"未知法术：{spell_name}")
@@ -1315,6 +1319,8 @@ async def _resolve_enemy_ready_spell(
             concentration_lost=True,
         )
 
+    from services.combat_spell_reference_service import saved_spell_name
+    spell_name = saved_spell_name(ready_action)
     try:
         spell = validate_ready_spell(spell_name, spell_level)
     except HTTPException as exc:
@@ -1630,6 +1636,8 @@ async def _resolve_ready_spell(
     from services.combat_ready_trigger_service import (
         ReadyTriggerPending, clear_ready_trigger, ready_action_before_release,
     )
+    from services.combat_spell_reference_service import saved_spell_name
+    spell_name = saved_spell_name(ready_action)
     try:
         spell = validate_ready_spell(spell_name, spell_level)
         if allow_incoming_reactions:
@@ -1670,6 +1678,7 @@ async def _resolve_ready_spell(
                 skip_turn_state_validation=True,
                 skip_turn_state_consumption=True,
                 skip_slot_consumption=bool(ready_action.get("slot_already_consumed")),
+                ready_cast=ready_action,
                 character_level=ready_action.get('character_level'),
             )
     except (ReadySpellHitPending, ReadyTriggerPending) as waiting:

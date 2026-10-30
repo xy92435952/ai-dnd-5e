@@ -296,7 +296,9 @@ async def spell_confirm(
 
     await assert_character_in_session(caster, session, db)
 
-    spell_name = pending["spell_name"]
+    from services.combat_spell_reference_service import saved_spell_name
+    spell_name = saved_spell_name(pending,
+        snapshot=(pending.get('save_resolution') or pending.get('hit_resolution') or {}).get('spell'))
 
     spell = spell_service.get(spell_name)
     if not spell:

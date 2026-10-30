@@ -429,6 +429,7 @@ def build_pending_spell_reaction(
     decision: dict[str, Any],
     decided_reason: str,
 ) -> dict[str, Any]:
+    from services.combat_spell_reference_service import execution_identity_fields
     return {
         "pending_reaction_id": str(uuid4()),
         "trigger": "spell_cast",
@@ -436,6 +437,7 @@ def build_pending_spell_reaction(
         "caster_name": caster_name,
         "reactor_id": str(reactor_id),
         "spell_name": spell_name,
+        **execution_identity_fields(spell_name),
         "spell_level": int(spell_level or 0),
         "spell_target_id": str(spell_target_id) if spell_target_id is not None else None,
         "decision": dict(decision or {}),

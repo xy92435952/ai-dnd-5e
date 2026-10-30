@@ -30,6 +30,8 @@ def build_pending_spell(
         "spell_type": spell_type,
         "action_cost": action_cost,
     }
+    from services.combat_spell_reference_service import execution_identity_fields
+    pending.update(execution_identity_fields(spell_name))
     if aoe_center is not None:
         pending["aoe_center"] = aoe_center
     if attack_roll is not None:

@@ -45,8 +45,9 @@ async def apply_ai_heal_spell(
             if target_enemy and not can_receive_ordinary_healing(target_enemy):
                 return
 
+    from services.combat_spell_reference_service import saved_spell_name
     total_heal, _dice_detail = spell_service_obj.resolve_heal(
-        resolution.spell_name,
+        saved_spell_name({'spell_name': resolution.spell_name}, snapshot=resolution.spell_data),
         resolution.spell_level,
         spell_mod,
         bonus_healing,

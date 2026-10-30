@@ -53,8 +53,9 @@ async def apply_ai_damage_spell(
             resolution.target_name = resolution.target_state['target_name']
             resolution.narration_parts.append(resolution.dice_detail['mechanical_summary'])
             return
+    from services.combat_spell_reference_service import saved_spell_name
     total_damage, dice_detail = spell_service_obj.resolve_damage(
-        resolution.spell_name,
+        saved_spell_name({'spell_name': resolution.spell_name}, snapshot=resolution.spell_data),
         resolution.spell_level,
         spell_mod,
         character_level=character_level,

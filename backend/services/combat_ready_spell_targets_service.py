@@ -7,8 +7,12 @@ from services.spell_service import spell_service
 
 
 def is_banishment_ready(ready):
-    spell = spell_service.get(ready.get('spell_name')) or {}
-    return ready.get('action_type') == 'spell' and core_spell_kind(ready.get('spell_name'), spell) == 'banishment'
+    if ready.get('action_type') != 'spell':
+        return False
+    from services.combat_spell_reference_service import saved_spell_name
+    name = saved_spell_name(ready)
+    spell = spell_service.get(name) or {}
+    return core_spell_kind(name, spell) == 'banishment'
 
 
 async def validate_release_targets(db, session, combat, actor, ready, selected):

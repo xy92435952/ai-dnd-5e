@@ -156,10 +156,12 @@ async def cast_direct_spell(
     use_bardic_inspiration: bool = False,
     bardic_inspiration_roll: int | None = None,
     bardic_target_id: str | None = None,
+    ready_cast: dict | None = None,
 ) -> DirectSpellResult:
     from services.spell_reference_service import canonical_spell_name
+    from services.combat_spell_reference_service import saved_spell_name
     try:
-        spell_name = canonical_spell_name(spell_name, caster)
+        spell_name = saved_spell_name(ready_cast) if ready_cast else canonical_spell_name(spell_name, caster)
     except ValueError as exc:
         raise CombatDirectSpellError(409, str(exc)) from exc
     spell = spell_service_obj.get(spell_name)
@@ -171,7 +173,8 @@ async def cast_direct_spell(
         raise CombatDirectSpellError(400, '灼热射线需要逐束结算，请使用两段施法入口。')
     from services.rule_support_service import spell_admission_error
     from services.third_caster_learning_service import third_caster_spell_access_error
-    support_error = spell_admission_error(spell_name, spell) or third_caster_spell_access_error(caster, spell_name, spell, spell_level)
+    support_error = spell_admission_error(spell_name, spell) or (
+        third_caster_spell_access_error(caster, spell_name, spell, spell_level) if not ready_cast else None)
     if support_error:
         raise CombatDirectSpellError(400, support_error)
 

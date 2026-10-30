@@ -1,12 +1,13 @@
 """Enemy Ready damage shares the same saved roll and mitigation as characters."""
 from copy import deepcopy
-from functools import partial
 
 
 async def apply_ready_enemy_damage(db, *, session, combat, caster_id, caster_name, ready,
         resolution, context, enemies, resolved_saves, spell_service, allow_hit_reactions=True):
     from services.combat_spell_application_service import apply_confirmed_spell_effects
     from services.combat_ready_spell_hit_service import stage_ready_spell_hit
+    from services.combat_spell_reference_service import saved_spell_name
+    runtime_name = saved_spell_name(context, snapshot=resolution.spell_data)
     context['resolved_saves'] = deepcopy(resolved_saves)
     checkpoint = context.setdefault('ready_damage', {})
     if 'ready_contact' not in context:
@@ -30,8 +31,9 @@ async def apply_ready_enemy_damage(db, *, session, combat, caster_id, caster_nam
         damage_values=None, spell_save_dc=context['spell_save_dc'],
         is_crit=bool((resolution.attack_roll or {}).get('is_crit')),
         attack_hit=(resolution.attack_roll or {}).get('hit'), attack_roll=resolution.attack_roll,
-        resolve_damage=partial(spell_service.resolve_damage, character_level=context['character_level']),
-        resolve_heal=spell_service.resolve_heal, resolved_saves=resolved_saves,
+        resolve_damage=lambda _name, *args: spell_service.resolve_damage(
+            runtime_name, *args, character_level=context['character_level']),
+        resolve_heal=lambda _name, *args: spell_service.resolve_heal(runtime_name, *args), resolved_saves=resolved_saves,
         damage_checkpoint=checkpoint, before_damage=before_damage, defer_concentration=True)
     resolution.damage = (result.target_state or {}).get('damage', 0)
     resolution.dice_detail = result.dice_detail

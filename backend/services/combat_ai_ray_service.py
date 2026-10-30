@@ -1,6 +1,5 @@
 """One paid AI cast, with durable progress across each ray's Shield window."""
 from copy import deepcopy
-from functools import partial
 
 from fastapi import HTTPException
 
@@ -45,6 +44,8 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
     from services.combat_ai_spell_models import AiSpellResolution
 
     seq, spell = context['ray_sequence'], context['spell_data']
+    from services.combat_spell_reference_service import saved_spell_name
+    runtime_name = saved_spell_name(context, snapshot=spell)
     if context.pop('return_between_rays', False):
         resume_hit = None
     while seq['index'] < len(seq['targets']):
@@ -137,8 +138,9 @@ async def resolve_ai_rays(db, *, session, combat, caster, caster_id, actor_name,
                 spell_level=context['spell_level'], spell_mod=context['spell_mod'], bonus_healing=False,
                 spell=spell, damage_values=None, spell_save_dc=context['spell_save_dc'],
                 is_crit=bool(attack.get('is_crit')), attack_hit=attack['hit'], attack_roll=attack,
-                resolve_damage=partial(spell_service_obj.resolve_damage, character_level=context['character_level']),
-                resolve_heal=spell_service_obj.resolve_heal,
+                resolve_damage=lambda _name, *args: spell_service_obj.resolve_damage(
+                    runtime_name, *args, character_level=context['character_level']),
+                resolve_heal=lambda _name, *args: spell_service_obj.resolve_heal(runtime_name, *args),
                 damage_checkpoint=context.setdefault('ray_damage', {}), before_damage=before_damage, after_damage=after_damage)
         for log in application.concentration_logs:
             db.add(log)

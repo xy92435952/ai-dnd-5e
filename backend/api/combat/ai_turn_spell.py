@@ -210,10 +210,11 @@ async def handle_ai_spell_action(
             _save_ts(combat, resume_reactor_id, resume_ts)
 
     spell_name = decision.get("action_name")
-    if decision.get('action_type') == 'spell' and spell_name:
+    if decision.get('action_type') == 'spell' and spell_name and not resume_cast:
         from services.spell_reference_service import canonical_spell_name
+        from services.combat_spell_reference_service import saved_spell_name
         try:
-            spell_name = canonical_spell_name(spell_name, None if resume_cast else (enemy if is_enemy else achar))
+            spell_name = saved_spell_name(resume_spell) if resume_spell else canonical_spell_name(spell_name, enemy if is_enemy else achar)
         except ValueError:
             return None
     spell_data = spell_service.get(spell_name) if decision.get("action_type") == "spell" and spell_name else None
@@ -291,7 +292,7 @@ async def handle_ai_spell_action(
             positions=dict(combat.entity_positions or {}),
             grid_data=dict(combat.grid_data or {}),
             turn_states=dict(combat.turn_states or {}),
-            combat=combat, resume_save=(resume_cast or {}).get('save_resolution'),
+            combat=combat, declared_cast=resume_spell, resume_save=(resume_cast or {}).get('save_resolution'),
             resume_hit=(resume_cast or {}).get('hit_resolution'),
         )
     except AiSpellReturnPending as waiting:

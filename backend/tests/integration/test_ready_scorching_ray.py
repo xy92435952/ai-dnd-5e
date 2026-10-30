@@ -290,8 +290,10 @@ async def test_multiple_ray_choices_restore_nested_ready_movement(client, db_ses
     if defense == 'absorb_elements':
         ward.known_spells = ['Absorb Elements']
     state = deepcopy(combat.turn_states[source])
+    from services.combat_spell_reference_service import execution_identity_fields
+    # This fixture replaces the whole declared spell, including its pinned identity.
     state['ready_action'].update(spell_name='灼热射线', spell_level=2, slot_key='2nd', slots_remaining=1,
-        concentration_spell_name='准备法术: 灼热射线')
+        concentration_spell_name='准备法术: 灼热射线', **execution_identity_fields('灼热射线'))
     combat.turn_states = {**combat.turn_states, source: state}
     if kind == 'character':
         actor = await db_session.get(Character, source)

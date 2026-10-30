@@ -51,7 +51,8 @@ async def resume_confirmed_spell_save(db, *, session, combat, character, req, co
         raise HTTPException(409, '原施法者已不属于当前战役。')
     pending = deepcopy(pending)
     pending['save_resolution']['phase'] = accept_spell_save_choice(continuation, save)
-    spell = spell_service.get(pending['spell_name'])
+    from services.combat_spell_reference_service import saved_spell_name
+    spell = spell_service.get(saved_spell_name(pending, snapshot=resolution.get('spell')))
     if spell is None:
         raise HTTPException(409, '原法术定义暂不可用，请刷新。')
     next_prompt = None

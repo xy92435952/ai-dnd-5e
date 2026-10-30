@@ -356,11 +356,13 @@ async def resolve_ai_spell_action(
     resume_save=None,
     resume_hit=None,
     ready_cast=None,
+    declared_cast=None,
     allow_hit_reactions=True,
 ) -> AiSpellResolution | None:
     """Resolve the AI spell branch and mutate combat state like the legacy endpoint did."""
     from services.cantrip_scaling_service import spell_damage_level
     from services.combat_ray_spell_service import is_ray_spell
+    from services.combat_spell_reference_service import execution_identity_fields, saved_spell_name
     resumed = resume_hit or resume_save
     from services.combat_banishment_service import is_banished
     if not resumed and is_banished(caster):
@@ -372,6 +374,7 @@ async def resolve_ai_spell_action(
         spell_name = resumed['spell_name']
         spell_target = resumed['spell_target']
         spell_data = deepcopy(resumed['spell_data'])
+        saved_spell_name(resumed, snapshot=spell_data)
         spell_level = resumed['spell_level']
         spell_mod = resumed['spell_mod']
         spell_save_dc = resumed['spell_save_dc']
@@ -389,7 +392,8 @@ async def resolve_ai_spell_action(
 
         from services.spell_reference_service import canonical_spell_name
         try:
-            spell_name = canonical_spell_name(decision["action_name"], caster)
+            declaration = ready_cast or declared_cast
+            spell_name = saved_spell_name(declaration) if declaration else canonical_spell_name(decision["action_name"], caster)
         except ValueError:
             return None
         spell_target = decided_target_id
@@ -409,7 +413,7 @@ async def resolve_ai_spell_action(
         spell_level = resolve_ai_spell_level(decision, spell_data)
 
         from services.third_caster_learning_service import third_caster_spell_access_error
-        if third_caster_spell_access_error(caster, spell_name, spell_data, spell_level):
+        if not ready_cast and third_caster_spell_access_error(caster, spell_name, spell_data, spell_level):
             return None
 
         spell_mod = _spell_modifier(actor_derived)
@@ -526,6 +530,7 @@ async def resolve_ai_spell_action(
         from services.combat_ai_ray_service import resolve_ai_rays
         context = resumed if resumed else {
             'spell_name': spell_name, 'spell_target': spell_target, 'spell_data': deepcopy(spell_data),
+            **execution_identity_fields(spell_name, spell_data),
             'spell_level': spell_level, 'spell_mod': spell_mod, 'spell_save_dc': spell_save_dc,
             'character_level': character_level, 'bonus_healing': bonus_healing, 'planned_area': None,
             'ray_sequence': ray_sequence, 'ready_cast': deepcopy(ready_cast),
@@ -556,6 +561,7 @@ async def resolve_ai_spell_action(
         if resume_save or await needs_human_spell_save_phase(db, session, target_ids, include_bardic=bool(ready_cast)):
             saved = deepcopy(resume_save) if resume_save else {
                 'spell_name': spell_name, 'spell_target': spell_target, 'spell_data': deepcopy(spell_data),
+                **execution_identity_fields(spell_name, spell_data),
                 'spell_level': spell_level, 'spell_mod': spell_mod, 'spell_save_dc': spell_save_dc,
                 'character_level': character_level,
                 'bonus_healing': bonus_healing, 'planned_area': list(planned_area) if planned_area is not None else None,
@@ -614,6 +620,7 @@ async def resolve_ai_spell_action(
             )
             context = {
                 'spell_name': spell_name, 'spell_target': spell_target, 'spell_data': spell_data,
+                **execution_identity_fields(spell_name, spell_data),
                 'spell_level': spell_level, 'spell_mod': spell_mod, 'spell_save_dc': spell_save_dc,
                 'character_level': character_level, 'bonus_healing': bonus_healing,
                 'planned_area': list(planned_area) if planned_area is not None else None,

@@ -109,7 +109,6 @@ async def confirm_pending_spell(
             check_combat_outcome_func=check_combat_outcome_func,
             complete_pending_spell_func=complete_pending_spell_func, save_origin=save_origin)
     from copy import deepcopy
-    from functools import partial
     from services.cantrip_scaling_service import spell_damage_level
     character_level = pending.get('character_level') or spell_damage_level(caster)
     pending['character_level'] = character_level
@@ -120,11 +119,14 @@ async def confirm_pending_spell(
         bardic_inspiration_roll = resolution['bardic']['roll']
         bardic_target_id = resolution['bardic']['target']
         save_origin = resolution['origin']
-    spell_name = pending["spell_name"]
+    from services.combat_spell_reference_service import saved_spell_name
+    runtime_spell_name = saved_spell_name(pending, snapshot=spell)
+    spell_name = pending['spell_name']
     from services.rule_support_service import spell_admission_error
     from services.third_caster_learning_service import third_caster_spell_access_error
-    support_error = spell_admission_error(spell_name, spell) or (
-        third_caster_spell_access_error(caster, spell_name, spell, pending['spell_level']) if not resolution and not pending.get('cast_costs_paid') else None)
+    support_error = spell_admission_error(runtime_spell_name, spell) or (
+        third_caster_spell_access_error(caster, runtime_spell_name, spell, pending['spell_level'])
+        if not resolution and not pending.get('cast_costs_paid') and not pending.get('slot_already_consumed') else None)
     from services.combat_core_spell_service import validate_core_spell
     resolved_core_targets = pending.get('target_ids', [])
     core_error = None
@@ -147,7 +149,7 @@ async def confirm_pending_spell(
             from services.metamagic_service import tune_spell
             if not resolution and not pending.get('cast_costs_paid'):
                 spell = tune_spell(caster, spell, pending.get('metamagic'))
-            resolved_core_targets = await validate_core_spell(db, session=session, name=spell_name, spell=spell, caster=caster,
+            resolved_core_targets = await validate_core_spell(db, session=session, name=runtime_spell_name, spell=spell, caster=caster,
                 caster_id=caster_entity_id, positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
                 grid=dict(getattr(combat_obj, 'grid_data', None) or {}), enemies=enemies,
                 target_ids=resolved_core_targets, aoe_center=pending.get('aoe_center'), destination=pending.get('destination'), spell_level=pending['spell_level'])
@@ -333,8 +335,8 @@ async def confirm_pending_spell(
         use_bardic_inspiration=use_bardic_inspiration,
         bardic_inspiration_roll=bardic_inspiration_roll,
         bardic_target_id=resolved_bardic_target_id,
-        resolve_damage=partial(spell_service_obj.resolve_damage, character_level=character_level),
-        resolve_heal=spell_service_obj.resolve_heal,
+        resolve_damage=lambda _name, *args: spell_service_obj.resolve_damage(runtime_spell_name, *args, character_level=character_level),
+        resolve_heal=lambda _name, *args: spell_service_obj.resolve_heal(runtime_spell_name, *args),
         resolved_saves=resolved_saves,
         damage_checkpoint=damage_checkpoint,
         before_damage=before_damage,
