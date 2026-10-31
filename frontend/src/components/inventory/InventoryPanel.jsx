@@ -164,7 +164,7 @@ export default function InventoryPanel({ character, partyMembers = [], onCharact
 
   const sellItem = (item) => runAction(
     `${item.key}-sell`,
-    () => charactersApi.sellItem(character.id, item.name, toSellCategory(item.category), item.indexes?.[0] ?? item.index),
+    () => charactersApi.sellItem(character.id, item.name, toSellCategory(item.category), item.actionIndex ?? item.indexes?.[0] ?? item.index),
     (payload) => `出售 ${item.label}，获得 ${payload.sell_price || 0} gp`,
   )
 
@@ -175,7 +175,7 @@ export default function InventoryPanel({ character, partyMembers = [], onCharact
       targetCharacterId,
       item.name,
       toTransferCategory(item.category),
-      item.indexes?.[0] ?? item.index,
+      item.actionIndex ?? item.indexes?.[0] ?? item.index,
     ),
     (payload) => `已将 ${item.label} 交给 ${partyMembers.find(m => m.id === payload.target_character_id)?.name || '队友'}`,
   )
@@ -360,7 +360,9 @@ function InventoryRow({
           {item.ac != null && <span className="inventory-item-meta-tone" data-tone={metaTone}>AC {item.ac}</span>}
           {item.ammo != null && <span>弹药 {item.ammo}</span>}
           {item.uses != null && <span>剩余 {item.uses} 次</span>}
-          {item.cost != null && <span>{item.cost} gp</span>}
+          {Number.isSafeInteger(item.material_value_cp) && item.material_value_cp >= 0
+            ? <span>材料价值 {item.material_value_cp / 100} gp/份</span>
+            : item.cost != null && <span>{item.cost} gp</span>}
           {item.description && <span>{item.description}</span>}
         </div>
       </div>

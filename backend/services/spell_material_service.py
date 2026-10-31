@@ -1,7 +1,6 @@
 """Audited 2014 material requirements. Unknown spells are not declared component-free.
 
-The adapters cover eleven reviewed requirements, including complete alternative
-sets for ordinary components and the consumed Stoneskin cost. They enable no spells.
+The adapters cover reviewed ordinary sets and priced components. They enable no spells.
 Fresh casts also validate audited verbal and non-material somatic components.
 Other material providers/costs and special class exemptions remain separate work.
 """
@@ -36,6 +35,7 @@ def field(entity, key, default=None):
 def material_requirement(spell):
     from services.spell_component_service import component_definition
     from services.spell_material_definitions import ORDINARY_MATERIALS
+    from services.spell_priced_material_definitions import PRICED_MATERIALS
     from services.spell_identity_service import identity_for_catalog_spell
     identity = identity_for_catalog_spell((spell or {}).get('name'), spell or {})
     if not identity:
@@ -44,6 +44,13 @@ def material_requirement(spell):
     if definition is None:
         return None
     name = identity['canonical_name']
+    priced = PRICED_MATERIALS.get(name)
+    if priced:
+        if definition['material_text'] != priced['material_text']:
+            raise HTTPException(409, '施法材料定义与已核实来源不一致；未消耗施法资源。')
+        return {'items': [], 'focus_classes': [], **deepcopy(REQUIREMENTS.get(name, {})),
+                **deepcopy(priced), 'version': 3, 'ruleset': '5e_2014', 'spell_id': identity['spell_id'],
+                'components': definition['components'], 'source': definition['source_url']}
     if name in REQUIREMENTS:
         return deepcopy(REQUIREMENTS[name])
     ordinary = ORDINARY_MATERIALS.get(name)
@@ -63,6 +70,7 @@ class MaterialPlan:
     before: dict
     after: dict
     hand_use: str
+    details: list | None = None
 
 
 def _occupied_hands(caster, others):
@@ -88,10 +96,28 @@ def plan_spell_material(caster, spell, *, others=()) -> MaterialPlan | None:
     validate_material_inventory(gear)
     item_sets = requirement.get('item_sets') or [[{'names': requirement['items'], 'quantity': 1}]]
     focuses = []
-    if not requirement['cost_gp'] and not requirement['consumed']:
-        if _normalize_class(field(caster, 'char_class', '') or '') in requirement['focus_classes']:
-            focuses = FOCUS_ITEMS.get(_normalize_class(field(caster, 'char_class', '') or ''), [])
+    if _normalize_class(field(caster, 'char_class', '') or '') in requirement['focus_classes']:
+        focuses = FOCUS_ITEMS.get(_normalize_class(field(caster, 'char_class', '') or ''), [])
     hands = _occupied_hands(caster, others)
+    if 'priced_groups' in requirement or 'material_modes' in requirement:
+        from services.spell_priced_material_service import select_priced_materials
+        groups = requirement.get('priced_groups')
+        if groups is None:
+            mode = (spell or {}).get('material_mode')
+            if not isinstance(mode, str) or mode not in requirement['material_modes']:
+                raise HTTPException(400, '请先选择聆听或观察方式，以核对对应的专用施法材料；未消耗施法资源。')
+            groups = requirement['material_modes'][mode]
+        selected = select_priced_materials(gear, groups, hands=hands, focuses=focuses)
+        if selected is None:
+            if select_priced_materials(gear, groups, hands=0, focuses=focuses) is not None:
+                raise HTTPException(400, '施法需要空手取用全部材料，或已手持所需材料；战争施法者不能免除材料要求。')
+            raise HTTPException(400, f"缺少施法材料或价值不足：{requirement['label']}；金币、材料包与法器不能替代其中有价或消耗的部分。")
+        after = {**deepcopy(equipment), 'gear': selected['gear']}
+        used = [gear[row['index']] for row in selected['uses']]
+        names = [item if isinstance(item, str) else item['name'] for item in used]
+        hand_use = 'held' if all(isinstance(item, dict) and item.get('held') is True for item in used) else 'accessible'
+        return MaterialPlan(requirement, ' + '.join(names), equipment, after, hand_use,
+            [{**row, 'name': name} for row, name in zip(selected['uses'], names)])
     hand_error = None
     selected = select_material_items(gear, item_sets, hands=hands)
     hand_use = None
@@ -185,6 +211,10 @@ def pay_spell_material(caster, plan):
 def material_receipt(plan):
     if plan is None:
         return None
-    return {'version': 1, 'spell_id': plan.requirement['spell_id'],
+    receipt = {'version': 1, 'spell_id': plan.requirement['spell_id'],
             'item_name': plan.item_name, 'consumed': plan.requirement['consumed'],
             'cost_gp': plan.requirement['cost_gp'], 'hand_use': plan.hand_use}
+    if plan.details is not None:
+        receipt.update(version=2, items=[{key: value for key, value in row.items() if key != 'index'}
+                                       for row in plan.details])
+    return receipt

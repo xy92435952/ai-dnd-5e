@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { charactersApi } from '../../../api/client'
 import InventoryPanel from '../InventoryPanel'
 
@@ -21,6 +21,25 @@ vi.mock('../../../api/client', () => ({
 describe('InventoryPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it.each(['sell', 'transfer'])('keeps different material lots visible and targets the selected lot when using %s', async action => {
+    charactersApi.sellItem.mockResolvedValue({ sell_price: 25, equipment: { gear: [] } })
+    charactersApi.transferItem.mockResolvedValue({ target_character_id: 'ally', source_equipment: { gear: [] } })
+    render(<InventoryPanel character={{ id: 'hero', equipment: { gear: ['Rope',
+      { name: 'Diamond Dust', material_kind: 'diamond_dust', material_value_cp: 7500, quantity: 3 },
+      { name: 'Diamond Dust', material_kind: 'diamond_dust', material_value_cp: 5000 }] } }}
+      partyMembers={[{ id: 'ally', name: '同伴' }]} onCharacterChange={vi.fn()} />)
+    const large = screen.getByText('材料价值 75 gp/份').closest('.inventory-row')
+    expect(within(large).getByText('x3')).toBeInTheDocument()
+    const small = screen.getByText('材料价值 50 gp/份').closest('.inventory-row')
+    if (action === 'sell') {
+      fireEvent.click(within(small).getByRole('button', { name: '出售' }))
+      await waitFor(() => expect(charactersApi.sellItem).toHaveBeenCalledWith('hero', 'Diamond Dust', 'gear', 1))
+    } else {
+      fireEvent.change(within(small).getByRole('combobox', { name: '给予 Diamond Dust' }), { target: { value: 'ally' } })
+      await waitFor(() => expect(charactersApi.transferItem).toHaveBeenCalledWith('hero', 'ally', 'Diamond Dust', 'gear', 1))
+    }
   })
 
   it('draws a legacy focus by original inventory index and applies the saved result', async () => {

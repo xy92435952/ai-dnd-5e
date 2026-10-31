@@ -9,6 +9,7 @@ import EntityMedallion from '../components/EntityMedallion'
 import CharacterPortrait from '../components/CharacterPortrait'
 import CharacterAppearanceSettings from '../components/CharacterAppearanceSettings'
 import { genderLabel, portraitAsset } from '../utils/characterArt'
+import { formatConditionWithDuration } from '../utils/conditionRules'
 import { Divider } from '../components/Ornaments'
 import InventoryPanel from '../components/inventory/InventoryPanel'
 import CharacterCommandRecovery from '../components/inventory/CharacterCommandRecovery'
@@ -785,8 +786,7 @@ export default function CharacterSheet() {
             </SectionTitle>
             <div className="character-sheet-condition-list" role="list" aria-label="状态条件列表">
               {char.conditions.map(c => {
-                const dur = (char.condition_durations || {})[c]
-                const label = `${c}${dur != null ? ` ${dur} 回合` : ''}`
+                const label = formatConditionWithDuration(c, char.condition_durations || {})
                 return (
                   <span
                     key={c}
@@ -794,7 +794,7 @@ export default function CharacterSheet() {
                     role="listitem"
                     aria-label={label}
                   >
-                    {c}{dur != null ? ` (${dur} 回合)` : ''}
+                    {label}
                   </span>
                 )
               })}

@@ -176,6 +176,18 @@ describe('inventory utils', () => {
     ])
   })
 
+  it('keeps valued lots distinct and counts actual units with name-relative action indexes', () => {
+    const rows = [
+      normalizeInventoryItem('Rope', 'gear', 0),
+      normalizeInventoryItem({ name: 'Diamond Dust', material_kind: 'diamond_dust', material_value_cp: 7500, quantity: 3 }, 'gear', 1),
+      normalizeInventoryItem({ name: 'Diamond Dust', material_kind: 'diamond_dust', material_value_cp: 5000 }, 'gear', 2),
+    ]
+    const result = stackInventoryItems(rows)
+    expect(result).toHaveLength(3)
+    expect(result[1]).toMatchObject({ quantity: 3, actionIndex: 0, index: 1, material_value_cp: 7500 })
+    expect(result[2]).toMatchObject({ quantity: 1, actionIndex: 1, index: 2, material_value_cp: 5000 })
+  })
+
   it('merges combat consumable use payloads into player and companion state', () => {
     const session = {
       session_id: 'sess-1',

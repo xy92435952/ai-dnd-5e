@@ -158,8 +158,8 @@ describe('CharacterSheet inventory integration', () => {
       subclass: 'Champion',
       languages: ['Common', 'Elvish'],
       tool_proficiencies: ['Thieves Tools'],
-      conditions: ['Poisoned'],
-      condition_durations: { Poisoned: 2 },
+      conditions: ['Poisoned', 'stoneskin'],
+      condition_durations: { Poisoned: 2, stoneskin: { duration_rounds: 600, source_id: 'private-source' } },
       derived: {
         ...characterFixture.derived,
         caster_type: 'martial',
@@ -240,7 +240,10 @@ describe('CharacterSheet inventory integration', () => {
     expect(within(tools).getByRole('listitem', { name: 'Thieves Tools' })).toHaveClass('character-sheet-proficiency-tag')
     const conditions = screen.getByRole('list', { name: '状态条件列表' })
     expect(conditions).toHaveClass('character-sheet-condition-list')
-    expect(within(conditions).getByRole('listitem', { name: 'Poisoned 2 回合' })).toHaveClass('character-sheet-condition-tag')
+    expect(within(conditions).getByRole('listitem', { name: '中毒 (2轮)' })).toHaveClass('character-sheet-condition-tag')
+    expect(within(conditions).getByRole('listitem', { name: '石皮术 (1 小时)' })).toHaveTextContent('石皮术 (1 小时)')
+    expect(conditions).not.toHaveTextContent('[object Object]')
+    expect(conditions).not.toHaveTextContent('private-source')
     expect(container.querySelector('.character-sheet-bottom-spacer')).toBeInTheDocument()
 
     cleanup()

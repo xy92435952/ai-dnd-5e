@@ -139,6 +139,14 @@ def sell_item(
             if isinstance(item, dict)
             else SHOP_GEAR.get(item_name, {}).get("cost", 0)
         )
+        from services.spell_priced_material_service import material_sale_value
+        from fastapi import HTTPException
+        try:
+            material_value = material_sale_value(item)
+        except HTTPException as exc:
+            raise InventoryError(exc.status_code, exc.detail) from exc
+        if material_value is not None:
+            item_cost = material_value
         sell_price = priced_sell_value(item_cost, pricing)
         gear.pop(actual_idx)
         updated["gear"] = gear

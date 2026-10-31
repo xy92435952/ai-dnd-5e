@@ -135,17 +135,26 @@ export function mergeAmmoUpdate(equipment = {}, update = {}) {
 
 export function stackInventoryItems(items = []) {
   const byName = new Map()
+  const occurrences = new Map()
   for (const item of items) {
-    const key = `${item.category}:${item.name}`
+    const nameKey = `${item.category}:${item.name}`
+    const actionIndex = occurrences.get(nameKey) || 0
+    occurrences.set(nameKey, actionIndex + 1)
+    const valuedMaterial = item.material_kind != null || item.material_value_cp != null
+    // Distinct material lots may share a display name but have different
+    // intrinsic values. Keep each server entry selectable by name occurrence.
+    const key = valuedMaterial ? `${nameKey}:${item.index}` : nameKey
+    const count = item.quantity == null ? 1 : Number.isInteger(item.quantity) && item.quantity > 0 ? item.quantity : 0
     const existing = byName.get(key)
     if (existing) {
-      existing.quantity += 1
+      existing.quantity += count
       existing.indexes.push(item.index)
       continue
     }
     byName.set(key, {
       ...item,
-      quantity: 1,
+      ...(valuedMaterial ? { actionIndex } : {}),
+      quantity: count,
       indexes: [item.index],
     })
   }
