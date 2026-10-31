@@ -987,7 +987,8 @@ async def _use_reaction(
         if isinstance(attacker, dict):
             from services.rebuke_counterspell_service import stage, supports_incoming
             from services.movement_rebuke_counterspell_service import supports as supports_movement
-            if supports_incoming(pending_reaction, combat) or supports_movement(pending_reaction, combat):
+            from services.ray_rebuke_counterspell_service import supports as supports_ray
+            if supports_incoming(pending_reaction, combat) or supports_movement(pending_reaction, combat) or supports_ray(pending_reaction, combat):
                 response = await stage(db, session, combat, player, attacker, req, pending_reaction, reaction_payload)
                 await commit_revisioned(db, session, session_changed=True, combat_changed=True)
                 await _broadcast_combat(session, combat, CombatUpdate(**response), db=db)
@@ -995,7 +996,8 @@ async def _use_reaction(
         if isinstance(attacker, Character):
             from services.combat_reaction_spell_save_service import start_character_rebuke
             from services.movement_rebuke_counterspell_service import supports as supports_movement
-            movement_rebuke = supports_movement(pending_reaction, combat)
+            from services.ray_rebuke_counterspell_service import supports as supports_ray
+            movement_rebuke = supports_movement(pending_reaction, combat) or supports_ray(pending_reaction, combat)
             response = await start_character_rebuke(db, session=session, combat=combat, caster=player,
                 target=attacker, req=req, pending=pending_reaction, command_payload=reaction_payload)
             if movement_rebuke:

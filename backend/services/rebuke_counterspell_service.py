@@ -37,6 +37,9 @@ def supports_incoming(incoming, combat):
 
 def parent_matches(combat, window):
     context = window.cast_state
+    if context.get('parent_kind') == 'ray_rebuke':
+        from services.ray_rebuke_counterspell_service import parent_matches as ray_matches
+        return ray_matches(combat, window)
     if context.get('parent_kind') == 'movement_rebuke':
         from services.movement_rebuke_counterspell_service import parent_matches as movement_matches
         return movement_matches(combat, window)
@@ -54,6 +57,9 @@ async def stage(db, session, combat, caster, target, req, incoming, payload):
         # Normalize the saved settled-hit projection before binding its identity.
         await refresh_movement_hit_state(db, combat, incoming['movement_owner_id'], caster.id, {})
         movement = await capture_parent(db, session, combat, incoming, payload)
+    from services.ray_rebuke_counterspell_service import supports as supports_ray, capture_parent as capture_ray
+    if supports_ray(incoming, combat):
+        movement = capture_ray(combat, incoming, payload)
     owner = incoming.get('active_after_damage_owner_id')
     frame = (get_turn_state(combat, owner).get(FRAME) or {}) if owner else {}
     if owner and (incoming.get('resolution_stage') != 'after_damage'
@@ -88,6 +94,9 @@ async def stage(db, session, combat, caster, target, req, incoming, payload):
 
 
 async def continue_cast(db, session, combat, window, *, initial=False):
+    if window.cast_state.get('parent_kind') == 'ray_rebuke':
+        from services.ray_rebuke_counterspell_service import continue_cast as continue_ray
+        return await continue_ray(db, session, combat, window)
     if window.cast_state.get('parent_kind') == 'movement_rebuke':
         from services.movement_rebuke_counterspell_service import continue_cast as continue_movement
         return await continue_movement(db, session, combat, window)

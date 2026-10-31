@@ -34,7 +34,8 @@ def _store(combat, character, key, prompt):
 async def start_character_rebuke(db, *, session, combat, caster, target, req, pending, command_payload):
     """Caller has validated the original trigger, visibility and spell resources."""
     from services.movement_rebuke_counterspell_service import supports as supports_movement
-    if pending.get('active_after_damage_owner_id') or supports_movement(pending, combat):
+    from services.ray_rebuke_counterspell_service import supports as supports_ray
+    if pending.get('active_after_damage_owner_id') or supports_movement(pending, combat) or supports_ray(pending, combat):
         from services.rebuke_counterspell_service import stage
         return await stage(db, session, combat, caster, target, req, pending, command_payload)
     from services.hellish_rebuke_service import pay_rebuke

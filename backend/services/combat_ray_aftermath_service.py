@@ -117,7 +117,7 @@ async def refresh_ray_aftermath_receipts(db, session, combat, sequence, progress
             actor_id=receipt['actor_id'], payload=receipt['payload'], response=answer)
 
 
-async def finish_ray_aftermath(db, *, session_id, req, user_id, resolve_reaction, resolve_other):
+async def finish_ray_aftermath(db, *, session_id, req, user_id, resolve_reaction, resolve_other, saved_rebuke=None):
     from api.deps import get_session_or_404, assert_session_access
     from api.combat._shared import _project_combat_event_for_user, _broadcast_combat
     from api.combat.schemas import ReactionRequest
@@ -129,11 +129,13 @@ async def finish_ray_aftermath(db, *, session_id, req, user_id, resolve_reaction
     state = get_turn_state(combat, req.character_id) if combat else {}
     selected = next((state[name] for name in ('pending_attack_reaction', 'pending_indomitable', 'pending_reaction_save')
         if req.pending_reaction_id and (state.get(name) or {}).get('pending_reaction_id') == req.pending_reaction_id), {})
+    if saved_rebuke is not None:
+        selected = deepcopy(saved_rebuke.pending_snapshot)
     origin = ray_origin(selected)
     if not origin:
         return await resolve_other(session_id, req, db, user_id)
     payload, key = reaction_command_payload(req), f'reaction:{req.pending_reaction_id}'
-    replay = await replay_for_current_operator(db, session, user_id, key, payload)
+    replay = None if saved_rebuke is not None else await replay_for_current_operator(db, session, user_id, key, payload)
     if replay is not None:
         return await _project_combat_event_for_user(db, session, user_id, replay)
     frame, context, pending = load_ray_frame(combat, origin)
@@ -147,11 +149,17 @@ async def finish_ray_aftermath(db, *, session_id, req, user_id, resolve_reaction
             or (ready_damage and (context.get('completed_ready_result') or {}).get('target_id') != origin['target_id'])
             or after.get('origin') != origin):
         raise HTTPException(409, '伤后反应所属法术已经改变，请刷新。')
-    if selected.get('resolution_stage') in {'before_damage', 'after_damage'} and req.reaction_type != 'decline':
+    if saved_rebuke is None and selected.get('resolution_stage') in {'before_damage', 'after_damage'} and req.reaction_type != 'decline':
         projected = (await project_pending_reactions(db, combat))[req.character_id]['pending_attack_reaction']
         if (projected.get('cancellation_reason') != 'participant_absent'
                 and req.reaction_type not in {option['type'] for option in projected.get('options', [])}):
             raise HTTPException(409, '该反应不适用于当前伤害，可放弃后继续。')
+    if saved_rebuke is None and req.reaction_type == 'hellish_rebuke':
+        from services.ray_rebuke_counterspell_service import supports
+        # An absent participant cancels the unstarted reaction through the
+        # original ray finisher; it never creates a new paid counter window.
+        if supports(selected, combat) and projected.get('cancellation_reason') != 'participant_absent':
+            return await resolve_reaction(session_id, req, db, user_id, ray_after_damage=True)
     primary = await db.get(Character, origin['target_id'])
     if not primary or str(primary.session_id) != str(session.id):
         raise HTTPException(409, '原射线目标已离场，请刷新。')

@@ -199,19 +199,16 @@ async def test_rebuke_commit_fault_retries_only_uncommitted_work(client, db_sess
     url, _, source, _, decision = await start(client, db_session, shield_battle,
         combat_turn_intent, monkeypatch, kind=kind, mode='after_damage')
     answer = choice(ward, combat, await after_prompt(client, url, headers, ward), 'hellish_rebuke')
-    if kind.startswith('ready_'):
-        import services.state_revision_service as revisions
-    else:
-        import services.combat_ray_aftermath_service as revisions
-    commit = revisions.commit_revisioned
-    async def fail(db, session, **kwargs):
+    from sqlalchemy.ext.asyncio import AsyncSession
+    commit = AsyncSession.commit
+    async def fail(db):
         if after_commit:
-            await commit(db, session, **kwargs)
+            await commit(db)
         raise RuntimeError('ray aftermath commit failed')
-    monkeypatch.setattr(revisions, 'commit_revisioned', fail)
+    monkeypatch.setattr(AsyncSession, 'commit', fail)
     with pytest.raises(RuntimeError, match='ray aftermath commit failed'):
         await client.post(url + '/reaction', headers=headers, json=answer)
-    monkeypatch.setattr(revisions, 'commit_revisioned', commit)
+    monkeypatch.setattr(AsyncSession, 'commit', commit)
     await db_session.refresh(ward)
     assert ward.hp_current == (70 if after_commit else 90)
     assert ward.spell_slots['1st'] == (2 if after_commit else 3)
