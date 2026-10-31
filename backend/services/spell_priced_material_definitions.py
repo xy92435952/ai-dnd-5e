@@ -2,7 +2,7 @@
 
 Value is stored in copper pieces per inventory unit. Powder/ink can be measured;
 an individual pearl or specific focus cannot be assembled from cheaper objects.
-The six other cost/consumption headers require additional process/pairing rules.
+Compound costs and physical prerequisites are defined separately.
 """
 
 
@@ -15,6 +15,11 @@ MATERIAL_KINDS = {
     'owl_feather': 'Owl Feather',
     'jeweled_horn': 'Jeweled Horn',
     'glass_eye': 'Glass Eye',
+    'charcoal': 'Charcoal', 'incense': 'Incense', 'herbs': 'Herbs',
+    'brass_brazier': 'Brass Brazier', 'holy_water': 'Holy Water',
+    'silver_dust': 'Silver Dust', 'iron_dust': 'Iron Dust',
+    'honeycomb': 'Honeycomb', 'jade_dust': 'Jade Dust',
+    'exquisite_chest': 'Exquisite Chest', 'chest_replica': 'Tiny Chest Replica',
 }
 
 # No free-form "(N gp)" parsing: only these reviewed old labels infer a value.

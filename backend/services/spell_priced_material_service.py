@@ -62,6 +62,44 @@ def _deduct_value(item, kind, unit_value, spent):
     return result
 
 
+def _pooled_parts(gear, descriptors, candidates, group):
+    """Each physical ingredient contributes; gold cannot replace a missing kind.
+
+    Copper is the saved value resolution, not a new minimum price in the rules.
+    Unpriced portions still consume a physical unit and contribute zero value.
+    """
+    picked = {}
+    remaining = group['min_value_cp']
+    for kind in group['kinds']:
+        matches = [i for i in candidates if descriptors[i][0] == kind]
+        if not matches:
+            return None
+        index = next((i for i in matches if descriptors[i][1]), matches[0])
+        amount = 1 if descriptors[index][1] else 0
+        picked[index] = {'index': index, 'kind': kind, 'value_cp': amount,
+                         'consumed': True, 'divisible': bool(amount)}
+        remaining -= amount
+    if remaining < 0:
+        return None
+    for index in candidates:
+        if not remaining:
+            break
+        available = descriptors[index][1] * quantity(gear[index]) - picked.get(index, {}).get('value_cp', 0)
+        take = min(remaining, available)
+        if take:
+            row = picked.setdefault(index, {'index': index, 'kind': descriptors[index][0],
+                'value_cp': 0, 'consumed': True, 'divisible': True})
+            row['value_cp'] += take
+            remaining -= take
+    return list(picked.values()) if not remaining else None
+
+
+def _properties_match(item, properties):
+    return not properties or (isinstance(item, dict) and all(
+        type(item.get(key)) is type(value) and item.get(key) == value
+        for key, value in properties.items()))
+
+
 def select_priced_materials(gear, groups, *, hands, focuses=()):
     """Return an exact plan or None. Values are per unit, independent of cost/gold.
 
@@ -74,17 +112,24 @@ def select_priced_materials(gear, groups, *, hands, focuses=()):
     reserved, uses = set(), []
     for group in groups:
         candidates = []
+        kinds = group.get('kinds') or [group['kind']]
         for index, item in enumerate(gear):
             if index in reserved or not quantity(item):
                 continue
             held = isinstance(item, dict) and item.get('held') is True
-            if held and quantity(item) > 1 and descriptors[index][0] == group['kind']:
+            if held and quantity(item) > 1 and descriptors[index][0] in kinds:
                 raise HTTPException(409, '请先将手持材料分为独立一份，再进行施法；未消耗施法资源。')
-            if descriptors[index][0] == group['kind'] and (hands < 2 or held):
+            if (descriptors[index][0] in kinds and (hands < 2 or held)
+                    and _properties_match(item, group.get('properties'))):
                 candidates.append(index)
         amount = group['min_value_cp']
         selected = []
-        if group['divisible']:
+        if 'kinds' in group:
+            selected = _pooled_parts(gear, descriptors, candidates, group)
+            if selected is None:
+                return None
+            amount = 0
+        elif group['divisible']:
             for index in candidates:
                 value = descriptors[index][1]
                 spend = min(amount, quantity(gear[index]) * value)

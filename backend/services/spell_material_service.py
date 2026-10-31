@@ -36,6 +36,7 @@ def material_requirement(spell):
     from services.spell_component_service import component_definition
     from services.spell_material_definitions import ORDINARY_MATERIALS
     from services.spell_priced_material_definitions import PRICED_MATERIALS
+    from services.spell_compound_material_definitions import COMPOUND_MATERIALS
     from services.spell_identity_service import identity_for_catalog_spell
     identity = identity_for_catalog_spell((spell or {}).get('name'), spell or {})
     if not identity:
@@ -44,12 +45,13 @@ def material_requirement(spell):
     if definition is None:
         return None
     name = identity['canonical_name']
-    priced = PRICED_MATERIALS.get(name)
+    priced = PRICED_MATERIALS.get(name) or COMPOUND_MATERIALS.get(name)
     if priced:
         if definition['material_text'] != priced['material_text']:
             raise HTTPException(409, '施法材料定义与已核实来源不一致；未消耗施法资源。')
         return {'items': [], 'focus_classes': [], **deepcopy(REQUIREMENTS.get(name, {})),
-                **deepcopy(priced), 'version': 3, 'ruleset': '5e_2014', 'spell_id': identity['spell_id'],
+                **deepcopy(priced), 'version': 4 if 'recipes' in priced else 3,
+                'ruleset': '5e_2014', 'spell_id': identity['spell_id'],
                 'components': definition['components'], 'source': definition['source_url']}
     if name in REQUIREMENTS:
         return deepcopy(REQUIREMENTS[name])
@@ -99,18 +101,25 @@ def plan_spell_material(caster, spell, *, others=()) -> MaterialPlan | None:
     if _normalize_class(field(caster, 'char_class', '') or '') in requirement['focus_classes']:
         focuses = FOCUS_ITEMS.get(_normalize_class(field(caster, 'char_class', '') or ''), [])
     hands = _occupied_hands(caster, others)
-    if 'priced_groups' in requirement or 'material_modes' in requirement:
+    if 'priced_groups' in requirement or 'material_modes' in requirement or 'recipes' in requirement:
         from services.spell_priced_material_service import select_priced_materials
+        from services.spell_compound_material_service import select_compound_materials
         groups = requirement.get('priced_groups')
-        if groups is None:
+        if groups is None and 'recipes' not in requirement:
             mode = (spell or {}).get('material_mode')
             if not isinstance(mode, str) or mode not in requirement['material_modes']:
                 raise HTTPException(400, '请先选择聆听或观察方式，以核对对应的专用施法材料；未消耗施法资源。')
             groups = requirement['material_modes'][mode]
-        selected = select_priced_materials(gear, groups, hands=hands, focuses=focuses)
+        def select(available_hands):
+            if 'recipes' in requirement:
+                return select_compound_materials(gear, requirement, hands=available_hands)
+            return select_priced_materials(gear, groups, hands=available_hands, focuses=focuses)
+        selected = select(hands)
         if selected is None:
-            if select_priced_materials(gear, groups, hands=0, focuses=focuses) is not None:
+            if select(0) is not None:
                 raise HTTPException(400, '施法需要空手取用全部材料，或已手持所需材料；战争施法者不能免除材料要求。')
+            if 'recipes' in requirement:
+                raise HTTPException(400, f"缺少完整施法材料、有效的容器或对应物品：{requirement['label']}；材料包和普通法器不能替代有价或消耗部分，请核对物品与所需工序。")
             raise HTTPException(400, f"缺少施法材料或价值不足：{requirement['label']}；金币、材料包与法器不能替代其中有价或消耗的部分。")
         after = {**deepcopy(equipment), 'gear': selected['gear']}
         used = [gear[row['index']] for row in selected['uses']]
@@ -217,4 +226,6 @@ def material_receipt(plan):
     if plan.details is not None:
         receipt.update(version=2, items=[{key: value for key, value in row.items() if key != 'index'}
                                        for row in plan.details])
+        if plan.requirement.get('procedure'):
+            receipt['procedure'] = plan.requirement['procedure']
     return receipt
