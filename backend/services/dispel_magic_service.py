@@ -223,11 +223,11 @@ async def apply_dispel_magic(db, *, caster, target, spell_level, spell_mod, roll
             summaries.append(f"{group['spell_name']}（{level}环）：{detail}")
         outcomes.append(outcome)
     if session is not None:
-        from services.combat_core_spell_service import resolve_target
+        from services.stoneskin_presence_service import resolve_stoneskin_entity
         from services.stoneskin_service import advance_stoneskin_clock
         enemies = list((session.game_state or {}).get('enemies') or []) if enemies is None else enemies
         for source_id in {o['source_id'] for o in outcomes if o['spell_name'] == 'Stoneskin' and o['status'] == 'ended'}:
-            owner = await resolve_target(db, enemies, source_id)
+            owner = await resolve_stoneskin_entity(db, session, enemies, source_id)
             if owner is not None:
                 await advance_stoneskin_clock(db, session, owner, elapsed_rounds=0, enemies=enemies)
     for entity in (target, caster):

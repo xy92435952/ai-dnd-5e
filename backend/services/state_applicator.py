@@ -137,6 +137,8 @@ class StateApplicator:
                 from services.world_entity_reconciliation import canonicalize_npc_patch
                 patch = canonicalize_npc_patch(session, patch, characters, await self._get_session_module_content(session))
             apply_world_patch(session, patch, source_action_id=source_action_id)
+            from services.stoneskin_presence_service import reconcile_retained_stoneskin
+            await reconcile_retained_stoneskin(self.db, session)
 
         # 建立角色索引（id → Character 对象）
         char_map = {str(c.id): c for c in present_characters}

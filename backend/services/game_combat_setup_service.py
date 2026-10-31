@@ -180,6 +180,20 @@ async def init_combat(
         from fastapi import HTTPException
         raise HTTPException(409, '这些敌人已被放逐离场，不能重新加入当前战斗。')
     enemies = present_enemies
+    from services.stoneskin_presence_service import (
+        explicit_world_npc_id, sync_explicit_npc_health,
+        reconcile_retained_stoneskin, retain_encounter_stoneskin,
+    )
+    for enemy in enemies:
+        if npc_id := explicit_world_npc_id(world, enemy, enemies):
+            sync_explicit_npc_health(enemy, world.world.entities[npc_id])
+    living_enemies = [enemy for enemy in enemies if not enemy.get('dead')]
+    if enemies and not living_enemies:
+        from fastapi import HTTPException
+        raise HTTPException(409, '这些敌人已经死亡，不能重新加入当前战斗。')
+    enemies = living_enemies
+    await reconcile_retained_stoneskin(db, session)
+    await retain_encounter_stoneskin(db, session, enemies)
     for enemy in enemies:
         enemy["is_enemy"] = True
         enemy.setdefault("is_player", False)
@@ -267,6 +281,11 @@ async def init_combat(
     )
     session.game_state = state
     flag_modified(session, "game_state")
+    # Reconcile after replacement too: the outgoing roster may only now have
+    # become offboard, and a world event can already have ended its source.
+    # Zero elapsed time checks validity without charging a new round.
+    from services.stoneskin_service import advance_encounter_stoneskin_time
+    await advance_encounter_stoneskin_time(db, session, elapsed_rounds=0)
     await db.flush()
 
 

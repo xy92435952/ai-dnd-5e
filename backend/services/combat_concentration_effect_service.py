@@ -327,7 +327,9 @@ async def clear_concentration_effects_for_caster(
     state = dict(getattr(session, "game_state", None) or {})
     enemies = list(state.get("enemies") or []) if enemies is None else enemies
     characters = characters if characters is not None else await _session_characters(db, session)
-    caster = next((entity for entity in [*characters, *enemies] if _target_id(entity) == str(caster_id)), None)
+    from services.stoneskin_presence_service import retained_entities, save_retained
+    retained = retained_entities(session, enemies)
+    caster = next((entity for entity in [*characters, *enemies, *retained] if _target_id(entity) == str(caster_id)), None)
     identity = concentration_metadata(caster, spell_name).get('spell_identity') if caster is not None and spell_name else None
     enemies_changed = False
 
@@ -351,6 +353,13 @@ async def clear_concentration_effects_for_caster(
         except Exception:
             pass
 
+    for entity in retained:
+        # Absent recipients are updated privately, never emitted as new combatants.
+        clear_concentration_sources_from_target(entity, caster_id=str(caster_id),
+            spell_name=spell_name, spell_identity=identity)
+    if retained:
+        save_retained(session)
+
     for character in characters:
         before = deepcopy((_conditions(character), _durations(character), _source_map(character)))
         target_removed = clear_concentration_sources_from_target(
@@ -365,6 +374,8 @@ async def clear_concentration_effects_for_caster(
     from services.combat_banishment_hooks import on_banishment_concentration_end
     removed.extend(await on_banishment_concentration_end(db, session, caster_id, spell_name,
         characters=characters, enemies=enemies, spell_identity=identity))
+    from services.stoneskin_presence_service import prune_retained
+    await prune_retained(db, session, enemies=enemies)
     return removed
 
 
@@ -401,4 +412,7 @@ async def set_concentration_with_cleanup(
         caster.concentration = spell_name
     from services.concentration_identity_service import record_concentration_transition
     record_concentration_transition(caster, spell_name, spell=spell)
+    if session is not None:
+        from services.stoneskin_presence_service import prune_retained
+        await prune_retained(db, session, enemies=enemies)
     return removed

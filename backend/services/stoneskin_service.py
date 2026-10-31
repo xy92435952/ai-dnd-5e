@@ -131,13 +131,14 @@ async def advance_stoneskin_clock(db, session, caster, *, elapsed_rounds=1, enem
     # Use the caller's live encounter objects: spell application / dispelling can
     # have changed a copied enemy list before Session.game_state is reassigned.
     enemies = list((session.game_state or {}).get('enemies') or []) if enemies is None else enemies
-    from services.combat_core_spell_service import resolve_target
-    target = caster if str(timer['target_id']) == str(field(caster, 'id')) else await resolve_target(db, enemies, timer['target_id'])
+    from services.stoneskin_presence_service import resolve_stoneskin_entity
+    target = caster if str(timer['target_id']) == str(field(caster, 'id')) else await resolve_stoneskin_entity(db, session, enemies, timer['target_id'])
     sources = _source_map(target) if target is not None else {}
     record = next((r for r in sources.get('stoneskin', [])
                    if r.get('effect_id') == timer['effect_id']), None)
     remaining = max(0, timer['duration_rounds'] - max(0, int(elapsed_rounds)))
-    if record is None or remaining == 0:
+    from services.dnd_rules import get_incapacitating_reasons
+    if record is None or remaining == 0 or get_incapacitating_reasons(caster) or field(caster, 'dead', False):
         from services.combat_concentration_effect_service import set_concentration_with_cleanup
         changes = await set_concentration_with_cleanup(db, session, caster, None, enemies=enemies)
         _persist_clock_enemies(session, enemies, caster, target)
@@ -159,6 +160,8 @@ def _persist_clock_enemies(session, enemies, caster, target):
         return
     session.game_state = {**(session.game_state or {}), 'enemies': enemies}
     flag_modified(session, 'game_state')
+    from services.stoneskin_presence_service import save_retained
+    save_retained(session)
 
 
 async def advance_encounter_stoneskin_time(db, session, *, elapsed_rounds):
@@ -168,8 +171,11 @@ async def advance_encounter_stoneskin_time(db, session, *, elapsed_rounds):
     advanced by advance_character_time_in_session; never tick them again here.
     """
     changes = []
+    from services.stoneskin_presence_service import retained_entities, reconcile_retained_stoneskin, prune_retained
+    await reconcile_retained_stoneskin(db, session)
     enemies = list((session.game_state or {}).get('enemies') or [])
-    for enemy in enemies:
+    for enemy in [*enemies, *retained_entities(session, enemies)]:
         changes.extend(await advance_stoneskin_clock(db, session, enemy,
             elapsed_rounds=elapsed_rounds, enemies=enemies))
+    await prune_retained(db, session)
     return changes

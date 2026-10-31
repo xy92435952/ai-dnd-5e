@@ -1,0 +1,141 @@
+"""Keep paid Stoneskin sources/targets when an encounter roster is replaced.
+
+These are private mechanical records, never extra combatants or consent grants.
+Only an unambiguous authored world NPC ID permits re-entry as the same creature.
+"""
+from copy import deepcopy
+
+from sqlalchemy.orm.attributes import flag_modified
+
+from services.combat_core_spell_service import field
+from services.concentration_identity_service import INSTANCE_KEY
+from services.spell_effect_identity_service import same_effect_spell
+
+LEDGER = '_stoneskin_entities'
+
+
+def timer_for(entity):
+    instance = (field(entity, 'class_resources', {}) or {}).get(INSTANCE_KEY) or {}
+    timer = instance.get('timed_effect') or {}
+    if (timer.get('condition') == 'stoneskin' and timer.get('duration_rounds', 0) > 0
+            and instance.get('spell_name') == field(entity, 'concentration')
+            and same_effect_spell(instance, {'spell_name': 'Stoneskin'})):
+        return timer
+    return {}
+
+
+def retained_entities(session, enemies=None):
+    live = (session.game_state or {}).get('enemies', []) if enemies is None else enemies
+    ids = {str(e.get('id')) for e in live}
+    return [record['actor'] for key, record in ((session.game_state or {}).get(LEDGER) or {}).items()
+            if key not in ids]
+
+
+def save_retained(session, ledger=None):
+    state = dict(session.game_state or {})
+    ledger = (state.get(LEDGER) or {}) if ledger is None else ledger
+    if ledger:
+        state[LEDGER] = dict(ledger)
+    else:
+        state.pop(LEDGER, None)
+    session.game_state = state
+    if hasattr(session, '_sa_instance_state'):
+        flag_modified(session, 'game_state')
+
+
+async def prune_retained(db, session, *, enemies=None):
+    ledger = (session.game_state or {}).get(LEDGER) or {}
+    if not ledger:
+        return
+    from services.character_roster import CharacterRoster
+    enemies = (session.game_state or {}).get('enemies', []) if enemies is None else enemies
+    actors = [*await CharacterRoster(db, session).party(), *enemies, *retained_entities(session, enemies)]
+    needed = set()
+    for actor in actors:
+        if timer := timer_for(actor):
+            needed.update((str(field(actor, 'id')), str(timer['target_id'])))
+    save_retained(session, {key: row for key, row in ledger.items() if key in needed})
+
+
+async def resolve_stoneskin_entity(db, session, enemies, entity_id):
+    from services.combat_core_spell_service import resolve_target
+    live = await resolve_target(db, enemies, entity_id)
+    return live if live is not None else next((e for e in retained_entities(session, enemies)
+                                              if str(e['id']) == str(entity_id)), None)
+
+
+def explicit_world_npc_id(world, actor, roster):
+    from services.world_entity_reconciliation import unique_enemy_source_id
+    source = unique_enemy_source_id(actor, roster)
+    npc = world.world.entities.get(source) if source else None
+    return source if npc and npc.kind == 'npc' else None
+
+
+def sync_explicit_npc_health(actor, npc):
+    """Use saved health only for a resolved individual, never a shared template."""
+    state = npc.state
+    if 'hp_current' in state or 'hp' in state:
+        actor['hp_current'] = state.get('hp_current', state.get('hp'))
+    if state.get('dead') is True or state.get('life_state') == 'dead':
+        actor['dead'] = True
+    if state.get('life_state') in {'unconscious', 'stable'}:
+        actor['life_state'] = state['life_state']
+        actor['conditions'] = list(dict.fromkeys([*(actor.get('conditions') or []), 'unconscious']))
+
+
+async def retain_encounter_stoneskin(db, session, new_enemies):
+    from services.character_roster import CharacterRoster
+    from services.gameplay_domain import read_gameplay_state
+    old_enemies = list((session.game_state or {}).get('enemies') or [])
+    ledger = deepcopy((session.game_state or {}).get(LEDGER) or {})
+    world = read_gameplay_state(session)
+    actors = [*await CharacterRoster(db, session).party(), *old_enemies,
+              *(row['actor'] for row in ledger.values())]
+    needed = set()
+    for actor in actors:
+        if timer := timer_for(actor):
+            needed.update((str(field(actor, 'id')), str(timer['target_id'])))
+    for actor in old_enemies:
+        if str(actor['id']) in needed:
+            ledger[str(actor['id'])] = {'actor': deepcopy(actor),
+                'world_entity_id': explicit_world_npc_id(world, actor, old_enemies)}
+    # An authored monster template is not an individual; never match names or a
+    # shared monster ID without a unique world NPC on both sides.
+    for index, enemy in enumerate(new_enemies):
+        world_id = explicit_world_npc_id(world, enemy, new_enemies)
+        matches = [key for key, row in ledger.items() if world_id and row.get('world_entity_id') == world_id]
+        if len(matches) == 1:
+            row = ledger.pop(matches[0])
+            new_enemies[index] = row['actor']
+            sync_explicit_npc_health(new_enemies[index], world.world.entities[world_id])
+    save_retained(session, {key: row for key, row in ledger.items() if key in needed})
+
+
+async def reconcile_retained_stoneskin(db, session, *, enemies=None):
+    """A world event can incapacitate/kill an absent source without a new turn."""
+    ledger = (session.game_state or {}).get(LEDGER) or {}
+    if not ledger:
+        return
+    from services.gameplay_domain import read_gameplay_state
+    from services.stoneskin_service import advance_stoneskin_clock
+    world = read_gameplay_state(session)
+    for row in list(ledger.values()):
+        actor = row['actor']
+        npc = world.world.entities.get(row.get('world_entity_id'))
+        if npc:
+            sync_explicit_npc_health(actor, npc)
+        await advance_stoneskin_clock(db, session, actor, elapsed_rounds=0, enemies=enemies)
+    await prune_retained(db, session)
+
+
+async def advance_offboard_stoneskin_round(db, session, combat):
+    """One six-second interval at an actual round wrap; present sources tick on their turns."""
+    from services.character_roster import CharacterRoster
+    from services.stoneskin_service import advance_stoneskin_clock
+    await reconcile_retained_stoneskin(db, session)
+    on_board = {str(row['character_id']) for row in combat.turn_order or []}
+    enemies = list((session.game_state or {}).get('enemies') or [])
+    for actor in [*await CharacterRoster(db, session).party(), *enemies, *retained_entities(session, enemies)]:
+        if str(field(actor, 'id')) not in on_board:
+            await advance_stoneskin_clock(db, session, actor, enemies=enemies)
+    await prune_retained(db, session)
