@@ -146,6 +146,8 @@ async def advance_ai_turn(
     if turn_order and _get_ts(combat, turn_order[current_index]['character_id']).get('ai_continue_turn'):
         return {'next_turn_index': current_index, 'ai_turn_continues': True}
     if turn_order:
+        from services.long_casting_action_service import finish_long_casting_turn
+        await finish_long_casting_turn(db, session, combat, turn_order[current_index]['character_id'])
         from services.combat_source_maneuver_service import expire_source_maneuvers
         await expire_source_maneuvers(db, session, combat, source_id=turn_order[current_index]['character_id'])
     round_started = next_index == 0

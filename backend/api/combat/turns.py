@@ -196,6 +196,8 @@ async def _end_player_turn_locked(
     # ── 当前实体条件倒计时 ────────────────────────────────
     if death_save_due(session, combat, await db.get(Character, current_cid)):
         raise HTTPException(409, "请先完成本回合的死亡豁免")
+    from services.long_casting_action_service import finish_long_casting_turn
+    await finish_long_casting_turn(db, session, combat, current_cid)
     tick_logs = []
     confusion_end_save = None
     condition_end_saves = []

@@ -79,7 +79,7 @@ def apply_world_patch(session, patch: WorldPatch, *, source_action_id: str):
     write_gameplay_state(session, state)
 
 
-def advance_world_time(session, minutes: int, *, source_action_id: str, resting: bool = False, requires_sleep: bool = False, preparing_spells: bool = False, observing: bool = False, observation_validator=None) -> dict:
+def advance_world_time(session, minutes: int, *, source_action_id: str, resting: bool = False, requires_sleep: bool = False, preparing_spells: bool = False, observing: bool = False, observation_validator=None, casting: bool = False) -> dict:
     if isinstance(minutes, bool) or not isinstance(minutes, int) or not 0 <= minutes <= 1440:
         raise ValueError("World time must advance by 0–1440 whole minutes")
     state = read_gameplay_state(session)
@@ -108,7 +108,9 @@ def advance_world_time(session, minutes: int, *, source_action_id: str, resting:
             and (not event.observation_location_ids or current_location_id(session) in event.observation_location_ids))
         if observing and observation_validator is not None and not observation_validator(state):
             observation_interrupted = True
-        if observation_interrupted or (resting and ((event.interrupts_rest and applies_here) or not conditions.rest_allowed
+        casting_interrupted = (casting and event.interrupts_casting
+            and (not event.casting_location_ids or current_location_id(session) in event.casting_location_ids))
+        if casting_interrupted or observation_interrupted or (resting and ((event.interrupts_rest and applies_here) or not conditions.rest_allowed
                         or (requires_sleep and not conditions.can_sleep))):
             end = at
             interrupted = True

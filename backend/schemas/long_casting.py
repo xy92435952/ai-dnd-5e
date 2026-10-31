@@ -4,6 +4,24 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
+class LongCastingSchedule(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    mode: Literal['combat', 'exploration']
+    combat_id: str | None = None
+    last_combat_round: int | None = Field(default=None, ge=1)
+    last_world_tick: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode='after')
+    def context(self):
+        if self.mode == 'combat':
+            valid = bool(self.combat_id) and self.last_combat_round is not None and self.last_world_tick is None
+        else:
+            valid = self.combat_id is None and self.last_combat_round is None and self.last_world_tick is not None
+        if not valid:
+            raise ValueError('Invalid long-casting schedule')
+        return self
+
+
 class LongCastingRecord(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     id: str = Field(min_length=1, max_length=100)
@@ -15,20 +33,31 @@ class LongCastingRecord(BaseModel):
     target_ids: list[str] = Field(default_factory=list)
     required_rounds: int = Field(ge=2, le=144000)
     action_credits: dict[str, int] = Field(default_factory=dict)
+    archived_rounds: int | None = Field(default=None, ge=0)
+    receipt_evicted: bool = False
     concentration_name: str = Field(min_length=1, max_length=300)
     concentration_instance_id: str = Field(min_length=1, max_length=100)
     phase: Literal['casting', 'ready', 'completed', 'interrupted'] = 'casting'
     interruption_reason: str | None = None
     receipt: dict | None = None
+    schedule: LongCastingSchedule | None = None
+
+    @property
+    def credited_rounds(self):
+        return self.archived_rounds if self.archived_rounds is not None else len(self.action_credits)
 
     @model_validator(mode='after')
     def validate_progress(self):
-        count = len(self.action_credits)
-        if (count > self.required_rounds or set(self.action_credits.values()) != set(range(1, count + 1))
+        count = self.credited_rounds
+        archived = self.archived_rounds is not None
+        if (count > self.required_rounds
+                or not archived and set(self.action_credits.values()) != set(range(1, count + 1))
+                or archived and (self.action_credits or self.phase in {'casting', 'ready'})
+                or self.receipt_evicted and (not archived or self.phase != 'completed' or self.receipt is not None)
                 or any(not key or len(key) > 200 for key in self.action_credits)
                 or self.phase == 'casting' and count >= self.required_rounds
                 or self.phase in {'ready', 'completed'} and count != self.required_rounds
                 or (self.phase == 'interrupted') != bool(self.interruption_reason)
-                or (self.phase == 'completed') != (self.receipt is not None)):
+                or (self.phase == 'completed' and not self.receipt_evicted) != (self.receipt is not None)):
             raise ValueError('Invalid long-casting progress or terminal state')
         return self

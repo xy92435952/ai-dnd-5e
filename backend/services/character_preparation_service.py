@@ -60,6 +60,8 @@ async def apply_preparation(db, session, character, result):
         if not spell or int(spell.get("level", 0)) < 1:
             raise HTTPException(400, f"法术资料无法确定备法时间：{name}")
         minutes += int(spell["level"])
+    from services.long_casting_action_service import stop_casting_for_activity
+    await stop_casting_for_activity(db, session, character, activity='prepare_spells')
     timing = advance_world_time(session, minutes, source_action_id=f"prepare:{character.id}",
                                 resting=True, preparing_spells=True)
     party = await CharacterRoster(db, session).party()

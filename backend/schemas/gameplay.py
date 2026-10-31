@@ -92,6 +92,8 @@ class WorldEvent(DomainModel):
     interrupts_rest: bool = False
     interrupts_observation: bool = False
     observation_location_ids: list[str] = Field(default_factory=list, max_length=100)
+    interrupts_casting: bool = False
+    casting_location_ids: list[str] = Field(default_factory=list, max_length=100)
     # Empty preserves legacy/global events. Only rest effects/interruption are scoped.
     rest_location_ids: list[str] = Field(default_factory=list, max_length=100)
     visibility: FactVisibility = Field(default_factory=FactVisibility)

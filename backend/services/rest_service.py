@@ -156,6 +156,9 @@ async def take_party_rest(*, db, session, user_id: str, rest_type: str, request:
             raise HTTPException(409, next(iter(ineligible.values())))
     state.rests.pending = plan
     write_gameplay_state(session, state)
+    from services.long_casting_action_service import stop_casting_for_activity
+    for character in party:
+        await stop_casting_for_activity(db, session, character, activity='rest')
     timing = advance_world_time(session, 0 if interrupted else (480 if rest_type == "long" else 60), source_action_id=plan.id, resting=True, requires_sleep=rest_type == "long")
     interrupted = interrupted or timing["interrupted"]
     state = read_gameplay_state(session)

@@ -25,6 +25,7 @@ from services.spell_identity_service import identity_for_id
 
 ACTIVE = {'casting', 'ready'}
 PREFIX = '长时施法: '
+TERMINAL_DETAIL_LIMIT = 16
 
 
 def _ledger(session):
@@ -33,7 +34,21 @@ def _ledger(session):
 
 def _save(session, record):
     state = read_gameplay_state(session)
+    # Retention follows terminal writes, not original start order: a long-running
+    # cast must not evict its own fresh receipt behind newer completed attempts.
+    state.adjudication.long_castings.pop(record.id, None)
     state.adjudication.long_castings[record.id] = record
+    detailed = [row for row in state.adjudication.long_castings.values()
+                if row.phase not in ACTIVE and row.archived_rounds is None]
+    for old in detailed[:-TERMINAL_DETAIL_LIMIT]:
+        # Keep the request identity/fingerprint forever, but not hundreds of
+        # interval IDs, private targets and a full effect receipt for every cast.
+        old.archived_rounds = old.credited_rounds
+        old.action_credits = {}
+        old.target_ids = []
+        old.schedule = None
+        if old.phase == 'completed':
+            old.receipt, old.receipt_evicted = None, True
     write_gameplay_state(session, state)
 
 
@@ -177,6 +192,8 @@ async def finish_long_casting(db, session, caster, casting_id, *, resolve):
     """
     record = reconcile_long_casting(session, caster, casting_id)
     if record.phase == 'completed':
+        if record.receipt_evicted:
+            raise HTTPException(409, '这次施法已经结算，详细回执已过期；请刷新当前状态，不会重复施法或扣费。')
         return deepcopy(record.receipt)
     if record.phase != 'ready':
         raise HTTPException(409, '本次施法尚未完成或已经中断；未支付法术费用。')
@@ -184,7 +201,8 @@ async def finish_long_casting(db, session, caster, casting_id, *, resolve):
     if action_blocking_reasons(caster):
         cancel_long_casting(session, caster, casting_id, reason='cannot_continue')
         raise HTTPException(409, '角色已无法继续这次施法；未支付法术费用。')
-    async with db.begin_nested():
+    from services.database_savepoint_service import transactional_savepoint
+    async with transactional_savepoint(db):
         # Retire the casting hold before the executor starts a resulting spell's
         # concentration. Its linked cleanup must not interrupt this completion.
         record.phase, record.receipt = 'completed', {}

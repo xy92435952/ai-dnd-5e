@@ -86,22 +86,8 @@ async def armor_options(db, session, caster, *, disabled_reason=None, combat=Non
 
 async def advance_exploration_action(db, session, source_id):
     """One six-second action; retain fractions without rounding each cast to a minute."""
-    from services.gameplay_domain import read_gameplay_state, write_gameplay_state
-    from services.world_state_service import advance_world_time
-    from services.combat_condition_duration_service import tick_character_conditions
-    state = read_gameplay_state(session)
-    rounds = state.world.clock.subminute_rounds + 1
-    state.world.clock.subminute_rounds = rounds % 10
-    state.rests.preparation_windows.clear()
-    write_gameplay_state(session, state)
-    if rounds >= 10:
-        advance_world_time(session, rounds // 10, source_action_id=source_id)
-    from services.stoneskin_service import advance_encounter_stoneskin_time
-    await advance_encounter_stoneskin_time(db, session, elapsed_rounds=1)
-    for member in await CharacterRoster(db, session).party():
-        tick_character_conditions(member, turn_end=False)
-        from services.stoneskin_service import advance_stoneskin_clock
-        await advance_stoneskin_clock(db, session, member)
+    from services.exploration_interval_service import advance_exploration_interval
+    return await advance_exploration_interval(db, session, source_id)
 
 
 async def resolve_armor_command(db, session, caster, req, *, combat=None):
@@ -132,6 +118,8 @@ async def resolve_armor_command(db, session, caster, req, *, combat=None):
         if reason := target_error(session, caster, target):
             raise HTTPException(400, reason)
         material_plan = await plan_session_spell_material(db, session, caster, spell)
+        from services.long_casting_action_service import stop_casting_for_activity
+        await stop_casting_for_activity(db, session, caster, activity='other_action')
         free = magic_initiate_spell_resource(caster, spell_name=SPELL, spell=spell, spell_level=req.spell_level)
         if free and free['uses_remaining'] > 0:
             consume_magic_initiate_spell_use(caster)
@@ -150,6 +138,9 @@ async def resolve_armor_command(db, session, caster, req, *, combat=None):
             raise HTTPException(400, '只能解除自己施放且仍在持续的魔法护甲。')
         if req.effect_id != effect_id(target, effect):
             raise HTTPException(409, '这次魔法护甲已改变，请刷新后重新选择；未消耗动作。')
+        if not combat:
+            from services.long_casting_action_service import stop_casting_for_activity
+            await stop_casting_for_activity(db, session, caster, activity='other_action')
         end_mage_armor(target)
         if combat:
             turn['action_used'] = True
