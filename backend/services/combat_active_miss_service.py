@@ -1,5 +1,6 @@
 """Keep a missed active attack open until its Riposte and child choices finish."""
 from copy import deepcopy
+from contextlib import nullcontext
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -44,7 +45,7 @@ def public_miss_state(state):
     return result
 
 
-async def finish_active_miss(db, *, session_id, req, user_id, resolve_reaction):
+async def finish_active_miss(db, *, session_id, req, user_id, resolve_reaction, saved_defense=False):
     from api.deps import get_session_or_404, assert_session_access
     from api.combat._shared import _broadcast_combat, _project_combat_event_for_user
     from schemas.ws_events import CombatUpdate
@@ -55,12 +56,16 @@ async def finish_active_miss(db, *, session_id, req, user_id, resolve_reaction):
     session = await get_session_or_404(session_id, db)
     await assert_session_access(session, user_id, db)
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
+    if not saved_defense and combat:
+        from services.riposte_defense_counterspell_service import owns_defense_request
+        if await owns_defense_request(db, session, combat, get_turn_state(combat, req.character_id), req):
+            return await resolve_reaction(session_id, req, db, user_id)
     frames = [(actor_id, state[FRAME]) for actor_id, state in (combat.turn_states or {}).items()
         if state.get(FRAME)] if combat else []
     if not frames:
         return await resolve_reaction(session_id, req, db, user_id)
     payload, key = reaction_command_payload(req), f'reaction:{req.pending_reaction_id}'
-    replay = await replay_for_current_operator(db, session, user_id, key, payload)
+    replay = None if saved_defense else await replay_for_current_operator(db, session, user_id, key, payload)
     if replay is not None:
         return await _project_combat_event_for_user(db, session, user_id, replay)
     actor_id, frame = frames[0]
@@ -71,13 +76,14 @@ async def finish_active_miss(db, *, session_id, req, user_id, resolve_reaction):
         raise HTTPException(409, '原攻击参与者已不属于当前战役。')
     saved_check = get_turn_state(combat, req.character_id).get('pending_indomitable') or {}
     check_origin = (((saved_check.get('continuation') or {}).get('pending_hit') or {}).get('riposte_origin') or {}).get('key')
-    with atomic_combat_batch(db):
+    from services.state_revision_service import COMBAT_BATCH_KEY
+    with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         response = await resolve_reaction(session_id, req, db, user_id)
         frame = deepcopy(get_turn_state(combat, actor_id)[FRAME])
         frame['receipts'].append({'key': key, 'actor_id': req.character_id, 'payload': payload})
         projected = await project_pending_reactions(db, combat)
         prompts = [state[name] for state in projected.values() for name in
-            ('pending_riposte', 'pending_weapon_dice', 'pending_protection', 'pending_attack_reaction', 'pending_indomitable', 'pending_reaction_save')
+            ('pending_riposte', 'pending_weapon_dice', 'pending_protection', 'pending_attack_reaction', 'pending_spell_reaction', 'pending_indomitable', 'pending_reaction_save')
             if state.get(name)]
         prompt = next((item for item in prompts if item.get('reactor_character_id') == req.character_id), None)
         prompt = prompt or next(iter(prompts), None)
@@ -92,6 +98,7 @@ async def finish_active_miss(db, *, session_id, req, user_id, resolve_reaction):
             over, outcome = await check_and_cleanup_combat_outcome(db, session=session, session_id=session.id,
                 enemies=list((session.game_state or {}).get('enemies', [])), check_combat_over=CombatService().check_combat_over)
         waiting = {'pending_save': bool(prompts), 'pending_riposte': bool(prompts), 'reaction_prompt': prompt,
+            'pending_counterspell': bool(prompt and prompt.get('instant_spell_id')),
             'attack_roll_resumed': True,
             'combat_id': str(combat.id), 'combat_revision': combat_revision_after_commit(db, session),
             'combat_over': over, 'outcome': outcome}

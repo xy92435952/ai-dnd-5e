@@ -40,6 +40,9 @@ def supports(incoming, combat):
     from services.commanders_defense_counterspell_service import supports as commanders_supports
     if commanders_supports(incoming, combat):
         return True
+    from services.riposte_defense_counterspell_service import supports as riposte_supports
+    if riposte_supports(incoming, combat):
+        return True
     # Fail closed for contextual attacks: their parent owns additional state.
     if any(key.endswith('_owner_id') or key.startswith(('movement_', 'active_', 'ready_'))
             or key in {'damage_source', 'deferred_hit_effects', 'continuation'} for key in incoming):
@@ -82,6 +85,10 @@ async def stage(db, session, combat, caster, req, incoming, payload):
             from services.commanders_defense_counterspell_service import supports as commanders_supports, capture_parent
             if commanders_supports(incoming, combat):
                 parent = capture_parent(combat, incoming, payload)
+            else:
+                from services.riposte_defense_counterspell_service import supports as riposte_supports, capture_parent
+                if riposte_supports(incoming, combat):
+                    parent = capture_parent(combat, incoming, payload)
     kind = req.reaction_type
     payment = await pay_defense_spell(db, session, caster, req, incoming)
     identity = str(uuid4())
@@ -102,6 +109,9 @@ async def stage(db, session, combat, caster, req, incoming, payload):
 
 
 async def continue_cast(db, session, combat, window):
+    if window.cast_state.get('parent_kind') == 'riposte_hit':
+        from services.riposte_defense_counterspell_service import continue_cast as continue_riposte
+        return await continue_riposte(db, session, combat, window)
     if window.cast_state.get('parent_kind') == 'commanders_hit':
         from services.commanders_defense_counterspell_service import continue_cast as continue_commanders
         return await continue_commanders(db, session, combat, window)

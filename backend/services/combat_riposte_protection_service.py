@@ -83,6 +83,13 @@ def waiting_response(db, session, combat, actor, req, frame, *, prompt=None, can
 async def finish_riposte_protection(session_id, req, db, user_id, *, resolve_reaction):
     from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
+    if combat:
+        from api.deps import get_session_or_404, assert_session_access
+        from services.riposte_defense_counterspell_service import owns_defense_request
+        session = await get_session_or_404(session_id, db)
+        await assert_session_access(session, user_id, db)
+        if await owns_defense_request(db, session, combat, get_turn_state(combat, req.character_id), req):
+            return await resolve_reaction(session_id, req, db, user_id)
     own_batch = bool(combat and any(state.get(FRAME, {}).get('weapon_dice')
         for state in (combat.turn_states or {}).values()) and not db.sync_session.info.get(COMBAT_BATCH_KEY))
     if not own_batch:
@@ -126,7 +133,7 @@ async def finish_riposte_protection(session_id, req, db, user_id, *, resolve_rea
     return result
 
 
-async def _finish_riposte_protection(session_id, req, db, user_id, *, resolve_reaction):
+async def _finish_riposte_protection(session_id, req, db, user_id, *, resolve_reaction, saved_defense=False):
     """Runs inside the existing movement/Commander batch, before that parent resumes."""
     from api.deps import get_session_or_404, assert_session_access
     from api.combat._shared import _project_combat_event_for_user
@@ -141,7 +148,7 @@ async def _finish_riposte_protection(session_id, req, db, user_id, *, resolve_re
     if not frames:
         return await resolve_reaction(session_id, req, db, user_id)
     payload, key = reaction_command_payload(req), f'reaction:{req.pending_reaction_id}'
-    replay = await replay_for_current_operator(db, session, user_id, key, payload)
+    replay = None if saved_defense else await replay_for_current_operator(db, session, user_id, key, payload)
     if replay is not None:
         return await _project_combat_event_for_user(db, session, user_id, replay)
     actor_id, frame = frames[0]
@@ -169,9 +176,14 @@ async def _finish_riposte_protection(session_id, req, db, user_id, *, resolve_re
     projected = await project_pending_reactions(db, combat)
     prompts = []
     for state in projected.values():
-        for name in ('pending_weapon_dice', 'pending_protection', 'pending_attack_reaction', 'pending_indomitable'):
+        for name in ('pending_weapon_dice', 'pending_protection', 'pending_attack_reaction', 'pending_spell_reaction', 'pending_indomitable'):
             pending = state.get(name) or {}
             saved_origin = pending.get('riposte_origin') or ((pending.get('continuation') or {}).get('pending_hit') or {}).get('riposte_origin') or {}
+            if pending.get('instant_spell_id'):
+                from services.instant_counterspell_service import windows
+                window = windows(session).get(pending['instant_spell_id'])
+                if window and window.cast_state.get('parent_kind') == 'riposte_hit':
+                    saved_origin = window.pending_snapshot.get('riposte_origin') or {}
             if (name == 'pending_protection' and pending.get('parent_kind') == 'riposte'
                     and pending.get('attacker_id') == actor_id) or saved_origin.get('key') == origin['key'] or (
                     name == 'pending_weapon_dice' and pending.get('weapon_dice_parent') == 'riposte'
@@ -186,6 +198,7 @@ async def _finish_riposte_protection(session_id, req, db, user_id, *, resolve_re
             await refresh_riposte_receipt(db, session, combat, origin, reactor_id=req.character_id,
                 concentration_check=response.get('concentration_check'))
     waiting = {'pending_save': bool(prompts), 'reaction_prompt': prompt,
+        'pending_counterspell': bool(prompt and prompt.get('instant_spell_id')),
         'awaiting_attack': frame['phase'] in {'before_attack', 'weapon_dice'}, 'combat_revision': combat_revision_after_commit(db, session)}
     for receipt in [origin, *frame['receipts']]:
         record = combat_receipt(session, receipt['key'])
