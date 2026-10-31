@@ -1,0 +1,93 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, expect, it, vi } from 'vitest'
+import LongCastingPanel from '../LongCastingPanel'
+import { gameApi } from '../../api/client'
+
+vi.mock('../../api/client', () => ({ gameApi: {
+  longCastingView: vi.fn(), longCastingCommand: vi.fn(), pendingLongCasting: vi.fn(), recoverLongCasting: vi.fn(),
+} }))
+const target = { item_id: 'key', break_id: 'split' }
+const idle = { known: true, character_id: 'hero', session_revision: 0,
+  clock: { mode: 'exploration', expected_world_tick: 0 },
+  targets: [{ target, name: '折断的钥匙', description: '钥匙柄的一处裂口' }], casting: null }
+const progress = { ...idle, session_revision: 1, targets: [], casting: {
+  casting_id: 'cast-1', spell_name: '修复术', phase: 'casting', credited_rounds: 4, required_rounds: 10, awaiting_reaction: false,
+} }
+const props = { sessionId: 'save', characterId: 'hero', userId: 'user', revision: 0 }
+beforeEach(() => {
+  vi.resetAllMocks()
+  gameApi.longCastingView.mockResolvedValue(idle)
+  gameApi.pendingLongCasting.mockReturnValue(null)
+})
+
+it('starts the selected real break and shows saved progress', async () => {
+  const onChanged = vi.fn()
+  gameApi.longCastingCommand.mockResolvedValue({ view: progress })
+  render(<LongCastingPanel {...props} onChanged={onChanged} />)
+  fireEvent.click(await screen.findByText('修复术 · 修补物品'))
+  fireEvent.click(screen.getByRole('radio'))
+  fireEvent.click(screen.getByRole('button', { name: '开始修复术' }))
+  await waitFor(() => expect(gameApi.longCastingCommand).toHaveBeenCalledWith('save', 'hero', 'user', 'start', {
+    spell_name: '5e_2014:spell:mending', target,
+  }))
+  expect(await screen.findByRole('progressbar')).toHaveAttribute('value', '4')
+  expect(onChanged).toHaveBeenCalledTimes(1)
+})
+
+it('restores a pending cast and lets its current operator continue or stop it', async () => {
+  gameApi.longCastingView.mockResolvedValue(progress)
+  gameApi.longCastingCommand.mockResolvedValue({ view: { ...progress, casting: { ...progress.casting, phase: 'interrupted', interruption_reason: 'cancelled' } } })
+  render(<LongCastingPanel {...props} />)
+  expect(await screen.findByRole('button', { name: '继续施法（6 秒）' })).toBeEnabled()
+  fireEvent.click(screen.getByRole('button', { name: '停止施法' }))
+  await waitFor(() => expect(gameApi.longCastingCommand).toHaveBeenCalledWith('save', 'hero', 'user', 'cancel', { casting_id: 'cast-1' }))
+  expect(await screen.findByText(/已经经过的时间和使用的资源保留/)).toBeVisible()
+})
+
+it('keeps the original retry available while blocking new actions', async () => {
+  gameApi.pendingLongCasting.mockReturnValue('saved-command')
+  gameApi.longCastingView.mockResolvedValue(progress)
+  gameApi.recoverLongCasting.mockResolvedValue({ view: progress })
+  render(<LongCastingPanel {...props} />)
+  await screen.findByRole('progressbar')
+  expect(screen.getByRole('button', { name: '继续施法（6 秒）' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: '停止施法' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: '取回施法结果' }))
+  await waitFor(() => expect(gameApi.recoverLongCasting).toHaveBeenCalledWith('save', 'hero', 'user'))
+})
+
+it('waits for reactions before allowing the last repair effect', async () => {
+  gameApi.longCastingView.mockResolvedValue({ ...progress, casting: { ...progress.casting,
+    phase: 'ready', credited_rounds: 10, awaiting_reaction: true }, continue_disabled_reason: '等待反制选择。' })
+  render(<LongCastingPanel {...props} />)
+  expect(await screen.findByRole('button', { name: '确认修复结果' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: '停止施法' })).toBeEnabled()
+})
+
+it('keeps the result visible after the last spell step and on reload', async () => {
+  const completed = { ...idle, session_revision: 2, casting: { ...progress.casting,
+    phase: 'completed', credited_rounds: 10, target_name: '折断的钥匙' } }
+  gameApi.longCastingView.mockResolvedValue(progress)
+  gameApi.longCastingCommand.mockResolvedValue({ view: completed })
+  const panel = render(<LongCastingPanel {...props} />)
+  fireEvent.click(await screen.findByRole('button', { name: '继续施法（6 秒）' }))
+  expect(await screen.findByText('已修复折断的钥匙的一处破损。')).toBeVisible()
+  panel.unmount()
+  gameApi.longCastingView.mockResolvedValue(completed)
+  render(<LongCastingPanel {...props} />)
+  expect(await screen.findByText('已修复折断的钥匙的一处破损。')).toBeVisible()
+})
+
+it('does not replace newer progress with a late command read', async () => {
+  let resolve
+  gameApi.longCastingView.mockResolvedValue(progress)
+  gameApi.longCastingCommand.mockImplementation(() => new Promise(done => { resolve = done }))
+  const panel = render(<LongCastingPanel {...props} />)
+  fireEvent.click(await screen.findByRole('button', { name: '继续施法（6 秒）' }))
+  gameApi.longCastingView.mockResolvedValue({ ...progress, session_revision: 3,
+    casting: { ...progress.casting, credited_rounds: 7 } })
+  panel.rerender(<LongCastingPanel {...props} revision={3} />)
+  await waitFor(() => expect(screen.getByRole('progressbar')).toHaveAttribute('value', '7'))
+  await act(async () => resolve({ view: { ...progress, session_revision: 2, casting: { ...progress.casting, credited_rounds: 5 } } }))
+  expect(screen.getByRole('progressbar')).toHaveAttribute('value', '7')
+})

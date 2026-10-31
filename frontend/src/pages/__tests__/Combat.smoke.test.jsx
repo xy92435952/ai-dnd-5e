@@ -128,6 +128,7 @@ const {
 
 vi.mock('../../api/client', () => ({
   gameApi: {
+    longCastingView: vi.fn().mockResolvedValue({ known: false, casting: null }),
     getCombat: getCombatMock,
     getSession: getSessionMock,
     setCharacterController: setControllerMock,

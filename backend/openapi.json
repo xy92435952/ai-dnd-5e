@@ -662,6 +662,122 @@
         "title": "CancelExplorationActivity",
         "type": "object"
       },
+      "CastingClockView": {
+        "properties": {
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
+          "expected_world_tick": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected World Tick"
+          },
+          "mode": {
+            "enum": [
+              "combat",
+              "exploration"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "title": "CastingClockView",
+        "type": "object"
+      },
+      "CastingProgressView": {
+        "properties": {
+          "awaiting_reaction": {
+            "title": "Awaiting Reaction",
+            "type": "boolean"
+          },
+          "casting_id": {
+            "title": "Casting Id",
+            "type": "string"
+          },
+          "credited_rounds": {
+            "title": "Credited Rounds",
+            "type": "integer"
+          },
+          "interruption_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interruption Reason"
+          },
+          "phase": {
+            "enum": [
+              "casting",
+              "ready",
+              "completed",
+              "interrupted"
+            ],
+            "title": "Phase",
+            "type": "string"
+          },
+          "required_rounds": {
+            "title": "Required Rounds",
+            "type": "integer"
+          },
+          "spell_name": {
+            "title": "Spell Name",
+            "type": "string"
+          },
+          "target_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Name"
+          }
+        },
+        "required": [
+          "casting_id",
+          "spell_name",
+          "phase",
+          "credited_rounds",
+          "required_rounds",
+          "awaiting_reaction"
+        ],
+        "title": "CastingProgressView",
+        "type": "object"
+      },
       "CharacterBrief": {
         "additionalProperties": true,
         "description": "对应 api.deps.char_brief(Character) 的返回。",
@@ -4666,6 +4782,235 @@
         "title": "LoginRequest",
         "type": "object"
       },
+      "LongCastingCancel": {
+        "additionalProperties": false,
+        "properties": {
+          "casting_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Casting Id",
+            "type": "string"
+          },
+          "character_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Character Id",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "character_id",
+          "casting_id"
+        ],
+        "title": "LongCastingCancel",
+        "type": "object"
+      },
+      "LongCastingResult": {
+        "properties": {
+          "awaiting_reaction": {
+            "title": "Awaiting Reaction",
+            "type": "boolean"
+          },
+          "casting_id": {
+            "title": "Casting Id",
+            "type": "string"
+          },
+          "combat_revision": {
+            "title": "Combat Revision",
+            "type": "integer"
+          },
+          "credited_rounds": {
+            "title": "Credited Rounds",
+            "type": "integer"
+          },
+          "phase": {
+            "enum": [
+              "casting",
+              "ready",
+              "completed",
+              "interrupted"
+            ],
+            "title": "Phase",
+            "type": "string"
+          },
+          "session_revision": {
+            "title": "Session Revision",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "casting_id",
+          "phase",
+          "credited_rounds",
+          "awaiting_reaction",
+          "session_revision",
+          "combat_revision"
+        ],
+        "title": "LongCastingResult",
+        "type": "object"
+      },
+      "LongCastingStep": {
+        "additionalProperties": false,
+        "properties": {
+          "casting_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Casting Id",
+            "type": "string"
+          },
+          "character_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Character Id",
+            "type": "string"
+          },
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
+          "expected_world_tick": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected World Tick"
+          },
+          "mode": {
+            "enum": [
+              "combat",
+              "exploration"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "character_id",
+          "mode",
+          "casting_id"
+        ],
+        "title": "LongCastingStep",
+        "type": "object"
+      },
+      "LongCastingView": {
+        "properties": {
+          "casting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CastingProgressView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "character_id": {
+            "title": "Character Id",
+            "type": "string"
+          },
+          "clock": {
+            "$ref": "#/components/schemas/CastingClockView"
+          },
+          "combat_revision": {
+            "title": "Combat Revision",
+            "type": "integer"
+          },
+          "continue_disabled_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Continue Disabled Reason"
+          },
+          "known": {
+            "title": "Known",
+            "type": "boolean"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          },
+          "session_revision": {
+            "title": "Session Revision",
+            "type": "integer"
+          },
+          "start_disabled_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start Disabled Reason"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/MendingCandidate"
+            },
+            "title": "Targets",
+            "type": "array"
+          }
+        },
+        "required": [
+          "character_id",
+          "session_revision",
+          "combat_revision",
+          "known",
+          "clock"
+        ],
+        "title": "LongCastingView",
+        "type": "object"
+      },
       "MageArmorCommand": {
         "additionalProperties": false,
         "properties": {
@@ -4970,6 +5315,173 @@
           "role"
         ],
         "title": "MemberInfo",
+        "type": "object"
+      },
+      "MendingCandidate": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MendingTarget"
+              },
+              {
+                "$ref": "#/components/schemas/MendingWorldTarget"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "required": [
+          "target",
+          "name",
+          "description"
+        ],
+        "title": "MendingCandidate",
+        "type": "object"
+      },
+      "MendingStart": {
+        "additionalProperties": false,
+        "properties": {
+          "character_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Character Id",
+            "type": "string"
+          },
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
+          "expected_world_tick": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected World Tick"
+          },
+          "mode": {
+            "enum": [
+              "combat",
+              "exploration"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "spell_name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Spell Name",
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MendingTarget"
+              },
+              {
+                "$ref": "#/components/schemas/MendingWorldTarget"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "required": [
+          "request_id",
+          "character_id",
+          "mode",
+          "spell_name",
+          "target"
+        ],
+        "title": "MendingStart",
+        "type": "object"
+      },
+      "MendingTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "break_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Break Id",
+            "type": "string"
+          },
+          "item_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Item Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "break_id"
+        ],
+        "title": "MendingTarget",
+        "type": "object"
+      },
+      "MendingWorldTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "break_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Break Id",
+            "type": "string"
+          },
+          "entity_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "world",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "entity_id",
+          "break_id"
+        ],
+        "title": "MendingWorldTarget",
         "type": "object"
       },
       "ModuleDetail": {
@@ -13570,6 +14082,236 @@
           }
         },
         "summary": "Ai Takeover Action",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/casting/cancel": {
+      "post": {
+        "operationId": "cancel_casting_game_sessions__session_id__casting_cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LongCastingCancel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LongCastingResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Casting",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/casting/continue": {
+      "post": {
+        "operationId": "continue_casting_game_sessions__session_id__casting_continue_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LongCastingStep"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LongCastingResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Continue Casting",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/casting/start": {
+      "post": {
+        "operationId": "start_casting_game_sessions__session_id__casting_start_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MendingStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LongCastingResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Start Casting",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/casting/{character_id}": {
+      "get": {
+        "operationId": "get_casting_view_game_sessions__session_id__casting__character_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LongCastingView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Casting View",
         "tags": [
           "game"
         ]

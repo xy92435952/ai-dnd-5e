@@ -75,6 +75,7 @@ const {
 
 vi.mock('../../api/client', () => ({
   gameApi: {
+    longCastingView: vi.fn().mockResolvedValue({ known: false, casting: null }),
     getSession: getSessionMock,
     pendingAction: pendingActionMock,
     retryableAction: retryableActionMock,

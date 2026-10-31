@@ -1,0 +1,19 @@
+.long-casting-panel { margin: .65rem 0; padding: .75rem 1rem; max-width: 100%; }
+.long-casting-panel summary { cursor: pointer; color: var(--gold, #d8bd7a); font-weight: 700; }
+.long-casting-content { display: grid; gap: .65rem; padding-top: .75rem; overflow-wrap: anywhere; }
+.long-casting-content p { margin: 0; }
+.long-casting-content fieldset { display: grid; gap: .5rem; min-width: 0; border: 1px solid #776543; padding: .65rem; }
+.long-casting-content label { display: flex; align-items: flex-start; gap: .65rem; padding: .5rem; cursor: pointer; }
+.long-casting-content label span { display: grid; gap: .25rem; min-width: 0; }
+.long-casting-content label:has(input:checked) { outline: 1px solid var(--gold, #d8bd7a); background: #d8bd7a12; }
+.long-casting-content input { flex: 0 0 auto; margin-top: .25rem; }
+.long-casting-content progress { width: 100%; height: .65rem; appearance: none; border: 0; border-radius: 4px; overflow: hidden; background: #252d2c; accent-color: var(--gold, #d8bd7a); }
+.long-casting-content progress::-webkit-progress-bar { background: #252d2c; }
+.long-casting-content progress::-webkit-progress-value { background: var(--gold, #d8bd7a); }
+.long-casting-content progress::-moz-progress-bar { background: var(--gold, #d8bd7a); }
+.long-casting-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.long-casting-content button { min-height: 44px; white-space: normal; }
+@media (max-width: 480px) {
+  .long-casting-panel { padding: .65rem; }
+  .long-casting-actions > button { flex: 1 1 140px; }
+}

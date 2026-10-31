@@ -1,0 +1,127 @@
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { gameApi } from '../api/client'
+import './LongCastingPanel.css'
+
+const subscribe = callback => {
+  window.addEventListener('long-casting-change', callback)
+  return () => window.removeEventListener('long-casting-change', callback)
+}
+const stopReasons = {
+  cancelled: '已停止施法，已经经过的时间和使用的资源保留。',
+  counterspelled: '施法被反制，物品尚未修复。',
+  missed_casting_turn: '上一回合未继续施法，需要重新开始。',
+  concentration_ended: '专注已结束，需要重新开始施法。',
+  spell_state_changed: '目标、材料或施法条件已变化，本次施法中断。',
+}
+
+export default function LongCastingPanel({ sessionId, characterId, userId, revision, disabled = false, onChanged }) {
+  const [view, setView] = useState(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [selected, setSelected] = useState('')
+  const sequence = useRef(0), alive = useRef(true), inFlight = useRef(false)
+  const changed = useRef(onChanged)
+  changed.current = onChanged
+  const pending = useSyncExternalStore(subscribe,
+    () => gameApi.pendingLongCasting?.(sessionId, characterId, userId) || null)
+  const acceptView = useCallback(fresh => setView(previous => previous && fresh &&
+    Number(previous.session_revision) > Number(fresh.session_revision) ? previous : fresh), [])
+  const refresh = useCallback(async (offset = 0) => {
+    const token = ++sequence.current
+    try {
+      const fresh = await gameApi.longCastingView(sessionId, characterId, offset)
+      if (alive.current && token === sequence.current) {
+        acceptView(fresh)
+        setError('')
+      }
+    } catch (problem) {
+      if (alive.current && token === sequence.current) {
+        if ([403, 404].includes(problem.status)) setView(null)
+        setError(problem.message)
+      }
+    }
+  }, [sessionId, characterId, acceptView])
+  useEffect(() => {
+    alive.current = true
+    if (sessionId && characterId && userId) refresh()
+    return () => { alive.current = false; sequence.current += 1 }
+  }, [sessionId, characterId, userId, revision, refresh])
+
+  async function execute(operation, intent) {
+    if (inFlight.current || disabled) return
+    inFlight.current = true
+    setBusy(true)
+    setError('')
+    sequence.current += 1
+    try {
+      const response = operation
+        ? await gameApi.longCastingCommand(sessionId, characterId, userId, operation, intent)
+        : await gameApi.recoverLongCasting(sessionId, characterId, userId)
+      if (!alive.current) return
+      acceptView(response.view)
+      setSelected('')
+      await changed.current?.()
+    } catch (problem) {
+      if (alive.current) {
+        setError(problem.message)
+        // A definite rejection clears the stored command, then needs a fresh
+        // target/clock view. An uncertain response keeps the original retry.
+        if (problem.status >= 400 && problem.status < 500 && ![408, 429].includes(problem.status)) {
+          await refresh()
+          if (alive.current) setError(problem.message)
+        }
+      }
+    } finally {
+      inFlight.current = false
+      if (alive.current) setBusy(false)
+    }
+  }
+
+  if (!characterId || !userId || (!view?.known && !view?.casting && !pending && !error)) return null
+  const casting = view?.casting
+  const active = casting && (['casting', 'ready'].includes(casting.phase) || casting.awaiting_reaction)
+  const target = view?.targets?.find(item => JSON.stringify(item.target) === selected)
+  const blocked = disabled || busy || Boolean(pending)
+  return <details className="long-casting-panel panel" open={Boolean(casting) || Boolean(pending) || undefined}>
+    <summary>修复术{active ? ` · ${casting.credited_rounds}/${casting.required_rounds} 轮` : ' · 修补物品'}</summary>
+    <div className="long-casting-content">
+      <p>修补可触及物件的一处破损，不恢复生命或魔力。施法需要 1 分钟及专注，开始会结束原有专注。</p>
+      {error && <p role="alert">{error}</p>}
+      {pending && <div role="status">
+        上次施法操作尚未确认。取回原结果不会重复消耗动作或时间。
+        <button type="button" className="btn-gold" disabled={disabled || busy} onClick={() => execute()}>取回施法结果</button>
+      </div>}
+      {casting?.phase === 'completed' && <p role="status">已修复{casting.target_name || '所选物件'}的一处破损。</p>}
+      {casting?.phase === 'interrupted' && <p role="status">{stopReasons[casting.interruption_reason] || '本次施法已中断，已耗时间保留。'}</p>}
+      {active ? <>
+        <progress aria-label="修复术施法进度" value={casting.credited_rounds} max={casting.required_rounds} />
+        <p role="status">已完成 {casting.credited_rounds}/{casting.required_rounds} 轮。
+          {casting.awaiting_reaction ? '等待反制选择。' : casting.interruption_reason ? '原专注已失效，确认后结束本次施法，不消耗新动作或时间。' : view.clock.mode === 'combat' ? '每个自己的回合需要一个完整动作。' : '继续施法会推进队伍的游戏时间。'}</p>
+        {view.continue_disabled_reason && <p>{view.continue_disabled_reason}</p>}
+        <div className="long-casting-actions">
+          <button type="button" className="btn-gold" disabled={blocked || Boolean(view.continue_disabled_reason) || casting.awaiting_reaction}
+            onClick={() => execute('continue', { casting_id: casting.casting_id })}>
+            {casting.interruption_reason ? '确认施法结束' : casting.phase === 'ready' ? '确认修复结果' : `继续施法（${view.clock.mode === 'combat' ? '动作' : '6 秒'}）`}
+          </button>
+          <button type="button" className="btn-ghost" disabled={blocked}
+            onClick={() => execute('cancel', { casting_id: casting.casting_id })}>停止施法</button>
+        </div>
+      </> : <>
+        <fieldset disabled={blocked}>
+          <legend>选择要修补的破损</legend>
+          {(view?.targets || []).map(item => <label key={JSON.stringify(item.target)}>
+            <input type="radio" name={`mending-${characterId}`} checked={selected === JSON.stringify(item.target)}
+              onChange={() => setSelected(JSON.stringify(item.target))} />
+            <span><strong>{item.name}</strong><small>{item.description}</small></span>
+          </label>)}
+        </fieldset>
+        {!view?.targets?.length && <p>当前没有可修补的目标。需要可触及、部件齐全且各方向不超过 1 尺的明确破损。</p>}
+        {view?.next_offset != null && <button type="button" disabled={blocked} onClick={() => refresh(view.next_offset)}>下一页目标</button>}
+        {view?.start_disabled_reason && <p>{view.start_disabled_reason}</p>}
+        <button type="button" className="btn-gold" disabled={blocked || !target || Boolean(view?.start_disabled_reason)}
+          onClick={() => execute('start', { spell_name: '5e_2014:spell:mending', target: target.target })}>开始修复术</button>
+      </>}
+      <button type="button" className="btn-ghost" disabled={busy} onClick={() => refresh()}>刷新施法状态</button>
+    </div>
+  </details>
+}

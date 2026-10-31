@@ -1654,6 +1654,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/game/sessions/{session_id}/casting/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Casting */
+        post: operations["cancel_casting_game_sessions__session_id__casting_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/game/sessions/{session_id}/casting/continue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Continue Casting */
+        post: operations["continue_casting_game_sessions__session_id__casting_continue_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/game/sessions/{session_id}/casting/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Casting */
+        post: operations["start_casting_game_sessions__session_id__casting_start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/game/sessions/{session_id}/casting/{character_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Casting View */
+        get: operations["get_casting_view_game_sessions__session_id__casting__character_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/game/sessions/{session_id}/characters/{character_id}/controller": {
         parameters: {
             query?: never;
@@ -2419,6 +2487,42 @@ export interface components {
         CancelExplorationActivity: {
             /** Activity Id */
             activity_id: string;
+        };
+        /** CastingClockView */
+        CastingClockView: {
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
+            /** Expected World Tick */
+            expected_world_tick?: number | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "combat" | "exploration";
+        };
+        /** CastingProgressView */
+        CastingProgressView: {
+            /** Awaiting Reaction */
+            awaiting_reaction: boolean;
+            /** Casting Id */
+            casting_id: string;
+            /** Credited Rounds */
+            credited_rounds: number;
+            /** Interruption Reason */
+            interruption_reason?: string | null;
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "casting" | "ready" | "completed" | "interrupted";
+            /** Required Rounds */
+            required_rounds: number;
+            /** Spell Name */
+            spell_name: string;
+            /** Target Name */
+            target_name?: string | null;
         };
         /**
          * CharacterBrief
@@ -4074,6 +4178,74 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** LongCastingCancel */
+        LongCastingCancel: {
+            /** Casting Id */
+            casting_id: string;
+            /** Character Id */
+            character_id: string;
+            /** Request Id */
+            request_id: string;
+        };
+        /** LongCastingResult */
+        LongCastingResult: {
+            /** Awaiting Reaction */
+            awaiting_reaction: boolean;
+            /** Casting Id */
+            casting_id: string;
+            /** Combat Revision */
+            combat_revision: number;
+            /** Credited Rounds */
+            credited_rounds: number;
+            /**
+             * Phase
+             * @enum {string}
+             */
+            phase: "casting" | "ready" | "completed" | "interrupted";
+            /** Session Revision */
+            session_revision: number;
+        };
+        /** LongCastingStep */
+        LongCastingStep: {
+            /** Casting Id */
+            casting_id: string;
+            /** Character Id */
+            character_id: string;
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
+            /** Expected World Tick */
+            expected_world_tick?: number | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "combat" | "exploration";
+            /** Request Id */
+            request_id: string;
+        };
+        /** LongCastingView */
+        LongCastingView: {
+            casting?: components["schemas"]["CastingProgressView"] | null;
+            /** Character Id */
+            character_id: string;
+            clock: components["schemas"]["CastingClockView"];
+            /** Combat Revision */
+            combat_revision: number;
+            /** Continue Disabled Reason */
+            continue_disabled_reason?: string | null;
+            /** Known */
+            known: boolean;
+            /** Next Offset */
+            next_offset?: number | null;
+            /** Session Revision */
+            session_revision: number;
+            /** Start Disabled Reason */
+            start_disabled_reason?: string | null;
+            /** Targets */
+            targets?: components["schemas"]["MendingCandidate"][];
+        };
         /** MageArmorCommand */
         MageArmorCommand: {
             /** Combat Id */
@@ -4162,6 +4334,56 @@ export interface components {
             user_id: string;
             /** Username */
             username: string;
+        };
+        /** MendingCandidate */
+        MendingCandidate: {
+            /** Description */
+            description: string;
+            /** Name */
+            name: string;
+            /** Target */
+            target: components["schemas"]["MendingTarget"] | components["schemas"]["MendingWorldTarget"];
+        };
+        /** MendingStart */
+        MendingStart: {
+            /** Character Id */
+            character_id: string;
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
+            /** Expected World Tick */
+            expected_world_tick?: number | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "combat" | "exploration";
+            /** Request Id */
+            request_id: string;
+            /** Spell Name */
+            spell_name: string;
+            /** Target */
+            target: components["schemas"]["MendingTarget"] | components["schemas"]["MendingWorldTarget"];
+        };
+        /** MendingTarget */
+        MendingTarget: {
+            /** Break Id */
+            break_id: string;
+            /** Item Id */
+            item_id: string;
+        };
+        /** MendingWorldTarget */
+        MendingWorldTarget: {
+            /** Break Id */
+            break_id: string;
+            /** Entity Id */
+            entity_id: string;
+            /**
+             * Kind
+             * @constant
+             */
+            kind: "world";
         };
         /**
          * ModuleDetail
@@ -8825,6 +9047,146 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlayerActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_casting_game_sessions__session_id__casting_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LongCastingCancel"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LongCastingResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    continue_casting_game_sessions__session_id__casting_continue_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LongCastingStep"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LongCastingResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_casting_game_sessions__session_id__casting_start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MendingStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LongCastingResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_casting_view_game_sessions__session_id__casting__character_id__get: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                session_id: string;
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LongCastingView"];
                 };
             };
             /** @description Validation Error */

@@ -1,4 +1,5 @@
 import RulesPanel from '../components/RulesPanel'
+import LongCastingPanel from '../components/LongCastingPanel'
 import { useGameMusic } from '../audio/useGameMusic'
 /**
  * Adventure — 以处境、叙事和下一步行动为中心的冒险界面
@@ -572,6 +573,10 @@ export default function Adventure() {
 
       {/* ═══ 主舞台区 ═══ */}
       <section className="adventure-main-stack" aria-label="冒险行动区">
+        {actingCharacter && <LongCastingPanel key={`${sessionId}:${myUserId}:${actingCharacter.id}`}
+          sessionId={sessionId} characterId={actingCharacter.id} userId={myUserId}
+          revision={session.session_revision} disabled={isLoading || multiplayerSyncBlocked}
+          onChanged={() => loadSession({ throwOnError: true })} />}
         {session?.pending_activity && <section aria-label="进行中的活动">
           {controlledIds.includes(session.pending_activity.character_id)
             ? <CharacterCommandRecovery key={session.pending_activity.id}

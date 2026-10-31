@@ -24,6 +24,7 @@ import { useCombatFeedback } from '../hooks/useCombatFeedback'
 import CombatHud from '../components/combat/CombatHud'
 import CombatOverlays from '../components/combat/CombatOverlays'
 import SpellConsentPanel from '../components/combat/SpellConsentPanel'
+import LongCastingPanel from '../components/LongCastingPanel'
 import { useSpellConsentCommand } from '../hooks/useSpellConsentCommand'
 import PartyControlPanel from '../components/adventure/PartyControlPanel'
 import { COMBAT_GRID } from '../utils/combatPage'
@@ -432,6 +433,15 @@ export default function Combat() {
       </div>}
 
       <SpellConsentPanel combat={combat} command={consentCommand} disabled={combatSyncBlocked || combatOver} />
+      {(session.controlled_character_ids || [effectivePlayerId]).includes(effectivePlayerId) &&
+        <LongCastingPanel key={`${sessionId}:${myUserId}:${effectivePlayerId}`}
+          sessionId={sessionId} characterId={effectivePlayerId} userId={myUserId}
+          revision={`${session.session_revision}:${session.combat_revision}`}
+          disabled={isProcessing || combatSyncBlocked || Boolean(combatOver)}
+          onChanged={async () => {
+            await loadSessionSnapshot()
+            await runtime.reloadCombat({ throwOnError: true, scheduleAi: false })
+          }} />}
 
       <MultiplayerTurnBar
         room={room}

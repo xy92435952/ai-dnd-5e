@@ -8,4 +8,10 @@ describe('formatConcentrationLabel', () => {
     expect(formatConcentrationLabel('Bless')).toBe('Bless')
     expect(formatConcentrationLabel('')).toBe('')
   })
+
+  it('shows the spell being cast without its internal concentration instance', () => {
+    expect(formatConcentrationLabel('长时施法: Mending (0123456789abcdef0123456789abcdef)')).toBe('施法中 · 修复术')
+    expect(formatConcentrationLabel('长时施法: Other spell (0123456789abcdef0123456789abcdef)')).toBe('施法中 · Other spell')
+    expect(formatConcentrationLabel('Ordinary spell (ancient)')).toBe('Ordinary spell (ancient)')
+  })
 })

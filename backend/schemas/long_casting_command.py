@@ -1,4 +1,4 @@
-"""Server command contract; no start/continue HTTP route is enabled yet."""
+"""Explicit commands bind long casting to one actor and authoritative clock."""
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -32,3 +32,10 @@ class LongCastingStep(LongCastingContext):
 class MendingStart(LongCastingContext):
     spell_name: str = Field(min_length=1, max_length=200)
     target: MendingTarget | MendingWorldTarget
+
+
+class LongCastingCancel(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    request_id: str = Field(min_length=1, max_length=100)
+    character_id: str = Field(min_length=1, max_length=100)
+    casting_id: str = Field(min_length=1, max_length=100)

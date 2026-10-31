@@ -1,0 +1,70 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createLongCastingCommands } from '../longCastingCommands'
+
+const current = (tick = 0) => ({ character_id: 'hero', known: true,
+  clock: { mode: 'exploration', expected_world_tick: tick, combat_id: null, expected_turn_token: null } })
+function setup() {
+  const data = new Map()
+  const storage = { getItem: key => data.get(key) || null, setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key) }
+  const api = { get: vi.fn().mockResolvedValue(current()), post: vi.fn().mockResolvedValue({ phase: 'casting' }) }
+  return { api, storage, commands: createLongCastingCommands(api, () => storage) }
+}
+const intent = { spell_name: 'Mending', target: { item_id: 'key', break_id: 'split' } }
+
+describe('durable long casting intent', () => {
+  it('recovers server progress after a corrupt local draft without inventing a new command', async () => {
+    const { api, storage, commands } = setup()
+    storage.setItem('long-casting:user:save:hero', '{invalid')
+    expect(commands.pending('save', 'hero', 'user')).toBeNull()
+    await commands.recover('save', 'hero', 'user')
+    expect(api.post).not.toHaveBeenCalled()
+  })
+  it('retries the identical body after a lost response despite a changed world clock', async () => {
+    const { api, commands } = setup()
+    api.post.mockRejectedValueOnce(new Error('Network Error'))
+    await expect(commands.run('save', 'hero', 'user', 'start', intent)).rejects.toThrow('Network Error')
+    const original = api.post.mock.calls[0][1]
+    expect(original.expected_world_tick).toBe(0)
+    api.get.mockResolvedValue(current(1))
+    await commands.recover('save', 'hero', 'user')
+    expect(api.post.mock.calls[1][1]).toEqual(original)
+    expect(commands.pending('save', 'hero', 'user')).toBeNull()
+  })
+
+  it('keeps confirmation pending when the mutation succeeded but the fresh read failed', async () => {
+    const { api, commands } = setup()
+    api.get.mockResolvedValueOnce(current()).mockRejectedValueOnce(new Error('refresh failed'))
+    await expect(commands.run('save', 'hero', 'user', 'start', intent)).rejects.toThrow('refresh failed')
+    expect(commands.pending('save', 'hero', 'user')).toBeTruthy()
+    await expect(commands.run('save', 'hero', 'user', 'cancel', { casting_id: 'old' })).rejects.toThrow('原结果')
+    expect(api.post).toHaveBeenCalledTimes(1)
+    await commands.recover('save', 'hero', 'user')
+    expect(api.post.mock.calls[1][1]).toEqual(api.post.mock.calls[0][1])
+  })
+
+  it('isolates saved intents by user, campaign and actor and clears a definite rejection', async () => {
+    const { api, commands } = setup()
+    api.post.mockRejectedValueOnce(new Error('lost')).mockRejectedValueOnce(Object.assign(new Error('control changed'), { status: 403 }))
+    await expect(commands.run('save', 'hero', 'old-user', 'start', intent)).rejects.toThrow('lost')
+    expect(commands.pending('save', 'hero', 'new-user')).toBeNull()
+    expect(commands.pending('other-save', 'hero', 'old-user')).toBeNull()
+    expect(commands.pending('save', 'peer', 'old-user')).toBeNull()
+    await expect(commands.recover('save', 'hero', 'old-user')).rejects.toThrow('control changed')
+    expect(commands.pending('save', 'hero', 'old-user')).toBeNull()
+  })
+
+  it('refuses a stale casting identity and suppresses rapid duplicate submissions', async () => {
+    const { api, commands } = setup()
+    api.get.mockResolvedValue({ ...current(4), casting: { casting_id: 'new-cast' } })
+    await expect(commands.run('save', 'hero', 'user', 'continue', { casting_id: 'old-cast' })).rejects.toThrow('已经变化')
+    expect(api.post).not.toHaveBeenCalled()
+    let finish
+    api.post.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    const first = commands.run('save', 'hero', 'user', 'continue', { casting_id: 'new-cast' })
+    await vi.waitFor(() => expect(api.post).toHaveBeenCalledTimes(1))
+    await expect(commands.run('save', 'hero', 'user', 'continue', { casting_id: 'new-cast' })).rejects.toThrow('请稍候')
+    finish({ phase: 'casting' })
+    await first
+    expect(api.post).toHaveBeenCalledTimes(1)
+  })
+})
