@@ -313,6 +313,8 @@ async def test_rebuke_resumes_nested_ready_movement(client, db_session, maneuver
     state = deepcopy(combat.turn_states[source])
     state['ready_action'].update(spell_name='灼热射线', spell_level=2, slot_key='2nd', slots_remaining=1,
         concentration_spell_name='准备法术: 灼热射线')
+    from services.combat_spell_reference_service import execution_identity_fields
+    state['ready_action'].update(execution_identity_fields('灼热射线'))
     combat.turn_states = {**combat.turn_states, source: state}
     if kind == 'character':
         actor = await db_session.get(Character, source)

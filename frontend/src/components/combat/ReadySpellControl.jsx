@@ -13,10 +13,10 @@ export default function ReadySpellControl({ spell, level, targetId, playerId, co
   const slot = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'][level - 1]
   const reason = disabled ? '请先完成当前操作'
     : isBanished(actor) || isBanished(target) ? '离场生物不能准备或成为触发目标'
-    : !target || targetId === playerId ? '先在棋盘选择另一名生物作为移动触发目标'
     : spell.support?.combat_mode === 'unavailable' ? '此法术尚未接入战斗效果'
     : spell.aoe || spell.teleport_range || spell.hp_pool_dice || /self|自身/i.test(String(spell.range)) ? '当前准备法术使用单个触发目标'
     : /bonus|reaction|附赠|反应/i.test(spell.casting_time || '') ? '准备法术的施法时间必须为一个动作'
+    : !target || targetId === playerId ? '先在棋盘选择另一名生物作为移动触发目标'
     : metamagic ? '准备法术暂不支持超魔组合，请选择普通施法'
     : turn.action_used ? '本回合动作已使用'
     : spell.level > 0 && turn.bonus_spell_cast ? '本回合施放附赠动作法术后只能再施放动作戏法'

@@ -304,6 +304,7 @@ async def test_counterspell_then_next_turn_hazard(client, db_session, turn_hazar
     caster.derived = calc_derived('Fighter', 19, caster.ability_scores, 'Eldritch Knight')
     caster.known_spells, caster.spell_slots = ['反制法术'], {'3rd': 3}
     enemy = {**session.game_state['enemies'][0], 'known_spells': ['火球术'], 'spell_slots': {'3rd': 1},
+        'equipment': {'gear': ['Component Pouch']},
         'derived': {'hp_max': 100, 'ac': 10, 'spell_save_dc': 14, 'spell_attack_bonus': 6}}
     session.game_state = {**session.game_state, 'enemies': [enemy]}
     combat.turn_order = [combat.turn_order[-1], combat.turn_order[1], combat.turn_order[0]]

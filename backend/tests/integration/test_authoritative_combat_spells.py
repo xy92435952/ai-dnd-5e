@@ -30,6 +30,7 @@ async def test_ai_area_spell_two_players_resume_atomically_without_another_decis
         SessionMember(session_id=session.id, user_id=sample_user.id, character_id=hero.id, role='host'),
         SessionMember(session_id=session.id, user_id=guest.id, character_id=defender.id, role='player')])
     enemy = {'id': 'target', 'name': 'Enemy Mage', 'hp_current': 100,
+        'equipment': {'gear': ['Component Pouch']},
         'derived': {'hp_max': 100, 'ac': 10, 'spell_save_dc': 15},
         'known_spells': ['火球术'], 'spell_slots': {'3rd': 1}, 'conditions': ['poisoned'],
         'condition_durations': {'poisoned': 2}}
@@ -118,6 +119,7 @@ async def test_ai_spell_waits_for_human_save_then_finishes_original_turn(client,
     hero.spell_slots = {'3rd': 1}
     spell_name, slot = ('火球术', '3rd') if kind != 'control' else ('失明/耳聋', '2nd')
     enemy = {'id': 'target', 'name': 'Enemy Mage', 'hp_current': 100,
+        'equipment': {'gear': ['Component Pouch']},
         'derived': {'hp_max': 100, 'ac': 10, 'spell_save_dc': 15, 'spell_ability': 'int', 'ability_modifiers': {'int': 4}},
         'known_spells': [spell_name], 'spell_slots': {slot: 1}, 'conditions': ['poisoned'],
         'condition_durations': {'poisoned': 2}}
@@ -640,6 +642,7 @@ async def spell_battle(db_session, sample_session, sample_character, sample_user
     sample_session.game_state = {**sample_session.game_state, "enemies": [{
         "id": "target", "name": "Target", "hp_current": 100, "derived": {"hp_max": 100, "ac": 10}}]}
     sample_character.char_class = "Wizard"
+    sample_character.equipment = {'gear': ['Component Pouch']}
     sample_character.spell_slots = {"1st": 3}
     combat = CombatState(session_id=sample_session.id, round_number=1, current_turn_index=0,
         turn_order=[{"character_id": sample_character.id, "is_player": True}, {"character_id": "target", "is_enemy": True}],

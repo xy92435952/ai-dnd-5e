@@ -22,17 +22,20 @@ describe('server material previews', () => {
     ['Wizard', { name: 'Component Pouch', quantity: true }, false],
     ['Wizard', { name: 'Component Pouch', quantity: null }, false],
     ['Wizard', { name: 'Component Pouch', quantity: 1 }, true],
-  ])('checks class and inventory without writing', (char_class, item, allowed) => {
+  ])('does not guess eligibility from inventory without a server result', (char_class, item) => {
     const caster = { char_class, equipment: { gear: [item] } }
     const before = JSON.stringify(caster)
-    expect(spellMaterialReason(spell, caster) === '').toBe(allowed)
+    expect(spellMaterialReason(spell, caster)).toContain('尚未载入')
     expect(JSON.stringify(caster)).toBe(before)
   })
 
   it('describes consumed materials and never treats gold or a focus as payment', () => {
     const priced = { material_component: { ...spell.material_component,
       label: '价值100金币的钻石粉', items: ['Diamond Dust (100 gp)'], cost_gp: 100, consumed: true } }
-    expect(spellMaterialReason(priced, { char_class: 'Wizard', equipment: { gold: 9999, gear: ['Arcane Focus'] } })).toContain('不能替代')
+    expect(spellMaterialReason(priced, { char_class: 'Wizard', equipment: { gold: 9999, gear: ['Arcane Focus'] } })).toContain('尚未载入')
+    expect(spellMaterialReason(priced, { spell_material_status: {
+      [spell.material_component.spell_id]: '缺少钻石粉；金币、材料包与法器不能替代',
+    } })).toContain('不能替代')
     expect(spellMaterialSummary(priced)).toContain('每次施法消耗')
     expect(spellMaterialSummary(spell)).toContain('不消耗')
   })

@@ -8151,6 +8151,7 @@ async def test_ai_spell_can_be_counterspelled_before_effect_resolves(combat_reac
     enemy = state["enemies"][0]
     enemy["name"] = "Enemy Mage"
     enemy["known_spells"] = ["火球术"]
+    enemy["equipment"] = {**enemy.get("equipment", {}), "gear": ["Component Pouch"]}
     enemy["spell_slots"] = {"3rd": 1}
     enemy["derived"] = {
         **enemy.get("derived", {}),
@@ -11330,6 +11331,7 @@ async def test_spell_roll_then_confirm_aoe_control_applies_condition_durations(
     sample_character.char_class = "Wizard"
     sample_character.spell_slots = {"2nd": 1}
     sample_character.known_spells = ["网"]
+    sample_character.equipment = {"gear": ["Component Pouch"]}
     sample_character.derived = {
         **(sample_character.derived or {}),
         "spell_ability": "int",

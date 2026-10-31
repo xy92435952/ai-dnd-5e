@@ -85,7 +85,7 @@ def test_stale_plan_cannot_spend_a_changed_inventory():
 
 def test_metadata_is_independent_and_does_not_enable_an_unsupported_spell():
     assert material_requirement({'name_en': 'Unknown'}) is None
-    assert 'material_component' not in with_spell_support('火球术', {'name_en': 'Fireball'})
+    assert with_spell_support('火球术', {'name_en': 'Fireball'})['material_component']['version'] == 2
     stone = next((name, spell) for name, spell in SPELL_REGISTRY.items()
                  if spell.get('name_en') == 'Stoneskin')
     assert spell_admission_error(*stone)

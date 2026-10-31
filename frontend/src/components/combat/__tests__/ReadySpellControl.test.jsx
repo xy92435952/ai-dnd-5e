@@ -13,6 +13,7 @@ describe('Ready spell declaration', () => {
     [{ metamagic: 'quickened' }, '超魔组合'],
     [{ spell: { ...ray, casting_time: 'bonus_action' } }, '一个动作'],
     [{ spell: { ...ray, aoe: true } }, '单个触发目标'],
+    [{ spell: { ...ray, aoe: true }, targetId: null }, '单个触发目标'],
     [{ disabled: true }, '当前操作'],
     [{ combat: { ...base.combat, turn_states: { hero: { action_used: true } } } }, '动作已使用'],
     [{ combat: { ...base.combat, turn_states: { hero: { bonus_spell_cast: true } } } }, '动作戏法'],

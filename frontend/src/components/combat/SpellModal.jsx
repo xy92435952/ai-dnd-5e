@@ -79,9 +79,9 @@ export default function SpellModal({
   const metamagic = metaChoice?.spell === selectedSpell?.name ? (metaChoice?.value || '') : ''
   const effectiveSpell = useMemo(() => metamagic === 'quickened' ? { ...selectedSpell, casting_time: 'bonus_action' } : selectedSpell, [selectedSpell, metamagic])
   const teleport = Boolean(selectedSpell?.teleport_range)
-  const needsPoint = teleport || Boolean(selectedSpell?.hp_pool_dice)
+  const needsPoint = teleport || Boolean(selectedSpell?.aoe || selectedSpell?.hp_pool_dice)
   const selectedPoint = pointChoice && pointChoice.spell === selectedSpell?.name ? pointChoice.key : null
-  const effectiveAoe = selectedSpell?.hp_pool_dice ? (selectedPoint || aoeHover) : aoeHover
+  const effectiveAoe = needsPoint ? (selectedPoint || aoeHover) : aoeHover
 
   const slotLabel = (lvl) => ['1st','2nd','3rd','4th','5th','6th','7th','8th','9th'][lvl-1] || `${lvl}th`
   const caster = (playerId ? combat?.entities?.[playerId] : combat?.player) || null
@@ -206,13 +206,16 @@ export default function SpellModal({
         {banishing && <BanishmentTargetPicker combat={combat} ids={banishIds} level={level}
           onChange={ids => setBanishChoice({ key: banishKey, ids })} />}
         {needsPoint && <SpellPointPicker key={selectedSpell.name} combat={combat} playerId={playerId}
-          teleport={teleport} value={teleport ? selectedPoint : effectiveAoe}
+          teleport={teleport} sleep={Boolean(selectedSpell?.hp_pool_dice)} value={teleport ? selectedPoint : effectiveAoe}
           onChange={key => setPointChoice({ spell: selectedSpell.name, key })} />}
         {rayCount ? <SpellRayPicker id={castPlanId} targets={rayTargets} combat={combat}
           mode={rayMode} onModeChange={setRayMode}
           bonus={metamagic === 'quickened'} onChange={(index, value) => setRayChoice({key: rayKey,
             targets: rayTargets.map((target, i) => i === index ? value : target)})} />
-          : <SpellCastPlan id={castPlanId} plan={castPlan} onResetAoeCenter={onResetAoeCenter} />}
+          : <SpellCastPlan id={castPlanId} plan={castPlan} onResetAoeCenter={() => {
+            setPointChoice(null)
+            onResetAoeCenter?.()
+          }} />}
 
         {showConsent && <div className="spell-consent-request" aria-label="请求施法意愿">
           <p>{consentStatusLabels[consent?.status] || '请先向目标请求施法意愿。'} 同意仅对本场战斗有效，可撤回。</p>

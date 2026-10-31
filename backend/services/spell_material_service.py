@@ -1,7 +1,7 @@
 """Audited 2014 material requirements. Unknown spells are not declared component-free.
 
-This first adapter covers Mage Armor's existing execution paths and the priced
-Stoneskin requirement for the shared cost contract. It does not enable Stoneskin.
+The adapters cover eleven reviewed requirements, including complete alternative
+sets for ordinary components and the consumed Stoneskin cost. They enable no spells.
 Fresh casts also validate audited verbal and non-material somatic components.
 Other material providers/costs and special class exemptions remain separate work.
 """
@@ -34,20 +34,26 @@ def field(entity, key, default=None):
 
 
 def material_requirement(spell):
+    from services.spell_component_service import component_definition
+    from services.spell_material_definitions import ORDINARY_MATERIALS
     from services.spell_identity_service import identity_for_catalog_spell
     identity = identity_for_catalog_spell((spell or {}).get('name'), spell or {})
-    return deepcopy(REQUIREMENTS.get(identity['canonical_name'])) if identity else None
-
-
-def _available_item(item):
-    if isinstance(item, str):
-        return item
-    if not isinstance(item, dict):
+    if not identity:
         return None
-    quantity = item.get('quantity', 1)
-    if type(quantity) is not int or quantity < 1:
+    definition = component_definition(spell)
+    if definition is None:
         return None
-    return item.get('name')
+    name = identity['canonical_name']
+    if name in REQUIREMENTS:
+        return deepcopy(REQUIREMENTS[name])
+    ordinary = ORDINARY_MATERIALS.get(name)
+    if ordinary is None:
+        return None
+    if definition['material_text'] != ordinary['material_text']:
+        raise HTTPException(409, '施法材料定义与已核实来源不一致；未消耗施法资源。')
+    return {'version': 2, 'ruleset': '5e_2014', 'spell_id': identity['spell_id'],
+        **deepcopy(ordinary), 'items': [], 'cost_gp': 0, 'consumed': False,
+        'components': definition['components'], 'source': definition['source_url']}
 
 
 @dataclass
@@ -77,44 +83,55 @@ def plan_spell_material(caster, spell, *, others=()) -> MaterialPlan | None:
     gear = equipment.get('gear', [])
     if not isinstance(gear, list):
         raise HTTPException(409, '背包材料记录无法识别，请先检查角色装备；未消耗本次施法资源。')
-    acceptable = list(requirement['items'])
+    from services.spell_material_definitions import FOCUS_ITEMS
+    from services.spell_material_provider_service import quantity, select_material_items, validate_material_inventory
+    validate_material_inventory(gear)
+    item_sets = requirement.get('item_sets') or [[{'names': requirement['items'], 'quantity': 1}]]
     focuses = []
     if not requirement['cost_gp'] and not requirement['consumed']:
-        acceptable += ['Component Pouch', '材料包']
         if _normalize_class(field(caster, 'char_class', '') or '') in requirement['focus_classes']:
-            focuses = ['Arcane Focus', '奥术法器']
-            acceptable += focuses
+            focuses = FOCUS_ITEMS.get(_normalize_class(field(caster, 'char_class', '') or ''), [])
     hands = _occupied_hands(caster, others)
     hand_error = None
-    for index, item in enumerate(gear):
-        name = _available_item(item)
-        if name not in acceptable:
-            continue
-        held = isinstance(item, dict) and item.get('held') is True
-        if name in focuses and not held:
-            hand_error = '请先拿出奥术法器，再施放此法术；也可用空手取用材料包或实际材料。'
-            continue
-        # A pouch holds the material; holding the pouch is not the same as
-        # having its contents in hand. An actual component/focus hand also does S.
-        material_in_hand = held and name not in {'Component Pouch', '材料包'}
-        if hands > 2 or (hands >= 2 and not material_in_hand):
-            hand_error = '施法需要一只空手取用材料；请先收起武器、手持物品或结束擒抱。战争施法者不能免除材料要求。'
-            continue
+    selected = select_material_items(gear, item_sets, hands=hands)
+    hand_use = None
+    if selected is None and select_material_items(gear, item_sets, hands=0) is not None:
+        hand_error = '施法需要一只空手取用全部材料；只持有部分材料不能代替完整组合。战争施法者不能免除材料要求。'
+    if selected is None and not requirement['cost_gp'] and not requirement['consumed']:
+        for index, item in enumerate(gear):
+            name = item if isinstance(item, str) else item.get('name') if isinstance(item, dict) else None
+            if not quantity(item) or name not in [*focuses, 'Component Pouch', '材料包']:
+                continue
+            held = isinstance(item, dict) and item.get('held') is True
+            if name in focuses and not held:
+                hand_error = '请先拿出本职业可用的施法法器，再施放此法术；也可用空手取用材料包或实际材料。'
+                continue
+            if hands > 2 or hands >= 2 and name not in focuses:
+                hand_error = '施法需要一只空手取用材料；请先收起武器、手持物品或结束擒抱。战争施法者不能免除材料要求。'
+                continue
+            selected = [(index, 1)]
+            hand_use = 'held' if name in focuses else 'accessible'
+            break
+    if selected is not None:
+        if hand_use is None:
+            hand_use = 'held' if all(isinstance(gear[i], dict) and gear[i].get('held') is True for i, _ in selected) else 'accessible'
         after = deepcopy(equipment)
         if requirement['consumed']:
-            quantity = item.get('quantity', 1) if isinstance(item, dict) else 1
-            if quantity > 1:
-                after['gear'][index]['quantity'] = quantity - 1
-            else:
-                after['gear'].pop(index)
-        return MaterialPlan(requirement, name, equipment, after, 'held' if material_in_hand else 'accessible')
+            for index, used in sorted(selected, reverse=True):
+                remaining = quantity(gear[index]) - used
+                if remaining:
+                    after['gear'][index]['quantity'] = remaining
+                else:
+                    after['gear'].pop(index)
+        names = [gear[i] if isinstance(gear[i], str) else gear[i]['name'] for i, _ in selected]
+        return MaterialPlan(requirement, ' + '.join(names), equipment, after, hand_use)
     if hand_error:
         raise HTTPException(400, hand_error)
     alternatives = '；金币、材料包与法器不能替代'
     if not requirement['cost_gp'] and not requirement['consumed']:
         alternatives = '；可使用材料包替代'
         if _normalize_class(field(caster, 'char_class', '') or '') in requirement['focus_classes']:
-            alternatives += '，也可使用奥术法器'
+            alternatives += '，也可使用本职业可用的施法法器'
     raise HTTPException(400, f"缺少施法材料：{requirement['label']}{alternatives}。")
 
 

@@ -380,6 +380,7 @@ async def test_area_spell_checks_each_paid_target_once_and_refreshes_earlier_cho
     caster.derived = {**calc_derived('Fighter', 13, caster.ability_scores), 'hp_max': 100}
     caster.class_resources = {'indomitable_remaining': 2}
     session.game_state = {**session.game_state, 'enemies': [{**session.game_state['enemies'][0],
+        'equipment': {'gear': ['Component Pouch']},
         'known_spells': ['火球术'], 'spell_slots': {'3rd': 1}}]}
     ai_shield_battle[-1].return_value = {'action_type': 'spell', 'action_name': '火球术',
         'spell_level': 3, 'target_id': ward.id, '_planned': True}
