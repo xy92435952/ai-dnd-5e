@@ -41,6 +41,10 @@ def root_pending(combat, window):
         from services.spell_defense_counterspell_service import root_pending as defense_root
         return defense_root(combat, window)
     if window.engine == 'defense':
+        if window.cast_state.get('parent_kind') == 'legendary_hit':
+            from services.legendary_defense_counterspell_service import parent_matches
+            if not parent_matches(combat, window):
+                return None
         if window.cast_state.get('parent_kind') == 'movement_hit':
             from services.movement_defense_counterspell_service import parent_matches
             if not parent_matches(combat, window):

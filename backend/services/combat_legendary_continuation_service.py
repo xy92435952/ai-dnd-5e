@@ -20,7 +20,7 @@ from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch, combat_revision_after_commit, commit_revisioned
 
 FRAME = 'pending_legendary_resolution'
-CHILD_KEYS = ('pending_protection', 'pending_attack_reaction', 'pending_indomitable',
+CHILD_KEYS = ('pending_protection', 'pending_attack_reaction', 'pending_spell_reaction', 'pending_indomitable',
     'pending_reaction_save', 'pending_riposte', 'pending_weapon_dice')
 
 
@@ -71,7 +71,7 @@ async def track_legendary_effect(db, combat, actor_id, effect):
     _save_frame(combat, actor_id, frame if prompts else None)
 
 
-async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_reaction):
+async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_reaction, saved_defense=False):
     from api.deps import get_session_or_404, assert_session_access
     from api.combat._shared import _broadcast_combat, _build_combat_snapshot, _project_combat_event_for_user
     from api.combat.legendary_actions import LegendaryActionRequest, _resolve_legendary_attack, _finish_legendary_action, _enemy_target_state
@@ -83,18 +83,22 @@ async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_rea
     session = await get_session_or_404(session_id, db)
     await assert_session_access(session, user_id, db)
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
+    from services.legendary_defense_counterspell_service import owns_defense_request
+    if not saved_defense and await owns_defense_request(db, session, combat,
+            get_turn_state(combat, req.character_id) if combat else {}, req):
+        return await resolve_reaction(session_id, req, db, user_id)
     frames = [(actor_id, state[FRAME]) for actor_id, state in (combat.turn_states or {}).items()
         if state.get(FRAME)] if combat else []
     if not frames:
         return await finish_commanders_reaction(db, session_id=session_id, req=req,
             user_id=user_id, resolve_reaction=resolve_reaction)
     payload, key = reaction_command_payload(req), f'reaction:{req.pending_reaction_id}'
-    replay = await replay_for_current_operator(db, session, user_id, key, payload)
+    replay = None if saved_defense else await replay_for_current_operator(db, session, user_id, key, payload)
     if replay is not None:
         return await _project_combat_event_for_user(db, session, user_id, replay)
     actor_id, frame = frames[0]
     if (req.combat_id != frame['combat_id'] or frame['turn_token'] != turn_token(combat)
-            or req.pending_reaction_id not in frame.get('children', [])):
+            or (not saved_defense and req.pending_reaction_id not in frame.get('children', []))):
         raise HTTPException(409, '请先完成当前传奇攻击的反应选择。')
     original = LegendaryActionRequest(**frame['request'])
     root_key = boss_command_key(original, 'legendary')
@@ -136,6 +140,7 @@ async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_rea
         if snapshot:
             snapshot['combat_revision'] = stamp
         waiting = {'reaction_prompt': prompt, 'pending_save': bool(prompts), 'awaiting_reaction': bool(prompts),
+            'pending_counterspell': any(p.get('instant_spell_id') for p in prompts),
             'player_can_react': bool(prompts), 'combat_over': over, 'outcome': outcome,
             'combat_id': str(combat.id), 'combat_revision': stamp, 'combat': snapshot}
         record = combat_receipt(session, root_key)

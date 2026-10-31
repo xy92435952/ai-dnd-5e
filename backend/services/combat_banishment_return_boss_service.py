@@ -1,5 +1,6 @@
 """Keep paid boss windows attached to their defenses and arrival consequences."""
 from copy import deepcopy
+from contextlib import nullcontext
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -11,7 +12,7 @@ from services.combat_command_service import combat_receipt, remember_combat_resp
 from services.combat_death_save_service import turn_token
 from services.combat_reaction_command_service import project_pending_reactions, reaction_command_payload
 from services.combat_temporary_hp_service import build_character_target_state
-from services.state_revision_service import atomic_combat_batch, commit_revisioned
+from services.state_revision_service import atomic_combat_batch, commit_revisioned, COMBAT_BATCH_KEY
 
 FRAME = '_boss_return_resolution'
 
@@ -36,10 +37,10 @@ def boss_return_fields(root):
     kind = root.get('return_boss')
     if not kind:
         return {}
-    fields = ('return_boss', 'banishment_return', 'pending_return_placement', 'pending_save',
+    fields = ('return_boss', 'banishment_return', 'pending_return_placement', 'pending_save', 'pending_counterspell',
         'pending_movement', 'awaiting_attack', 'awaiting_reaction', 'reaction_prompt',
         'player_can_react', 'combat_over', 'outcome', 'combat', 'combat_revision', 'entity_positions')
-    flags = {'pending_return_placement', 'pending_save', 'pending_movement', 'awaiting_attack',
+    flags = {'pending_return_placement', 'pending_save', 'pending_counterspell', 'pending_movement', 'awaiting_attack',
         'awaiting_reaction', 'player_can_react', 'combat_over'}
     return {**{name: bool(root.get(name)) if name in flags else deepcopy(root.get(name)) for name in fields},
         f'{kind}_action': deepcopy(root.get(f'{kind}_action'))}
@@ -49,6 +50,7 @@ async def refresh_boss_return_state(db, session, response):
     kind = response['return_boss']
     pending = bool(response.get('reaction_prompt'))
     response['awaiting_reaction'] = pending
+    response['pending_counterspell'] = bool((response.get('reaction_prompt') or {}).get('instant_spell_id'))
     summary = deepcopy(response.get(f'{kind}_action') or {})
     summary['awaiting_reaction'] = pending
     response[f'{kind}_action'] = summary
@@ -101,24 +103,29 @@ async def begin_boss_return(db, *, session, combat, req, kind, actor_id, respons
     return await advance_boss_return(db, session, combat, frame, {**response, 'return_boss': kind})
 
 
-async def finish_boss_return_reaction(db, *, session_id, req, user_id, resolve_reaction):
+async def finish_boss_return_reaction(db, *, session_id, req, user_id, resolve_reaction, saved_defense=False):
     from api.deps import get_session_or_404, assert_session_access
     from api.combat._shared import _broadcast_combat, _project_combat_event_for_user
     from schemas.ws_events import CombatUpdate
     session = await get_session_or_404(session_id, db)
     await assert_session_access(session, user_id, db)
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
+    from services.legendary_defense_counterspell_service import owns_defense_request
+    from services.combat_turn_state_service import get_turn_state
+    if not saved_defense and await owns_defense_request(db, session, combat,
+            get_turn_state(combat, req.character_id) if combat else {}, req):
+        return await resolve_reaction(session_id, req, db, user_id)
     frame = deepcopy((combat.grid_data or {}).get(FRAME)) if combat else None
     if not frame:
         return await resolve_reaction(session_id, req, db, user_id)
     key, payload = f'reaction:{req.pending_reaction_id}', reaction_command_payload(req)
-    replay = await replay_for_current_operator(db, session, user_id, key, payload)
+    replay = None if saved_defense else await replay_for_current_operator(db, session, user_id, key, payload)
     if replay is not None:
         return await _project_combat_event_for_user(db, session, user_id, replay)
     if (req.combat_id != frame['combat_id'] or turn_token(combat) != frame['turn']
-            or req.pending_reaction_id not in frame['children']):
+            or (not saved_defense and req.pending_reaction_id not in frame['children'])):
         raise HTTPException(409, '请先完成原传奇／巢穴动作的选择。')
-    with atomic_combat_batch(db):
+    with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         response = await resolve_reaction(session_id, req, db, user_id)
         root = deepcopy(combat_receipt(session, frame['key']).response)
         root['return_boss'] = frame['kind']

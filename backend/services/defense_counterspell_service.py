@@ -34,6 +34,9 @@ def supports(incoming, combat):
     if incoming.get('movement_owner_id'):
         from services.movement_defense_counterspell_service import supports as movement_supports
         return movement_supports(incoming, combat)
+    from services.legendary_defense_counterspell_service import supports as legendary_supports
+    if legendary_supports(incoming, combat):
+        return True
     # Fail closed for contextual attacks: their parent owns additional state.
     if any(key.endswith('_owner_id') or key.startswith(('movement_', 'active_', 'ready_'))
             or key in {'damage_source', 'deferred_hit_effects', 'continuation'} for key in incoming):
@@ -68,6 +71,10 @@ async def stage(db, session, combat, caster, req, incoming, payload):
     if incoming.get('movement_owner_id'):
         from services.movement_defense_counterspell_service import capture_parent
         parent = capture_parent(combat, incoming, payload)
+    else:
+        from services.legendary_defense_counterspell_service import supports as legendary_supports, capture_parent
+        if legendary_supports(incoming, combat):
+            parent = capture_parent(combat, incoming, payload)
     kind = req.reaction_type
     payment = await pay_defense_spell(db, session, caster, req, incoming)
     identity = str(uuid4())
@@ -88,6 +95,9 @@ async def stage(db, session, combat, caster, req, incoming, payload):
 
 
 async def continue_cast(db, session, combat, window):
+    if window.cast_state.get('parent_kind') == 'legendary_hit':
+        from services.legendary_defense_counterspell_service import continue_cast as continue_legendary
+        return await continue_legendary(db, session, combat, window)
     if window.cast_state.get('parent_kind') == 'movement_hit':
         from services.movement_defense_counterspell_service import continue_cast as continue_movement
         return await continue_movement(db, session, combat, window)
