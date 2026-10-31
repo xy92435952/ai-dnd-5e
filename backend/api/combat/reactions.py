@@ -504,6 +504,11 @@ async def _use_reaction(
     cancel_reaction = cancel_incoming or cancel_rebuke
     if req.reaction_type in SPELL_REACTIONS and not cancel_reaction:
         require_reaction_spell_timing(combat, player_id, ts)
+        from services.combat_reaction_component_service import REACTION_COMPONENT_SPELLS, require_reaction_components
+        if req.reaction_type in REACTION_COMPONENT_SPELLS:
+            from services.spell_component_service import session_component_others
+            require_reaction_components(player, req.reaction_type,
+                others=await session_component_others(db, session))
     if ((ts.get('pending_indomitable') or {}).get('continuation') or {}).get('source') in {'active_attack', 'pushing'}:
         from services.combat_indomitable_decision_service import resolve_indomitable_decision
         return await resolve_indomitable_decision(db, session=session, combat=combat, character=player, req=req, user_id=user_id)

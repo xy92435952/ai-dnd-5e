@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { combatErrorMessage, formatCombatError } from '../combatErrors'
 
 describe('combatErrors', () => {
+  it.each(['此法术的姿势成分需要一只空手。', '此法术需要言语成分，沉默或被堵住嘴时无法施放。',
+    '缺少施法材料：钻石粉。', '该反应法术的成分定义暂不可用。'])('preserves component failures with no-cost wording (%s)', reason => {
+    const message = reason + ' 本次未消耗反应或法术位，可放弃或选择其他可用反应。'
+    expect(combatErrorMessage(message)).toBe(message)
+  })
   it.each([
     ['Attack token is stale; refresh combat state', '战斗状态已经更新，请稍等刷新后再操作。'],
     ['not your turn', '现在还不是你的回合，请等待当前行动者完成行动。'],

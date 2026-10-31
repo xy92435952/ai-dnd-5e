@@ -73,6 +73,15 @@ def occupied_casting_hands(caster, others=()):
     return occupied_hands(caster) + len(targets)
 
 
+async def session_component_others(db, session, *, enemies=None):
+    """Actual party/encounter state, never the reduced AI or public projection."""
+    from services.character_roster import CharacterRoster
+    others = await CharacterRoster(db, session).party() if session is not None else []
+    others.extend(((session.game_state or {}).get('enemies') or [])
+                  if enemies is None and session is not None else enemies or [])
+    return others
+
+
 def validate_verbal_component(caster, spell, *, unknown_requires_verbal=False):
     from services.dnd_rules import normalize_conditions
     definition = component_definition(spell)

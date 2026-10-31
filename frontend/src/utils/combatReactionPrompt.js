@@ -156,6 +156,9 @@ export function getReactionPromptContext(prompt = {}) {
       return `${prompt.attacker_name || '敌人'} 的${source}已造成 ${prompt.incoming_damage} 点伤害，可选择受伤后的反应`
     }
     if (prompt.damage_basis === 'raw_v1') {
+      if (toNumber(prompt.damage_without_reaction) === null) {
+        return `${prompt.attacker_name || '敌人'} 的攻击掷出 ${prompt.incoming_damage} 点伤害；尚待抗性结算`
+      }
       return `${prompt.attacker_name || '敌人'} 的攻击掷出 ${prompt.incoming_damage} 点伤害；不使用反应时，抗性结算后为 ${prompt.damage_without_reaction} 点`
     }
     return `${prompt.attacker_name || '敌人'} 的攻击造成 ${prompt.incoming_damage} 点待处理伤害`

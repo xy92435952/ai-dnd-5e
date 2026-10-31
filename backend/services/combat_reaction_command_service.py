@@ -44,6 +44,13 @@ def reaction_identity(combat, actor_id, pending):
 async def project_pending_reactions(db, combat, turn_states=None):
     from services.combat_reaction_spell_timing_service import reaction_spell_error
     states = deepcopy(turn_states if turn_states is not None else combat.turn_states or {})
+    component_others = ()
+    if getattr(combat, 'session_id', None) and any(
+            state.get(key) for state in states.values() for key in REACTION_KEYS):
+        from models import Session
+        from services.spell_component_service import session_component_others
+        component_session = await db.get(Session, combat.session_id)
+        component_others = await session_component_others(db, component_session)
     for actor_id, state in states.items():
         if getattr(combat, 'session_id', None):
             from models import Session
@@ -207,13 +214,18 @@ async def project_pending_reactions(db, combat, turn_states=None):
                     event = (pending.get("events") or [{}])[0]
                     _, _, prompt = build_reaction_prompt(actor, state, actor_id,
                         pending.get("attacker_name", "Enemy"), pending.get("attacker_id"),
-                        pending.get("incoming_damage", 0), SimpleNamespace(attack_roll=event), combat=combat)
+                        pending.get("incoming_damage", 0), SimpleNamespace(attack_roll=event), combat=combat,
+                        component_others=component_others, include_empty=True)
                 elif not reaction_spell_error(combat, actor_id, state) and can_take_reaction(actor) and character_knows_counterspell(actor) and choose_counterspell_slot(
                     actor.spell_slots, pending.get("spell_level", 0)
                 ):
                     prompt = {"can_react": True, "target_id": pending.get("caster_id"),
                         "options": [{"type": "counterspell", "label": "Counterspell",
                             "target_id": pending.get("caster_id"), "character_id": actor_id}]}
+            if prompt and key == 'pending_spell_reaction':
+                from services.combat_reaction_component_service import reaction_component_error
+                if reaction_component_error(actor, 'counterspell', others=component_others):
+                    prompt = None
             # An unapplied hit must always expose a decline path even if its
             # optional resources disappeared through an older save/update path.
             fallback = {"can_react": pending.get("resolution_stage") in {"before_damage", "before_hit_confirmation"}

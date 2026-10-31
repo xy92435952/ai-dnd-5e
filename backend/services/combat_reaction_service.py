@@ -621,10 +621,12 @@ def available_shield_slots(character):
         if level >= 1 and int(slots.get(key) or 0) > 0]
 
 
-def apply_shield_spell(character, combat, *, slot_level=None):
+def apply_shield_spell(character, combat, *, slot_level=None, component_others=()):
     """Validate and spend the chosen slot once; omitted legacy choices use the lowest."""
     from fastapi import HTTPException
     from services.combat_death_save_service import turn_token
+    from services.combat_reaction_component_service import require_reaction_components
+    require_reaction_components(character, 'shield', others=component_others)
     available = available_shield_slots(character)
     selected = next((entry for entry in available if slot_level is None or entry[1] == slot_level), None)
     if selected is None:

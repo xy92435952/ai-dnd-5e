@@ -56,6 +56,11 @@ export function combatErrorMessage(raw) {
   const trimmed = text.trim()
   if (!trimmed) return '战斗行动失败，请重试。'
 
+  // These server messages explain a physical casting restriction and often
+  // explicitly say that no slot was spent. Generic slot/reaction keywords
+  // must not turn that explanation into an unrelated resource shortage.
+  if (/成分|施法材料|空手|手持物品|战争施法者|somatic|verbal component|material component/i.test(trimmed)) return trimmed
+
   const rule = RULES.find(({ test }) => test.test(trimmed))
   return rule?.message || trimmed
 }

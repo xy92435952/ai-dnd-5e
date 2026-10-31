@@ -701,12 +701,13 @@ describe('reaction command lifecycle', () => {
     expect(deps.showDice).toHaveBeenCalledWith({ ...dice, source: 'server' })
   })
 
-  it('allows a new choice after a definite resource rejection', async () => {
-    useReaction.mockRejectedValueOnce(Object.assign(new Error('slot unavailable'), { status: 400 }))
+  it.each([400, 409])('allows a new choice after a definite resource/component rejection (%s)', async status => {
+    useReaction.mockRejectedValueOnce(Object.assign(new Error('slot or component unavailable'), { status }))
     const deps = props()
     const hook = renderHook(() => useCombatReactionFlow(deps))
     await act(async () => { await hook.result.current.handleReaction('shield') })
     expect(hook.result.current.reactionRetryPending).toBe(false)
+    expect(deps.loadCombatSnapshot).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false })
     await act(async () => { await hook.result.current.handleCancelReaction(deps.reactionPrompt) })
     expect(useReaction.mock.calls[1][1]).toBe('decline')
   })

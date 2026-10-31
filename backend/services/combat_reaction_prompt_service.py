@@ -33,7 +33,7 @@ def build_reaction_prompt(
     actor_id: str,
     total_damage: int,
     result_obj,
-    *, combat=None,
+    *, combat=None, component_others=(), include_empty=False,
 ):
     """Build the reaction prompt shown when the player is targeted."""
     if not player_check:
@@ -191,7 +191,11 @@ def build_reaction_prompt(
     if reaction_spell_error(combat, player_check.id, player_ts):
         available_reactions = [item for item in available_reactions if item['type'] not in SPELL_REACTIONS]
 
-    if not available_reactions:
+    from services.combat_reaction_component_service import reaction_component_error
+    available_reactions = [item for item in available_reactions
+        if not reaction_component_error(player_check, item['type'], others=component_others)]
+
+    if not available_reactions and not include_empty:
         return True, False, None
 
     damage_without_reaction = total_damage
@@ -218,7 +222,7 @@ def build_reaction_prompt(
                 reaction["effect"] = (f"获得{reaction['damage_type']}抗性，本次伤害 {damage_without_reaction} → {after}；"
                     f"下一回合首次近战命中附加 {reaction['slot_level_number']}d6 同类伤害")
 
-    return True, True, {
+    return True, bool(available_reactions), {
         **({'trigger': 'magic_missile', 'spell_name': pending_reaction.get('spell_name')} if missile else {}),
         "is_attack": pending_reaction.get('is_attack', True),
         "damage_source": pending_reaction.get('damage_source'),

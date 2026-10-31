@@ -9,6 +9,13 @@ import {
   resolveReactionPromptTargetId,
 } from '../combatReactionPrompt'
 
+it('does not invent resisted damage when an older empty prompt lacks the preview', () => {
+  const text = getReactionPromptContext({ resolution_stage: 'before_damage', damage_basis: 'raw_v1', incoming_damage: 12 })
+  expect(text).toContain('掷出 12 点伤害')
+  expect(text).toContain('尚待抗性结算')
+  expect(text).not.toContain('undefined')
+})
+
 it('explains replacement concentration without claiming the character left combat', () => {
   const text = getReactionPromptContext({ cancelled_action: 'concentration',
     cancellation_reason: 'concentration_replaced' })

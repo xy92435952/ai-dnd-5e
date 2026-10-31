@@ -406,6 +406,7 @@ def build_counterspell_prompt(
     decided_reason: str,
     combat=None,
     caster_conditions: list[str] | None = None,
+    component_others=(),
 ):
     if not player_check:
         return False, False, None
@@ -417,6 +418,9 @@ def build_counterspell_prompt(
         return True, False, None
     from services.combat_reaction_spell_timing_service import reaction_spell_error
     if reaction_spell_error(combat, player_check.id, player_ts):
+        return True, False, None
+    from services.combat_reaction_component_service import reaction_component_error
+    if reaction_component_error(player_check, 'counterspell', others=component_others):
         return True, False, None
 
     slot_choice = choose_counterspell_slot(player_check.spell_slots or {}, spell_level)

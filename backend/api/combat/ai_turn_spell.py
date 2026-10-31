@@ -253,6 +253,8 @@ async def handle_ai_spell_action(
 
     if is_enemy and spell_data and not resume_spell and not resume_cast:
         spell_level = resolve_ai_spell_level(decision, spell_data)
+        from services.spell_component_service import session_component_others
+        component_others = await session_component_others(db, session, enemies=enemies)
         for reactor in await _counterspell_reactor_candidates(db, session, decided_target_id):
             reactor_ts = _get_ts(combat, reactor.id)
             player_can_react, has_prompt, reaction_prompt = build_counterspell_prompt(
@@ -267,6 +269,7 @@ async def handle_ai_spell_action(
                 decided_reason=decided_reason,
                 combat=combat,
                 caster_conditions=(enemy or {}).get("conditions", []) if is_enemy else getattr(achar, "conditions", []),
+                component_others=component_others,
             )
             if has_prompt:
                 _save_ts(combat, reactor.id, reactor_ts)

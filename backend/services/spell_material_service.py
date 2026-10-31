@@ -143,9 +143,8 @@ async def plan_session_spell_material(db, session, caster, spell, *, enemies=Non
     from services.spell_component_service import component_definition
     if material_requirement(spell) is None and component_definition(spell) is None:
         return None
-    from services.character_roster import CharacterRoster
-    others = await CharacterRoster(db, session).party() if session is not None else []
-    others.extend(((session.game_state or {}).get('enemies') or []) if enemies is None and session is not None else enemies or [])
+    from services.spell_component_service import session_component_others
+    others = await session_component_others(db, session, enemies=enemies)
     return plan_spell_material(caster, spell, others=others)
 
 
