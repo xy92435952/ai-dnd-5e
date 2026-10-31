@@ -251,6 +251,9 @@ class StateApplicator:
             session.combat_active = False
 
         # ── 场景推进 ──
+        if ar.action_type == 'movement' or delta.get('scene_advance'):
+            from services.gameplay_domain import invalidate_physical_scene
+            invalidate_physical_scene(session)
         if delta.get("scene_advance") and delta.get("new_scene_hint"):
             session.current_scene = delta["new_scene_hint"]
 

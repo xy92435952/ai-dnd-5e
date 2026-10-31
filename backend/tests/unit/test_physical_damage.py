@@ -33,3 +33,27 @@ def test_authored_damage_json_roundtrip_preserves_fractional_size_and_old_fields
     damage = PhysicalDamage.model_validate(raw)
     assert PhysicalDamage.model_validate_json(damage.model_dump_json()) == damage
     assert not damage.breaks[0].repaired
+
+
+@pytest.mark.parametrize('position', [{'x': True, 'y': 0}, {'x': '1', 'y': 0}, {'x': -1, 'y': 0},
+    {'x': 200, 'y': 0}, {'x': 1, 'y': 0, 'z': float('nan')}, {'x': 1, 'y': 0, 'z': -1}])
+def test_touch_positions_require_bounded_explicit_coordinates(position):
+    from schemas.physical_damage import TouchPosition
+    with pytest.raises(ValidationError): TouchPosition.model_validate(position)
+
+
+def test_narrative_cannot_author_or_reset_damage_but_module_world_can():
+    from schemas.gameplay import WorldEntity, WorldState, WorldPatch
+    entity = WorldEntity(id='broken-door', kind='object', name='Door', physical_damage=BASE)
+    world = WorldState(entities={entity.id: entity})
+    assert WorldState.model_validate_json(world.model_dump_json()).entities[entity.id].physical_damage is not None
+    with pytest.raises(ValidationError): WorldPatch(entities=[entity])
+    assert WorldPatch(entities=[WorldEntity(id=entity.id, kind=entity.kind, name=entity.name)]).entities[0].physical_damage is None
+
+
+@pytest.mark.parametrize('version', [1, 3])
+def test_world_targets_require_supported_version_two_executor(version):
+    from schemas.long_casting import LongCastingExecution
+    with pytest.raises(ValidationError):
+        LongCastingExecution(kind='mending', version=version,
+            target={'kind': 'world', 'entity_id': 'door', 'break_id': 'crack'}, target_snapshot={}, original_request={})

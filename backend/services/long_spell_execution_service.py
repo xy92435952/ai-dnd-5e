@@ -10,15 +10,16 @@ class LongSpellRuleError(Exception):
     """A legal target/component/qualification ceased to hold during casting."""
 
 
-async def execution_error(db, session, caster, record):
+async def execution_error(db, session, caster, record, *, require_touch=False):
     if record.execution is None:
         return None
-    if (record.execution.kind, record.execution.version, record.spell_id) != ('mending', 1, '5e_2014:spell:mending'):
+    if (record.execution.kind, record.spell_id) != ('mending', '5e_2014:spell:mending') or record.execution.version not in (1, 2):
         raise ValueError('Unknown long-spell executor')
-    from services.mending_service import validate_mending, _target
+    from services.mending_service import validate_mending
+    from services.mending_target_service import locate_mending_target
     try:
-        await validate_mending(db, session, caster, record.execution.target)
-        fracture = _target(caster, record.execution.target)[4]
+        await validate_mending(db, session, caster, record.execution.target, require_touch=require_touch)
+        fracture = (await locate_mending_target(db, session, caster, record.execution.target, require_touch=require_touch)).fracture
         if fracture.model_dump() != record.execution.target_snapshot:
             return '原破损记录已改变，请重新选择；不会将旧施法应用到另一处破损。'
     except HTTPException as exc:
@@ -31,7 +32,7 @@ async def execution_error(db, session, caster, record):
 async def resolve_long_spell(db, session, caster, record):
     if record.execution is None:
         raise ValueError('Missing long-spell executor')
-    if reason := await execution_error(db, session, caster, record):
+    if reason := await execution_error(db, session, caster, record, require_touch=True):
         raise LongSpellRuleError(reason)
     from services.mending_service import resolve_mending
     return await resolve_mending(db, session, caster, record)

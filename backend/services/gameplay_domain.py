@@ -28,6 +28,15 @@ def write_gameplay_state(session, state: GameplayState) -> None:
     flag_modified(session, "game_state")
 
 
+def invalidate_physical_scene(session):
+    """Movement without a new trusted map cannot retain old touch coordinates."""
+    if not (((session.game_state or {}).get('gameplay') or {}).get('world') or {}).get('physical_scene'):
+        return
+    state = read_gameplay_state(session)
+    state.world.physical_scene = None
+    write_gameplay_state(session, state)
+
+
 def controller_for(session, character, *, state: GameplayState | None = None) -> CharacterController:
     state = state or read_gameplay_state(session)
     configured = state.controllers.get(str(character.id))
@@ -76,8 +85,10 @@ def public_gameplay_state(session, *, viewer_character_id: CharacterView = None)
     # Cached checks may contain private narrative. Restore through actor-scoped
     # last_turn, never through the public world snapshot.
     public = state.model_dump(mode="json", exclude={"adjudication", "rests", "progression"})
+    public['world'].pop('physical_scene', None)
     for entity in public['world']['entities'].values():
         entity.pop('statistics', None)
+        entity.pop('physical_damage', None)
         if entity.get('state', {}).get('banishment_status') in {'active', 'return_pending', 'departed'}:
             entity['state'].pop('current_plane', None)
             entity['state'].pop('native_plane', None)

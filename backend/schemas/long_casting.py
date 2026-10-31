@@ -2,16 +2,22 @@
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from schemas.physical_damage import MendingTarget
+from schemas.physical_damage import MendingTarget, MendingWorldTarget
 
 
 class LongCastingExecution(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     kind: Literal['mending']
-    version: Literal[1] = 1
-    target: MendingTarget
+    version: Literal[1, 2] = 2
+    target: MendingTarget | MendingWorldTarget
     target_snapshot: dict
     original_request: dict
+
+    @model_validator(mode='after')
+    def versioned_target(self):
+        if self.version == 1 and not isinstance(self.target, MendingTarget):
+            raise ValueError('Version-one Mending records only support inventory targets')
+        return self
 
 
 class LongCastingSchedule(BaseModel):

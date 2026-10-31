@@ -4,6 +4,7 @@ Descriptions are display text. Rules use only the explicit dimensions and parts,
 never an LLM's inference from the item name. This does not restore item magic/HP.
 """
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from typing import Literal
 
 
 class PhysicalBreak(BaseModel):
@@ -38,3 +39,32 @@ class MendingTarget(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     item_id: str = Field(min_length=1, max_length=100)
     break_id: str = Field(min_length=1, max_length=100)
+
+
+class MendingWorldTarget(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    kind: Literal['world']
+    entity_id: str = Field(min_length=1, max_length=100)
+    break_id: str = Field(min_length=1, max_length=100)
+
+
+class TouchPosition(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    x: int = Field(ge=0, le=199)
+    y: int = Field(ge=0, le=199)
+    # Existing battle maps are two dimensional. Explicit heights are in feet.
+    z: float = Field(default=0, ge=0, le=10000, allow_inf_nan=False)
+
+
+class PhysicalScene(BaseModel):
+    """Trusted exploration geometry, never a player's claimed distance.
+
+    Exact scene/location/plane anchors prevent reuse after travel. Positions use
+    the existing five-foot grid convention; missing geometry never means touch.
+    """
+    model_config = ConfigDict(extra='forbid', strict=True)
+    scene: str | None
+    location_id: str | None
+    plane: str = Field(min_length=1, max_length=100)
+    positions: dict[str, TouchPosition] = Field(default_factory=dict, max_length=300)
+    grid_data: dict[str, str] = Field(default_factory=dict, max_length=40000)

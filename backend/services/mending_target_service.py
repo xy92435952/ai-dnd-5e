@@ -1,0 +1,202 @@
+"""Resolve a physical break by stable identity and write only that break.
+
+Only trusted inventory/world state supplies geometry, accessibility and damage.
+Targets may move between holders; a saved inventory index is never authority.
+"""
+from copy import deepcopy
+from dataclasses import dataclass
+
+from fastapi import HTTPException
+from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.orm.attributes import flag_modified
+
+from models import Character, CombatState
+from schemas.physical_damage import MendingWorldTarget, PhysicalDamage, TouchPosition
+from services.banishment_world_service import present_in_scene, AWAY
+from services.combat_held_item_service import _reachable
+from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+from services.weapon_bond_service import plane_of, WORLD_WEAPONS
+from services.combat_thrown_recovery_service import THROWN_RECOVERY_POOL_KEY
+from services.world_state_service import current_location_id
+
+
+def unavailable():
+    # Do not disclose a hidden owner, room, object name or damage details.
+    raise HTTPException(409, '无法确认所选实物的唯一位置、可用破损或触及条件，请重新选择。')
+
+
+def _items(equipment):
+    for bucket in ('gear', 'weapons', 'armor'):
+        entries = equipment.get(bucket) or []
+        for index, item in enumerate(entries if isinstance(entries, list) else []):
+            if isinstance(item, dict):
+                yield bucket, index, item
+    for bucket in ('armor', 'shield'):
+        if isinstance(equipment.get(bucket), dict):
+            yield bucket, None, equipment[bucket]
+
+
+@dataclass
+class LocatedBreak:
+    name: str
+    damage: PhysicalDamage
+    fracture: object
+    owner: object = None
+    bucket: str | None = None
+    index: int | None = None
+    pool: str | None = None
+    world_id: str | None = None
+
+    def repair(self, session):
+        self.fracture.repaired = True
+        damage = self.damage.model_dump(mode='json')
+        if self.world_id:
+            state = read_gameplay_state(session)
+            state.world.entities[self.world_id].physical_damage = self.damage
+            write_gameplay_state(session, state)
+        elif self.pool:
+            state = deepcopy(session.game_state or {})
+            entries = state[self.pool]['items'] if self.pool == THROWN_RECOVERY_POOL_KEY else state[self.pool]
+            entries[self.index]['item']['physical_damage'] = damage
+            session.game_state = state
+            flag_modified(session, 'game_state')
+        else:
+            equipment = deepcopy(self.owner.get('equipment', {}) if isinstance(self.owner, dict) else self.owner.equipment)
+            item = equipment[self.bucket] if self.index is None else equipment[self.bucket][self.index]
+            item['physical_damage'] = damage
+            if isinstance(self.owner, dict):
+                enemies = deepcopy((session.game_state or {}).get('enemies') or [])
+                matches = [row for row in enemies if row.get('id') == self.owner.get('id')]
+                if len(matches) != 1:
+                    unavailable()
+                matches[0]['equipment'] = equipment
+                session.game_state = {**(session.game_state or {}), 'enemies': enemies}
+                flag_modified(session, 'game_state')
+            else:
+                self.owner.equipment = equipment
+                flag_modified(self.owner, 'equipment')
+
+
+def _fracture(raw, break_id):
+    try:
+        damage = PhysicalDamage.model_validate(raw)
+    except ValidationError:
+        unavailable()
+    fracture = next((row for row in damage.breaks if row.id == break_id), None)
+    if fracture is None or fracture.repaired:
+        unavailable()
+    if max(fracture.dimensions_inches) > 12 or not fracture.parts_present:
+        raise HTTPException(400, '修复术只能修复各方向均不超过1尺、所需部分齐全的一处破损。')
+    return damage, fracture
+
+
+async def _touch(db, session, caster, entity_id, *, ground=None):
+    if session.combat_active:
+        battles = list((await db.scalars(select(CombatState).where(CombatState.session_id == session.id))).all())
+        if len(battles) != 1:
+            unavailable()
+        combat = battles[0]
+        positions, grid = combat.entity_positions or {}, combat.grid_data or {}
+        if ground is not None:
+            if ground.get('combat_id') != str(combat.id):
+                unavailable()
+            end = ground.get('position')
+        else:
+            end = positions.get(entity_id)
+    else:
+        scene = read_gameplay_state(session).world.physical_scene
+        if scene is None or (scene.scene, scene.location_id, scene.plane) != (
+                session.current_scene, current_location_id(session), plane_of(caster, session)):
+            unavailable()
+        positions = {key: value.model_dump() for key, value in scene.positions.items()}
+        grid, end = scene.grid_data, positions.get(entity_id)
+    try:
+        start = TouchPosition.model_validate(positions.get(str(caster.id)))
+        end = TouchPosition.model_validate(end)
+    except ValidationError:
+        unavailable()
+    # Five-foot grid, including diagonals, plus explicit elevation when recorded.
+    if abs(start.z - end.z) > 5 or not _reachable(grid, start.model_dump(), end.model_dump()):
+        unavailable()
+
+
+async def _world(db, session, caster, target, require_touch):
+    state = read_gameplay_state(session)
+    entity = state.world.entities.get(target.entity_id)
+    if entity is None or entity.id != target.entity_id or entity.kind not in ('object', 'npc'):
+        unavailable()
+    visible = entity.visibility.scope == 'party' or (
+        entity.visibility.scope == 'characters' and str(caster.id) in entity.visibility.character_ids)
+    if not visible or entity.kind == 'npc' and entity.state.get('creature_type') not in ('construct', '构装体'):
+        unavailable()
+    damage, fracture = _fracture(entity.physical_damage, target.break_id)
+    if require_touch:
+        if (entity.location_id != current_location_id(session)
+                or entity.state.get('present') is False or entity.state.get('departed') is True
+                or entity.state.get('banishment_status') in AWAY
+                or entity.state.get('current_plane', plane_of(None, session)) != plane_of(caster, session)
+                or entity.state.get('inaccessible') is True):
+            unavailable()
+        # Only an explicit world identity can connect an encounter construct.
+        # Names and shared monster templates cannot disambiguate instances.
+        enemies = (session.game_state or {}).get('enemies') or []
+        linked = [row for row in enemies if (row.get('entity_id') or row.get('source_monster_id')) == entity.id]
+        if len(linked) > 1:
+            unavailable()
+        identity = entity.id
+        if session.combat_active and linked:
+            enemy = linked[0]
+            if not present_in_scene(enemy, session) or enemy.get('physical_damage') is not None:
+                # A separate encounter damage ledger would have two authorities.
+                unavailable()
+            identity = str(enemy.get('id'))
+        await _touch(db, session, caster, identity)
+    return LocatedBreak(entity.name, damage, fracture, world_id=entity.id)
+
+
+async def locate_mending_target(db, session, caster, target, *, require_touch=True):
+    if isinstance(target, MendingWorldTarget):
+        return await _world(db, session, caster, target, require_touch)
+    party = list((await db.scalars(select(Character).where(Character.session_id == session.id))).all())
+    state = session.game_state or {}
+    found = []
+    for owner in [*party, *(state.get('enemies') or [])]:
+        equipment = owner.get('equipment', {}) if isinstance(owner, dict) else owner.equipment or {}
+        for bucket, index, item in _items(equipment or {}):
+            if item.get('instance_id') == target.item_id:
+                found.append((item, owner, bucket, index, None, None))
+    for pool in ('ground_items', WORLD_WEAPONS, THROWN_RECOVERY_POOL_KEY):
+        entries = (state.get(pool) or {}).get('items', []) if pool == THROWN_RECOVERY_POOL_KEY else state.get(pool) or []
+        for index, entry in enumerate(entries):
+            item = entry.get('item') or {}
+            if entry.get('status') == 'available' and item.get('instance_id') == target.item_id:
+                found.append((item, None, None, index, pool, entry))
+    if len(found) != 1:
+        unavailable()
+    item, owner, bucket, index, pool, entry = found[0]
+    if type(item.get('quantity', 1)) is not int or item.get('quantity', 1) != 1:
+        unavailable()
+    damage, fracture = _fracture(item.get('physical_damage'), target.break_id)
+    if require_touch:
+        if item.get('inaccessible') is True:
+            unavailable()
+        if owner is not None:
+            identity = str(owner.get('id')) if isinstance(owner, dict) else str(owner.id)
+            if not present_in_scene(owner, session):
+                unavailable()
+            if identity != str(caster.id):
+                exposed = (bucket in ('armor', 'shield', 'weapons') and item.get('equipped') is not False
+                    or item.get('held') is True or item.get('exposed') is True)
+                if not exposed:
+                    unavailable()
+                await _touch(db, session, caster, identity)
+        else:
+            if (pool != 'ground_items' or entry.get('holder') != 'ground'
+                    or not entry.get('id') or sum(row.get('id') == entry['id'] for row in state.get(pool, [])) != 1
+                    or entry.get('location_id') != current_location_id(session)
+                    or entry.get('plane') != plane_of(caster, session)):
+                unavailable()
+            # Thrown recovery and merchant records have no trustworthy touch point.
+            await _touch(db, session, caster, str(entry.get('id')), ground=entry)
+    return LocatedBreak(item.get('name', '物品'), damage, fracture, owner, bucket, index, pool)

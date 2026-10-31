@@ -2,7 +2,7 @@
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from schemas.physical_damage import MendingTarget
+from schemas.physical_damage import MendingTarget, MendingWorldTarget
 
 
 class LongCastingContext(BaseModel):
@@ -31,4 +31,4 @@ class LongCastingStep(LongCastingContext):
 
 class MendingStart(LongCastingContext):
     spell_name: str = Field(min_length=1, max_length=200)
-    target: MendingTarget
+    target: MendingTarget | MendingWorldTarget

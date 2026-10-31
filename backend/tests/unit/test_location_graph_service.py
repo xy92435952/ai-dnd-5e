@@ -7,6 +7,21 @@ from services.location_graph_service import (
 )
 
 
+def test_travel_invalidates_touch_geometry_and_return_does_not_revive_it():
+    from copy import deepcopy
+    parsed = {'scenes': [{'id': 'a', 'title': 'A'}, {'id': 'b', 'title': 'B'}]}
+    state = ensure_location_graph_state({}, parsed)
+    state['gameplay'] = {'world': {'physical_scene': {'positions': {'hero': {'x': 1, 'y': 1}}}}}
+    before = deepcopy(state)
+    unchanged = apply_location_update(state, parsed, location_id='a')
+    assert unchanged['gameplay']['world']['physical_scene'] is not None
+    moved = apply_location_update(state, parsed, location_id='b')
+    returned = apply_location_update(moved, parsed, location_id='a')
+    assert moved['gameplay']['world']['physical_scene'] is None
+    assert returned['gameplay']['world']['physical_scene'] is None
+    assert state == before
+
+
 def test_build_location_graph_from_module_scenes():
     graph = build_location_graph_from_module({
         "scenes": [

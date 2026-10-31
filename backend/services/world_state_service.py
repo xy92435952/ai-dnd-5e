@@ -41,6 +41,10 @@ def _apply_patch(state, patch: WorldPatch, *, source_action_id: str, minute: int
         current = state.world.entities.get(entity.id)
         if current:
             values = entity.model_dump(exclude_unset=True)
+            # A serialized narrative/event default cannot erase real repairs.
+            values.pop('physical_damage', None)
+            if 'location_id' in values and values['location_id'] != current.location_id:
+                state.world.physical_scene = None
             values["state"] = {**current.state, **entity.state}
             if current.state.get('banishment_status') in {'active', 'return_pending', 'departed'}:
                 # Narrative patches cannot undo an authoritative planar absence.

@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from schemas.spell_sources import SpellSourcePolicy
 from schemas.long_casting import LongCastingRecord, CombatWorldClock
 from schemas.exploration_activity import ExplorationActivity
+from schemas.physical_damage import PhysicalDamage, PhysicalScene
 
 
 class DomainModel(BaseModel):
@@ -69,6 +70,7 @@ class WorldEntity(DomainModel):
     state: dict[str, str | int | bool | None] = Field(default_factory=dict)
     visibility: FactVisibility = Field(default_factory=FactVisibility)
     statistics: CreatureStatistics | None = None
+    physical_damage: PhysicalDamage | None = None
 
 
 class RestConditions(DomainModel):
@@ -83,6 +85,12 @@ class WorldPatch(DomainModel):
     facts: list[WorldFact] = Field(default_factory=list, max_length=30)
     rest_conditions: RestConditions | None = None
     location_rest_conditions: dict[str, RestConditions] = Field(default_factory=dict)
+
+    @model_validator(mode='after')
+    def no_inferred_physical_damage(self):
+        if any(entity.physical_damage is not None for entity in self.entities):
+            raise ValueError('Physical damage must come from trusted mechanics or authored world data, not narrative patches')
+        return self
 
 
 class WorldEvent(DomainModel):
@@ -105,6 +113,7 @@ class WorldEvent(DomainModel):
 class WorldState(DomainModel):
     clock: WorldClock = Field(default_factory=WorldClock)
     entities: dict[str, WorldEntity] = Field(default_factory=dict)
+    physical_scene: PhysicalScene | None = None
     facts: dict[str, WorldFact] = Field(default_factory=dict)
     events: dict[str, WorldEvent] = Field(default_factory=dict)
     rest_conditions: RestConditions = Field(default_factory=RestConditions)

@@ -150,6 +150,7 @@ def enter_combat_clock(session, combat):
         row.schedule = LongCastingSchedule(mode='combat', combat_id=str(combat.id),
                                           last_combat_round=int(combat.round_number or 1) - 1)
     state.adjudication.combat_clock = CombatWorldClock(combat_id=str(combat.id), round_number=int(combat.round_number or 1))
+    state.world.physical_scene = None
     write_gameplay_state(session, state)
 
 
@@ -207,4 +208,5 @@ async def leave_combat_clock(db, session, combat):
             row.schedule = LongCastingSchedule(mode='exploration', last_world_tick=world_tick(session))
     state.adjudication.combat_clock = CombatWorldClock(combat_id=str(combat.id),
         round_number=int(combat.round_number or 1), closed=True)
+    state.world.physical_scene = None
     write_gameplay_state(session, state)

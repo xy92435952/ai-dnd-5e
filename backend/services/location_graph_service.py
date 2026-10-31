@@ -169,6 +169,8 @@ def apply_location_update(
     graph["nodes"] = nodes
     graph["edges"] = edges
     state["location_graph"] = graph
+    if previous_id != target_id and ((state.get('gameplay') or {}).get('world') or {}).get('physical_scene'):
+        state['gameplay']['world']['physical_scene'] = None
     return state
 
 
