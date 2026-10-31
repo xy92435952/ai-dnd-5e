@@ -62,6 +62,8 @@ async def test_lost_initial_response_recovers_pending_ray_without_new_ai_or_slot
 async def test_counterspell_intercepts_one_cast_before_any_rays(client, db_session, ai_rays,
         combat_server_dice, combat_reaction_intent, kind):
     session, _, headers, ward, decision = ai_rays
+    from services.character_control_service import set_character_control
+    set_character_control(session, ward, user_id=ward.user_id)
     ward.known_spells, ward.prepared_spells = ['Counterspell'], ['Counterspell']
     ward.spell_slots = {'3rd': 1}
     await db_session.commit()

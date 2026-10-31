@@ -125,19 +125,7 @@ async def resolve_spell_hit(db, *, session, combat, character, req, paid_defense
         return response
     effect = absent or {'hit_blocked': False}
     if paid_defense and not cancelled and not absent:
-        from services.combat_reaction_service import apply_paid_shield, apply_absorb_elements_state
-        effect = deepcopy(paid_defense['effect'])
-        payment = paid_defense['payment']
-        if paid_defense['resolved']:
-            if req.reaction_type == 'shield':
-                apply_paid_shield(character, combat, payment['slot_level'])
-                apply_shield_hit(pending, incoming, effect, missile=missile)
-            else:
-                effect.update(payment['absorption'], **apply_absorb_elements_state(character,
-                    payment['absorption']['damage_type'], payment['slot_level'], combat=combat))
-        if damage_choice:
-            pending['ray_damage'].update(resolved=True, incoming=deepcopy(incoming),
-                reaction_type=req.reaction_type, reaction_effect=deepcopy(effect))
+        effect = apply_paid_spell_defense(character, combat, pending, incoming, req, paid_defense)
     elif damage_choice and not cancelled and not absent:
         from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
         effect = choose_spell_damage_reaction(character=character, combat=combat, state=target_state,
@@ -221,6 +209,23 @@ def validate_shield_choice(character, combat, state, incoming, caster_id):
     if not can_take_reaction(character) or not available or not any(
             option['type'] == 'shield' for option in available['options']):
         raise HTTPException(409, '当前无法施放护盾术，可放弃本次选择。')
+
+
+def apply_paid_spell_defense(character, combat, hit, incoming, req, paid):
+    from services.combat_reaction_service import apply_paid_shield, apply_absorb_elements_state
+    effect = deepcopy(paid['effect'])
+    payment = paid['payment']
+    if paid['resolved']:
+        if req.reaction_type == 'shield':
+            apply_paid_shield(character, combat, payment['slot_level'])
+            apply_shield_hit(hit, incoming, effect, missile=incoming.get('trigger') == 'magic_missile')
+        else:
+            effect.update(payment['absorption'], **apply_absorb_elements_state(character,
+                payment['absorption']['damage_type'], payment['slot_level'], combat=combat))
+    if incoming.get('resolution_stage') == 'before_damage':
+        hit['ray_damage'].update(resolved=True, incoming=deepcopy(incoming),
+            reaction_type=req.reaction_type, reaction_effect=deepcopy(effect))
+    return effect
 
 
 def apply_shield_hit(pending, incoming, effect, *, missile):

@@ -29,7 +29,7 @@ async def resume_ai_spell_save(db, *, session, combat, character, req, continuat
 
 
 async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, caster_id, user_id,
-        save=None, effect=None):
+        save=None, effect=None, return_result=False):
     from api.combat.ai_turn_context import build_ai_turn_context
     from api.combat.ai_turn_spell import handle_ai_spell_action
     from api.combat.ai_turn import _broadcast_ai_turn_result
@@ -68,6 +68,8 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
                     enemies=list((session.game_state or {}).get('enemies', [])),
                     check_combat_over=CombatService().check_combat_over)
                 result = {**result, 'combat_over': over, 'outcome': outcome}
+            from services.ai_counterspell_service import remember_result
+            remember_result(session, combat, caster_id, saved['turn_token'], result, saved=saved)
             prompt = result.get('reaction_prompt')
             response = {**result, 'pending_save': bool(result.get('pending_save')),
                 'pending_defense': bool(result.get('pending_defense')),
@@ -118,7 +120,7 @@ async def resume_paid_ai_cast(db, *, session, combat, character, req, saved, cas
         await db.rollback()
         raise
     await _broadcast_ai_turn_result(session, combat, db, result, user_id)
-    return response
+    return (response, result) if return_result else response
 
 
 async def sync_ai_spell_choices(db, *, session, combat, saved, result):

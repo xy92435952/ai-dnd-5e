@@ -393,7 +393,10 @@ async def handle_ai_spell_action(
         reaction = resume_cast['hit_reaction']
         from services.combat_spell_damage_choice_service import reaction_label
         if not reaction['reaction_effect'].get('cancelled'):
-            narration = f"{reaction['reactor_name']}{reaction_label(reaction['reaction_type'])}。" + narration
+            label = reaction_label(reaction['reaction_type'])
+            if reaction['reaction_effect'].get('counterspelled'):
+                label += '但被反制'
+            narration = f"{reaction['reactor_name']}{label}。" + narration
         spell_dice_result.update(deepcopy(reaction))
 
     db.add(GameLog(
