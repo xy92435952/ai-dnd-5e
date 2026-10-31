@@ -7,7 +7,12 @@ export function selectCombatCharacter(combat, session) {
   const ids = session?.controlled_character_ids ?? [session?.player?.id].filter(Boolean)
   const currentId = combat?.turn_order?.[combat.current_turn_index ?? 0]?.character_id
   const reactionId = ids.find(id => getPendingReactionPrompt(getPlayerTurnState(combat, id), id))
-  const attackId = ids.find(id => getPlayerTurnState(combat, id)?.pending_attack?.hit)
+  const attackId = ids.find(id => {
+    const pending = getPlayerTurnState(combat, id)?.pending_attack
+    // A paid hit can wait on another controlled character's defense/save.
+    // Select that decision owner before returning to the attack receipt.
+    return pending?.hit && !pending.pending_save
+  })
   const spellId = ids.find(id => getPlayerTurnState(combat, id)?.pending_spell)
   const smiteId = ids.find(id => getPlayerTurnState(combat, id)?.pending_smite && !getPlayerTurnState(combat, id).pending_smite.used)
   const id = attackId || reactionId || smiteId || spellId

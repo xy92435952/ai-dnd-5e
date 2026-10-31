@@ -8,6 +8,30 @@ import {
 import { buildCombatLogView } from '../combatLog'
 
 describe('applyCombatSessionSnapshot', () => {
+  it.each(['pending_spell_reaction', 'pending_indomitable', 'pending_attack_reaction'])(
+    'selects the owned %s while the original hit waits, then returns to its attacker', key => {
+      const prompt = { trigger: key === 'pending_spell_reaction' ? 'spell_cast' : key === 'pending_indomitable'
+        ? 'failed_saving_throw' : 'incoming_attack', pending_reaction_id: 'child',
+      reactor_character_id: 'peer', caster_id: 'enemy', can_react: true, options: [] }
+      const setters = createSetters()
+      const combatData = { turn_order: [{ character_id: 'attacker' }], turn_states: {
+        attacker: { reaction_used: true, pending_attack: { hit: true, pending_save: true, pending_retaliation: true } },
+        peer: { [key]: prompt },
+      } }
+      const sessionData = { player: { id: 'attacker' }, companions: [{ id: 'peer' }],
+        controlled_character_ids: ['attacker', 'peer'] }
+      const result = applyCombatSessionSnapshot({ combatData, sessionData, ...setters })
+      expect(result.playerId).toBe('peer')
+      expect(result.pendingReaction.pending_reaction_id).toBe('child')
+      expect(applyCombatSessionSnapshot({ combatData, sessionData: { ...sessionData,
+        controlled_character_ids: ['attacker'] }, ...setters }).playerId).toBe('attacker')
+      expect(setters.setReactionPrompt).toHaveBeenLastCalledWith(null)
+      delete combatData.turn_states.peer[key]
+      delete combatData.turn_states.attacker.pending_attack
+      expect(applyCombatSessionSnapshot({ combatData, sessionData, ...setters }).playerId).toBe('attacker')
+      expect(setters.setReactionPrompt).toHaveBeenLastCalledWith(null)
+    },
+  )
   it.each([false, true])('restores the next paid ray independently of reaction usage (%s)', reactionUsed => {
     const prompt = { trigger: 'ray_target_choice', pending_reaction_id: 'ray-next', can_react: true,
       options: [{ type: 'ray_target', target_id: 'enemy' }], ray_progress: { current: 2, total: 3 } }

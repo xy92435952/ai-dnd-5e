@@ -90,6 +90,9 @@ async def stage(db, session, combat, caster, req, incoming, payload):
                 if riposte_supports(incoming, combat):
                     parent = capture_parent(combat, incoming, payload)
     kind = req.reaction_type
+    if incoming.get('active_aftermath_owner_id'):
+        from services.retaliation_defense_counterspell_service import capture_parent
+        parent = capture_parent(combat, incoming, payload)
     payment = await pay_defense_spell(db, session, caster, req, incoming)
     identity = str(uuid4())
     window = InstantCounterWindow(engine='defense', combat_id=str(combat.id), turn_token=turn_token(combat),
@@ -109,6 +112,9 @@ async def stage(db, session, combat, caster, req, incoming, payload):
 
 
 async def continue_cast(db, session, combat, window):
+    if window.cast_state.get('parent_kind') == 'active_retaliation':
+        from services.retaliation_defense_counterspell_service import continue_cast as continue_retaliation
+        return await continue_retaliation(db, session, combat, window)
     if window.cast_state.get('parent_kind') == 'riposte_hit':
         from services.riposte_defense_counterspell_service import continue_cast as continue_riposte
         return await continue_riposte(db, session, combat, window)

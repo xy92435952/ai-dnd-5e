@@ -56,15 +56,17 @@ async def aftermath_prompts(db, combat, owner_id, attack_id):
                 and saved.get('pending_attack_id') == attack_id):
             prompts.append(prompt)
     for state in (await project_pending_reactions(db, combat)).values():
-        pending = state.get('pending_attack_reaction') or {}
-        if pending.get('active_aftermath_owner_id') == str(owner_id) and pending.get('pending_attack_id') == attack_id:
-            prompts.append(pending)
+        for key in ('pending_attack_reaction', 'pending_spell_reaction'):
+            pending = state.get(key) or {}
+            if pending.get('active_aftermath_owner_id') == str(owner_id) and pending.get('pending_attack_id') == attack_id:
+                prompts.append(pending)
     return prompts + await active_after_prompts(db, combat, owner_id, attack_id)
 
 
 def waiting_flags(prompts):
     from services.combat_active_after_damage_service import after_context, OWNER
     return {'pending_save': bool(prompts),
+        'pending_counterspell': any(item.get('instant_spell_id') for item in prompts),
         'pending_pushing': any(item.get('pending_pushing') or
             (item.get('continuation') or {}).get('source') == 'pushing' for item in prompts),
         'pending_concentration': any(item.get('trigger') == 'failed_saving_throw'
