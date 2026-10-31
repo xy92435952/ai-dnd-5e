@@ -4,7 +4,7 @@ from copy import deepcopy
 
 from models import Character
 from schemas.ws_events import CombatUpdate
-from services.combat_command_service import remember_combat_response
+from services.combat_command_service import combat_receipt, remember_combat_response
 from services.combat_legendary_continuation_service import FRAME
 from services.combat_turn_state_service import get_turn_state
 from services.state_revision_service import atomic_combat_batch, COMBAT_BATCH_KEY
@@ -50,6 +50,12 @@ def parent_matches(combat, window):
 
 async def owns_defense_request(db, session, combat, state, req):
     incoming = state.get('pending_attack_reaction') or {}
+    if incoming.get('pending_reaction_id') == req.pending_reaction_id and req.reaction_type == 'hellish_rebuke':
+        from services.legendary_rebuke_counterspell_service import supports as supports_rebuke
+        from services.combat_rebuke_absence_service import rebuke_trigger_absent
+        defender = await db.get(Character, req.character_id)
+        if supports_rebuke(incoming, combat) and defender and not await rebuke_trigger_absent(db, session, defender, incoming):
+            return True
     if (incoming.get('pending_reaction_id') == req.pending_reaction_id
             and req.reaction_type in {'shield', 'absorb_elements'} and supports(incoming, combat)):
         from services.combat_incoming_attack_service import incoming_attack_absent
@@ -59,14 +65,17 @@ async def owns_defense_request(db, session, combat, state, req):
     pending = state.get('pending_spell_reaction') or {}
     window = windows(session).get(pending.get('instant_spell_id'))
     return bool(window and pending.get('pending_reaction_id') == req.pending_reaction_id
-        and window.cast_state.get('parent_kind') == 'legendary_hit')
+        and window.cast_state.get('parent_kind') in {'legendary_hit', 'legendary_rebuke'})
 
 
 async def continue_cast(db, session, combat, window):
     from api.combat.schemas import ReactionRequest
     from services.combat_banishment_return_boss_service import finish_boss_return_reaction
     from services.combat_legendary_continuation_service import finish_legendary_reaction
-    from services.defense_counterspell_service import resolve_cast
+    if window.cast_state.get('parent_kind') == 'legendary_rebuke':
+        from services.rebuke_counterspell_service import resolve_cast
+    else:
+        from services.defense_counterspell_service import resolve_cast
     from services.instant_counterspell_service import matches
     context = window.cast_state
     defender = await db.get(Character, window.caster_id)
@@ -86,6 +95,10 @@ async def continue_cast(db, session, combat, window):
             response = await finish_boss_return_reaction(db, session_id=str(session.id),
                 req=ReactionRequest(**context['request']), user_id=session.host_user_id or session.user_id,
                 resolve_reaction=resume_legendary, saved_defense=True)
+            if context.get('parent_kind') == 'legendary_rebuke':
+                # The outer API projects for the actual controller; do not save
+                # a host-projected reaction as the canonical child receipt.
+                response = deepcopy(combat_receipt(session, context['origin']['receipt_key']).response)
         else:
             response, _ = await resolve_cast(db, session, combat, window)
         origin = context['origin']

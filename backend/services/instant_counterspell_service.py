@@ -41,7 +41,7 @@ def root_pending(combat, window):
         from services.spell_defense_counterspell_service import root_pending as defense_root
         return defense_root(combat, window)
     if window.engine == 'defense':
-        if window.cast_state.get('parent_kind') in {'active_rebuke', 'incoming_rebuke', 'movement_rebuke', 'ray_rebuke'}:
+        if window.cast_state.get('parent_kind') in {'active_rebuke', 'incoming_rebuke', 'movement_rebuke', 'ray_rebuke', 'legendary_rebuke'}:
             from services.rebuke_counterspell_service import parent_matches
             if not parent_matches(combat, window):
                 return None
@@ -80,6 +80,10 @@ def root_pending(combat, window):
 
 
 def matches(session, combat, window):
+    if window.cast_state.get('parent_kind') == 'legendary_rebuke':
+        from services.legendary_rebuke_counterspell_service import receipt_matches
+        if not receipt_matches(session, window):
+            return False
     return (session.combat_active and window.combat_id == str(combat.id)
         and window.turn_token == turn_token(combat) and root_pending(combat, window) is not None)
 

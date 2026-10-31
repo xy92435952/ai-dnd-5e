@@ -412,7 +412,7 @@ async def test_current_controller_owns_defense_and_counter_even_on_replay(client
     assert not (await client.post(url+f'/{boss_kind(s)}-action',headers=headers,json=root)).json()['pending_save']
 
 
-async def prepare_banished_traveler(db,fixture):
+async def prepare_banished_traveler(db,fixture,*,caster_id=None):
     from uuid import uuid4
     from models import Character
     from services.combat_banishment_service import begin_banishment
@@ -430,8 +430,14 @@ async def prepare_banished_traveler(db,fixture):
     combat.entity_positions={**combat.entity_positions,traveler.id:{'x':10,'y':8}}
     combat.grid_data={**(combat.grid_data or {}),'10_8':{'type':'hazard','damage_dice':'1d6',
         'damage_type':'fire','save_dc':20,'save_ability':'dex','half_on_save':True}}
-    ward.concentration='Banishment'
-    await begin_banishment(db,session=s,combat=combat,caster_id=ward.id,target_ids=[traveler.id],
+    if caster_id is None:
+        ward.concentration='Banishment'
+        caster_id=ward.id
+    else:
+        s.game_state={**s.game_state,'enemies':[
+            {**enemy,'concentration':'Banishment'} if enemy['id']==caster_id else enemy
+            for enemy in s.game_state['enemies']]}
+    await begin_banishment(db,session=s,combat=combat,caster_id=caster_id,target_ids=[traveler.id],
         spell_level=4,cast_id='legendary-counter-return')
     await db.commit()
     return traveler

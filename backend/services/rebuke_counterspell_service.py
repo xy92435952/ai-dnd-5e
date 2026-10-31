@@ -37,6 +37,9 @@ def supports_incoming(incoming, combat):
 
 def parent_matches(combat, window):
     context = window.cast_state
+    if context.get('parent_kind') == 'legendary_rebuke':
+        from services.legendary_defense_counterspell_service import parent_matches as boss_matches
+        return boss_matches(combat, window)
     if context.get('parent_kind') == 'ray_rebuke':
         from services.ray_rebuke_counterspell_service import parent_matches as ray_matches
         return ray_matches(combat, window)
@@ -60,6 +63,9 @@ async def stage(db, session, combat, caster, target, req, incoming, payload):
     from services.ray_rebuke_counterspell_service import supports as supports_ray, capture_parent as capture_ray
     if supports_ray(incoming, combat):
         movement = await capture_ray(db, session, combat, incoming, payload)
+    from services.legendary_rebuke_counterspell_service import supports as supports_boss, capture_parent as capture_boss
+    if supports_boss(incoming, combat):
+        movement = capture_boss(session, combat, incoming, payload)
     owner = incoming.get('active_after_damage_owner_id')
     frame = (get_turn_state(combat, owner).get(FRAME) or {}) if owner else {}
     if owner and (incoming.get('resolution_stage') != 'after_damage'
@@ -94,6 +100,9 @@ async def stage(db, session, combat, caster, target, req, incoming, payload):
 
 
 async def continue_cast(db, session, combat, window, *, initial=False):
+    if window.cast_state.get('parent_kind') == 'legendary_rebuke':
+        from services.legendary_defense_counterspell_service import continue_cast as continue_boss
+        return await continue_boss(db, session, combat, window)
     if window.cast_state.get('parent_kind') == 'ray_rebuke':
         from services.ray_rebuke_counterspell_service import continue_cast as continue_ray
         return await continue_ray(db, session, combat, window)
