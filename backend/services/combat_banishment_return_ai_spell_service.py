@@ -85,6 +85,8 @@ async def begin_ai_spell_return(db, *, session, combat, actor_id, actor_name, sa
 
 
 async def decorate_ai_spell_return(db, *, session, combat, actor_id, token, result):
+    from services.ai_counterspell_service import remember_result
+    remember_result(session, combat, actor_id, token, result)
     old = combat_receipt(session, identity(str(combat.id), token))
     if not old or not (old.response or {}).get('return_spell'):
         return result

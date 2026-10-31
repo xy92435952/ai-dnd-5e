@@ -6,10 +6,8 @@ from copy import deepcopy
 from sqlalchemy.orm.attributes import flag_modified
 
 from api.combat._shared import _get_ts, _save_ts
-from api.combat.ai_turn_utils import build_counterspell_prompt, resolve_ai_end_of_turn
+from api.combat.ai_turn_utils import resolve_ai_end_of_turn
 from models import Character, GameLog
-from services.character_roster import CharacterRoster
-from services.combat_ai_spell_service import resolve_ai_spell_level
 from services.combat_narrator import narrate_action
 from services.dnd_rules import _normalize_class
 from services.spell_service import spell_service
@@ -68,19 +66,6 @@ def _build_ai_spell_dice_result(spell_resolution, tactical_decision: dict | None
         "target_results": getattr(spell_resolution, 'target_results', None) or aoe_results,
         "tactical_decision": tactical_decision,
     })
-
-
-async def _counterspell_reactor_candidates(db, session, target_id: str | None):
-    roster = CharacterRoster(db, session)
-    party = await roster.allies_alive()
-    candidates = []
-    if target_id:
-        for character in party:
-            if str(character.id) == str(target_id):
-                candidates.append(character)
-                break
-    candidates.extend(character for character in party if character not in candidates)
-    return candidates
 
 
 def _find_pending_counterspell(combat, actor_id: str):
@@ -252,54 +237,6 @@ async def handle_ai_spell_action(
             if consent and consent['status'] != 'accepted':
                 return await defer_unwilling_spell()
 
-    if is_enemy and spell_data and not resume_spell and not resume_cast:
-        spell_level = resolve_ai_spell_level(decision, spell_data)
-        from services.spell_component_service import session_component_others
-        component_others = await session_component_others(db, session, enemies=enemies)
-        for reactor in await _counterspell_reactor_candidates(db, session, decided_target_id):
-            reactor_ts = _get_ts(combat, reactor.id)
-            player_can_react, has_prompt, reaction_prompt = build_counterspell_prompt(
-                player_check=reactor,
-                player_ts=reactor_ts,
-                actor_id=actor_id,
-                actor_name=actor_name,
-                spell_name=spell_name,
-                spell_level=spell_level,
-                spell_target_id=decided_target_id,
-                decision=decision,
-                decided_reason=decided_reason,
-                combat=combat,
-                caster_conditions=(enemy or {}).get("conditions", []) if is_enemy else getattr(achar, "conditions", []),
-                component_others=component_others,
-            )
-            if has_prompt:
-                _save_ts(combat, reactor.id, reactor_ts)
-                narration = f"{actor_name} begins casting {spell_name}."
-                db.add(GameLog(
-                    session_id=session_id,
-                    role="enemy",
-                    content=narration,
-                    log_type="combat",
-                ))
-                await commit_revisioned(db, session, session_changed=False, combat_changed=True)
-                return {
-                    "actor_name": actor_name,
-                    "actor_id": actor_id,
-                    "narration": narration,
-                    "attack_result": {},
-                    "damage": 0,
-                    "target_id": str(decided_target_id) if decided_target_id else None,
-                    "target_new_hp": None,
-                    "player_targeted": bool(decided_target_id),
-                    "player_can_react": player_can_react,
-                    "reaction_prompt": reaction_prompt,
-                    "next_turn_index": combat.current_turn_index,
-                    "round_number": combat.round_number,
-                    "combat_over": False,
-                    "outcome": None,
-                    "entity_positions": dict(combat.entity_positions or {}),
-                }
-
     from services.combat_spell_save_phase_service import SpellSavePending
     from services.combat_ai_spell_hit_service import AiSpellHitPending
     from services.combat_death_save_service import turn_token
@@ -310,6 +247,7 @@ async def handle_ai_spell_action(
     cast_saved = {**deepcopy(resume_cast or {}), 'decision': deepcopy(decision),
         'decided_target_id': decided_target_id, 'decided_reason': decided_reason,
         'actor_derived': deepcopy(actor_derived), 'turn_token': turn_token(combat)}
+    from services.ai_counterspell_service import AiCounterspellPending, waiting_result, remember_result
     try:
         spell_resolution = await resolve_or_restore_ai_spell(
             db,
@@ -331,7 +269,14 @@ async def handle_ai_spell_action(
             turn_states=dict(combat.turn_states or {}),
             combat=combat, declared_cast=resume_spell, resume_save=(resume_cast or {}).get('save_resolution'),
             resume_hit=(resume_cast or {}).get('hit_resolution'),
+            resume_counter=(resume_cast or {}).get('counter_resolution'),
+            counter_origin=cast_saved if not resume_spell and not resume_cast else None,
         )
+    except AiCounterspellPending as waiting:
+        result = await waiting_result(db, session, combat, waiting.window)
+        remember_result(session, combat, actor_id, cast_saved['turn_token'], result, saved=cast_saved)
+        await commit_revisioned(db, session, session_changed=True, combat_changed=True)
+        return result
     except SpellConsentRequired:
         return await defer_unwilling_spell()
     except AiSpellReturnPending as waiting:
@@ -374,6 +319,11 @@ async def handle_ai_spell_action(
             'combat_over': False, 'entity_positions': dict(combat.entity_positions or {})})
     if spell_resolution is None:
         return None
+    # Counterspell can update enemy slots/turn state while the original cast waits.
+    state = session.game_state or {}
+    enemies = list(state.get('enemies', []))
+    if is_enemy:
+        enemy = next((e for e in enemies if str(e.get('id')) == str(actor_id)), enemy)
     from services.combat_ai_spell_concentration_service import advance_ai_spell_concentration
     prompt = await advance_ai_spell_concentration(db, session=session, combat=combat,
         actor_id=actor_id, saved=cast_saved, resolution=spell_resolution)
@@ -484,5 +434,6 @@ async def handle_ai_spell_action(
     }
     result = await finish_ai_spell_turn(db, session=session, combat=combat, actor_id=actor_id,
         actor_name=actor_name, saved=cast_saved, result=merge_spell_prefix(cast_saved, result))
+    remember_result(session, combat, actor_id, cast_saved['turn_token'], result, saved=cast_saved)
     await commit_revisioned(db, session, session_changed=bool(result.get('combat_over')), combat_changed=True)
     return result

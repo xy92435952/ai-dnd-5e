@@ -134,6 +134,8 @@ async def test_enemy_ai_material_check_precedes_counterspell_and_slot(client, db
         'derived': {'hp_max': 100, 'ac': 10, 'spell_save_dc': 16}, 'conditions': []}
     session.game_state = {**session.game_state, 'enemies': [enemy]}
     combat.turn_order = list(reversed(combat.turn_order))
+    # A paid cast must also be legal: keep the enemy outside its own Fireball.
+    combat.entity_positions = {**combat.entity_positions, 'target': {'x': 11, 'y': 5}}
     await db_session.commit()
     decision = AsyncMock(return_value={'action_type': 'spell', 'action_name': '火球术',
         'spell_level': 3, 'target_id': hero.id, '_planned': True})
@@ -144,7 +146,7 @@ async def test_enemy_ai_material_check_precedes_counterspell_and_slot(client, db
     assert result.status_code == 200, result.text
     assert bool(result.json().get('reaction_prompt')) is has_material, result.text
     await db_session.refresh(session)
-    assert session.game_state['enemies'][0]['spell_slots']['3rd'] == 2
+    assert session.game_state['enemies'][0]['spell_slots']['3rd'] == 2 - int(has_material)
     assert session.game_state['enemies'][0]['equipment'] == enemy['equipment']
     assert decision.await_count == 1
 

@@ -355,6 +355,8 @@ async def resolve_ai_spell_action(
     combat=None,
     resume_save=None,
     resume_hit=None,
+    resume_counter=None,
+    counter_origin=None,
     ready_cast=None,
     declared_cast=None,
     allow_hit_reactions=True,
@@ -363,7 +365,7 @@ async def resolve_ai_spell_action(
     from services.cantrip_scaling_service import spell_damage_level
     from services.combat_ray_spell_service import is_ray_spell
     from services.combat_spell_reference_service import execution_identity_fields, saved_spell_name
-    resumed = resume_hit or resume_save
+    resumed = resume_hit or resume_save or resume_counter
     from services.combat_banishment_service import is_banished
     if not resumed and is_banished(caster):
         return None
@@ -541,6 +543,23 @@ async def resolve_ai_spell_action(
                 flag_modified_func=flag_modified_func,
             )
 
+    if not resumed and not ready_cast and counter_origin is not None:
+        from services.ai_counterspell_service import stage
+        context = {'spell_name': spell_name, 'spell_target': spell_target, 'spell_data': deepcopy(spell_data),
+            **execution_identity_fields(spell_name, spell_data), 'spell_level': spell_level,
+            'spell_mod': spell_mod, 'spell_save_dc': spell_save_dc, 'character_level': character_level,
+            'bonus_healing': bonus_healing, 'planned_area': list(planned_area) if planned_area is not None else None,
+            'target_ids': list(core_targets), 'actor_derived': deepcopy(actor_derived),
+            'allow_hit_reactions': allow_hit_reactions,
+            **({'ray_sequence': deepcopy(ray_sequence), 'ready_cast': None} if is_ray_spell(spell_data) else {})}
+        cancelled = await stage(db, session=session, combat=combat, caster=caster,
+            actor_name=actor_name, context=context, origin=counter_origin)
+        if cancelled:
+            return cancelled
+        state = session.game_state or {}
+        enemies = list(state.get('enemies', []))
+        if is_enemy:
+            caster = next((e for e in enemies if str(e.get('id')) == caster_id), caster)
     if is_ray_spell(spell_data):
         from services.combat_ai_ray_service import resolve_ai_rays
         context = resumed if resumed else {

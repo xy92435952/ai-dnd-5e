@@ -37,6 +37,9 @@ def save(session, window, *, remove=False):
 
 
 def root_pending(combat, window):
+    if window.engine == 'ai':
+        pending = get_turn_state(combat, window.caster_id).get('ai_spell_continuation') or {}
+        return pending if pending.get('counterspell_id') == window.pending_spell_id else None
     pending = get_turn_state(combat, window.caster_id).get('pending_spell') or {}
     return pending if pending.get('pending_spell_id') == window.pending_spell_id else None
 
@@ -195,6 +198,9 @@ async def stage(db, *, session,combat,caster,pending,cast_state):
 
 async def continue_cast(db, session, combat, window):
     """Return the original command's result, including its next human choice."""
+    if window.engine == 'ai':
+        from services.ai_counterspell_service import continue_cast as continue_ai_cast
+        return await continue_ai_cast(db, session, combat, window)
     from types import SimpleNamespace
     from services.combat_confirmed_spell_response_service import build_confirmed_spell_response, build_waiting_spell_response
     from services.combat_spell_confirm_service import confirm_pending_spell
@@ -338,7 +344,11 @@ async def resolve(db, session, combat, actor, req, *, user_id):
     from api.combat._shared import _broadcast_combat, _project_combat_event_for_user
     response, event = await stage_choice(db, session, combat, actor, req)
     await commit_revisioned(db, session, session_changed=True, combat_changed=True)
-    await _broadcast_combat(session, combat, event, db=db)
+    if isinstance(event, dict):
+        from api.combat.ai_turn import _broadcast_ai_turn_result
+        await _broadcast_ai_turn_result(session, combat, db, event, user_id)
+    else:
+        await _broadcast_combat(session, combat, event, db=db)
     return await _project_combat_event_for_user(db, session, user_id, response)
 
 
@@ -369,6 +379,8 @@ async def close_windows(db, session, combat):
         if window.combat_id != str(combat.id):
             continue
         clear_prompt(combat, window)
+        if window.engine == 'ai':
+            window.cast_state['closing_combat'] = True
         window.outcome = 'cancelled'
         response, _ = await continue_cast(db, session, combat, window)
         await remember_choices(db, session, combat, window, response)

@@ -1,0 +1,191 @@
+"""Adapt paid AI casts to the shared, persistent instantaneous reaction stack."""
+from contextlib import nullcontext
+from copy import deepcopy
+from dataclasses import asdict
+from uuid import uuid4
+
+from fastapi import HTTPException
+
+from schemas.instant_counterspell import InstantCounterWindow
+from schemas.long_casting_reaction import LongCounterFrame
+from services.combat_command_service import combat_receipt, remember_combat_response
+from services.combat_core_spell_service import field
+from services.combat_death_save_service import turn_token
+from services.combat_turn_state_service import get_turn_state, save_turn_state
+from services.concentration_identity_service import INSTANCE_KEY
+from services.instant_counterspell_service import advance, save, prompt, record_resolution, root_pending, matches
+from services.long_casting_counterspell_service import _actors, _reason, _side
+
+
+class AiCounterspellPending(Exception):
+    def __init__(self, window):
+        self.window = window
+        super().__init__('Waiting for a counterspell against a paid AI cast')
+
+
+def identity(combat_id, token):
+    return f'ai-counterspell:{combat_id}:{token}'
+
+
+def remember_result(session, combat, actor_id, token, result, *, saved=None):
+    key = identity(str(combat.id), token)
+    if not (saved or {}).get('counterspell_id') and combat_receipt(session, key) is None:
+        return result
+    answer = {**deepcopy(result), 'ai_counter_complete': bool(
+        not session.combat_active or turn_token(combat) != token)}
+    remember_combat_response(session, key=key, combat_id=str(combat.id), actor_id=actor_id,
+        payload={'combat_id': str(combat.id), 'expected_turn_token': token}, response=answer)
+    if result.get('ai_turn_continues'):
+        state = get_turn_state(combat, actor_id)
+        state['ai_spell_return_prefix'] = {'turn_token': token, 'results': [deepcopy(result)]}
+        save_turn_state(combat, actor_id, state)
+    return result
+
+
+async def replay_turn(db, session, combat, req, user_id):
+    combat_id = req.combat_id or (str(combat.id) if combat else None)
+    token = req.expected_turn_token or (turn_token(combat) if combat and combat.turn_order else None)
+    record = combat_receipt(session, identity(combat_id, token)) if combat_id and token else None
+    if record is None:
+        return None
+    from models import Character
+    actor = await db.get(Character, record.actor_character_id)
+    if actor:
+        from api.deps import assert_can_act
+        await assert_can_act(session, user_id, actor.id, db, require_current_turn=False, allow_incapacitated=True)
+    if record.response is None:
+        raise HTTPException(409, '该AI施法回合已处理，详细回执已过期；请刷新战斗状态。')
+    response = deepcopy(record.response)
+    if not response.get('ai_counter_complete') and response.get('ai_turn_continues'):
+        return None
+    return response
+
+
+async def waiting_result(db, session, combat, window):
+    actors = await _actors(db, session)
+    actor = actors.get(window.reactor_id)
+    from services.instant_counterspell_service import project
+    current_prompt = await project(db, session, combat, actor, prompt(window, actor))
+    context = window.cast_state['context']
+    return {'action': 'reaction_prompt', 'pending_save': True, 'pending_counterspell': True,
+        'actor_id': window.caster_id, 'actor_name': window.cast_state['actor_name'],
+        'narration': f"{window.cast_state['actor_name']}正在施放{context['spell_name']}，等待反制法术选择。",
+        'damage': 0, 'target_id': context['spell_target'], 'player_targeted': True,
+        'player_can_react': True, 'reaction_prompt': current_prompt,
+        'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
+        'combat_over': False, 'outcome': None, 'entity_positions': deepcopy(combat.entity_positions or {})}
+
+
+async def cancelled_resolution(db, session, caster, window):
+    from services.combat_ai_spell_models import AiSpellResolution
+    from services.combat_concentration_effect_service import set_concentration_with_cleanup
+    current = (field(caster, 'class_resources', {}) or {}).get(INSTANCE_KEY, {})
+    if window.concentration_id and current.get('id') == window.concentration_id:
+        await set_concentration_with_cleanup(db, session, caster, None, caster_id=window.caster_id)
+        if isinstance(caster, dict):
+            # Enemy actors are snapshots; persist only the transition, retaining
+            # costs and effect cleanup written since this snapshot was read.
+            state = session.game_state or {}
+            enemies = deepcopy(state.get('enemies', []))
+            for enemy in enemies:
+                if str(enemy.get('id')) == window.caster_id:
+                    enemy['concentration'] = None
+                    enemy['class_resources'] = {**(enemy.get('class_resources') or {}),
+                        INSTANCE_KEY: deepcopy(caster['class_resources'][INSTANCE_KEY])}
+            session.game_state = {**state, 'enemies': enemies}
+    context = window.cast_state['context']
+    message = ('法术被反制，未产生效果；保留已付动作、法术位及材料。' if window.outcome == 'countered'
+        else '原施法已失效，结束等待并保留已付资源。')
+    return AiSpellResolution(spell_name=context['spell_name'], spell_level=context['spell_level'],
+        spell_target=context['spell_target'], spell_data=deepcopy(context['spell_data']),
+        is_cantrip=context['spell_data'].get('level', 0) == 0, mechanical_narration=message,
+        dice_detail={'counterspelled': window.outcome == 'countered', 'cancelled': True,
+            'counterspell_events': deepcopy(window.events)})
+
+
+async def stage(db, *, session, combat, caster, actor_name, context, origin):
+    caster_id = str(field(caster, 'id'))
+    frame = LongCounterFrame(id=str(uuid4()), caster_id=caster_id, side=_side(caster),
+        spell_name=context['spell_name'], spell_level=context['spell_level'])
+    actors = await _actors(db, session)
+    if not any(identity != caster_id and not _reason(session, combat, actor, frame, actors)
+            for identity, actor in actors.items()):
+        return None
+    counter_id = str(uuid4())
+    origin['counterspell_id'] = counter_id
+    origin['counter_resolution'] = deepcopy(context)
+    token = turn_token(combat)
+    window = InstantCounterWindow(engine='ai', combat_id=str(combat.id), turn_token=token,
+        caster_id=caster_id, pending_spell_id=counter_id, pending_snapshot=deepcopy(origin),
+        cast_state={'actor_name': actor_name, 'context': deepcopy(context),
+            'origin': {'receipt_key': identity(str(combat.id), token),
+                'payload': {'combat_id': str(combat.id), 'expected_turn_token': token}}},
+        concentration_id=(field(caster, 'class_resources', {}) or {}).get(INSTANCE_KEY, {}).get('id')
+            if context['spell_data'].get('concentration') else None, stack=[frame])
+    state = get_turn_state(combat, caster_id)
+    from services.combat_spell_roll_service import spell_action_cost
+    action = spell_action_cost(context['spell_data'])
+    state['bonus_action_used' if action == 'bonus' else 'action_used'] = True
+    if action == 'bonus':
+        state['bonus_spell_cast'] = True
+    elif context['spell_data'].get('level', 0):
+        state['leveled_action_spell_cast'] = True
+    state['ai_spell_continuation'] = deepcopy(origin)
+    save_turn_state(combat, caster_id, state)
+    await advance(db, session, combat, window)
+    if window.reactor_id:
+        raise AiCounterspellPending(window)
+    save(session, window, remove=True)
+    record_resolution(db, session, window)
+    return await cancelled_resolution(db, session, caster, window) if window.outcome != 'resolved' else None
+
+
+async def continue_cast(db, session, combat, window):
+    if window.reactor_id:
+        result = await waiting_result(db, session, combat, window)
+    else:
+        from api.combat.ai_turn_context import build_ai_turn_context
+        from api.combat.ai_turn_spell import handle_ai_spell_action
+        from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch
+        actors = await _actors(db, session)
+        caster = actors.get(window.caster_id)
+        saved = deepcopy(root_pending(combat, window) or window.pending_snapshot)
+        finish_turn = matches(session, combat, window) and caster is not None and not window.cast_state.get('closing_combat')
+        context = window.cast_state['context']
+        if window.outcome == 'resolved' and context.get('spell_target') and not context['spell_data'].get('aoe'):
+            from services.banishment_world_service import present_in_scene
+            target = actors.get(str(context['spell_target']))
+            if target is None or not present_in_scene(target, session):
+                window.outcome = 'cancelled'
+        save(session, window, remove=True)
+        record_resolution(db, session, window)
+        if window.outcome == 'cancelled' and not finish_turn:
+            resolution = await cancelled_resolution(db, session, caster, window)
+            state = get_turn_state(combat, window.caster_id)
+            if (state.get('ai_spell_continuation') or {}).get('counterspell_id') == window.pending_spell_id:
+                state.pop('ai_spell_continuation', None)
+                save_turn_state(combat, window.caster_id, state)
+            result = {'actor_id': window.caster_id, 'actor_name': window.cast_state['actor_name'],
+                'damage': 0, 'narration': resolution.mechanical_narration, 'pending_save': False,
+                'cancelled': True, 'dice_result': resolution.dice_detail,
+                'next_turn_index': combat.current_turn_index, 'round_number': combat.round_number,
+                'combat_over': not session.combat_active, 'outcome': None}
+        else:
+            if window.outcome in {'countered', 'cancelled'}:
+                saved['completed_resolution'] = asdict(await cancelled_resolution(db, session, caster, window))
+            saved['counter_resolution'] = deepcopy(window.cast_state['context'])
+            state = session.game_state or {}
+            enemies = list(state.get('enemies', []))
+            context = await build_ai_turn_context(db, session, combat, window.caster_id,
+                window.cast_state['actor_name'], enemies)
+            with (nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db)):
+                result = await handle_ai_spell_action(str(session.id), db, session, combat, combat.turn_order,
+                    (combat.current_turn_index + 1) % len(combat.turn_order), window.caster_id,
+                    window.cast_state['actor_name'], isinstance(caster, dict), context['ally_ref'],
+                    saved['actor_derived'], saved['decided_target_id'], saved['decided_reason'], saved['decision'],
+                    state, enemies, context['enemies_alive'], context['all_characters'],
+                    enemy=context['enemy_ref'], resume_cast=saved)
+            if result is None:
+                raise HTTPException(409, '已付费的AI施法无法继续，请刷新原结果。')
+    remember_result(session, combat, window.caster_id, window.turn_token, result, saved=window.pending_snapshot)
+    return result, result
