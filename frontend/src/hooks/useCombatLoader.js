@@ -124,6 +124,7 @@ export function useCombatLoader({
   const loadCombat = useCallback(async ({
     throwOnError = false,
     scheduleAi = true,
+    snapshotRetry = 0,
   } = {}) => {
     const lifecycle = lifecycleRef.current
     const combatToken = beginSnapshot?.('combat')
@@ -151,7 +152,17 @@ export function useCombatLoader({
           requestToken: sessionToken,
         },
       ]) ?? { accepted: true }
-      if (!accepted.accepted) return null
+      if (!accepted.accepted) {
+        // A WS refresh may supersede the command's confirmation fetch. Obtain
+        // another gated snapshot; never treat rejected data as confirmation or
+        // replay the mutation. Bound retries if the room keeps changing.
+        const rejected = (accepted.results || [accepted]).filter(item => !item.accepted)
+        if (throwOnError && snapshotRetry < 2 && rejected.length
+            && rejected.every(item => ['superseded_request', 'stale_revision'].includes(item.reason))) {
+          return latestLoadCombatRef.current({ throwOnError, scheduleAi, snapshotRetry: snapshotRetry + 1 })
+        }
+        return null
+      }
 
       clearTimeout(retryTimerRef.current)
       retryTimerRef.current = null

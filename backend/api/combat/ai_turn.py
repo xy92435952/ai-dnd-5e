@@ -147,6 +147,10 @@ async def ai_combat_turn(
         replay = await replay_ai_return(db, session, combat, req)
         if replay:
             return await _project_combat_event_for_user(db, session, user_id, replay)
+        from services.combat_ai_long_casting_service import MARKER, replay_ai_long_casting, remember_ai_long_casting
+        replay = await replay_ai_long_casting(db, session, combat, req, user_id)
+        if replay:
+            return await _project_combat_event_for_user(db, session, user_id, replay)
         from services.combat_boss_command_service import assert_no_pending_boss_window
         from services.combat_command_service import assert_no_pending_attack, assert_no_pending_smite, assert_no_pending_spell
         from services.combat_reaction_command_service import assert_no_pending_reaction
@@ -187,6 +191,7 @@ async def ai_combat_turn(
                         raise HTTPException(409, "AI action budget did not settle; refresh combat state")
                     await db.flush()
                 result = merge_action_results(action_results)
+                casting_id = result.pop(MARKER, None)
                 over, outcome = bool((result or {}).get('combat_over')), (result or {}).get('outcome')
                 if not over and automatic_objective(combat):
                     over, outcome = await check_and_cleanup_combat_outcome(
@@ -215,6 +220,7 @@ async def ai_combat_turn(
                         save_turn_state(combat, original_actor, current_ai)
                     result = await update_ai_return_receipt(db, session=session, combat=combat,
                         actor_id=original_actor, token=original_token, result=result)
+                    remember_ai_long_casting(session, combat, original_actor, original_token, result, casting_id=casting_id)
             await commit_revisioned(db, session, session_changed=over, combat_changed=True)
         except BaseException:
             await db.rollback()
@@ -447,6 +453,11 @@ async def _ai_combat_turn_locked(
             "confusion_turn": confusion_turn,
             **advance_result,
         }, user_id)
+
+    from services.combat_ai_long_casting_service import continue_ai_long_casting
+    casting_response = await continue_ai_long_casting(db, session, combat, achar, user_id)
+    if casting_response is not None:
+        return await _broadcast_ai_turn_result(session, combat, db, casting_response, user_id)
 
     _resume_reactor_id, _resume_ts, resume_spell = find_resumable_spell_reaction(combat, actor_id)
     if resume_spell:

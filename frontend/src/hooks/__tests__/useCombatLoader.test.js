@@ -344,6 +344,42 @@ describe('useCombatLoader', () => {
     expect(deps.setSession).not.toHaveBeenCalled()
   })
 
+  it.each(['superseded_request', 'stale_revision'])('refetches a command confirmation rejected by %s without applying rejected data', async reason => {
+    const revisionSync = { beginSnapshot: vi.fn(), acceptSnapshotBatch: vi.fn(() => ({ accepted: true })) }
+    const initial = { combat_revision: 1, round_number: 1, current_turn_index: 0,
+      turn_order: [{ character_id: 'char-1', is_player: true }] }
+    getCombatMock.mockResolvedValue(initial)
+    getSessionMock.mockResolvedValue({ session_revision: 1, player: { id: 'char-1' }, logs: [] })
+    const { result, deps } = renderLoader({ revisionSync })
+    await act(async () => { await Promise.resolve() })
+    deps.setCombat.mockClear()
+    const current = { ...initial, combat_revision: 3, round_number: 2 }
+    getCombatMock.mockResolvedValueOnce({ ...initial, combat_revision: 2 }).mockResolvedValueOnce(current)
+    revisionSync.acceptSnapshotBatch.mockReturnValueOnce({ accepted: false,
+      results: [{ accepted: false, reason }, { accepted: true }] }).mockReturnValueOnce({ accepted: true })
+    let confirmed
+    await act(async () => { confirmed = await result.current.loadCombat({ throwOnError: true, scheduleAi: false }) })
+    expect(confirmed.combat).toEqual(current)
+    expect(deps.setCombat).toHaveBeenCalledExactlyOnceWith(current)
+    expect(deps.triggerAiTurn).not.toHaveBeenCalled()
+    expect(getCombatMock).toHaveBeenCalledTimes(3)
+  })
+
+  it.each([['stale_revision', 3], ['stale_generation', 1]])('keeps recovery pending when %s cannot yield a current snapshot', async (reason, attempts) => {
+    getCombatMock.mockResolvedValue({ combat_revision: 2, round_number: 2 })
+    getSessionMock.mockResolvedValue({ session_revision: 2, player: { id: 'char-1' }, logs: [] })
+    const revisionSync = { beginSnapshot: vi.fn(), acceptSnapshotBatch: vi.fn(() => ({ accepted: false, reason })) }
+    const { result, deps } = renderLoader({ revisionSync })
+    await act(async () => { await Promise.resolve() })
+    const before = getCombatMock.mock.calls.length
+    let confirmed
+    await act(async () => { confirmed = await result.current.loadCombat({ throwOnError: true, scheduleAi: false }) })
+    expect(confirmed).toBeNull()
+    expect(getCombatMock.mock.calls.length - before).toBe(attempts)
+    expect(deps.setCombat).not.toHaveBeenCalled()
+    expect(deps.triggerAiTurn).not.toHaveBeenCalled()
+  })
+
   it('does not apply combat state or schedule AI work after unmount', async () => {
     const combatResponse = deferred()
     const revisionSync = {
