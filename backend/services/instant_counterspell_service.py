@@ -37,6 +37,11 @@ def save(session, window, *, remove=False):
 
 
 def root_pending(combat, window):
+    if window.engine == 'defense':
+        state = get_turn_state(combat, window.caster_id)
+        pending = state.get('pending_defense_cast') or {}
+        return pending if (pending.get('counterspell_id') == window.pending_spell_id
+            and not state.get('pending_attack_reaction')) else None
     if window.engine == 'ready':
         pending = get_turn_state(combat, window.caster_id).get('pending_ready_cast') or {}
         return pending if pending.get('counterspell_id') == window.pending_spell_id else None
@@ -209,6 +214,9 @@ async def stage(db, *, session,combat,caster,pending,cast_state):
 
 async def continue_cast(db, session, combat, window):
     """Return the original command's result, including its next human choice."""
+    if window.engine == 'defense':
+        from services.defense_counterspell_service import continue_cast as continue_defense_cast
+        return await continue_defense_cast(db, session, combat, window)
     if window.engine == 'ready':
         from services.ready_counterspell_service import continue_cast as continue_ready_cast
         return await continue_ready_cast(db, session, combat, window)
@@ -342,6 +350,7 @@ async def replay_following_spell(db, session, record, previous):
     if parent is None or parent.response is None or parent.combat_id != record.combat_id:
         raise HTTPException(409, '该施法已处理，详细回执已过期；请刷新战斗状态。')
     answer = deepcopy(parent.response)
+    answer.pop('ai_counter_complete', None)  # Private AI continuation checkpoint, not a public reaction field.
     answer.update(reaction_type=previous['reaction_type'], reaction_resolved=True,
         pending_reaction_id=previous['pending_reaction_id'], caster_turn_state=answer.get('turn_state'))
     actor = await db.get(Character, record.actor_character_id)
@@ -393,7 +402,7 @@ async def close_windows(db, session, combat):
         if window.combat_id != str(combat.id):
             continue
         clear_prompt(combat, window)
-        if window.engine == 'ai':
+        if window.engine in {'ai', 'defense'}:
             window.cast_state['closing_combat'] = True
         window.outcome = 'cancelled'
         response, _ = await continue_cast(db, session, combat, window)

@@ -623,8 +623,14 @@ def available_shield_slots(character):
 
 def apply_shield_spell(character, combat, *, slot_level=None, component_others=()):
     """Validate and spend the chosen slot once; omitted legacy choices use the lowest."""
+    payment = pay_shield_spell(character, slot_level=slot_level, component_others=component_others)
+    apply_paid_shield(character, combat, payment['slot_level'])
+    return payment
+
+
+def pay_shield_spell(character, *, slot_level=None, component_others=()):
+    """Pay a new Shield cast without applying its interruptible effect."""
     from fastapi import HTTPException
-    from services.combat_death_save_service import turn_token
     from services.combat_reaction_component_service import require_reaction_components
     require_reaction_components(character, 'shield', others=component_others)
     available = available_shield_slots(character)
@@ -635,13 +641,18 @@ def apply_shield_spell(character, combat, *, slot_level=None, component_others=(
     slots = dict(character.spell_slots or {})
     slots[slot_key] -= 1
     character.spell_slots = slots
+    return {'slot_used': slot_key, 'slot_level': level}
+
+
+def apply_paid_shield(character, combat, level):
+    """Apply an already-paid, successfully resolved Shield."""
+    from services.combat_death_save_service import turn_token
     conditions = list(character.conditions or [])
     if 'shield_spell' not in conditions:
         conditions.append('shield_spell')
     character.conditions = conditions
     character.condition_durations = {**(character.condition_durations or {}), 'shield_spell': {
         'rounds': 1, 'expires_on': 'turn_start', 'applied_turn_token': turn_token(combat), 'spell_level': level}}
-    return {'slot_used': slot_key, 'slot_level': level}
 
 
 def calculate_uncanny_dodge_prevention(pending_reaction: dict[str, Any] | None) -> dict[str, Any]:

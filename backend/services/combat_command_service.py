@@ -58,7 +58,7 @@ def assert_no_pending_attack(combat) -> None:
 
 
 def assert_no_pending_spell(combat) -> None:
-    if any((state or {}).get("pending_spell") or (state or {}).get('pending_ready_cast')
+    if any((state or {}).get("pending_spell") or (state or {}).get('pending_ready_cast') or (state or {}).get('pending_defense_cast')
            for state in (combat.turn_states or {}).values()):
         raise HTTPException(409, "请先完成待处理法术及其豁免选择")
 

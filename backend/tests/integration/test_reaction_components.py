@@ -6,11 +6,22 @@ import pytest
 from tests.integration.test_authoritative_combat_spells import spell_battle  # noqa: F401
 from tests.integration.test_spell_hit_shield import shield_battle, choice  # noqa: F401
 from tests.integration.test_ai_spell_hit_shield import ai_shield_battle  # noqa: F401
-from tests.integration.test_ai_scorching_ray import ai_rays, cast as ai_cast  # noqa: F401
+from tests.integration.test_ai_scorching_ray import ai_rays as ai_rays_source, cast as ai_cast  # noqa: F401
 from tests.integration.test_ray_damage_reactions import start, prompt, KINDS
 
 pytestmark = pytest.mark.integration
 FULL = {'weapons': [{'name': 'Dagger', 'equipped': True}], 'shield': {'name': 'Shield'}}
+
+
+@pytest.fixture
+async def ai_rays(db_session, ai_rays_source):
+    # These tests exercise human component choices; AI Counterspell now resolves
+    # automatically unless the companion is explicitly assigned to a human.
+    from services.character_control_service import set_character_control
+    session, _, _, ward, _ = ai_rays_source
+    set_character_control(session, ward, user_id=session.user_id)
+    await db_session.commit()
+    return ai_rays_source
 
 
 async def test_existing_ai_spell_counterspell_honors_selected_slot_and_receipt(client, db_session,
@@ -241,7 +252,7 @@ async def test_multiplayer_current_controller_can_decline_invalid_components(cli
 @pytest.mark.parametrize('after_commit', [False, True])
 async def test_counterspell_commit_fault_respects_paid_receipt_before_components(client, db_session,
         ai_rays, combat_server_dice, combat_reaction_intent, monkeypatch, after_commit):
-    import api.combat.reactions as endpoint
+    from services import state_revision_service as endpoint
     session, combat, headers, ward, decision = ai_rays
     ward.known_spells = ward.prepared_spells = ['Counterspell']
     ward.spell_slots = {'3rd': 1}

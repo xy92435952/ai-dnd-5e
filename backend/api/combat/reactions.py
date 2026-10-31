@@ -769,6 +769,14 @@ async def _use_reaction(
         )
         return await _project_ai_control_prompts_for_user(db, session, user_id, response)
 
+    if req.reaction_type in {'shield', 'absorb_elements'} and not active_after_damage and not ray_after_damage:
+        from services.defense_counterspell_service import stage, supports
+        if supports(pending_reaction, combat):
+            response, event = await stage(db, session, combat, player, req, pending_reaction, reaction_payload)
+            await commit_revisioned(db, session, session_changed=True, combat_changed=True)
+            await _broadcast_combat(session, combat, event, db=db)
+            return await _project_ai_control_prompts_for_user(db, session, user_id, response)
+
     if req.reaction_type == "shield":
         # Shield spends the chosen slot; its AC bonus does not scale with level.
         from services.combat_reaction_service import character_knows_shield
