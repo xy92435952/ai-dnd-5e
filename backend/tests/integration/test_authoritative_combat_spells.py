@@ -151,7 +151,14 @@ async def test_ai_spell_waits_for_human_save_then_finishes_original_turn(client,
     assert hero.hp_current == original_hp and not hero.conditions
     assert session.game_state['enemies'][0]['spell_slots'][slot] == 0
     assert session.game_state['enemies'][0]['condition_durations']['poisoned'] == 2
-    assert (await client.post(url + '/ai-turn', headers=headers, json=request)).status_code == 409
+    replay_wait = await client.post(url + '/ai-turn', headers=headers, json=request)
+    if counterspell:
+        # The durable counter chain keeps the original AI command receipt while
+        # its target is deciding a save; retrying must not ask the AI again.
+        assert replay_wait.status_code == 200 and replay_wait.json() == pending.json()
+    else:
+        assert replay_wait.status_code == 409
+    assert decision.await_count == 1
     snapshot = (await client.get(url, headers=headers)).json()
     prompt = snapshot['turn_states'][hero.id]['pending_indomitable']
     answer = {'character_id': hero.id, 'combat_id': combat.id, 'reaction_type': choice,
@@ -180,7 +187,14 @@ async def test_ai_spell_waits_for_human_save_then_finishes_original_turn(client,
             assert snapshot['turn_states'][hero.id]['turn_start_life_state'] == 'dying'
     else:
         assert ('blinded' in hero.conditions) == (choice == 'decline')
-    assert (await client.post(url + '/ai-turn', headers=headers, json=request)).status_code == 409
+    replay_done = await client.post(url + '/ai-turn', headers=headers, json=request)
+    if counterspell:
+        assert replay_done.status_code == 200 and not replay_done.json().get('pending_save')
+        assert replay_done.json()['next_turn_index'] == 1
+        assert replay_done.json()['damage'] == first.json()['damage']
+        assert (await client.post(url + '/ai-turn', headers=headers, json=request)).json() == replay_done.json()
+    else:
+        assert replay_done.status_code == 409
     assert decision.await_count == 1
 
 

@@ -117,7 +117,8 @@ async def confirm_ray_spell(db, **kwargs):
         from services.combat_ray_absence_service import absent_ray_application
         application = await absent_ray_application(db, session=session, caster=caster, target_id=target_id,
             checkpoint=pending.get('ray_damage') or {}, enemies=kwargs['enemies'])
-        if pending.get('attack_roll') is None and application is None:
+        casting_unresolved = pending.get('attack_roll_deferred') and not pending.get('counterspell_checked') and index == 0
+        if pending.get('attack_roll') is None and application is None and not casting_unresolved:
             # Costs remain paid, but a new ray has not passed its Shield window.
             pending.pop('hit_resolution', None)
             pending['attack_roll'] = await roll_spell_attack(db, combat_obj=combat,

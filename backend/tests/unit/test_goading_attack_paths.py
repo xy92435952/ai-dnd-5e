@@ -3,10 +3,9 @@ import pytest
 
 from models import CombatState
 from services.combat_source_maneuver_service import apply_goading
-from services.combat_spell_prepare_service import prepare_spell_roll
+from services.combat_spell_prepare_service import roll_spell_attack
 from services.combat_ai_spell_service import _roll_ai_spell_attack
 from services.combat_attack_service import resolve_melee_attack
-from services.combat_turn_state_service import DEFAULT_TURN_STATE
 from tests.unit.test_combat_spell_prepare_service import FakeCaster, FakeDb
 
 
@@ -30,12 +29,8 @@ async def test_goading_uses_target_identity_for_all_attack_kinds(monkeypatch, ta
     spell = {'level': 0, 'type': 'damage', 'damage_dice': '1d10', 'aoe': False, 'range': 0}
     enemies = [{'id': target, 'name': 'Target', 'hp_current': 50, 'derived': {'ac': 12}}]
     if path == 'player_spell':
-        prepared = await prepare_spell_roll(FakeDb(), combat_obj=None, session=None,
-            caster=caster, caster_id=caster.id, spell_name='Fire Bolt', spell_level=0,
-            spell=spell, target_id=target, target_ids=None, enemies=enemies,
-            default_turn_state=DEFAULT_TURN_STATE, get_turn_state=lambda *_: {},
-            consume_slot=lambda *_: pytest.fail('cantrip used a slot'), calc_upcast_dice=lambda *_: None)
-        attack = prepared.attack_roll_result
+        attack = await roll_spell_attack(FakeDb(), combat_obj=None, session=None,
+            caster=caster, caster_id=caster.id, spell=spell, target_id=target, enemies=enemies)
     elif path == 'ai_spell':
         attack, _ = await _roll_ai_spell_attack(FakeDb(), caster=caster, actor_derived=caster.derived,
             spell_name='Fire Bolt', spell_data=spell, spell_target=target, enemies=enemies,

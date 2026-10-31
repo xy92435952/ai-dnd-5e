@@ -121,6 +121,12 @@ export function useCombatSpellFlow({
       playResult(result, { recovery: Boolean(command || pending),
         eventId: `${sessionId}:spell:${prepared.pending_spell_id}`, fallback: 'spell' })
       const detail = result.dice_detail || {}
+      // New proposals have no attack dice until the casting counter window ends.
+      // Old saved proposals may already have shown their authoritative roll.
+      const resolvedAttack = detail.attack_roll
+      if (resolvedAttack && !prepared.attack_roll) showDice?.({ source: 'server', faces: 20,
+        result: resolvedAttack.d20, rolls: resolvedAttack.d20_rolls || [resolvedAttack.d20],
+        count: resolvedAttack.d20_rolls?.length || 1, label: '法术攻击检定' })
       for (const ray of detail.rays || []) {
         const attack = ray.attack_roll
         if (attack) showDice?.({ source: 'server', faces: 20, result: attack.d20,

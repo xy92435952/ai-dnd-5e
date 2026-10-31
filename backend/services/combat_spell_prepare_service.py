@@ -181,11 +181,16 @@ async def prepare_spell_roll(
         and spell_requires_attack_roll(spell_name, spell)
     )
     attack_roll_result = None
-    if spell_attack_required:
+    if spell_attack_required and release_readied_spell:
         attack_roll_result = await roll_spell_attack(db, combat_obj=combat_obj, session=session,
             caster=caster, caster_id=caster_id, spell=spell, target_id=raw_ids[0], enemies=enemies,
             ability_context=ability_context, d20_value=d20_value, second_d20_value=second_d20_value,
             get_turn_state=get_turn_state)
+    elif spell_attack_required:
+        # An unpaid proposal must not roll or consume an attack-only benefit.
+        # Ready releases have already passed their declaration counter window.
+        if await _resolve_spell_attack_target(db, raw_ids[0], enemies, session=session) is None:
+            raise CombatSpellRollError(400, "Target does not exist")
 
     from services.cantrip_scaling_service import spell_damage_level
     character_level = spell_damage_level(caster)
@@ -219,6 +224,8 @@ async def prepare_spell_roll(
         ),
     )
 
+    if spell_attack_required and not release_readied_spell:
+        pending_spell['attack_roll_deferred'] = True
     if planned_rays is not None:
         pending_spell['ray_sequence'] = {'targets': planned_rays, 'index': 0, 'results': [], 'reactions': []}
         if ray_targeting:

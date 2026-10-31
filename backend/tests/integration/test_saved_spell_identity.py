@@ -191,7 +191,10 @@ async def test_paid_ai_defense_uses_saved_identity_and_original_dice(client, db_
 @pytest.mark.parametrize('legacy', [True, False])
 async def test_counterspell_decline_resumes_original_declaration_after_rename(client, db_session,
         ai_shield_battle, combat_server_dice, combat_reaction_intent, monkeypatch, legacy):
+    from services.character_control_service import set_character_control
+    from services.instant_counterspell_service import windows, save
     session, combat, headers, ward, decision = ai_shield_battle
+    set_character_control(session, ward, user_id=session.user_id)
     first_name = '魔法飞弹' if legacy else '第一译名'
     if not legacy:
         rename(monkeypatch, '魔法飞弹', first_name)
@@ -209,7 +212,19 @@ async def test_counterspell_decline_resumes_original_declaration_after_rename(cl
     assert waiting.status_code == 200, waiting.text
     assert waiting.json()['reaction_prompt']['trigger'] == 'spell_cast'
     if legacy:
-        await historical_record(db_session, combat, ward.id, 'pending_spell_reaction')
+        # The current prompt contains only the window ID. Exercise identity
+        # fallback in the actual saved cast, not an unused field on that prompt.
+        await db_session.refresh(session)
+        window = next(iter(windows(session).values()))
+        assert window.cast_state['context'].pop('spell_identity')
+        window.pending_snapshot['counter_resolution'].pop('spell_identity', None)
+        save(session, window)
+        await db_session.refresh(combat)
+        states = deepcopy(combat.turn_states)
+        states['target']['ai_spell_continuation']['counter_resolution'].pop('spell_identity', None)
+        combat.turn_states = states
+        flag_modified(combat, 'turn_states')
+        await db_session.commit()
     rename(monkeypatch, first_name, '第二译名')
     answer = await combat_reaction_intent(session.id, {'character_id': ward.id, 'reaction_type': 'decline'})
     result = await client.post(url + '/reaction', headers=headers, json=answer)

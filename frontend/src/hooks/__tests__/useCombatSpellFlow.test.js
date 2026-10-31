@@ -25,6 +25,31 @@ beforeEach(() => {
     dice_detail: { base_roll: { notation: '2d6', rolls: [3, 4], total: 7 } } })
 })
 describe('authoritative spell flow', () => {
+  it('shows the attack only after the counter chain resolves, including a refreshed command', async () => {
+    spellRoll.mockResolvedValue({ pending_spell_id: 'deferred', spell_attack_required: true, attack_roll: null })
+    spellConfirm.mockResolvedValueOnce({ action: 'reaction_prompt', pending_save: true })
+    const p = props()
+    const first = renderHook(() => useCombatSpellFlow(p))
+    await act(() => first.result.current.handleCastSpell(spell, 1))
+    expect(p.showDice).not.toHaveBeenCalled()
+    first.unmount()
+    spellConfirm.mockResolvedValueOnce({ narration: '未命中', damage: 0,
+      dice_detail: { attack_roll: { d20: 4, d20_rolls: [14, 4] }, total: 0 } })
+    const second = renderHook(() => useCombatSpellFlow(p))
+    await act(() => second.result.current.handleCastSpell())
+    expect(spellRoll).toHaveBeenCalledTimes(1)
+    expect(spellConfirm.mock.calls.map(call => call[1])).toEqual(['deferred', 'deferred'])
+    expect(p.showDice).toHaveBeenCalledTimes(1)
+    expect(p.showDice).toHaveBeenCalledWith(expect.objectContaining({ result: 4, rolls: [14, 4], count: 2 }))
+  })
+  it('never displays attack dice for a countered new spell', async () => {
+    spellRoll.mockResolvedValue({ pending_spell_id: 'deferred', spell_attack_required: true, attack_roll: null })
+    spellConfirm.mockResolvedValue({ narration: '被反制', damage: 0, dice_detail: { counterspelled: true } })
+    const p = props()
+    const { result } = renderHook(() => useCombatSpellFlow(p))
+    await act(() => result.current.handleCastSpell(spell, 1))
+    expect(p.showDice).not.toHaveBeenCalled()
+  })
   it('restores a paid Counterspell wait from the server without starting another spell', () => {
     const p = props()
     p.combat.turn_states = { p: { action_used: true, pending_spell: {

@@ -167,7 +167,10 @@ async def test_enemy_id_cast_still_offers_counterspell_and_replays_reaction(clie
     assert pending.json()['reaction_prompt']['spell_name'] == '魔法飞弹'
     await db_session.refresh(combat)
     saved = combat.turn_states[hero.id]['pending_spell_reaction']
-    assert saved['decision']['action_name'] == sid('Magic Missile')
+    from services.instant_counterspell_service import windows
+    await db_session.refresh(sample_session)
+    window = windows(sample_session)[saved['instant_spell_id']]
+    assert window.pending_snapshot['decision']['action_name'] == sid('Magic Missile')
     choice = {'character_id': hero.id, 'combat_id': combat.id, 'target_id': 'target',
         'pending_reaction_id': saved['pending_reaction_id'], 'reaction_type': 'counterspell'}
     done = await client.post(url + '/reaction', headers=headers, json=choice)

@@ -69,7 +69,7 @@ async def test_current_source_visibility_controls_attacks_and_checks_not_approac
 @pytest.mark.parametrize('ai', [False, True])
 @pytest.mark.parametrize('hidden', [False, True])
 async def test_spell_attack_paths_apply_fear_only_while_source_visible(monkeypatch, ai, hidden):
-    from services.combat_spell_prepare_service import prepare_spell_roll
+    from services.combat_spell_prepare_service import roll_spell_attack
     from services.combat_ai_spell_service import _roll_ai_spell_attack
     from services.combat_turn_state_service import DEFAULT_TURN_STATE
     from tests.unit.test_combat_spell_prepare_service import FakeCaster, FakeDb
@@ -91,11 +91,8 @@ async def test_spell_attack_paths_apply_fear_only_while_source_visible(monkeypat
             all_characters=[], positions=battle.entity_positions, grid_data={}, turn_states={},
             roll_dice_func=lambda _: {'rolls': [value := next(dice)], 'total': value})
     else:
-        prepared = await prepare_spell_roll(db, combat_obj=battle, session=None, caster=caster,
-            caster_id=caster.id, spell_name='Fire Bolt', spell_level=0, spell=spell,
-            target_id='target', target_ids=None, enemies=[target], default_turn_state=DEFAULT_TURN_STATE,
-            get_turn_state=lambda *_: dict(DEFAULT_TURN_STATE), consume_slot=lambda *_: pytest.fail('cantrip used slot'),
-            calc_upcast_dice=lambda *_: None)
-        attack = prepared.attack_roll_result
+        attack = await roll_spell_attack(db, combat_obj=battle, session=None, caster=caster,
+            caster_id=caster.id, spell=spell, target_id='target', enemies=[target],
+            get_turn_state=lambda *_: dict(DEFAULT_TURN_STATE))
     assert attack['d20'] == (16 if hidden else 3)
     assert attack.get('d20_selection') == (None if hidden else 'disadvantage')

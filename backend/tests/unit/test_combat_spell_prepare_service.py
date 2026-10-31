@@ -65,7 +65,8 @@ async def test_prepare_spell_roll_builds_cantrip_preview_without_consuming_slot(
     assert prepared.pending_spell["spell_name"] == "火焰射线"
     assert prepared.pending_spell["action_cost"] == "action"
     assert prepared.spell_attack_required is True
-    assert prepared.attack_roll_result["d20"] >= 1
+    assert prepared.attack_roll_result is None
+    assert prepared.pending_spell['attack_roll_deferred']
 
 
 @pytest.mark.asyncio
@@ -135,7 +136,7 @@ async def test_prepare_spell_roll_rejects_spent_magic_initiate_without_slot():
 
 
 @pytest.mark.asyncio
-async def test_prepare_spell_roll_uses_frontend_d20_for_spell_attack_crit():
+async def test_prepare_spell_roll_never_reveals_or_uses_supplied_attack_dice():
     prepared = await prepare_spell_roll(
         FakeDb(),
         combat_obj=None,
@@ -162,9 +163,9 @@ async def test_prepare_spell_roll_uses_frontend_d20_for_spell_attack_crit():
         calc_upcast_dice=lambda *_args: None,
     )
 
-    assert prepared.attack_roll_result["hit"] is True
-    assert prepared.attack_roll_result["is_crit"] is True
-    assert prepared.pending_spell["attack_roll"]["is_crit"] is True
+    assert prepared.attack_roll_result is None
+    assert prepared.pending_spell['attack_roll_deferred']
+    assert 'attack_roll' not in prepared.pending_spell and 'is_crit' not in prepared.pending_spell
 
 
 @pytest.mark.asyncio

@@ -274,6 +274,17 @@ async def confirm_pending_spell(
         state = session.game_state or {}
         enemies = list(state.get('enemies', []))
         new_slots = dict(caster.spell_slots or {})
+    if pending.get('attack_roll_deferred') and pending.get('attack_roll') is None:
+        # Costs and the entire casting counter chain precede the attack.
+        # Legacy pending spells retain their already-persisted attack exactly.
+        from services.combat_spell_prepare_service import roll_spell_attack
+        pending['attack_roll'] = await roll_spell_attack(db, combat_obj=combat_obj,
+            session=session, caster=caster, caster_id=caster_entity_id, spell=spell,
+            target_id=target_ids[0], enemies=enemies)
+        pending.update(hit=pending['attack_roll']['hit'], is_crit=pending['attack_roll']['is_crit'])
+    attack_roll = pending.get('attack_roll')
+    attack_hit = attack_roll.get('hit') if isinstance(attack_roll, dict) else None
+    is_crit = bool(attack_roll.get('is_crit')) if isinstance(attack_roll, dict) else False
     if (not resolution or resume_counterspell) and save_origin and combat_obj is not None and session is not None:
         from services.combat_spell_hit_reaction_service import stage_spell_hit
         await stage_spell_hit(db, session=session, combat=combat_obj, caster=caster,
