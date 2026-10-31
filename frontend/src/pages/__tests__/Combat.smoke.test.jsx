@@ -265,6 +265,31 @@ describe('Combat render smoke', () => {
     cleanup()
   })
 
+  it('restores a paid next-ray choice after Counterspell and submits stop through the page', async () => {
+    const prompt = { trigger: 'ray_target_choice', pending_reaction_id: 'ray-after-counter',
+      reactor_character_id: 'char-1', reactor_name: 'Tester', can_react: true,
+      ray_progress: { current: 2, total: 3 }, context: '选择第二束目标；原法术已经支付。', options: [] }
+    getCombatMock.mockResolvedValue({ ...combatFixture, reaction_pending: true, turn_states: {
+      'char-1': { action_used: true, reaction_used: true, pending_spell: { pending_spell_id: 'paid-rays' },
+        pending_attack_reaction: prompt },
+    } })
+    useReactionMock.mockImplementationOnce(async () => {
+      getCombatMock.mockResolvedValue({ ...combatFixture, turn_states: {
+        'char-1': { action_used: true, reaction_used: true },
+      } })
+      return { reaction_resolved: true, pending_save: false, reaction_prompt: null }
+    })
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: '停止剩余射线（不退还法术位）' }))
+    await waitFor(() => expect(useReactionMock).toHaveBeenCalledTimes(1))
+    expect(useReactionMock.mock.calls[0]).toEqual(expect.arrayContaining([
+      'sess-1', 'decline', 'char-1', expect.objectContaining({ pendingReactionId: 'ray-after-counter' }),
+    ]))
+    await waitFor(() => expect(screen.queryByRole('button', { name: '停止剩余射线（不退还法术位）' })).not.toBeInTheDocument())
+  })
+
   it('restores and reconfirms the original maneuver through its visible recovery button', async () => {
     const intent = { request_id: 'saved-rally', combat_id: 'battle-1', character_id: 'char-1',
       expected_turn_token: '1:0:char-1', maneuver_name: 'rally', target_id: 'ally' }

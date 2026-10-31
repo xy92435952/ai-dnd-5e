@@ -28,14 +28,9 @@ def damage_trigger(target, *, caster_id, caster_name, attack_roll, spell, checkp
     return incoming
 
 
-def choose_spell_damage_reaction(*, character, combat, state, incoming, req, checkpoint):
+def validate_spell_damage_reaction(*, character, combat, state, incoming, req):
     from services.combat_action_rules_service import can_take_reaction
     from services.combat_reaction_prompt_service import build_reaction_prompt
-    from services.combat_reaction_service import (apply_absorb_elements_state,
-        choose_absorb_elements_slot, calculate_absorb_elements_prevention,
-        calculate_uncanny_dodge_prevention, spend_cutting_words_resource,
-        calculate_cutting_words_damage_prevention)
-    from services.combat_reaction_spell_timing_service import record_reaction_spell
     _, _, prompt = build_reaction_prompt(character, state, character.id,
         incoming['attacker_name'], incoming['attacker_id'], incoming['incoming_damage'],
         SimpleNamespace(attack_roll=incoming['events'][0]), combat=combat)
@@ -44,6 +39,15 @@ def choose_spell_damage_reaction(*, character, combat, state, incoming, req, che
     if req.reaction_type != 'decline' and (not can_take_reaction(character) or not prompt or
             not any(option['type'] == req.reaction_type for option in prompt['options'])):
         raise HTTPException(409, '当前无法使用所选伤害减免，可放弃本次选择。')
+
+
+def choose_spell_damage_reaction(*, character, combat, state, incoming, req, checkpoint):
+    from services.combat_reaction_service import (apply_absorb_elements_state,
+        choose_absorb_elements_slot, calculate_absorb_elements_prevention,
+        calculate_uncanny_dodge_prevention, spend_cutting_words_resource,
+        calculate_cutting_words_damage_prevention)
+    from services.combat_reaction_spell_timing_service import record_reaction_spell
+    validate_spell_damage_reaction(character=character, combat=combat, state=state, incoming=incoming, req=req)
     effect = {'hit_blocked': False}
     if req.reaction_type == 'absorb_elements':
         from services.metamagic_service import tune_spell

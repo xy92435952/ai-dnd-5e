@@ -2,7 +2,6 @@
 from copy import deepcopy
 from types import SimpleNamespace
 
-from services.combat_reaction_spell_timing_service import record_reaction_spell
 from fastapi import HTTPException
 
 from models import Character
@@ -11,7 +10,7 @@ from services.combat_death_save_service import turn_token
 from services.combat_incoming_attack_service import capture_incoming_hit, offer_incoming_reaction
 from services.combat_reaction_command_service import reaction_command_payload, require_reaction_trigger
 from services.combat_reaction_prompt_service import build_reaction_prompt
-from services.combat_reaction_service import apply_shield_spell, calculate_shield_prevention
+from services.combat_reaction_service import calculate_shield_prevention
 from services.combat_spell_roll_service import spell_attack_is_ranged, spell_requires_attack_roll
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.state_revision_service import commit_revisioned
@@ -86,7 +85,7 @@ async def stage_spell_hit(db, *, session, combat, caster, pending, spell, cast_s
     raise SpellHitPending({**prompt, 'reactor_name': prompt.get('reactor_name') or target.name})
 
 
-async def resolve_spell_hit(db, *, session, combat, character, req):
+async def resolve_spell_hit(db, *, session, combat, character, req, paid_defense=None):
     target_state = get_turn_state(combat, character.id)
     incoming, _ = require_reaction_trigger(combat, character.id, req, target_state)
     caster_id = incoming.get('spell_hit_owner_id')
@@ -107,33 +106,42 @@ async def resolve_spell_hit(db, *, session, combat, character, req):
     missile = incoming.get('trigger') == 'magic_missile'
     from services.combat_spell_hit_absence_service import cancelled_saved_spell_defense
     absent = await cancelled_saved_spell_defense(db, session, combat, character, incoming, req)
+    if paid_defense is None and not cancelled and not absent and req.reaction_type in {'shield', 'absorb_elements'}:
+        if damage_choice:
+            from services.combat_spell_damage_choice_service import validate_spell_damage_reaction
+            validate_spell_damage_reaction(character=character, combat=combat, state=target_state,
+                incoming=incoming, req=req)
+        else:
+            validate_shield_choice(character, combat, target_state, incoming, caster_id)
+        from contextlib import nullcontext
+        from services.state_revision_service import atomic_combat_batch, COMBAT_BATCH_KEY
+        from services.spell_defense_counterspell_service import stage
+        with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
+            response, event = await stage(db, session, combat, character, req, incoming,
+                parent_id=caster_id, frame=frame, pending=pending)
+        await commit_revisioned(db, session, session_changed=True, combat_changed=True)
+        from api.combat._shared import _broadcast_combat
+        await _broadcast_combat(session, combat, event, db=db)
+        return response
     effect = absent or {'hit_blocked': False}
-    if damage_choice and not cancelled and not absent:
+    if paid_defense and not cancelled and not absent:
+        from services.combat_reaction_service import apply_paid_shield, apply_absorb_elements_state
+        effect = deepcopy(paid_defense['effect'])
+        payment = paid_defense['payment']
+        if paid_defense['resolved']:
+            if req.reaction_type == 'shield':
+                apply_paid_shield(character, combat, payment['slot_level'])
+                apply_shield_hit(pending, incoming, effect, missile=missile)
+            else:
+                effect.update(payment['absorption'], **apply_absorb_elements_state(character,
+                    payment['absorption']['damage_type'], payment['slot_level'], combat=combat))
+        if damage_choice:
+            pending['ray_damage'].update(resolved=True, incoming=deepcopy(incoming),
+                reaction_type=req.reaction_type, reaction_effect=deepcopy(effect))
+    elif damage_choice and not cancelled and not absent:
         from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
         effect = choose_spell_damage_reaction(character=character, combat=combat, state=target_state,
             incoming=incoming, req=req, checkpoint=pending['ray_damage'])
-    elif req.reaction_type == 'shield' and not cancelled and not absent:
-        from services.combat_action_rules_service import can_take_reaction
-        from services.metamagic_service import tune_spell
-        _, _, available = build_reaction_prompt(character, target_state, character.id,
-            incoming['attacker_name'], caster_id, 0, SimpleNamespace(attack_roll=incoming['events'][0]), combat=combat)
-        if not can_take_reaction(character) or not available or not any(
-                option['type'] == 'shield' for option in available['options']):
-            raise HTTPException(409, '当前无法施放护盾术，可放弃本次选择。')
-        tune_spell(character, {})
-        shield_slot = apply_shield_spell(character, combat, slot_level=req.spell_slot_level)
-        record_reaction_spell(combat, character.id, target_state)
-        if missile:
-            effect.update(spell_blocked=True, blocked_by='shield', **shield_slot)
-        else:
-            effect = {**calculate_shield_prevention(incoming), **shield_slot}
-            effect['hit_blocked'] = bool(effect['blocked_attacks'])
-            roll = pending['attack_roll']
-            roll['target_ac'] += 0 if 'shield_spell' in incoming.get('target_conditions_before_damage', []) else 5
-            effect['new_ac'] = roll['target_ac']
-            if effect['hit_blocked']:
-                pending.update(hit=False, is_crit=False)
-                roll.update(hit=False, is_crit=False, forced_crit=None)
     target_state.pop('pending_attack_reaction', None)
     save_turn_state(combat, character.id, target_state)
     state = get_turn_state(combat, caster_id)
@@ -176,7 +184,11 @@ async def resolve_spell_hit(db, *, session, combat, character, req):
     if not cancelled:
         outcome = ('抵消本次魔法飞弹。' if effect.get('spell_blocked') else '继续结算魔法飞弹伤害。') if missile else (
             '挡下本次法术攻击。' if effect['hit_blocked'] else '原法术攻击仍命中。')
-        confirmed.narration = (f"{character.name}{'施放护盾术' if req.reaction_type == 'shield' else '放弃护盾术'}，"
+        from services.combat_spell_damage_choice_service import reaction_label
+        label = reaction_label(req.reaction_type)
+        if effect.get('counterspelled'):
+            label += '但被反制'
+        confirmed.narration = (f"{character.name}{label}，"
             + outcome
             + '\n' + confirmed.narration)
     caster_response, event = build_confirmed_spell_response(db, session=session, combat=combat,
@@ -200,6 +212,29 @@ async def resolve_spell_hit(db, *, session, combat, character, req):
     from api.combat._shared import _broadcast_combat
     await _broadcast_combat(session, combat, event, db=db)
     return response
+
+
+def validate_shield_choice(character, combat, state, incoming, caster_id):
+    from services.combat_action_rules_service import can_take_reaction
+    _, _, available = build_reaction_prompt(character, state, character.id,
+        incoming['attacker_name'], caster_id, 0, SimpleNamespace(attack_roll=incoming['events'][0]), combat=combat)
+    if not can_take_reaction(character) or not available or not any(
+            option['type'] == 'shield' for option in available['options']):
+        raise HTTPException(409, '当前无法施放护盾术，可放弃本次选择。')
+
+
+def apply_shield_hit(pending, incoming, effect, *, missile):
+    if missile:
+        effect.update(spell_blocked=True, blocked_by='shield')
+        return
+    effect.update(calculate_shield_prevention(incoming))
+    effect['hit_blocked'] = bool(effect['blocked_attacks'])
+    roll = pending['attack_roll']
+    roll['target_ac'] += 0 if 'shield_spell' in incoming.get('target_conditions_before_damage', []) else 5
+    effect['new_ac'] = roll['target_ac']
+    if effect['hit_blocked']:
+        pending.update(hit=False, is_crit=False)
+        roll.update(hit=False, is_crit=False, forced_crit=None)
 
 
 def _cancel_spell(combat, caster_id, pending, *, caster=None):

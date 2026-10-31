@@ -225,6 +225,8 @@ async def resume_ray_reaction(db, *, session, combat, caster, character, pending
         label = '结束已取消的射线，不消耗防御资源'
     if effect.get('ray_target_choice'):
         label = '停止剩余射线' if effect.get('stopped') else '选择下一束射线目标'
+    if effect.get('counterspelled'):
+        label += '但被反制'
     text = f"{character.name}{label}，继续结算第{seq['index'] + 1}束射线。"
     if new_choice:
         db.add(GameLog(session_id=session.id, role='system', content=text, log_type='combat',

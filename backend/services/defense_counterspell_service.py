@@ -39,8 +39,8 @@ def supports(incoming, combat):
         for key in ('pending_legendary_resolution', 'pending_riposte_resolution', 'pending_commanders_resolution'))
 
 
-async def stage(db, session, combat, caster, req, incoming, payload):
-    incoming = {**deepcopy(incoming), 'pending_reaction_id': req.pending_reaction_id}
+async def pay_defense_spell(db, session, caster, req, incoming):
+    """Pay a validated new defensive cast; its effect waits for Counterspell."""
     kind = req.reaction_type
     if kind == 'shield':
         from services.spell_component_service import session_component_others
@@ -56,6 +56,13 @@ async def stage(db, session, combat, caster, req, incoming, payload):
         from services.combat_ai_spell_service import consume_named_spell_slot
         consume_named_spell_slot(caster, choice[0])
         payment = {'slot_used': choice[0], 'slot_level': choice[1], 'absorption': absorbed}
+    return payment
+
+
+async def stage(db, session, combat, caster, req, incoming, payload):
+    incoming = {**deepcopy(incoming), 'pending_reaction_id': req.pending_reaction_id}
+    kind = req.reaction_type
+    payment = await pay_defense_spell(db, session, caster, req, incoming)
     identity = str(uuid4())
     window = InstantCounterWindow(engine='defense', combat_id=str(combat.id), turn_token=turn_token(combat),
         caster_id=str(caster.id), pending_spell_id=identity, pending_snapshot=deepcopy(incoming),

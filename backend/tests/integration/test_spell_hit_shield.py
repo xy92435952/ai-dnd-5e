@@ -161,14 +161,15 @@ async def test_commit_failures_recover_paid_cast_and_shield_once(client, db_sess
         snapshot = (await client.get(url, headers=headers)).json()
         request = choice(ward, combat, snapshot['turn_states'][ward.id]['pending_attack_reaction'])
         path, service = '/reaction', continuation
-    original = service.commit_revisioned
-    async def fail(db, session, **kwargs):
-        if when == 'after': await original(db, session, **kwargs)
+    from sqlalchemy.ext.asyncio import AsyncSession
+    original = AsyncSession.commit
+    async def fail(db):
+        if when == 'after': await original(db)
         raise RuntimeError('spell Shield commit fault')
-    monkeypatch.setattr(service, 'commit_revisioned', fail)
+    monkeypatch.setattr(AsyncSession, 'commit', fail)
     with pytest.raises(RuntimeError, match='spell Shield commit fault'):
         await client.post(url + path, headers=headers, json=request)
-    monkeypatch.setattr(service, 'commit_revisioned', original)
+    monkeypatch.setattr(AsyncSession, 'commit', original)
     done = await client.post(url + path, headers=headers, json=request)
     assert done.status_code == 200, done.text
     if step == 'cast':

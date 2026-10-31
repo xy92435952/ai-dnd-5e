@@ -8,6 +8,21 @@ import {
 import { buildCombatLogView } from '../combatLog'
 
 describe('applyCombatSessionSnapshot', () => {
+  it.each([false, true])('restores the next paid ray independently of reaction usage (%s)', reactionUsed => {
+    const prompt = { trigger: 'ray_target_choice', pending_reaction_id: 'ray-next', can_react: true,
+      options: [{ type: 'ray_target', target_id: 'enemy' }], ray_progress: { current: 2, total: 3 } }
+    const setters = createSetters()
+    const combatData = { turn_order: [{ character_id: 'ally' }], turn_states: {
+      wizard: { reaction_used: reactionUsed, pending_spell: { pending_spell_id: 'cast' }, pending_attack_reaction: prompt },
+    } }
+    const sessionData = { player: { id: 'ally' }, companions: [{ id: 'wizard' }], controlled_character_ids: ['ally', 'wizard'] }
+    const result = applyCombatSessionSnapshot({ combatData, sessionData, ...setters })
+    expect(result.playerId).toBe('wizard')
+    expect(result.pendingReaction).toEqual({ ...prompt, reactor_character_id: 'wizard' })
+    expect(setters.setReactionPrompt).toHaveBeenLastCalledWith(result.pendingReaction)
+    applyCombatSessionSnapshot({ combatData, sessionData: { ...sessionData, controlled_character_ids: ['ally'] }, ...setters })
+    expect(setters.setReactionPrompt).toHaveBeenLastCalledWith(null)
+  })
   it('restores an opportunity trigger even if only ignoring it remains available', () => {
     const prompt = { trigger: 'opportunity_attack_offer', pending_reaction_id: 'opportunity-1', options: [] }
     expect(getPendingReactionPrompt({ reaction_used: true, pending_opportunity_trigger: prompt }, 'hero'))

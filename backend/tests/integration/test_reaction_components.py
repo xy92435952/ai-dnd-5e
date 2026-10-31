@@ -183,19 +183,19 @@ async def test_counterspell_lost_components_preserve_trigger_and_decline_resumes
 @pytest.mark.parametrize('after_commit', [False, True])
 async def test_reaction_commit_fault_does_not_recheck_paid_components_or_charge_invalid_retry(client,
         db_session, shield_battle, combat_server_dice, combat_turn_intent, monkeypatch, reaction, after_commit):
-    from services import state_revision_service
+    from sqlalchemy.ext.asyncio import AsyncSession
     _, _, combat, headers, _, ward = shield_battle
     combat_server_dice(d20=[10 if reaction == 'shield' else 15], damage=[3])
     url, _, _, _, _ = await start(client, db_session, shield_battle, combat_turn_intent, monkeypatch,
         kind='character', mode='shield_then_absorb' if reaction == 'shield' else 'absorb_elements')
     saved = await prompt(client, url, headers, ward)
     request = choice(ward, combat, saved, reaction)
-    original = state_revision_service.commit_revisioned
-    async def fail(db, session, **kwargs):
-        if after_commit: await original(db, session, **kwargs)
+    original = AsyncSession.commit
+    async def fail(db):
+        if after_commit: await original(db)
         raise RuntimeError('reaction component commit fault')
     with monkeypatch.context() as patch:
-        patch.setattr(state_revision_service, 'commit_revisioned', fail)
+        patch.setattr(AsyncSession, 'commit', fail)
         with pytest.raises(RuntimeError, match='reaction component commit fault'):
             await client.post(url+'/reaction', headers=headers, json=request)
     await db_session.refresh(ward); await db_session.refresh(combat)

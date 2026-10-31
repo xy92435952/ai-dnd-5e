@@ -203,6 +203,12 @@ export function getPendingReactionPrompt(turnState, playerId) {
   }
 
   const attackReaction = turnState.pending_attack_reaction
+  // Continuing an already-paid ray is a target decision, not a new reaction.
+  // It must survive refresh even after this caster spent Counterspell or Ready.
+  if (attackReaction?.trigger === 'ray_target_choice') return {
+    ...attackReaction,
+    reactor_character_id: attackReaction.reactor_character_id || playerId,
+  }
   const closingAbsentAttack = attackReaction?.cancellation_reason === 'participant_absent'
     && ['before_damage', 'before_hit_confirmation'].includes(attackReaction.resolution_stage)
     && attackReaction.can_react === true

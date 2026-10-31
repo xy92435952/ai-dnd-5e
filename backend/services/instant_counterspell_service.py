@@ -37,6 +37,9 @@ def save(session, window, *, remove=False):
 
 
 def root_pending(combat, window):
+    if window.engine == 'spell_defense':
+        from services.spell_defense_counterspell_service import root_pending as defense_root
+        return defense_root(combat, window)
     if window.engine == 'defense':
         state = get_turn_state(combat, window.caster_id)
         pending = state.get('pending_defense_cast') or {}
@@ -214,6 +217,9 @@ async def stage(db, *, session,combat,caster,pending,cast_state):
 
 async def continue_cast(db, session, combat, window):
     """Return the original command's result, including its next human choice."""
+    if window.engine == 'spell_defense':
+        from services.spell_defense_counterspell_service import continue_cast as continue_spell_defense
+        return await continue_spell_defense(db, session, combat, window)
     if window.engine == 'defense':
         from services.defense_counterspell_service import continue_cast as continue_defense_cast
         return await continue_defense_cast(db, session, combat, window)
@@ -346,13 +352,33 @@ async def replay_following_spell(db, session, record, previous):
     from services.combat_command_service import combat_receipt
     from services.combat_move_continuation_service import public_move_state
     from services.concentration_identity_service import public_class_resources
-    parent = combat_receipt(session, record.follow_spell_receipt)
-    if parent is None or parent.response is None or parent.combat_id != record.combat_id:
-        raise HTTPException(409, '该施法已处理，详细回执已过期；请刷新战斗状态。')
+    parent, seen, defense, followed_state = record, set(), None, None
+    # A counter of Shield follows the defense, which in turn follows its paid
+    # attack spell. Bounded traversal cannot revive an evicted or cyclic receipt.
+    for _ in range(16):
+        if (parent.response or {}).get('reaction_type') in {'shield', 'absorb_elements'}:
+            defense = deepcopy(parent.response.get('reaction_effect'))
+        if not parent.follow_spell_receipt:
+            break
+        key = parent.follow_spell_receipt
+        if key in seen:
+            raise HTTPException(409, '施法回执关系已失效，请刷新战斗状态。')
+        seen.add(key)
+        parent = combat_receipt(session, key)
+        if parent is None or parent.response is None or parent.combat_id != record.combat_id:
+            raise HTTPException(409, '该施法已处理，详细回执已过期；请刷新战斗状态。')
+        if len(seen) == 1:
+            followed_state = deepcopy(parent.response.get('turn_state'))
+    else:
+        raise HTTPException(409, '施法回执关系过长，请刷新战斗状态。')
     answer = deepcopy(parent.response)
+    if defense is not None:
+        answer['reaction_effect'] = defense
+        if not answer.get('action') and previous.get('action') == 'spell':
+            answer['action'] = 'spell'
     answer.pop('ai_counter_complete', None)  # Private AI continuation checkpoint, not a public reaction field.
-    answer.update(reaction_type=previous['reaction_type'], reaction_resolved=True,
-        pending_reaction_id=previous['pending_reaction_id'], caster_turn_state=answer.get('turn_state'))
+    answer.update(reaction_type=previous['reaction_type'], reaction_resolved=previous.get('reaction_resolved', True),
+        pending_reaction_id=previous['pending_reaction_id'], caster_turn_state=followed_state)
     actor = await db.get(Character, record.actor_character_id)
     combat = await db.get(CombatState, record.combat_id)
     answer['remaining_slots'] = dict(actor.spell_slots or {}) if actor else {}
@@ -402,7 +428,7 @@ async def close_windows(db, session, combat):
         if window.combat_id != str(combat.id):
             continue
         clear_prompt(combat, window)
-        if window.engine in {'ai', 'defense'}:
+        if window.engine in {'ai', 'defense', 'spell_defense'}:
             window.cast_state['closing_combat'] = True
         window.outcome = 'cancelled'
         response, _ = await continue_cast(db, session, combat, window)
