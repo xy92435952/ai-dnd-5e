@@ -17,6 +17,8 @@ class LongCounterFrame(BaseModel):
 class LongCounterWindow(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     version: Literal[1] = 1
+    mode: Literal['combat', 'exploration'] = 'combat'
+    exploration_anchor: list[str | None] | None = Field(default=None, min_length=3, max_length=3)
     combat_id: str
     turn_token: str
     step_request: dict
@@ -31,4 +33,29 @@ class LongCounterWindow(BaseModel):
             raise ValueError('A counterspell decision requires both actor and trigger identities')
         if len({frame.id for frame in self.stack}) != len(self.stack):
             raise ValueError('Counterspell frames require distinct identities')
+        return self
+
+
+class ExplorationReactionClock(BaseModel):
+    """Private reaction budget shared by all casting actions in one world tick."""
+    model_config = ConfigDict(extra='forbid', strict=True)
+    world_tick: int = Field(ge=0)
+    used: list[str] = Field(default_factory=list)
+    observed: list[str] = Field(default_factory=list)
+
+
+class ExplorationCounterChoice(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    request_id: str = Field(min_length=1, max_length=100)
+    character_id: str = Field(min_length=1, max_length=100)
+    casting_id: str = Field(min_length=1, max_length=100)
+    pending_reaction_id: str = Field(min_length=1, max_length=100)
+    expected_world_tick: int = Field(ge=0)
+    reaction_type: Literal['counterspell', 'decline']
+    spell_slot_level: int | None = Field(default=None, ge=3, le=9)
+
+    @model_validator(mode='after')
+    def choice(self):
+        if (self.reaction_type == 'counterspell') != (self.spell_slot_level is not None):
+            raise ValueError('Select a slot only when casting Counterspell')
         return self

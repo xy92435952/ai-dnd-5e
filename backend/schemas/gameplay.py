@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from schemas.spell_sources import SpellSourcePolicy
 from schemas.long_casting import LongCastingRecord, CombatWorldClock
+from schemas.long_casting_reaction import ExplorationReactionClock
 from schemas.exploration_activity import ExplorationActivity
 from schemas.physical_damage import PhysicalDamage, PhysicalScene, PhysicalPart, PhysicalCreature
 
@@ -187,6 +188,7 @@ class CombatCommandReceipt(DomainModel):
 
 
 class AdjudicationState(DomainModel):
+    exploration_reaction_clock: ExplorationReactionClock | None = None
     exploration_activity: ExplorationActivity | None = None
     combat_clock: CombatWorldClock | None = None
     long_castings: dict[str, LongCastingRecord] = Field(default_factory=dict)

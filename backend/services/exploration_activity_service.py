@@ -128,11 +128,18 @@ async def advance_activity(db, session, row, *, valid=None, **time_options):
     if session.combat_active or row.last_world_tick != world_tick(session):
         finish_activity(session, row, reason='context_changed')
         return row
+    # A resumed final interval must still wait for its reaction queue, even
+    # though no further time remains and the loop below would be skipped.
+    if any(cast.counter_window for cast in read_gameplay_state(session).adjudication.long_castings.values()):
+        row.phase = 'waiting'
+        save_activity(session, row)
+        return row
     while row.elapsed_rounds < row.required_rounds:
         if valid is not None and not await valid():
             finish_activity(session, row, reason='activity_invalid')
             return row
-        if any(cast.phase == 'ready' for cast in read_gameplay_state(session).adjudication.long_castings.values()):
+        if any(cast.phase == 'ready' or cast.counter_window
+                for cast in read_gameplay_state(session).adjudication.long_castings.values()):
             row.phase = 'waiting'
             save_activity(session, row)
             return row
@@ -144,6 +151,10 @@ async def advance_activity(db, session, row, *, valid=None, **time_options):
             finish_activity(session, row, reason='world_event' if timing['interrupted'] else 'activity_invalid')
             return row
         save_activity(session, row)
+        if any(cast.counter_window for cast in read_gameplay_state(session).adjudication.long_castings.values()):
+            row.phase = 'waiting'
+            save_activity(session, row)
+            return row
     # The adapter revalidates its concrete effect and completes in this same
     # outer transaction. A peer reaching ready on the final interval remains
     # ready, but must not prevent the already-completed activity from finishing.

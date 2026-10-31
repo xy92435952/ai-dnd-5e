@@ -39,6 +39,23 @@ class LongCastingView(BaseModel):
     casting: CastingProgressView | None = None
     start_disabled_reason: str | None = None
     continue_disabled_reason: str | None = None
+    reaction: 'ExplorationCounterView | None' = None
+    reaction_actor_id: str | None = None
+
+
+class ExplorationCounterOption(BaseModel):
+    label: str
+    spell_slot_level: int
+    effect: str
+    cost: str
+
+
+class ExplorationCounterView(BaseModel):
+    casting_id: str
+    pending_reaction_id: str
+    expected_world_tick: int
+    context: str
+    options: list[ExplorationCounterOption]
 
 
 class LongCastingResult(BaseModel):

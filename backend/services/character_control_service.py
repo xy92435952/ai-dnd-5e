@@ -125,6 +125,8 @@ async def reconcile_control_change(db, session) -> bool:
         write_gameplay_state(session, state)
     await reconcile_pending_control(db, session)
     if not session.combat_active:
+        from services.exploration_counterspell_service import resume_ai_exploration_counterspells
+        await resume_ai_exploration_counterspells(db, session)
         return False
     rows = await db.execute(select(CombatState).where(CombatState.session_id == session.id)
                             .order_by(CombatState.created_at.desc()))

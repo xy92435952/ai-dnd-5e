@@ -23,4 +23,6 @@ async def advance_exploration_interval(db, session, source_id, *, casting=False,
         tick_character_conditions(member, turn_end=False)
         await advance_stoneskin_clock(db, session, member)
     credit_exploration_casts(session, eligible, start_tick=tick, skip_id=casting_id)
+    from services.exploration_counterspell_service import open_exploration_counterspells
+    await open_exploration_counterspells(db, session)
     return timing

@@ -4050,6 +4050,135 @@
         "title": "ExplorationActivitySummary",
         "type": "object"
       },
+      "ExplorationCounterChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "casting_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Casting Id",
+            "type": "string"
+          },
+          "character_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Character Id",
+            "type": "string"
+          },
+          "expected_world_tick": {
+            "minimum": 0.0,
+            "title": "Expected World Tick",
+            "type": "integer"
+          },
+          "pending_reaction_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Pending Reaction Id",
+            "type": "string"
+          },
+          "reaction_type": {
+            "enum": [
+              "counterspell",
+              "decline"
+            ],
+            "title": "Reaction Type",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "spell_slot_level": {
+            "anyOf": [
+              {
+                "maximum": 9.0,
+                "minimum": 3.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spell Slot Level"
+          }
+        },
+        "required": [
+          "request_id",
+          "character_id",
+          "casting_id",
+          "pending_reaction_id",
+          "expected_world_tick",
+          "reaction_type"
+        ],
+        "title": "ExplorationCounterChoice",
+        "type": "object"
+      },
+      "ExplorationCounterOption": {
+        "properties": {
+          "cost": {
+            "title": "Cost",
+            "type": "string"
+          },
+          "effect": {
+            "title": "Effect",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "spell_slot_level": {
+            "title": "Spell Slot Level",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "label",
+          "spell_slot_level",
+          "effect",
+          "cost"
+        ],
+        "title": "ExplorationCounterOption",
+        "type": "object"
+      },
+      "ExplorationCounterView": {
+        "properties": {
+          "casting_id": {
+            "title": "Casting Id",
+            "type": "string"
+          },
+          "context": {
+            "title": "Context",
+            "type": "string"
+          },
+          "expected_world_tick": {
+            "title": "Expected World Tick",
+            "type": "integer"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/ExplorationCounterOption"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "pending_reaction_id": {
+            "title": "Pending Reaction Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "casting_id",
+          "pending_reaction_id",
+          "expected_world_tick",
+          "context",
+          "options"
+        ],
+        "title": "ExplorationCounterView",
+        "type": "object"
+      },
       "ExplorationReactionRequest": {
         "properties": {
           "character_id": {
@@ -5275,6 +5404,27 @@
               }
             ],
             "title": "Next Offset"
+          },
+          "reaction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExplorationCounterView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reaction_actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reaction Actor Id"
           },
           "session_revision": {
             "title": "Session Revision",
@@ -14624,6 +14774,58 @@
           }
         },
         "summary": "Continue Casting",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/casting/reaction": {
+      "post": {
+        "operationId": "react_to_casting_game_sessions__session_id__casting_reaction_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExplorationCounterChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LongCastingResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "React To Casting",
         "tags": [
           "game"
         ]

@@ -126,6 +126,8 @@ def finish_check(session, check_id: str, response: dict) -> None:
 
 
 def assert_no_pending_adjudication(session, *, allow_rest: bool = False, allow_activity_id=None, allow_resolved_check_id=None) -> None:
+    from services.exploration_counterspell_service import assert_no_exploration_counterspell
+    assert_no_exploration_counterspell(session)
     from services.exploration_activity_service import assert_activity_available
     assert_activity_available(session, activity_id=allow_activity_id)
     state = read_gameplay_state(session)

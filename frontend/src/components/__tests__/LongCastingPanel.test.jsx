@@ -20,6 +20,33 @@ beforeEach(() => {
   gameApi.pendingLongCasting.mockReturnValue(null)
 })
 
+const reaction = { casting_id: 'peer-cast', pending_reaction_id: 'choice-1', expected_world_tick: 1,
+  context: '有人正在施法，可选择反制。', options: [{ label: '反制法术（3环）', spell_slot_level: 3,
+    cost: '反应 + 3环法术位', effect: '自动反制（仍可能被反制）' }] }
+
+it('offers a reaction to an observer who does not know Mending without auto-submitting it', async () => {
+  gameApi.longCastingView.mockResolvedValue({ ...idle, known: false, targets: [], reaction })
+  gameApi.longCastingCommand.mockResolvedValue({ view: { ...idle, known: false, targets: [], reaction: null } })
+  render(<LongCastingPanel {...props} />)
+  const button = await screen.findByRole('button', { name: /反制法术（3环）/ })
+  expect(gameApi.longCastingCommand).not.toHaveBeenCalled()
+  expect(screen.queryByText('选择要修补的破损')).not.toBeInTheDocument()
+  fireEvent.click(button)
+  await waitFor(() => expect(gameApi.longCastingCommand).toHaveBeenCalledWith('save', 'hero', 'user', 'reaction', {
+    casting_id: 'peer-cast', pending_reaction_id: 'choice-1', expected_world_tick: 1,
+    reaction_type: 'counterspell', spell_slot_level: 3,
+  }))
+})
+
+it('keeps free decline when a saved reaction has lost its available slots', async () => {
+  gameApi.longCastingView.mockResolvedValue({ ...idle, known: false, reaction: { ...reaction, options: [], context: '法术位不足。可放弃。' } })
+  gameApi.longCastingCommand.mockResolvedValue({ view: idle })
+  render(<LongCastingPanel {...props} />)
+  fireEvent.click(await screen.findByRole('button', { name: '放弃本次反制' }))
+  await waitFor(() => expect(gameApi.longCastingCommand).toHaveBeenCalledWith('save', 'hero', 'user', 'reaction',
+    expect.objectContaining({ reaction_type: 'decline', spell_slot_level: null })))
+})
+
 it('starts the selected real break and shows saved progress', async () => {
   const onChanged = vi.fn()
   gameApi.longCastingCommand.mockResolvedValue({ view: progress })

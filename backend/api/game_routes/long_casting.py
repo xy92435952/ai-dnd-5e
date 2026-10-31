@@ -9,6 +9,7 @@ from database import get_db
 from models import Character, CombatState
 from schemas.long_casting_command import MendingStart, LongCastingStep, LongCastingCancel
 from schemas.long_casting_view import LongCastingView, LongCastingResult
+from schemas.long_casting_reaction import ExplorationCounterChoice
 from services.gameplay_lock import serialized_gameplay_mutation
 
 router = APIRouter(prefix='/game/sessions', tags=['game'])
@@ -48,6 +49,9 @@ async def _execute(db, session_id, req, user_id, operation):
         elif operation == 'continue':
             from services.long_casting_action_service import resolve_long_casting_step
             result = await resolve_long_casting_step(db, session, req, user_id=user_id)
+        elif operation == 'reaction':
+            from services.exploration_counterspell_service import stage_choice
+            result = await stage_choice(db, session, caster, req)
         else:
             from services.long_casting_player_service import cancel_casting_command
             result = await cancel_casting_command(db, session, caster, combat, req)
@@ -86,3 +90,9 @@ async def continue_casting(session_id: str, req: LongCastingStep, db: AsyncSessi
 @serialized_gameplay_mutation
 async def cancel_casting(session_id: str, req: LongCastingCancel, db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
     return await _execute(db, session_id, req, user_id, 'cancel')
+
+
+@router.post('/{session_id}/casting/reaction', response_model=LongCastingResult)
+@serialized_gameplay_mutation
+async def react_to_casting(session_id: str, req: ExplorationCounterChoice, db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    return await _execute(db, session_id, req, user_id, 'reaction')

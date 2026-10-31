@@ -44,6 +44,8 @@ def _save_enemies(session, enemies):
 
 
 async def prepare_exploration_casts(db, session, *, resolving_id=None):
+    from services.exploration_counterspell_service import assert_no_exploration_counterspell
+    assert_no_exploration_counterspell(session)
     from services.combat_action_rules_service import action_blocking_reasons
     from services.banishment_world_service import present_in_scene
     actors, enemies = await _actors(db, session)
@@ -128,6 +130,17 @@ def credit_exploration_casts(session, eligible, *, start_tick, skip_id=None):
 
 def enter_combat_clock(session, combat):
     """Called after a new combat has its durable ID, before any turn is played."""
+    from services.exploration_counterspell_service import assert_no_exploration_counterspell
+    assert_no_exploration_counterspell(session)
+    from services.exploration_counter_context import budget
+    from services.combat_turn_state_service import get_turn_state, save_turn_state
+    first_id = str(combat.turn_order[0]['character_id']) if combat.turn_order else None
+    participants = {str(row['character_id']) for row in combat.turn_order or []}
+    for actor_id in budget(session).used:
+        if actor_id != first_id and actor_id in participants:
+            turn = get_turn_state(combat, actor_id)
+            turn['reaction_used'] = True
+            save_turn_state(combat, actor_id, turn)
     from services.exploration_activity_service import interrupt_activity
     interrupt_activity(session, reason='combat_started')
     state = read_gameplay_state(session)

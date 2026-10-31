@@ -1722,6 +1722,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/game/sessions/{session_id}/casting/reaction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** React To Casting */
+        post: operations["react_to_casting_game_sessions__session_id__casting_reaction_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/game/sessions/{session_id}/casting/start": {
         parameters: {
             query?: never;
@@ -3950,6 +3967,50 @@ export interface components {
             /** Remaining Seconds */
             remaining_seconds: number;
         };
+        /** ExplorationCounterChoice */
+        ExplorationCounterChoice: {
+            /** Casting Id */
+            casting_id: string;
+            /** Character Id */
+            character_id: string;
+            /** Expected World Tick */
+            expected_world_tick: number;
+            /** Pending Reaction Id */
+            pending_reaction_id: string;
+            /**
+             * Reaction Type
+             * @enum {string}
+             */
+            reaction_type: "counterspell" | "decline";
+            /** Request Id */
+            request_id: string;
+            /** Spell Slot Level */
+            spell_slot_level?: number | null;
+        };
+        /** ExplorationCounterOption */
+        ExplorationCounterOption: {
+            /** Cost */
+            cost: string;
+            /** Effect */
+            effect: string;
+            /** Label */
+            label: string;
+            /** Spell Slot Level */
+            spell_slot_level: number;
+        };
+        /** ExplorationCounterView */
+        ExplorationCounterView: {
+            /** Casting Id */
+            casting_id: string;
+            /** Context */
+            context: string;
+            /** Expected World Tick */
+            expected_world_tick: number;
+            /** Options */
+            options: components["schemas"]["ExplorationCounterOption"][];
+            /** Pending Reaction Id */
+            pending_reaction_id: string;
+        };
         /** ExplorationReactionRequest */
         ExplorationReactionRequest: {
             /** Character Id */
@@ -4382,6 +4443,9 @@ export interface components {
             known: boolean;
             /** Next Offset */
             next_offset?: number | null;
+            reaction?: components["schemas"]["ExplorationCounterView"] | null;
+            /** Reaction Actor Id */
+            reaction_actor_id?: string | null;
             /** Session Revision */
             session_revision: number;
             /** Start Disabled Reason */
@@ -9321,6 +9385,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["LongCastingStep"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LongCastingResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    react_to_casting_game_sessions__session_id__casting_reaction_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExplorationCounterChoice"];
             };
         };
         responses: {

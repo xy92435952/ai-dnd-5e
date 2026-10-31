@@ -9,7 +9,7 @@ export function createLongCastingCommands(api, storage = () => sessionStorage) {
     if (!raw) return null
     try {
       const saved = JSON.parse(raw)
-      if (['start', 'continue', 'cancel'].includes(saved.operation) && saved.body?.request_id && saved.body?.character_id) return raw
+      if (['start', 'continue', 'cancel', 'reaction'].includes(saved.operation) && saved.body?.request_id && saved.body?.character_id) return raw
     } catch { /* A damaged local draft must not prevent reading server progress. */ }
     try { storage().removeItem(id); fallback.delete(id) } catch { fallback.set(id, null) }
     return null
@@ -56,11 +56,15 @@ export function createLongCastingCommands(api, storage = () => sessionStorage) {
       return exclusively(id, async () => {
         if (read(id)) throw new Error('上次施法操作尚未确认，请先取回原结果。')
         const fresh = await view(session, actor)
-        if (operation !== 'start' && fresh.casting?.casting_id !== intent.casting_id) {
+        if (operation === 'reaction' && (fresh.reaction?.casting_id !== intent.casting_id ||
+          fresh.reaction?.pending_reaction_id !== intent.pending_reaction_id)) {
+          throw new Error('当前反制选择已经变化，请刷新后重新选择。')
+        }
+        if (!['start', 'reaction'].includes(operation) && fresh.casting?.casting_id !== intent.casting_id) {
           throw new Error('当前施法已经变化，请刷新后重新选择。')
         }
         const command = { operation, body: {
-          ...(operation === 'cancel' ? {} : fresh.clock), ...intent,
+          ...(['cancel', 'reaction'].includes(operation) ? {} : fresh.clock), ...intent,
           character_id: actor, request_id: crypto.randomUUID(),
         } }
         save(id, command)

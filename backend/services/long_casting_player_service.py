@@ -89,11 +89,15 @@ async def long_casting_view(db, session, caster, combat, *, user_id, offset=0, l
                 reason = None  # Explicit continue records the loss without spending an action.
         if row.receipt and row.phase == 'completed':
             progress['target_name'] = row.receipt.get('item_name')
+    from services.exploration_counterspell_service import exploration_counter_view, pending_window
+    reaction = await exploration_counter_view(db, session, caster) if not combat else None
+    pending = pending_window(session) if not combat else None
     return {'character_id': str(caster.id), 'known': known,
         'session_revision': int(session.session_revision or 0), 'combat_revision': int(session.combat_revision or 0),
         'clock': {'mode': 'combat' if combat else 'exploration', 'combat_id': str(combat.id) if combat else None,
             'expected_turn_token': turn_token(combat) if combat else None, 'expected_world_tick': None if combat else world_tick(session)},
-        'targets': targets, 'next_offset': next_offset, 'casting': progress,
+        'targets': targets, 'next_offset': next_offset, 'casting': progress, 'reaction': reaction,
+        'reaction_actor_id': pending.counter_window.reactor_id if pending else None,
         'start_disabled_reason': start_reason, 'continue_disabled_reason': reason}
 
 
@@ -107,14 +111,20 @@ async def cancel_casting_command(db, session, caster, combat, req):
         return replay_combat_response(old, req.model_dump())
     row = reconcile_long_casting(session, caster, req.casting_id)
     window = row.counter_window
-    if window and combat and str(combat.id) == window.combat_id:
+    if window and window.mode == 'exploration':
+        from services.long_casting_counterspell_service import _close
+        from services.exploration_counter_context import ExplorationCounterContext
+        row = _close(db, session, ExplorationCounterContext(session), caster, row, reason='cancelled')
+        from services.exploration_counterspell_service import pump
+        await pump(db, session, finish=True)
+    elif window and combat and str(combat.id) == window.combat_id:
         from services.long_casting_counterspell_service import _close
         row = _close(db, session, combat, caster, row, reason='cancelled')
     else:
         row = cancel_long_casting(session, caster, row.id)
         row.counter_window = None
         _save(session, row)
-    if window:
+    if window and window.step_request:
         _remember(session, LongCastingStep.model_validate(window.step_request), row, _response(row))
     result = _snapshot(row)
     remember_combat_response(session, key=key, combat_id=str(combat.id) if combat else 'exploration',

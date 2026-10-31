@@ -18,12 +18,13 @@ from services.banishment_world_service import present_in_scene
 from services.character_control_service import is_ai_controlled
 from services.combat_action_rules_service import can_take_reaction
 from services.combat_core_spell_service import field, sight_blocked
-from services.combat_death_save_service import turn_token
+from services.exploration_counter_context import context_token as turn_token, context_matches
 from services.combat_fear_service import can_see_fear_source
 from services.combat_reaction_component_service import reaction_component_error
 from services.combat_reaction_service import character_knows_counterspell, choose_counterspell_slot, calculate_counterspell_result
 from services.combat_reaction_spell_timing_service import reaction_spell_error, record_reaction_spell
-from services.combat_turn_state_service import get_turn_state, save_turn_state
+from services.combat_turn_state_service import get_turn_state
+from services.exploration_counter_context import save_counter_turn as save_turn_state
 from services.dnd_rules import get_effective_derived, roll_dice, SPELL_PREPARATION_TYPE, _normalize_class
 from services.gameplay_domain import read_gameplay_state
 from services.long_casting_service import ACTIVE, _save, cancel_long_casting, reconcile_long_casting
@@ -79,6 +80,8 @@ def _reason(session, combat, actor, frame, actors, *, slots=True):
 def _visible_in_range(session, combat, actor, caster):
     if actor is None or caster is None or not present_in_scene(actor, session) or not present_in_scene(caster, session):
         return '施法者已不在当前场景。'
+    if hasattr(combat, 'visible_to') and not combat.visible_to(actor, caster):
+        return '当前无法辨认该施法者。'
     positions = combat.entity_positions or {}
     try:
         origin = TouchPosition.model_validate(positions.get(str(field(actor, 'id')))).model_dump()
@@ -115,7 +118,7 @@ def _prompt(record, frame, actor, reaction_id):
         'pending_reaction_id': reaction_id, 'caster_id': frame.caster_id, 'reactor_id': actor_id,
         'reactor_character_id': actor_id, 'combat_id': record.counter_window.combat_id,
         'spell_name': frame.spell_name, 'spell_level': frame.spell_level, 'spell_target_id': None,
-        'context': '对方正在施法。反制可能被再次反制；已经使用的反应和法术位不会退还。',
+        'context': '眼前的施法者正在施法。反制可能被再次反制；已经使用的反应和法术位不会退还。',
         'can_react': True, 'options': options}
 
 
@@ -124,7 +127,7 @@ async def project_long_counterspell(db, session, combat, actor, pending):
     record = read_gameplay_state(session).adjudication.long_castings.get(pending.get('long_casting_id'))
     window = record.counter_window if record else None
     if (not actor or not record or record.phase not in ACTIVE or not window
-            or window.combat_id != str(combat.id) or window.turn_token != turn_token(combat)
+            or not context_matches(session, combat, window)
             or window.reaction_id != pending.get('pending_reaction_id')
             or window.reactor_id != str(actor.id) or window.stack[-1].id != pending.get('long_counter_frame_id')):
         return {**projected, 'cancellation_reason': 'casting_changed', 'context': '这次施法已改变，请结束旧反应；不会再次扣费。'}
@@ -184,7 +187,7 @@ def _close(db, session, combat, caster, record, *, countered=False, reason=None)
     if countered or reason:
         record = cancel_long_casting(session, caster, record.id, reason=reason or 'counterspelled')
     if events:
-        db.add(GameLog(session_id=session.id, role='system', log_type='combat',
+        db.add(GameLog(session_id=session.id, role='system', log_type='system' if window.mode == 'exploration' else 'combat',
             content='长时间施法的反制结算完成。' + ('原施法已中断。' if record.phase == 'interrupted' else '原施法继续。'),
             dice_result={'type': 'long_casting_counterspell', 'casting_id': record.id, 'events': events},
             visibility={'scope': 'characters', 'character_ids': [str(caster.id)]}))
@@ -203,8 +206,7 @@ def _orphan(session, combat, record):
 async def _advance(db, session, combat, caster, record):
     window = record.counter_window
     actors = await _actors(db, session)
-    if (record.phase not in ACTIVE or window.combat_id != str(combat.id)
-            or window.turn_token != turn_token(combat) or not session.combat_active):
+    if record.phase not in ACTIVE or not context_matches(session, combat, window):
         return _close(db, session, combat, caster, record, reason='reaction_context_changed')
     from services.long_spell_execution_service import execution_error
     if await execution_error(db, session, caster, record):
@@ -220,7 +222,9 @@ async def _advance(db, session, combat, caster, record):
             window.stack.pop()
             continue
         candidate = next((actors[identity] for identity in identities
-            if identity not in frame.answered and identity != frame.caster_id and _side(actors[identity]) != frame.side
+            if identity not in frame.answered and identity != frame.caster_id
+            and (_side(actors[identity]) != frame.side or window.mode == 'exploration'
+                and not isinstance(actors[identity], dict) and not is_ai_controlled(session, actors[identity]))
             and not _reason(session, combat, actors[identity], frame, actors)
             and (not (isinstance(actors[identity], dict) or is_ai_controlled(session, actors[identity]))
                  or (field(actors[identity], 'class_resources', {}) or {}).get('counterspell_policy') != 'never')), None)

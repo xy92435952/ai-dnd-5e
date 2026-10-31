@@ -12,6 +12,31 @@ function setup() {
 const intent = { spell_name: 'Mending', target: { item_id: 'key', break_id: 'split' } }
 
 describe('durable long casting intent', () => {
+  it('recovers the identical reaction after reload even after the next event has appeared', async () => {
+    const { api, commands, storage } = setup()
+    const reaction = { casting_id: 'peer', pending_reaction_id: 'event', expected_world_tick: 1 }
+    api.get.mockResolvedValue({ ...current(1), reaction })
+    api.post.mockRejectedValueOnce(new Error('lost reaction response'))
+    await expect(commands.run('save', 'hero', 'user', 'reaction', { ...reaction,
+      reaction_type: 'counterspell', spell_slot_level: 3 })).rejects.toThrow('lost reaction response')
+    const original = api.post.mock.calls[0][1]
+    expect(original.mode).toBeUndefined()
+    expect(original.combat_id).toBeUndefined()
+    const reloaded = createLongCastingCommands(api, () => storage)
+    api.get.mockResolvedValue({ ...current(1), reaction: { ...reaction, pending_reaction_id: 'next' } })
+    await reloaded.recover('save', 'hero', 'user')
+    expect(api.post.mock.calls[1]).toEqual(['/game/sessions/save/casting/reaction', original])
+    expect(reloaded.pending('save', 'hero', 'user')).toBeNull()
+  })
+
+  it('rejects a stale reaction before submitting a new command', async () => {
+    const { api, commands } = setup()
+    api.get.mockResolvedValue({ ...current(1), reaction: { casting_id: 'cast', pending_reaction_id: 'new' } })
+    await expect(commands.run('save', 'hero', 'user', 'reaction', {
+      casting_id: 'cast', pending_reaction_id: 'old', reaction_type: 'decline', spell_slot_level: null,
+    })).rejects.toThrow('反制选择已经变化')
+    expect(api.post).not.toHaveBeenCalled()
+  })
   it('recovers server progress after a corrupt local draft without inventing a new command', async () => {
     const { api, storage, commands } = setup()
     storage.setItem('long-casting:user:save:hero', '{invalid')

@@ -77,20 +77,38 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
     }
   }
 
-  if (!characterId || !userId || (!view?.known && !view?.casting && !pending && !error)) return null
+  if (!characterId || !userId || (!view?.known && !view?.casting && !view?.reaction && !pending && !error)) return null
+  const reaction = view?.reaction
   const casting = view?.casting
   const active = casting && (['casting', 'ready'].includes(casting.phase) || casting.awaiting_reaction)
   const target = view?.targets?.find(item => JSON.stringify(item.target) === selected)
   const blocked = disabled || busy || Boolean(pending)
-  return <details className="long-casting-panel panel" open={Boolean(casting) || Boolean(pending) || undefined}>
-    <summary>修复术{active ? ` · ${casting.credited_rounds}/${casting.required_rounds} 轮` : ' · 修补物品'}</summary>
+  const react = (reactionType, slot) => execute('reaction', {
+    casting_id: reaction.casting_id, pending_reaction_id: reaction.pending_reaction_id,
+    expected_world_tick: reaction.expected_world_tick, reaction_type: reactionType,
+    spell_slot_level: slot ?? null,
+  })
+  return <details className="long-casting-panel panel" open={Boolean(casting) || Boolean(reaction) || Boolean(pending) || undefined}>
+    <summary>{reaction ? '施法反应 · 等待你的选择' : `修复术${active ? ` · ${casting.credited_rounds}/${casting.required_rounds} 轮` : ' · 修补物品'}`}</summary>
     <div className="long-casting-content">
-      <p>修补可触及物件的一处破损，不恢复生命或魔力。施法需要 1 分钟及专注，开始会结束原有专注。</p>
+      {(view?.known || casting) && <p>修补可触及物件的一处破损，不恢复生命或魔力。施法需要 1 分钟及专注，开始会结束原有专注。</p>}
       {error && <p role="alert">{error}</p>}
       {pending && <div role="status">
         上次施法操作尚未确认。取回原结果不会重复消耗动作或时间。
         <button type="button" className="btn-gold" disabled={disabled || busy} onClick={() => execute()}>取回施法结果</button>
       </div>}
+      {reaction && <section aria-label="探索反制选择">
+        <p>{reaction.context}</p>
+        <p>使用反制消耗一次反应和所选法术位，不额外推进时间；也可以放弃。</p>
+        <div className="long-casting-actions">
+          {reaction.options.map(option => <button type="button" className="btn-gold" key={option.spell_slot_level}
+            disabled={blocked} onClick={() => react('counterspell', option.spell_slot_level)}>
+            {option.label} · {option.effect}
+          </button>)}
+          <button type="button" className="btn-ghost" disabled={blocked} onClick={() => react('decline')}>放弃本次反制</button>
+        </div>
+      </section>}
+      {!reaction && view?.reaction_actor_id && <p role="status">有角色正在选择是否反制。请切换至该角色，或等待其操作者处理。</p>}
       {casting?.phase === 'completed' && <p role="status">已修复{casting.target_name || '所选物件'}的一处破损。</p>}
       {casting?.phase === 'interrupted' && <p role="status">{stopReasons[casting.interruption_reason] || '本次施法已中断，已耗时间保留。'}</p>}
       {active ? <>
@@ -106,7 +124,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
           <button type="button" className="btn-ghost" disabled={blocked}
             onClick={() => execute('cancel', { casting_id: casting.casting_id })}>停止施法</button>
         </div>
-      </> : <>
+      </> : view?.known ? <>
         <fieldset disabled={blocked}>
           <legend>选择要修补的破损</legend>
           {(view?.targets || []).map(item => <label key={JSON.stringify(item.target)}>
@@ -120,7 +138,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
         {view?.start_disabled_reason && <p>{view.start_disabled_reason}</p>}
         <button type="button" className="btn-gold" disabled={blocked || !target || Boolean(view?.start_disabled_reason)}
           onClick={() => execute('start', { spell_name: '5e_2014:spell:mending', target: target.target })}>开始修复术</button>
-      </>}
+      </> : null}
       <button type="button" className="btn-ghost" disabled={busy} onClick={() => refresh()}>刷新施法状态</button>
     </div>
   </details>

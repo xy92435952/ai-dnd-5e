@@ -160,6 +160,10 @@ async def resolve_long_casting_step(db, session, req, *, user_id, resolve=None):
             from services.long_casting_counterspell_service import open_counterspell_window
             record = reconcile_long_casting(session, caster, record.id)
             record = await open_counterspell_window(db, session, combat, caster, record, req)
+        elif not combat and record.execution is not None and record.phase in ACTIVE:
+            from services.exploration_counterspell_service import open_exploration_counterspells
+            await open_exploration_counterspells(db, session, req=req)
+            record = reconcile_long_casting(session, caster, record.id)
         if record.phase == 'ready' and record.counter_window is None:
             result = await finish_long_casting(db, session, caster, record.id, resolve=resolve)
             record = reconcile_long_casting(session, caster, record.id)
