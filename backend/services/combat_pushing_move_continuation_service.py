@@ -73,6 +73,29 @@ async def advance_pushing_frame(db, session, combat, owner_id, frame, waiting):
         target_state={'target_id': owner_id}, progress=progress)
 
 
+async def pushing_parent_context(db, session, combat, owner_id, frame, *, allow_other=False):
+    """Validate the already-paid attack before admitting any child reaction."""
+    from services.combat_active_aftermath_service import FRAME
+    from services.combat_ready_move_continuation_service import parent_frames
+    chain = await parent_frames(db, session, combat, owner_id, frame)
+    root_owner, root_frame = chain[-1]
+    if allow_other and root_frame.get('kind') != 'pushing':
+        return None
+    source_info = root_frame.get('source') or {}
+    attack_owner = source_info.get('owner_id')
+    aftermath = deepcopy(get_turn_state(combat, attack_owner).get(FRAME) or {})
+    pending = aftermath.get('pending') or {}
+    record = combat_receipt(session, f"damage:{source_info.get('pending_attack_id')}")
+    source = await db.get(Character, attack_owner) if attack_owner else None
+    if (root_frame.get('kind') != 'pushing' or aftermath.get('combat_id') != str(combat.id)
+            or aftermath.get('turn_token') != turn_token(combat)
+            or pending.get('pending_attack_id') != source_info.get('pending_attack_id')
+            or str(pending.get('target_id')) != root_owner or not source
+            or str(source.session_id) != str(session.id) or not record or not record.response):
+        raise HTTPException(409, '推离的原攻击或后续选择已经改变，请刷新。')
+    return chain, root_owner, source_info, aftermath, pending, record, source
+
+
 async def finish_pushing_move_child(db, *, session, combat, frame, owner_id, req, user_id,
         resolve_reaction, riposte_origin=None, protection_trigger=None):
     from api.combat._shared import _broadcast_combat, _project_ai_control_prompts_for_user
@@ -80,25 +103,14 @@ async def finish_pushing_move_child(db, *, session, combat, frame, owner_id, req
     from services.combat_active_aftermath_service import FRAME, refresh_aftermath
     from services.combat_move_continuation_service import (
         movement_waiting_prompt, record_settled_movement_hit, refresh_movement_hit_state)
-    from services.combat_ready_move_continuation_service import parent_frames, advance_movement_chain
+    from services.combat_ready_move_continuation_service import advance_movement_chain
     from services.combat_reaction_command_service import project_pending_reactions
     from services.combat_pushing_service import _entity
     from services.combat_pushing_hazard_service import update_push_result
 
-    chain = await parent_frames(db, session, combat, owner_id, frame)
-    root_owner, root_frame = chain[-1]
-    source_info = root_frame['source']
+    chain, root_owner, source_info, aftermath, pending, record, source = await pushing_parent_context(
+        db, session, combat, owner_id, frame)
     attack_owner = source_info['owner_id']
-    aftermath = deepcopy(get_turn_state(combat, attack_owner).get(FRAME) or {})
-    pending = aftermath.get('pending') or {}
-    record = combat_receipt(session, f"damage:{source_info['pending_attack_id']}")
-    source = await db.get(Character, attack_owner)
-    if (root_frame.get('kind') != 'pushing' or aftermath.get('combat_id') != str(combat.id)
-            or aftermath.get('turn_token') != turn_token(combat)
-            or pending.get('pending_attack_id') != source_info['pending_attack_id']
-            or str(pending.get('target_id')) != root_owner or not source
-            or str(source.session_id) != str(session.id) or not record or not record.response):
-        raise HTTPException(409, '推离的原攻击或后续选择已经改变，请刷新。')
     root = deepcopy(record.response)
     origins = [origin for _, saved in chain for field in ('child_receipts', 'protection_receipts')
         for origin in saved.get(field, [])]

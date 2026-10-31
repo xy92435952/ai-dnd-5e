@@ -1,7 +1,7 @@
-"""Counter paid defensive spells while one ordinary incoming weapon hit waits.
+"""Counter paid defensive spells while one incoming weapon hit waits.
 
-Movement, spell-hit, retaliation and boss parent commands retain their existing
-adapters until each can preserve its own continuation and receipts.
+Movement hits delegate to their saved-parent adapter. Spell-hit, retaliation
+and boss commands retain separate continuation and receipt ownership.
 """
 from copy import deepcopy
 from uuid import uuid4
@@ -31,6 +31,9 @@ def supports(incoming, combat):
     if (incoming.get('trigger') != 'incoming_attack' or incoming.get('resolution_stage') != 'before_damage'
             or incoming.get('damage_basis') != 'raw_v1' or len(incoming.get('events', [])) != 1):
         return False
+    if incoming.get('movement_owner_id'):
+        from services.movement_defense_counterspell_service import supports as movement_supports
+        return movement_supports(incoming, combat)
     # Fail closed for contextual attacks: their parent owns additional state.
     if any(key.endswith('_owner_id') or key.startswith(('movement_', 'active_', 'ready_'))
             or key in {'damage_source', 'deferred_hit_effects', 'continuation'} for key in incoming):
@@ -61,12 +64,16 @@ async def pay_defense_spell(db, session, caster, req, incoming):
 
 async def stage(db, session, combat, caster, req, incoming, payload):
     incoming = {**deepcopy(incoming), 'pending_reaction_id': req.pending_reaction_id}
+    parent = {}
+    if incoming.get('movement_owner_id'):
+        from services.movement_defense_counterspell_service import capture_parent
+        parent = capture_parent(combat, incoming, payload)
     kind = req.reaction_type
     payment = await pay_defense_spell(db, session, caster, req, incoming)
     identity = str(uuid4())
     window = InstantCounterWindow(engine='defense', combat_id=str(combat.id), turn_token=turn_token(combat),
         caster_id=str(caster.id), pending_spell_id=identity, pending_snapshot=deepcopy(incoming),
-        cast_state={'actor_name': caster.name, 'kind': kind, 'payment': payment,
+        cast_state={'actor_name': caster.name, 'kind': kind, 'payment': payment, **parent,
             'origin': {'receipt_key': f'reaction:{req.pending_reaction_id}', 'payload': deepcopy(payload)}},
         stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(caster.id), side='party',
             spell_name='护盾术' if kind == 'shield' else '吸收元素', spell_level=payment['slot_level'])])
@@ -81,6 +88,13 @@ async def stage(db, session, combat, caster, req, incoming, payload):
 
 
 async def continue_cast(db, session, combat, window):
+    if window.cast_state.get('parent_kind') == 'movement_hit':
+        from services.movement_defense_counterspell_service import continue_cast as continue_movement
+        return await continue_movement(db, session, combat, window)
+    return await resolve_cast(db, session, combat, window)
+
+
+async def resolve_cast(db, session, combat, window):
     caster = await db.get(Character, window.caster_id)
     owned = caster is not None and str(caster.session_id) == str(session.id)
     same_root = (get_turn_state(combat, window.caster_id).get('pending_defense_cast') or {}).get('counterspell_id') == window.pending_spell_id

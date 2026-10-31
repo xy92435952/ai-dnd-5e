@@ -41,6 +41,10 @@ def root_pending(combat, window):
         from services.spell_defense_counterspell_service import root_pending as defense_root
         return defense_root(combat, window)
     if window.engine == 'defense':
+        if window.cast_state.get('parent_kind') == 'movement_hit':
+            from services.movement_defense_counterspell_service import parent_matches
+            if not parent_matches(combat, window):
+                return None
         state = get_turn_state(combat, window.caster_id)
         pending = state.get('pending_defense_cast') or {}
         return pending if (pending.get('counterspell_id') == window.pending_spell_id
@@ -65,7 +69,7 @@ def prompt(window, actor):
     name = '反制法术' if frame.spell_name == 'Counterspell' else frame.spell_name
     return {'trigger':'spell_cast', 'instant_spell_id':window.pending_spell_id,
         **({'movement_owner_id': window.cast_state['movement_owner_id']}
-            if window.cast_state.get('parent_kind') == 'ready_hit' else {}),
+            if window.cast_state.get('parent_kind') in {'ready_hit', 'movement_hit'} else {}),
         'pending_reaction_id':window.reaction_id, 'combat_id':window.combat_id,
         'caster_id':frame.caster_id, 'reactor_character_id':str(actor.id), 'reactor_name':actor.name,
         'spell_name':name, 'spell_level':frame.spell_level, 'can_react':True,
