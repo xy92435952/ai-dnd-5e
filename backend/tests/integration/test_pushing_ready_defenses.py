@@ -221,29 +221,27 @@ async def test_nested_ready_move_returns_to_push(client, db_session, pushing_bat
 @pytest.mark.parametrize('after_commit', [False, True])
 async def test_push_ready_commit_recovery(client, db_session, pushing_battle, combat_server_dice,
         monkeypatch, stage, after_commit):
-    from api.combat import attack_rolls
-    from services import combat_pushing_move_continuation_service, state_revision_service
+    from sqlalchemy.ext.asyncio import AsyncSession
     _, combat, hero, ward, headers, url, _ = pushing_battle
     damage_body = await prepare_hit(client, pushing_battle, combat_server_dice)
     _, wizard, _ = await nested_setup(db_session, pushing_battle, monkeypatch, reenter=True)
     combat_server_dice(d20=[7], damage=[3])
-    command, endpoint, module = damage_body, '/damage-roll', attack_rolls
+    command, endpoint = damage_body, '/damage-roll'
     if stage == 'nested_child':
         first = await post_with_ready_release(client, url, endpoint, headers=headers, json=command)
         assert first.status_code == 200, first.text
         command = answer(combat, wizard, first.json()['reaction_prompt'])
-        endpoint, module = '/reaction', combat_pushing_move_continuation_service
-    commit = state_revision_service.commit_revisioned
-    async def fault(db, session, **kwargs):
-        if db.sync_session.info.get(state_revision_service.COMBAT_BATCH_KEY):
-            return await commit(db, session, **kwargs)
+        endpoint = '/reaction'
+    # Composition suppresses inner commits; inject at the physical boundary.
+    commit = AsyncSession.commit
+    async def fault(db):
         if after_commit:
-            await commit(db, session, **kwargs)
+            await commit(db)
         raise RuntimeError('pushing ready commit fault')
-    monkeypatch.setattr(module, 'commit_revisioned', fault)
+    monkeypatch.setattr(AsyncSession, 'commit', fault)
     with pytest.raises(RuntimeError, match='pushing ready commit fault'):
         await client.post(url + endpoint, headers=headers, json=command)
-    monkeypatch.setattr(module, 'commit_revisioned', commit)
+    monkeypatch.setattr(AsyncSession, 'commit', commit)
     recovered = await post_with_ready_release(client, url, endpoint, headers=headers, json=command)
     assert recovered.status_code == 200, recovered.text
     if stage == 'start':

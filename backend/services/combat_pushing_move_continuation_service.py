@@ -1,6 +1,8 @@
 """Ready defenses and nested voluntary movement return to a paid pushing hit."""
 from contextvars import ContextVar
 from copy import deepcopy
+from contextlib import nullcontext
+from services.state_revision_service import COMBAT_BATCH_KEY
 
 from fastapi import HTTPException
 
@@ -106,7 +108,7 @@ async def finish_pushing_move_child(db, *, session, combat, frame, owner_id, req
         else ((frame.get('opportunities') or [{}])[-1].get('result') or {}))
     receipt_context = {'movement_hit': {'actor_id': entry['actor_id'],
         'target_id': entry.get('target_id') or owner_id}} if entry.get('actor_id') else None
-    with atomic_combat_batch(db):
+    with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         token = _resolving.set((str(combat.id), str(req.character_id), req.pending_reaction_id))
         try:
             response = await resolve_reaction(str(session.id), req, db, user_id)

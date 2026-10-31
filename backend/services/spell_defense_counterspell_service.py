@@ -28,6 +28,9 @@ def parent_matches(combat, window):
     state = get_turn_state(combat, context['parent_id'])
     if context.get('parent_kind') == 'ai':
         return state.get('ai_spell_continuation') == context['parent_pending']
+    if context.get('parent_kind') == 'ready_hit':
+        from services.ready_spell_defense_counterspell_service import parent_matches as ready_matches
+        return ready_matches(combat, window)
     return (state.get(FRAME) == context['parent_frame']
         and state.get('pending_spell') == context['parent_pending'])
 
@@ -79,6 +82,9 @@ def remember_parent(session, window, response):
 
 
 async def continue_cast(db, session, combat, window):
+    if window.cast_state.get('parent_kind') == 'ready_hit':
+        from services.ready_spell_defense_counterspell_service import continue_cast as continue_ready_defense
+        return await continue_ready_defense(db, session, combat, window)
     if window.cast_state.get('parent_kind') == 'ai':
         from services.ai_spell_defense_counterspell_service import continue_cast as continue_ai_defense
         return await continue_ai_defense(db, session, combat, window)

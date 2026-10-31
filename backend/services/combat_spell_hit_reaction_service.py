@@ -223,7 +223,7 @@ def apply_paid_spell_defense(character, combat, hit, incoming, req, paid):
             effect.update(payment['absorption'], **apply_absorb_elements_state(character,
                 payment['absorption']['damage_type'], payment['slot_level'], combat=combat))
     if incoming.get('resolution_stage') == 'before_damage':
-        hit['ray_damage'].update(resolved=True, incoming=deepcopy(incoming),
+        hit['ready_damage' if 'ready_damage' in hit else 'ray_damage'].update(resolved=True, incoming=deepcopy(incoming),
             reaction_type=req.reaction_type, reaction_effect=deepcopy(effect))
     return effect
 

@@ -1,5 +1,7 @@
 """A child defense completes a saved, independently paid reaction movement."""
 from copy import deepcopy
+from contextlib import nullcontext
+from services.state_revision_service import COMBAT_BATCH_KEY
 
 from fastapi import HTTPException
 
@@ -43,7 +45,7 @@ async def finish_reaction_move_child(db, *, session, combat, frame, owner_id, re
     origins += [origin for _, saved in chain for origin in saved.get('protection_receipts', [])]
     origins = list({origin['key']: origin for origin in origins}.values())
     key, payload = f'reaction:{req.pending_reaction_id}', reaction_command_payload(req)
-    with atomic_combat_batch(db):
+    with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         response = await resolve_reaction(str(session.id), req, db, user_id)
         settled = (response.get('reaction_effect') or {}).get('incoming_attack')
         target_id = (frame['ready_actions'][-1].get('target_id') if frame['phase'] == 'ready' else owner_id)

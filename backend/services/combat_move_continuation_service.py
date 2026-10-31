@@ -4,6 +4,8 @@ Normal and reaction movement share saved child defenses. Nested Ready movement
 retains each parent frame until its own route has finished.
 """
 from copy import deepcopy
+from contextlib import nullcontext
+from services.state_revision_service import COMBAT_BATCH_KEY
 
 from models import GameLog
 from services.combat_incoming_attack_service import (
@@ -151,7 +153,7 @@ def movement_waiting_prompt(states, owner_id, *, combat=None):
     ordered = [owner_id, *(actor_id for actor_id in states if actor_id != owner_id)]
     for actor_id in ordered:
         state = states.get(actor_id) or {}
-        for key in ('pending_weapon_dice', 'pending_ready_trigger', 'pending_opportunity_trigger', 'pending_movement_maneuver', 'pending_maneuver_move', 'pending_protection', 'pending_bardic_spell_save_reaction', 'pending_indomitable', 'pending_maneuver_save', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
+        for key in ('pending_spell_reaction', 'pending_weapon_dice', 'pending_ready_trigger', 'pending_opportunity_trigger', 'pending_movement_maneuver', 'pending_maneuver_move', 'pending_protection', 'pending_bardic_spell_save_reaction', 'pending_indomitable', 'pending_maneuver_save', 'pending_reaction_save', 'pending_riposte', 'pending_attack_reaction'):
             pending = state.get(key) or {}
             owner = movement_owner_for_prompt(pending)
             if combat is not None and owner is not None and owner != owner_id:
@@ -238,7 +240,7 @@ async def pause_move(db, session, combat, req, *, entity_name, pending_prompt, e
         'combat_over': False, 'outcome': None}
 
 
-async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reaction):
+async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reaction, saved_defense_owner=None):
     """One transaction for the choice, resumed movement and both request receipts."""
     from sqlalchemy import select
     from models import Character, CombatState
@@ -258,7 +260,10 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     await assert_session_access(session, user_id, db)
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
     state = get_turn_state(combat, req.character_id) if combat else {}
-    owner_id = req.character_id
+    from services.ready_spell_defense_counterspell_service import owns_defense_request
+    if saved_defense_owner is None and await owns_defense_request(db, session, combat, state, req):
+        return await resolve_reaction(session_id, req, db, user_id)
+    owner_id = saved_defense_owner or req.character_id
     riposte_origin = None
     protection_choice = False
     protection_trigger = None
@@ -281,7 +286,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
         return await resolve_reaction(session_id, req, db, user_id)
     key = f'reaction:{req.pending_reaction_id}'
     payload = reaction_command_payload(req)
-    replay = await replay_for_current_operator(db, session, user_id, key, payload)
+    replay = None if saved_defense_owner is not None else await replay_for_current_operator(db, session, user_id, key, payload)
     if replay is not None:
         return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
     from fastapi import HTTPException
@@ -312,7 +317,7 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
             owner_id=owner_id, req=req, user_id=user_id, resolve_reaction=resolve_reaction,
             riposte_origin=riposte_origin, protection_trigger=protection_trigger)
 
-    with atomic_combat_batch(db):
+    with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         response = await resolve_reaction(session_id, req, db, user_id)
         protection_receipts = deepcopy([*frame.get('protection_receipts', []), *frame.get('child_receipts', [])])
         protection_receipts = list({origin['key']: origin for origin in protection_receipts}.values())

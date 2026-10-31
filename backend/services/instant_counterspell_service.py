@@ -64,6 +64,8 @@ def prompt(window, actor):
     frame = window.stack[-1]
     name = '反制法术' if frame.spell_name == 'Counterspell' else frame.spell_name
     return {'trigger':'spell_cast', 'instant_spell_id':window.pending_spell_id,
+        **({'movement_owner_id': window.cast_state['movement_owner_id']}
+            if window.cast_state.get('parent_kind') == 'ready_hit' else {}),
         'pending_reaction_id':window.reaction_id, 'combat_id':window.combat_id,
         'caster_id':frame.caster_id, 'reactor_character_id':str(actor.id), 'reactor_name':actor.name,
         'spell_name':name, 'spell_level':frame.spell_level, 'can_react':True,

@@ -2,7 +2,6 @@
 from copy import deepcopy
 from types import SimpleNamespace
 
-from services.combat_reaction_spell_timing_service import record_reaction_spell
 from fastapi import HTTPException
 
 from models import Character
@@ -121,7 +120,7 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
         'narration': f'{caster_name}释放准备法术{spell_name}，{progress}等待{prompt.get("reactor_name") or target.name}选择{decision}。'})
 
 
-async def resolve_ready_spell_hit(db, *, session, combat, character, req):
+async def resolve_ready_spell_hit(db, *, session, combat, character, req, paid_defense=None):
     from services.combat_movement_frame_service import movement_frame, save_movement_frame
     ts = get_turn_state(combat, character.id)
     incoming, _ = require_reaction_trigger(combat, character.id, req, ts)
@@ -143,38 +142,39 @@ async def resolve_ready_spell_hit(db, *, session, combat, character, req):
     if not damage_choice and req.reaction_type not in {'shield', 'decline'}:
         raise HTTPException(409, '请先完成准备法术的护盾术选择。')
     context = frame['context']
-    roll = (context.get('pending') or context).get('attack_roll') or (context.get('completed_ready_result') or {}).get('attack_result')
     from services.combat_spell_hit_absence_service import cancelled_saved_spell_defense
     absent = await cancelled_saved_spell_defense(db, session, combat, character, incoming, req)
+    if paid_defense is None and not absent and req.reaction_type in {'shield', 'absorb_elements'}:
+        if damage_choice:
+            from services.combat_spell_damage_choice_service import validate_spell_damage_reaction
+            validate_spell_damage_reaction(character=character, combat=combat, state=ts, incoming=incoming, req=req)
+        else:
+            from services.combat_spell_hit_reaction_service import validate_shield_choice
+            validate_shield_choice(character, combat, ts, incoming, caster_id)
+        from contextlib import nullcontext
+        from services.state_revision_service import atomic_combat_batch, COMBAT_BATCH_KEY, commit_revisioned
+        from services.spell_defense_counterspell_service import stage_parent
+        from services.ready_spell_defense_counterspell_service import movement_identity
+        with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
+            response, event = await stage_parent(db, session, combat, character, req, incoming, parent_context={
+                'parent_kind': 'ready_hit', 'parent_id': caster_id, 'parent_frame': frame,
+                'movement_owner_id': owner_id, 'movement_depth': depth, 'movement_parent': movement_identity(parent)})
+        await commit_revisioned(db, session, session_changed=True, combat_changed=True)
+        from api.combat._shared import _broadcast_combat
+        await _broadcast_combat(session, combat, event, db=db)
+        return response
     effect = absent or {'hit_blocked': False}
-    if damage_choice and not absent:
+    if paid_defense and not absent:
+        from services.combat_spell_hit_reaction_service import apply_paid_spell_defense
+        effect = apply_paid_spell_defense(character, combat, context.get('pending') or context, incoming, req, paid_defense)
+    elif damage_choice and not absent:
         from services.combat_spell_damage_choice_service import choose_spell_damage_reaction
         effect = choose_spell_damage_reaction(character=character, combat=combat, state=ts,
             incoming=incoming, req=req, checkpoint=(context.get('pending') or context)[
                 'ready_damage' if 'ready_damage' in (context.get('pending') or context) else 'ray_damage'])
-    elif req.reaction_type == 'shield' and not absent:
-        from services.combat_action_rules_service import can_take_reaction
-        from services.combat_reaction_prompt_service import build_reaction_prompt
-        from services.combat_reaction_service import apply_shield_spell, calculate_shield_prevention
-        from services.metamagic_service import tune_spell
-        _, _, prompt = build_reaction_prompt(character, ts, character.id, incoming['attacker_name'],
-            caster_id, 0, SimpleNamespace(attack_roll=incoming['events'][0]), combat=combat)
-        if not can_take_reaction(character) or not prompt or not any(o['type'] == 'shield' for o in prompt['options']):
-            raise HTTPException(409, '当前无法施放护盾术，可放弃本次选择。')
-        tune_spell(character, {})
-        shield_slot = apply_shield_spell(character, combat, slot_level=req.spell_slot_level)
-        record_reaction_spell(combat, character.id, ts)
-        if incoming.get('trigger') == 'magic_missile':
-            effect.update(spell_blocked=True, blocked_by='shield', **shield_slot)
-        else:
-            effect.update(calculate_shield_prevention(incoming), **shield_slot)
-            effect['hit_blocked'] = bool(effect['blocked_attacks'])
-            roll['target_ac'] += 0 if 'shield_spell' in incoming.get('target_conditions_before_damage', []) else 5
-            effect['new_ac'] = roll['target_ac']
-            if effect['hit_blocked']:
-                roll.update(hit=False, is_crit=False, forced_crit=None)
     ts.pop('pending_attack_reaction', None)
     save_turn_state(combat, character.id, ts)
+    caster_ts = get_turn_state(combat, caster_id)
     caster_ts.pop(FRAME, None)
     save_turn_state(combat, caster_id, caster_ts)
     return await continue_ready_spell_choice(db, session=session, combat=combat, character=character,
@@ -347,8 +347,12 @@ def refresh_defender(result, character, req, effect):
         summary = f'{character.name}{label}。' + summary
     elif req.reaction_type == 'hellish_rebuke':
         summary = f'{character.name}施放地狱斥责。' + summary
-    elif req.reaction_type == 'decline':
-        summary = f'{character.name}放弃护盾术。' + summary
+    elif effect.get('counterspelled'):
+        from services.combat_spell_damage_choice_service import reaction_label
+        summary = f'{character.name}{reaction_label(req.reaction_type)}但被反制。' + summary
+    elif req.reaction_type != 'shield':
+        from services.combat_spell_damage_choice_service import reaction_label
+        summary = f'{character.name}{reaction_label(req.reaction_type)}。' + summary
     elif not effect.get('spell_blocked'):
         summary = f'{character.name}施放护盾术，' + ('挡下这次法术攻击。' if effect['hit_blocked'] else '原法术攻击仍命中。') + summary
     result.dice_detail = {**(result.dice_detail or {}), 'mechanical_summary': summary,
