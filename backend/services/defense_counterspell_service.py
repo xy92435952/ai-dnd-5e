@@ -112,6 +112,9 @@ async def stage(db, session, combat, caster, req, incoming, payload):
 
 
 async def continue_cast(db, session, combat, window):
+    if window.cast_state.get('parent_kind') == 'active_rebuke':
+        from services.rebuke_counterspell_service import continue_cast as continue_rebuke
+        return await continue_rebuke(db, session, combat, window)
     if window.cast_state.get('parent_kind') == 'active_retaliation':
         from services.retaliation_defense_counterspell_service import continue_cast as continue_retaliation
         return await continue_retaliation(db, session, combat, window)

@@ -33,6 +33,9 @@ def _store(combat, character, key, prompt):
 
 async def start_character_rebuke(db, *, session, combat, caster, target, req, pending, command_payload):
     """Caller has validated the original trigger, visibility and spell resources."""
+    if pending.get('active_after_damage_owner_id'):
+        from services.rebuke_counterspell_service import stage
+        return await stage(db, session, combat, caster, target, req, pending, command_payload)
     slots = dict(caster.spell_slots or {})
     slots['1st'] -= 1
     caster.spell_slots = slots
@@ -40,11 +43,18 @@ async def start_character_rebuke(db, *, session, combat, caster, target, req, pe
     record_reaction_spell(combat, caster.id, state)
     state.pop('pending_attack_reaction', None)
     save_turn_state(combat, caster.id, state)
+    return await resolve_paid_character_rebuke(db, session=session, combat=combat, caster=caster,
+        target=target, req=req, pending=pending, command_payload=command_payload)
+
+
+async def resolve_paid_character_rebuke(db, *, session, combat, caster, target, req, pending, command_payload,
+        spell_save_dc=None):
+    """Resolve an already-paid cast after its interruption window has closed."""
     event = {'kind': 'reaction_spell_save', 'turn_token': turn_token(combat),
         'caster_id': str(caster.id), 'target_id': str(target.id),
         'key': f'reaction:{req.pending_reaction_id}', 'payload': deepcopy(command_payload),
         'pending_reaction_id': req.pending_reaction_id, 'damage_roll': roll_dice('2d10'),
-        'dc': int(get_effective_derived(caster).get('spell_save_dc') or 13),
+        'dc': int(spell_save_dc if spell_save_dc is not None else get_effective_derived(caster).get('spell_save_dc') or 13),
         'movement_owner_id': pending.get('movement_owner_id')}
     for key in ('active_after_damage_owner_id', 'pending_attack_id', 'ray_after_origin'):
         if key in pending:

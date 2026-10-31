@@ -24,7 +24,7 @@ def after_context(prompt):
 async def active_after_prompts(db, combat, owner_id, attack_id):
     prompts = []
     for state in (await project_pending_reactions(db, combat)).values():
-        for name in ('pending_attack_reaction', 'pending_reaction_save', 'pending_indomitable'):
+        for name in ('pending_attack_reaction', 'pending_reaction_save', 'pending_indomitable', 'pending_spell_reaction'):
             prompt = state.get(name) or {}
             context = after_context(prompt)
             if context.get(OWNER) == str(owner_id) and context.get('pending_attack_id') == attack_id:

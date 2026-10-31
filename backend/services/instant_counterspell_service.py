@@ -41,6 +41,10 @@ def root_pending(combat, window):
         from services.spell_defense_counterspell_service import root_pending as defense_root
         return defense_root(combat, window)
     if window.engine == 'defense':
+        if window.cast_state.get('parent_kind') == 'active_rebuke':
+            from services.rebuke_counterspell_service import parent_matches
+            if not parent_matches(combat, window):
+                return None
         if window.cast_state.get('parent_kind') == 'active_retaliation':
             from services.retaliation_defense_counterspell_service import parent_matches
             if not parent_matches(combat, window):
@@ -84,6 +88,9 @@ def prompt(window, actor):
     frame = window.stack[-1]
     name = '反制法术' if frame.spell_name == 'Counterspell' else frame.spell_name
     return {'trigger':'spell_cast', 'instant_spell_id':window.pending_spell_id,
+        **({'active_after_damage_owner_id': window.cast_state['parent_id'],
+            'pending_attack_id': window.pending_snapshot['pending_attack_id']}
+            if window.cast_state.get('parent_kind') == 'active_rebuke' else {}),
         **({'active_aftermath_owner_id': window.cast_state['parent_id'],
             'pending_attack_id': window.pending_snapshot['pending_attack_id']}
             if window.cast_state.get('parent_kind') == 'active_retaliation' else {}),
