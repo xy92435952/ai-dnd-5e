@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from schemas.physical_damage import MendingTarget, MendingWorldTarget
+from schemas.long_casting_reaction import LongCounterWindow
 
 
 class LongCastingExecution(BaseModel):
@@ -66,6 +67,7 @@ class LongCastingRecord(BaseModel):
     receipt: dict | None = None
     schedule: LongCastingSchedule | None = None
     execution: LongCastingExecution | None = None
+    counter_window: LongCounterWindow | None = None
 
     @property
     def credited_rounds(self):

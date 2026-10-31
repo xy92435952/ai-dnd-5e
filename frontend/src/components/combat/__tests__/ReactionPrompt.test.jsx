@@ -3,6 +3,29 @@ import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 import { getPendingReactionPrompt } from '../../../utils/combatSession'
 
+it('restores a long-casting counterspell choice with slot costs and original reaction identity', () => {
+  const onReact = vi.fn()
+  const pending = {
+    trigger: 'spell_cast', reactor_character_id: 'hero', caster_id: 'enemy-mage',
+    pending_reaction_id: 'long-counter-choice', combat_id: 'battle', can_react: true,
+    context: '反制可能被再次反制；已经使用的反应和法术位不会退还。',
+    options: [
+      { type: 'counterspell', label: '反制法术（3环）', spell_slot_level: 3,
+        cost: '反应 + 3环法术位', effect: '施法属性检定 DC 14' },
+      { type: 'counterspell', label: '反制法术（4环）', spell_slot_level: 4,
+        cost: '反应 + 4环法术位', effect: '自动反制（仍可能被反制）' },
+    ],
+  }
+  const prompt = getPendingReactionPrompt({ pending_spell_reaction: pending }, 'hero')
+  render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onReact={onReact} />)
+  expect(screen.getByText('施法属性检定 DC 14')).toBeInTheDocument()
+  expect(screen.getByText('自动反制（仍可能被反制）')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /反制法术（4环）/ }))
+  expect(onReact).toHaveBeenCalledWith('counterspell', 'enemy-mage', 'hero', expect.objectContaining({
+    pending_reaction_id: 'long-counter-choice', combat_id: 'battle', spell_slot_level: 4,
+  }))
+})
+
 it('restores a live Magic Missile Shield prompt from the saved combat snapshot', () => {
   const onReact = vi.fn()
   const prompt = getPendingReactionPrompt({ pending_attack_reaction: {

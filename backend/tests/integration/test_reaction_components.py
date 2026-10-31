@@ -13,6 +13,27 @@ pytestmark = pytest.mark.integration
 FULL = {'weapons': [{'name': 'Dagger', 'equipped': True}], 'shield': {'name': 'Shield'}}
 
 
+async def test_existing_ai_spell_counterspell_honors_selected_slot_and_receipt(client, db_session,
+        ai_rays, combat_server_dice, combat_reaction_intent):
+    session, _, headers, ward, decision = ai_rays
+    ward.known_spells = ward.prepared_spells = ['Counterspell']
+    ward.spell_slots = {'3rd': 1, '4th': 1}
+    await db_session.commit()
+    combat_server_dice(d20=[15], damage=[3])
+    waiting = await ai_cast(client, ai_rays)
+    assert waiting['reaction_prompt']['trigger'] == 'spell_cast'
+    request = await combat_reaction_intent(session.id, {'character_id': ward.id,
+        'reaction_type': 'counterspell', 'spell_slot_level': 4})
+    url = f'/game/combat/{session.id}/reaction'
+    result = await client.post(url, headers=headers, json=request)
+    assert result.status_code == 200, result.text
+    assert (await client.post(url, headers=headers, json=request)).json() == result.json()
+    await db_session.refresh(ward)
+    assert ward.spell_slots == {'3rd': 1, '4th': 0} and ward.hp_current == 100
+    changed = await client.post(url, headers=headers, json={**request, 'spell_slot_level': 3})
+    assert changed.status_code == 409 and decision.await_count == 1
+
+
 @pytest.mark.parametrize('kind', KINDS)
 @pytest.mark.parametrize('reaction', ['shield', 'absorb_elements'])
 async def test_saved_reaction_rechecks_hands_and_can_decline_without_cost(client, db_session,

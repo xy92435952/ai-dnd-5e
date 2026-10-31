@@ -130,6 +130,7 @@ export default function ReactionPrompt({
             >
               <span>{opt.label}</span>
               {opt.cost && <small>{opt.cost}</small>}
+              {opt.type === 'counterspell' && opt.effect && <small>{opt.effect}</small>}
               {opt.hp_outcome ? <ReactionOutcome outcome={opt.hp_outcome} /> : opt.hp_preview && (
                 <small className="reaction-prompt-hp">{opt.hp_preview}</small>
               )}

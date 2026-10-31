@@ -1,0 +1,341 @@
+"""Counterspell windows for paid combat actions of registered long spells.
+
+The stack is private and durable. Each reaction spends its own resource once,
+then offers opponents a chance to interrupt it before resolving its parent.
+Caller owns the campaign lock and transaction; no model calls or turn advance.
+"""
+from copy import deepcopy
+from uuid import uuid4
+
+from fastapi import HTTPException
+from pydantic import ValidationError
+from sqlalchemy.orm.attributes import flag_modified
+
+from models import Character, GameLog
+from schemas.long_casting_reaction import LongCounterFrame, LongCounterWindow
+from schemas.physical_damage import TouchPosition
+from services.banishment_world_service import present_in_scene
+from services.character_control_service import is_ai_controlled
+from services.combat_action_rules_service import can_take_reaction
+from services.combat_core_spell_service import field, sight_blocked
+from services.combat_death_save_service import turn_token
+from services.combat_fear_service import can_see_fear_source
+from services.combat_reaction_component_service import reaction_component_error
+from services.combat_reaction_service import character_knows_counterspell, choose_counterspell_slot, calculate_counterspell_result
+from services.combat_reaction_spell_timing_service import reaction_spell_error, record_reaction_spell
+from services.combat_turn_state_service import get_turn_state, save_turn_state
+from services.dnd_rules import get_effective_derived, roll_dice, SPELL_PREPARATION_TYPE, _normalize_class
+from services.gameplay_domain import read_gameplay_state
+from services.long_casting_service import ACTIVE, _save, cancel_long_casting, reconcile_long_casting
+from services.spell_reference_service import character_spell_names
+
+
+async def _actors(db, session):
+    from services.character_roster import CharacterRoster
+    party = [actor for actor in await CharacterRoster(db, session).party()
+             if actor.session_id is None or str(actor.session_id) == str(session.id)]
+    enemies = deepcopy((session.game_state or {}).get('enemies') or [])
+    actors = {}
+    for actor in [*party, *enemies]:
+        identity = str(field(actor, 'id'))
+        if identity in actors:
+            raise HTTPException(409, '反制参与者编号重复，请先修复战场记录。')
+        actors[identity] = actor
+    return actors
+
+
+def _side(actor):
+    return 'enemy' if isinstance(actor, dict) else 'party'
+
+
+def _prepared(actor):
+    if not character_knows_counterspell(actor):
+        return False
+    cls = _normalize_class(field(actor, 'char_class', ''))
+    if not isinstance(actor, dict) and SPELL_PREPARATION_TYPE.get(cls) in ('prepared', 'spellbook'):
+        return 'Counterspell' in character_spell_names(actor, ('prepared_spells',))
+    return True
+
+
+def _reason(session, combat, actor, frame, actors, *, slots=True):
+    caster = actors.get(frame.caster_id)
+    if caster is None or not present_in_scene(caster, session) or not present_in_scene(actor, session):
+        return '施法者或反制者已不在当前场景。'
+    actor_id = str(field(actor, 'id'))
+    state = get_turn_state(combat, actor_id)
+    if state.get('reaction_used') or not can_take_reaction(actor):
+        return '当前不能再使用反应。'
+    if not _prepared(actor):
+        return '当前未学会或未准备反制法术。'
+    if reason := reaction_spell_error(combat, actor_id, state):
+        return reason
+    if reason := reaction_component_error(actor, 'counterspell', others=tuple(actors.values())):
+        return reason
+    if slots and not choose_counterspell_slot(field(actor, 'spell_slots', {}), frame.spell_level):
+        return '没有可用的三环或更高法术位。'
+    return _visible_in_range(session, combat, actor, caster)
+
+
+def _visible_in_range(session, combat, actor, caster):
+    if actor is None or caster is None or not present_in_scene(actor, session) or not present_in_scene(caster, session):
+        return '施法者已不在当前场景。'
+    positions = combat.entity_positions or {}
+    try:
+        origin = TouchPosition.model_validate(positions.get(str(field(actor, 'id')))).model_dump()
+        target = TouchPosition.model_validate(positions.get(str(field(caster, 'id')))).model_dump()
+    except ValidationError:
+        return '缺少可核实的施法者位置。'
+    if max(abs(origin['x'] - target['x']) * 5, abs(origin['y'] - target['y']) * 5,
+           abs(origin['z'] - target['z'])) > 60:
+        return '施法者超出反制法术的60尺范围。'
+    if (not can_see_fear_source(actor, caster, origin, target, combat.grid_data or {})
+            or sight_blocked(combat.grid_data or {}, origin, target)):
+        return '必须能够看见且不被完全遮挡的施法者。'
+    return None
+
+
+def _clear_prompts(combat, casting_id):
+    for actor_id, state in list((combat.turn_states or {}).items()):
+        if (state.get('pending_spell_reaction') or {}).get('long_casting_id') == casting_id:
+            changed = dict(state)
+            changed.pop('pending_spell_reaction', None)
+            save_turn_state(combat, actor_id, changed)
+
+
+def _prompt(record, frame, actor, reaction_id):
+    from services.combat_reaction_service import SLOT_LEVELS
+    actor_id = str(field(actor, 'id'))
+    options = [{'type': 'counterspell', 'label': f'反制法术（{level}环）',
+        'target_id': frame.caster_id, 'character_id': actor_id, 'spell_slot_level': level,
+        'cost': f'反应 + {level}环法术位',
+        'effect': '自动反制（仍可能被反制）' if level >= frame.spell_level else f'施法属性检定 DC {10 + frame.spell_level}'}
+        for key, level in SLOT_LEVELS.items()
+        if level >= 3 and int((field(actor, 'spell_slots', {}) or {}).get(key) or 0) > 0]
+    return {'trigger': 'spell_cast', 'long_casting_id': record.id, 'long_counter_frame_id': frame.id,
+        'pending_reaction_id': reaction_id, 'caster_id': frame.caster_id, 'reactor_id': actor_id,
+        'reactor_character_id': actor_id, 'combat_id': record.counter_window.combat_id,
+        'spell_name': frame.spell_name, 'spell_level': frame.spell_level, 'spell_target_id': None,
+        'context': '对方正在施法。反制可能被再次反制；已经使用的反应和法术位不会退还。',
+        'can_react': True, 'options': options}
+
+
+async def project_long_counterspell(db, session, combat, actor, pending):
+    projected = {**pending, 'can_react': True, 'options': []}
+    record = read_gameplay_state(session).adjudication.long_castings.get(pending.get('long_casting_id'))
+    window = record.counter_window if record else None
+    if (not actor or not record or record.phase not in ACTIVE or not window
+            or window.combat_id != str(combat.id) or window.turn_token != turn_token(combat)
+            or window.reaction_id != pending.get('pending_reaction_id')
+            or window.reactor_id != str(actor.id) or window.stack[-1].id != pending.get('long_counter_frame_id')):
+        return {**projected, 'cancellation_reason': 'casting_changed', 'context': '这次施法已改变，请结束旧反应；不会再次扣费。'}
+    actors = await _actors(db, session)
+    root = actors.get(record.caster_id)
+    from services.long_casting_service import _concentrating
+    from services.long_spell_execution_service import execution_error
+    if not root or not _concentrating(root, record) or await execution_error(db, session, root, record):
+        return {**projected, 'cancellation_reason': 'casting_changed', 'context': '原施法已经失效，可结束旧反应；不会再次扣费。'}
+    reason = _reason(session, combat, actor, window.stack[-1], actors)
+    if reason:
+        return {**projected, 'context': reason + ' 可放弃反应继续结算。'}
+    return _prompt(record, window.stack[-1], actor, window.reaction_id)
+
+
+def _spend(session, combat, actor, frame, window, *, slot_level=None):
+    from services.combat_ai_spell_service import consume_named_spell_slot
+    from services.combat_reaction_service import SLOT_LEVELS
+    choice = choose_counterspell_slot(field(actor, 'spell_slots', {}), frame.spell_level)
+    if slot_level is not None:
+        choice = next(((key, value) for key, value in SLOT_LEVELS.items() if value == slot_level and value >= 3
+            and int((field(actor, 'spell_slots', {}) or {}).get(key) or 0) > 0), None)
+    if not choice:
+        raise HTTPException(409, '所选反制法术位已不可用；未消耗反应。')
+    slot_key, level = choice
+    if not consume_named_spell_slot(actor, slot_key):
+        raise HTTPException(409, '反制法术位已改变；未消耗反应。')
+    actor_id = str(field(actor, 'id'))
+    state = get_turn_state(combat, actor_id)
+    state.pop('pending_spell_reaction', None)
+    record_reaction_spell(combat, actor_id, state)
+    save_turn_state(combat, actor_id, state)
+    if isinstance(actor, dict):
+        enemies = deepcopy((session.game_state or {}).get('enemies') or [])
+        matches = [row for row in enemies if str(row.get('id')) == actor_id]
+        if len(matches) != 1:
+            raise HTTPException(409, '反制者已离开当前战场。')
+        matches[0]['spell_slots'] = deepcopy(actor['spell_slots'])
+        session.game_state = {**(session.game_state or {}), 'enemies': enemies}
+        flag_modified(session, 'game_state')
+    else:
+        flag_modified(actor, 'spell_slots')
+    window.events.append({'kind': 'paid', 'caster_id': actor_id, 'slot_key': slot_key, 'slot_level': level,
+                          'target_frame_id': frame.id})
+    window.stack.append(LongCounterFrame(id=str(uuid4()), caster_id=actor_id, side=_side(actor),
+        spell_name='Counterspell', spell_level=level))
+
+
+def _close(db, session, combat, caster, record, *, countered=False, reason=None):
+    window = record.counter_window
+    _clear_prompts(combat, record.id)
+    events = deepcopy(window.events)
+    record.counter_window = None
+    _save(session, record)
+    if countered or reason:
+        record = cancel_long_casting(session, caster, record.id, reason=reason or 'counterspelled')
+    if events:
+        db.add(GameLog(session_id=session.id, role='system', log_type='combat',
+            content='长时间施法的反制结算完成。' + ('原施法已中断。' if record.phase == 'interrupted' else '原施法继续。'),
+            dice_result={'type': 'long_casting_counterspell', 'casting_id': record.id, 'events': events},
+            visibility={'scope': 'characters', 'character_ids': [str(caster.id)]}))
+    return record
+
+
+def _orphan(session, combat, record):
+    _clear_prompts(combat, record.id)
+    record.counter_window = None
+    if record.phase in ACTIVE:
+        record.phase, record.interruption_reason = 'interrupted', 'missing_caster'
+    _save(session, record)
+    return record
+
+
+async def _advance(db, session, combat, caster, record):
+    window = record.counter_window
+    actors = await _actors(db, session)
+    if (record.phase not in ACTIVE or window.combat_id != str(combat.id)
+            or window.turn_token != turn_token(combat) or not session.combat_active):
+        return _close(db, session, combat, caster, record, reason='reaction_context_changed')
+    from services.long_spell_execution_service import execution_error
+    if await execution_error(db, session, caster, record):
+        return _close(db, session, combat, caster, record, reason='spell_state_changed')
+    order = [str(row.get('character_id')) for row in combat.turn_order or []]
+    identities = sorted(actors, key=lambda identity: (order.index(identity) if identity in order else len(order), identity))
+    while window.stack:
+        frame = window.stack[-1]
+        if frame.countered:
+            window.events.append({'kind': 'countered', 'caster_id': frame.caster_id, 'frame_id': frame.id})
+            if len(window.stack) == 1:
+                return _close(db, session, combat, caster, record, countered=True)
+            window.stack.pop()
+            continue
+        candidate = next((actors[identity] for identity in identities
+            if identity not in frame.answered and identity != frame.caster_id and _side(actors[identity]) != frame.side
+            and not _reason(session, combat, actors[identity], frame, actors)
+            and (not (isinstance(actors[identity], dict) or is_ai_controlled(session, actors[identity]))
+                 or (field(actors[identity], 'class_resources', {}) or {}).get('counterspell_policy') != 'never')), None)
+        if candidate is not None:
+            identity = str(field(candidate, 'id'))
+            if not isinstance(candidate, dict) and not is_ai_controlled(session, candidate):
+                window.reactor_id, window.reaction_id = identity, str(uuid4())
+                state = get_turn_state(combat, identity)
+                state['pending_spell_reaction'] = _prompt(record, frame, candidate, window.reaction_id)
+                save_turn_state(combat, identity, state)
+                _save(session, record)
+                return record
+            frame.answered.append(identity)
+            _spend(session, combat, candidate, frame, window)
+            continue
+        if len(window.stack) == 1:
+            return _close(db, session, combat, caster, record)
+        finished = window.stack.pop()
+        parent = window.stack[-1]
+        finisher = actors.get(finished.caster_id)
+        if _visible_in_range(session, combat, finisher, actors.get(parent.caster_id)) or not can_take_reaction(finisher):
+            result = {'success': False, 'cancelled': True, 'reason': 'participant_or_range_changed'}
+        else:
+            result = calculate_counterspell_result(countered_spell_level=parent.spell_level,
+                counterspell_slot_level=finished.spell_level, caster_derived=get_effective_derived(finisher),
+                roll_dice_func=roll_dice)
+        window.events.append({'kind': 'resolved', 'caster_id': finished.caster_id, 'frame_id': finished.id,
+                              'target_frame_id': parent.id, **result})
+        if result['success']:
+            parent.countered = True
+    raise ValueError('A counterspell stack must retain its root until closed')
+
+
+async def open_counterspell_window(db, session, combat, caster, record, req):
+    # Only audited persisted executors reach this path. Probe callbacks do not.
+    if record.counter_window:
+        raise HTTPException(409, '请先完成原施法的反制选择。')
+    record.counter_window = LongCounterWindow(combat_id=str(combat.id), turn_token=turn_token(combat),
+        step_request=req.model_dump(), stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(caster.id),
+            side='party', spell_name=record.spell_name, spell_level=record.spell_level)])
+    _save(session, record)
+    return await _advance(db, session, combat, caster, record)
+
+
+async def close_counterspell_windows(db, session, combat):
+    """Forced combat teardown cannot strand a paid reaction in a deleted board."""
+    from schemas.long_casting_command import LongCastingStep
+    from services.long_casting_action_service import _remember, _response
+    for record in read_gameplay_state(session).adjudication.long_castings.values():
+        window = record.counter_window
+        if window is None or window.combat_id != str(combat.id):
+            continue
+        caster = await db.get(Character, record.caster_id)
+        if caster is not None and str(caster.session_id) == str(session.id):
+            record = _close(db, session, combat, caster, record, reason='reaction_combat_ended')
+        else:
+            record = _orphan(session, combat, record)
+        _remember(session, LongCastingStep.model_validate(window.step_request), record, _response(record))
+
+
+async def resolve_long_counterspell(db, session, combat, actor, req, *, user_id):
+    """Existing reaction HTTP route delegates after current-controller checks."""
+    from api.deps import assert_can_act
+    from schemas.long_casting_command import LongCastingStep
+    from services.combat_reaction_command_service import require_reaction_trigger, reaction_command_payload
+    from services.combat_command_service import remember_combat_response
+    from services.long_casting_action_service import _remember, _response
+    from services.long_casting_service import finish_long_casting
+    from services.database_savepoint_service import transactional_savepoint
+    await assert_can_act(session, user_id, actor.id, db, require_current_turn=False, allow_incapacitated=True)
+    pending, _ = require_reaction_trigger(combat, actor.id, req, get_turn_state(combat, actor.id))
+    record = read_gameplay_state(session).adjudication.long_castings.get(pending.get('long_casting_id'))
+    window = record.counter_window if record else None
+    if (not window or window.reaction_id != req.pending_reaction_id or window.reactor_id != str(actor.id)
+            or window.stack[-1].id != pending.get('long_counter_frame_id') or window.combat_id != str(combat.id)):
+        raise HTTPException(409, '反制事件已改变，请刷新当前状态。')
+    if req.reaction_type not in ('counterspell', 'decline') or req.pending_spell_id:
+        raise HTTPException(409, '本次触发仅可反制法术或放弃。')
+    caster = await db.get(Character, record.caster_id)
+    orphan = caster is None or str(caster.session_id) != str(session.id)
+    if orphan and req.reaction_type != 'decline':
+        raise HTTPException(409, '原施法角色不在此战役，可放弃以结束旧反应。')
+    async with transactional_savepoint(db):
+        if not orphan:
+            record = reconcile_long_casting(session, caster, record.id)
+        frame = window.stack[-1]
+        if req.reaction_type == 'counterspell':
+            projected = await project_long_counterspell(db, session, combat, actor, pending)
+            if not projected['options']:
+                raise HTTPException(409, projected['context'])
+            _spend(session, combat, actor, frame, window, slot_level=req.spell_slot_level)
+        else:
+            state = get_turn_state(combat, actor.id)
+            state.pop('pending_spell_reaction', None)
+            save_turn_state(combat, actor.id, state)
+        frame.answered.append(str(actor.id))
+        window.reactor_id, window.reaction_id = None, None
+        record.counter_window = window
+        record = _orphan(session, combat, record) if orphan else await _advance(db, session, combat, caster, record)
+        effect = None
+        if record.phase == 'ready' and record.counter_window is None:
+            from services.long_spell_execution_service import resolve_long_spell
+            effect = await finish_long_casting(db, session, caster, record.id, resolve=resolve_long_spell)
+            record = reconcile_long_casting(session, caster, record.id)
+        # Replace the original paid action's waiting receipt without spending it again.
+        _remember(session, LongCastingStep.model_validate(window.step_request), record, _response(record, result=effect))
+        response = {'success': True, 'action': 'long_casting_reaction', 'reaction_type': req.reaction_type,
+            'casting_id': record.id, 'phase': record.phase, 'credited_rounds': record.credited_rounds,
+            'awaiting_reaction': record.counter_window is not None,
+            'narration': '反制选择已保存；施法中断。' if record.phase == 'interrupted' else '反制选择已保存。',
+            'actor_state': {'id': str(actor.id), 'spell_slots': deepcopy(actor.spell_slots or {})}}
+        remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
+            actor_id=str(actor.id), payload=reaction_command_payload(req), response=response)
+    from services.state_revision_service import commit_revisioned
+    await commit_revisioned(db, session, session_changed=True, combat_changed=True)
+    from api.combat._shared import _broadcast_combat
+    from schemas.ws_events import CombatUpdate
+    await _broadcast_combat(session, combat, CombatUpdate(action='reaction', actor_id=str(actor.id),
+        actor_name=actor.name, reaction_type=req.reaction_type, reaction_resolved=True), db=db)
+    return response

@@ -178,6 +178,12 @@ async def project_pending_reactions(db, combat, turn_states=None):
                 state[key] = await project_ray_target_choice(db, session, combat, actor, pending)
                 continue
             identity = reaction_identity(combat, actor_id, pending)
+            if key == 'pending_spell_reaction' and pending.get('long_casting_id'):
+                from models import Session
+                from services.long_casting_counterspell_service import project_long_counterspell
+                session = await db.get(Session, combat.session_id)
+                state[key] = await project_long_counterspell(db, session, combat, actor, pending)
+                continue
             prompt = None
             if actor and getattr(combat, 'session_id', None) and key == 'pending_attack_reaction':
                 from models import Session

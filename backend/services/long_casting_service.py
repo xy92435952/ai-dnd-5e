@@ -48,6 +48,7 @@ def _save(session, record):
         old.target_ids = []
         old.schedule = None
         old.execution = None
+        old.counter_window = None
         if old.phase == 'completed':
             old.receipt, old.receipt_evicted = None, True
     write_gameplay_state(session, state)
@@ -199,6 +200,8 @@ async def finish_long_casting(db, session, caster, casting_id, *, resolve):
         return deepcopy(record.receipt)
     if record.phase != 'ready':
         raise HTTPException(409, '本次施法尚未完成或已经中断；未支付法术费用。')
+    if record.counter_window is not None:
+        raise HTTPException(409, '请先完成反制选择；尚未结算原法术效果。')
     from services.combat_action_rules_service import action_blocking_reasons
     if action_blocking_reasons(caster):
         cancel_long_casting(session, caster, casting_id, reason='cannot_continue')

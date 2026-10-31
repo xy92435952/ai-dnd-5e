@@ -27,6 +27,8 @@ def spell_action_cost(spell: dict | None) -> str:
 
 
 def spell_timing_error(turn_state: dict, *, is_cantrip: bool = False, action_cost: str = 'action'):
+    if action_cost == 'bonus' and turn_state.get('long_spell_cast'):
+        return '本回合已开始或继续长时间施法，不能再施放附赠动作法术。'
     if action_cost == 'bonus' and turn_state.get('own_turn_reaction_spell_cast'):
         return '本回合已施放反应法术，不能再施放附赠动作法术。'
     if action_cost == 'bonus' and turn_state.get('leveled_action_spell_cast'):

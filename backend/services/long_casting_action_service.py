@@ -34,6 +34,7 @@ def _response(record, *, elapsed_rounds=0, result=None):
     return {'casting_id': record.id, 'spell_name': record.spell_name, 'phase': record.phase,
         'credited_rounds': record.credited_rounds, 'required_rounds': record.required_rounds,
         'interruption_reason': record.interruption_reason, 'elapsed_seconds': elapsed_rounds * 6,
+        'awaiting_reaction': record.counter_window is not None,
         'result': result}
 
 
@@ -98,6 +99,8 @@ async def resolve_long_casting_step(db, session, req, *, user_id, resolve=None):
             record = cancel_long_casting(session, caster, record.id, reason='missed_casting_turn')
             return _remember(session, req, record, _response(record))
         turn = get_turn_state(combat, str(caster.id))
+        if turn.get('bonus_spell_cast'):
+            raise HTTPException(400, '本回合已施放附赠动作法术，不能开始或继续需要长时间施放的法术。')
         if turn.get('action_used') or int(turn.get('attacks_made', 0)) > 0:
             raise HTTPException(400, '继续施法需要一个完整动作；本回合动作已使用。')
     else:
@@ -140,6 +143,7 @@ async def resolve_long_casting_step(db, session, req, *, user_id, resolve=None):
         elapsed = 0
         if combat:
             turn['action_used'] = True
+            turn['long_spell_cast'] = True
             save_turn_state(combat, str(caster.id), turn)
             schedule = LongCastingSchedule(mode='combat', combat_id=str(combat.id), last_combat_round=combat.round_number)
         else:
@@ -152,7 +156,11 @@ async def resolve_long_casting_step(db, session, req, *, user_id, resolve=None):
             record = credit_long_casting_action(session, caster, record.id, interval_id=interval)
         save_schedule(session, record.id, schedule)
         result = None
-        if record.phase == 'ready':
+        if combat and record.execution is not None and record.phase in ACTIVE:
+            from services.long_casting_counterspell_service import open_counterspell_window
+            record = reconcile_long_casting(session, caster, record.id)
+            record = await open_counterspell_window(db, session, combat, caster, record, req)
+        if record.phase == 'ready' and record.counter_window is None:
             result = await finish_long_casting(db, session, caster, record.id, resolve=resolve)
             record = reconcile_long_casting(session, caster, record.id)
         response = _remember(session, req, record, _response(record, elapsed_rounds=elapsed, result=result))

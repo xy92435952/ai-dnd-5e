@@ -478,6 +478,9 @@ async def _use_reaction(
 
     await assert_character_in_session(player, session, db)
     ts = _get_ts(combat, player_id)
+    if (ts.get('pending_spell_reaction') or {}).get('long_casting_id'):
+        from services.long_casting_counterspell_service import resolve_long_counterspell
+        return await resolve_long_counterspell(db, session, combat, player, req, user_id=user_id)
     if ts.get('pending_rally_choice') or req.reaction_type == 'rally_replace':
         from services.combat_rally_choice_service import resolve_rally_choice
         return await resolve_rally_choice(db, session=session, combat=combat, character=player, req=req)
@@ -1053,6 +1056,10 @@ async def _use_reaction(
 
         spell_level = int(pending_spell_reaction.get("spell_level") or 0)
         slot_choice = choose_counterspell_slot(player.spell_slots or {}, spell_level)
+        if req.spell_slot_level is not None:
+            from services.combat_reaction_service import SLOT_LEVELS
+            slot_choice = next(((key, level) for key, level in SLOT_LEVELS.items()
+                if level == req.spell_slot_level and level >= 3 and int((player.spell_slots or {}).get(key) or 0) > 0), None)
         if not slot_choice:
             raise HTTPException(400, "No available 3rd-level or higher spell slot")
         slot_key, slot_level = slot_choice

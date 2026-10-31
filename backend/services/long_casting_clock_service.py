@@ -190,6 +190,9 @@ async def leave_combat_clock(db, session, combat):
         return
     if clock and (clock.combat_id != str(combat.id) or clock.round_number != int(combat.round_number or 1)):
         raise HTTPException(409, '结束战斗前需要同步实际轮次。')
+    from services.long_casting_counterspell_service import close_counterspell_windows
+    await close_counterspell_windows(db, session, combat)
+    state = read_gameplay_state(session)
     order = combat.turn_order or []
     index = combat.current_turn_index or 0
     current = str(order[index]['character_id']) if 0 <= index < len(order) else None

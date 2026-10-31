@@ -1,6 +1,6 @@
 """Persistent Mending executor: one authored break on a physical object/construct.
 
-Server-only adapter pending public counterspell/start and target UI integration.
+Server-only start adapter pending target UI and catalog integration.
 It never installs a catalog entry, infers damage from prose, heals hit points, or
 restores an item's magic. Call under the campaign lock and outer transaction.
 """
@@ -65,6 +65,7 @@ async def resolve_mending(db, session, caster, record):
 def _snapshot(record):
     return {'casting_id': record.id, 'phase': record.phase, 'credited_rounds': record.credited_rounds,
             'required_rounds': record.required_rounds, 'interruption_reason': record.interruption_reason,
+            'awaiting_reaction': record.counter_window is not None,
             'result': deepcopy(record.receipt)}
 
 
