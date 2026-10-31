@@ -86,6 +86,8 @@ async def _finish_manual_end(db, session, combat):
     await clear_rescue_links(db, session)
     await expire_source_maneuvers(db, session, combat, clear=True)
     await clear_combat_absorb_elements(db, session)
+    from services.long_casting_clock_service import leave_combat_clock
+    await leave_combat_clock(db, session, combat)
     session.combat_active = False
     await db.delete(combat)
     if not encounter:

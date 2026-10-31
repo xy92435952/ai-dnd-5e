@@ -18,7 +18,8 @@ from services.combat_command_service import (combat_receipt, replay_combat_respo
 from services.combat_death_save_service import turn_token
 from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.exploration_interval_service import advance_exploration_interval, world_tick
-from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+from services.gameplay_domain import read_gameplay_state
+from services.long_casting_clock_service import save_schedule
 from services.long_casting_service import (ACTIVE, reconcile_long_casting, cancel_long_casting,
     credit_long_casting_action, finish_long_casting, interrupt_long_casting)
 
@@ -43,18 +44,11 @@ def _remember(session, req, record, response):
     return response
 
 
-def _save_schedule(session, record, schedule):
-    state = read_gameplay_state(session)
-    state.adjudication.long_castings[record.id].schedule = schedule
-    write_gameplay_state(session, state)
-
-
 async def resolve_long_casting_step(db, session, req, *, user_id, resolve=None):
     """Pay one real action/interval and, if due, finish in this same transaction.
 
-    Mode switches and unrelated elapsed world time still require an explicit
-    bridge; they are rejected here rather than silently pausing or accelerating
-    the casting. The adapters are not eligible for release before that bridge.
+    Mode switches are bridged at actual combat entry/exit. Unexpected clock
+    gaps are rejected rather than silently pausing or accelerating casting.
     """
     caster = await db.get(Character, req.character_id)
     if caster is None:
@@ -117,7 +111,15 @@ async def resolve_long_casting_step(db, session, req, *, user_id, resolve=None):
         record = cancel_long_casting(session, caster, record.id, reason='cannot_continue')
         return _remember(session, req, record, _response(record))
     if record.phase == 'ready':
-        raise HTTPException(409, '已有待结算的施法，请恢复原结算请求；不能再支付一个动作。')
+        if req.mode != 'exploration' or resolve is None:
+            raise HTTPException(409, '已有待结算的施法，请恢复原结算请求；不能再支付一个动作。')
+        # Another party member may have advanced the shared exploration clock.
+        # Finish only this actor's spell, with no second action or time payment.
+        from services.database_savepoint_service import transactional_savepoint
+        async with transactional_savepoint(db):
+            result = await finish_long_casting(db, session, caster, record.id, resolve=resolve)
+            record = reconcile_long_casting(session, caster, record.id)
+            return _remember(session, req, record, _response(record, result=result))
     if len(record.action_credits) + 1 == record.required_rounds:
         if resolve is None:
             raise HTTPException(409, '这个法术的最终效果执行器尚未接入；未消耗本次动作。')
@@ -129,14 +131,14 @@ async def resolve_long_casting_step(db, session, req, *, user_id, resolve=None):
             save_turn_state(combat, str(caster.id), turn)
             schedule = LongCastingSchedule(mode='combat', combat_id=str(combat.id), last_combat_round=combat.round_number)
         else:
-            timing = await advance_exploration_interval(db, session, f'casting:{req.request_id}', casting=True)
+            timing = await advance_exploration_interval(db, session, f'casting:{req.request_id}', casting=True, casting_id=record.id)
             elapsed = timing['elapsed_rounds']
             schedule = LongCastingSchedule(mode='exploration', last_world_tick=timing['world_tick'])
             if timing['interrupted']:
                 record = cancel_long_casting(session, caster, record.id, reason='world_event')
         if record.phase in ACTIVE:
             record = credit_long_casting_action(session, caster, record.id, interval_id=interval)
-        _save_schedule(session, record, schedule)
+        save_schedule(session, record.id, schedule)
         result = None
         if record.phase == 'ready':
             result = await finish_long_casting(db, session, caster, record.id, resolve=resolve)

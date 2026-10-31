@@ -8,7 +8,8 @@ class LongCastingSchedule(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     mode: Literal['combat', 'exploration']
     combat_id: str | None = None
-    last_combat_round: int | None = Field(default=None, ge=1)
+    # Zero is the entry anchor before the caster's first round-one action.
+    last_combat_round: int | None = Field(default=None, ge=0)
     last_world_tick: int | None = Field(default=None, ge=0)
 
     @model_validator(mode='after')
@@ -20,6 +21,13 @@ class LongCastingSchedule(BaseModel):
         if not valid:
             raise ValueError('Invalid long-casting schedule')
         return self
+
+
+class CombatWorldClock(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    combat_id: str = Field(min_length=1, max_length=100)
+    round_number: int = Field(ge=1)
+    closed: bool = False
 
 
 class LongCastingRecord(BaseModel):

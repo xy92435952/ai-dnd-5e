@@ -166,6 +166,8 @@ async def handle_ai_special_action(
     if combat_over:
         from services.combat_source_maneuver_service import expire_source_maneuvers
         await expire_source_maneuvers(db, session, combat, clear=True)
+        from services.long_casting_clock_service import leave_combat_clock
+        await leave_combat_clock(db, session, combat)
         session.combat_active = False
         old_combat = (
             await db.execute(select(CombatState).where(CombatState.session_id == session_id))

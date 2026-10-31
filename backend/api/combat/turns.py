@@ -273,6 +273,8 @@ async def _end_player_turn_locked(
     combat.current_turn_index = next_index
     if round_started:
         combat.round_number += 1
+        from services.long_casting_clock_service import advance_combat_clock
+        await advance_combat_clock(db, session, combat, previous_round=combat.round_number - 1)
         from services.stoneskin_presence_service import advance_offboard_stoneskin_round
         await advance_offboard_stoneskin_round(db, session, combat)
     from services.combat_banishment_hooks import on_banishment_turn_start

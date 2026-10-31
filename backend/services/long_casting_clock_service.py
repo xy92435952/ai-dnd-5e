@@ -1,0 +1,200 @@
+"""Bridge continuous exploration casting and turn-based casting.
+
+Only a previously coordinated exploration cast has a continuous action intent.
+One world interval advances every such caster once, regardless of who initiated
+the interval. A peer reaching ready blocks further time until their own trusted
+executor is resolved; another actor's callback must never execute that spell.
+"""
+from copy import deepcopy
+
+from fastapi import HTTPException
+from sqlalchemy.orm.attributes import flag_modified
+
+from schemas.long_casting import CombatWorldClock, LongCastingSchedule
+from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+from services.long_casting_service import ACTIVE, reconcile_long_casting, cancel_long_casting, credit_long_casting_action
+
+
+def world_tick(session):
+    clock = read_gameplay_state(session).world.clock
+    return clock.elapsed_minutes * 10 + clock.subminute_rounds
+
+
+def save_schedule(session, casting_id, schedule):
+    state = read_gameplay_state(session)
+    state.adjudication.long_castings[casting_id].schedule = schedule
+    write_gameplay_state(session, state)
+
+
+async def _actors(db, session):
+    from services.character_roster import CharacterRoster
+    enemies = deepcopy((session.game_state or {}).get('enemies') or [])
+    actors = {str(enemy.get('id')): enemy for enemy in enemies}
+    # A stale ledger must never mutate a character now belonging to another save.
+    for actor in await CharacterRoster(db, session).party():
+        if actor.session_id is None or str(actor.session_id) == str(session.id):
+            actors[str(actor.id)] = actor
+    return actors, enemies
+
+
+def _save_enemies(session, enemies):
+    if enemies:
+        session.game_state = {**session.game_state, 'enemies': enemies}
+        flag_modified(session, 'game_state')
+
+
+async def prepare_exploration_casts(db, session, *, resolving_id=None):
+    from services.combat_action_rules_service import action_blocking_reasons
+    from services.banishment_world_service import present_in_scene
+    actors, enemies = await _actors(db, session)
+    eligible = []
+    for row in read_gameplay_state(session).adjudication.long_castings.values():
+        if row.phase not in ACTIVE or row.schedule is None:
+            continue
+        actor = actors.get(row.caster_id)
+        if actor is None:
+            from services.long_casting_service import interrupt_long_casting
+            interrupt_long_casting(session, row.caster_id, concentration_name=row.concentration_name, reason='missing_caster')
+            continue
+        row = reconcile_long_casting(session, actor, row.id)
+        if row.phase not in ACTIVE:
+            continue
+        if action_blocking_reasons(actor) or (not isinstance(actor, dict) and not present_in_scene(actor, session)):
+            cancel_long_casting(session, actor, row.id, reason='cannot_continue')
+            continue
+        if row.phase == 'ready' and row.id != resolving_id:
+            raise HTTPException(409, '队伍有已完成计时的法术待结算，请先确认该施法结果；游戏时间尚未推进。')
+        if row.schedule.mode != 'exploration' or row.schedule.last_world_tick != world_tick(session):
+            raise HTTPException(409, '持续施法的游戏时段尚未同步；游戏时间尚未推进。')
+        eligible.append((row.id, actor))
+    _save_enemies(session, enemies)
+    return eligible
+
+
+async def interrupt_casts_for_events(db, session, event_ids):
+    from services.world_state_service import current_location_id
+    state = read_gameplay_state(session)
+    if not any((event := state.world.events.get(event_id)) and event.interrupts_casting
+               and (not event.casting_location_ids or current_location_id(session) in event.casting_location_ids)
+               for event_id in event_ids):
+        return
+    actors, enemies = await _actors(db, session)
+    for row in state.adjudication.long_castings.values():
+        if row.phase in ACTIVE and row.caster_id in actors:
+            cancel_long_casting(session, actors[row.caster_id], row.id, reason='world_event')
+    _save_enemies(session, enemies)
+
+
+async def advance_clock_interval(db, session, source_id, *, casting=False):
+    """Clock/events only. Combat must not tick every actor's conditions twice."""
+    from services.world_state_service import advance_world_time
+    timing = advance_world_time(session, 0, source_action_id=source_id, casting=casting, coordinated=True)
+    await interrupt_casts_for_events(db, session, timing['event_ids'])
+    if casting and timing['interrupted']:
+        return {**timing, 'elapsed_rounds': 0, 'world_tick': world_tick(session)}
+    state = read_gameplay_state(session)
+    rounds = state.world.clock.subminute_rounds + 1
+    state.world.clock.subminute_rounds = rounds % 10
+    state.rests.preparation_windows.clear()
+    state.rests.hit_dice_window = None
+    write_gameplay_state(session, state)
+    if rounds >= 10:
+        boundary = advance_world_time(session, 1, source_action_id=source_id, casting=casting, coordinated=True)
+        await interrupt_casts_for_events(db, session, boundary['event_ids'])
+        timing = {**boundary, 'event_ids': [*timing['event_ids'], *boundary['event_ids']]}
+    from services.state_revision_service import mark_session_revision_changed
+    mark_session_revision_changed(session)
+    return {**timing, 'elapsed_rounds': 1, 'world_tick': world_tick(session)}
+
+
+def credit_exploration_casts(session, eligible, *, start_tick, skip_id=None):
+    for casting_id, actor in eligible:
+        if casting_id == skip_id:
+            continue
+        row = reconcile_long_casting(session, actor, casting_id)
+        if row.phase != 'casting':
+            continue
+        credit_long_casting_action(session, actor, row.id, interval_id=f'exploration:{start_tick}:{row.caster_id}')
+        save_schedule(session, row.id, LongCastingSchedule(mode='exploration', last_world_tick=world_tick(session)))
+
+
+def enter_combat_clock(session, combat):
+    """Called after a new combat has its durable ID, before any turn is played."""
+    state = read_gameplay_state(session)
+    old = state.adjudication.combat_clock
+    if old and old.combat_id == str(combat.id):
+        if old.closed:
+            raise HTTPException(409, '该战斗计时已经结束，不能重新使用。')
+        return
+    if old and not old.closed:
+        raise HTTPException(409, '上一次战斗尚未完成时间结算。')
+    for row in state.adjudication.long_castings.values():
+        if row.phase not in ACTIVE:
+            continue
+        if row.phase == 'ready':
+            raise HTTPException(409, '请先结算已经完成计时的法术，再进入战斗。')
+        if row.schedule is None:
+            continue  # A raw hold is not a coordinated continuing-action intent.
+        if row.schedule and (row.schedule.mode != 'exploration' or row.schedule.last_world_tick != world_tick(session)):
+            raise HTTPException(409, '请先同步持续施法的探索时段，再进入战斗。')
+        row.schedule = LongCastingSchedule(mode='combat', combat_id=str(combat.id),
+                                          last_combat_round=int(combat.round_number or 1) - 1)
+    state.adjudication.combat_clock = CombatWorldClock(combat_id=str(combat.id), round_number=int(combat.round_number or 1))
+    write_gameplay_state(session, state)
+
+
+async def advance_combat_clock(db, session, combat, *, previous_round):
+    """A real round boundary, not an action, advances one shared six-second tick."""
+    state = read_gameplay_state(session)
+    clock = state.adjudication.combat_clock
+    if clock is None:
+        # Legacy combats begin tracking now; never invent elapsed old rounds.
+        clock = CombatWorldClock(combat_id=str(combat.id), round_number=previous_round)
+        state.adjudication.combat_clock = clock
+        write_gameplay_state(session, state)
+    if clock.combat_id != str(combat.id) or clock.closed:
+        raise HTTPException(409, '战斗时钟身份不匹配，请刷新。')
+    if clock.round_number == combat.round_number:
+        return
+    if clock.round_number != previous_round or combat.round_number != previous_round + 1:
+        raise HTTPException(409, '战斗轮次未连续推进，不能补造经过时间。')
+    await advance_clock_interval(db, session, f'combat-clock:{combat.id}:{previous_round}')
+    state = read_gameplay_state(session)
+    state.adjudication.combat_clock.round_number = combat.round_number
+    write_gameplay_state(session, state)
+
+
+async def leave_combat_clock(db, session, combat):
+    """Close once before deleting combat, preserving each caster's earned work.
+
+    Project timing policy: a final round with an action, movement, or an ended
+    turn counts as six seconds. Ending an untouched round adds no extra time.
+    No missed action credit is invented for a caster whose turn never arrived.
+    """
+    if combat is None:
+        return
+    state = read_gameplay_state(session)
+    clock = state.adjudication.combat_clock
+    if clock and clock.combat_id == str(combat.id) and clock.closed:
+        return
+    if clock and (clock.combat_id != str(combat.id) or clock.round_number != int(combat.round_number or 1)):
+        raise HTTPException(409, '结束战斗前需要同步实际轮次。')
+    order = combat.turn_order or []
+    index = combat.current_turn_index or 0
+    current = str(order[index]['character_id']) if 0 <= index < len(order) else None
+    turn = (combat.turn_states or {}).get(current) or {}
+    active_round = (index > 0 or any(turn.get(key) for key in
+        ('action_used', 'actions_completed', 'bonus_action_used', 'movement_used', 'attacks_made', 'action_surge_used_this_turn'))
+        or any(f'combat:{combat.id}:{combat.round_number}:{row.caster_id}' in row.action_credits
+               for row in state.adjudication.long_castings.values()))
+    if active_round:
+        await advance_clock_interval(db, session, f'combat-clock:{combat.id}:final')
+    state = read_gameplay_state(session)
+    for row in state.adjudication.long_castings.values():
+        if row.phase in ACTIVE and row.schedule is not None:
+            if row.schedule and row.schedule.mode == 'combat' and row.schedule.combat_id != str(combat.id):
+                raise HTTPException(409, '持续施法不属于正在结束的战斗。')
+            row.schedule = LongCastingSchedule(mode='exploration', last_world_tick=world_tick(session))
+    state.adjudication.combat_clock = CombatWorldClock(combat_id=str(combat.id),
+        round_number=int(combat.round_number or 1), closed=True)
+    write_gameplay_state(session, state)

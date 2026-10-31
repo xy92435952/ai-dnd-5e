@@ -166,6 +166,8 @@ async def settle_objective(db, session, combat, *, aborted=False):
         state.pop(key, None)
     session.game_state = state
     flag_modified(session, 'game_state')
+    from services.long_casting_clock_service import leave_combat_clock
+    await leave_combat_clock(db, session, combat)
     session.combat_active = False
     db.add(GameLog(session_id=session.id, role='system', log_type='combat',
                    content=f"遭遇结算 · {objective.title}：{message}" + (' 奖励已解锁，等待队伍领取。' if rewards else ''),

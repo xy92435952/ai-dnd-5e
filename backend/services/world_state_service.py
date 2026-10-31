@@ -79,10 +79,16 @@ def apply_world_patch(session, patch: WorldPatch, *, source_action_id: str):
     write_gameplay_state(session, state)
 
 
-def advance_world_time(session, minutes: int, *, source_action_id: str, resting: bool = False, requires_sleep: bool = False, preparing_spells: bool = False, observing: bool = False, observation_validator=None, casting: bool = False) -> dict:
+def advance_world_time(session, minutes: int, *, source_action_id: str, resting: bool = False, requires_sleep: bool = False, preparing_spells: bool = False, observing: bool = False, observation_validator=None, casting: bool = False, coordinated: bool = False) -> dict:
     if isinstance(minutes, bool) or not isinstance(minutes, int) or not 0 <= minutes <= 1440:
         raise ValueError("World time must advance by 0–1440 whole minutes")
     state = read_gameplay_state(session)
+    if minutes and not coordinated and any(row.phase in {'casting', 'ready'} and row.schedule is not None
+            for row in state.adjudication.long_castings.values()):
+        # Minute-sized activities still need boundary-aware continuation adapters.
+        # Reject before spending time, never silently skip a peer's completion.
+        from fastapi import HTTPException
+        raise HTTPException(409, '队伍仍在持续施法，请先完成施法或停止施法，再推进这段较长活动。')
     start = state.world.clock.elapsed_minutes
     end = start + minutes
     due = sorted((event for event in state.world.events.values() if not event.fired and event.due_minute <= end), key=lambda event: (event.due_minute, event.id))

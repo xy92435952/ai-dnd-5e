@@ -241,6 +241,8 @@ async def init_combat(
 
     old_combats = await db.execute(select(CombatState).where(CombatState.session_id == session.id))
     for old_combat in old_combats.scalars().all():
+        from services.long_casting_clock_service import leave_combat_clock
+        await leave_combat_clock(db, session, old_combat)
         await db.delete(old_combat)
 
     from services.combat_absorb_elements_service import advance_absorb_elements
@@ -287,6 +289,9 @@ async def init_combat(
     from services.stoneskin_service import advance_encounter_stoneskin_time
     await advance_encounter_stoneskin_time(db, session, elapsed_rounds=0)
     await db.flush()
+
+    from services.long_casting_clock_service import enter_combat_clock
+    enter_combat_clock(session, combat)
 
 
 def _resolve_initial_enemies(

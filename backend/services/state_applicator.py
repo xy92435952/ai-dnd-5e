@@ -242,6 +242,8 @@ class StateApplicator:
         if delta.get("combat_end"):
             ar.combat_ended     = True
             ar.combat_end_result = delta.get("combat_end_result")
+            from services.long_casting_clock_service import leave_combat_clock
+            await leave_combat_clock(self.db, session, combat_state)
             session.combat_active = False
 
         # ── 场景推进 ──
