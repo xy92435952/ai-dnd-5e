@@ -59,17 +59,18 @@ describe('InventoryPanel', () => {
     }
   })
 
-  it('draws a legacy focus by original inventory index and applies the saved result', async () => {
-    charactersApi.changeHeldItem.mockResolvedValue({ equipment: { gear: ['Rope', { name: 'Arcane Focus', held: true }] }, narration: '已拿出法器' })
+  it.each([['Arcane Focus', '奥术法器'], ['Holy Symbol', '圣徽'], ['Yew Wand', '紫杉魔杖'],
+    ['Lute', '鲁特琴'], ['Musical Instrument', '乐器']])('draws %s by original inventory index and applies the saved result', async (name, label) => {
+    charactersApi.changeHeldItem.mockResolvedValue({ equipment: { gear: ['Rope', { name, held: true }] }, narration: '已拿出法器' })
     const onCharacterChange = vi.fn()
-    render(<InventoryPanel character={{ id: 'hero', equipment: { gear: ['Rope', 'Arcane Focus'] } }} onCharacterChange={onCharacterChange} />)
+    render(<InventoryPanel character={{ id: 'hero', equipment: { gear: ['Rope', name] } }} onCharacterChange={onCharacterChange} />)
     fireEvent.click(screen.getByText('施法用品与手持物品'))
-    fireEvent.click(screen.getByRole('button', { name: '拿出 奥术法器' }))
+    fireEvent.click(screen.getByRole('button', { name: `拿出 ${label}` }))
     await waitFor(() => expect(charactersApi.changeHeldItem).toHaveBeenCalledExactlyOnceWith('hero', {
-      item_name: 'Arcane Focus', item_category: 'gear', item_index: 1, item_snapshot: 'Arcane Focus', held: true,
+      item_name: name, item_category: 'gear', item_index: 1, item_snapshot: name, held: true,
     }))
     await waitFor(() => expect(onCharacterChange).toHaveBeenCalledWith(expect.objectContaining({
-      equipment: { gear: ['Rope', { name: 'Arcane Focus', held: true }] },
+      equipment: { gear: ['Rope', { name, held: true }] },
     })))
   })
 

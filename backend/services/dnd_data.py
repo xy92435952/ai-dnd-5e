@@ -422,16 +422,16 @@ STARTING_EQUIPMENT = {
         {"label": "木棍武僧", "items": [{"slot":"weapon","name":"Quarterstaff"},{"slot":"gear","name":"Explorer's Pack"}]},
     ],
     "Cleric": [
-        {"label": "锤盾牧师", "items": [{"slot":"armor","name":"Scale Mail"},{"slot":"weapon","name":"Mace"},{"slot":"offhand","name":"Shield"},{"slot":"gear","name":"Priest's Pack"}]},
-        {"label": "链甲牧师", "items": [{"slot":"armor","name":"Chain Mail"},{"slot":"weapon","name":"Warhammer"},{"slot":"offhand","name":"Shield"},{"slot":"gear","name":"Explorer's Pack"}]},
+        {"label": "锤盾牧师", "items": [{"slot":"armor","name":"Scale Mail"},{"slot":"weapon","name":"Mace"},{"slot":"offhand","name":"Shield"},{"slot":"gear","name":"Priest's Pack"},{"slot":"gear2","name":"Holy Symbol"}]},
+        {"label": "链甲牧师", "items": [{"slot":"armor","name":"Chain Mail"},{"slot":"weapon","name":"Warhammer"},{"slot":"offhand","name":"Shield"},{"slot":"gear","name":"Explorer's Pack"},{"slot":"gear2","name":"Holy Symbol"}]},
     ],
     "Druid": [
-        {"label": "皮甲德鲁伊", "items": [{"slot":"armor","name":"Leather"},{"slot":"offhand","name":"Shield"},{"slot":"weapon","name":"Scimitar"},{"slot":"gear","name":"Explorer's Pack"}]},
-        {"label": "木盾德鲁伊", "items": [{"slot":"armor","name":"Hide"},{"slot":"offhand","name":"Shield"},{"slot":"weapon","name":"Quarterstaff"},{"slot":"gear","name":"Priest's Pack"}]},
+        {"label": "皮甲德鲁伊", "items": [{"slot":"armor","name":"Leather"},{"slot":"offhand","name":"Shield"},{"slot":"weapon","name":"Scimitar"},{"slot":"gear","name":"Explorer's Pack"},{"slot":"gear2","name":"Yew Wand"}]},
+        {"label": "木盾德鲁伊", "items": [{"slot":"armor","name":"Hide"},{"slot":"offhand","name":"Shield"},{"slot":"weapon","name":"Quarterstaff"},{"slot":"gear","name":"Priest's Pack"},{"slot":"gear2","name":"Yew Wand"}]},
     ],
     "Bard": [
-        {"label": "细剑诗人", "items": [{"slot":"armor","name":"Leather"},{"slot":"weapon","name":"Rapier"},{"slot":"weapon2","name":"Dagger"},{"slot":"gear","name":"Entertainer's Pack"}]},
-        {"label": "长剑诗人", "items": [{"slot":"armor","name":"Leather"},{"slot":"weapon","name":"Longsword"},{"slot":"gear","name":"Diplomat's Pack"}]},
+        {"label": "细剑诗人", "items": [{"slot":"armor","name":"Leather"},{"slot":"weapon","name":"Rapier"},{"slot":"weapon2","name":"Dagger"},{"slot":"gear","name":"Entertainer's Pack"},{"slot":"gear2","name":"Lute"}]},
+        {"label": "长剑诗人", "items": [{"slot":"armor","name":"Leather"},{"slot":"weapon","name":"Longsword"},{"slot":"gear","name":"Diplomat's Pack"},{"slot":"gear2","name":"Lute"}]},
     ],
     "Wizard": [
         {"label": "法杖法师", "items": [{"slot":"weapon","name":"Quarterstaff"},{"slot":"gear","name":"Scholar's Pack"},{"slot":"gear2","name":"Component Pouch"}]},
@@ -625,6 +625,8 @@ SHOP_GEAR = {
     "Backpack":           {"zh": "背包",         "cost": 2,    "weight": 5,   "consumable": False, "description": "背包（容纳30磅）"},
     "Thieves' Tools":     {"zh": "盗贼工具",     "cost": 25,   "weight": 1,   "consumable": False, "description": "盗贼工具（开锁/拆陷阱）"},
     "Holy Symbol":        {"zh": "圣徽",         "cost": 5,    "weight": 1,   "consumable": False, "description": "圣徽（施法聚焦）"},
+    "Yew Wand":           {"zh": "紫杉魔杖",     "cost": 10,   "weight": 1,   "consumable": False, "description": "德鲁伊法器；拿在手中，可替代已支持德鲁伊法术的普通材料。"},
+    "Lute":               {"zh": "鲁特琴",       "cost": 35,   "weight": 2,   "consumable": False, "description": "乐器；吟游诗人可将其作为已支持本职业法术的施法法器。"},
     "Arcane Focus":       {"zh": "奥术法器",     "cost": 10,   "weight": 1,   "consumable": False, "description": "奥术法器（施法聚焦）"},
     "Diamond Dust (100 gp)": {"zh": "钻石粉（100金币）", "cost": 100, "weight": 0, "consumable": False, "description": "石皮术的专用材料；每次施放消耗一份。"},
     "Component Pouch":    {"zh": "材料包",       "cost": 25,   "weight": 2,   "consumable": False, "description": "材料包（施法材料）"},

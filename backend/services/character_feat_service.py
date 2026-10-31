@@ -183,9 +183,14 @@ def magic_initiate_spell_options(spell_service) -> dict:
 
 def magic_initiate_cantrip_choices(feats) -> list[str]:
     """Read saved feat choices without treating another feat's fields as learning."""
-    return [choice for feat in feats or []
-            if _canonical_feat_name(_feat_name(feat)) == 'Magic Initiate'
-            for choice in _feat_magic_initiate_cantrips(feat)]
+    return [choice for entry in magic_initiate_learning(feats) for choice in entry['cantrips']]
+
+
+def magic_initiate_learning(feats) -> list[dict]:
+    """Preserve the feat's chosen class; it does not grant that class's features."""
+    return [{'spellcasting_class': _feat_magic_initiate_class(feat),
+             'cantrips': _feat_magic_initiate_cantrips(feat), 'spell': _feat_magic_initiate_spell(feat)}
+            for feat in feats or [] if _canonical_feat_name(_feat_name(feat)) == 'Magic Initiate']
 
 
 def _normalize_new_feats(

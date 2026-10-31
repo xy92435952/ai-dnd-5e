@@ -128,5 +128,7 @@ FOCUS_ITEMS = {
     'Wizard': ['Arcane Focus', '奥术法器'],
     'Sorcerer': ['Arcane Focus', '奥术法器'],
     'Warlock': ['Arcane Focus', '奥术法器'],
-    'Bard': ['Musical Instrument', '乐器'],
+    'Bard': ['Musical Instrument', '乐器', 'Lute', '鲁特琴'],
+    'Cleric': ['Holy Symbol', '圣徽'],
+    'Druid': ['Druidic Focus', '德鲁伊法器', 'Yew Wand', '紫杉魔杖'],
 }

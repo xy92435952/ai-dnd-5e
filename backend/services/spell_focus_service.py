@@ -1,0 +1,34 @@
+"""Reviewed class focus permissions, including explicit feat-only spell sources.
+
+This does not grant other classes' focus features, subclass/multiclass features,
+or worn/shield-mounted holy-symbol handling. Those need their own adapters.
+"""
+from services.character_feat_service import magic_initiate_learning
+from services.dnd_rules import _normalize_class
+from services.spell_material_definitions import FOCUS_ITEMS
+from services.spell_reference_service import character_spell_index
+
+
+def available_focus_names(caster, requirement):
+    read = caster.get if isinstance(caster, dict) else lambda key, default=None: getattr(caster, key, default)
+    cls = _normalize_class(read('char_class', '') or '')
+    if cls not in requirement['focus_classes']:
+        return []
+    choices = magic_initiate_learning(read('feats', []) or [])
+    if choices:
+        try:
+            index = character_spell_index(caster)
+            spell_id = requirement['spell_id']
+            sources = {entry['spellcasting_class'] for entry in choices
+                if any(index.identity_id(name) == spell_id
+                    for name in [*entry['cantrips'], entry['spell']] if name)}
+            # Ordinary saved spell fields remain the existing class-learning
+            # authority. A separate feat-only source must match the focus class.
+            class_learned = any(index.identity_id(name) == spell_id
+                for key in ('cantrips', 'known_spells', 'prepared_spells')
+                for name in (read(key, []) or []))
+            if sources and not class_learned and cls not in sources:
+                return []
+        except (ValueError, TypeError):
+            return []
+    return list(FOCUS_ITEMS.get(cls, []))

@@ -86,20 +86,17 @@ def plan_spell_material(caster, spell, *, others=(), target_ids=()) -> MaterialP
     requirement = material_requirement(spell)
     if requirement is None:
         return None
-    from services.dnd_rules import _normalize_class
     equipment = deepcopy(field(caster, 'equipment', {}) or {})
     if not isinstance(equipment, dict):
         raise HTTPException(409, '背包材料记录无法识别，请先检查角色装备；未消耗本次施法资源。')
     gear = equipment.get('gear', [])
     if not isinstance(gear, list):
         raise HTTPException(409, '背包材料记录无法识别，请先检查角色装备；未消耗本次施法资源。')
-    from services.spell_material_definitions import FOCUS_ITEMS
+    from services.spell_focus_service import available_focus_names
     from services.spell_material_provider_service import quantity, select_material_items, validate_material_inventory
     validate_material_inventory(gear)
     item_sets = requirement.get('item_sets') or [[{'names': requirement['items'], 'quantity': 1}]]
-    focuses = []
-    if _normalize_class(field(caster, 'char_class', '') or '') in requirement['focus_classes']:
-        focuses = FOCUS_ITEMS.get(_normalize_class(field(caster, 'char_class', '') or ''), [])
+    focuses = available_focus_names(caster, requirement)
     hands = _occupied_hands(caster, others)
     if 'priced_groups' in requirement or 'material_modes' in requirement or 'recipes' in requirement:
         from services.spell_priced_material_service import select_priced_materials
@@ -170,7 +167,7 @@ def plan_spell_material(caster, spell, *, others=(), target_ids=()) -> MaterialP
     alternatives = '；金币、材料包与法器不能替代'
     if not requirement['cost_gp'] and not requirement['consumed']:
         alternatives = '；可使用材料包替代'
-        if _normalize_class(field(caster, 'char_class', '') or '') in requirement['focus_classes']:
+        if focuses:
             alternatives += '，也可使用本职业可用的施法法器'
     raise HTTPException(400, f"缺少施法材料：{requirement['label']}{alternatives}。")
 

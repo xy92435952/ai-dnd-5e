@@ -20,17 +20,18 @@ beforeEach(() => {
   })
 
 describe('CombatQuickInventory', () => {
-  it('draws a focus using the original snapshot and remaining object interaction', async () => {
+  it.each([['Arcane Focus', '奥术法器'], ['Holy Symbol', '圣徽'], ['Yew Wand', '紫杉魔杖'],
+    ['Lute', '鲁特琴'], ['Musical Instrument', '乐器']])('draws %s using the original snapshot and remaining object interaction', async (name, label) => {
     const onRefresh = vi.fn().mockResolvedValue({})
     charactersApi.changeHeldItem.mockResolvedValue({ narration: '已拿出法器' })
-    render(<CombatQuickInventory session={{ player: { id: 'hero', equipment: { gear: ['Rope', 'Arcane Focus'] } } }}
+    render(<CombatQuickInventory session={{ player: { id: 'hero', equipment: { gear: ['Rope', name] } } }}
       combat={{ combat_id: 'battle', round_number: 1, current_turn_index: 0, turn_order: [{ character_id: 'hero' }] }}
       turnState={{ object_interaction_used: true, action_used: false }} onRefresh={onRefresh} />)
     fireEvent.click(screen.getByText('施法用品与手持物品'))
     expect(screen.getByText('免费交互已用完，本次整理需要一个动作。')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '拿出 奥术法器' }))
+    fireEvent.click(screen.getByRole('button', { name: `拿出 ${label}` }))
     await waitFor(() => expect(charactersApi.changeHeldItem).toHaveBeenCalledExactlyOnceWith('hero', {
-      item_name: 'Arcane Focus', item_category: 'gear', item_index: 1, item_snapshot: 'Arcane Focus', held: true,
+      item_name: name, item_category: 'gear', item_index: 1, item_snapshot: name, held: true,
       allow_action: true, combat_id: 'battle', expected_turn_token: '1:0:hero',
     }))
     await waitFor(() => expect(onRefresh).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false }))

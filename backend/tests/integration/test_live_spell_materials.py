@@ -118,7 +118,9 @@ async def test_enemy_banishment_material_precedes_counterspell_window(client, db
     assert result.status_code == 200, result.text
     assert bool(result.json().get('reaction_prompt')) is matched, result.text
     await db_session.refresh(session); await db_session.refresh(hero)
-    assert hero.spell_slots['3rd'] == 2 and session.game_state['enemies'][0]['spell_slots']['4th'] == 2
+    # Legal casting pays before the counterspell window; missing material never pays.
+    assert hero.spell_slots['3rd'] == 2
+    assert session.game_state['enemies'][0]['spell_slots']['4th'] == 2 - int(matched)
     assert decision.await_count == 1
 
 
