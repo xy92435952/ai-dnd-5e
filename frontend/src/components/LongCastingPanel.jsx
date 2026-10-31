@@ -19,6 +19,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [selected, setSelected] = useState('')
+  const panel = useRef(null)
   const sequence = useRef(0), alive = useRef(true), inFlight = useRef(false)
   const changed = useRef(onChanged)
   changed.current = onChanged
@@ -46,6 +47,17 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
     if (sessionId && characterId && userId) refresh()
     return () => { alive.current = false; sequence.current += 1 }
   }, [sessionId, characterId, userId, revision, refresh])
+
+  useEffect(() => {
+    const open = event => {
+      if (event.detail?.characterId !== characterId || !panel.current) return
+      panel.current.open = true
+      panel.current.scrollIntoView?.({ block: 'center' })
+      panel.current.querySelector('summary')?.focus()
+    }
+    window.addEventListener('open-long-casting', open)
+    return () => window.removeEventListener('open-long-casting', open)
+  }, [characterId])
 
   async function execute(operation, intent) {
     if (inFlight.current || disabled) return
@@ -88,7 +100,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
     expected_world_tick: reaction.expected_world_tick, reaction_type: reactionType,
     spell_slot_level: slot ?? null,
   })
-  return <details className="long-casting-panel panel" open={Boolean(casting) || Boolean(reaction) || Boolean(pending) || undefined}>
+  return <details ref={panel} className="long-casting-panel panel" open={Boolean(casting) || Boolean(reaction) || Boolean(pending) || undefined}>
     <summary>{reaction ? '施法反应 · 等待你的选择' : `修复术${active ? ` · ${casting.credited_rounds}/${casting.required_rounds} 轮` : ' · 修补物品'}`}</summary>
     <div className="long-casting-content">
       {(view?.known || casting) && <p>修补可触及物件的一处破损，不恢复生命或魔力。施法需要 1 分钟及专注，开始会结束原有专注。</p>}

@@ -73,12 +73,14 @@ async def test_created_knight_casts_with_intelligence_and_replays_once(client, d
     first = await client.post(url + '/spell-roll', headers=headers, json=body)
     assert first.status_code == 200, first.text
     if slot_level == 0:
-        assert first.json()['attack_roll']['attack_total'] == 17
+        assert first.json()['attack_roll'] is None  # Roll only after paid casting/counters.
     assert (await client.get(url, headers=headers)).status_code == 200
     confirm = {'pending_spell_id': first.json()['pending_spell_id']}
     a, b = await asyncio.gather(*(client.post(url + '/spell-confirm', headers=headers, json=confirm) for _ in range(2)))
     assert a.status_code == b.status_code == 200, (a.text, b.text)
     assert a.json() == b.json()
+    if slot_level == 0:
+        assert a.json()['dice_detail']['attack_roll']['attack_total'] == 17
     await db_session.refresh(hero)
     await db_session.refresh(combat)
     assert hero.spell_slots == {'1st': 2 - slot_level}

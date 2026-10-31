@@ -7838,6 +7838,7 @@
             "enum": [
               "action",
               "reaction",
+              "long_casting",
               "unavailable"
             ],
             "title": "Combat Mode",

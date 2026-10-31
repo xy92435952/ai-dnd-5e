@@ -9,10 +9,9 @@ from services.mending_service import SPELL_ID, SPELL, _snapshot
 
 
 def knows_mending(caster):
-    from services.spell_reference_service import character_spell_index
+    from services.mending_service import knows_mending as learned
     try:
-        index = character_spell_index(caster)
-        return SPELL_ID in {index.identity_id(name) for name in caster.cantrips or []}
+        return learned(caster)
     except ValueError:
         return False
 

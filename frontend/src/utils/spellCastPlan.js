@@ -697,6 +697,14 @@ export function buildSpellCastPlan({
     }
   }
 
+  if (spell.support?.combat_mode === 'long_casting') {
+    return {
+      tone: 'ready', status: '持续施法',
+      preflight: [{ key: 'cost', label: '施法时间', value: '1 分钟 · 每轮一个动作 · 期间专注', tone: 'ready' }],
+      rows: [{ label: '下一步', value: '打开修复术面板，选择可触及的具体破损' },
+        { label: '消耗', value: '无需法术位；打开面板不会开始施法或推进时间' }],
+    }
+  }
   if (spell.support?.combat_mode === 'unavailable') {
     return {
       tone: 'blocked',

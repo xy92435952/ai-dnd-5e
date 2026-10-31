@@ -14,6 +14,7 @@
 | 0 · 火焰射线 / Fire Bolt | PHB2014 | simplified | 生物伤害/成长可用；物体目标及未穿戴可燃物点燃没有权威场景效果。 |
 | 0 · 光明术 / Light | PHB2014 | narrative | 物体附着、拒绝目标的DEX豁免、亮/暗光半径及同施法者替换旧光源未执行。 |
 | 0 · 法师之手 / Mage Hand | PHB2014 | narrative | 独立手位置、10磅限制、动作操控、距离消散和物品权限/交互未执行。 |
+| 0 · 修复术 / Mending | PHB2014 | simplified | 长施法与目标执行器已接正式目录，魔法学徒五种合法职业来源已验；有限游戏范围为simplified，其他特殊施法来源/超魔、立体触及及独立联合签收仍待验，不能按目录准入计完整。 |
 | 0 · 次级幻象 / Minor Illusion | PHB2014 | narrative | 声音/物体影像选择、调查检定/识破者私有视图、物理穿透和1分钟结束未执行。 |
 | 0 · 毒液喷射 / Poison Spray | PHB2014 | simplified | 2014近距CON豁免伤害可走通用分支；需补同伴/准备/接战中距离与无成功伤害的专项验收。 |
 | 0 · 预知 / Prestidigitation | PHB2014 | narrative | 不同效果时限、最多三个持续效果、物体变化和主动解除未执行；中文“预知”误导用途。 |
@@ -61,7 +62,6 @@
 | --- | --- | --- | --- | --- |
 | 0 | Blade Ward | 防护 | 戏法不限学派 | [条目](https://www.dndbeyond.com/spells/2307-blade-ward) |
 | 0 | Friends | 惑控 | 戏法不限学派 | [条目](https://www.dndbeyond.com/spells/2308-friends) |
-| 0 | Mending | 变化 | 戏法不限学派 | [条目](https://www.dndbeyond.com/spells/2187-mending) |
 | 0 | Message | 变化 | 戏法不限学派 | [条目](https://www.dndbeyond.com/spells/2188-message) |
 | 0 | True Strike | 占卜 | 戏法不限学派 | [条目](https://www.dndbeyond.com/spells/2287-true-strike) |
 | 1 | Alarm | 防护 | 是 | [条目](https://www.dndbeyond.com/spells/1991-alarm) |
@@ -224,7 +224,7 @@
 
 | 阶段 | 法术数 | 逐项增量 | 共用/适配 | 合计 |
 | --- | ---: | --- | --- | --- |
-| Goal3.1-E | 135 | 137.25–274.5 | 21.5–43 | 158.75–317.5 |
+| Goal3.1-E | 135 | 137–274 | 21.5–43 | 158.5–317 |
 | Goal12 | 57 | 62–124 | 5–10 | 67–134 |
 
 E范围为PHB132项与已存在的3个XGE条目修复；其余57项保留在Goal9来源核实后的Goal10–12序列，主账列Goal12，相关子职依赖可提前。Tasha可选新增职业列表须另核实，不包含在192中。
@@ -268,7 +268,7 @@ E范围为PHB132项与已存在的3个XGE条目修复；其余57项保留在Goal
 | 0 · Light | Goal3.1-E/E04 | 0.5–1 | 物体附着、拒绝目标豁免、明暗光和旧效果替换 | SRD5.1可读，实施前逐项复核 |
 | 0 · Lightning Lure | Goal12/E01 | 1–2 | 豁免强拉、合法落点及近距后续伤害 | 官方2014全文待取得/核实 |
 | 0 · Mage Hand | Goal3.1-E/E09 | 1–2 | 手实体/承重/操控动作、物品权限和距离消散 | SRD5.1可读，实施前逐项复核 |
-| 0 · Mending | Goal3.1-E/E09 | 0.5–1 | 分钟施法、破口大小、物体材料与非魔法恢复边界 | SRD5.1可读，实施前逐项复核 |
+| 0 · Mending | Goal3.1-E/E09 | 0.25–0.5 | 分钟施法、破口大小、物体材料与非魔法恢复边界 | SRD5.1可读，实施前逐项复核 |
 | 0 · Message | Goal3.1-E/E08 | 0.5–1 | 指定接收者私有往返、距离/障碍和组件 | SRD5.1可读，实施前逐项复核 |
 | 0 · Mind Sliver | Goal12/E01 | 0.5–1 | 智力豁免伤害与下一豁免减值一次消费 | 官方2014全文待取得/核实 |
 | 0 · Minor Illusion | Goal3.1-E/E04 | 1–2 | 声音/物体影像、调查识破、物理穿透和私有视图 | SRD5.1可读，实施前逐项复核 |

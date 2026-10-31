@@ -6,7 +6,7 @@ class RuleSupport(BaseModel):
     status: Literal['complete', 'simplified', 'narrative', 'unsupported']
     label: str
     summary: str
-    combat_mode: Literal['action', 'reaction', 'unavailable']
+    combat_mode: Literal['action', 'reaction', 'long_casting', 'unavailable']
     limitations: list[str] = Field(default_factory=list)
     rules_version: str = '5e_2014'
     scope: str = '当前游戏实现'

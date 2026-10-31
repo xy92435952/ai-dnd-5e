@@ -251,6 +251,7 @@ export function getSpellCastDisabledReason({
   combat = null,
 } = {}) {
   if (!spell) return '请选择法术'
+  if (spell.support?.combat_mode === 'long_casting') return '请打开修复术面板，选择破损并持续施法一分钟'
   const caster = combat?.entities?.[playerId] || combat?.player
   if (isBanished(caster)) return '你已被放逐，当前只能等待或结束回合'
   if (isBanished(combat?.entities?.[selectedTarget])) return '目标已被放逐，不在当前战场'

@@ -24,6 +24,19 @@ const reaction = { casting_id: 'peer-cast', pending_reaction_id: 'choice-1', exp
   context: '有人正在施法，可选择反制。', options: [{ label: '反制法术（3环）', spell_slot_level: 3,
     cost: '反应 + 3环法术位', effect: '自动反制（仍可能被反制）' }] }
 
+it('opens and focuses only the requested character panel without spending time', async () => {
+  const mounted = render(<LongCastingPanel {...props} />)
+  await screen.findByRole('button', { name: '开始修复术' })
+  const panel = mounted.container.querySelector('details')
+  expect(panel.open).toBe(false)
+  act(() => window.dispatchEvent(new CustomEvent('open-long-casting', { detail: { characterId: 'other' } })))
+  expect(panel.open).toBe(false)
+  act(() => window.dispatchEvent(new CustomEvent('open-long-casting', { detail: { characterId: 'hero' } })))
+  expect(panel.open).toBe(true)
+  expect(panel.querySelector('summary')).toHaveFocus()
+  expect(gameApi.longCastingCommand).not.toHaveBeenCalled()
+})
+
 it('offers a reaction to an observer who does not know Mending without auto-submitting it', async () => {
   gameApi.longCastingView.mockResolvedValue({ ...idle, known: false, targets: [], reaction })
   gameApi.longCastingCommand.mockResolvedValue({ view: { ...idle, known: false, targets: [], reaction: null } })

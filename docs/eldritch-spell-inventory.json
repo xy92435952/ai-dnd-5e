@@ -2,10 +2,10 @@
   "audit_phase": "source_code_dependency_and_effort_audit",
   "goal_complete": false,
   "rules_target": "5e_2014",
-  "registry_count": 101,
-  "wizard_0_to_4_count": 45,
+  "registry_count": 102,
+  "wizard_0_to_4_count": 46,
   "level_counts": {
-    "0": 12,
+    "0": 13,
     "1": 9,
     "2": 9,
     "3": 8,
@@ -13,7 +13,7 @@
   },
   "support_counts": {
     "narrative": 5,
-    "simplified": 30,
+    "simplified": 31,
     "unsupported": 10
   },
   "missing_source_metadata_count": 45,
@@ -21,9 +21,9 @@
     "1": 6,
     "2": 2,
     "3": 4,
-    "4": 2
+    "4": 3
   },
-  "source_sha256": "e4019f74a907fda954852944b238c37c0edd24ab1644670d35f82809739c5cc1",
+  "source_sha256": "47d6d5f45240f384cb161bfb63058d856a59c43c2ee5595a3583085822fd7fad",
   "limits": [
     "Public index verifies names/levels/schools/book membership, not full rule text or executable coverage.",
     "Only Wizard membership audited; other classes in current catalog may include erroneous subclass-expanded lists.",
@@ -1457,31 +1457,70 @@
       ],
       "srd_5_1": true,
       "school": "变化",
-      "catalog_state": "missing",
+      "catalog_state": "wizard_entry",
       "official_wizard_membership": "verified_public_legacy_wizard_book_filter",
       "rule_text_review": "official_SRD_5_1_available",
       "official_restricted_candidate": false,
-      "catalog": null,
-      "runtime_support": null,
-      "catalog_source_metadata": {},
+      "catalog": {
+        "name": "修复术",
+        "level": 0,
+        "school": "变化",
+        "classes": [
+          "Bard",
+          "Cleric",
+          "Druid",
+          "Sorcerer",
+          "Wizard"
+        ],
+        "can_use_restricted_slot": false
+      },
+      "runtime_support": {
+        "status": "simplified",
+        "label": "简化支持",
+        "summary": "在修复术面板选择具体破损，花费一分钟持续施法；支持随身物品、他人持有物、地面物件及场景物体与构装体。可暂停等待反应或恢复原请求。",
+        "combat_mode": "long_casting",
+        "limitations": [
+          "目标须有明确的物品或世界身份、破损尺寸、部件关系及可触及位置；不会从对话自动推断或创建破损。",
+          "一分钟按十个六秒时段计时；战斗中每个自己的回合使用动作，期间保持专注。已完成的物理修复不再需要专注。",
+          "仅修复所选一处物理破损，不恢复生命值、充能或失去的魔力。采用当前二维位置与触及模型。"
+        ],
+        "rules_version": "5e_2014",
+        "scope": "当前游戏实现"
+      },
+      "catalog_source_metadata": {
+        "rules_version": "5e_2014"
+      },
       "metadata_mismatches": [],
-      "review_status": "not_implemented",
+      "review_status": "code_review_requires_work",
       "bounded_acceptance": null,
-      "executor": [],
-      "evidence": [],
+      "executor": [
+        "backend/services/rule_support_service.py",
+        "backend/services/mending_service.py",
+        "backend/services/mending_target_service.py",
+        "backend/services/mending_part_service.py",
+        "backend/api/game_routes/long_casting.py"
+      ],
+      "evidence": [
+        "backend/tests/unit/test_rule_support.py",
+        "backend/tests/integration/test_mending_admission.py",
+        "backend/tests/integration/test_long_casting_player.py",
+        "backend/tests/integration/test_long_casting_handoff.py",
+        "backend/tests/integration/test_construct_mending.py",
+        "docs/eldritch-e-implementation.md"
+      ],
       "behavior_review": {
-        "target_cost": "未接入可学习并执行的法术流程；须实施后验证。",
-        "duration_end": "未接入可学习并执行的法术流程；须实施后验证。",
-        "persistence_replay": "未接入可学习并执行的法术流程；须实施后验证。",
-        "multiplayer": "未接入可学习并执行的法术流程；须实施后验证。",
-        "ui": "未接入可学习并执行的法术流程；须实施后验证。"
+        "target_cost": "单处各方向不超过1尺的已记录破损，真实触及与部件齐全；一分钟逐六秒动作/专注及V/S/M校验，不扣法术位/磁石，不治HP或恢复魔力。",
+        "duration_end": "结果瞬间生效；施法专注与完成效果分离，中断保留已耗时间，反制及战斗进出有持久协调。",
+        "persistence_replay": "注册长施法原请求/逐步回执、费用效果同事务；既有阶段含提交前后故障和重启冷读，本次扩至真实建角学习后修复。",
+        "multiplayer": "所有命令与恢复校验当前控制者，正式交接/AI接续已有E00-4b证据；完整联合签收仍保留。",
+        "ui": "正式建角/升级目录可学；战斗法术书导航至修复面板，探索与战斗共用目标/进度/停止/恢复界面。"
       },
       "gaps": [
-        "缺法师目录条目；专属执行器、目标/成本/结束、恢复/多人及UI待逐机制拆批。"
+        "长施法与目标执行器已接正式目录，魔法学徒五种合法职业来源已验；有限游戏范围为simplified，其他特殊施法来源/超魔、立体触及及独立联合签收仍待验，不能按目录准入计完整。"
       ],
       "estimate_days": [
-        0.5,
-        1
+        0.25,
+        0.5
       ],
       "estimate_status": "engineering_range_not_elapsed_time",
       "implementation_plan": {
@@ -1490,8 +1529,8 @@
         "acceptance_focus": "分钟施法、破口大小、物体材料与非魔法恢复边界",
         "phase": "Goal3.1-E",
         "estimate_days": [
-          0.5,
-          1
+          0.25,
+          0.5
         ],
         "estimate_status": "engineering_range_not_elapsed_time",
         "estimate_confidence": "medium_dependency_sensitive",
@@ -4846,7 +4885,7 @@
         "combat_mode": "action",
         "limitations": [
           "当前默认队伍角色愿意接受增益；战外采用同场景可接近触及的抽象；非队伍 NPC 与怪物目标尚未接入。",
-          "角色卡支持战外施放和原施法者用动作解除；施法成分与延时超魔尚未接入，重复施放刷新一个效果，不叠加。"
+          "角色卡支持战外施放和原施法者用动作解除；材料不消耗。法器须持握，材料包须有空手取用；材料或法器所在手可同时完成姿势，沉默或被堵嘴时无法施放。特殊成分豁免与延时超魔尚未接入；重复施放刷新一个效果，不叠加。"
         ],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
@@ -15853,28 +15892,26 @@
       "catalog": {
         "name": "石皮",
         "level": 4,
-        "school": "变化",
+        "school": "防护",
         "classes": [
           "Druid",
           "Ranger",
           "Sorcerer",
           "Wizard"
         ],
-        "can_use_restricted_slot": false
+        "can_use_restricted_slot": true
       },
       "runtime_support": {
         "status": "unsupported",
         "label": "未支持",
-        "summary": "此能力尚无已接入的战斗效果，暂不能在战斗中施放。",
+        "summary": "材料扣费与持续效果执行器正在内部验收；完整伤害来源、自愿目标及施法成分尚待补齐，暂不开放施放。",
         "combat_mode": "unavailable",
         "limitations": [],
         "rules_version": "5e_2014",
         "scope": "当前游戏实现"
       },
       "catalog_source_metadata": {},
-      "metadata_mismatches": [
-        "school"
-      ],
+      "metadata_mismatches": [],
       "review_status": "code_review_requires_work",
       "bounded_acceptance": null,
       "executor": [
@@ -16562,8 +16599,8 @@
     "Goal3.1-E": {
       "spell_count": 135,
       "incremental_spell_days": [
-        137.25,
-        274.5
+        137.0,
+        274.0
       ],
       "batches": {
         "E00": {
@@ -16732,8 +16769,8 @@
           "risk": "高：物品身份、材料经济、跨场景时钟、触发条件和场景权限影响存档。",
           "spell_count": 18,
           "incremental_spell_days": [
-            24.0,
-            48
+            23.75,
+            47.5
           ]
         },
         "E10": {
@@ -16819,8 +16856,8 @@
       ],
       "shared_basis": "各批公共能力只计一次",
       "total_engineer_days": [
-        158.75,
-        317.5
+        158.5,
+        317.0
       ]
     },
     "Goal12": {
@@ -17435,9 +17472,9 @@
         "3": 29,
         "4": 23
       },
-      "existing_wizard_entries": 42,
+      "existing_wizard_entries": 43,
       "catalog_metadata_errors": 1,
-      "missing": 89
+      "missing": 88
     },
     "XGE": {
       "index_entries": 45,
@@ -17469,16 +17506,16 @@
     }
   },
   "srd_crosscheck_count": 123,
-  "metadata_mismatch_count": 2,
+  "metadata_mismatch_count": 1,
   "review_counts": {
     "bounded_acceptance": 2,
-    "code_review_requires_work": 44,
-    "not_implemented": 146
+    "code_review_requires_work": 45,
+    "not_implemented": 145
   },
   "index_sha256": "2594ef97cd39a90820ae3903d0fab46565234f13bbe5a7108b4f58a0c79db9f6",
   "audit_inputs_sha256": {
     "backend/scripts/audit_eldritch_spell_catalog.py": "5148c772f08e858147506743a9a21ccb1470046839f3df7fe258ef958e6ab21e",
-    "backend/scripts/eldritch_spell_audit_reviews.py": "7dcb4130a7d2d6b6cd06925be52921caf6a96ece92999a222ac89cbeaccab1f5",
+    "backend/scripts/eldritch_spell_audit_reviews.py": "43b2b17f9143ca86b2c5e5c4682fcda0d9a31b7aae0f88c2c7b697a91a48b24e",
     "backend/scripts/eldritch_spell_audit_plan.py": "82cd5210fb591245d47c310493bf08c2ba99b740302780a925c2cadee04fcdbd",
     "docs/eldritch-spell-srd-crosscheck.json": "2ff9e3eb78c5f3afcda04e7bcf7a5875d4a91c751eca95b262179566daaa6ff0",
     "docs/eldritch-spell-learning-sources.json": "3c489cdd7ee0a0c3774cad81ddedeaa244b796e8f10cef1a90b2fa407d1f2b17"

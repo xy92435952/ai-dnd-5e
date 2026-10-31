@@ -116,6 +116,8 @@ export default function SpellModalList({
 }
 
 function buildSpellTargetFit(spell = {}, { combat = null, playerId = null, selectedTarget = null } = {}) {
+  if (spell?.support?.combat_mode === 'long_casting') return [{ key: 'long-casting', label: '在修复面板选破损',
+    title: '物品与场景物体由修复面板列出，不使用棋盘上选中的攻击目标。' }]
   if (isBanishment(spell)) return [{ key: 'banishment-targets', label: '逐个选目标',
     title: '选择法术后在面板勾选目标；升环时可选择多个生物。' }]
   if (!spell) return []

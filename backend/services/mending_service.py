@@ -1,7 +1,7 @@
 """Persistent Mending executor: one authored break on a physical object/construct.
 
-Server-only start adapter pending target UI and catalog integration.
-It never installs a catalog entry, infers damage from prose, heals hit points, or
+Used by the dedicated public minute-casting commands, not instant spell casts.
+It never infers damage from prose, heals hit points, or
 restores an item's magic. Call under the campaign lock and outer transaction.
 """
 from copy import deepcopy
@@ -21,6 +21,13 @@ SPELL_ID = '5e_2014:spell:mending'
 SPELL = {'name': '修复术', 'name_en': 'Mending', 'level': 0, 'rules_version': '5e_2014'}
 
 
+def knows_mending(caster):
+    from services.character_feat_service import magic_initiate_cantrip_choices
+    index = character_spell_index(caster)
+    names = [*(caster.cantrips or []), *magic_initiate_cantrip_choices(caster.feats)]
+    return SPELL_ID in {index.identity_id(name) for name in names}
+
+
 async def validate_mending(db, session, caster, target, *, require_touch=True):
     from services.banishment_world_service import present_in_scene
     from services.spell_material_service import plan_session_spell_material
@@ -30,11 +37,10 @@ async def validate_mending(db, session, caster, target, *, require_touch=True):
     if action_blocking_reasons(caster):
         raise HTTPException(400, '角色已无法继续施法。')
     try:
-        index = character_spell_index(caster)
-        known = {index.identity_id(name) for name in caster.cantrips or []}
+        known = knows_mending(caster)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
-    if SPELL_ID not in known:
+    if not known:
         raise HTTPException(400, '尚未学习修复术，请检查已知戏法。')
     await locate_mending_target(db, session, caster, target, require_touch=require_touch)
     return await plan_session_spell_material(db, session, caster, SPELL)

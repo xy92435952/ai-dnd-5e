@@ -94,9 +94,20 @@ def review(profile, gaps, *, executor=(), evidence=(), **overrides):
             'evidence_extra': list(evidence), **overrides}
 
 
-# All 45 eligible entries plus Animate Dead, incorrectly cataloged as level 5.
+# All 46 eligible entries plus Animate Dead, incorrectly cataloged as level 5.
 # Deliberately no "complete" classification.
 REVIEWS = {
+    'Mending': review('unavailable', ['长施法与目标执行器已接正式目录，魔法学徒五种合法职业来源已验；有限游戏范围为simplified，其他特殊施法来源/超魔、立体触及及独立联合签收仍待验，不能按目录准入计完整。'],
+        executor=['backend/services/mending_service.py', 'backend/services/mending_target_service.py',
+            'backend/services/mending_part_service.py', 'backend/api/game_routes/long_casting.py'],
+        evidence=['backend/tests/integration/test_mending_admission.py', 'backend/tests/integration/test_long_casting_player.py',
+            'backend/tests/integration/test_long_casting_handoff.py', 'backend/tests/integration/test_construct_mending.py',
+            'docs/eldritch-e-implementation.md'],
+        target_cost='单处各方向不超过1尺的已记录破损，真实触及与部件齐全；一分钟逐六秒动作/专注及V/S/M校验，不扣法术位/磁石，不治HP或恢复魔力。',
+        duration_end='结果瞬间生效；施法专注与完成效果分离，中断保留已耗时间，反制及战斗进出有持久协调。',
+        persistence_replay='注册长施法原请求/逐步回执、费用效果同事务；既有阶段含提交前后故障和重启冷读，本次扩至真实建角学习后修复。',
+        multiplayer='所有命令与恢复校验当前控制者，正式交接/AI接续已有E00-4b证据；完整联合签收仍保留。',
+        ui='正式建角/升级目录可学；战斗法术书导航至修复面板，探索与战斗共用目标/进度/停止/恢复界面。'),
     'Animate Dead': review('unavailable', ['官方2014为3环、1分钟施法；目录误标5环/动作，因而逃过仅筛0–4环的初次库存。尸骨目标、召唤实体/控制24小时/续控与专属命令未接入。']),
     'Acid Splash': review('damage', ['当前单目标校验拒绝第二目标；须实现两目标相距5尺及分别豁免，不能改成2024范围版本。']),
     'Chill Touch': review('damage', ['无命中后的禁疗时钟与亡灵对施法者攻击劣势；中文“冰刃”也易与Ice Knife混淆。']),

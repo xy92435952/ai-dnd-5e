@@ -194,7 +194,7 @@ export default function SpellModal({
           onSpellHover={onSpellHover}
         />
 
-        {isSorcerer && selectedSpell && <label className="spell-metamagic">
+        {isSorcerer && selectedSpell && selectedSpell.support?.combat_mode !== 'long_casting' && <label className="spell-metamagic">
           超魔 · 术法点 {sorceryPoints}
           <select aria-label="超魔选择" value={metamagic} onChange={event => setMetaChoice({spell:selectedSpell.name,value:event.target.value})}>
             <option value="">普通施法</option>
@@ -242,7 +242,12 @@ export default function SpellModal({
           </div>
         )}
 
-        <SpellModalActions
+        {selectedSpell?.support?.combat_mode === 'long_casting' ? <div className="spell-modal-actions">
+          <button type="button" className="btn-gold" onClick={() => {
+            onClose()
+            window.dispatchEvent(new CustomEvent('open-long-casting', { detail: { characterId: playerId } }))
+          }}>打开修复术面板</button>
+        </div> : <SpellModalActions
           canCast={canCast}
           disabledReason={castDisabledReason}
           selectedSpell={selectedSpell}
@@ -251,7 +256,7 @@ export default function SpellModal({
             ? onCast(spell, castLevel, { ...(banishing ? { target_ids: banishIds } : {}), ...(rayCount ? { target_ids: submittedRayTargets, ray_targeting: rayMode } : {}), ...(needsPoint ? (teleport ? { destination: selectedPoint } : { aoe_center: effectiveAoe }) : {}), ...(metamagic ? { metamagic } : {}) })
             : onCast(spell, castLevel)}
           onClose={onClose}
-        />
+        />}
         <ReadySpellControl spell={selectedSpell} level={level} targetId={primaryTarget} playerId={playerId}
           rayTargeting={rayMode}
           combat={combat} slots={slots} metamagic={metamagic} disabled={readyDisabled || selectionUnavailable} onReady={onReady} />

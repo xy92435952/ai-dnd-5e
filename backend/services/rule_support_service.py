@@ -45,6 +45,12 @@ def spell_support(name, spell):
                       if key.casefold() == canonical.casefold()), canonical)
     if canonical in MISSING:
         return support_entry('unsupported', MISSING[canonical])
+    if canonical == 'Mending':
+        return support_entry('simplified', '在修复术面板选择具体破损，花费一分钟持续施法；支持随身物品、他人持有物、地面物件及场景物体与构装体。可暂停等待反应或恢复原请求。',
+            combat_mode='long_casting', limitations=[
+                '目标须有明确的物品或世界身份、破损尺寸、部件关系及可触及位置；不会从对话自动推断或创建破损。',
+                '一分钟按十个六秒时段计时；战斗中每个自己的回合使用动作，期间保持专注。已完成的物理修复不再需要专注。',
+                '仅修复所选一处物理破损，不恢复生命值、充能或失去的魔力。采用当前二维位置与触及模型。'])
     from services.combat_core_spell_service import core_spell_kind
     core = core_spell_kind(canonical, spell)
     if core == 'stoneskin':
@@ -124,6 +130,8 @@ def with_spell_support(name, spell):
 
 def spell_admission_error(name, spell):
     support = spell_support(name, spell)
+    if support['combat_mode'] == 'long_casting':
+        return f'{name}需要长时间施法，请在修复术面板选择破损并开始；未消耗本次行动或法术位。'
     if support['combat_mode'] == 'unavailable':
         return f"{name}：{support['summary']}未消耗本次行动或法术位。"
     return None

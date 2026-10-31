@@ -613,8 +613,9 @@ def test_build_level_up_update_allows_war_caster_for_spellcaster():
     feat = update["feats"][0]
     assert feat["name"] == "War Caster"
     assert feat["prereq"] == "Spellcasting"
-    assert feat["effects"] == {"concentration_advantage": True}
-    assert update["derived"]["feat_effects"]["War Caster"] == {"concentration_advantage": True}
+    expected_effects = {"concentration_advantage": True, "somatic_weapon_shield": True}
+    assert feat["effects"] == expected_effects
+    assert update["derived"]["feat_effects"]["War Caster"] == expected_effects
 
 
 def test_build_level_up_update_enforces_ritual_caster_ability_prerequisite():

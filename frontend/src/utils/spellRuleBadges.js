@@ -22,7 +22,9 @@ export function buildSpellRuleBadges(spell = {}, { isCantrip = false } = {}) {
   if (save) badges.push({ key: 'save', label: `${abilityLabel(save)}豁免` })
   else if (requiresAttackRoll(spell)) badges.push({ key: 'attack', label: '法术攻击' })
 
-  if (spell.concentration || /concentration|专注/i.test(`${spell.desc || ''} ${spell.description || ''}`)) {
+  if (spell.support?.combat_mode === 'long_casting') {
+    badges.push({ key: 'concentration', label: '施法期间专注' })
+  } else if (spell.concentration || /concentration|专注/i.test(`${spell.desc || ''} ${spell.description || ''}`)) {
     badges.push({ key: 'concentration', label: '专注' })
   }
 
@@ -46,6 +48,7 @@ export function buildSpellRulePreview(spell = {}, context = {}) {
 }
 
 function targetLabel(spell = {}) {
+  if (spell.support?.combat_mode === 'long_casting') return '物件破损'
   if (requiresSpellConsent(spell)) return '自愿生物'
   const raw = String(spell.target_type || spell.targetType || spell.target || spell.targets || '').toLowerCase()
   if (!raw) return ''
@@ -64,6 +67,7 @@ function requiresAttackRoll(spell = {}) {
 }
 
 function effectPreview(spell = {}, { caster } = {}) {
+  if (spell.support?.combat_mode === 'long_casting') return '修补一处物理破损，不恢复生命或魔力'
   if (String(spell.name_en || '').toLowerCase() === 'banishment') return '放逐所选生物，维持专注直到返场或离场'
   if (spell.hp_pool_dice) return `睡眠生命池 ${spell.hp_pool_dice}，升环每环增加 2d8`
   if (spell.teleport_range) return '瞬移至可见空位，不消耗移动力'
@@ -142,6 +146,7 @@ function timingText(value) {
   return text
     .replace(/^1 action$/i, '1 动作')
     .replace(/^action$/i, '动作')
+    .replace(/^1 minute$/i, '1 分钟')
     .replace(/bonus action/i, '附赠动作')
     .replace(/reaction/i, '反应')
 }

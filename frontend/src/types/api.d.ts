@@ -5319,7 +5319,7 @@ export interface components {
              * Combat Mode
              * @enum {string}
              */
-            combat_mode: "action" | "reaction" | "unavailable";
+            combat_mode: "action" | "reaction" | "long_casting" | "unavailable";
             /** Label */
             label: string;
             /** Limitations */

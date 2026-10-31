@@ -181,6 +181,13 @@ def magic_initiate_spell_options(spell_service) -> dict:
     return options
 
 
+def magic_initiate_cantrip_choices(feats) -> list[str]:
+    """Read saved feat choices without treating another feat's fields as learning."""
+    return [choice for feat in feats or []
+            if _canonical_feat_name(_feat_name(feat)) == 'Magic Initiate'
+            for choice in _feat_magic_initiate_cantrips(feat)]
+
+
 def _normalize_new_feats(
     feats: list[Any],
     *,
@@ -370,7 +377,8 @@ def _spell_name_lookup(spells: list[Any]) -> dict[str, str]:
         if not canonical:
             continue
         from services.spell_reference_service import reference_identity
-        identity = reference_identity(canonical)
+        identity = reference_identity(canonical) or (
+            reference_identity(spell.get('name_en')) if isinstance(spell, dict) else None)
         if identity:
             names.extend([identity['spell_id'], identity['canonical_name'], *identity['aliases']])
         for name in names:
