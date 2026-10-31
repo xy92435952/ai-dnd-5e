@@ -1,7 +1,8 @@
-"""A new Rebuke after a settled weapon hit pauses its original ordinary move."""
+"""A new Rebuke after a settled weapon hit pauses its original movement chain."""
 from contextlib import nullcontext
 from copy import deepcopy
 
+from fastapi import HTTPException
 from models import Character
 from schemas.ws_events import CombatUpdate
 from services.combat_command_service import combat_receipt, remember_combat_response
@@ -19,9 +20,12 @@ def supports(incoming, combat):
             or key in {'continuation', 'riposte_origin'} for key in incoming):
         return False
     frame = movement_frame(combat, owner)
-    # Nested reaction/pushing/return moves need their entire parent chain bound.
-    if (not frame or frame.get('kind') or frame.get('source') or frame.get('depth', 0)
-            or frame.get('outer_frames') or frame.get('phase') not in {'ready', 'opportunity'}):
+    if not frame or frame.get('phase') not in {'ready', 'opportunity'}:
+        return False
+    from services.movement_rebuke_parent_service import snapshot
+    try:
+        snapshot(combat, owner)
+    except HTTPException:
         return False
     ready = frame['phase'] == 'ready'
     entries = frame.get('ready_actions' if ready else 'opportunities') or []
@@ -30,16 +34,26 @@ def supports(incoming, combat):
         and str(hit.get('actor_id')) == str(incoming.get('attacker_id')))
 
 
-def capture_parent(combat, incoming, payload):
+async def capture_parent(db, session, combat, incoming, payload):
     owner = incoming['movement_owner_id']
     frame = movement_frame(combat, owner)
+    from services.combat_ready_move_continuation_service import parent_frames
+    from services.movement_rebuke_parent_service import snapshot
+    await parent_frames(db, session, combat, owner, frame)
     return {'parent_kind': 'movement_rebuke', 'movement_owner_id': owner,
+        'movement_chain': snapshot(combat, owner),
         'movement_depth': frame.get('depth', 0), 'movement_parent': movement_identity(frame),
         'request': deepcopy(payload)}
 
 
 def parent_matches(combat, window):
     context = window.cast_state
+    if 'movement_chain' in context:
+        from services.movement_rebuke_parent_service import snapshot
+        try:
+            return snapshot(combat, context['movement_owner_id'], context['movement_depth']) == context['movement_chain']
+        except HTTPException:
+            return False
     return movement_identity(movement_frame(combat, context['movement_owner_id'],
         context['movement_depth'])) == context['movement_parent']
 
@@ -56,6 +70,24 @@ async def owns_request(db, session, combat, state, req):
     window = windows(session).get(pending.get('instant_spell_id'))
     return bool(window and pending.get('pending_reaction_id') == req.pending_reaction_id
         and window.cast_state.get('parent_kind') == 'movement_rebuke')
+
+
+async def allows_paid_pushing_rebuke(db, session, combat, state, req):
+    if not await owns_request(db, session, combat, state, req):
+        return False
+    owner = (state.get('pending_attack_reaction') or {}).get('movement_owner_id')
+    if not owner:
+        from services.instant_counterspell_service import windows
+        pending = state.get('pending_spell_reaction') or {}
+        window = windows(session).get(pending.get('instant_spell_id'))
+        if not window or not parent_matches(combat, window):
+            return False
+        owner = window.cast_state['movement_owner_id']
+    frame = movement_frame(combat, owner)
+    if not frame:
+        return False
+    from services.combat_pushing_move_continuation_service import pushing_parent_context
+    return bool(await pushing_parent_context(db, session, combat, owner, frame, allow_other=True))
 
 
 async def continue_cast(db, session, combat, window):

@@ -53,7 +53,7 @@ async def stage(db, session, combat, caster, target, req, incoming, payload):
         from services.combat_move_continuation_service import refresh_movement_hit_state
         # Normalize the saved settled-hit projection before binding its identity.
         await refresh_movement_hit_state(db, combat, incoming['movement_owner_id'], caster.id, {})
-        movement = capture_parent(combat, incoming, payload)
+        movement = await capture_parent(db, session, combat, incoming, payload)
     owner = incoming.get('active_after_damage_owner_id')
     frame = (get_turn_state(combat, owner).get(FRAME) or {}) if owner else {}
     if owner and (incoming.get('resolution_stage') != 'after_damage'

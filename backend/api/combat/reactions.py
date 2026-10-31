@@ -586,8 +586,10 @@ async def _use_reaction(
         return await resolve_indomitable_decision(db, session=session, combat=combat, character=player, req=req, user_id=user_id)
     from services.combat_pushing_move_continuation_service import resolving_pushing_child
     from services.movement_defense_counterspell_service import allows_paid_pushing_attack
+    from services.movement_rebuke_counterspell_service import allows_paid_pushing_rebuke
     if (not active_after_damage and not ray_after_damage and not resolving_pushing_child(combat, req)
-            and not await allows_paid_pushing_attack(db, session, combat, ts, req)):
+            and not await allows_paid_pushing_attack(db, session, combat, ts, req)
+            and not await allows_paid_pushing_rebuke(db, session, combat, ts, req)):
         assert_no_pending_attack(combat)
     bardic_continuation = (ts.get('pending_bardic_spell_save_reaction') or {}).get('continuation') or {}
     if (bardic_continuation.get('origin') or {}).get('source') == 'ready_spell':
