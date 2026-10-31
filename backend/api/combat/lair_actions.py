@@ -28,7 +28,7 @@ from services.combat_command_service import remember_combat_response
 from services.combat_boss_command_service import (
     BossWindowRequest, prepare_boss_command, skip_boss_window, boss_command_key, boss_command_payload,
 )
-from services.state_revision_service import commit_revisioned
+from services.state_revision_service import commit_revisioned, combat_revision_after_commit
 
 from api.combat.mutation_route import CombatMutationRoute
 
@@ -75,26 +75,46 @@ async def use_lair_action(
     source = found["source"]
     action = found["action"]
     source_id = str(source.get("id") or req.source_id or "lair")
-    source_name = str(source.get("name") or "Lair")
-    action_name = str(action.get("name") or "Lair Action")
-    description = str(action.get("description") or action.get("effect") or "").strip()
     target_ids = window["selected_target_ids"]
     state["lair_action_used_round"] = round_number
     state["enemies"] = enemies
     session.game_state = state
     flag_modified(session, "game_state")
 
-    effect = await _resolve_legendary_action_effect(
-        db,
-        session=session,
-        session_id=session_id,
-        combat=combat,
-        actor=source,
-        enemies=enemies,
-        action=action,
-        target_id=target_ids[0] if target_ids else None,
-        target_ids=target_ids,
-    )
+    from api.combat.legendary_actions import _is_attack_legendary_action, _is_save_legendary_action
+    from services.combat_damage_origin_service import capture_enemy_attack_origin
+    if _is_attack_legendary_action(action) and not _is_save_legendary_action(action):
+        action = capture_enemy_attack_origin(source, action)
+    spent = {'action': action, 'round_number': round_number}
+    from services.combat_legendary_continuation_service import prepare_legendary_attack, track_legendary_effect
+    effect = await prepare_legendary_attack(db, session=session, combat=combat, actor=source,
+        req=req, spent=spent, target_ids=target_ids, kind='lair')
+    if effect is None:
+        effect = await _resolve_legendary_action_effect(
+            db,
+            session=session,
+            session_id=session_id,
+            combat=combat,
+            actor=source,
+            enemies=enemies,
+            action=action,
+            target_id=target_ids[0] if target_ids else None,
+            target_ids=target_ids,
+        )
+    await track_legendary_effect(db, combat, source_id, effect)
+    return await _finish_lair_action(db, session=session, combat=combat, req=req,
+        actor=source, spent=spent, effect=effect, user_id=user_id)
+
+
+async def _finish_lair_action(db, *, session, combat, req, actor, spent, effect, user_id, defer_returns=False):
+    """Publish the saved round's action without paying the round resource again."""
+    session_id = str(session.id)
+    action = spent['action']
+    source_id = str(actor['id'])
+    source_name = str(actor.get('name') or 'Lair')
+    action_name = str(action.get('name') or 'Lair Action')
+    description = str(action.get('description') or action.get('effect') or '').strip()
+    round_number = spent['round_number']
 
     flag_modified(session, "game_state")
     _clear_active_ai_control_prompt(session)
@@ -139,7 +159,7 @@ async def use_lair_action(
             db.add(concentration_log)
 
     combat_snapshot = await _build_combat_snapshot(db, session, combat, viewer_character_id=set()) if not combat_over else None
-    revision = int(session.combat_revision or 0) + 1
+    revision = combat_revision_after_commit(db, session)
     if combat_snapshot:
         combat_snapshot["combat_revision"] = revision
     response = {
@@ -165,9 +185,10 @@ async def use_lair_action(
     }
     response.update(effect.get("response", {}))
     response.update(window_id=req.window_id, combat_id=req.combat_id, combat_revision=revision)
-    from services.combat_banishment_return_boss_service import begin_boss_return
-    response = await begin_boss_return(db, session=session, combat=combat, req=req,
-        kind='lair', actor_id=source_id, response=response)
+    if not defer_returns:
+        from services.combat_banishment_return_boss_service import begin_boss_return
+        response = await begin_boss_return(db, session=session, combat=combat, req=req,
+            kind='lair', actor_id=source_id, response=response)
     combat_over, outcome, combat_snapshot = response['combat_over'], response['outcome'], response['combat']
     dice_result, target_state = response['dice_result'], response['target_state']
     remember_combat_response(session, key=boss_command_key(req, "lair"), combat_id=req.combat_id,

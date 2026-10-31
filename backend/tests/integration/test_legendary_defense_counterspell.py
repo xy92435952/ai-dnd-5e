@@ -1,4 +1,4 @@
-"""A paid legendary hit, defense and nested counters retain one boss receipt."""
+"""Paid legendary/lair hits and nested counters retain their own boss receipts."""
 import asyncio
 from copy import deepcopy
 
@@ -9,12 +9,46 @@ from services.combat_legendary_continuation_service import FRAME
 from services.gameplay_domain import read_gameplay_state
 from tests.integration.test_incoming_attack_timing import incoming_battle  # noqa: F401
 from tests.integration.test_protection_style import protection_battle,choice as guard_choice  # noqa: F401
-from tests.integration.test_legendary_protection import battle,start  # noqa: F401
+from tests.integration.test_legendary_protection import battle as legendary_battle  # noqa: F401
 from tests.integration.test_movement_defense_counterspell import arm_counters
 from tests.integration.test_long_casting_counterspell import choice,prompt,react
 from tests.integration.test_movement_incoming_reactions import choice as defense_choice
 
 pytestmark=pytest.mark.integration
+
+
+@pytest.fixture(params=['legendary','lair'])
+async def battle(request,db_session,legendary_battle):
+    s,*_=legendary_battle
+    if request.param=='lair':
+        enemy=deepcopy(s.game_state['enemies'][0])
+        enemy['lair_actions']=enemy.pop('legendary_actions')
+        s.game_state={**s.game_state,'enemies':[enemy]}
+        await db_session.commit()
+    return legendary_battle
+
+
+def boss_kind(session):
+    return 'lair' if session.game_state['enemies'][0].get('lair_actions') else 'legendary'
+
+
+def assert_boss_paid(session):
+    enemy=session.game_state['enemies'][0]
+    if boss_kind(session)=='lair':
+        assert session.game_state['lair_action_used_round']==1
+        assert enemy['legendary_action_uses_remaining']==3
+    else:
+        assert enemy['legendary_action_uses_remaining']==2
+
+
+async def start(client,fixture,boss_window_intent):
+    s,_,_,headers,_,ward=fixture
+    kind=boss_kind(s)
+    body=await boss_window_intent(s.id,kind,
+        {('actor_id' if kind=='legendary' else 'source_id'):'enemy','action_id':'tail','target_id':ward.id},declare=True)
+    response=await client.post(f'/game/combat/{s.id}/{kind}-action',headers=headers,json=body)
+    assert response.status_code==200,response.text
+    return body,response.json()
 
 
 async def prepare_hit(client,db,fixture,boss_window_intent,dice,*,guarded=True):
@@ -25,7 +59,7 @@ async def prepare_hit(client,db,fixture,boss_window_intent,dice,*,guarded=True):
     ward.spell_slots={'1st':3}
     if not guarded: guard.equipment={}
     enemy=deepcopy(s.game_state['enemies'][0])
-    enemy['legendary_actions'][0]['damage_type']='fire'
+    enemy[f'{boss_kind(s)}_actions'][0]['damage_type']='fire'
     s.game_state={**s.game_state,'enemies':[enemy]}
     await db.commit()
     dice(d20=[12,12],damage=[6])
@@ -59,12 +93,12 @@ async def test_boss_defense_counter_resumes_same_roll_and_paid_action(client,db_
     root,guard_body,defense,peer=await begin(client,db_session,battle,boss_window_intent,combat_server_dice,
         kind=kind,guarded=guarded)
     url=f'/game/combat/{s.id}'
-    pending=(await client.post(url+'/legendary-action',headers=headers,json=root)).json()
+    pending=(await client.post(url+f'/{boss_kind(s)}-action',headers=headers,json=root)).json()
     assert pending['pending_save'] and pending['pending_counterspell']
     attack=deepcopy(pending['dice_result']['attack'])
     for obj in (s,combat,ward): await db_session.refresh(obj)
     assert ward.hp_current==30 and ward.spell_slots['1st']==2
-    assert s.game_state['enemies'][0]['legendary_action_uses_remaining']==2
+    assert_boss_paid(s)
     assert 'shield_spell' not in ward.conditions and 'absorb_elements' not in ward.class_resources
     counter=choice(peer,combat,await prompt(client,s,peer,headers),reply,
         spell_slot_level=4 if reply=='counterspell' else None)
@@ -73,21 +107,21 @@ async def test_boss_defense_counter_resumes_same_roll_and_paid_action(client,db_
     done=a.json()
     assert not done['pending_save'] and not done['pending_counterspell'] and not done['reaction_prompt']
     expected=6 if reply=='decline' else 0 if kind=='shield' else 3
-    final=(await client.post(url+'/legendary-action',headers=headers,json=root)).json()
+    final=(await client.post(url+f'/{boss_kind(s)}-action',headers=headers,json=root)).json()
     assert final['total_damage']==expected and final['dice_result']['attack']==attack
     assert final['target_new_hp']==30-expected and not final['pending_save']
     assert not final['pending_counterspell']
     for obj in (s,combat,ward,peer): await db_session.refresh(obj)
     assert ward.hp_current==30-expected and ward.spell_slots['1st']==2
     assert peer.spell_slots['4th']==int(reply!='counterspell')
-    assert s.game_state['enemies'][0]['legendary_action_uses_remaining']==2
+    assert_boss_paid(s)
     assert FRAME not in combat.turn_states['enemy']
     assert not read_gameplay_state(s).adjudication.instant_counter_windows
     for request in (guard_body,defense,counter):
         if request:
             replay=await react(client,s,headers,request)
             assert not replay['pending_save'] and not replay['pending_counterspell']
-            assert replay['legendary_action']==final['dice_result']
+            assert replay[f'{boss_kind(s)}_action']==final['dice_result']
     assert decision.await_count==0
 
 
@@ -119,9 +153,9 @@ async def test_counter_and_boss_parent_commit_together(client,db_session,battle,
     assert not done['pending_save'] and not done['pending_counterspell']
     for obj in (s,ward,peer): await db_session.refresh(obj)
     assert ward.hp_current==30 and ward.spell_slots['1st']==2 and peer.spell_slots['4th']==0
-    assert s.game_state['enemies'][0]['legendary_action_uses_remaining']==2
+    assert_boss_paid(s)
     for request in (guard_body,defense): assert not (await react(client,s,headers,request))['pending_save']
-    assert not (await client.post(f'/game/combat/{s.id}/legendary-action',headers=headers,json=root)).json()['pending_save']
+    assert not (await client.post(f'/game/combat/{s.id}/{boss_kind(s)}-action',headers=headers,json=root)).json()['pending_save']
 
 
 @pytest.mark.parametrize('fault',['payment','before_commit','after_commit'])
@@ -154,9 +188,9 @@ async def test_initial_defense_payment_and_boss_wait_are_atomic(client,db_sessio
     assert not done['pending_save'] and not done['pending_counterspell']
     for obj in (s,ward): await db_session.refresh(obj)
     assert ward.hp_current==30 and ward.spell_slots['1st']==2
-    assert s.game_state['enemies'][0]['legendary_action_uses_remaining']==2
+    assert_boss_paid(s)
     assert not (await react(client,s,headers,guard_body))['pending_save']
-    assert not (await client.post(f'/game/combat/{s.id}/legendary-action',headers=headers,json=root)).json()['pending_save']
+    assert not (await client.post(f'/game/combat/{s.id}/{boss_kind(s)}-action',headers=headers,json=root)).json()['pending_save']
 
 
 @pytest.mark.parametrize('never',[False,True])
@@ -174,7 +208,7 @@ async def test_ai_takeover_resumes_original_boss_without_model(client,db_session
     assert ward.hp_current==(24 if never else 30) and peer.spell_slots['4th']==int(never)
     assert FRAME not in combat.turn_states['enemy']
     for request in (guard_body,defense): assert not (await react(client,s,headers,request))['pending_save']
-    assert not (await client.post(f'/game/combat/{s.id}/legendary-action',headers=headers,json=root)).json()['pending_save']
+    assert not (await client.post(f'/game/combat/{s.id}/{boss_kind(s)}-action',headers=headers,json=root)).json()['pending_save']
     assert decision.await_count==0
 
 
@@ -198,7 +232,7 @@ async def test_defense_then_concentration_keeps_all_boss_receipts_current(client
     for request in (guard_body,defense,counter,save):
         replay=await react(client,s,headers,request)
         assert not replay['pending_save'] and not replay['pending_counterspell']
-    final=(await client.post(f'/game/combat/{s.id}/legendary-action',headers=headers,json=root)).json()
+    final=(await client.post(f'/game/combat/{s.id}/{boss_kind(s)}-action',headers=headers,json=root)).json()
     assert final['total_damage']==3 and final['target_new_hp']==27 and not final['pending_save']
     for obj in (ward,combat): await db_session.refresh(obj)
     assert ward.hp_current==27 and ward.concentration=='Bless'
@@ -224,7 +258,7 @@ async def test_changed_parent_does_not_execute_old_defense(client,db_session,bat
         combat.turn_states={**combat.turn_states,'enemy':st}
     else:
         grid=deepcopy(combat.grid_data)
-        grid['_boss_return_resolution']['kind']='lair'
+        grid['_boss_return_resolution']['kind']='lair' if boss_kind(s)=='legendary' else 'legendary'
         combat.grid_data=grid
     await db_session.commit()
     if change!='force_end':
@@ -236,7 +270,113 @@ async def test_changed_parent_does_not_execute_old_defense(client,db_session,bat
     assert ward.hp_current==30 and ward.spell_slots['1st']==2 and peer.spell_slots['4th']==1
     assert not read_gameplay_state(s).adjudication.instant_counter_windows
     if change=='parent': assert combat.turn_states['enemy'][FRAME]['spent']['action']['id']=='changed-parent'
-    if change=='return_parent': assert combat.grid_data['_boss_return_resolution']['kind']=='lair'
+    if change=='return_parent': assert combat.grid_data['_boss_return_resolution']['kind']!=boss_kind(s)
+
+
+@pytest.mark.parametrize('kind',['shield','absorb_elements','decline'])
+async def test_boss_defense_without_counter_candidates_still_finishes_original_receipts(client,db_session,
+        battle,boss_window_intent,combat_server_dice,kind):
+    s,_,combat,headers,_,ward=battle
+    root,guard_body,peer=await prepare_hit(client,db_session,battle,boss_window_intent,combat_server_dice)
+    peer.known_spells,peer.prepared_spells=[],[]
+    enemies=deepcopy(s.game_state['enemies'])
+    enemies[-1]['known_spells']=[]
+    s.game_state={**s.game_state,'enemies':enemies}
+    await db_session.commit()
+    defense=defense_choice(ward,combat,combat.turn_states[ward.id]['pending_attack_reaction'],kind)
+    done=await react(client,s,headers,defense)
+    assert not done['pending_save'] and not done['pending_counterspell']
+    final=(await client.post(f'/game/combat/{s.id}/{boss_kind(s)}-action',headers=headers,json=root)).json()
+    expected={'shield':0,'absorb_elements':3,'decline':6}[kind]
+    assert final['total_damage']==expected and final['target_new_hp']==30-expected
+    assert final['dice_result']['attack']['d20']==12
+    for request in (guard_body,defense):
+        replay=await react(client,s,headers,request)
+        assert not replay['pending_save'] and replay[f'{boss_kind(s)}_action']==final['dice_result']
+    for obj in (s,ward,combat): await db_session.refresh(obj)
+    assert ward.spell_slots['1st']==(3 if kind=='decline' else 2) and ward.hp_current==30-expected
+    assert_boss_paid(s)
+    assert FRAME not in combat.turn_states['enemy']
+
+
+async def test_legacy_legendary_frame_without_kind_keeps_saved_defense(client,db_session,
+        legendary_battle,boss_window_intent,combat_server_dice):
+    s,_,combat,headers,_,ward=legendary_battle
+    root,_,peer=await prepare_hit(client,db_session,legendary_battle,boss_window_intent,combat_server_dice)
+    states=deepcopy(combat.turn_states)
+    states['enemy'][FRAME].pop('kind')
+    combat.turn_states=states
+    await db_session.commit()
+    defense=defense_choice(ward,combat,combat.turn_states[ward.id]['pending_attack_reaction'],'shield')
+    assert (await react(client,s,headers,defense))['pending_counterspell']
+    await react(client,s,headers,choice(peer,combat,await prompt(client,s,peer,headers),'decline'))
+    await react(client,s,headers,choice(peer,combat,await prompt(client,s,peer,headers),spell_slot_level=4))
+    final=(await client.post(f'/game/combat/{s.id}/legendary-action',headers=headers,json=root)).json()
+    assert not final['pending_save'] and final['total_damage']==0
+    await db_session.refresh(ward)
+    assert ward.hp_current==30 and ward.spell_slots['1st']==2
+
+
+async def test_environmental_lair_attack_defense_is_counterable_without_creature_protection(client,db_session,
+        legendary_battle,boss_window_intent,combat_server_dice):
+    s,guard,combat,headers,_,ward=legendary_battle
+    action={**s.game_state['enemies'][0]['legendary_actions'][0],'damage_type':'fire'}
+    s.game_state={**s.game_state,'lair_id':'room','lair_name':'Fire vent','lair_actions':[action]}
+    combat.entity_positions={**combat.entity_positions,'room':{'x':5,'y':5}}
+    ward.user_id=guard.user_id
+    ward.known_spells=ward.prepared_spells=['Shield']
+    ward.spell_slots={'1st':3}
+    await db_session.commit()
+    peer=await arm_counters(db_session,s,combat,ward)
+    combat_server_dice(d20=[12],damage=[6])
+    root=await boss_window_intent(s.id,'lair',{'source_id':'room','action_id':'tail','target_id':ward.id},declare=True)
+    first=await client.post(f'/game/combat/{s.id}/lair-action',headers=headers,json=root)
+    assert first.status_code==200,first.text
+    assert first.json()['reaction_prompt']['resolution_stage']=='before_damage'
+    defense=defense_choice(ward,combat,first.json()['reaction_prompt'],'shield')
+    assert (await react(client,s,headers,defense))['pending_counterspell']
+    await react(client,s,headers,choice(peer,combat,await prompt(client,s,peer,headers),'decline'))
+    await react(client,s,headers,choice(peer,combat,await prompt(client,s,peer,headers),spell_slot_level=4))
+    final=(await client.post(f'/game/combat/{s.id}/lair-action',headers=headers,json=root)).json()
+    assert not final['pending_save'] and final['total_damage']==0
+    for obj in (s,ward,combat): await db_session.refresh(obj)
+    assert ward.hp_current==30 and ward.spell_slots['1st']==2
+    assert s.game_state['lair_action_used_round']==1 and s.game_state['enemies'][0]['legendary_action_uses_remaining']==3
+    assert not combat.turn_states.get(guard.id,{}).get('reaction_used')
+    assert FRAME not in combat.turn_states['room']
+
+
+@pytest.mark.parametrize('origin',[True,False,None])
+async def test_boss_attack_origin_is_captured_before_guard_and_not_replaced_on_resume(client,db_session,
+        battle,boss_window_intent,combat_server_dice,origin):
+    from tests.integration.test_damage_origin_paths import stone
+    s,guard,combat,headers,_,ward=battle
+    await stone(db_session,s,ward)
+    enemies=deepcopy(s.game_state['enemies'])
+    enemies[0]['weapon_attacks_magical']=origin
+    enemies[0][f'{boss_kind(s)}_actions'][0].update(attack_kind='weapon',damage_dice='1d10')
+    s.game_state={**s.game_state,'enemies':enemies}
+    await db_session.commit()
+    root,first=await start(client,battle,boss_window_intent)
+    assert first['resolution']=='before_attack' and 'attack' not in first['dice_result']
+    await db_session.refresh(s)
+    enemies=deepcopy(s.game_state['enemies'])
+    enemies[0]['weapon_attacks_magical']=not origin
+    enemies[0][f'{boss_kind(s)}_actions'][0].update(magical=False,damage_dice='20d20')
+    s.game_state={**s.game_state,'enemies':enemies}
+    await db_session.commit()
+    combat_server_dice(d20=[18],damage=[9])
+    answer=guard_choice(guard,combat,first['reaction_prompt'],'decline')
+    done=await react(client,s,headers,answer)
+    assert not done['pending_save']
+    final=(await client.post(f'/game/combat/{s.id}/{boss_kind(s)}-action',headers=headers,json=root)).json()
+    # A literal False action is needed to establish nonmagical origin; the
+    # creature's absent/false "all attacks magical" trait leaves this unknown.
+    assert final['total_damage']==9 and final['dice_result']['damage_dice']=='1d10'
+    assert bool(final.get('damage_resolution_components')) is (origin is not True)
+    for obj in (s,ward): await db_session.refresh(obj)
+    assert ward.hp_current==21
+    assert_boss_paid(s)
 
 
 async def test_current_controller_owns_defense_and_counter_even_on_replay(client,db_session,battle,
@@ -269,7 +409,7 @@ async def test_current_controller_owns_defense_and_counter_even_on_replay(client
     for request in (defense,counter):
         assert not (await react(client,s,guest_headers,request))['pending_save']
         assert (await client.post(url+'/reaction',headers=headers,json=request)).status_code==403
-    assert not (await client.post(url+'/legendary-action',headers=headers,json=root)).json()['pending_save']
+    assert not (await client.post(url+f'/{boss_kind(s)}-action',headers=headers,json=root)).json()['pending_save']
 
 
 async def prepare_banished_traveler(db,fixture):
@@ -343,7 +483,7 @@ async def test_paid_boss_counter_then_lost_concentration_returns_and_resolves_ha
     for request in (guard_body,defense,counter,hazard):
         replay=await react(client,s,headers,request)
         assert not replay['pending_save'] and not replay['pending_counterspell']
-    final=(await client.post(f'/game/combat/{s.id}/legendary-action',headers=headers,json=root)).json()
+    final=(await client.post(f'/game/combat/{s.id}/{boss_kind(s)}-action',headers=headers,json=root)).json()
     assert not final['pending_save'] and not final['pending_counterspell']
     assert final['total_damage']==(3 if reply=='counterspell' else 6)
     assert len(final['banishment_return']['hazards'])==1
@@ -354,4 +494,4 @@ async def test_paid_boss_counter_then_lost_concentration_returns_and_resolves_ha
     assert returned['return_event']['status']=='complete'
     assert not combat.grid_data.get('_boss_return_resolution')
     assert FRAME not in combat.turn_states['enemy'] and ward.spell_slots['1st']==2
-    assert s.game_state['enemies'][0]['legendary_action_uses_remaining']==2
+    assert_boss_paid(s)

@@ -1,4 +1,4 @@
-"""Resume a paid legendary attack through Protection and its child reactions.
+"""Resume a paid legendary or lair attack through Protection and its children.
 
 The boss window owns the action and dice. Each player owns their choice receipt.
 All receipts advance together, so a retry can never replay an intermediate hit.
@@ -20,6 +20,7 @@ from services.combat_turn_state_service import get_turn_state, save_turn_state
 from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch, combat_revision_after_commit, commit_revisioned
 
 FRAME = 'pending_legendary_resolution'
+# Retain this persisted private key for old saves; kind defaults to legendary.
 CHILD_KEYS = ('pending_protection', 'pending_attack_reaction', 'pending_spell_reaction', 'pending_indomitable',
     'pending_reaction_save', 'pending_riposte', 'pending_weapon_dice')
 
@@ -38,7 +39,7 @@ def _save_frame(combat, actor_id, frame):
     save_turn_state(combat, actor_id, state)
 
 
-async def prepare_legendary_attack(db, *, session, combat, actor, req, spent, target_ids):
+async def prepare_legendary_attack(db, *, session, combat, actor, req, spent, target_ids, kind='legendary'):
     from api.combat.legendary_actions import _is_attack_legendary_action, _is_save_legendary_action
     action = spent['action']
     if not target_ids or _is_save_legendary_action(action) or not _is_attack_legendary_action(action):
@@ -47,8 +48,11 @@ async def prepare_legendary_attack(db, *, session, combat, actor, req, spent, ta
     if not target or str(target.session_id) != str(session.id) or target.hp_current <= 0:
         return None  # The ordinary resolver performs the authoritative target validation.
     context = {'parent_kind': 'legendary', 'attack_index': 0}
-    prompt = await offer_protection(db, session, combat, actor, target, context)
-    frame = {'combat_id': str(combat.id), 'turn_token': turn_token(combat),
+    # A top-level environmental lair source is not an attacking creature.
+    creature = kind != 'lair' or any(str(enemy.get('id')) == str(actor['id'])
+        for enemy in (session.game_state or {}).get('enemies', []))
+    prompt = await offer_protection(db, session, combat, actor, target, context) if creature else None
+    frame = {'kind': kind, 'combat_id': str(combat.id), 'turn_token': turn_token(combat),
         'request': req.model_dump(), 'spent': deepcopy(spent), 'target_id': str(target.id),
         'protection': context, 'phase': 'before_attack' if prompt else 'effects', 'receipts': []}
     _save_frame(combat, actor['id'], frame)
@@ -99,9 +103,12 @@ async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_rea
     actor_id, frame = frames[0]
     if (req.combat_id != frame['combat_id'] or frame['turn_token'] != turn_token(combat)
             or (not saved_defense and req.pending_reaction_id not in frame.get('children', []))):
-        raise HTTPException(409, '请先完成当前传奇攻击的反应选择。')
-    original = LegendaryActionRequest(**frame['request'])
-    root_key = boss_command_key(original, 'legendary')
+        raise HTTPException(409, '请先完成当前传奇／巢穴攻击的反应选择。')
+    kind = frame.get('kind', 'legendary')
+    label = '巢穴' if kind == 'lair' else '传奇'
+    from api.combat.lair_actions import LairActionRequest, _finish_lair_action
+    original = (LairActionRequest if kind == 'lair' else LegendaryActionRequest)(**frame['request'])
+    root_key = boss_command_key(original, kind)
 
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         response = await resolve_reaction(session_id, req, db, user_id)
@@ -125,7 +132,8 @@ async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_rea
                 effect = await _resolve_legendary_attack(db, session=session, session_id=session_id,
                     combat=combat, actor=actor, enemies=enemies, action=frame['spent']['action'], target_id=frame['target_id'])
             frame['phase'] = 'effects'
-            await _finish_legendary_action(db, session=session, combat=combat, req=original,
+            finish = _finish_lair_action if kind == 'lair' else _finish_legendary_action
+            await finish(db, session=session, combat=combat, req=original,
                 actor=actor, spent=frame['spent'], effect=effect, user_id=user_id, defer_returns=True)
 
         prompts = await _prompts(db, combat)
@@ -156,7 +164,7 @@ async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_rea
                 root['hit'] = False
                 root['dice_result']['hit_blocked'] = True
             if settled.get('cancelled'):
-                root.update(resolution='interrupted', narration='攻击者或目标已离场，本次传奇攻击取消；保留已消耗的传奇动作次数。')
+                root.update(resolution='interrupted', narration=f'攻击者或目标已离场，本次{label}攻击取消；保留已消耗的{label}动作次数。')
                 root['log_msg'] = root['narration']
                 root['dice_result'].update(resolution='interrupted', cancelled=True)
         check = response.get('concentration_check')
@@ -174,18 +182,18 @@ async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_rea
             root['actor_state'] = {**(root.get('actor_state') or {}), **_enemy_target_state(actor)}
         root.update(waiting)
         root['dice_result']['awaiting_reaction'] = bool(prompts)
-        root['legendary_action'] = deepcopy(root['dice_result'])
+        root[f'{kind}_action'] = deepcopy(root['dice_result'])
         root['special_action'] = deepcopy(root['dice_result'])
         if not prompts and root.get('resolution') == 'attack':
-            root['narration'] = root['log_msg'] = (f'{root["actor_name"]}的传奇攻击已结算，'
+            root['narration'] = root['log_msg'] = (f'{root["actor_name"]}的{label}攻击已结算，'
                 f'对{root.get("target_name", "目标")}造成{root.get("total_damage", 0)}点伤害。')
         remember_combat_response(session, key=root_key, combat_id=str(combat.id), actor_id=actor_id,
-            payload=boss_command_payload(original, kind='legendary', skip=False), response=root)
+            payload=boss_command_payload(original, kind=kind, skip=False), response=root)
         # Earlier choices are still valid receipts, but must no longer offer an expired child.
         for origin in frame['receipts']:
             child_record = combat_receipt(session, origin['key'])
             child = deepcopy(child_record.response) if child_record else deepcopy(response)
-            child.update(waiting, legendary_action=deepcopy(root['dice_result']))
+            child.update(waiting, **{f'{kind}_action': deepcopy(root['dice_result'])})
             child['turn_state'] = get_turn_state(combat, origin['actor_id'])
             if (child.get('target_state') or {}).get('target_id') == frame['target_id']:
                 child['target_state'] = deepcopy(root.get('target_state'))
@@ -197,7 +205,7 @@ async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_rea
                         child['dice_result'] = {**(child.get('dice_result') or {}), 'attack': deepcopy(attack)}
                         rolls = [attack['d20']] + ([attack['other_roll']] if attack.get('other_roll') is not None else [])
                         child['dice_roll'] = {'faces': 20, 'result': attack['d20'], 'rolls': rolls,
-                            'count': len(rolls), 'label': '传奇攻击'}
+                            'count': len(rolls), 'label': f'{label}攻击'}
                 response = child
             remember_combat_response(session, key=origin['key'], combat_id=str(combat.id),
                 actor_id=origin['actor_id'], payload=origin['payload'], response=child)
@@ -205,6 +213,6 @@ async def finish_legendary_reaction(db, *, session_id, req, user_id, resolve_rea
     await _broadcast_combat(session, None if over else combat, CombatUpdate(action='reaction',
         actor_id=req.character_id, narration=response.get('narration'), reaction_type=req.reaction_type,
         reaction_prompt=prompt, reaction_effect=response.get('reaction_effect'), dice_result=response.get('dice_result'),
-        legendary_action=root['dice_result'], combat=snapshot, combat_over=over, outcome=outcome,
+        **{f'{kind}_action': root['dice_result']}, combat=snapshot, combat_over=over, outcome=outcome,
         target_state=root.get('target_state')), db=db)
     return await _project_combat_event_for_user(db, session, user_id, response)
