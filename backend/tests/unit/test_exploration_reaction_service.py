@@ -43,6 +43,7 @@ def _caster():
         known_spells=["Feather Fall"],
         prepared_spells=[],
         spell_slots={"1st": 1},
+        equipment={"gear": ["Small Feather"]},
     )
 
 

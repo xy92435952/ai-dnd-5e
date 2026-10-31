@@ -161,7 +161,8 @@ async def confirm_pending_spell(
     material_plan = None
     if not support_error and not resolution and not pending.get('cast_costs_paid') and not pending.get('slot_already_consumed'):
         try:
-            material_plan = await plan_session_spell_material(db, session, caster, spell, enemies=enemies)
+            material_plan = await plan_session_spell_material(db, session, caster, spell, enemies=enemies,
+                target_ids=resolved_core_targets)
         except HTTPException as exc:
             core_error = support_error = str(exc.detail)
     if support_error:

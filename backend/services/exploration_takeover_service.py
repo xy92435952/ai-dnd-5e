@@ -122,7 +122,8 @@ async def execute_takeover(*, db, session, user_id, request):
             target = await db.get(Character, reaction.get("target_character_id"))
             option = build_feather_fall_reaction_option(reactor, {
                 **(reaction.get("trap") or {}), "final_damage": (reaction.get("trap_resolution") or {}).get("final_damage", 0),
-            }, targets=[target] if target else [])
+            }, targets=[target] if target else [],
+                component_others=[*party, *((session.game_state or {}).get('enemies') or [])])
             decision = "feather_fall" if option else "decline"
             if reaction.get('type') == 'indomitable':
                 from services.indomitable_service import can_reroll_save

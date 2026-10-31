@@ -5,7 +5,6 @@ from unittest.mock import AsyncMock
 import pytest
 
 from tests.integration.test_authoritative_combat_spells import spell_battle  # noqa: F401
-from services.spell_material_definitions import ORDINARY_MATERIALS
 from services.spell_service import SPELL_REGISTRY
 
 pytestmark = pytest.mark.integration
@@ -27,7 +26,10 @@ async def setup(db, battle, name='Lightning Bolt'):
     return f'/game/combat/{session.id}', body, spell
 
 
-@pytest.mark.parametrize('name', ORDINARY_MATERIALS)
+# The nine original runtime adapters; later target/reaction paths have their own
+# endpoint assertions in test_live_spell_materials/test_feather_fall_materials.
+@pytest.mark.parametrize('name', ['Sleep', 'Shatter', 'Fear', 'Web',
+    'Invisibility', 'Fly', 'Slow', 'Fireball', 'Lightning Bolt'])
 @pytest.mark.parametrize('route', ['spell', 'spell-roll', 'ready-action'])
 async def test_material_declarations_preserve_admission_and_paid_replay(client, db_session, spell_battle, name, route):
     session, hero, combat, headers, _ = spell_battle

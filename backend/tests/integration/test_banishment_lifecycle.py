@@ -132,6 +132,7 @@ async def test_c_public_admission_casts_and_replays_without_override(client, db_
     hero.level, hero.subclass = 19, 'Eldritch Knight'
     hero.derived = calc_derived('Fighter', 19, hero.ability_scores, hero.subclass)
     hero.known_spells = hero.prepared_spells = ['驱逐术']
+    hero.equipment = {**(hero.equipment or {}), 'gear': ['Component Pouch']}
     hero.spell_slots = {'4th': 1}
     await db_session.commit()
     combat_server_dice(d20=[1])

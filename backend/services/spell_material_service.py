@@ -80,7 +80,7 @@ def _occupied_hands(caster, others):
     return occupied_casting_hands(caster, others)
 
 
-def plan_spell_material(caster, spell, *, others=()) -> MaterialPlan | None:
+def plan_spell_material(caster, spell, *, others=(), target_ids=()) -> MaterialPlan | None:
     from services.spell_component_service import validate_spell_components
     validate_spell_components(caster, spell, others=others)
     requirement = material_requirement(spell)
@@ -128,9 +128,14 @@ def plan_spell_material(caster, spell, *, others=()) -> MaterialPlan | None:
         return MaterialPlan(requirement, ' + '.join(names), equipment, after, hand_use,
             [{**row, 'name': name} for row, name in zip(selected['uses'], names)])
     hand_error = None
-    selected = select_material_items(gear, item_sets, hands=hands)
+    def select_ordinary(available_hands):
+        if requirement.get('targeted_material'):
+            from services.spell_target_material_service import select_target_materials
+            return select_target_materials(gear, target_ids, hands=available_hands)
+        return select_material_items(gear, item_sets, hands=available_hands)
+    selected = select_ordinary(hands)
     hand_use = None
-    if selected is None and select_material_items(gear, item_sets, hands=0) is not None:
+    if selected is None and select_ordinary(0) is not None:
         hand_error = '施法需要一只空手取用全部材料；只持有部分材料不能代替完整组合。战争施法者不能免除材料要求。'
     if selected is None and not requirement['cost_gp'] and not requirement['consumed']:
         for index, item in enumerate(gear):
@@ -170,9 +175,10 @@ def plan_spell_material(caster, spell, *, others=()) -> MaterialPlan | None:
     raise HTTPException(400, f"缺少施法材料：{requirement['label']}{alternatives}。")
 
 
-def material_error(caster, spell, *, others=()):
+def material_error(caster, spell, *, others=(), target_ids=None):
+    """Preview candidate materials by default; actual casts must pass targets."""
     try:
-        plan_spell_material(caster, spell, others=others)
+        plan_spell_material(caster, spell, others=others, target_ids=target_ids)
     except HTTPException as exc:
         return str(exc.detail)
     return None
@@ -191,13 +197,13 @@ def material_status(caster, *, others=()):
     return status
 
 
-async def plan_session_spell_material(db, session, caster, spell, *, enemies=None):
+async def plan_session_spell_material(db, session, caster, spell, *, enemies=None, target_ids=()):
     from services.spell_component_service import component_definition
     if material_requirement(spell) is None and component_definition(spell) is None:
         return None
     from services.spell_component_service import session_component_others
     others = await session_component_others(db, session, enemies=enemies)
-    return plan_spell_material(caster, spell, others=others)
+    return plan_spell_material(caster, spell, others=others, target_ids=target_ids)
 
 
 def pay_spell_material(caster, plan):

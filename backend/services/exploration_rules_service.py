@@ -479,6 +479,7 @@ def apply_trap_trigger_to_target(
     damage_roller: Callable[[str], dict[str, Any]] | None = None,
     feather_fall_caster: dict[str, Any] | object | None = None,
     feather_fall_reaction_state: dict[str, Any] | None = None,
+    component_others=(),
 ) -> dict[str, Any]:
     """Resolve and apply a triggered trap to a mutable character-like target."""
     resolution = resolve_trap_trigger(
@@ -493,6 +494,7 @@ def apply_trap_trigger_to_target(
         trap=trap,
         feather_fall_caster=feather_fall_caster,
         feather_fall_reaction_state=feather_fall_reaction_state,
+        component_others=component_others,
     )
 
 
@@ -503,6 +505,7 @@ def apply_trap_resolution_to_target(
     trap: dict[str, Any] | None = None,
     feather_fall_caster: dict[str, Any] | object | None = None,
     feather_fall_reaction_state: dict[str, Any] | None = None,
+    component_others=(),
 ) -> dict[str, Any]:
     """Apply an already-rolled trap resolution to a mutable target."""
     resolved = dict(resolution or {})
@@ -520,6 +523,7 @@ def apply_trap_resolution_to_target(
             },
             targets=[target],
             reaction_state=feather_fall_reaction_state,
+            component_others=component_others,
         )
         resolved = apply_feather_fall_damage_prevention(resolved, feather_fall)
     before_hp = _as_int(_read_attr(target, "hp_current", 0), 0)

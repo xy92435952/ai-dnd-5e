@@ -187,6 +187,7 @@ def _sanitize_trap_state_feather_fall(
         if _viewer_matches_character(viewer_character_id, caster_id):
             continue
         feather_fall.pop("spell_slots", None)
+        feather_fall.pop('material_cost', None)
 
 
 def public_log_entry(

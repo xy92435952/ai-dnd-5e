@@ -158,6 +158,7 @@ def test_public_game_state_redacts_other_character_feather_fall_spell_slots():
                         "slot_level": "1st",
                         "damage_prevented": 11,
                         "spell_slots": {"1st": 0},
+                        "material_cost": {"item_name": "Private feather"},
                     },
                 },
             },
@@ -169,6 +170,8 @@ def test_public_game_state_redacts_other_character_feather_fall_spell_slots():
 
     assert "spell_slots" not in other_view["trap_states"]["pit-1"]["last_trigger"]["feather_fall"]
     assert own_view["trap_states"]["pit-1"]["last_trigger"]["feather_fall"]["spell_slots"] == {"1st": 0}
+    assert 'material_cost' not in other_view['trap_states']['pit-1']['last_trigger']['feather_fall']
+    assert own_view['trap_states']['pit-1']['last_trigger']['feather_fall']['material_cost']['item_name'] == 'Private feather'
 
 
 def test_public_game_state_projects_pending_exploration_reaction_only_to_reactor():

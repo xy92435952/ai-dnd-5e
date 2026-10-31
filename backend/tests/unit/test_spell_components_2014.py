@@ -25,8 +25,10 @@ def test_reviewed_roster_remains_separate_from_pending_and_execution():
     assert component_definition({'name_en': 'Shield', 'rules_version': '5e_2024'}) is None
     assert material_requirement({'name_en': 'Mage Armor', 'rules_version': '5e_2024'}) is None
     # The definition can be audited without its M provider/cost executor.
-    assert component_definition({'name_en': 'Identify'})['material_text']
-    assert material_requirement({'name_en': 'Identify'}) is None
+    assert component_definition({'name_en': 'Gentle Repose'})['material_text']
+    assert material_requirement({'name_en': 'Gentle Repose'}) is None
+    # Priced materials were connected in E00-4a batch 17, without an executor.
+    assert material_requirement({'name_en': 'Identify'})['cost_gp'] == 100
 
 
 @pytest.mark.parametrize('name,parts,material', [

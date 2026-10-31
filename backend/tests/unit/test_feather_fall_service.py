@@ -21,6 +21,7 @@ def _caster(**overrides):
         "known_spells": ["Feather Fall"],
         "prepared_spells": [],
         "spell_slots": {"1st": 1, "2nd": 1},
+        "equipment": {"gear": ["Small Feather"]},
     }
     data.update(overrides)
     return SimpleNamespace(**data)

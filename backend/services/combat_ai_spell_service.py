@@ -504,7 +504,8 @@ async def resolve_ai_spell_action(
                 return None
         from services.spell_material_service import plan_spell_material, pay_spell_material
         try:
-            material_plan = None if ready_cast else plan_spell_material(caster, spell_data, others=[*all_characters, *enemies])
+            material_plan = None if ready_cast else plan_spell_material(caster, spell_data, others=[*all_characters, *enemies],
+                target_ids=core_targets or ([str(spell_target)] if spell_target else []))
         except HTTPException:
             return None
         if not is_cantrip and caster and not (ready_cast or {}).get('slot_already_consumed'):

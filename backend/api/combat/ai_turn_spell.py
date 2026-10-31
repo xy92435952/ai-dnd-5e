@@ -229,7 +229,8 @@ async def handle_ai_spell_action(
 
     if is_enemy and spell_data and not resume_spell and not resume_cast:
         from services.spell_material_service import material_error
-        if material_error(enemy, spell_data, others=[*all_characters, *enemies]):
+        if material_error(enemy, spell_data, others=[*all_characters, *enemies],
+                          target_ids=[str(decided_target_id)] if decided_target_id else []):
             return None
         from fastapi import HTTPException
         from services.combat_core_spell_service import core_spell_kind, resolve_target

@@ -11,6 +11,58 @@ def item(*names, quantity=1):
 
 
 ORDINARY_MATERIALS = {
+    'Animate Dead': {
+        'label': '一滴血、一片血肉与少许骨粉',
+        'material_text': 'a drop of blood, a piece of flesh, and a pinch of bone dust',
+        'focus_classes': ['Wizard'],
+        'item_sets': [[item('Blood', '血液'), item('Flesh', '血肉'), item('Bone Dust', '骨粉')]],
+    },
+    'Banishment': {
+        'label': '使所选目标厌恶的物品', 'material_text': 'an item distasteful to the target',
+        'focus_classes': ['Sorcerer', 'Warlock', 'Wizard'], 'targeted_material': True,
+        'item_sets': [],
+    },
+    'Confusion': {
+        'label': '三个坚果壳', 'material_text': 'three nut shells',
+        'focus_classes': ['Bard', 'Sorcerer', 'Wizard'],
+        'item_sets': [[item('Nut Shell', '坚果壳', quantity=3)]],
+    },
+    'Dancing Lights': {
+        'label': '少许磷、榆木或一只萤火虫',
+        'material_text': 'a bit of phosphorus or wychwood, or a glowworm',
+        'focus_classes': ['Bard', 'Sorcerer', 'Wizard'],
+        'item_sets': [[item('Phosphorus', 'Wychwood', 'Glowworm', '磷', '榆木', '萤火虫')]],
+    },
+    'Feather Fall': {
+        'label': '一根小羽毛或一片绒羽', 'material_text': 'a small feather or piece of down',
+        'focus_classes': ['Bard', 'Sorcerer', 'Wizard'],
+        'item_sets': [[item('Small Feather', 'Down', '小羽毛', '绒羽')]],
+    },
+    'Ice Storm': {
+        'label': '少许尘土与几滴水', 'material_text': 'a pinch of dust and a few drops of water',
+        'focus_classes': ['Sorcerer', 'Wizard'],
+        'item_sets': [[item('Dust', '尘土'), item('Water', '水')]],
+    },
+    'Light': {
+        'label': '一只萤火虫或发光苔藓', 'material_text': 'a firefly or phosphorescent moss',
+        'focus_classes': ['Bard', 'Sorcerer', 'Wizard'],
+        'item_sets': [[item('Firefly', 'Phosphorescent Moss', '萤火虫', '发光苔藓')]],
+    },
+    'Minor Illusion': {
+        'label': '少许羊毛', 'material_text': 'a bit of fleece',
+        'focus_classes': ['Bard', 'Sorcerer', 'Warlock', 'Wizard'],
+        'item_sets': [[item('Fleece', '羊毛')]],
+    },
+    'Polymorph': {
+        'label': '一只毛虫茧', 'material_text': 'a caterpillar cocoon',
+        'focus_classes': ['Bard', 'Sorcerer', 'Wizard'],
+        'item_sets': [[item('Caterpillar Cocoon', '毛虫茧')]],
+    },
+    'Spider Climb': {
+        'label': '一滴沥青与一只蜘蛛', 'material_text': 'a drop of bitumen and a spider',
+        'focus_classes': ['Sorcerer', 'Warlock', 'Wizard'],
+        'item_sets': [[item('Bitumen', '沥青'), item('Spider', '蜘蛛')]],
+    },
     'Sleep': {
         'label': '少许细沙、玫瑰花瓣或一只蟋蟀',
         'material_text': 'a pinch of fine sand, rose petals, or a cricket',

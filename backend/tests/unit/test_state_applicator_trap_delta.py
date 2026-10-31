@@ -280,6 +280,7 @@ async def test_state_applicator_trap_trigger_can_apply_feather_fall(in_combat):
         death_saves=None,
         class_resources={},
         known_spells=["Feather Fall"],
+        equipment={'gear': ['Small Feather']},
         prepared_spells=[],
         spell_slots={"1st": 1},
     )
@@ -378,6 +379,7 @@ async def test_state_applicator_fall_trap_creates_feather_fall_prompt_without_da
         death_saves=None,
         class_resources={},
         known_spells=["Feather Fall"],
+        equipment={'gear': ['Small Feather']},
         prepared_spells=[],
         spell_slots={"1st": 1},
     )

@@ -267,7 +267,8 @@ async def cast_direct_spell(
         raise CombatDirectSpellError(exc.status_code, exc.detail) from exc
 
     from services.spell_material_service import plan_session_spell_material, pay_spell_material
-    material_plan = None if ready_cast else await plan_session_spell_material(db, session, caster, spell, enemies=enemies)
+    material_plan = None if ready_cast else await plan_session_spell_material(db, session, caster, spell, enemies=enemies,
+        target_ids=resolved_target_ids)
     spell_resource = None
     if skip_slot_consumption:
         new_slots = dict(caster.spell_slots or {})

@@ -1194,6 +1194,7 @@ async def test_multiplayer_exploration_feather_fall_prompt_is_private_across_ws_
     guest_char = room_data["guest_char"]
 
     guest_char.known_spells = ["Feather Fall"]
+    guest_char.equipment = {'gear': ['Small Feather']}
     guest_char.prepared_spells = []
     guest_char.spell_slots = {"1st": 1}
     flag_modified(guest_char, "known_spells")

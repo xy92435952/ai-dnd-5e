@@ -342,6 +342,7 @@ async def test_reaction_retry_cannot_spend_twice_or_answer_a_new_prompt(client, 
     from services.exploration_reaction_service import persist_pending_exploration_reaction
     sample_character.char_class = "Bard"
     sample_character.known_spells = ["Feather Fall"]
+    sample_character.equipment = {'gear': ['Small Feather']}
     sample_character.spell_slots = {"1st": 1}
     prompt = {"id": "reaction-once", "type": "feather_fall", "reactor_character_id": sample_character.id,
               "target_character_id": sample_character.id, "reactor_user_id": sample_user.id,
@@ -375,6 +376,7 @@ async def test_ai_fall_prompt_targets_driver_then_takeover_resolves_it(client, d
     session, host, target, _, caster, *_ = room
     caster.char_class = "Bard"
     caster.known_spells = ["Feather Fall"]
+    caster.equipment = {'gear': ['Small Feather']}
     caster.spell_slots = {"1st": 1}
     set_character_control(session, caster, user_id=None)
     applied = await StateApplicator(db_session).apply(session, json.dumps({
@@ -415,6 +417,7 @@ async def test_ai_waits_for_online_human_reaction_and_receipt_completes_after_an
     session, host, target, guest, caster, *_ = room
     caster.char_class = "Bard"
     caster.known_spells = ["Feather Fall"]
+    caster.equipment = {'gear': ['Small Feather']}
     caster.spell_slots = {"1st": 1}
     set_character_control(session, target, user_id=None)
     session.game_state = {**session.game_state, "multiplayer": {**session.game_state["multiplayer"], "current_speaker_user_id": host.id}}

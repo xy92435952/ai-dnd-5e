@@ -102,7 +102,9 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         else:
             if req.reaction_type not in {'feather_fall', 'decline'}:
                 raise ValueError('当前提示只能选择羽落术或放弃。')
-            result = resolve_pending_exploration_reaction(session=session, reactor=reactor, target=target, accept=accept)
+            from services.spell_component_service import session_component_others
+            result = resolve_pending_exploration_reaction(session=session, reactor=reactor, target=target, accept=accept,
+                component_others=await session_component_others(db, session))
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
 

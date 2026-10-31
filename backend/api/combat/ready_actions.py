@@ -138,7 +138,7 @@ async def ready_action(
         except CombatSpellRollError as exc:
             raise HTTPException(exc.status_code, exc.detail) from exc
         from services.spell_material_service import plan_session_spell_material, pay_spell_material, material_receipt
-        material_plan = await plan_session_spell_material(db, session, actor, spell)
+        material_plan = await plan_session_spell_material(db, session, actor, spell, target_ids=[req.target_id])
         slot_already_consumed = False
         slot_key = None
         slots_remaining = None

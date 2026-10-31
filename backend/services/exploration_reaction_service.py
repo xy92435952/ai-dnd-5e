@@ -57,6 +57,7 @@ def maybe_create_feather_fall_prompt(
             caster,
             fall_event,
             targets=[target],
+            component_others=[*characters, *((session.game_state or {}).get('enemies') or [])],
         )
         if not option:
             continue
@@ -161,6 +162,7 @@ def resolve_pending_exploration_reaction(
     reactor: Character,
     target: Character,
     accept: bool,
+    component_others=(),
 ) -> dict[str, Any]:
     pending = pending_exploration_reaction(session)
     if not pending:
@@ -186,6 +188,7 @@ def resolve_pending_exploration_reaction(
             trap=trap,
             feather_fall_caster=reactor,
             feather_fall_reaction_state={},
+            component_others=component_others,
         )
     else:
         result = apply_trap_resolution_to_target(

@@ -162,6 +162,7 @@ async def test_indomitable_then_feather_fall_share_one_damage_roll(client, db_se
     caster = Character(id=str(uuid4()), session_id=session.id, user_id=session.user_id, is_player=False,
         name='羽落术同伴', race='Human', char_class='Wizard', level=5, ability_scores={'int': 18},
         derived=calc_derived('Wizard', 5, {'int': 18}), hp_current=25, known_spells=['Feather Fall'],
+        equipment={'gear': ['Small Feather']},
         prepared_spells=['Feather Fall'], spell_slots={'1st': 2}, class_resources={}, conditions=[])
     db_session.add(caster)
     session.game_state = {**session.game_state, 'companion_ids': [caster.id]}

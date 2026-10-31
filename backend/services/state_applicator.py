@@ -632,6 +632,7 @@ class StateApplicator:
         if feather_fall_caster is not None:
             trigger_kwargs["feather_fall_caster"] = feather_fall_caster
             trigger_kwargs["feather_fall_reaction_state"] = feather_fall_reaction_state
+            trigger_kwargs['component_others'] = [*char_map.values(), *((session.game_state or {}).get('enemies') or [])]
 
         try:
             result = apply_trap_resolution_to_target(
@@ -731,6 +732,7 @@ class StateApplicator:
         if result.get("feather_fall"):
             feather_fall = dict(result.get("feather_fall") or {})
             feather_fall.pop("spell_slots", None)
+            feather_fall.pop('material_cost', None)
             last_trigger["feather_fall"] = feather_fall
         existing.update({
             "id": trap_id,

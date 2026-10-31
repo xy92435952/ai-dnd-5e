@@ -42,7 +42,7 @@
 .adventure-table-tools { border: 1px solid #b9975330; border-radius: 6px; padding: 0 12px; }
 .adventure-table-tools > summary { cursor: pointer; padding: 12px 0; color: #dbc8a4; font-size: 14px; }
 .adventure-table-tools > summary span { padding-left: 12px; color: #a99d88; font-size: 12px; }
-.adventure-page .adventure-error-toast { display: flex; gap: 12px; align-items: center; max-width: min(720px, calc(100vw - 32px)); }
+.adventure-page .adventure-error-toast { display: flex; gap: 12px; align-items: center; width: max-content; max-width: min(720px, calc(100vw - 32px)); }
 .adventure-page :is(button, input, select, summary):focus-visible { outline: 2px solid #efcc83; outline-offset: 3px; }
 .adventure-rewards { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border: 1px solid #bd9c5566; border-radius: 6px; background: #b68d3012; }
 .adventure-rewards strong { color: #efd09a; }

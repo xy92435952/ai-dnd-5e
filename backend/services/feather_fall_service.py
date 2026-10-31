@@ -100,6 +100,7 @@ def character_can_cast_feather_fall(
     character: Any,
     *,
     reaction_state: dict[str, Any] | None = None,
+    component_others=(),
 ) -> bool:
     if not character:
         return False
@@ -108,6 +109,10 @@ def character_can_cast_feather_fall(
     if reaction_state and reaction_state.get("reaction_used"):
         return False
     if not character_knows_feather_fall(character):
+        return False
+    try:
+        _material_plan(character, component_others)
+    except FeatherFallError:
         return False
     return choose_feather_fall_slot(getattr(character, "spell_slots", None) or {}) is not None
 
@@ -118,10 +123,12 @@ def build_feather_fall_reaction_option(
     *,
     targets: list[Any] | None = None,
     reaction_state: dict[str, Any] | None = None,
+    component_others=(),
 ) -> dict[str, Any] | None:
     if not is_fall_damage_event(fall_event):
         return None
-    if not character_can_cast_feather_fall(character, reaction_state=reaction_state):
+    if not character_can_cast_feather_fall(character, reaction_state=reaction_state,
+                                         component_others=component_others):
         return None
     slot = choose_feather_fall_slot(getattr(character, "spell_slots", None) or {})
     if not slot:
@@ -151,6 +158,7 @@ def resolve_feather_fall_reaction(
     fall_event: dict[str, Any],
     targets: list[Any] | None = None,
     reaction_state: dict[str, Any] | None = None,
+    component_others=(),
 ) -> dict[str, Any]:
     if not is_fall_damage_event(fall_event):
         raise FeatherFallError("Feather Fall can only be used on fall damage.")
@@ -160,6 +168,7 @@ def resolve_feather_fall_reaction(
         raise FeatherFallError("This character cannot cast Feather Fall.")
     if reaction_state and reaction_state.get("reaction_used"):
         raise FeatherFallError("Reaction already used this turn.")
+    material_plan = _material_plan(caster, component_others)
 
     spell_slots = dict(getattr(caster, "spell_slots", None) or {})
     slot = choose_feather_fall_slot(spell_slots)
@@ -174,6 +183,8 @@ def resolve_feather_fall_reaction(
     if len(target_list) > 5:
         raise FeatherFallError("Feather Fall can affect at most five creatures.")
 
+    from services.spell_material_service import pay_spell_material, material_receipt
+    pay_spell_material(caster, material_plan)
     caster.spell_slots = new_slots
     _flag_json_modified(caster, "spell_slots")
 
@@ -193,15 +204,28 @@ def resolve_feather_fall_reaction(
         "target_ids": [_entity_id(target) for target in target_list if _entity_id(target)],
         "target_names": [_entity_name(target) for target in target_list if _entity_name(target)],
         "spell_slots": dict(new_slots),
+        "material_cost": material_receipt(material_plan),
     }
     if reaction_state is not None:
         reaction_state["reaction_used"] = True
         reaction_state["feather_fall"] = {
             key: value
             for key, value in result.items()
-            if key not in {"spell_slots"}
+            if key not in {"spell_slots", "material_cost"}
         }
     return result
+
+
+def _material_plan(character, others):
+    from fastapi import HTTPException
+    from services.spell_material_service import material_requirement, plan_spell_material
+    spell = {'name_en': 'Feather Fall', 'level': 1}
+    if material_requirement(spell) is None:
+        raise FeatherFallError('羽落术的成分定义暂不可用；未消耗反应或法术位。')
+    try:
+        return plan_spell_material(character, spell, others=others)
+    except HTTPException as exc:
+        raise FeatherFallError(f'{exc.detail} 未消耗反应或法术位，可整理材料后重试或放弃。') from exc
 
 
 def fall_damage_amount(event: dict[str, Any] | None) -> int:

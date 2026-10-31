@@ -82,9 +82,6 @@ async def prepare_spell_roll(
         third_caster_spell_access_error(caster, spell_name, spell, spell_level) if not release_readied_spell else None)
     if support_error:
         raise CombatSpellRollError(400, support_error)
-    if not release_readied_spell:
-        from services.spell_material_service import plan_session_spell_material
-        await plan_session_spell_material(db, session, caster, spell, enemies=enemies)
     try:
         if not release_readied_spell:
             validate_can_take_action(caster)
@@ -160,6 +157,9 @@ async def prepare_spell_roll(
     if blocked_charmer_id:
         raise CombatSpellRollError(400, CHARMED_HARMFUL_SPELL_ERROR)
     target_names = await collect_spell_target_names(db, raw_ids, enemies, session=session)
+    if not release_readied_spell:
+        from services.spell_material_service import plan_session_spell_material
+        await plan_session_spell_material(db, session, caster, spell, enemies=enemies, target_ids=raw_ids)
 
     if planned_rays is not None:
         from services.combat_ray_spell_service import validate_ray_targets

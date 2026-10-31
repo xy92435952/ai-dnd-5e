@@ -13,11 +13,14 @@ def test_complete_nonconsumed_providers_are_read_only_and_reusable(name, provide
     requirement = material_requirement({'name_en': name})
     gear = ['Component Pouch'] if provider == 'pouch' else [{'name': 'Arcane Focus', 'held': True}]
     if provider == 'actual':
-        gear = [group['names'][0] for group in requirement['item_sets'][0]]
+        gear = ([{'name': 'Unwelcome Token', 'distasteful_to': ['target']}]
+                if requirement.get('targeted_material') else
+                [{'name': group['names'][0], 'quantity': group['quantity']}
+                 for group in requirement['item_sets'][0]])
     actor = {'char_class': 'Wizard', 'equipment': {'gear': gear, 'gold': 37}}
     before = deepcopy(actor)
     for _ in range(2):
-        plan = plan_spell_material(actor, {'name_en': name})
+        plan = plan_spell_material(actor, {'name_en': name}, target_ids=['target'])
         assert plan.requirement['consumed'] is False
         pay_spell_material(actor, plan)
     assert actor == before

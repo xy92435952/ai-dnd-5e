@@ -21,6 +21,7 @@ async def setup(db, battle, monkeypatch):
     hero.derived = calc_derived('Wizard', 9, hero.ability_scores)
     hero.known_spells = hero.prepared_spells = ['驱逐术', '祝福术']
     hero.spell_slots = {'1st': 2, '4th': 2, '5th': 2}
+    hero.equipment = {**(hero.equipment or {}), 'gear': ['Component Pouch']}
     await db.commit()
     return f'/game/combat/{session.id}', {'request_id': str(uuid4()), 'combat_id': combat.id,
         'caster_id': hero.id, 'entity_id': hero.id, 'expected_turn_token': f'1:0:{hero.id}',
@@ -253,6 +254,7 @@ async def test_enemy_ai_resumes_original_spell_without_second_decision(client, d
     hero.ability_scores = {**hero.ability_scores, 'cha': 10}
     state = deepcopy(session.game_state)
     state['enemies'][0].update(known_spells=['驱逐术'], spell_slots={'4th': 2},
+        equipment={'gear': ['Component Pouch']},
         derived={**state['enemies'][0]['derived'], 'spell_ability': 'int', 'ability_modifiers': {'int': 4}})
     session.game_state = state
     combat.turn_order = [combat.turn_order[1], combat.turn_order[0]]

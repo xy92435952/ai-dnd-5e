@@ -314,6 +314,7 @@ async def test_ai_cast_persists_world_presence_and_revision(client, db_session, 
         hero.class_resources = {}
         enemies = deepcopy(session.game_state['enemies'])
         enemies[0].update(known_spells=['驱逐术'], spell_slots={'4th': 2},
+            equipment={'gear': ['Component Pouch']},
             derived={**enemies[0]['derived'], 'spell_ability': 'int', 'ability_modifiers': {'int': 4}})
         session.game_state = {**session.game_state, 'enemies': enemies}
         combat.turn_order = [combat.turn_order[1], combat.turn_order[0]]
