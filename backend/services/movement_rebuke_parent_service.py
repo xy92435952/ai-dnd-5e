@@ -26,7 +26,8 @@ def chain(combat, owner, depth=None):
     root = frames[-1][1]
     if not (root.get('kind') is None and not root.get('source') or
             root.get('kind') == 'reaction' and root.get('source', {}).get('kind') == 'maneuver' or
-            root.get('kind') == 'pushing' and root.get('source', {}).get('kind') == 'pushing'):
+            root.get('kind') == 'pushing' and root.get('source', {}).get('kind') == 'pushing' or
+            root.get('kind') == 'banishment_return' and not root.get('source')):
         raise HTTPException(409, '本次反制尚不能恢复该移动来源。')
     return frames
 
@@ -73,6 +74,9 @@ def snapshot(combat, owner, depth=None):
         'frame': frame_identity(frame, frames[index - 1] if index else None)}
         for index, (identity, frame) in enumerate(frames)]}
     root_owner, root = frames[-1]
+    if root.get('kind') == 'banishment_return':
+        from services.return_rebuke_parent_service import snapshot as return_snapshot
+        result['arrival'] = return_snapshot(combat, root_owner, root, result['frames'][-1]['frame'])
     if root.get('kind') == 'pushing':
         from services.combat_active_aftermath_service import FRAME
         source = root['source']
