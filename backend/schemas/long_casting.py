@@ -2,6 +2,16 @@
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from schemas.physical_damage import MendingTarget
+
+
+class LongCastingExecution(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    kind: Literal['mending']
+    version: Literal[1] = 1
+    target: MendingTarget
+    target_snapshot: dict
+    original_request: dict
 
 
 class LongCastingSchedule(BaseModel):
@@ -49,6 +59,7 @@ class LongCastingRecord(BaseModel):
     interruption_reason: str | None = None
     receipt: dict | None = None
     schedule: LongCastingSchedule | None = None
+    execution: LongCastingExecution | None = None
 
     @property
     def credited_rounds(self):
@@ -58,6 +69,8 @@ class LongCastingRecord(BaseModel):
     def validate_progress(self):
         count = self.credited_rounds
         archived = self.archived_rounds is not None
+        if self.execution and (self.spell_id != '5e_2014:spell:mending' or self.spell_level != 0):
+            raise ValueError('Long-casting executor does not match the saved spell')
         if (count > self.required_rounds
                 or not archived and set(self.action_credits.values()) != set(range(1, count + 1))
                 or archived and (self.action_credits or self.phase in {'casting', 'ready'})

@@ -67,6 +67,12 @@ async def resolve_long_casting_step(db, session, req, *, user_id, resolve=None):
         raise HTTPException(409, '战斗状态已变化，请刷新后同步施法时段。')
     if record.schedule and record.schedule.mode != req.mode:
         raise HTTPException(409, '施法需要先同步战斗与探索时段；未消耗本次动作。')
+    if record.execution is not None:
+        from services.long_spell_execution_service import execution_error, resolve_long_spell
+        if reason := await execution_error(db, session, caster, record):
+            record = cancel_long_casting(session, caster, record.id, reason='spell_state_changed')
+            return _remember(session, req, record, _response(record, result={'status': 'interrupted', 'reason': reason}))
+        resolve = resolve_long_spell
     from services.combat_boss_command_service import assert_no_pending_boss_window
     assert_no_pending_boss_window(session)
     combat, interval, turn = None, None, None

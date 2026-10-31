@@ -11,6 +11,11 @@ def item(*names, quantity=1):
 
 
 ORDINARY_MATERIALS = {
+    'Mending': {
+        'label': '两块磁石', 'material_text': 'two lodestones',
+        'focus_classes': ['Bard', 'Cleric', 'Druid', 'Sorcerer', 'Wizard'],
+        'item_sets': [[item('Lodestone', '磁石', quantity=2)]],
+    },
     'Animate Dead': {
         'label': '一滴血、一片血肉与少许骨粉',
         'material_text': 'a drop of blood, a piece of flesh, and a pinch of bone dust',

@@ -1,4 +1,4 @@
-"""Private long-casting transaction primitives for future audited executors.
+"""Private long-casting transaction primitives for audited server executors.
 
 Call under the campaign lock, in the same transaction as the authoritative
 action/time debit. This module does NOT authorize a spell, a ritual, a user,
@@ -47,6 +47,7 @@ def _save(session, record):
         old.action_credits = {}
         old.target_ids = []
         old.schedule = None
+        old.execution = None
         if old.phase == 'completed':
             old.receipt, old.receipt_evicted = None, True
     write_gameplay_state(session, state)
@@ -187,7 +188,8 @@ async def finish_long_casting(db, session, caster, casting_id, *, resolve):
 
     `resolve` is a trusted server executor, not a model/tool/client callback. It
     must validate live legal targets and costs BEFORE paying, then apply effects.
-    There are no production adapters for the 16 long spells yet. A savepoint
+    Saved execution metadata selects its server adapter; callbacks cannot replace
+    a registered spell with a different effect. A savepoint
     rolls back executor failure; the outer command owns commit and authorization.
     """
     record = reconcile_long_casting(session, caster, casting_id)
@@ -202,15 +204,26 @@ async def finish_long_casting(db, session, caster, casting_id, *, resolve):
         cancel_long_casting(session, caster, casting_id, reason='cannot_continue')
         raise HTTPException(409, '角色已无法继续这次施法；未支付法术费用。')
     from services.database_savepoint_service import transactional_savepoint
-    async with transactional_savepoint(db):
-        # Retire the casting hold before the executor starts a resulting spell's
-        # concentration. Its linked cleanup must not interrupt this completion.
-        record.phase, record.receipt = 'completed', {}
-        _save(session, record)
-        receipt = await resolve(db, session, caster, record.model_copy(deep=True))
-        if not isinstance(receipt, dict):
-            raise ValueError('A long-casting executor must return a receipt object')
-        _clear_hold(caster, record)
-        record.receipt = deepcopy(receipt)
-        _save(session, record)
+    from services.long_spell_execution_service import LongSpellRuleError, resolve_long_spell
+    if record.execution is not None:
+        resolve = resolve_long_spell
+    try:
+        async with transactional_savepoint(db):
+            # Retire the casting hold before the executor starts a resulting spell's
+            # concentration. Its linked cleanup must not interrupt this completion.
+            record.phase, record.receipt = 'completed', {}
+            _save(session, record)
+            receipt = await resolve(db, session, caster, record.model_copy(deep=True))
+            if not isinstance(receipt, dict):
+                raise ValueError('A long-casting executor must return a receipt object')
+            _clear_hold(caster, record)
+            record.receipt = deepcopy(receipt)
+            _save(session, record)
+    except LongSpellRuleError as exc:
+        # The savepoint removes partial effect/payment, preserving already-paid
+        # time. Mechanical invalidation terminates the spell; DB faults propagate.
+        await db.refresh(session)
+        await db.refresh(caster)
+        cancel_long_casting(session, caster, casting_id, reason='spell_state_changed')
+        return {'status': 'interrupted', 'reason': str(exc)}
     return deepcopy(receipt)

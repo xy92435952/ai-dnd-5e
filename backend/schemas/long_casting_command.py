@@ -2,13 +2,13 @@
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from schemas.physical_damage import MendingTarget
 
 
-class LongCastingStep(BaseModel):
+class LongCastingContext(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     request_id: str = Field(min_length=1, max_length=100)
     character_id: str = Field(min_length=1, max_length=100)
-    casting_id: str = Field(min_length=1, max_length=100)
     mode: Literal['combat', 'exploration']
     combat_id: str | None = None
     expected_turn_token: str | None = None
@@ -23,3 +23,12 @@ class LongCastingStep(BaseModel):
         if not valid:
             raise ValueError('Casting step must identify exactly one authoritative game clock')
         return self
+
+
+class LongCastingStep(LongCastingContext):
+    casting_id: str = Field(min_length=1, max_length=100)
+
+
+class MendingStart(LongCastingContext):
+    spell_name: str = Field(min_length=1, max_length=200)
+    target: MendingTarget

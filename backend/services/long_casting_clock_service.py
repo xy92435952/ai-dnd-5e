@@ -62,6 +62,11 @@ async def prepare_exploration_casts(db, session, *, resolving_id=None):
         if action_blocking_reasons(actor) or (not isinstance(actor, dict) and not present_in_scene(actor, session)):
             cancel_long_casting(session, actor, row.id, reason='cannot_continue')
             continue
+        if row.execution is not None:
+            from services.long_spell_execution_service import execution_error
+            if await execution_error(db, session, actor, row):
+                cancel_long_casting(session, actor, row.id, reason='spell_state_changed')
+                continue
         if row.phase == 'ready' and row.id != resolving_id:
             raise HTTPException(409, '队伍有已完成计时的法术待结算，请先确认该施法结果；游戏时间尚未推进。')
         if row.schedule.mode != 'exploration' or row.schedule.last_world_tick != world_tick(session):
