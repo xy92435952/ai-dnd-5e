@@ -323,6 +323,9 @@ async def clear_concentration_effects_for_caster(
     if not caster_id or session is None:
         return []
 
+    from services.long_casting_service import interrupt_long_casting
+    interrupt_long_casting(session, caster_id, concentration_name=spell_name)
+
     removed: list[dict[str, Any]] = []
     state = dict(getattr(session, "game_state", None) or {})
     enemies = list(state.get("enemies") or []) if enemies is None else enemies

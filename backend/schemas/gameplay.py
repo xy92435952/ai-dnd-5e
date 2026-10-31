@@ -3,6 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from schemas.spell_sources import SpellSourcePolicy
+from schemas.long_casting import LongCastingRecord
 
 
 class DomainModel(BaseModel):
@@ -171,6 +172,7 @@ class CombatCommandReceipt(DomainModel):
 
 
 class AdjudicationState(DomainModel):
+    long_castings: dict[str, LongCastingRecord] = Field(default_factory=dict)
     # Private generations prevent a handoff away and back restoring old consent.
     control_epochs: dict[str, str] = Field(default_factory=dict)
     active_check_id: str | None = None
@@ -178,6 +180,18 @@ class AdjudicationState(DomainModel):
     reactions: dict[str, dict] = Field(default_factory=dict)
     takeovers: dict[str, dict] = Field(default_factory=dict)
     combat_commands: dict[str, CombatCommandReceipt] = Field(default_factory=dict)
+
+    @model_validator(mode='after')
+    def validate_long_castings(self):
+        active_casters = set()
+        for key, record in self.long_castings.items():
+            if key != record.id:
+                raise ValueError('Long-casting key/identity mismatch')
+            if record.phase in {'casting', 'ready'}:
+                if record.caster_id in active_casters:
+                    raise ValueError('A caster cannot have two active long castings')
+                active_casters.add(record.caster_id)
+        return self
 
 
 class MilestoneRequirement(DomainModel):
