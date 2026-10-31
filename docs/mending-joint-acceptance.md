@@ -1,0 +1,57 @@
+# 修复术联合验收
+
+2026-11-01，Goal3.1-E / E00-4b 第四十六批（总第六十五批），基线 `969da92`。**普通修复闭环已有可复查证据；完整法术尚未签收，0/135不增加。** 本文把分散记录归并为同一验收清单，不替代未完成分支，也不把服务端拒绝未支持选项算作实现。
+
+## 规则与当前实现
+
+按[2014修复术](https://www.dndbeyond.com/spells/2187-mending)：触及、一分钟、V/S/M（两块磁石）、瞬时效果，一次修补各方向不超过1尺的一处破损。可修补魔法物品或构装的实物损坏，不恢复魔力。当前构装修复不恢复HP或复活；作者须声明可信破损与部件，程序不从叙事猜测尺寸或凭空生成物件。
+
+[2014施法章节](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spellcasting)要求长施法逐回合投入动作并维持专注。项目将探索离散为六秒时段，战内按真实回合，第一次动作记第一个时段；这是已有时钟约定，不把真实鼠标点击速度当游戏时间。
+
+本批按[2014职业章节](https://www.dndbeyond.com/sources/dnd/basic-rules-2014/classes)补齐修复术的状态资格：狂暴禁止施法并立即中断长施法；野兽施法不提供材料；20级大德鲁伊对自己的修复术可豁免全部成分。该豁免不授予学习资格、不借用其他职业魔法学徒来源、不扩展到未审法术。没有成分的施法不提供反制触发：这是结合大德鲁伊和[官方Sage Advice的施法可感知解释](https://www.dndbeyond.com/sources/dnd/sac/sage-advice-compendium)作出的判断。
+
+## 联合证据矩阵
+
+下表“已验”均限写明的路径；测试在本批当前生产代码上运行。后端文件均位于 `backend/tests/`。单浏览器、ASGI多用户测试与真实双设备不能互相替代。
+
+| 验收项 | 当前证据 | 结论 |
+| --- | --- | --- |
+| 稳定ID、中文/英文学习与已学资格 | integration/test_mending_admission.py 的真实建角与修复；原学派/数量限制测试 | 已验；不宣称全部特殊来源 |
+| 普通五职业、第三施法者、魔法学徒 | admission 的五种专长来源与骑士；mending_focus 的牧师/德鲁伊/吟游诗人真实初始装备；Wizard/Sorcerer材料与来源单元 | 路径分别有证据；不能把单元等同各职业完整建角验收 |
+| 有效材料、法器、满手、佩戴与盾徽 | unit/test_mending_focus.py、unit/test_holy_symbol.py、integration/test_holy_symbol.py | 已验当前列明法器；特殊来源和其他变体仍有缺口 |
+| 物品、世界物件、构装、破损尺寸和无HP收益 | integration/test_mending_executor.py、test_mending_targets.py、test_construct_mending.py | 已验可信身份与当前二维位置模型 |
+| 散片、转交、落地/拾取、重入不重生 | integration/test_mending_fragments.py、test_mending_targets.py | 已验对应真实物品路径；盾上嵌套圣徽见待办 |
+| 施法中目标离开、最后触及、世界事件移除 | targets 的 move_away、final_world_event、external_item 等用例 | 已验；不把同场景当可触及 |
+| 十轮、额外动作、共享时间、战斗进出 | integration/test_long_casting_actions.py、test_long_casting_clock.py、test_ai_long_casting.py | 已验现有六秒约定 |
+| 专注结束、中断、重新开始与旧终态 | integration/test_long_casting_lifecycle.py；本批 acceptance 的 state_change/rage | 已验，旧请求不复活、不取消后来施法 |
+| 狂暴与野性变身资格 | integration/test_mending_acceptance.py，新增32项中的23个HTTP；unit/test_mending_casting_state.py 9项 | 已验本批修复术分支；不是所有法术/狂暴能力完整验收 |
+| 大德鲁伊无成分、同职业来源与反制可感知 | acceptance 的十轮、AI接续、探索/战斗反制正反例；state 单元 | 已验当前单职业来源；多职业尚无完整等级来源模型 |
+| 单次成本、提交前后故障和原请求重放 | executor/fragments/constructs/lifecycle/handoff；acceptance 的rage故障与旧回执 | 已验相应故障点；本批不重复制造此前所有故障 |
+| 单人、AI接续、当前控制者与角色转交 | integration/test_long_casting_handoff.py、test_ai_long_casting.py，实际controller/leave/claim API | 已验HTTP多用户；本批未新增双浏览器实玩 |
+| 旧v1/v2目标与缺省字段 | targets 的version参数，fragments 的旧snapshot，lifecycle的持久重载 | 已验历史格式；不支持任意未知executor版本 |
+| 普通即时/Ready旁路 | admission 的spell-roll/spell/ready-action拒绝，不支付资源 | 一分钟不能Ready，这是合法拒绝 |
+| 超魔 | acceptance 的四种额外字段均422、无时间/点数变化；当前UI不提供 | **远程/精妙仍缺实现**；拒绝不能算完整支持 |
+| 桌面/手机及存档恢复 | 第62–64批目录/盾徽的丢响应与跨进程恢复；本批1280px限制提示、390px十轮与冷读 | 已验所列样本，不重述成完整联网认证 |
+
+本批后端两组893+232=1125个不同用例、40文件全部通过，无跳过；新增32（9单元、23集成）。两组文件不重叠。前端相关2文件23项、strict lint零警告、Vite build4.43秒、OpenAPI124路径/types通过，前端源代码与三份生成契约均未改。不是全仓重新回归。
+
+基线新HTTP20项中14失败/6通过，复现状态限制、豁免和狂暴即时中断缺口；实现后20全过，再增加9单元、两阶段rage故障和AI整轮，共32新增纳入最终回归。证据保留在 `../outputs/eldritch-e00-mending-acceptance-20261101/`，`final.xml`、`joint.xml`与`test-summary.json`共同列出实际集合；`source-hashes.json`和`commit.json`绑定最终本地提交。
+
+## 仍须完成的验收项
+
+| 顺序 | 缺口及当前证据 | 实现/验收要求 |
+| --- | --- | --- |
+| 1 | 远程、精妙超魔没有长施法参数与已学选项/支付状态；metamagic_service目前仅普通瞬发/延时 | 做正式选项来源、一次术法点、30尺/成分替换、触发可感知、每段复验、旧请求兼容和UI。瞬发对一分钟、延时对瞬时效果不适用，继续拒绝；不得把不适用和未实现混为一类 |
+| 2 | 当前修复路径没有穿不熟练护甲的施法限制 | 查实际护甲/盾熟练来源，在开始/继续/预览一致判定；不依赖前端或装备名称猜测 |
+| 3 | 种族戏法、书契、魔法奥秘/多职业的正式来源闭环没有联合证据；当前已学列表可能只有结果名 | 分别审查创建/成长/保存/来源与法器资格；扩展职业来源仍按原Goal边界，不自动豁免、不伪造历史来源 |
+| 4 | 新盾徽对象嵌套在shield.holy_symbol；mending_target_service._items只遍历顶层物品 | 能直接修补有可信破损的挂载圣徽，身份随拆卸/转交仍唯一；不能先要求玩家拆下来以掩盖目标缺口 |
+| 5 | 目标可感知、盲触及和复杂三维几何目前采用保守二维/可见资格 | 逐项确认用户既定少量自订规则接受边界；明确合法目标与隐藏信息隔离，不能把不可见一律判为不可触及或宣称完整感官 |
+| 6 | 本批状态修复只覆盖修复术；rage入口立即清理长施法hold，尚未在这里重构所有普通专注法术及返场父链 | 留在共用施法/专注退出清单；不能据本批称所有狂暴和大德鲁伊法术已完成 |
+
+下一批先推进第1项，随后第2–4项；目标/感官边界随相关公共基础处理。修复术完整签收仍须消除适用缺口，E00-4c/d与E01–E13继续保留，不能因为本文完成而跳到F/G。M34/82、完整0/135保持；其他134项、57项扩展和三书101子职/高环范围不减。
+
+## 本批浏览器样本说明
+
+仅localhost8034/3034与新SQLite；初始角色经真实HTTP创建，随后用可信测试脚本调整为Druid19/20、狼形态、沉默、双手持装备并移除材料。这是状态分支夹具，**不是19→20级真实成长证明**，其余原职业资源仍保留作无意改写检查。桌面19级显示明确拒绝；20级390px开始并逐次完成十轮，只修split，dent保持；狼形态时长100→90、HP10/金币20/一环位2保持、专注清除。
+
+十个原施法请求重放及停服冷读一致，共20条请求；未新增丢响应/重启注入，该部分沿用第62–64批证据与本批HTTP回归。截图已目视检查，手机文档宽390；验收页关闭、视口恢复，仅终止本批归属已核对进程，端口无监听。没有调用真实模型/生图、修改真人存档/API配置、推送或部署。

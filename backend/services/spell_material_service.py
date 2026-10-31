@@ -81,7 +81,13 @@ def _occupied_hands(caster, others):
 
 
 def plan_spell_material(caster, spell, *, others=(), target_ids=()) -> MaterialPlan | None:
-    from services.spell_component_service import validate_spell_components
+    from services.spell_component_service import validate_spell_components, component_definition
+    definition = component_definition(spell)
+    if definition and definition['spell_id'] == '5e_2014:spell:mending':
+        from services.mending_casting_state_service import validate_mending_state, ignores_mending_components
+        validate_mending_state(caster)
+        if ignores_mending_components(caster):
+            return None
     validate_spell_components(caster, spell, others=others)
     requirement = material_requirement(spell)
     if requirement is None:

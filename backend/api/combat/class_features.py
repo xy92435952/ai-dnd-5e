@@ -125,6 +125,11 @@ async def use_class_feature(
     except CombatClassFeatureError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
 
+    if req.feature_name == 'rage':
+        from services.mending_casting_state_service import interrupt_raging_long_casts
+        interrupt_raging_long_casts(session, player)
+        result.class_resources = dict(player.class_resources or {})
+
     narration = result.narration
     vivid = None if req.feature_name in {'wild_shape','wild_shape_end','arcane_charge','weapon_recall'} else await narrate_action(
         actor_name=player.name,

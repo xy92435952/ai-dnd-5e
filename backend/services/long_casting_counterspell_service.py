@@ -62,6 +62,10 @@ def _reason(session, combat, actor, frame, actors, *, slots=True):
     caster = actors.get(frame.caster_id)
     if caster is None or not present_in_scene(caster, session) or not present_in_scene(actor, session):
         return '施法者或反制者已不在当前场景。'
+    if frame.spell_name == 'Mending':
+        from services.mending_casting_state_service import ignores_mending_components
+        if ignores_mending_components(caster):
+            return '这次修复术没有可感知的施法成分，不能触发反制。'
     actor_id = str(field(actor, 'id'))
     state = get_turn_state(combat, actor_id)
     if state.get('reaction_used') or not can_take_reaction(actor):
