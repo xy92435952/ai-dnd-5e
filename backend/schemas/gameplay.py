@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from schemas.spell_sources import SpellSourcePolicy
 from schemas.long_casting import LongCastingRecord, CombatWorldClock
 from schemas.long_casting_reaction import ExplorationReactionClock
+from schemas.instant_counterspell import InstantCounterWindow
 from schemas.exploration_activity import ExplorationActivity
 from schemas.physical_damage import PhysicalDamage, PhysicalScene, PhysicalPart, PhysicalCreature
 
@@ -185,6 +186,8 @@ class CombatCommandReceipt(DomainModel):
     actor_character_id: str
     fingerprint: str
     response: dict | None = None
+    # Counterspell choices follow the original cast through later defenses.
+    follow_spell_receipt: str | None = None
 
 
 class AdjudicationState(DomainModel):
@@ -192,6 +195,7 @@ class AdjudicationState(DomainModel):
     exploration_activity: ExplorationActivity | None = None
     combat_clock: CombatWorldClock | None = None
     long_castings: dict[str, LongCastingRecord] = Field(default_factory=dict)
+    instant_counter_windows: dict[str, InstantCounterWindow] = Field(default_factory=dict)
     # Private generations prevent a handoff away and back restoring old consent.
     control_epochs: dict[str, str] = Field(default_factory=dict)
     active_check_id: str | None = None

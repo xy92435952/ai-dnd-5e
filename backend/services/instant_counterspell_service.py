@@ -1,0 +1,374 @@
+"""Paid ordinary casts wait for nested Counterspell before any target effect.
+
+The campaign lock and outer transaction belong to the calling command. Shared
+eligibility/payment helpers also serve long spells; no fake long cast is created.
+"""
+from copy import deepcopy
+from uuid import uuid4
+
+from fastapi import HTTPException
+
+from models import Character, GameLog
+from schemas.instant_counterspell import InstantCounterWindow
+from schemas.long_casting_reaction import LongCounterFrame
+from services.character_control_service import is_ai_controlled
+from services.combat_action_rules_service import can_take_reaction
+from services.banishment_world_service import present_in_scene
+from services.combat_core_spell_service import field
+from services.combat_death_save_service import turn_token
+from services.combat_reaction_service import SLOT_LEVELS, calculate_counterspell_result, choose_counterspell_slot
+from services.combat_turn_state_service import get_turn_state, save_turn_state
+from services.dnd_rules import get_effective_derived, roll_dice
+from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+from services.long_casting_counterspell_service import _actors, _reason, _side, _spend, _visible_in_range
+
+
+def windows(session):
+    return read_gameplay_state(session).adjudication.instant_counter_windows
+
+
+def save(session, window, *, remove=False):
+    state = read_gameplay_state(session)
+    if remove:
+        state.adjudication.instant_counter_windows.pop(window.pending_spell_id, None)
+    else:
+        state.adjudication.instant_counter_windows[window.pending_spell_id] = window
+    write_gameplay_state(session, state)
+
+
+def root_pending(combat, window):
+    pending = get_turn_state(combat, window.caster_id).get('pending_spell') or {}
+    return pending if pending.get('pending_spell_id') == window.pending_spell_id else None
+
+
+def matches(session, combat, window):
+    return (session.combat_active and window.combat_id == str(combat.id)
+        and window.turn_token == turn_token(combat) and root_pending(combat, window) is not None)
+
+
+def prompt(window, actor):
+    frame = window.stack[-1]
+    name = '反制法术' if frame.spell_name == 'Counterspell' else frame.spell_name
+    return {'trigger':'spell_cast', 'instant_spell_id':window.pending_spell_id,
+        'pending_reaction_id':window.reaction_id, 'combat_id':window.combat_id,
+        'caster_id':frame.caster_id, 'reactor_character_id':str(actor.id), 'reactor_name':actor.name,
+        'spell_name':name, 'spell_level':frame.spell_level, 'can_react':True,
+        'context':f'正在施放{name}（{frame.spell_level}环）。反制也能被反制；已经支付的法术位与反应保留。',
+        'options':[{'type':'counterspell','label':f'反制法术（{level}环）','spell_slot_level':level,
+            'target_id':frame.caster_id,'character_id':str(actor.id),'cost':f'反应 + {level}环法术位',
+            'effect':'自动反制（仍可能被反制）' if level >= frame.spell_level else f'施法属性检定 DC {10+frame.spell_level}'}
+            for key,level in SLOT_LEVELS.items() if level>=3 and int((actor.spell_slots or {}).get(key) or 0)>0]}
+
+
+async def project(db, session, combat, actor, pending):
+    window = windows(session).get(pending.get('instant_spell_id'))
+    if (not window or not matches(session,combat,window) or window.outcome
+            or window.reactor_id != str(actor.id) or window.reaction_id != pending.get('pending_reaction_id')):
+        return {**pending,'can_react':True,'options':[], 'context':'原施法已变化，请结束旧反应；不会新增扣费。'}
+    actors = await _actors(db,session)
+    reason = _reason(session,combat,actor,window.stack[-1],actors) if str(actor.id) in actors else '反制者已离开队伍。'
+    result = prompt(window,actor)
+    return {**result,'options':[],'context':reason+' 可放弃本次反制。'} if reason else result
+
+
+def clear_prompt(combat, window):
+    if window.reactor_id:
+        state = get_turn_state(combat,window.reactor_id)
+        if (state.get('pending_spell_reaction') or {}).get('instant_spell_id') == window.pending_spell_id:
+            state.pop('pending_spell_reaction',None)
+            save_turn_state(combat,window.reactor_id,state)
+    window.reactor_id, window.reaction_id = None, None
+
+
+def record_resolution(db, session, window):
+    if not window.events:
+        return
+    message = '反制链已结算，原法术被打断。' if window.outcome == 'countered' else (
+        '反制链已结束，原施法失效。' if window.outcome == 'cancelled' else '反制链已结算，继续原法术的效果与防御选择。')
+    db.add(GameLog(session_id=session.id, role='system', log_type='combat', content=message,
+        dice_result={'type': 'instant_counterspell', 'pending_spell_id': window.pending_spell_id,
+            'outcome': window.outcome, 'events': deepcopy(window.events)}))
+
+
+async def advance(db, session, combat, window):
+    actors = await _actors(db,session)
+    root = actors.get(window.caster_id)
+    if not matches(session,combat,window) or root is None or not present_in_scene(root, session) or not can_take_reaction(root):
+        clear_prompt(combat,window)
+        window.outcome='cancelled'
+        save(session,window)
+        return
+    order = [str(row.get('character_id')) for row in combat.turn_order or []]
+    identities = sorted(actors,key=lambda identity:(order.index(identity) if identity in order else len(order),identity))
+    while window.stack:
+        frame = window.stack[-1]
+        if frame.countered:
+            window.events.append({'kind':'countered','caster_id':frame.caster_id,'frame_id':frame.id})
+            if len(window.stack)==1:
+                window.outcome='countered'
+                break
+            window.stack.pop()
+            continue
+        candidate = next((actors[identity] for identity in identities
+            if identity != frame.caster_id and identity not in frame.answered
+            and (_side(actors[identity]) != frame.side or not isinstance(actors[identity],dict) and not is_ai_controlled(session,actors[identity]))
+            and not _reason(session,combat,actors[identity],frame,actors)
+            and (not (isinstance(actors[identity],dict) or is_ai_controlled(session,actors[identity]))
+                or (field(actors[identity],'class_resources',{}) or {}).get('counterspell_policy') != 'never')),None)
+        if candidate is not None:
+            identity = str(field(candidate,'id'))
+            if not isinstance(candidate,dict) and not is_ai_controlled(session,candidate):
+                window.reactor_id,window.reaction_id=identity,str(uuid4())
+                state=get_turn_state(combat,identity)
+                state['pending_spell_reaction']=prompt(window,candidate)
+                save_turn_state(combat,identity,state)
+                break
+            frame.answered.append(identity)
+            _spend(session,combat,candidate,frame,window)
+            continue
+        if len(window.stack)==1:
+            window.outcome='resolved'
+            break
+        finished=window.stack.pop()
+        parent=window.stack[-1]
+        finisher=actors.get(finished.caster_id)
+        if _visible_in_range(session,combat,finisher,actors.get(parent.caster_id)) or not can_take_reaction(finisher):
+            result={'success':False,'cancelled':True,'reason':'participant_or_range_changed'}
+        else:
+            result=calculate_counterspell_result(countered_spell_level=parent.spell_level,
+                counterspell_slot_level=finished.spell_level,caster_derived=get_effective_derived(finisher),roll_dice_func=roll_dice)
+        window.events.append({'kind':'resolved','caster_id':finished.caster_id,'frame_id':finished.id,
+            'target_frame_id':parent.id,**result})
+        if result['success']: parent.countered=True
+    save(session,window)
+
+
+async def cancelled_result(db,session,combat,caster,pending,window):
+    from services.combat_spell_hit_reaction_service import _cancel_spell
+    from services.concentration_identity_service import INSTANCE_KEY
+    from services.combat_concentration_effect_service import set_concentration_with_cleanup
+    if window.concentration_id and (caster.class_resources or {}).get(INSTANCE_KEY,{}).get('id')==window.concentration_id:
+        await set_concentration_with_cleanup(db,session,caster,None)
+    previous = deepcopy(get_turn_state(combat, window.caster_id)) if root_pending(combat, window) is None else None
+    result=_cancel_spell(combat,str(caster.id),pending,caster=caster)
+    if previous is not None:
+        # A stale window must not remove or charge a different saved command.
+        save_turn_state(combat, window.caster_id, previous)
+        result.turn_state = previous
+    message='法术被反制，未产生效果；已经支付的动作、法术位及材料保留。' if window.outcome=='countered' else '原施法已失效，保留已付资源并结束等待。'
+    result.narration=result.mechanical_narration=message
+    result.dice_detail={'counterspelled':window.outcome=='countered','counterspell_events':deepcopy(window.events),'cancelled':True}
+    result.log_dice_result={**result.dice_detail,'damage':0,'heal':0}
+    result.concentration_effect_updates=window.cast_state.get('concentration_effect_updates',[])
+    return result
+
+
+async def stage(db, *, session,combat,caster,pending,cast_state):
+    if cast_state['origin'].get('source')!='spell_confirm' or pending.get('counterspell_checked'):
+        return None
+    from services.concentration_identity_service import INSTANCE_KEY
+    window=InstantCounterWindow(combat_id=str(combat.id),turn_token=turn_token(combat),caster_id=str(caster.id),
+        pending_spell_id=pending['pending_spell_id'],cast_state=deepcopy(cast_state),pending_snapshot=deepcopy(pending),
+        concentration_id=(caster.class_resources or {}).get(INSTANCE_KEY,{}).get('id') if cast_state['spell'].get('concentration') else None,
+        stack=[LongCounterFrame(id=str(uuid4()),caster_id=str(caster.id),side='party',spell_name=pending['spell_name'],spell_level=pending['spell_level'])])
+    pending.update(counterspell_checked=True,pending_counterspell=True,cast_costs_paid=True,slot_already_consumed=True)
+    state=get_turn_state(combat,caster.id)
+    # Pay the action now so an own-turn bonus spell also constrains Counterspell.
+    action=pending.get('action_cost','action')
+    if action=='bonus': state.update(bonus_action_used=True,bonus_spell_cast=True)
+    elif action=='action':
+        state['action_used']=True
+        if not pending['is_cantrip']: state['leveled_action_spell_cast']=True
+    state['pending_spell']=deepcopy(pending)
+    save_turn_state(combat,caster.id,state)
+    await advance(db,session,combat,window)
+    if window.reactor_id:
+        from services.combat_spell_hit_reaction_service import SpellHitPending
+        actor=await db.get(Character,window.reactor_id)
+        raise SpellHitPending(prompt(window,actor))
+    save(session,window,remove=True)
+    record_resolution(db, session, window)
+    pending['pending_counterspell'] = False
+    if window.outcome!='resolved': return await cancelled_result(db,session,combat,caster,pending,window)
+    return None
+
+
+async def continue_cast(db, session, combat, window):
+    """Return the original command's result, including its next human choice."""
+    from types import SimpleNamespace
+    from services.combat_confirmed_spell_response_service import build_confirmed_spell_response, build_waiting_spell_response
+    from services.combat_spell_confirm_service import confirm_pending_spell
+    from services.combat_spell_hit_reaction_service import SpellHitPending
+    from services.combat_spell_save_phase_service import SpellSavePending
+    from services.combat_outcome_service import check_and_cleanup_combat_outcome
+    from services.combat_banishment_return_ray_service import RayReturnPending, decorate_ray_return, ray_return_event
+    from services.combat_banishment_return_spell_service import begin_spell_return
+    from services.combat_command_service import remember_combat_response
+
+    caster = await db.get(Character, window.caster_id)
+    pending = deepcopy(root_pending(combat, window) or {})
+    if not pending:
+        window.outcome = 'cancelled'
+        pending = deepcopy(window.pending_snapshot)
+    if caster is None or str(caster.session_id) != str(session.id):
+        window.outcome = 'cancelled'
+        caster = SimpleNamespace(id=window.caster_id, name='原施法者', is_player=True,
+            class_resources={}, spell_slots={}, concentration=None)
+    if window.reactor_id:
+        actor = await db.get(Character, window.reactor_id)
+        response, event = build_waiting_spell_response(session=session, combat=combat, caster=caster,
+            pending=pending, prompt=prompt(window, actor))
+    else:
+        # Remove before effects: a winning spell may end combat and close windows.
+        save(session, window, remove=True)
+        record_resolution(db, session, window)
+        pending['pending_counterspell'] = False
+        pending['hit_resolution'] = deepcopy(window.cast_state)  # Request-local only.
+        try:
+            if window.outcome != 'resolved':
+                confirmed = await cancelled_result(db, session, combat, caster, pending, window)
+            else:
+                confirmed = await confirm_pending_spell(db, session_id=session.id, session=session,
+                    combat_obj=combat, caster=caster, caster_entity_id=window.caster_id, pending=pending,
+                    spell=window.cast_state['spell'], state=session.game_state or {},
+                    enemies=list((session.game_state or {}).get('enemies', [])), damage_values=None,
+                    check_combat_outcome_func=check_and_cleanup_combat_outcome, resume_counterspell=True)
+                if confirmed.cancelled:
+                    window.outcome = 'cancelled'
+                    confirmed = await cancelled_result(db, session, combat, caster, pending, window)
+                confirmed.log_dice_result['counterspell_events'] = deepcopy(window.events)
+            response, event = build_confirmed_spell_response(db, session=session, combat=combat,
+                caster=caster, confirmed=confirmed)
+            response.update(pending_save=False, pending_defense=False, reaction_prompt=None,
+                pending_spell_id=window.pending_spell_id)
+            response, event = await begin_spell_return(db, session=session, combat=combat, caster=caster,
+                origin=window.cast_state['origin'], response=response, event=event)
+        except (SpellHitPending, SpellSavePending) as waiting:
+            response, event = build_waiting_spell_response(session=session, combat=combat, caster=caster,
+                pending=pending, prompt=waiting.prompt)
+        except RayReturnPending as waiting:
+            response = waiting.response
+            event = ray_return_event(caster, response)
+        response = await decorate_ray_return(db, session, combat, pending, response, prompt=event.reaction_prompt)
+        if response.get('return_spell'):
+            event = ray_return_event(caster, response)
+    origin = window.cast_state['origin']
+    remember_combat_response(session, key=origin['receipt_key'], combat_id=window.combat_id,
+        actor_id=window.caster_id, payload=origin['payload'], response=response)
+    from services.combat_spell_save_decision_service import remember_bardic_spell_response
+    await remember_bardic_spell_response(db, session=session, combat=combat, origin=origin,
+        caster_response=response, prompt=event.reaction_prompt)
+    return response, event
+
+
+async def stage_choice(db, session, combat, actor, req):
+    """Caller owns the campaign lock, authorization and outer transaction."""
+    from services.combat_reaction_command_service import require_reaction_trigger, reaction_command_payload
+    from services.database_savepoint_service import transactional_savepoint
+    incoming, _ = require_reaction_trigger(combat, actor.id, req, get_turn_state(combat, actor.id))
+    window = windows(session).get(incoming.get('instant_spell_id'))
+    if (not window or window.reaction_id != req.pending_reaction_id or window.reactor_id != str(actor.id)
+            or window.combat_id != str(combat.id)):
+        raise HTTPException(409, '反制事件已变化，请刷新当前状态。')
+    if req.reaction_type not in ('counterspell', 'decline') or req.pending_spell_id:
+        raise HTTPException(409, '本次只能反制法术或放弃。')
+    async with transactional_savepoint(db):
+        frame = window.stack[-1]
+        if req.reaction_type == 'counterspell':
+            projected = await project(db, session, combat, actor, incoming)
+            if not projected['options']:
+                raise HTTPException(409, projected['context'])
+            _spend(session, combat, actor, frame, window, slot_level=req.spell_slot_level)
+        frame.answered.append(str(actor.id))
+        clear_prompt(combat, window)
+        window.choices.append({'actor_id': str(actor.id), 'event_id': req.pending_reaction_id,
+            'payload': reaction_command_payload(req), 'kind': req.reaction_type})
+        await advance(db, session, combat, window)
+        response, event = await continue_cast(db, session, combat, window)
+        answers = await remember_choices(db, session, combat, window, response)
+    return answers[req.pending_reaction_id], event
+
+
+async def remember_choices(db, session, combat, window, response):
+    from services.combat_command_service import remember_combat_response
+    from services.concentration_identity_service import public_class_resources
+    from services.combat_move_continuation_service import public_move_state
+    answers = {}
+    for choice in window.choices:
+        actor = await db.get(Character, choice['actor_id'])
+        answer = {**response, 'reaction_type': choice['kind'], 'reaction_resolved': True,
+            'pending_reaction_id': choice['event_id'], 'remaining_slots': dict(actor.spell_slots or {}) if actor else {},
+            'class_resources': public_class_resources(actor) if actor else {},
+            'caster_turn_state': response.get('turn_state'),
+            'turn_state': public_move_state(get_turn_state(combat, choice['actor_id']))}
+        remember_combat_response(session, key=f"reaction:{choice['event_id']}", combat_id=window.combat_id,
+            actor_id=choice['actor_id'], payload=choice['payload'], response=answer,
+            follow_spell_receipt=window.cast_state['origin']['receipt_key'])
+        answers[choice['event_id']] = answer
+    return answers
+
+
+async def replay_following_spell(db, session, record, previous):
+    """Read the latest cast receipt after authenticating the original reaction.
+
+    The private link survives closing the counter window. Never execute a spell
+    again or resurrect an evicted receipt while following Shield/save/ray choices.
+    """
+    from models import CombatState
+    from services.combat_command_service import combat_receipt
+    from services.combat_move_continuation_service import public_move_state
+    from services.concentration_identity_service import public_class_resources
+    parent = combat_receipt(session, record.follow_spell_receipt)
+    if parent is None or parent.response is None or parent.combat_id != record.combat_id:
+        raise HTTPException(409, '该施法已处理，详细回执已过期；请刷新战斗状态。')
+    answer = deepcopy(parent.response)
+    answer.update(reaction_type=previous['reaction_type'], reaction_resolved=True,
+        pending_reaction_id=previous['pending_reaction_id'], caster_turn_state=answer.get('turn_state'))
+    actor = await db.get(Character, record.actor_character_id)
+    combat = await db.get(CombatState, record.combat_id)
+    answer['remaining_slots'] = dict(actor.spell_slots or {}) if actor else {}
+    answer['class_resources'] = public_class_resources(actor) if actor else {}
+    answer['turn_state'] = (public_move_state(get_turn_state(combat, record.actor_character_id))
+        if combat else previous.get('turn_state', {}))
+    return answer
+
+
+async def resolve(db, session, combat, actor, req, *, user_id):
+    from services.state_revision_service import commit_revisioned
+    from api.combat._shared import _broadcast_combat, _project_combat_event_for_user
+    response, event = await stage_choice(db, session, combat, actor, req)
+    await commit_revisioned(db, session, session_changed=True, combat_changed=True)
+    await _broadcast_combat(session, combat, event, db=db)
+    return await _project_combat_event_for_user(db, session, user_id, response)
+
+
+async def resume_ai(db, session, combat):
+    from api.combat.schemas import ReactionRequest
+    changed = False
+    for window in list(windows(session).values()):
+        if window.combat_id != str(combat.id) or not window.reactor_id:
+            continue
+        actor = await db.get(Character, window.reactor_id)
+        if not actor or str(actor.session_id) != str(session.id) or not is_ai_controlled(session, actor):
+            continue
+        incoming = get_turn_state(combat, actor.id).get('pending_spell_reaction') or {}
+        projected = await project(db, session, combat, actor, incoming)
+        choice = choose_counterspell_slot(actor.spell_slots or {}, window.stack[-1].spell_level) if (
+            projected['options'] and (actor.class_resources or {}).get('counterspell_policy') != 'never'
+            and window.stack[-1].side != 'party') else None
+        req = ReactionRequest(character_id=str(actor.id), combat_id=str(combat.id),
+            pending_reaction_id=window.reaction_id, target_id=window.stack[-1].caster_id,
+            reaction_type='counterspell' if choice else 'decline', spell_slot_level=choice[1] if choice else None)
+        await stage_choice(db, session, combat, actor, req)
+        changed = True
+    return changed
+
+
+async def close_windows(db, session, combat):
+    for window in list(windows(session).values()):
+        if window.combat_id != str(combat.id):
+            continue
+        clear_prompt(combat, window)
+        window.outcome = 'cancelled'
+        response, _ = await continue_cast(db, session, combat, window)
+        await remember_choices(db, session, combat, window, response)

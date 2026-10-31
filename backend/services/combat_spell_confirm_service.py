@@ -96,6 +96,7 @@ async def confirm_pending_spell(
     complete_pending_spell_func: Callable[..., dict[str, Any]] = complete_pending_spell,
     save_origin: dict | None = None,
     defer_cast_completion: bool = False,
+    resume_counterspell: bool = False,
 ) -> ConfirmedSpellResult:
     from services.combat_ray_spell_service import is_ray_spell, confirm_ray_spell
     if is_ray_spell(spell) and not defer_cast_completion:
@@ -107,7 +108,8 @@ async def confirm_pending_spell(
             flag_modified_func=flag_modified_func, roll_dice_func=roll_dice_func,
             roll_wild_magic_surge_func=roll_wild_magic_surge_func,
             check_combat_outcome_func=check_combat_outcome_func,
-            complete_pending_spell_func=complete_pending_spell_func, save_origin=save_origin)
+            complete_pending_spell_func=complete_pending_spell_func, save_origin=save_origin,
+            resume_counterspell=resume_counterspell)
     from copy import deepcopy
     from services.cantrip_scaling_service import spell_damage_level
     character_level = pending.get('character_level') or spell_damage_level(caster)
@@ -256,7 +258,23 @@ async def confirm_pending_spell(
     spell_context = build_spell_resolution_context(get_effective_derived(caster))
     if resolution and resolution.get('spell_context'):
         spell_context = resolution['spell_context']
-    if not resolution and save_origin and combat_obj is not None and session is not None:
+    if (not resolution and not pending.get('counterspell_checked') and save_origin
+            and save_origin.get('source') == 'spell_confirm' and combat_obj is not None and session is not None):
+        from services.instant_counterspell_service import stage
+        cancelled = await stage(db, session=session, combat=combat_obj, caster=caster,
+            pending=pending, cast_state={'origin': deepcopy(save_origin), 'phase': None,
+                'spell': deepcopy(spell), 'spell_resource': spell_resource, 'spell_context': spell_context,
+                'concentration_effect_updates': concentration_effect_updates,
+                'bardic': {'use': use_bardic_inspiration, 'roll': bardic_inspiration_roll,
+                    'target': resolved_bardic_target_id}})
+        if cancelled is not None:
+            return cancelled
+        # Automatic counters can change enemy slots and the private ledger.
+        # Never write the pre-reaction snapshot back during damage application.
+        state = session.game_state or {}
+        enemies = list(state.get('enemies', []))
+        new_slots = dict(caster.spell_slots or {})
+    if (not resolution or resume_counterspell) and save_origin and combat_obj is not None and session is not None:
         from services.combat_spell_hit_reaction_service import stage_spell_hit
         await stage_spell_hit(db, session=session, combat=combat_obj, caster=caster,
             pending=pending, spell=spell, cast_state={'origin': deepcopy(save_origin),

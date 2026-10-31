@@ -238,6 +238,8 @@ async def test_next_target_returns_to_nested_movement(client, db_session, maneuv
     ts = deepcopy(combat.turn_states)
     ts[source]['ready_action'].update(spell_name='灼热射线', spell_level=2, slot_key='2nd', slots_remaining=1,
         concentration_spell_name='准备法术: 灼热射线', ray_targeting='sequential')
+    from services.combat_spell_reference_service import execution_identity_fields
+    ts[source]['ready_action'].update(execution_identity_fields('灼热射线'))
     combat.turn_states = ts
     caster = await db_session.get(Character, source)
     caster.known_spells, caster.spell_slots, caster.concentration = ['Scorching Ray'], {'2nd': 1}, '准备法术: 灼热射线'

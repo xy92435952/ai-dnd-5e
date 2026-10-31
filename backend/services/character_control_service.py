@@ -144,4 +144,6 @@ async def reconcile_control_change(db, session) -> bool:
         flag_modified(combat, "turn_order")
     from services.long_casting_counterspell_service import resume_ai_long_counterspells
     reactions_changed = await resume_ai_long_counterspells(db, session, combat)
-    return order_changed or reactions_changed
+    from services.instant_counterspell_service import resume_ai
+    instant_changed = await resume_ai(db, session, combat)
+    return order_changed or reactions_changed or instant_changed

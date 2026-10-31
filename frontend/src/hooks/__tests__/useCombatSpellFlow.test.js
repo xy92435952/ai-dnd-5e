@@ -25,6 +25,17 @@ beforeEach(() => {
     dice_detail: { base_roll: { notation: '2d6', rolls: [3, 4], total: 7 } } })
 })
 describe('authoritative spell flow', () => {
+  it('restores a paid Counterspell wait from the server without starting another spell', () => {
+    const p = props()
+    p.combat.turn_states = { p: { action_used: true, pending_spell: {
+      pending_spell_id: 'paid-counter', spell_name: '魔法飞弹', spell_level: 1,
+      pending_counterspell: true, slot_already_consumed: true,
+    } } }
+    const hook = renderHook(() => useCombatSpellFlow(p))
+    expect(hook.result.current.spellWaiting).toBe(true)
+    expect(spellRoll).not.toHaveBeenCalled()
+    expect(spellConfirm).not.toHaveBeenCalled()
+  })
   it('restores an unfinished ray from the server and waits through arrival and target choice on the same cast', async () => {
     const p = props({ canActThisTurn: false })
     p.combat.turn_states = { p: { action_used: true, pending_spell: {

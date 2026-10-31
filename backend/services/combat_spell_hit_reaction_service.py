@@ -214,7 +214,7 @@ def _cancel_spell(combat, caster_id, pending, *, caster=None):
     message = '法术参与者已离场，本次法术不再造成伤害；保留原骰及已付施法资源，不消耗护盾术。'
     return ConfirmedSpellResult(narration=message, mechanical_narration=message,
         wild_magic_narration_append=None, spell_target='', damage=0, heal=0,
-        target_id=pending['target_ids'][0], target_new_hp=None, target_state=None, aoe_results=[],
+        target_id=next(iter(pending.get('target_ids') or []), None), target_new_hp=None, target_state=None, aoe_results=[],
         resurrection_results=[], remaining_slots=slots, dice_detail=dice, turn_state=state,
         is_concentration=False, is_aoe=False, combat_over=False, outcome=None, wild_magic_surge=None,
         wild_magic_check=None, log_dice_result={**dice, 'heal': 0}, cancelled=True,

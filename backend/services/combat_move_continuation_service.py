@@ -122,6 +122,10 @@ def record_settled_movement_hit(combat, actor_id, settled):
 def public_move_state(state):
     from services.combat_active_miss_service import public_miss_state
     state = public_miss_state(state)
+    if state.get('pending_spell'):
+        pending = dict(state['pending_spell'])
+        pending.pop('hit_resolution', None)
+        state = {**state, 'pending_spell': pending}
     if (state.get('pending_spell') or {}).get('ray_sequence'):
         pending = dict(state['pending_spell'])
         sequence = pending.pop('ray_sequence')

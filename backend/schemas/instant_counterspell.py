@@ -1,0 +1,22 @@
+"""Private reaction stack for one already-paid ordinary spell."""
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, Field
+from schemas.long_casting_reaction import LongCounterFrame
+
+
+class InstantCounterWindow(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    version: Literal[1] = 1
+    combat_id: str
+    turn_token: str
+    caster_id: str
+    pending_spell_id: str
+    cast_state: dict
+    pending_snapshot: dict
+    concentration_id: str | None = None
+    stack: list[LongCounterFrame] = Field(min_length=1, max_length=100)
+    events: list[dict] = Field(default_factory=list, max_length=300)
+    choices: list[dict] = Field(default_factory=list, max_length=100)
+    reactor_id: str | None = None
+    reaction_id: str | None = None
+    outcome: Literal['countered', 'resolved', 'cancelled'] | None = None

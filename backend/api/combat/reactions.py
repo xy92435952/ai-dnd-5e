@@ -63,6 +63,7 @@ from services.combat_reaction_command_service import require_reaction_trigger, r
 from services.combat_command_service import remember_combat_response, replay_for_current_operator, assert_no_pending_spell, assert_no_pending_attack, assert_no_pending_smite
 from services.combat_spell_application_service import roll_server_bardic_spell_save
 from services.combat_spell_save_phase_service import SpellSavePending
+from services.combat_spell_hit_reaction_service import SpellHitPending
 
 from api.combat._shared import (
     _DEFAULT_TS, svc, _assert_expected_turn_token,
@@ -227,7 +228,7 @@ async def _resolve_bardic_spell_save_reaction(
             check_combat_outcome_func=check_and_cleanup_combat_outcome,
             save_origin=save_origin,
         )
-    except SpellSavePending as waiting:
+    except (SpellSavePending, SpellHitPending) as waiting:
         from services.combat_confirmed_spell_response_service import build_waiting_spell_response
         from services.combat_spell_save_decision_service import remember_bardic_spell_response
         caster_response, event = build_waiting_spell_response(session=session, combat=combat, caster=caster,
@@ -478,6 +479,9 @@ async def _use_reaction(
 
     await assert_character_in_session(player, session, db)
     ts = _get_ts(combat, player_id)
+    if (ts.get('pending_spell_reaction') or {}).get('instant_spell_id'):
+        from services.instant_counterspell_service import resolve
+        return await resolve(db, session, combat, player, req, user_id=user_id)
     if (ts.get('pending_spell_reaction') or {}).get('long_casting_id'):
         from services.long_casting_counterspell_service import resolve_long_counterspell
         return await resolve_long_counterspell(db, session, combat, player, req, user_id=user_id)

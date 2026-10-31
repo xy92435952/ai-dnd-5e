@@ -205,6 +205,8 @@ async def leave_combat_clock(db, session, combat):
         raise HTTPException(409, '结束战斗前需要同步实际轮次。')
     from services.long_casting_counterspell_service import close_counterspell_windows
     await close_counterspell_windows(db, session, combat)
+    from services.instant_counterspell_service import close_windows
+    await close_windows(db, session, combat)
     state = read_gameplay_state(session)
     order = combat.turn_order or []
     index = combat.current_turn_index or 0

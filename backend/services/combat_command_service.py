@@ -29,13 +29,15 @@ def replay_combat_response(record: CombatCommandReceipt, payload: dict) -> dict:
     return deepcopy(record.response)
 
 
-def remember_combat_response(session, *, key: str, combat_id: str, actor_id: str, payload: dict, response: dict) -> None:
+def remember_combat_response(session, *, key: str, combat_id: str, actor_id: str, payload: dict, response: dict,
+                             follow_spell_receipt: str | None = None) -> None:
     state = read_gameplay_state(session)
     records = state.adjudication.combat_commands
     # A continuation's final receipt is recent even when its start was old.
     records.pop(key, None)
     records[key] = CombatCommandReceipt(combat_id=str(combat_id), actor_character_id=str(actor_id),
-                                        fingerprint=combat_command_fingerprint(payload), response=deepcopy(response))
+                                        fingerprint=combat_command_fingerprint(payload), response=deepcopy(response),
+                                        follow_spell_receipt=follow_spell_receipt)
     activity = state.adjudication.exploration_activity
     pinned = (f'character-command:{activity.character_id}:{activity.request_id}'
               if activity and activity.phase in {'running', 'waiting'} else None)
@@ -76,4 +78,7 @@ async def replay_for_current_operator(db, session, user_id, key, payload):
                          require_current_turn=False, allow_incapacitated=True)
     from api.combat._shared import _project_combat_event_for_user
     response = replay_combat_response(record, payload)
+    if record.follow_spell_receipt:
+        from services.instant_counterspell_service import replay_following_spell
+        response = await replay_following_spell(db, session, record, response)
     return await _project_combat_event_for_user(db, session, user_id, response)
