@@ -136,8 +136,10 @@ async def reconcile_control_change(db, session) -> bool:
         character = await db.get(Character, entry.get("character_id"))
         if character:
             entry["is_player"] = not is_ai_controlled(session, character)
-    if order == combat.turn_order:
-        return False
-    combat.turn_order = order
-    flag_modified(combat, "turn_order")
-    return True
+    order_changed = order != combat.turn_order
+    if order_changed:
+        combat.turn_order = order
+        flag_modified(combat, "turn_order")
+    from services.long_casting_counterspell_service import resume_ai_long_counterspells
+    reactions_changed = await resume_ai_long_counterspells(db, session, combat)
+    return order_changed or reactions_changed

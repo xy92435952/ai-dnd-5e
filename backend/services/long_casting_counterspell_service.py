@@ -129,6 +129,8 @@ async def project_long_counterspell(db, session, combat, actor, pending):
             or window.reactor_id != str(actor.id) or window.stack[-1].id != pending.get('long_counter_frame_id')):
         return {**projected, 'cancellation_reason': 'casting_changed', 'context': '这次施法已改变，请结束旧反应；不会再次扣费。'}
     actors = await _actors(db, session)
+    if str(actor.id) not in actors:
+        return {**projected, 'cancellation_reason': 'participant_absent', 'context': '反制者已离开当前队伍，可结束旧反应；不会再次扣费。'}
     root = actors.get(record.caster_id)
     from services.long_casting_service import _concentrating
     from services.long_spell_execution_service import execution_error
@@ -279,16 +281,14 @@ async def close_counterspell_windows(db, session, combat):
         _remember(session, LongCastingStep.model_validate(window.step_request), record, _response(record))
 
 
-async def resolve_long_counterspell(db, session, combat, actor, req, *, user_id):
-    """Existing reaction HTTP route delegates after current-controller checks."""
-    from api.deps import assert_can_act
+async def _stage_long_counterspell_choice(db, session, combat, actor, req):
+    """Trusted command staging; caller owns authorization, lock and outer commit."""
     from schemas.long_casting_command import LongCastingStep
     from services.combat_reaction_command_service import require_reaction_trigger, reaction_command_payload
     from services.combat_command_service import remember_combat_response
     from services.long_casting_action_service import _remember, _response
     from services.long_casting_service import finish_long_casting
     from services.database_savepoint_service import transactional_savepoint
-    await assert_can_act(session, user_id, actor.id, db, require_current_turn=False, allow_incapacitated=True)
     pending, _ = require_reaction_trigger(combat, actor.id, req, get_turn_state(combat, actor.id))
     record = read_gameplay_state(session).adjudication.long_castings.get(pending.get('long_casting_id'))
     window = record.counter_window if record else None
@@ -332,6 +332,44 @@ async def resolve_long_counterspell(db, session, combat, actor, req, *, user_id)
             'actor_state': {'id': str(actor.id), 'spell_slots': deepcopy(actor.spell_slots or {})}}
         remember_combat_response(session, key=f'reaction:{req.pending_reaction_id}', combat_id=str(combat.id),
             actor_id=str(actor.id), payload=reaction_command_payload(req), response=response)
+    return response
+
+
+async def resume_ai_long_counterspells(db, session, combat):
+    """Resolve already-offered choices after an authorized control change.
+
+    Reuse the same trigger, resource plan and receipt as a human choice. This
+    never advances a turn or creates another casting action. Caller commits the
+    control change and these effects together; reads never invoke this function.
+    """
+    from api.combat.schemas import ReactionRequest
+    changed = False
+    for record in list(read_gameplay_state(session).adjudication.long_castings.values()):
+        window = record.counter_window
+        if not window or window.combat_id != str(combat.id) or not window.reactor_id:
+            continue
+        actor = await db.get(Character, window.reactor_id)
+        if not actor or str(actor.session_id) != str(session.id) or not is_ai_controlled(session, actor):
+            continue
+        pending = get_turn_state(combat, actor.id).get('pending_spell_reaction') or {}
+        if pending.get('pending_reaction_id') != window.reaction_id:
+            raise HTTPException(409, '待选反制与保存的施法事件不一致，未切换控制或消耗资源。')
+        projected = await project_long_counterspell(db, session, combat, actor, pending)
+        decline = not projected['options'] or (actor.class_resources or {}).get('counterspell_policy') == 'never'
+        choice = None if decline else choose_counterspell_slot(actor.spell_slots or {}, window.stack[-1].spell_level)
+        req = ReactionRequest(character_id=str(actor.id), combat_id=str(combat.id),
+            pending_reaction_id=window.reaction_id, target_id=window.stack[-1].caster_id,
+            reaction_type='counterspell' if choice else 'decline', spell_slot_level=choice[1] if choice else None)
+        await _stage_long_counterspell_choice(db, session, combat, actor, req)
+        changed = True
+    return changed
+
+
+async def resolve_long_counterspell(db, session, combat, actor, req, *, user_id):
+    """Existing reaction HTTP route delegates after current-controller checks."""
+    from api.deps import assert_can_act
+    await assert_can_act(session, user_id, actor.id, db, require_current_turn=False, allow_incapacitated=True)
+    response = await _stage_long_counterspell_choice(db, session, combat, actor, req)
     from services.state_revision_service import commit_revisioned
     await commit_revisioned(db, session, session_changed=True, combat_changed=True)
     from api.combat._shared import _broadcast_combat

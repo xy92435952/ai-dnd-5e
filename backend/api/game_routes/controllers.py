@@ -8,7 +8,7 @@ from schemas.game_requests import CharacterControlRequest
 from schemas.ws_events import GameplayUpdated
 from services.character_control_service import reconcile_control_change, set_character_control
 from services.character_roster import CharacterRoster
-from services.gameplay_domain import controller_for
+from services.gameplay_domain import controller_for, read_gameplay_state
 from services.gameplay_lock import serialized_gameplay_mutation
 from services.state_revision_service import commit_revisioned
 
@@ -30,11 +30,17 @@ async def change_controller(session_id: str, character_id: str, request: Charact
     previous = controller_for(session, character)
     requested_user = user_id if request.kind == "human" else None
     requested_policy = "manual" if request.kind == "human" else request.policy
-    if (previous.kind, previous.user_id, previous.policy) != (request.kind, requested_user, requested_policy):
-        set_character_control(session, character, user_id=requested_user, policy=requested_policy)
+    control_changed = (previous.kind, previous.user_id, previous.policy) != (request.kind, requested_user, requested_policy)
+    waiting_ai_cast = request.kind == 'ai' and any(
+        row.counter_window and row.counter_window.reactor_id == str(character_id)
+        for row in read_gameplay_state(session).adjudication.long_castings.values())
+    if control_changed or waiting_ai_cast:
+        if control_changed:
+            set_character_control(session, character, user_id=requested_user, policy=requested_policy)
         combat_changed = await reconcile_control_change(db, session)
-        db.add(GameLog(session_id=session.id, role="system", log_type="system",
-                       content=f"{character.name} 已切换为{'真人控制' if request.kind == 'human' else 'AI 托管'}。"))
+        if control_changed:
+            db.add(GameLog(session_id=session.id, role="system", log_type="system",
+                           content=f"{character.name} 已切换为{'真人控制' if request.kind == 'human' else 'AI 托管'}。"))
         await commit_revisioned(db, session, session_changed=True, combat_changed=combat_changed)
         await broadcast_to_session(session, GameplayUpdated(reason="controller").with_revisions(
             session_revision=session.session_revision,
