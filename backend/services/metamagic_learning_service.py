@@ -10,8 +10,8 @@ from services.dnd_rules import _normalize_class
 OPTIONS = {
     'quickened': {'label': '瞬发法术', 'support': '已接入施法时间为一个动作的普通施法'},
     'extended': {'label': '延时法术', 'support': '已接入部分持续效果，仍按每个法术检查'},
-    'distant': {'label': '远程法术', 'support': '可记录学习；施法执行待接入'},
-    'subtle': {'label': '精妙法术', 'support': '可记录学习；施法执行待接入'},
+    'distant': {'label': '远程法术', 'support': '已接入修复术长施法；其他法术待接入'},
+    'subtle': {'label': '精妙法术', 'support': '已接入修复术长施法；其他法术待接入'},
     'careful': {'label': '谨慎法术', 'support': '可记录学习；施法执行待接入'},
     'empowered': {'label': '强效法术', 'support': '可记录学习；施法执行待接入'},
     'heightened': {'label': '升阶法术', 'support': '可记录学习；施法执行待接入'},

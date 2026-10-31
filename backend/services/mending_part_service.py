@@ -39,7 +39,7 @@ async def _inventory_locations(db, session, identity, item_id):
     return found
 
 
-async def resolve_part(db, session, caster, identity, *, target=None, require_touch=True):
+async def resolve_part(db, session, caster, identity, *, target=None, require_touch=True, range_feet=5):
     from services.exploration_approach_service import _present, _visible
     from services.world_state_service import current_location_id
     from services.weapon_bond_service import plane_of
@@ -56,7 +56,7 @@ async def resolve_part(db, session, caster, identity, *, target=None, require_to
         if require_touch:
             if not _present(entity, session) or not _visible(entity, caster):
                 unavailable()
-            await _touch(db, session, caster, identity)
+            await _touch(db, session, caster, identity, range_feet=range_feet)
         return entity, None
     if len(found) != 1:
         unavailable()
@@ -74,7 +74,7 @@ async def resolve_part(db, session, caster, identity, *, target=None, require_to
             if owner_id != str(caster.id):
                 if not (item.get('held') is True or item.get('exposed') is True):
                     unavailable()
-                await _touch(db, session, caster, owner_id)
+                await _touch(db, session, caster, owner_id, range_feet=range_feet)
                 # A hidden carrier's inventory is not revealed by guessing a part.
                 conditions = owner.get('conditions', []) if isinstance(owner, dict) else owner.conditions or []
                 from services.dnd_rules import normalize_conditions
@@ -85,25 +85,25 @@ async def resolve_part(db, session, caster, identity, *, target=None, require_to
                     or entry.get('location_id') != current_location_id(session) or entry.get('plane') != plane_of(caster, session)
                     or sum(row.get('id') == entry['id'] for row in (session.game_state or {}).get(pool, [])) != 1):
                 unavailable()
-            await _touch(db, session, caster, str(entry['id']), ground=entry)
+            await _touch(db, session, caster, str(entry['id']), ground=entry, range_feet=range_feet)
     return entity, found[0]
 
 
-async def resolve_parts(db, session, caster, target, identities, *, require_touch=True):
+async def resolve_parts(db, session, caster, target, identities, *, require_touch=True, range_feet=5):
     result = []
     for identity in identities:
-        entity, located = await resolve_part(db, session, caster, identity, target=target, require_touch=require_touch)
+        entity, located = await resolve_part(db, session, caster, identity, target=target, require_touch=require_touch, range_feet=range_feet)
         if entity.physical_part.item_id and entity.physical_part.item_id == getattr(target, 'item_id', None):
             unavailable()
         result.append((entity, located))
     return result
 
 
-async def join_parts(db, session, caster, target, identities):
+async def join_parts(db, session, caster, target, identities, *, range_feet=5):
     # Reload each instance after previous removals: indices and inventories may
     # have changed when the repaired parent belongs to the same holder.
     for identity in identities:
-        entity, located = await resolve_part(db, session, caster, identity, target=target)
+        entity, located = await resolve_part(db, session, caster, identity, target=target, range_feet=range_feet)
         if located:
             _, owner, bucket, index, pool, _ = located
             if pool:

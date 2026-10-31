@@ -21,7 +21,7 @@ def _item_identity(item):
     return identity if type(identity) is str and 1 <= len(identity) <= 100 else None
 
 
-async def mending_candidates(db, session, caster, *, combat=None, offset=0, limit=50):
+async def mending_candidates(db, session, caster, *, combat=None, offset=0, limit=50, range_feet=5):
     candidates = []
     party = await CharacterRoster(db, session).party()
     owners = [*party, *((session.game_state or {}).get('enemies') or [])]
@@ -67,7 +67,7 @@ async def mending_candidates(db, session, caster, *, combat=None, offset=0, limi
             continue
         seen.add(key)
         try:
-            located = await locate_mending_target(db, session, caster, target)
+            located = await locate_mending_target(db, session, caster, target, range_feet=range_feet)
         except HTTPException as exc:
             if exc.status_code not in (400, 409):
                 raise

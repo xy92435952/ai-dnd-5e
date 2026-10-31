@@ -19,6 +19,8 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [selected, setSelected] = useState('')
+  const [metamagicChoice, setMetamagicChoice] = useState(null)
+  const metamagic = metamagicChoice?.characterId === characterId ? metamagicChoice.option : ''
   const panel = useRef(null)
   const sequence = useRef(0), alive = useRef(true), inFlight = useRef(false)
   const changed = useRef(onChanged)
@@ -30,7 +32,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
   const refresh = useCallback(async (offset = 0) => {
     const token = ++sequence.current
     try {
-      const fresh = await gameApi.longCastingView(sessionId, characterId, offset)
+      const fresh = await gameApi.longCastingView(sessionId, characterId, offset, metamagic)
       if (alive.current && token === sequence.current) {
         acceptView(fresh)
         setError('')
@@ -41,7 +43,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
         setError(problem.message)
       }
     }
-  }, [sessionId, characterId, acceptView])
+  }, [sessionId, characterId, acceptView, metamagic])
   useEffect(() => {
     alive.current = true
     if (sessionId && characterId && userId) refresh()
@@ -72,6 +74,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
       if (!alive.current) return
       acceptView(response.view)
       setSelected('')
+      setMetamagicChoice({ characterId, option: response.view?.metamagic || '' })
       await changed.current?.()
     } catch (problem) {
       if (alive.current) {
@@ -104,6 +107,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
     <summary>{reaction ? '施法反应 · 等待你的选择' : `修复术${active ? ` · ${casting.credited_rounds}/${casting.required_rounds} 轮` : ' · 修补物品'}`}</summary>
     <div className="long-casting-content">
       {(view?.known || casting) && <p>修补可触及物件的一处破损，不恢复生命或魔力。施法需要 1 分钟及专注，开始会结束原有专注。</p>}
+      {casting?.metamagic && <p>{active ? '' : '上次施法：'}{casting.metamagic === 'distant' ? '远程法术 · 30尺' : '精妙法术 · 无言语/姿势，仍需材料'}；已支付 {casting.sorcery_points_paid} 点术法点{active ? '，续行不重复支付。' : '。'}</p>}
       {error && <p role="alert">{error}</p>}
       {pending && <div role="status">
         上次施法操作尚未确认。取回原结果不会重复消耗动作或时间。
@@ -137,6 +141,14 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
             onClick={() => execute('cancel', { casting_id: casting.casting_id })}>停止施法</button>
         </div>
       </> : view?.known ? <>
+        {view?.metamagic_options?.length > 0 && <label>超魔 · 剩余 {view.sorcery_points} 点术法点
+          <select aria-label="修复术超魔" disabled={blocked} value={metamagic}
+            onChange={event => { setMetamagicChoice({ characterId, option: event.target.value }); setSelected('') }}>
+            <option value="">普通施法 · 触及</option>
+            {view.metamagic_options.map(option => <option key={option.id} value={option.id}>{option.label} · 1 点</option>)}
+          </select>
+        </label>}
+        {metamagic && <p>{metamagic === 'distant' ? '范围30尺，仍须有通路并提供全部成分。' : '无需言语与姿势；材料仍须有效取用，施法仍可能被反制。'}首次施法动作生效时支付1点，中断不退还。</p>}
         <fieldset disabled={blocked}>
           <legend>选择要修补的破损</legend>
           {(view?.targets || []).map(item => <label key={JSON.stringify(item.target)}>
@@ -148,8 +160,9 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
         {!view?.targets?.length && <p>当前没有可修补的目标。需要可触及、部件齐全且各方向不超过 1 尺的明确破损。</p>}
         {view?.next_offset != null && <button type="button" disabled={blocked} onClick={() => refresh(view.next_offset)}>下一页目标</button>}
         {view?.start_disabled_reason && <p>{view.start_disabled_reason}</p>}
-        <button type="button" className="btn-gold" disabled={blocked || !target || Boolean(view?.start_disabled_reason)}
-          onClick={() => execute('start', { spell_name: '5e_2014:spell:mending', target: target.target })}>开始修复术</button>
+        <button type="button" className="btn-gold" disabled={blocked || !target || Boolean(view?.start_disabled_reason) || (view?.metamagic || '') !== metamagic}
+          onClick={() => execute('start', { spell_name: '5e_2014:spell:mending', target: target.target,
+            ...(metamagic ? { metamagic } : {}) })}>开始修复术</button>
       </> : null}
       <button type="button" className="btn-ghost" disabled={busy} onClick={() => refresh()}>刷新施法状态</button>
     </div>

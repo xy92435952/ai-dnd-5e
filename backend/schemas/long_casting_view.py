@@ -26,6 +26,13 @@ class CastingProgressView(BaseModel):
     awaiting_reaction: bool
     interruption_reason: str | None = None
     target_name: str | None = None
+    metamagic: Literal['distant', 'subtle'] | None = None
+    sorcery_points_paid: Literal[0, 1] = 0
+
+
+class MendingMetamagicOption(BaseModel):
+    id: Literal['distant', 'subtle']
+    label: str
 
 
 class LongCastingView(BaseModel):
@@ -33,6 +40,9 @@ class LongCastingView(BaseModel):
     session_revision: int
     combat_revision: int
     known: bool
+    metamagic: Literal['distant', 'subtle'] | None = None
+    metamagic_options: list[MendingMetamagicOption] = Field(default_factory=list)
+    sorcery_points: int = 0
     clock: CastingClockView
     targets: list[MendingCandidate] = Field(default_factory=list)
     next_offset: int | None = None

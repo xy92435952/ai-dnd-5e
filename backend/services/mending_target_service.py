@@ -91,7 +91,7 @@ def _fracture(raw, break_id):
     return damage, fracture
 
 
-async def _touch(db, session, caster, entity_id, *, ground=None):
+async def _touch(db, session, caster, entity_id, *, ground=None, range_feet=5):
     if session.combat_active:
         battles = list((await db.scalars(select(CombatState).where(CombatState.session_id == session.id))).all())
         if len(battles) != 1:
@@ -117,11 +117,26 @@ async def _touch(db, session, caster, entity_id, *, ground=None):
     except ValidationError:
         unavailable()
     # Five-foot grid, including diagonals, plus explicit elevation when recorded.
-    if abs(start.z - end.z) > 5 or not _reachable(grid, start.model_dump(), end.model_dump()):
+    if range_feet not in (5, 30):
+        raise ValueError('Unreviewed Mending range')
+    if abs(start.z - end.z) > range_feet:
         unavailable()
+    if range_feet == 5:
+        if not _reachable(grid, start.model_dump(), end.model_dump()):
+            unavailable()
+    else:
+        dx, dy = end.x - start.x, end.y - start.y
+        steps = max(abs(dx), abs(dy))
+        if steps * 5 > range_feet:
+            unavailable()
+        # Keep the existing five-foot grid and closed-corner/total-cover rules.
+        path = [{'x': start.x + round(dx*i/steps), 'y': start.y + round(dy*i/steps)}
+            for i in range(steps + 1)] if steps else [start.model_dump()]
+        if any(not _reachable(grid, a, b) for a, b in zip(path, path[1:])) or not _reachable(grid, path[-1], path[-1]):
+            unavailable()
 
 
-async def _world(db, session, caster, target, require_touch):
+async def _world(db, session, caster, target, require_touch, range_feet):
     state = read_gameplay_state(session)
     entity = state.world.entities.get(target.entity_id)
     if entity is None or entity.id != target.entity_id or entity.kind not in ('object', 'npc'):
@@ -178,21 +193,21 @@ async def _world(db, session, caster, target, require_touch):
                 unavailable()
         elif entity.physical_creature and session.combat_active:
             unavailable()
-        await _touch(db, session, caster, identity)
+        await _touch(db, session, caster, identity, range_feet=range_feet)
     return LocatedBreak(entity.name, damage, fracture, world_id=entity.id)
 
 
-async def locate_mending_target(db, session, caster, target, *, require_touch=True):
-    located = await _locate_target(db, session, caster, target, require_touch=require_touch)
+async def locate_mending_target(db, session, caster, target, *, require_touch=True, range_feet=5):
+    located = await _locate_target(db, session, caster, target, require_touch=require_touch, range_feet=range_feet)
     if located.fracture.required_part_ids:
         from services.mending_part_service import resolve_parts
-        await resolve_parts(db, session, caster, target, located.fracture.required_part_ids, require_touch=require_touch)
+        await resolve_parts(db, session, caster, target, located.fracture.required_part_ids, require_touch=require_touch, range_feet=range_feet)
     return located
 
 
-async def _locate_target(db, session, caster, target, *, require_touch=True):
+async def _locate_target(db, session, caster, target, *, require_touch=True, range_feet=5):
     if isinstance(target, MendingWorldTarget):
-        return await _world(db, session, caster, target, require_touch)
+        return await _world(db, session, caster, target, require_touch, range_feet)
     party = list((await db.scalars(select(Character).where(Character.session_id == session.id))).all())
     state = session.game_state or {}
     found = []
@@ -225,7 +240,7 @@ async def _locate_target(db, session, caster, target, *, require_touch=True):
                     or item.get('held') is True or item.get('exposed') is True)
                 if not exposed:
                     unavailable()
-                await _touch(db, session, caster, identity)
+                await _touch(db, session, caster, identity, range_feet=range_feet)
         else:
             if (pool != 'ground_items' or entry.get('holder') != 'ground'
                     or not entry.get('id') or sum(row.get('id') == entry['id'] for row in state.get(pool, [])) != 1
@@ -233,5 +248,5 @@ async def _locate_target(db, session, caster, target, *, require_touch=True):
                     or entry.get('plane') != plane_of(caster, session)):
                 unavailable()
             # Thrown recovery and merchant records have no trustworthy touch point.
-            await _touch(db, session, caster, str(entry.get('id')), ground=entry)
+            await _touch(db, session, caster, str(entry.get('id')), ground=entry, range_feet=range_feet)
     return LocatedBreak(item.get('name', '物品'), damage, fracture, owner, bucket, index, pool)

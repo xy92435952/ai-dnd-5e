@@ -2709,6 +2709,8 @@ export interface components {
             credited_rounds: number;
             /** Interruption Reason */
             interruption_reason?: string | null;
+            /** Metamagic */
+            metamagic?: ("distant" | "subtle") | null;
             /**
              * Phase
              * @enum {string}
@@ -2716,6 +2718,12 @@ export interface components {
             phase: "casting" | "ready" | "completed" | "interrupted";
             /** Required Rounds */
             required_rounds: number;
+            /**
+             * Sorcery Points Paid
+             * @default 0
+             * @enum {integer}
+             */
+            sorcery_points_paid: 0 | 1;
             /** Spell Name */
             spell_name: string;
             /** Target Name */
@@ -4528,6 +4536,10 @@ export interface components {
             continue_disabled_reason?: string | null;
             /** Known */
             known: boolean;
+            /** Metamagic */
+            metamagic?: ("distant" | "subtle") | null;
+            /** Metamagic Options */
+            metamagic_options?: components["schemas"]["MendingMetamagicOption"][];
             /** Next Offset */
             next_offset?: number | null;
             reaction?: components["schemas"]["ExplorationCounterView"] | null;
@@ -4535,6 +4547,11 @@ export interface components {
             reaction_actor_id?: string | null;
             /** Session Revision */
             session_revision: number;
+            /**
+             * Sorcery Points
+             * @default 0
+             */
+            sorcery_points: number;
             /** Start Disabled Reason */
             start_disabled_reason?: string | null;
             /** Targets */
@@ -4638,6 +4655,16 @@ export interface components {
             /** Target */
             target: components["schemas"]["MendingTarget"] | components["schemas"]["MendingWorldTarget"];
         };
+        /** MendingMetamagicOption */
+        MendingMetamagicOption: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "distant" | "subtle";
+            /** Label */
+            label: string;
+        };
         /** MendingStart */
         MendingStart: {
             /** Character Id */
@@ -4648,6 +4675,8 @@ export interface components {
             expected_turn_token?: string | null;
             /** Expected World Tick */
             expected_world_tick?: number | null;
+            /** Metamagic */
+            metamagic?: ("distant" | "subtle") | null;
             /**
              * Mode
              * @enum {string}
@@ -9657,6 +9686,7 @@ export interface operations {
             query?: {
                 offset?: number;
                 limit?: number;
+                metamagic?: ("distant" | "subtle") | null;
             };
             header?: never;
             path: {

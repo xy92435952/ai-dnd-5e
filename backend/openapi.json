@@ -1035,6 +1035,21 @@
             ],
             "title": "Interruption Reason"
           },
+          "metamagic": {
+            "anyOf": [
+              {
+                "enum": [
+                  "distant",
+                  "subtle"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metamagic"
+          },
           "phase": {
             "enum": [
               "casting",
@@ -1047,6 +1062,15 @@
           },
           "required_rounds": {
             "title": "Required Rounds",
+            "type": "integer"
+          },
+          "sorcery_points_paid": {
+            "default": 0,
+            "enum": [
+              0,
+              1
+            ],
+            "title": "Sorcery Points Paid",
             "type": "integer"
           },
           "spell_name": {
@@ -5544,6 +5568,28 @@
             "title": "Known",
             "type": "boolean"
           },
+          "metamagic": {
+            "anyOf": [
+              {
+                "enum": [
+                  "distant",
+                  "subtle"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metamagic"
+          },
+          "metamagic_options": {
+            "items": {
+              "$ref": "#/components/schemas/MendingMetamagicOption"
+            },
+            "title": "Metamagic Options",
+            "type": "array"
+          },
           "next_offset": {
             "anyOf": [
               {
@@ -5578,6 +5624,11 @@
           },
           "session_revision": {
             "title": "Session Revision",
+            "type": "integer"
+          },
+          "sorcery_points": {
+            "default": 0,
+            "title": "Sorcery Points",
             "type": "integer"
           },
           "start_disabled_reason": {
@@ -5945,6 +5996,28 @@
         "title": "MendingCandidate",
         "type": "object"
       },
+      "MendingMetamagicOption": {
+        "properties": {
+          "id": {
+            "enum": [
+              "distant",
+              "subtle"
+            ],
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "MendingMetamagicOption",
+        "type": "object"
+      },
       "MendingStart": {
         "additionalProperties": false,
         "properties": {
@@ -5987,6 +6060,21 @@
               }
             ],
             "title": "Expected World Tick"
+          },
+          "metamagic": {
+            "anyOf": [
+              {
+                "enum": [
+                  "distant",
+                  "subtle"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metamagic"
           },
           "mode": {
             "enum": [
@@ -15257,6 +15345,26 @@
               "minimum": 1,
               "title": "Limit",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "metamagic",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "distant",
+                    "subtle"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Metamagic"
             }
           }
         ],

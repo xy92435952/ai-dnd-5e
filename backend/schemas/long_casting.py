@@ -9,13 +9,17 @@ from schemas.long_casting_reaction import LongCounterWindow
 class LongCastingExecution(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     kind: Literal['mending']
-    version: Literal[1, 2] = 2
+    version: Literal[1, 2, 3] = 2
     target: MendingTarget | MendingWorldTarget
     target_snapshot: dict
     original_request: dict
+    metamagic: Literal['distant', 'subtle'] | None = None
+    sorcery_points_paid: Literal[0, 1] = 0
 
     @model_validator(mode='after')
     def versioned_target(self):
+        if (self.metamagic is not None) != (self.sorcery_points_paid == 1) or self.version != 3 and self.metamagic:
+            raise ValueError('Metamagic requires a version-three paid casting')
         if self.version == 1 and not isinstance(self.target, MendingTarget):
             raise ValueError('Version-one Mending records only support inventory targets')
         return self

@@ -1,5 +1,6 @@
 """Explicit long-spell commands; no model-generated costs, targets or time."""
 from copy import deepcopy
+from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -31,10 +32,11 @@ async def _load(db, session_id, character_id, user_id):
 @router.get('/{session_id}/casting/{character_id}', response_model=LongCastingView)
 @serialized_gameplay_mutation
 async def get_casting_view(session_id: str, character_id: str, offset: int = Query(default=0, ge=0),
-        limit: int = Query(default=50, ge=1, le=100), db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+        limit: int = Query(default=50, ge=1, le=100), metamagic: Literal['distant', 'subtle'] | None = None,
+        db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
     from services.long_casting_player_service import long_casting_view
     session, caster, combat = await _load(db, session_id, character_id, user_id)
-    return await long_casting_view(db, session, caster, combat, user_id=user_id, offset=offset, limit=limit)
+    return await long_casting_view(db, session, caster, combat, user_id=user_id, offset=offset, limit=limit, metamagic=metamagic)
 
 
 async def _execute(db, session_id, req, user_id, operation):

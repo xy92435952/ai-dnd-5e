@@ -20,6 +20,41 @@ beforeEach(() => {
   gameApi.pendingLongCasting.mockReturnValue(null)
 })
 
+it('waits for the selected range preview and sends exactly that learned option', async () => {
+  const options = [{ id: 'distant', label: '远程法术' }, { id: 'subtle', label: '精妙法术' }]
+  let resolvePreview
+  gameApi.longCastingView.mockImplementation((_s, _c, _o, option) => option
+    ? new Promise(resolve => { resolvePreview = resolve }) : Promise.resolve({ ...idle, metamagic_options: options, sorcery_points: 1 }))
+  gameApi.longCastingCommand.mockResolvedValue({ view: { ...progress,
+    casting: { ...progress.casting, metamagic: 'distant', sorcery_points_paid: 1 } } })
+  render(<LongCastingPanel {...props} />)
+  fireEvent.click(await screen.findByText('修复术 · 修补物品'))
+  fireEvent.change(screen.getByRole('combobox', { name: '修复术超魔' }), { target: { value: 'distant' } })
+  expect(screen.getByRole('button', { name: '开始修复术' })).toBeDisabled()
+  await waitFor(() => expect(gameApi.longCastingView).toHaveBeenLastCalledWith('save', 'hero', 0, 'distant'))
+  await act(async () => resolvePreview({ ...idle, metamagic: 'distant', metamagic_options: options, sorcery_points: 1 }))
+  fireEvent.click(screen.getByRole('radio'))
+  fireEvent.click(screen.getByRole('button', { name: '开始修复术' }))
+  await waitFor(() => expect(gameApi.longCastingCommand).toHaveBeenCalledWith('save', 'hero', 'user', 'start', {
+    spell_name: '5e_2014:spell:mending', target, metamagic: 'distant',
+  }))
+  expect(await screen.findByText(/已支付 1 点术法点/)).toHaveTextContent('续行不重复支付')
+})
+
+it('explains subtle material requirements and preserves server rejection before a new cast', async () => {
+  gameApi.longCastingView.mockImplementation(async (_s, _c, _o, option) => ({ ...idle,
+    metamagic: option || null, metamagic_options: [{ id: 'subtle', label: '精妙法术' }], sorcery_points: 0,
+    start_disabled_reason: option ? '需要1点术法点' : '此法术需要言语成分' }))
+  render(<LongCastingPanel {...props} />)
+  fireEvent.click(await screen.findByText('修复术 · 修补物品'))
+  fireEvent.change(screen.getByRole('combobox', { name: '修复术超魔' }), { target: { value: 'subtle' } })
+  await screen.findByText('需要1点术法点')
+  expect(screen.getByText(/材料仍须有效取用/)).toHaveTextContent('施法仍可能被反制')
+  fireEvent.click(screen.getByRole('radio'))
+  expect(screen.getByRole('button', { name: '开始修复术' })).toBeDisabled()
+  expect(gameApi.longCastingCommand).not.toHaveBeenCalled()
+})
+
 const reaction = { casting_id: 'peer-cast', pending_reaction_id: 'choice-1', expected_world_tick: 1,
   context: '有人正在施法，可选择反制。', options: [{ label: '反制法术（3环）', spell_slot_level: 3,
     cost: '反应 + 3环法术位', effect: '自动反制（仍可能被反制）' }] }

@@ -80,7 +80,7 @@ def _occupied_hands(caster, others):
     return occupied_casting_hands(caster, others)
 
 
-def plan_spell_material(caster, spell, *, others=(), target_ids=()) -> MaterialPlan | None:
+def plan_spell_material(caster, spell, *, others=(), target_ids=(), omit_verbal_somatic=False) -> MaterialPlan | None:
     from services.spell_component_service import validate_spell_components, component_definition
     definition = component_definition(spell)
     if definition and definition['spell_id'] == '5e_2014:spell:mending':
@@ -88,10 +88,19 @@ def plan_spell_material(caster, spell, *, others=(), target_ids=()) -> MaterialP
         validate_mending_state(caster)
         if ignores_mending_components(caster):
             return None
-    validate_spell_components(caster, spell, others=others)
+    if omit_verbal_somatic:
+        # Server-only option from a qualified paid/planned cast; material stays mandatory.
+        from services.spell_component_service import validate_component_parts
+        if definition is None:
+            raise HTTPException(409, '无法确认此法术的成分，不能应用精妙超魔。')
+        validate_component_parts(caster, [part for part in definition['components'] if part not in ('V', 'S')], others=others)
+    else:
+        validate_spell_components(caster, spell, others=others)
     requirement = material_requirement(spell)
     if requirement is None:
         return None
+    if omit_verbal_somatic:
+        requirement = {**requirement, 'components': [part for part in requirement['components'] if part not in ('V', 'S')]}
     equipment = deepcopy(field(caster, 'equipment', {}) or {})
     if not isinstance(equipment, dict):
         raise HTTPException(409, '背包材料记录无法识别，请先检查角色装备；未消耗本次施法资源。')
@@ -207,13 +216,13 @@ def material_status(caster, *, others=()):
     return status
 
 
-async def plan_session_spell_material(db, session, caster, spell, *, enemies=None, target_ids=()):
+async def plan_session_spell_material(db, session, caster, spell, *, enemies=None, target_ids=(), omit_verbal_somatic=False):
     from services.spell_component_service import component_definition
     if material_requirement(spell) is None and component_definition(spell) is None:
         return None
     from services.spell_component_service import session_component_others
     others = await session_component_others(db, session, enemies=enemies)
-    return plan_spell_material(caster, spell, others=others, target_ids=target_ids)
+    return plan_spell_material(caster, spell, others=others, target_ids=target_ids, omit_verbal_somatic=omit_verbal_somatic)
 
 
 def pay_spell_material(caster, plan):

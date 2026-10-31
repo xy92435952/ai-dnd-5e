@@ -77,7 +77,7 @@ async def test_long_casting_rejects_unimplemented_client_metamagic_without_silen
     state=await view(client,s,c,h)
     req=body(c,state,spell_name='Mending',target={'item_id':'key-1','break_id':'split'},metamagic=option)
     response=await client.post(f'/game/sessions/{s.id}/casting/start',headers=h,json=req)
-    assert response.status_code==422,response.text
+    assert response.status_code==(400 if option in ('distant','subtle') else 422),response.text
     for row in (s,c): await db_session.refresh(row)
     assert world_tick(s)==0 and c.class_resources['sorcery_points']==5 and not c.concentration
 

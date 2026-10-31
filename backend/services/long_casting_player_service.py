@@ -16,7 +16,7 @@ def knows_mending(caster):
         return False
 
 
-async def _blocked(db, session, caster, combat, user_id, row=None):
+async def _blocked(db, session, caster, combat, user_id, row=None, metamagic=None):
     from api.deps import assert_can_act
     from services.adjudication_service import assert_no_pending_adjudication
     from services.combat_boss_command_service import assert_no_pending_boss_window
@@ -57,14 +57,16 @@ async def _blocked(db, session, caster, combat, user_id, row=None):
             if any(other.phase == 'ready' and (not row or other.id != row.id) for other in state.adjudication.long_castings.values()):
                 return '队伍有已完成计时的法术，请先由对应角色确认结果。'
         if not row:
+            from services.mending_metamagic_service import validate_metamagic
+            validate_metamagic(caster, metamagic)
             from services.spell_material_service import plan_session_spell_material
-            await plan_session_spell_material(db, session, caster, SPELL)
+            await plan_session_spell_material(db, session, caster, SPELL, omit_verbal_somatic=metamagic == 'subtle')
     except HTTPException as exc:
         return str(exc.detail)
     return None
 
 
-async def long_casting_view(db, session, caster, combat, *, user_id, offset=0, limit=50):
+async def long_casting_view(db, session, caster, combat, *, user_id, offset=0, limit=50, metamagic=None):
     from services.combat_death_save_service import turn_token
     from services.long_casting_clock_service import world_tick
     from services.mending_candidate_service import mending_candidates
@@ -73,13 +75,25 @@ async def long_casting_view(db, session, caster, combat, *, user_id, offset=0, l
     row = next((row for row in reversed(rows) if row.phase in ACTIVE or row.counter_window), rows[-1] if rows else None)
     current = row if row and (row.phase in ACTIVE or row.counter_window) else None
     known = knows_mending(caster)
-    reason = await _blocked(db, session, caster, combat, user_id, current)
+    reason = await _blocked(db, session, caster, combat, user_id, current, metamagic)
     start_reason = ('请先继续或停止当前施法。' if current else None) or reason or (None if known else '该角色尚未学习修复术。')
-    targets, next_offset = await mending_candidates(db, session, caster, combat=combat, offset=offset, limit=limit) if known and not current else ([], None)
+    from services.mending_metamagic_service import range_feet
+    from services.metamagic_learning_service import known_options, OPTIONS
+    from services.metamagic_service import points
+    try:
+        learned = known_options(caster.char_class, caster.level, caster.class_resources)
+    except HTTPException:
+        learned = []  # Corrupt learning must not reveal extra targets or grant a cast.
+    choices = [{'id': option, 'label': OPTIONS[option]['label']} for option in ('distant', 'subtle') if option in learned]
+    qualified = metamagic is None or metamagic in learned
+    targets, next_offset = await mending_candidates(db, session, caster, combat=combat, offset=offset, limit=limit,
+        range_feet=range_feet(metamagic)) if known and not current and qualified else ([], None)
     progress = None
     if row:
         progress = {key: value for key, value in _snapshot(row).items() if key != 'result'}
         progress['spell_name'] = '修复术'
+        progress['metamagic'] = row.execution.metamagic if row.execution else None
+        progress['sorcery_points_paid'] = row.execution.sorcery_points_paid if row.execution else 0
         # A read never reconciles or commits a lost hold. The next explicit
         # command records interruption; do not expose private execution metadata.
         if current and current.phase in ACTIVE and not _concentrating(caster, current):
@@ -92,6 +106,7 @@ async def long_casting_view(db, session, caster, combat, *, user_id, offset=0, l
     reaction = await exploration_counter_view(db, session, caster) if not combat else None
     pending = pending_window(session) if not combat else None
     return {'character_id': str(caster.id), 'known': known,
+        'metamagic': metamagic, 'metamagic_options': choices, 'sorcery_points': points(caster) if learned else 0,
         'session_revision': int(session.session_revision or 0), 'combat_revision': int(session.combat_revision or 0),
         'clock': {'mode': 'combat' if combat else 'exploration', 'combat_id': str(combat.id) if combat else None,
             'expected_turn_token': turn_token(combat) if combat else None, 'expected_world_tick': None if combat else world_tick(session)},
