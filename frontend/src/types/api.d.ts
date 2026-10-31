@@ -1654,6 +1654,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/game/sessions/{session_id}/approach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approach */
+        post: operations["approach_game_sessions__session_id__approach_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/game/sessions/{session_id}/approach/{character_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Approach */
+        get: operations["get_approach_game_sessions__session_id__approach__character_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/game/sessions/{session_id}/casting/cancel": {
         parameters: {
             query?: never;
@@ -2378,6 +2412,102 @@ export interface components {
              */
             gender_label: string;
             portrait?: components["schemas"]["CharacterPortrait"];
+        };
+        /** ApproachCandidate */
+        ApproachCandidate: {
+            /** Blocked Reason */
+            blocked_reason?: string | null;
+            /** Distance Feet */
+            distance_feet?: number | null;
+            /** Movement Cost Feet */
+            movement_cost_feet?: number | null;
+            /** Name */
+            name: string;
+            /** Reaches This Step */
+            reaches_this_step: boolean;
+            target: components["schemas"]["ApproachTarget"];
+            /** Within Touch */
+            within_touch: boolean;
+        };
+        /** ApproachCommand */
+        ApproachCommand: {
+            /** Character Id */
+            character_id: string;
+            /** Expected Session Revision */
+            expected_session_revision: number;
+            /** Expected World Tick */
+            expected_world_tick: number;
+            /**
+             * Mode
+             * @default walk
+             * @enum {string}
+             */
+            mode: "walk" | "crawl";
+            /** Request Id */
+            request_id: string;
+            target: components["schemas"]["ApproachTarget"];
+        };
+        /** ApproachResult */
+        ApproachResult: {
+            /** Distance Feet */
+            distance_feet: number;
+            /** Elapsed Seconds */
+            elapsed_seconds: number;
+            /** Movement Cost Feet */
+            movement_cost_feet: number;
+            /** Narration */
+            narration: string;
+            /** Reached */
+            reached: boolean;
+            /** Request Id */
+            request_id: string;
+            /** Session Revision */
+            session_revision: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "moved" | "already_close" | "interrupted";
+            /** Target Name */
+            target_name: string;
+        };
+        /** ApproachTarget */
+        ApproachTarget: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "world" | "character";
+        };
+        /** ApproachView */
+        ApproachView: {
+            /** Available */
+            available: boolean;
+            /** Character Id */
+            character_id: string;
+            /** Continuing Cast */
+            continuing_cast: boolean;
+            /** Disabled Reason */
+            disabled_reason?: string | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "walk" | "crawl";
+            /** Next Offset */
+            next_offset?: number | null;
+            /** Session Revision */
+            session_revision: number;
+            /** Speed Feet */
+            speed_feet: number;
+            /** Stands Up */
+            stands_up: boolean;
+            /** Targets */
+            targets?: components["schemas"]["ApproachCandidate"][];
+            /** World Tick */
+            world_tick: number;
         };
         /** ArtBriefRequest */
         ArtBriefRequest: {
@@ -9047,6 +9177,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlayerActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approach_game_sessions__session_id__approach_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproachCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApproachResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_approach_game_sessions__session_id__approach__character_id__get: {
+        parameters: {
+            query?: {
+                mode?: "walk" | "crawl";
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                session_id: string;
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApproachView"];
                 };
             };
             /** @description Validation Error */

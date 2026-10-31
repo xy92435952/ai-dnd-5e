@@ -90,14 +90,14 @@ async def interrupt_casts_for_events(db, session, event_ids):
     _save_enemies(session, enemies)
 
 
-async def advance_clock_interval(db, session, source_id, *, casting=False, activity_id=None, **time_options):
+async def advance_clock_interval(db, session, source_id, *, casting=False, activity_id=None, interval_valid=None, **time_options):
     """Clock/events only. Combat must not tick every actor's conditions twice."""
     from services.world_state_service import advance_world_time
     timing = advance_world_time(session, 0, source_action_id=source_id, casting=casting, coordinated=True,
                                 activity_id=activity_id, **time_options)
     await interrupt_casts_for_events(db, session, timing['event_ids'])
-    if timing['interrupted']:
-        return {**timing, 'elapsed_rounds': 0, 'world_tick': world_tick(session)}
+    if timing['interrupted'] or interval_valid is not None and not interval_valid():
+        return {**timing, 'interrupted': True, 'elapsed_rounds': 0, 'world_tick': world_tick(session)}
     state = read_gameplay_state(session)
     rounds = state.world.clock.subminute_rounds + 1
     state.world.clock.subminute_rounds = rounds % 10

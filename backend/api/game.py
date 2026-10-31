@@ -12,6 +12,7 @@
 from fastapi import APIRouter
 
 from api.game_routes import actions, campaign, checks, controllers, encounters, exploration_reactions, loot, sessions, long_casting
+from api.game_routes import exploration_approach
 from schemas.game_requests import (
     AITakeoverRequest,
     ClaimLootRequest,
@@ -48,6 +49,7 @@ router.include_router(encounters.router)
 router.include_router(exploration_reactions.router)
 router.include_router(controllers.router)
 router.include_router(long_casting.router)
+router.include_router(exploration_approach.router)
 
 create_session = sessions.create_session
 list_sessions = sessions.list_sessions

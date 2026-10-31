@@ -349,6 +349,278 @@
         "title": "AppearanceUpdate",
         "type": "object"
       },
+      "ApproachCandidate": {
+        "properties": {
+          "blocked_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Reason"
+          },
+          "distance_feet": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance Feet"
+          },
+          "movement_cost_feet": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Movement Cost Feet"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "reaches_this_step": {
+            "title": "Reaches This Step",
+            "type": "boolean"
+          },
+          "target": {
+            "$ref": "#/components/schemas/ApproachTarget"
+          },
+          "within_touch": {
+            "title": "Within Touch",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "target",
+          "name",
+          "within_touch",
+          "reaches_this_step"
+        ],
+        "title": "ApproachCandidate",
+        "type": "object"
+      },
+      "ApproachCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "character_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Character Id",
+            "type": "string"
+          },
+          "expected_session_revision": {
+            "minimum": 0.0,
+            "title": "Expected Session Revision",
+            "type": "integer"
+          },
+          "expected_world_tick": {
+            "minimum": 0.0,
+            "title": "Expected World Tick",
+            "type": "integer"
+          },
+          "mode": {
+            "default": "walk",
+            "enum": [
+              "walk",
+              "crawl"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/ApproachTarget"
+          }
+        },
+        "required": [
+          "request_id",
+          "character_id",
+          "target",
+          "expected_world_tick",
+          "expected_session_revision"
+        ],
+        "title": "ApproachCommand",
+        "type": "object"
+      },
+      "ApproachResult": {
+        "properties": {
+          "distance_feet": {
+            "title": "Distance Feet",
+            "type": "integer"
+          },
+          "elapsed_seconds": {
+            "title": "Elapsed Seconds",
+            "type": "integer"
+          },
+          "movement_cost_feet": {
+            "title": "Movement Cost Feet",
+            "type": "number"
+          },
+          "narration": {
+            "title": "Narration",
+            "type": "string"
+          },
+          "reached": {
+            "title": "Reached",
+            "type": "boolean"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "session_revision": {
+            "title": "Session Revision",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "moved",
+              "already_close",
+              "interrupted"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "target_name": {
+            "title": "Target Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "status",
+          "target_name",
+          "reached",
+          "distance_feet",
+          "movement_cost_feet",
+          "elapsed_seconds",
+          "narration",
+          "session_revision"
+        ],
+        "title": "ApproachResult",
+        "type": "object"
+      },
+      "ApproachTarget": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "world",
+              "character"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "title": "ApproachTarget",
+        "type": "object"
+      },
+      "ApproachView": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "character_id": {
+            "title": "Character Id",
+            "type": "string"
+          },
+          "continuing_cast": {
+            "title": "Continuing Cast",
+            "type": "boolean"
+          },
+          "disabled_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Disabled Reason"
+          },
+          "mode": {
+            "enum": [
+              "walk",
+              "crawl"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          },
+          "session_revision": {
+            "title": "Session Revision",
+            "type": "integer"
+          },
+          "speed_feet": {
+            "title": "Speed Feet",
+            "type": "integer"
+          },
+          "stands_up": {
+            "title": "Stands Up",
+            "type": "boolean"
+          },
+          "targets": {
+            "items": {
+              "$ref": "#/components/schemas/ApproachCandidate"
+            },
+            "title": "Targets",
+            "type": "array"
+          },
+          "world_tick": {
+            "title": "World Tick",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "character_id",
+          "session_revision",
+          "world_tick",
+          "available",
+          "mode",
+          "speed_feet",
+          "stands_up",
+          "continuing_cast"
+        ],
+        "title": "ApproachView",
+        "type": "object"
+      },
       "ArtBriefRequest": {
         "properties": {
           "description": {
@@ -14082,6 +14354,146 @@
           }
         },
         "summary": "Ai Takeover Action",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/approach": {
+      "post": {
+        "operationId": "approach_game_sessions__session_id__approach_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproachCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApproachResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Approach",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/approach/{character_id}": {
+      "get": {
+        "operationId": "get_approach_game_sessions__session_id__approach__character_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "mode",
+            "required": false,
+            "schema": {
+              "default": "walk",
+              "enum": [
+                "walk",
+                "crawl"
+              ],
+              "title": "Mode",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApproachView"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Approach",
         "tags": [
           "game"
         ]
