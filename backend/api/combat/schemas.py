@@ -131,6 +131,7 @@ class ReactionRequest(BaseModel):
     ready_spell_target_ids: Optional[list[str]] = Field(default=None, min_length=1, max_length=6)
     gwf_dice: Optional[list[StrictInt]] = Field(default=None, min_length=1, max_length=40)
     spell_slot_level: Optional[StrictInt] = Field(default=None, ge=1, le=9)
+    rebuke_source: Optional[Literal['infernal_legacy']] = None
     attack_maneuver: Optional[Literal['none', 'precision', 'lunging']] = None
     maneuver_distance_ft: Optional[Literal[0, 5, 10, 15]] = None
     maneuver_item_key: Optional[str] = Field(default=None, min_length=1, max_length=100)
@@ -140,6 +141,9 @@ class ReactionRequest(BaseModel):
 
     @model_validator(mode="after")
     def server_bardic_dice(self):
+        if self.rebuke_source is not None and (self.reaction_type != 'hellish_rebuke'
+                or self.spell_slot_level not in (None, 2)):
+            raise ValueError('地狱传承仅可用于固定二环地狱斥责')
         if self.ready_spell_target_ids is not None and self.reaction_type != 'ready_spell':
             raise ValueError('只有释放准备法术时可以指定额外目标')
         if (self.reaction_type == 'gwf_reroll') != (self.gwf_dice is not None):

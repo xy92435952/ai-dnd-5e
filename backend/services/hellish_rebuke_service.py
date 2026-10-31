@@ -1,7 +1,7 @@
-"""2014 learned Hellish Rebuke: slot choice and paid enemy damage.
+"""2014 Hellish Rebuke: explicit spell-slot or Infernal Legacy payment.
 
 Source: https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spells#HellishRebuke
-Racial free uses and other rules editions are separate from this slot path.
+Infernal Legacy: https://www.dndbeyond.com/sources/dnd/basic-rules-2014/races#TieflingTraits
 """
 from copy import deepcopy
 
@@ -10,6 +10,28 @@ from fastapi import HTTPException
 from services.combat_core_spell_service import field
 from services.combat_reaction_service import SLOT_LEVELS
 from services.dnd_rules import roll_dice
+
+INFERNAL_REBUKE_USED = 'infernal_legacy_rebuke_used'
+
+
+def has_infernal_rebuke(caster):
+    # Only the project's PHB race, never a fuzzy match for an expanded lineage.
+    return (str(field(caster, 'race', '')).strip().lower() in {'tiefling', '提夫林'}
+        and int(field(caster, 'level', 1) or 1) >= 3)
+
+
+def infernal_rebuke_available(caster):
+    return has_infernal_rebuke(caster) and not (field(caster, 'class_resources', {}) or {}).get(INFERNAL_REBUKE_USED)
+
+
+def rebuke_save_dc(caster, payment):
+    from services.dnd_rules import get_effective_derived, proficiency_bonus
+    derived = get_effective_derived(caster)
+    if payment.get('rebuke_source') == 'infernal_legacy':
+        scores = field(caster, 'ability_scores', {}) or {}
+        cha = (derived.get('ability_modifiers') or {}).get('cha', (int(scores.get('cha', 10)) - 10) // 2)
+        return 8 + proficiency_bonus(int(field(caster, 'level', 1) or 1)) + int(cha)
+    return int(derived.get('spell_save_dc') or 13)
 
 
 def knows_rebuke(caster):
@@ -23,15 +45,27 @@ def rebuke_slots(caster):
     return [(key, level) for key, level in SLOT_LEVELS.items() if int(slots.get(key) or 0) > 0]
 
 
-def choose_rebuke_slot(caster, level=None):
+def choose_rebuke_slot(caster, level=None, *, source=None):
+    if source == 'infernal_legacy':
+        if level not in {None, 2}:
+            raise HTTPException(400, '地狱传承固定以二环施放地狱斥责。')
+        if not infernal_rebuke_available(caster):
+            raise HTTPException(400, '地狱传承不可用：需要3级提夫林且完成长休后尚未使用。')
+        return {'slot_used': None, 'slot_level': 2, 'rebuke_source': source,
+            'resource_key': INFERNAL_REBUKE_USED, 'uses_remaining': 0, 'spellcasting_ability': 'cha'}
+    if source is not None or not knows_rebuke(caster):
+        raise HTTPException(400, '法术位施放需要另外学会地狱斥责；种族次数不能转换为法术位施放。')
     choice = next((item for item in rebuke_slots(caster) if level is None or item[1] == level), None)
     if choice is None:
         raise HTTPException(400, '所选环级没有可用法术位。')
     return {'slot_used': choice[0], 'slot_level': choice[1]}
 
 
-def pay_rebuke(caster, level=None):
-    payment = choose_rebuke_slot(caster, level)
+def pay_rebuke(caster, level=None, *, source=None):
+    payment = choose_rebuke_slot(caster, level, source=source)
+    if source == 'infernal_legacy':
+        caster.class_resources = {**(caster.class_resources or {}), INFERNAL_REBUKE_USED: True}
+        return payment
     slots = dict(caster.spell_slots or {})
     slots[payment['slot_used']] -= 1
     caster.spell_slots = slots

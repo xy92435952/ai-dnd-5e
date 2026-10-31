@@ -152,7 +152,7 @@ def build_reaction_prompt(
                 ),
             })
 
-    from services.hellish_rebuke_service import knows_rebuke, rebuke_slots
+    from services.hellish_rebuke_service import knows_rebuke, rebuke_slots, infernal_rebuke_available
     if can_take_reaction(player_check) and knows_rebuke(player_check):
         available_reactions.extend({
             "id": "hellish_rebuke",
@@ -165,6 +165,12 @@ def build_reaction_prompt(
             "effect": f"对攻击者造成 {level + 1}d10 火焰伤害（敏捷豁免成功减半）",
             "damage_dice": f"{level + 1}d10",
         } for key, level in rebuke_slots(player_check))
+    if can_take_reaction(player_check) and infernal_rebuke_available(player_check):
+        available_reactions.append({'id': 'hellish_rebuke', 'type': 'hellish_rebuke',
+            'name': '地狱斥责（地狱传承·二环）', 'rebuke_source': 'infernal_legacy',
+            'spell_slot_level': 2, 'uses_remaining': 1, 'damage_dice': '3d10',
+            'cost': '反应 + 种族次数（长休恢复，不消耗法术位）',
+            'effect': '使用魅力：对攻击者造成3d10火焰伤害，敏捷豁免成功减半'})
 
     stage = pending_reaction.get("resolution_stage")
     if stage == "before_hit_confirmation":
@@ -254,6 +260,7 @@ def build_reaction_prompt(
             {
                 "type": reaction["type"],
                 **({"spell_slot_level": reaction["spell_slot_level"]} if reaction.get("spell_slot_level") else {}),
+                **({'rebuke_source': reaction['rebuke_source']} if reaction.get('rebuke_source') else {}),
                 "target_id": actor_id,
                 "character_id": str(player_check.id),
                 "label": f"{reaction['name']} - {reaction.get('effect', '')}".strip(" -"),

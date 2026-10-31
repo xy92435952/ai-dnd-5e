@@ -99,3 +99,12 @@ it('sends the selected Shield slot and keeps omitted legacy choices unchanged', 
   await gameApi.useReaction('s', 'shield', 'enemy', 'hero', { pendingReactionId: 'event', combatId: 'battle' })
   expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('spell_slot_level')
 })
+
+it('sends explicit Infernal Legacy without changing legacy slot requests', async () => {
+  await gameApi.useReaction('s', 'hellish_rebuke', 'enemy', 'hero', {
+    pendingReactionId: 'event', combatId: 'battle', spellSlotLevel: 2, rebukeSource: 'infernal_legacy',
+  })
+  expect(post.mock.calls.at(-1)[1]).toMatchObject({ rebuke_source: 'infernal_legacy', spell_slot_level: 2 })
+  await gameApi.useReaction('s', 'hellish_rebuke', 'enemy', 'hero', { pendingReactionId: 'event', combatId: 'battle' })
+  expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('rebuke_source')
+})

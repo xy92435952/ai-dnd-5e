@@ -104,7 +104,7 @@ def prompt(window, actor):
         'pending_reaction_id':window.reaction_id, 'combat_id':window.combat_id,
         'caster_id':frame.caster_id, 'reactor_character_id':str(actor.id), 'reactor_name':actor.name,
         'spell_name':name, 'spell_level':frame.spell_level, 'can_react':True,
-        'context':f'正在施放{name}（{frame.spell_level}环）。反制也能被反制；已经支付的法术位与反应保留。'
+        'context':f'正在施放{name}（{frame.spell_level}环）。反制也能被反制；已经支付的施法资源与反应保留。'
             + (' 你若使用反制，反应恢复前将无法释放准备法术。' if window.engine == 'ready' and str(actor.id) == window.caster_id else ''),
         'options':[{'type':'counterspell','label':f'反制法术（{level}环）','spell_slot_level':level,
             'target_id':frame.caster_id,'character_id':str(actor.id),'cost':f'反应 + {level}环法术位',

@@ -7113,6 +7113,18 @@
             ],
             "title": "Ready Spell Target Ids"
           },
+          "rebuke_source": {
+            "anyOf": [
+              {
+                "const": "infernal_legacy",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rebuke Source"
+          },
           "spell_slot_level": {
             "anyOf": [
               {

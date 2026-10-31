@@ -35,17 +35,20 @@ async def start_character_rebuke(db, *, session, combat, caster, target, req, pe
     """Caller has validated the original trigger, visibility and spell resources."""
     from services.movement_rebuke_counterspell_service import supports as supports_movement
     from services.ray_rebuke_counterspell_service import supports as supports_ray
-    if pending.get('active_after_damage_owner_id') or supports_movement(pending, combat) or supports_ray(pending, combat):
+    from services.rebuke_counterspell_service import supports_incoming
+    if (pending.get('active_after_damage_owner_id') or supports_movement(pending, combat)
+            or supports_ray(pending, combat) or supports_incoming(pending, combat)):
         from services.rebuke_counterspell_service import stage
         return await stage(db, session, combat, caster, target, req, pending, command_payload)
-    from services.hellish_rebuke_service import pay_rebuke
-    payment = pay_rebuke(caster, req.spell_slot_level)
+    from services.hellish_rebuke_service import pay_rebuke, rebuke_save_dc
+    payment = pay_rebuke(caster, req.spell_slot_level, source=req.rebuke_source)
     state = get_turn_state(combat, caster.id)
     record_reaction_spell(combat, caster.id, state)
     state.pop('pending_attack_reaction', None)
     save_turn_state(combat, caster.id, state)
     return await resolve_paid_character_rebuke(db, session=session, combat=combat, caster=caster,
-        target=target, req=req, pending=pending, command_payload=command_payload, payment=payment)
+        target=target, req=req, pending=pending, command_payload=command_payload, payment=payment,
+        spell_save_dc=rebuke_save_dc(caster, payment))
 
 
 async def resolve_paid_character_rebuke(db, *, session, combat, caster, target, req, pending, command_payload,

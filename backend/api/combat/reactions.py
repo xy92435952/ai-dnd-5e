@@ -971,8 +971,8 @@ async def _use_reaction(
         }
 
     elif req.reaction_type == "hellish_rebuke":
-        from services.hellish_rebuke_service import knows_rebuke, choose_rebuke_slot, pay_rebuke, resolve_paid_enemy_rebuke
-        if not knows_rebuke(player):
+        from services.hellish_rebuke_service import knows_rebuke, has_infernal_rebuke, choose_rebuke_slot, pay_rebuke, rebuke_save_dc, resolve_paid_enemy_rebuke
+        if not knows_rebuke(player) and not has_infernal_rebuke(player):
             raise HTTPException(400, "You have not learned Hellish Rebuke")
         from services.combat_incoming_attack_service import incoming_damage_source
         attacker = await incoming_damage_source(db, session, req.target_id)
@@ -983,7 +983,7 @@ async def _use_reaction(
             combat=combat, caster_conditions=(attacker.get('conditions', []) if isinstance(attacker, dict) else attacker.conditions or []))
         if not eligibility["can_counterspell"]:
             raise HTTPException(400, "Hellish Rebuke requires seeing the attacker within 60 feet")
-        choose_rebuke_slot(player, req.spell_slot_level)
+        choose_rebuke_slot(player, req.spell_slot_level, source=req.rebuke_source)
         if isinstance(attacker, dict):
             from services.rebuke_counterspell_service import stage, supports_incoming
             from services.movement_rebuke_counterspell_service import supports as supports_movement
@@ -999,14 +999,16 @@ async def _use_reaction(
             from services.combat_reaction_spell_save_service import start_character_rebuke
             from services.movement_rebuke_counterspell_service import supports as supports_movement
             from services.ray_rebuke_counterspell_service import supports as supports_ray
-            movement_rebuke = supports_movement(pending_reaction, combat) or supports_ray(pending_reaction, combat)
+            from services.rebuke_counterspell_service import supports_incoming
+            staged_rebuke = (supports_movement(pending_reaction, combat) or supports_ray(pending_reaction, combat)
+                or supports_incoming(pending_reaction, combat))
             response = await start_character_rebuke(db, session=session, combat=combat, caster=player,
                 target=attacker, req=req, pending=pending_reaction, command_payload=reaction_payload)
-            if movement_rebuke:
+            if staged_rebuke:
                 await commit_revisioned(db, session, session_changed=True, combat_changed=True)
                 await _broadcast_combat(session, combat, CombatUpdate(**response), db=db)
             return await _project_ai_control_prompts_for_user(db, session, user_id, response)
-        rebuke_payment = pay_rebuke(player, req.spell_slot_level)
+        rebuke_payment = pay_rebuke(player, req.spell_slot_level, source=req.rebuke_source)
 
         record_reaction_spell(combat, player_id, ts)
         ts.pop("pending_attack_reaction", None)
@@ -1014,7 +1016,7 @@ async def _use_reaction(
 
         reaction_effect, damaged_enemy_state, rebuke_dice, narration = await resolve_paid_enemy_rebuke(
             db, session, player, req.target_id, slot_level=rebuke_payment['slot_level'],
-            spell_save_dc=int(derived.get('spell_save_dc') or 13))
+            spell_save_dc=rebuke_save_dc(player, rebuke_payment))
         reaction_effect.update(rebuke_payment)
         reaction_target_name = reaction_effect['target']
         enemies = list((session.game_state or {}).get('enemies', []))

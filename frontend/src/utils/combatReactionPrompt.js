@@ -27,12 +27,14 @@ export function normalizeReactionOptions(prompt = {}) {
     damage_prevented: reaction.damage_prevented,
     die: reaction.die,
     ...(reaction.spell_slot_level != null ? { spell_slot_level: reaction.spell_slot_level } : {}),
+    ...(reaction.rebuke_source ? { rebuke_source: reaction.rebuke_source } : {}),
   }))
 
   return rawOptions.map(option => {
     const reaction = (option.spell_slot_level != null
       ? reactions.find(item => (item.type === option.type || item.id === option.type)
-        && item.spell_slot_level === option.spell_slot_level)
+        && item.spell_slot_level === option.spell_slot_level
+        && item.rebuke_source === option.rebuke_source)
       : reactionsByType.get(option.type)) || {}
     const enriched = {
       ...option,

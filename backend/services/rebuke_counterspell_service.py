@@ -14,10 +14,9 @@ from services.combat_death_save_service import turn_token
 from services.combat_reaction_spell_timing_service import record_reaction_spell
 from services.combat_temporary_hp_service import build_character_target_state
 from services.combat_turn_state_service import get_turn_state, save_turn_state
-from services.dnd_rules import get_effective_derived
 from services.retaliation_defense_counterspell_service import identity
 from services.state_revision_service import COMBAT_BATCH_KEY, atomic_combat_batch
-from services.hellish_rebuke_service import pay_rebuke, resolve_paid_enemy_rebuke
+from services.hellish_rebuke_service import pay_rebuke, rebuke_save_dc, resolve_paid_enemy_rebuke
 from services.combat_core_spell_service import field
 
 
@@ -73,10 +72,10 @@ async def stage(db, session, combat, caster, target, req, incoming, payload):
             or incoming.get('pending_attack_id') != (frame.get('pending') or {}).get('pending_attack_id')
             or str(field(target, 'id')) != incoming.get('attacker_id')):
         raise HTTPException(409, '地狱斥责所属原攻击已经改变，请刷新。')
-    if not owner and not movement and (not isinstance(target, dict) or not supports_incoming(incoming, combat)):
+    if not owner and not movement and not supports_incoming(incoming, combat):
         raise HTTPException(409, '地狱斥责所属伤害流程已改变，请刷新。')
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
-        payment = pay_rebuke(caster, req.spell_slot_level)
+        payment = pay_rebuke(caster, req.spell_slot_level, source=req.rebuke_source)
         cast_id = str(uuid4())
         window = InstantCounterWindow(engine='defense', combat_id=str(combat.id), turn_token=turn_token(combat),
             caster_id=str(caster.id), pending_spell_id=cast_id, pending_snapshot=deepcopy(incoming),
@@ -84,7 +83,7 @@ async def stage(db, session, combat, caster, target, req, incoming, payload):
                 'parent_id': owner, 'parent_frame': identity(frame), 'payment': payment,
                 'target_is_enemy': isinstance(target, dict),
                 'actor_name': caster.name, 'target_id': str(field(target, 'id')), 'request': req.model_dump(),
-                'spell_save_dc': int(get_effective_derived(caster).get('spell_save_dc') or 13),
+                'spell_save_dc': rebuke_save_dc(caster, payment),
                 'origin': {'receipt_key': f'reaction:{req.pending_reaction_id}', 'payload': deepcopy(payload)}, **movement},
             stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(caster.id), side='party',
                 spell_name='Hellish Rebuke', spell_level=payment['slot_level'])])
@@ -167,7 +166,7 @@ async def resolve_cast(db, session, combat, window, *, initial=False):
                         caster=caster, target=target, req=req, pending=incoming, command_payload=origin['payload'],
                         spell_save_dc=context['spell_save_dc'], payment=payment)
             else:
-                response['narration'] = ('地狱斥责被反制，未产生伤害；保留已付反应与法术位。'
+                response['narration'] = ('地狱斥责被反制，未产生伤害；保留已付反应与施法资源。'
                     if window.outcome == 'countered' else '地狱斥责已失效，结束本次等待；保留已付资源。')
                 db.add(GameLog(session_id=session.id, role='system', log_type='combat', content=response['narration'],
                     dice_result={**effect, 'counterspelled': window.outcome == 'countered', 'cancelled': window.outcome == 'cancelled'}))

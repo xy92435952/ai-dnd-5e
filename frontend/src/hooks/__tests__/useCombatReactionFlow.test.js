@@ -639,6 +639,20 @@ describe('reaction command lifecycle', () => {
     expect(useReaction.mock.calls[1]).toEqual(original)
   })
 
+  it('retries the exact racial source after remount even if the player clicks a spell slot', async () => {
+    useReaction.mockRejectedValueOnce(new Error('network'))
+    const first = renderHook(() => useCombatReactionFlow(props()))
+    await act(async () => first.result.current.handleReaction('hellish_rebuke', null, 'hero', {
+      spell_slot_level: 2, rebuke_source: 'infernal_legacy',
+    }))
+    const original = useReaction.mock.calls[0]
+    expect(original[4]).toMatchObject({ rebukeSource: 'infernal_legacy', spellSlotLevel: 2 })
+    first.unmount()
+    const restored = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: null })))
+    await act(async () => restored.result.current.handleReaction('hellish_rebuke', null, 'hero', { spell_slot_level: 2 }))
+    expect(useReaction.mock.calls[1]).toEqual(original)
+  })
+
   it.each(['none', 'precision', 'lunging'])('retains the %s launch choice after a lost response and remount', async attackManeuver => {
     useReaction.mockRejectedValueOnce(new Error('network'))
     const first = renderHook(() => useCombatReactionFlow(props()))

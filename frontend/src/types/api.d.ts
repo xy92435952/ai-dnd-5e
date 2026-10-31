@@ -5063,6 +5063,8 @@ export interface components {
             reaction_type: string;
             /** Ready Spell Target Ids */
             ready_spell_target_ids?: string[] | null;
+            /** Rebuke Source */
+            rebuke_source?: "infernal_legacy" | null;
             /** Spell Slot Level */
             spell_slot_level?: number | null;
             /** Target Id */

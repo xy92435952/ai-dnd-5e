@@ -265,3 +265,13 @@ it('keeps same-spell slot choices paired with their own resource costs', () => {
   expect(normalizeReactionOptions({ available_reactions }).map(option => option.spell_slot_level)).toEqual([1, 4])
   expect(normalizeReactionOptions({ available_reactions, options: [{ type: 'shield' }] })[0].cost).toBe('1环法术位')
 })
+
+it('distinguishes racial and learned Rebuke at the same spell level', () => {
+  const available_reactions = [
+    { type: 'hellish_rebuke', spell_slot_level: 2, name: '法术位二环', cost: '二环法术位' },
+    { type: 'hellish_rebuke', spell_slot_level: 2, rebuke_source: 'infernal_legacy', name: '地狱传承', cost: '种族次数' },
+  ]
+  const options = available_reactions.map(({ type, spell_slot_level, rebuke_source }) => ({ type, spell_slot_level, ...(rebuke_source ? { rebuke_source } : {}) }))
+  expect(normalizeReactionOptions({ available_reactions, options }).map(x => x.cost)).toEqual(['二环法术位', '种族次数'])
+  expect(normalizeReactionOptions({ available_reactions })[1]).toMatchObject({ rebuke_source: 'infernal_legacy', cost: '种族次数' })
+})
