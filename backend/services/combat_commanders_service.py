@@ -303,12 +303,13 @@ async def finish_commanders_reaction(db, *, session_id, req, user_id, resolve_re
         return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
     if req.combat_id != frame['combat_id'] or frame['turn_token'] != turn_token(combat):
         raise HTTPException(409, '指挥攻击所属战斗或回合已改变，请刷新。')
+    saved_check = get_turn_state(combat, req.character_id).get('pending_indomitable') or {}
+    rebuke_check = ((saved_check.get('continuation') or {}).get('pending_hit') or {}).get('reaction_spell_origin')
     from services.state_revision_service import COMBAT_BATCH_KEY
     with nullcontext() if internal or db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         response = await resolve_reaction(session_id, req, db, user_id)
         frame = deepcopy(get_turn_state(combat, source_id)[FRAME])
-        if 'receipts' in frame:
-            frame['receipts'].append({'key': key, 'actor_id': req.character_id, 'payload': payload})
+        frame.setdefault('receipts', []).append({'key': key, 'actor_id': req.character_id, 'payload': payload})
         if frame['phase'] == 'weapon_dice_resolved' or (frame['phase'] == 'before_attack' and frame['protection'].get('resolved')):
             from api.combat.schemas import ReactionRequest
             actor = await db.get(Character, frame['actor_id'])
@@ -366,7 +367,7 @@ async def finish_commanders_reaction(db, *, session_id, req, user_id, resolve_re
             if incoming and target:
                 target_state = {**incoming['target_state'], **build_character_target_state(target)}
                 incoming['target_state'] = target_state
-                check = response.get('concentration_check')
+                check = None if rebuke_check else response.get('concentration_check')
                 if check and req.character_id == str(target.id):
                     incoming['concentration_check'] = deepcopy(check)
                 retaliation = target_state.get('retaliation')

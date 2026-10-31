@@ -154,6 +154,8 @@ async def _finish_riposte_protection(session_id, req, db, user_id, *, resolve_re
     actor_id, frame = frames[0]
     if req.combat_id != frame['combat_id'] or frame['turn_token'] != turn_token(combat):
         raise HTTPException(409, '反击所属战斗或回合已改变，请刷新。')
+    check = get_turn_state(combat, req.character_id).get('pending_indomitable') or {}
+    rebuke_check = ((check.get('continuation') or {}).get('pending_hit') or {}).get('reaction_spell_origin')
     response = await resolve_reaction(session_id, req, db, user_id)
     frame = deepcopy(get_turn_state(combat, actor_id)[FRAME])
     frame['receipts'].append({'key': key, 'actor_id': req.character_id, 'payload': payload})
@@ -176,13 +178,15 @@ async def _finish_riposte_protection(session_id, req, db, user_id, *, resolve_re
     projected = await project_pending_reactions(db, combat)
     prompts = []
     for state in projected.values():
-        for name in ('pending_weapon_dice', 'pending_protection', 'pending_attack_reaction', 'pending_spell_reaction', 'pending_indomitable'):
+        for name in ('pending_weapon_dice', 'pending_protection', 'pending_attack_reaction', 'pending_spell_reaction', 'pending_indomitable', 'pending_reaction_save'):
             pending = state.get(name) or {}
-            saved_origin = pending.get('riposte_origin') or ((pending.get('continuation') or {}).get('pending_hit') or {}).get('riposte_origin') or {}
+            saved_origin = (pending.get('riposte_origin') or (pending.get('continuation') or {}).get('riposte_origin')
+                or ((pending.get('continuation') or {}).get('pending_hit') or {}).get('riposte_origin')
+                or (((pending.get('continuation') or {}).get('pending_hit') or {}).get('reaction_spell_origin') or {}).get('riposte_origin') or {})
             if pending.get('instant_spell_id'):
                 from services.instant_counterspell_service import windows
                 window = windows(session).get(pending['instant_spell_id'])
-                if window and window.cast_state.get('parent_kind') == 'riposte_hit':
+                if window and window.cast_state.get('parent_kind') in {'riposte_hit', 'riposte_rebuke'}:
                     saved_origin = window.pending_snapshot.get('riposte_origin') or {}
             if (name == 'pending_protection' and pending.get('parent_kind') == 'riposte'
                     and pending.get('attacker_id') == actor_id) or saved_origin.get('key') == origin['key'] or (
@@ -196,7 +200,7 @@ async def _finish_riposte_protection(session_id, req, db, user_id, *, resolve_re
         target = await db.get(Character, frame['target_id'])
         if target and str(target.session_id) == str(session.id):
             await refresh_riposte_receipt(db, session, combat, origin, reactor_id=req.character_id,
-                concentration_check=response.get('concentration_check'))
+                concentration_check=None if rebuke_check else response.get('concentration_check'))
     waiting = {'pending_save': bool(prompts), 'reaction_prompt': prompt,
         'pending_counterspell': bool(prompt and prompt.get('instant_spell_id')),
         'awaiting_attack': frame['phase'] in {'before_attack', 'weapon_dice'}, 'combat_revision': combat_revision_after_commit(db, session)}

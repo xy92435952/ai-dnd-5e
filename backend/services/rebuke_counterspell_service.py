@@ -36,6 +36,12 @@ def supports_incoming(incoming, combat):
 
 def parent_matches(combat, window):
     context = window.cast_state
+    if context.get('parent_kind') == 'riposte_rebuke':
+        from services.riposte_defense_counterspell_service import parent_matches as maneuver_matches
+        return maneuver_matches(combat, window)
+    if context.get('parent_kind') == 'commanders_rebuke':
+        from services.commanders_defense_counterspell_service import parent_matches as maneuver_matches
+        return maneuver_matches(combat, window)
     if context.get('parent_kind') == 'legendary_rebuke':
         from services.legendary_defense_counterspell_service import parent_matches as boss_matches
         return boss_matches(combat, window)
@@ -65,6 +71,9 @@ async def stage(db, session, combat, caster, target, req, incoming, payload):
     from services.legendary_rebuke_counterspell_service import supports as supports_boss, capture_parent as capture_boss
     if supports_boss(incoming, combat):
         movement = capture_boss(session, combat, incoming, payload)
+    from services.maneuver_rebuke_counterspell_service import supports as supports_maneuver, capture_parent as capture_maneuver
+    if supports_maneuver(incoming, combat):
+        movement = capture_maneuver(session, combat, incoming, payload)
     owner = incoming.get('active_after_damage_owner_id')
     frame = (get_turn_state(combat, owner).get(FRAME) or {}) if owner else {}
     if owner and (incoming.get('resolution_stage') != 'after_damage'
@@ -99,6 +108,12 @@ async def stage(db, session, combat, caster, target, req, incoming, payload):
 
 
 async def continue_cast(db, session, combat, window, *, initial=False):
+    if window.cast_state.get('parent_kind') == 'riposte_rebuke':
+        from services.riposte_defense_counterspell_service import continue_cast as continue_maneuver
+        return await continue_maneuver(db, session, combat, window)
+    if window.cast_state.get('parent_kind') == 'commanders_rebuke':
+        from services.commanders_defense_counterspell_service import continue_cast as continue_maneuver
+        return await continue_maneuver(db, session, combat, window)
     if window.cast_state.get('parent_kind') == 'legendary_rebuke':
         from services.legendary_defense_counterspell_service import continue_cast as continue_boss
         return await continue_boss(db, session, combat, window)

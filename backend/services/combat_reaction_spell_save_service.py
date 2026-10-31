@@ -36,8 +36,9 @@ async def start_character_rebuke(db, *, session, combat, caster, target, req, pe
     from services.movement_rebuke_counterspell_service import supports as supports_movement
     from services.ray_rebuke_counterspell_service import supports as supports_ray
     from services.rebuke_counterspell_service import supports_incoming
+    from services.maneuver_rebuke_counterspell_service import supports as supports_maneuver
     if (pending.get('active_after_damage_owner_id') or supports_movement(pending, combat)
-            or supports_ray(pending, combat) or supports_incoming(pending, combat)):
+            or supports_ray(pending, combat) or supports_incoming(pending, combat) or supports_maneuver(pending, combat)):
         from services.rebuke_counterspell_service import stage
         return await stage(db, session, combat, caster, target, req, pending, command_payload)
     from services.hellish_rebuke_service import pay_rebuke, rebuke_save_dc
@@ -61,7 +62,8 @@ async def resolve_paid_character_rebuke(db, *, session, combat, caster, target, 
         'pending_reaction_id': req.pending_reaction_id, 'damage_roll': roll_dice(f"{payment['slot_level'] + 1}d10"),
         'dc': int(spell_save_dc if spell_save_dc is not None else get_effective_derived(caster).get('spell_save_dc') or 13),
         'movement_owner_id': pending.get('movement_owner_id')}
-    for key in ('active_after_damage_owner_id', 'pending_attack_id', 'ray_after_origin'):
+    for key in ('active_after_damage_owner_id', 'pending_attack_id', 'ray_after_origin',
+            'active_miss_owner_id', 'riposte_origin', 'commanders_origin'):
         if key in pending:
             event[key] = pending[key]
     save = await roll_spell_save(db, [], target.id, save_ability='dex', spell_save_dc=event['dc'],

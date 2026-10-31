@@ -1000,8 +1000,9 @@ async def _use_reaction(
             from services.movement_rebuke_counterspell_service import supports as supports_movement
             from services.ray_rebuke_counterspell_service import supports as supports_ray
             from services.rebuke_counterspell_service import supports_incoming
+            from services.maneuver_rebuke_counterspell_service import supports as supports_maneuver
             staged_rebuke = (supports_movement(pending_reaction, combat) or supports_ray(pending_reaction, combat)
-                or supports_incoming(pending_reaction, combat))
+                or supports_incoming(pending_reaction, combat) or supports_maneuver(pending_reaction, combat))
             response = await start_character_rebuke(db, session=session, combat=combat, caster=player,
                 target=attacker, req=req, pending=pending_reaction, command_payload=reaction_payload)
             if staged_rebuke:
