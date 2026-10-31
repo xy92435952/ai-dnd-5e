@@ -149,8 +149,8 @@ class ReactionRequest(BaseModel):
             raise ValueError('自动反应必须绑定当前反击触发事件')
         if self.attack_maneuver is not None and self.reaction_type not in {'ready_attack', 'opportunity_attack'}:
             raise ValueError('只有发动准备或借机武器攻击时可以选择攻击前战技')
-        if self.spell_slot_level is not None and self.reaction_type not in ('shield', 'counterspell'):
-            raise ValueError('目前只有护盾术或反制法术反应可以指定法术位环级')
+        if self.spell_slot_level is not None and self.reaction_type not in ('shield', 'counterspell', 'hellish_rebuke'):
+            raise ValueError('目前只有护盾术、反制法术或地狱斥责反应可以指定法术位环级')
         if self.reaction_type == 'counterspell' and self.spell_slot_level is not None and self.spell_slot_level < 3:
             raise ValueError('反制法术至少需要三环法术位')
         if self.evasive_footwork is not None and self.reaction_type != 'maneuver_move':

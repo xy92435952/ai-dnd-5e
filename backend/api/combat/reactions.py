@@ -22,7 +22,6 @@ from api.deps import (
 )
 from services.combat_service import CombatService
 from services.spell_service import spell_service
-from services.combat_legendary_resistance_service import maybe_use_legendary_resistance
 from services.dnd_rules import roll_dice, _normalize_class
 from services.combat_narrator import narrate_action, narrate_batch
 from services.combat_reaction_service import (
@@ -31,8 +30,6 @@ from services.combat_reaction_service import (
     calculate_counterspell_result,
     calculate_cutting_words_damage_prevention,
     calculate_cutting_words_prevention,
-    calculate_hellish_rebuke_damage,
-    calculate_reaction_save,
     calculate_shield_prevention,
     calculate_uncanny_dodge_prevention,
     character_knows_absorb_elements,
@@ -972,9 +969,8 @@ async def _use_reaction(
         }
 
     elif req.reaction_type == "hellish_rebuke":
-        # Learned spell with an ordinary 1st-level slot; racial uses are separate.
-        known = set(player.known_spells or []) | set(player.prepared_spells or [])
-        if "Hellish Rebuke" not in known and "hellish_rebuke" not in known:
+        from services.hellish_rebuke_service import knows_rebuke, choose_rebuke_slot, pay_rebuke, resolve_paid_enemy_rebuke
+        if not knows_rebuke(player):
             raise HTTPException(400, "You have not learned Hellish Rebuke")
         from services.combat_incoming_attack_service import incoming_damage_source
         attacker = await incoming_damage_source(db, session, req.target_id)
@@ -985,79 +981,31 @@ async def _use_reaction(
             combat=combat, caster_conditions=(attacker.get('conditions', []) if isinstance(attacker, dict) else attacker.conditions or []))
         if not eligibility["can_counterspell"]:
             raise HTTPException(400, "Hellish Rebuke requires seeing the attacker within 60 feet")
-        slots = dict(player.spell_slots or {})
-        if slots.get("1st", 0) <= 0:
-            raise HTTPException(400, "没有可用的1环法术位")
+        choose_rebuke_slot(player, req.spell_slot_level)
+        if isinstance(attacker, dict):
+            from services.rebuke_counterspell_service import stage, supports_incoming
+            if supports_incoming(pending_reaction, combat):
+                response = await stage(db, session, combat, player, attacker, req, pending_reaction, reaction_payload)
+                await commit_revisioned(db, session, session_changed=True, combat_changed=True)
+                await _broadcast_combat(session, combat, CombatUpdate(**response), db=db)
+                return await _project_ai_control_prompts_for_user(db, session, user_id, response)
         if isinstance(attacker, Character):
             from services.combat_reaction_spell_save_service import start_character_rebuke
             response = await start_character_rebuke(db, session=session, combat=combat, caster=player,
                 target=attacker, req=req, pending=pending_reaction, command_payload=reaction_payload)
             return await _project_ai_control_prompts_for_user(db, session, user_id, response)
-        slots["1st"] -= 1
-        player.spell_slots = slots
+        rebuke_payment = pay_rebuke(player, req.spell_slot_level)
 
         record_reaction_spell(combat, player_id, ts)
         ts.pop("pending_attack_reaction", None)
         _save_ts(combat, player_id, ts)
 
-        rebuke_roll = roll_dice("2d10")
-        rebuke_damage = rebuke_roll["total"]
-        spell_save_dc = int(derived.get("spell_save_dc") or 13)
-        save_detail = None
-        damage_result = calculate_hellish_rebuke_damage(rebuke_damage, save_detail)
-
-        # Apply damage to the attacking enemy
-        target_name = "攻击者"
-        if req.target_id:
-            for e in enemies:
-                if e["id"] == req.target_id and e.get("hp_current", 0) > 0:
-                    save_roll = roll_dice("1d20")["rolls"][0]
-                    save_detail = calculate_reaction_save(
-                        e.get("derived", {}),
-                        ability="dex",
-                        dc=spell_save_dc,
-                        d20=save_roll,
-                        conditions=e.get("conditions", []),
-                        condition_durations=e.get("condition_durations", {}),
-                    )
-                    from services.indomitable_service import maybe_auto_reroll_save
-                    save_detail = maybe_auto_reroll_save(e, save_detail, is_enemy=True)
-                    save_detail = maybe_use_legendary_resistance(e, save_detail, reason="reaction_save")
-                    from services.combat_evasion_service import resolve_save_damage
-                    from services.combat_spell_effect_service import apply_spell_damage_to_target
-                    reduction = resolve_save_damage(rebuke_damage, save_result=save_detail,
-                        save_ability='dex', half_on_save=True, target=e)
-                    damage_result = calculate_hellish_rebuke_damage(rebuke_damage, save_detail)
-                    damage_result["damage_before_resistance"] = reduction['damage']
-                    damaged_enemy_state, _ = await apply_spell_damage_to_target(db, session_id, enemies,
-                        str(e['id']), reduction['damage'], save_result=save_detail,
-                        spell_name='Hellish Rebuke', spell={'damage_type': 'fire'}, session=session)
-                    damage_result["damage_dealt"] = damaged_enemy_state['damage']
-                    target_name = e["name"]
-            enemies = list((session.game_state or {}).get('enemies', enemies))
-            state = session.game_state or {}
-            state["enemies"] = enemies
-            session.game_state = dict(state); flag_modified(session, "game_state")
-
-        reaction_target_name = target_name
-        narration = f"🔥 {player.name} 使用「地狱斥责」！2d10={rebuke_damage} 火焰伤害反击 {target_name}！"
-        if save_detail:
-            save_outcome = "success, half damage" if save_detail["success"] else "failed, full damage"
-            narration += (
-                f" DEX save DC{save_detail['dc']}: "
-                f"d20={save_detail['d20']}+{save_detail['modifier']}={save_detail['total']} "
-                f"{save_outcome}; final damage {damage_result['damage_dealt']}."
-            )
-        reaction_effect = {
-            "damage_dealt": damage_result["damage_dealt"],
-            "rolled_damage": damage_result["rolled_damage"],
-            "damage_roll": rebuke_roll,
-            "damage_type": "fire",
-            "damage_before_resistance": damage_result.get("damage_before_resistance"),
-            "save_success": damage_result["save_success"],
-            "save": save_detail,
-            "target": target_name,
-        }
+        reaction_effect, damaged_enemy_state, rebuke_dice, narration = await resolve_paid_enemy_rebuke(
+            db, session, player, req.target_id, slot_level=rebuke_payment['slot_level'],
+            spell_save_dc=int(derived.get('spell_save_dc') or 13))
+        reaction_effect.update(rebuke_payment)
+        reaction_target_name = reaction_effect['target']
+        enemies = list((session.game_state or {}).get('enemies', []))
 
         combat_over, outcome = await check_and_cleanup_combat_outcome(db, session=session,
             session_id=session_id, enemies=enemies, check_combat_over=svc.check_combat_over)
@@ -1220,7 +1168,7 @@ async def _use_reaction(
         reaction_dice = {'faces': die['faces'], 'result': die['total'], 'rolls': die['rolls'],
             'label': '招架优势骰', 'count': 1}
     if req.reaction_type == "hellish_rebuke":
-        reaction_dice = {"faces": 10, "result": rebuke_roll["total"], "rolls": rebuke_roll["rolls"], "label": "地狱斥责 2d10", "count": 2}
+        reaction_dice = rebuke_dice
 
     if req.reaction_type in {"cutting_words", "cutting_words_damage"}:
         cutting_words = reaction_effect.get("cutting_words") or {}

@@ -152,17 +152,19 @@ def build_reaction_prompt(
                 ),
             })
 
-    if can_take_reaction(player_check) and ("Hellish Rebuke" in known_spells or "hellish_rebuke" in known_spells) and p_slots.get("1st", 0) > 0:
-        available_reactions.append({
+    from services.hellish_rebuke_service import knows_rebuke, rebuke_slots
+    if can_take_reaction(player_check) and knows_rebuke(player_check):
+        available_reactions.extend({
             "id": "hellish_rebuke",
-            "name": "Hellish Rebuke",
+            "name": f"地狱斥责（{level}环）",
             "type": "hellish_rebuke",
-            "cost": "1st-level spell slot",
-            "slot_level": "1st",
-            "slots_remaining": p_slots.get("1st", 0),
-            "effect": "对攻击者造成 2d10 火焰伤害（DEX豁免成功减半）",
-            "damage_dice": "2d10",
-        })
+            "cost": f"反应 + {level}环法术位",
+            "slot_level": key,
+            "spell_slot_level": level,
+            "slots_remaining": p_slots[key],
+            "effect": f"对攻击者造成 {level + 1}d10 火焰伤害（敏捷豁免成功减半）",
+            "damage_dice": f"{level + 1}d10",
+        } for key, level in rebuke_slots(player_check))
 
     stage = pending_reaction.get("resolution_stage")
     if stage == "before_hit_confirmation":

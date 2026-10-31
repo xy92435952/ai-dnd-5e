@@ -26,6 +26,21 @@ it('restores a long-casting counterspell choice with slot costs and original rea
   }))
 })
 
+it('sends the selected Rebuke level and original damage trigger after refresh', () => {
+  const onReact = vi.fn()
+  const prompt = getPendingReactionPrompt({ pending_attack_reaction: {
+    trigger: 'incoming_attack', resolution_stage: 'after_damage', reactor_character_id: 'hero',
+    attacker_id: 'enemy', pending_reaction_id: 'paid-hit', combat_id: 'battle', can_react: true,
+    options: [1, 4].map(level => ({ type: 'hellish_rebuke', label: `地狱斥责（${level}环）`, spell_slot_level: level })),
+    available_reactions: [1, 4].map(level => ({ type: 'hellish_rebuke', spell_slot_level: level, cost: `反应 + ${level}环法术位` })),
+  } }, 'hero')
+  render(<ReactionPrompt prompt={prompt} currentCharacterId="hero" onReact={onReact} />)
+  fireEvent.click(screen.getByRole('button', { name: /地狱斥责（4环）/ }))
+  expect(onReact).toHaveBeenCalledWith('hellish_rebuke', 'enemy', 'hero', expect.objectContaining({
+    pending_reaction_id: 'paid-hit', combat_id: 'battle', spell_slot_level: 4,
+  }))
+})
+
 it('restores a live Magic Missile Shield prompt from the saved combat snapshot', () => {
   const onReact = vi.fn()
   const prompt = getPendingReactionPrompt({ pending_attack_reaction: {

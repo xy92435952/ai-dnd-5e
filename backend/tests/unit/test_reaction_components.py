@@ -8,7 +8,7 @@ from services.combat_reaction_component_service import reaction_component_error,
 from services.combat_reaction_service import apply_shield_spell
 
 
-@pytest.mark.parametrize('kind', ['shield', 'absorb_elements', 'counterspell'])
+@pytest.mark.parametrize('kind', ['shield', 'absorb_elements', 'counterspell', 'hellish_rebuke'])
 @pytest.mark.parametrize('mode,allowed', [('empty', True), ('weapon_shield', False),
     ('war_caster', True), ('two_gear_war_caster', False), ('overfull_war_caster', False)])
 def test_reaction_components_share_real_hands_and_do_not_mutate(kind, mode, allowed):
@@ -24,7 +24,7 @@ def test_reaction_components_share_real_hands_and_do_not_mutate(kind, mode, allo
     assert actor == before
 
 
-@pytest.mark.parametrize('kind,blocked', [('shield', True), ('absorb_elements', False), ('counterspell', False)])
+@pytest.mark.parametrize('kind,blocked', [('shield', True), ('absorb_elements', False), ('counterspell', False), ('hellish_rebuke', True)])
 @pytest.mark.parametrize('condition', ['silenced', 'gagged'])
 def test_somatic_reactions_remain_possible_when_verbal_components_are_blocked(kind, blocked, condition):
     error = reaction_component_error({'conditions': [condition], 'equipment': {}}, kind)

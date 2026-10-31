@@ -36,24 +36,24 @@ async def start_character_rebuke(db, *, session, combat, caster, target, req, pe
     if pending.get('active_after_damage_owner_id'):
         from services.rebuke_counterspell_service import stage
         return await stage(db, session, combat, caster, target, req, pending, command_payload)
-    slots = dict(caster.spell_slots or {})
-    slots['1st'] -= 1
-    caster.spell_slots = slots
+    from services.hellish_rebuke_service import pay_rebuke
+    payment = pay_rebuke(caster, req.spell_slot_level)
     state = get_turn_state(combat, caster.id)
     record_reaction_spell(combat, caster.id, state)
     state.pop('pending_attack_reaction', None)
     save_turn_state(combat, caster.id, state)
     return await resolve_paid_character_rebuke(db, session=session, combat=combat, caster=caster,
-        target=target, req=req, pending=pending, command_payload=command_payload)
+        target=target, req=req, pending=pending, command_payload=command_payload, payment=payment)
 
 
 async def resolve_paid_character_rebuke(db, *, session, combat, caster, target, req, pending, command_payload,
-        spell_save_dc=None):
+        spell_save_dc=None, payment=None):
     """Resolve an already-paid cast after its interruption window has closed."""
-    event = {'kind': 'reaction_spell_save', 'turn_token': turn_token(combat),
+    payment = payment or {'slot_used': '1st', 'slot_level': 1}
+    event = {'kind': 'reaction_spell_save', 'turn_token': turn_token(combat), 'payment': deepcopy(payment),
         'caster_id': str(caster.id), 'target_id': str(target.id),
         'key': f'reaction:{req.pending_reaction_id}', 'payload': deepcopy(command_payload),
-        'pending_reaction_id': req.pending_reaction_id, 'damage_roll': roll_dice('2d10'),
+        'pending_reaction_id': req.pending_reaction_id, 'damage_roll': roll_dice(f"{payment['slot_level'] + 1}d10"),
         'dc': int(spell_save_dc if spell_save_dc is not None else get_effective_derived(caster).get('spell_save_dc') or 13),
         'movement_owner_id': pending.get('movement_owner_id')}
     for key in ('active_after_damage_owner_id', 'pending_attack_id', 'ray_after_origin'):
@@ -187,7 +187,10 @@ async def _caster_response(db, session, combat, event, *, prompt=None):
     if any(actor is None or str(actor.session_id) != str(session.id) for actor in (caster, target)):
         raise HTTPException(409, '反应法术参与角色已不属于当前战役。')
     settled = event.get('settled')
+    payment = event.get('payment') or {'slot_used': '1st', 'slot_level': 1}
+    count = payment['slot_level'] + 1
     effect = {'type': 'reaction', 'reaction_type': 'hellish_rebuke',
+        **payment,
         'damage_roll': event['damage_roll'], 'rolled_damage': event['damage_roll']['total'],
         'damage_dealt': settled['damage'] if settled else 0, 'damage_type': 'fire',
         'awaiting_save': settled is None and not event.get('awaiting_damage'),
@@ -209,7 +212,7 @@ async def _caster_response(db, session, combat, event, *, prompt=None):
         'target_state': build_character_target_state(target), 'remaining_slots': dict(caster.spell_slots or {}),
         'reaction_effect': effect, 'dice_result': effect, 'narration': narration, 'combat_over': False,
         'dice_roll': {'faces': 10, 'result': event['damage_roll']['total'], 'rolls': event['damage_roll']['rolls'],
-            'count': 2, 'label': '地狱斥责 2d10'}}
+            'count': count, 'label': f'地狱斥责 {count}d10'}}
     if event.get('cancelled'):
         response['dice_roll'] = None
     remember_combat_response(session, key=event['key'], combat_id=str(combat.id), actor_id=str(caster.id),

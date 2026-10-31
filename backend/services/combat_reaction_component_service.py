@@ -1,17 +1,18 @@
 """Fresh reaction casting; does not revalidate a paid spell continuation.
 
-Shield is V/S; Counterspell and Absorb Elements are S. All three audited 2014
-spells have no material component. Other reactions require their own audit.
+Shield and Hellish Rebuke are V/S; Counterspell and Absorb Elements are S.
+All four audited 2014 spells have no material component.
 Callers retain trigger authorization, payment, receipts and the transaction.
 """
 from fastapi import HTTPException
 
-from services.spell_component_service import component_definition, validate_spell_components
+from services.spell_component_service import component_definition, validate_spell_components, validate_component_parts
 
 REACTION_COMPONENT_SPELLS = {
     'shield': {'name_en': 'Shield', 'level': 1},
     'absorb_elements': {'name_en': 'Absorb Elements', 'level': 1},
     'counterspell': {'name_en': 'Counterspell', 'level': 3},
+    'hellish_rebuke': {'name_en': 'Hellish Rebuke', 'level': 1},
 }
 
 
@@ -21,10 +22,15 @@ def reaction_component_error(character, reaction_type, *, others=()):
         return None
     # This adapter must not silently waive components if its audited data is
     # missing or has moved to a different rules version.
-    if component_definition(spell) is None:
+    if reaction_type != 'hellish_rebuke' and component_definition(spell) is None:
         return '该反应法术的成分定义暂不可用。'
     try:
-        validate_spell_components(character, spell, others=others)
+        if reaction_type == 'hellish_rebuke':
+            # Outside the Wizard identity manifest. Audited separately at:
+            # https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spells#HellishRebuke
+            validate_component_parts(character, ('V', 'S'), others=others)
+        else:
+            validate_spell_components(character, spell, others=others)
     except HTTPException as exc:
         return str(exc.detail)
     return None

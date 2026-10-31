@@ -107,8 +107,14 @@ def validate_spell_components(caster, spell, *, others=()):
     definition = component_definition(spell)
     if definition is None:
         return
-    validate_verbal_component(caster, spell)
-    parts = definition['components']
+    validate_component_parts(caster, definition['components'], others=others)
+
+
+def validate_component_parts(caster, parts, *, others=()):
+    """Validate trusted, source-audited parts; never accept client metadata."""
+    from services.dnd_rules import normalize_conditions
+    if 'V' in parts and {'silenced', 'gagged'} & set(normalize_conditions(field(caster, 'conditions', []) or [])):
+        raise HTTPException(400, '此法术需要言语成分，沉默或被堵住嘴时无法施放。')
     # With M, the actual material/focus hand can also perform S. Its provider
     # must be planned by the material service; never demand a second hand here.
     if 'S' not in parts or 'M' in parts:

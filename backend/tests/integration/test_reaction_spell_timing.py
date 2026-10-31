@@ -72,16 +72,16 @@ async def test_own_turn_shield_records_only_committed_cast_and_replay_ignores_la
     assert waiting.status_code == 200, waiting.text
     request = choice(ward, combat, waiting.json()['reaction_prompt'])
     if after_commit is not None:
-        from services import state_revision_service
-        commit = state_revision_service.commit_revisioned
-        async def fail(db, session, **kwargs):
+        from sqlalchemy.ext.asyncio import AsyncSession
+        commit = AsyncSession.commit
+        async def fail(db):
             if after_commit:
-                await commit(db, session, **kwargs)
+                await commit(db)
             raise RuntimeError('spell timing commit fault')
-        monkeypatch.setattr(state_revision_service, 'commit_revisioned', fail)
+        monkeypatch.setattr(AsyncSession, 'commit', fail)
         with pytest.raises(RuntimeError, match='spell timing commit fault'):
             await client.post(url + '/reaction', headers=headers, json=request)
-        monkeypatch.setattr(state_revision_service, 'commit_revisioned', commit)
+        monkeypatch.setattr(AsyncSession, 'commit', commit)
         await db_session.refresh(combat)
         await db_session.refresh(ward)
         assert bool(combat.turn_states[ward.id].get(OWN_TURN_CAST)) == after_commit

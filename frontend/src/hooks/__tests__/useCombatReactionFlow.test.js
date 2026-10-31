@@ -627,15 +627,15 @@ describe('reaction command lifecycle', () => {
     expect(useReaction.mock.calls[1]).toEqual(useReaction.mock.calls[0])
   })
 
-  it('retains the chosen Shield slot through a lost response and remount', async () => {
+  it.each(['shield', 'hellish_rebuke'])('retains the chosen %s slot through a lost response and remount', async reactionType => {
     useReaction.mockRejectedValueOnce(new Error('network'))
     const first = renderHook(() => useCombatReactionFlow(props()))
-    await act(async () => { await first.result.current.handleReaction('shield', null, 'hero', { spell_slot_level: 4 }) })
+    await act(async () => { await first.result.current.handleReaction(reactionType, null, 'hero', { spell_slot_level: 4 }) })
     const original = useReaction.mock.calls[0]
     expect(original[4]).toMatchObject({ spellSlotLevel: 4, pendingReactionId: 'event', combatId: 'battle' })
     first.unmount()
     const restored = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: null })))
-    await act(async () => { await restored.result.current.handleReaction('shield', null, 'hero', { spell_slot_level: 1 }) })
+    await act(async () => { await restored.result.current.handleReaction(reactionType, null, 'hero', { spell_slot_level: 1 }) })
     expect(useReaction.mock.calls[1]).toEqual(original)
   })
 
