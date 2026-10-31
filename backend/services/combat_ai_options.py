@@ -171,9 +171,13 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
     silenced = 'silenced' in normalize_conditions(actor.get('conditions') or [])
     for name in usable_spell_names(actor):
         resolved = _resolve_spell_name(name)
-        if not resolved or silenced:
+        if not resolved:
             continue
         name, spell = resolved
+        from services.spell_component_service import component_definition
+        # Keep the old conservative fallback only for unreviewed definitions.
+        if silenced and component_definition(spell) is None:
+            continue
         from services.rule_support_service import spell_admission_error
         from services.combat_ray_spell_service import is_ray_spell
         if spell_admission_error(name, spell):

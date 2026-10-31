@@ -5,6 +5,14 @@ const spell = { material_component: { spell_id: '5e_2014:spell:mage-armor', labe
   focus_classes: ['Wizard', 'Sorcerer'], cost_gp: 0, consumed: false } }
 
 describe('server material previews', () => {
+  it('uses server somatic and verbal checks without a material requirement', () => {
+    const spell = { component_definition: { spell_id: '5e_2014:spell:magic-missile', components: ['V', 'S'] } }
+    const caster = { spell_material_status: { '5e_2014:spell:magic-missile': '姿势成分需要一只空手' } }
+    expect(spellMaterialReason(spell, caster)).toContain('空手')
+    caster.spell_material_status['5e_2014:spell:magic-missile'] = null
+    expect(spellMaterialReason(spell, caster)).toBe('')
+    expect(spellMaterialReason(spell, { equipment: {} })).toContain('尚未载入')
+  })
   it.each([
     ['Fighter', 'Component Pouch', true], ['Rogue', 'Arcane Focus', false],
     ['Wizard', 'Arcane Focus', true], ['法师', '奥术法器', true],

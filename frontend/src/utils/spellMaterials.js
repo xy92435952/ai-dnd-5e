@@ -1,11 +1,15 @@
 // Preview audited server requirements; absence of metadata is not a component waiver.
 export function spellMaterialReason(spell, caster) {
   const material = spell?.material_component
-  if (!material) return ''
-  if (!caster) return '角色材料信息尚未载入，请刷新后重试'
-  if (Object.hasOwn(caster.spell_material_status || {}, material.spell_id)) {
-    return caster.spell_material_status[material.spell_id] || ''
+  const componentId = material?.spell_id || spell?.component_definition?.spell_id
+  if (!componentId) return ''
+  if (!caster) return '角色施法成分信息尚未载入，请刷新后重试'
+  if (Object.hasOwn(caster.spell_material_status || {}, componentId)) {
+    return caster.spell_material_status[componentId] || ''
   }
+  // Private inventory and other creatures' grapples are not available here.
+  // Do not guess S/V eligibility from a partial client snapshot.
+  if (!material) return '角色施法成分信息尚未载入，请刷新后重试'
   if (!Object.hasOwn(caster, 'equipment')) return '角色材料信息尚未载入，请刷新后重试'
   const gear = caster.equipment?.gear ?? []
   if (!Array.isArray(gear)) return '背包材料记录无法识别，请先检查角色装备'

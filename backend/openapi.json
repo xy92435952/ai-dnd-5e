@@ -7644,6 +7644,16 @@
       "SpellCatalogEntry": {
         "additionalProperties": true,
         "properties": {
+          "component_definition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SpellComponentDefinition"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "identity": {
             "anyOf": [
               {
@@ -7677,6 +7687,68 @@
           "support"
         ],
         "title": "SpellCatalogEntry",
+        "type": "object"
+      },
+      "SpellComponentDefinition": {
+        "properties": {
+          "components": {
+            "items": {
+              "enum": [
+                "V",
+                "S",
+                "M"
+              ],
+              "type": "string"
+            },
+            "title": "Components",
+            "type": "array"
+          },
+          "level": {
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "title": "Level",
+            "type": "integer"
+          },
+          "material_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Material Text"
+          },
+          "rules_version": {
+            "const": "5e_2014",
+            "title": "Rules Version",
+            "type": "string"
+          },
+          "source_url": {
+            "title": "Source Url",
+            "type": "string"
+          },
+          "spell_id": {
+            "title": "Spell Id",
+            "type": "string"
+          },
+          "verification": {
+            "const": "official_component_header_only",
+            "title": "Verification",
+            "type": "string"
+          }
+        },
+        "required": [
+          "spell_id",
+          "rules_version",
+          "level",
+          "components",
+          "material_text",
+          "source_url",
+          "verification"
+        ],
+        "title": "SpellComponentDefinition",
         "type": "object"
       },
       "SpellConfirmRequest": {

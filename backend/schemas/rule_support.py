@@ -61,6 +61,16 @@ class SpellIdentity(BaseModel):
     verification: Literal['official_legacy_wizard_index_only']
 
 
+class SpellComponentDefinition(BaseModel):
+    spell_id: str
+    rules_version: Literal['5e_2014']
+    level: int = Field(ge=0, le=4)
+    components: list[Literal['V', 'S', 'M']]
+    material_text: str | None
+    source_url: str
+    verification: Literal['official_component_header_only']
+
+
 class SpellCatalogEntry(BaseModel):
     model_config = ConfigDict(extra='allow')
     name: str
@@ -68,3 +78,4 @@ class SpellCatalogEntry(BaseModel):
     type: str
     support: RuleSupport
     identity: SpellIdentity | None = None
+    component_definition: SpellComponentDefinition | None = None

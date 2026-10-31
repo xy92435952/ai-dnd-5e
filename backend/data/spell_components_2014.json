@@ -1,0 +1,1743 @@
+{
+  "manifest_version": 1,
+  "rules_version": "5e_2014",
+  "attribution": "This work includes material taken from the System Reference Document 5.1 (\"SRD 5.1\") by Wizards of the Coast LLC and available at https://dnd.wizards.com/resources/systems-reference-document. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at https://creativecommons.org/licenses/by/4.0/legalcode.",
+  "scope": "E: PHB2014 Wizard 0-4 and the three existing XGE spells; components only",
+  "sources": {
+    "srd51": {
+      "url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf",
+      "sha256": "2504d2a0abb0a4d491a939be4f17910a2dde0312570ab8d208080225ccf0a1f0",
+      "extracted_text_sha256": "56b1136ebcfd0e1b26d122259757ee1ca217de13b836ba41e2c37c1e315f7573"
+    },
+    "absorb_elements": {
+      "url": "https://www.dndbeyond.com/spells/2368-absorb-elements",
+      "sha256": "953c6d306a70bdaa858c9893aaba165a9bd47b3665e9dc126767e200ed3f94a3"
+    }
+  },
+  "entries": [
+    {
+      "spell_id": "5e_2014:spell:absorb-elements",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://www.dndbeyond.com/spells/2368-absorb-elements",
+      "source_key": "absorb_elements",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:acid-arrow",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "powdered rhubarb leaf and an adder's stomach",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=114",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:acid-splash",
+      "rules_version": "5e_2014",
+      "level": 0,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=114",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:alarm",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a tiny bell and a piece of fine silver wire",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=114",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:alter-self",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=114",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:animate-dead",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a drop of blood, a piece of flesh, and a pinch of bone dust",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=115",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:arcane-eye",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a bit of bat fur",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=118",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:arcane-lock",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "gold dust worth at least 25 gp, which the spell consumes",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=118",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:arcanist-s-magic-aura",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a small square of silk",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=119",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:banishment",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "an item distasteful to the target",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=120",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:bestow-curse",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=121",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:black-tentacles",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a piece of tentacle from a giant octopus or a giant squid",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=121",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:blight",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=122",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:blindness-deafness",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=122",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:blink",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=122",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:blur",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=123",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:burning-hands",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=123",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:charm-person",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=124",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:chill-touch",
+      "rules_version": "5e_2014",
+      "level": 0,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=124",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:clairvoyance",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a focus worth at least 100 gp, either a jeweled horn for hearing or a glass eye for seeing",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=124",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:color-spray",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a pinch of powder or sand that is colored red, yellow, and blue",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=125",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:comprehend-languages",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a pinch of soot and salt",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=126",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:confusion",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "three nut shells",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=127",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:conjure-minor-elementals",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=128",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:continual-flame",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "ruby dust worth 50 gp, which the spell consumes",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=130",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:control-water",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a drop of water and a pinch of dust",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=130",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:counterspell",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=131",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:dancing-lights",
+      "rules_version": "5e_2014",
+      "level": 0,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a bit of phosphorus or wychwood, or a glowworm",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=133",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:darkness",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "M"
+      ],
+      "material_text": "bat fur and a drop of pitch or piece of coal",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=133",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:darkvision",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "either a pinch of dried carrot or an agate",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=133",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:detect-magic",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=134",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:detect-thoughts",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a copper piece",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=135",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:dimension-door",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=135",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:disguise-self",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=135",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:dispel-magic",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=136",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:enlarge-reduce",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a pinch of powdered iron",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=140",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:expeditious-retreat",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=141",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:fabricate",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=141",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:faithful-hound",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a tiny silver whistle, a piece of bone, and a thread",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=142",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:false-life",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a small amount of alcohol or distilled spirits",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=142",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:fear",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a white feather or the heart of a hen",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=142",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:feather-fall",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "M"
+      ],
+      "material_text": "a small feather or piece of down",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=142",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:find-familiar",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "10 gp worth of charcoal, incense, and herbs that must be consumed by fire in a brass brazier",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=143",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:fire-bolt",
+      "rules_version": "5e_2014",
+      "level": 0,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=144",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:fire-shield",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a bit of phosphorus or a firefly",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=144",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:fireball",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a tiny ball of bat guano and sulfur",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=144",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:flaming-sphere",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a bit of tallow, a pinch of brimstone, and a dusting of powdered iron",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=145",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:floating-disk",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a drop of mercury",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=146",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:fly",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a wing feather from any bird",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=146",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:fog-cloud",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=146",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:gaseous-form",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a bit of gauze and a wisp of smoke",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=148",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:gentle-repose",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a pinch of salt and one copper piece placed on each of the corpse's eyes, which must remain there for the duration",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=148",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:glyph-of-warding",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "incense and powdered diamond worth at least 200 gp, which the spell consumes",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=149",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:grease",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a bit of pork rind or butter",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=150",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:greater-invisibility",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=150",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:gust-of-wind",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a legume seed",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=152",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:hallucinatory-terrain",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a stone, a twig, and a bit of green plant",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=152",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:haste",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a shaving of licorice root",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=153",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:hideous-laughter",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "tiny tarts and a feather that is waved in the air",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=154",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:hold-person",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a small, straight piece of iron",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=154",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:hypnotic-pattern",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "S",
+        "M"
+      ],
+      "material_text": "a glowing stick of incense or a crystal vial filled with phosphorescent material",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=155",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:ice-storm",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a pinch of dust and a few drops of water",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=155",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:identify",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a pearl worth at least 100 gp and an owl feather",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=155",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:illusory-script",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "S",
+        "M"
+      ],
+      "material_text": "a lead-based ink worth at least 10 gp, which the spell consumes",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=156",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:invisibility",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "an eyelash encased in gum arabic",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=157",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:jump",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a grasshopper's hind leg",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=158",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:knock",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=158",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:levitate",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "either a small leather loop or a piece of golden wire bent into a cup shape with a long shank on one end",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=158",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:light",
+      "rules_version": "5e_2014",
+      "level": 0,
+      "components": [
+        "V",
+        "M"
+      ],
+      "material_text": "a firefly or phosphorescent moss",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=159",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:lightning-bolt",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a bit of fur and a rod of amber, crystal, or glass",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=159",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:locate-creature",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a bit of fur from a bloodhound",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=159",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:locate-object",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a forked twig",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=159",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:longstrider",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a pinch of dirt",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=160",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:mage-armor",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a piece of cured leather",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=160",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:mage-hand",
+      "rules_version": "5e_2014",
+      "level": 0,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=160",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:magic-circle",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "holy water or powdered silver and iron worth at least 100 gp, which the spell consumes",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=160",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:magic-missile",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=161",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:magic-mouth",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a small bit of honeycomb and jade dust worth at least 10 gp, which the spell consumes",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=161",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:magic-weapon",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=161",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:major-image",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a bit of fleece",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=162",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:mending",
+      "rules_version": "5e_2014",
+      "level": 0,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "two lodestones",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=164",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:message",
+      "rules_version": "5e_2014",
+      "level": 0,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a short piece of copper wire",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=164",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:minor-illusion",
+      "rules_version": "5e_2014",
+      "level": 0,
+      "components": [
+        "S",
+        "M"
+      ],
+      "material_text": "a bit of fleece",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=164",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:mirror-image",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=165",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:misty-step",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=165",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:nondetection",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a pinch of diamond dust worth 25 gp sprinkled over the target, which the spell consumes",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=167",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:phantasmal-killer",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=167",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:phantom-steed",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=167",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:poison-spray",
+      "rules_version": "5e_2014",
+      "level": 0,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=169",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:polymorph",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a caterpillar cocoon",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=169",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:prestidigitation",
+      "rules_version": "5e_2014",
+      "level": 0,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=170",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:private-sanctum",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a thin sheet of lead, a piece of opaque glass, a wad of cotton or cloth, and powdered chrysolite",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=171",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:protection-from-energy",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=173",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:protection-from-evil-and-good",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "holy water or powdered silver and iron, which the spell consumes",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=173",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:ray-of-enfeeblement",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=174",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:ray-of-frost",
+      "rules_version": "5e_2014",
+      "level": 0,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=174",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:remove-curse",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=174",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:resilient-sphere",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a hemispherical piece of clear crystal and a matching hemispherical piece of gum arabic",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=175",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:rope-trick",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "powdered corn extract and a twisted loop of parchment",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=176",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:scorching-ray",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=176",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:secret-chest",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "an exquisite chest, 3 feet by 2 feet by 2 feet, constructed from rare materials worth at least 5,000 gp, and a Tiny replica made from the same materials worth at least 50 gp",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=177",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:see-invisibility",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a pinch of talc and a small sprinkling of powdered silver",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=177",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:sending",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a short piece of fine copper wire",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=177",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:shatter",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a chip of mica",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=178",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:shield",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=179",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:shocking-grasp",
+      "rules_version": "5e_2014",
+      "level": 0,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=179",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:silent-image",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a bit of fleece",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=179",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:sleep",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a pinch of fine sand, rose petals, or a cricket",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=180",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:sleet-storm",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a pinch of dust and a few drops of water",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=180",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:slow",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a drop of molasses",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=180",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:spider-climb",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a drop of bitumen and a spider",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=182",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:stinking-cloud",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a rotten egg or several skunk cabbage leaves",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=182",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:stone-shape",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "soft clay, which must be worked into roughly the desired shape of the stone object",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=183",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:stoneskin",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "diamond dust worth 100 gp, which the spell consumes",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=183",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:suggestion",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "M"
+      ],
+      "material_text": "a snake's tongue and either a bit of honeycomb or a drop of sweet oil",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=183",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:thunderwave",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=187",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:tiny-hut",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a small crystal bead",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=187",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:tongues",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "M"
+      ],
+      "material_text": "a small clay model of a ziggurat",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=187",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:true-strike",
+      "rules_version": "5e_2014",
+      "level": 0,
+      "components": [
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=189",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:unseen-servant",
+      "rules_version": "5e_2014",
+      "level": 1,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a piece of string and a bit of wood",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=189",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:vampiric-touch",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S"
+      ],
+      "material_text": null,
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=189",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:wall-of-fire",
+      "rules_version": "5e_2014",
+      "level": 4,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a small piece of phosphorus",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=190",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:water-breathing",
+      "rules_version": "5e_2014",
+      "level": 3,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a short reed or piece of straw",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=191",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:web",
+      "rules_version": "5e_2014",
+      "level": 2,
+      "components": [
+        "V",
+        "S",
+        "M"
+      ],
+      "material_text": "a bit of spiderweb",
+      "source_url": "https://media.dndbeyond.com/compendium-images/srd/5.1/SRD_CC_v5.1.pdf#page=192",
+      "source_key": "srd51",
+      "verification": "official_component_header_only"
+    }
+  ],
+  "pending": [
+    {
+      "spell_id": "5e_2014:spell:blade-ward",
+      "reason": "official_component_text_not_reviewed"
+    },
+    {
+      "spell_id": "5e_2014:spell:chromatic-orb",
+      "reason": "official_component_text_not_reviewed"
+    },
+    {
+      "spell_id": "5e_2014:spell:cloud-of-daggers",
+      "reason": "official_component_text_not_reviewed"
+    },
+    {
+      "spell_id": "5e_2014:spell:crown-of-madness",
+      "reason": "official_component_text_not_reviewed"
+    },
+    {
+      "spell_id": "5e_2014:spell:feign-death",
+      "reason": "official_component_text_not_reviewed"
+    },
+    {
+      "spell_id": "5e_2014:spell:friends",
+      "reason": "official_component_text_not_reviewed"
+    },
+    {
+      "spell_id": "5e_2014:spell:phantasmal-force",
+      "reason": "official_component_text_not_reviewed"
+    },
+    {
+      "spell_id": "5e_2014:spell:ray-of-sickness",
+      "reason": "official_component_text_not_reviewed"
+    },
+    {
+      "spell_id": "5e_2014:spell:shadow-blade",
+      "reason": "official_component_text_not_reviewed"
+    },
+    {
+      "spell_id": "5e_2014:spell:toll-the-dead",
+      "reason": "official_component_text_not_reviewed"
+    },
+    {
+      "spell_id": "5e_2014:spell:witch-bolt",
+      "reason": "official_component_text_not_reviewed"
+    }
+  ]
+}

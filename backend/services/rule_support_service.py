@@ -115,10 +115,11 @@ def spell_support(name, spell):
 def with_spell_support(name, spell):
     from services.spell_reference_service import public_spell_identity
     from services.spell_material_service import material_requirement
+    from services.spell_component_service import component_definition
     material = material_requirement(spell)
     return {'name': name, **spell, 'support': spell_support(name, spell),
             **({'material_component': material} if material else {}),
-            'identity': public_spell_identity(name, spell)}
+            'identity': public_spell_identity(name, spell), 'component_definition': component_definition(spell)}
 
 
 def spell_admission_error(name, spell):

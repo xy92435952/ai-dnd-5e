@@ -78,8 +78,9 @@ async def validate_core_spell(db, *, name, spell, caster, caster_id, positions, 
                               enemies, target_ids, aoe_center=None, destination=None, session=None, spell_level=None,
                               check_casting=True):
     kind = core_spell_kind(name, spell)
-    if check_casting and kind and 'silenced' in (field(caster, 'conditions', []) or []):
-        raise HTTPException(400, '此法术需要言语成分，沉默中无法施放。')
+    if check_casting and kind:
+        from services.spell_component_service import validate_verbal_component
+        validate_verbal_component(caster, spell, unknown_requires_verbal=True)
     if kind == 'banishment':
         from services.combat_banishment_cast_service import validate_banishment_targets
         return await validate_banishment_targets(db, session=session, caster=caster, caster_id=caster_id,

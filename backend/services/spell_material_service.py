@@ -2,8 +2,8 @@
 
 This first adapter covers Mage Armor's existing execution paths and the priced
 Stoneskin requirement for the shared cost contract. It does not enable Stoneskin.
-The two audited V/S/M spells share the physical hand check. Other spells' component
-definitions and special class exemptions remain separate work.
+Fresh casts also validate audited verbal and non-material somatic components.
+Other material providers/costs and special class exemptions remain separate work.
 """
 from copy import deepcopy
 from dataclasses import dataclass
@@ -34,7 +34,9 @@ def field(entity, key, default=None):
 
 
 def material_requirement(spell):
-    return deepcopy(REQUIREMENTS.get((spell or {}).get('name_en')))
+    from services.spell_identity_service import identity_for_catalog_spell
+    identity = identity_for_catalog_spell((spell or {}).get('name'), spell or {})
+    return deepcopy(REQUIREMENTS.get(identity['canonical_name'])) if identity else None
 
 
 def _available_item(item):
@@ -58,25 +60,16 @@ class MaterialPlan:
 
 
 def _occupied_hands(caster, others):
-    from services.combat_held_item_service import occupied_hands
-    from services.combat_grapple_rules_service import grapple_sources
-    from services.dnd_rules import normalize_conditions
-    identity = str(field(caster, 'id'))
-    rescue = str((field(caster, 'class_resources', {}) or {}).get('rescue_target') or '')
-    targets = {str(field(target, 'id')) for target in others
-        if 'grappled' in normalize_conditions(field(target, 'conditions', []) or [])
-        and identity in grapple_sources(field(target, 'condition_durations', {}) or {})}
-    targets.discard(rescue)  # Rescuing and grappling the same creature uses one hand.
-    return occupied_hands(caster) + len(targets)
+    from services.spell_component_service import occupied_casting_hands
+    return occupied_casting_hands(caster, others)
 
 
 def plan_spell_material(caster, spell, *, others=()) -> MaterialPlan | None:
+    from services.spell_component_service import validate_spell_components
+    validate_spell_components(caster, spell, others=others)
     requirement = material_requirement(spell)
     if requirement is None:
         return None
-    from services.dnd_rules import normalize_conditions
-    if {'silenced', 'gagged'} & set(normalize_conditions(field(caster, 'conditions', []) or [])):
-        raise HTTPException(400, '此法术需要言语成分，沉默或被堵住嘴时无法施放。')
     from services.dnd_rules import _normalize_class
     equipment = deepcopy(field(caster, 'equipment', {}) or {})
     if not isinstance(equipment, dict):
@@ -134,13 +127,21 @@ def material_error(caster, spell, *, others=()):
 
 
 def material_status(caster, *, others=()):
-    """Read-only eligibility for combat previews, without exposing inventory."""
-    return {requirement['spell_id']: material_error(caster, {'name_en': name}, others=others)
-            for name, requirement in REQUIREMENTS.items()}
+    """Implemented component checks only; null does not certify full rules."""
+    from services.spell_component_service import component_definition
+    from services.spell_service import SPELL_REGISTRY
+    status = {requirement['spell_id']: material_error(caster, {'name_en': name}, others=others)
+              for name, requirement in REQUIREMENTS.items()}
+    for spell in SPELL_REGISTRY.values():
+        definition = component_definition(spell)
+        if definition:
+            status[definition['spell_id']] = material_error(caster, spell, others=others)
+    return status
 
 
 async def plan_session_spell_material(db, session, caster, spell, *, enemies=None):
-    if material_requirement(spell) is None:
+    from services.spell_component_service import component_definition
+    if material_requirement(spell) is None and component_definition(spell) is None:
         return None
     from services.character_roster import CharacterRoster
     others = await CharacterRoster(db, session).party() if session is not None else []

@@ -5180,6 +5180,7 @@ export interface components {
         };
         /** SpellCatalogEntry */
         SpellCatalogEntry: {
+            component_definition?: components["schemas"]["SpellComponentDefinition"] | null;
             identity?: components["schemas"]["SpellIdentity"] | null;
             /** Level */
             level: number;
@@ -5190,6 +5191,29 @@ export interface components {
             type: string;
         } & {
             [key: string]: unknown;
+        };
+        /** SpellComponentDefinition */
+        SpellComponentDefinition: {
+            /** Components */
+            components: ("V" | "S" | "M")[];
+            /** Level */
+            level: number;
+            /** Material Text */
+            material_text: string | null;
+            /**
+             * Rules Version
+             * @constant
+             */
+            rules_version: "5e_2014";
+            /** Source Url */
+            source_url: string;
+            /** Spell Id */
+            spell_id: string;
+            /**
+             * Verification
+             * @constant
+             */
+            verification: "official_component_header_only";
         };
         /** SpellConfirmRequest */
         SpellConfirmRequest: {

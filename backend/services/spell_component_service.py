@@ -1,0 +1,109 @@
+"""Audited 2014 component facts and read-only fresh-cast eligibility.
+
+Metadata is not execution coverage. Unreviewed spells remain unknown. Material
+providers/costs are implemented separately; do not infer that M is free.
+Paid Ready releases and paid continuations must not repeat casting checks.
+"""
+from copy import deepcopy
+from functools import lru_cache
+import json
+from pathlib import Path
+
+from fastapi import HTTPException
+
+
+def field(entity, key, default=None):
+    return entity.get(key, default) if isinstance(entity, dict) else getattr(entity, key, default)
+
+
+def build_component_index(document):
+    from services.spell_identity_service import identity_for_id
+    if document.get('manifest_version') != 1 or document.get('rules_version') != '5e_2014':
+        raise ValueError('Unknown component manifest version')
+    index = {}
+    for row in document['entries']:
+        identity = identity_for_id(row['spell_id'])
+        parts = row['components']
+        if (not identity or row['spell_id'] in index or row['rules_version'] != '5e_2014'
+                or type(row['level']) is not int or not 0 <= row['level'] <= 4
+                or not parts or parts != [part for part in ('V', 'S', 'M') if part in parts]
+                or ('M' in parts) != bool(row['material_text'])
+                or row['verification'] != 'official_component_header_only'
+                or row['source_key'] not in document['sources']
+                or row['source_url'].split('#')[0] != document['sources'][row['source_key']]['url']):
+            raise ValueError(f'Invalid audited components: {row["spell_id"]}')
+        index[row['spell_id']] = deepcopy(row)
+    pending = [row['spell_id'] for row in document['pending']]
+    if len(set(pending)) != len(pending) or set(pending) & set(index):
+        raise ValueError('Ambiguous reviewed/pending components')
+    return index
+
+
+@lru_cache(maxsize=1)
+def _component_index():
+    path = Path(__file__).resolve().parents[1] / 'data/spell_components_2014.json'
+    return build_component_index(json.loads(path.read_text(encoding='utf-8')))
+
+
+def component_definition(spell):
+    from services.spell_identity_service import identity_for_catalog_spell
+    spell = spell or {}
+    identity = identity_for_catalog_spell(spell.get('name'), spell)
+    row = _component_index().get(identity['spell_id']) if identity else None
+    # Known catalog mistakes must not acquire a source-verified annotation.
+    if row is None or ('level' in spell and (type(spell['level']) is not int or spell['level'] != row['level'])):
+        return None
+    return {key: deepcopy(value) for key, value in row.items() if key != 'source_key'}
+
+
+def occupied_casting_hands(caster, others=()):
+    from services.combat_held_item_service import occupied_hands
+    from services.combat_grapple_rules_service import grapple_sources
+    from services.dnd_rules import normalize_conditions
+    equipment = field(caster, 'equipment', {}) or {}
+    if not isinstance(equipment, dict) or any(not isinstance(equipment.get(key, []), list)
+                                             for key in ('weapons', 'gear')):
+        raise HTTPException(409, '手持物品记录无法识别，请先检查角色装备；未消耗本次施法资源。')
+    identity = str(field(caster, 'id'))
+    rescue = str((field(caster, 'class_resources', {}) or {}).get('rescue_target') or '')
+    targets = {str(field(target, 'id')) for target in others
+        if 'grappled' in normalize_conditions(field(target, 'conditions', []) or [])
+        and identity in grapple_sources(field(target, 'condition_durations', {}) or {})}
+    targets.discard(rescue)
+    return occupied_hands(caster) + len(targets)
+
+
+def validate_verbal_component(caster, spell, *, unknown_requires_verbal=False):
+    from services.dnd_rules import normalize_conditions
+    definition = component_definition(spell)
+    verbal = 'V' in definition['components'] if definition else unknown_requires_verbal
+    if verbal and {'silenced', 'gagged'} & set(normalize_conditions(field(caster, 'conditions', []) or [])):
+        raise HTTPException(400, '此法术需要言语成分，沉默或被堵住嘴时无法施放。')
+
+
+def _war_caster_hand(caster):
+    from services.combat_held_item_service import held_items
+    from services.feat_effect_service import get_feat_list_effect_value, has_feat_effect
+    granted = get_feat_list_effect_value(field(caster, 'feats', []), 'War Caster', 'somatic_weapon_shield', False)
+    granted = granted or has_feat_effect(field(caster, 'derived', {}), 'War Caster', 'somatic_weapon_shield')
+    # Older server-derived snapshots contain only this feat's concentration
+    # effect. Its canonical identity still grants the same physical exception.
+    granted = granted or has_feat_effect(field(caster, 'derived', {}), 'War Caster', 'concentration_advantage')
+    shield = (field(caster, 'equipment', {}) or {}).get('shield')
+    return granted and (any(item['category'] == 'weapon' for item in held_items(caster))
+                        or isinstance(shield, dict) and shield.get('equipped') is not False)
+
+
+def validate_spell_components(caster, spell, *, others=()):
+    definition = component_definition(spell)
+    if definition is None:
+        return
+    validate_verbal_component(caster, spell)
+    parts = definition['components']
+    # With M, the actual material/focus hand can also perform S. Its provider
+    # must be planned by the material service; never demand a second hand here.
+    if 'S' not in parts or 'M' in parts:
+        return
+    hands = occupied_casting_hands(caster, others)
+    if hands > 2 or hands >= 2 and not _war_caster_hand(caster):
+        raise HTTPException(400, '此法术没有材料成分，但姿势成分需要一只空手；请先收起手持物品或结束擒抱。战争施法者可使用持武器或盾牌的手。')
