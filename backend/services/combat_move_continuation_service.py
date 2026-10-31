@@ -262,8 +262,10 @@ async def finish_movement_reaction(db, *, session_id, req, user_id, resolve_reac
     state = get_turn_state(combat, req.character_id) if combat else {}
     from services.ready_spell_defense_counterspell_service import owns_defense_request
     from services.movement_defense_counterspell_service import owns_defense_request as owns_weapon_defense
+    from services.movement_rebuke_counterspell_service import owns_request as owns_movement_rebuke
     if saved_defense_owner is None and (await owns_defense_request(db, session, combat, state, req)
-            or await owns_weapon_defense(db, session, combat, state, req)):
+            or await owns_weapon_defense(db, session, combat, state, req)
+            or await owns_movement_rebuke(db, session, combat, state, req)):
         return await resolve_reaction(session_id, req, db, user_id)
     owner_id = saved_defense_owner or req.character_id
     riposte_origin = None

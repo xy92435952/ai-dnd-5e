@@ -41,7 +41,7 @@ def root_pending(combat, window):
         from services.spell_defense_counterspell_service import root_pending as defense_root
         return defense_root(combat, window)
     if window.engine == 'defense':
-        if window.cast_state.get('parent_kind') in {'active_rebuke', 'incoming_rebuke'}:
+        if window.cast_state.get('parent_kind') in {'active_rebuke', 'incoming_rebuke', 'movement_rebuke'}:
             from services.rebuke_counterspell_service import parent_matches
             if not parent_matches(combat, window):
                 return None
@@ -95,7 +95,7 @@ def prompt(window, actor):
             'pending_attack_id': window.pending_snapshot['pending_attack_id']}
             if window.cast_state.get('parent_kind') == 'active_retaliation' else {}),
         **({'movement_owner_id': window.cast_state['movement_owner_id']}
-            if window.cast_state.get('parent_kind') in {'ready_hit', 'movement_hit'} else {}),
+            if window.cast_state.get('parent_kind') in {'ready_hit', 'movement_hit', 'movement_rebuke'} else {}),
         'pending_reaction_id':window.reaction_id, 'combat_id':window.combat_id,
         'caster_id':frame.caster_id, 'reactor_character_id':str(actor.id), 'reactor_name':actor.name,
         'spell_name':name, 'spell_level':frame.spell_level, 'can_react':True,

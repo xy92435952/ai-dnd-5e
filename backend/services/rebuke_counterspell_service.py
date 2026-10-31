@@ -37,6 +37,9 @@ def supports_incoming(incoming, combat):
 
 def parent_matches(combat, window):
     context = window.cast_state
+    if context.get('parent_kind') == 'movement_rebuke':
+        from services.movement_rebuke_counterspell_service import parent_matches as movement_matches
+        return movement_matches(combat, window)
     if context.get('parent_kind') == 'incoming_rebuke':
         return supports_incoming(window.pending_snapshot, combat)
     return identity(get_turn_state(combat, context['parent_id']).get(FRAME)) == context['parent_frame']
@@ -44,6 +47,13 @@ def parent_matches(combat, window):
 
 async def stage(db, session, combat, caster, target, req, incoming, payload):
     from services.instant_counterspell_service import advance, save
+    from services.movement_rebuke_counterspell_service import supports, capture_parent
+    movement = {}
+    if supports(incoming, combat):
+        from services.combat_move_continuation_service import refresh_movement_hit_state
+        # Normalize the saved settled-hit projection before binding its identity.
+        await refresh_movement_hit_state(db, combat, incoming['movement_owner_id'], caster.id, {})
+        movement = capture_parent(combat, incoming, payload)
     owner = incoming.get('active_after_damage_owner_id')
     frame = (get_turn_state(combat, owner).get(FRAME) or {}) if owner else {}
     if owner and (incoming.get('resolution_stage') != 'after_damage'
@@ -51,7 +61,7 @@ async def stage(db, session, combat, caster, target, req, incoming, payload):
             or incoming.get('pending_attack_id') != (frame.get('pending') or {}).get('pending_attack_id')
             or str(field(target, 'id')) != incoming.get('attacker_id')):
         raise HTTPException(409, '地狱斥责所属原攻击已经改变，请刷新。')
-    if not owner and (not isinstance(target, dict) or not supports_incoming(incoming, combat)):
+    if not owner and not movement and (not isinstance(target, dict) or not supports_incoming(incoming, combat)):
         raise HTTPException(409, '地狱斥责所属伤害流程已改变，请刷新。')
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         payment = pay_rebuke(caster, req.spell_slot_level)
@@ -63,7 +73,7 @@ async def stage(db, session, combat, caster, target, req, incoming, payload):
                 'target_is_enemy': isinstance(target, dict),
                 'actor_name': caster.name, 'target_id': str(field(target, 'id')), 'request': req.model_dump(),
                 'spell_save_dc': int(get_effective_derived(caster).get('spell_save_dc') or 13),
-                'origin': {'receipt_key': f'reaction:{req.pending_reaction_id}', 'payload': deepcopy(payload)}},
+                'origin': {'receipt_key': f'reaction:{req.pending_reaction_id}', 'payload': deepcopy(payload)}, **movement},
             stack=[LongCounterFrame(id=str(uuid4()), caster_id=str(caster.id), side='party',
                 spell_name='Hellish Rebuke', spell_level=payment['slot_level'])])
         state = get_turn_state(combat, caster.id)
@@ -78,6 +88,13 @@ async def stage(db, session, combat, caster, target, req, incoming, payload):
 
 
 async def continue_cast(db, session, combat, window, *, initial=False):
+    if window.cast_state.get('parent_kind') == 'movement_rebuke':
+        from services.movement_rebuke_counterspell_service import continue_cast as continue_movement
+        return await continue_movement(db, session, combat, window)
+    return await resolve_cast(db, session, combat, window, initial=initial)
+
+
+async def resolve_cast(db, session, combat, window, *, initial=False):
     from api.combat.schemas import ReactionRequest
     from services.instant_counterspell_service import matches, project, prompt, record_resolution, save
     from services.combat_reaction_spell_save_service import resolve_paid_character_rebuke
