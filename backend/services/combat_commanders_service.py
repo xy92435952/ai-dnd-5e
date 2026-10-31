@@ -232,6 +232,8 @@ async def resolve_commanders_attack(db, *, session, combat, character, req, cont
                     attack_roll=attack.attack_result, damage=attack.raw_damage, damage_type=attack.damage_type,
                     is_ranged=ranged, damage_components=attack.damage_components)
                 hit['deferred_hit_effects'] = deepcopy(attack.deferred_hit_effects)
+                hit['commanders_origin'] = {'source_id': frame['source_id'],
+                    'reaction_key': f'reaction:{req.pending_reaction_id}'}
                 next_prompt = await offer_incoming_reaction(db, session, combat, target, hit)
                 if not next_prompt:
                     settled = await settle_incoming_hit(db, session, combat, target, hit)
@@ -277,7 +279,7 @@ async def resolve_commanders_attack(db, *, session, combat, character, req, cont
     return result  # The parent wrapper commits the entire reaction and its refreshed receipts.
 
 
-async def finish_commanders_reaction(db, *, session_id, req, user_id, resolve_reaction, internal=False):
+async def finish_commanders_reaction(db, *, session_id, req, user_id, resolve_reaction, internal=False, saved_defense=False):
     from api.deps import get_session_or_404, assert_session_access
     from api.combat._shared import _broadcast_combat, _project_ai_control_prompts_for_user
     from services.combat_move_continuation_service import finish_movement_reaction
@@ -286,18 +288,23 @@ async def finish_commanders_reaction(db, *, session_id, req, user_id, resolve_re
     session = await get_session_or_404(session_id, db)
     await assert_session_access(session, user_id, db)
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session_id))
+    if not saved_defense and combat:
+        from services.commanders_defense_counterspell_service import owns_defense_request
+        if await owns_defense_request(db, session, combat, get_turn_state(combat, req.character_id), req):
+            return await resolve_reaction(session_id, req, db, user_id)
     frames = [(key, value[FRAME]) for key, value in (combat.turn_states or {}).items() if value.get(FRAME)] if combat else []
     if not frames:
         return await finish_movement_reaction(db, session_id=session_id, req=req, user_id=user_id, resolve_reaction=resolve_reaction)
     source_id, frame = frames[0]
     payload = reaction_command_payload(req)
     key = f'reaction:{req.pending_reaction_id}'
-    replay = await replay_for_current_operator(db, session, user_id, key, payload)
+    replay = None if saved_defense else await replay_for_current_operator(db, session, user_id, key, payload)
     if replay is not None:
         return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
     if req.combat_id != frame['combat_id'] or frame['turn_token'] != turn_token(combat):
         raise HTTPException(409, '指挥攻击所属战斗或回合已改变，请刷新。')
-    with nullcontext() if internal else atomic_combat_batch(db):
+    from services.state_revision_service import COMBAT_BATCH_KEY
+    with nullcontext() if internal or db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         response = await resolve_reaction(session_id, req, db, user_id)
         frame = deepcopy(get_turn_state(combat, source_id)[FRAME])
         if 'receipts' in frame:
@@ -319,7 +326,7 @@ async def finish_commanders_reaction(db, *, session_id, req, user_id, resolve_re
                 response['target_state'] = deepcopy(resumed.get('target_state'))
         projected = await project_pending_reactions(db, combat)
         prompts = [state[name] for state in projected.values() for name in
-            (PROMPT, 'pending_weapon_dice', 'pending_protection', 'pending_attack_reaction', 'pending_indomitable', 'pending_reaction_save', 'pending_riposte')
+            (PROMPT, 'pending_weapon_dice', 'pending_protection', 'pending_attack_reaction', 'pending_spell_reaction', 'pending_indomitable', 'pending_reaction_save', 'pending_riposte')
             if state.get(name)]
         prompt = next((item for item in prompts if str(item.get('reactor_character_id')) == req.character_id), None)
         prompt = prompt or next(iter(prompts), None)
@@ -337,6 +344,7 @@ async def finish_commanders_reaction(db, *, session_id, req, user_id, resolve_re
                     enemies=list((session.game_state or {}).get('enemies', [])), check_combat_over=CombatService().check_combat_over)
         stamp = combat_revision_after_commit(db, session)
         waiting = {'pending_save': bool(prompt), 'reaction_prompt': prompt, 'combat_over': over,
+            'pending_counterspell': bool(prompt and prompt.get('instant_spell_id')),
             'outcome': outcome, 'combat_id': str(combat.id), 'combat_revision': stamp,
             'awaiting_attack': frame['phase'] in {'before_attack', 'weapon_dice'} or
                 any(item.get('resolution_stage') == 'before_attack' for item in prompts)}
