@@ -78,6 +78,16 @@ class AuthoredContent(DomainModel):
         for monster in self.monsters:
             if 'ai_behavior' in monster:
                 EnemyBehavior.model_validate(monster['ai_behavior'])
+            if monster.get('physical_damage') is not None:
+                from schemas.physical_damage import authored_construct_damage
+                authored_construct_damage(monster)
+                identity = monster.get('id')
+                if not isinstance(identity, str) or not identity or sum(row.get('id') == identity for row in self.monsters) != 1:
+                    raise ValueError('Damaged construct templates need a unique monster ID')
+                if identity in self.gameplay_world.entities:
+                    raise ValueError('A named world construct owns its damage; do not also declare template body damage')
+            if monster.get('physical_entity_id') is not None or monster.get('physical_creature') is not None:
+                raise ValueError('Construct body bindings belong to runtime instances')
         if self.level_max < self.level_min:
             raise ValueError("level_max must be at least level_min")
         if [s.order for s in self.scenes] != sorted({s.order for s in self.scenes}):
@@ -112,6 +122,8 @@ class AuthoredContent(DomainModel):
                 if entity.state.get('current_plane', scene.physical_space.plane) != scene.physical_space.plane:
                     raise ValueError('physical_space and positioned entity planes must agree')
         for entity in world.entities.values():
+            if entity.physical_creature is not None:
+                raise ValueError('Physical creature bindings belong to a save, not an authored world')
             if entity.physical_damage is not None and not (entity.kind == 'object' or
                     entity.kind == 'npc' and entity.state.get('creature_type') in {'construct', '构装体'}):
                 raise ValueError('physical_damage requires an object or an explicitly identified construct')

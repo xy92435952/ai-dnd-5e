@@ -79,6 +79,7 @@ def public_gameplay_state(session, *, viewer_character_id: CharacterView = None)
             and bool(viewer_character_ids(viewer_character_id).intersection(item.visibility.character_ids))
         )
     state.world.entities = {k: v for k, v in state.world.entities.items() if visible(v)
+        and v.physical_creature is None
         and not (v.physical_part and (v.physical_part.item_id or v.physical_part.joined))}
     state.world.facts = {k: v for k, v in state.world.facts.items() if visible(v)}
     # Future event descriptions/effects can reveal the module's hidden timeline.
@@ -91,6 +92,7 @@ def public_gameplay_state(session, *, viewer_character_id: CharacterView = None)
         entity.pop('statistics', None)
         entity.pop('physical_damage', None)
         entity.pop('physical_part', None)
+        entity.pop('physical_creature', None)
         if entity.get('state', {}).get('banishment_status') in {'active', 'return_pending', 'departed'}:
             entity['state'].pop('current_plane', None)
             entity['state'].pop('native_plane', None)

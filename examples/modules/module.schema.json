@@ -201,6 +201,17 @@
               },
               "ai_behavior": {
                 "$ref": "#/$defs/EnemyBehavior"
+              },
+              "physical_damage": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/PhysicalDamage"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Only explicit construct templates with unique IDs. Runtime validation rejects shared fragment references and conflicting world identities."
               }
             },
             "if": {
@@ -956,6 +967,23 @@
       "title": "PhysicalBreak",
       "type": "object"
     },
+    "PhysicalCreature": {
+      "additionalProperties": false,
+      "description": "Runtime body identity, never a monster-template or narrative alias.",
+      "properties": {
+        "actor_id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Actor Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "actor_id"
+      ],
+      "title": "PhysicalCreature",
+      "type": "object"
+    },
     "PhysicalDamage": {
       "additionalProperties": false,
       "properties": {
@@ -1340,6 +1368,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/PhysicalPart"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "physical_creature": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PhysicalCreature"
             },
             {
               "type": "null"

@@ -50,7 +50,7 @@ def _list_field(value) -> list:
     return [value]
 
 
-def build_enemy_from_module(monster: dict) -> dict:
+def build_enemy_from_module(monster: dict, *, authored_physical=False) -> dict:
     """Convert a parsed module monster stat block into combat enemy state."""
     scores = monster.get("ability_scores", {})
 
@@ -144,6 +144,9 @@ def build_enemy_from_module(monster: dict) -> dict:
         enemy["source_monster_id"] = monster["id"]
         enemy["visual"] = deepcopy(monster["visual"])
     enemy["legendary_resistances_remaining"] = monster.get("legendary_resistances_remaining")
+    if authored_physical and monster.get('physical_damage') is not None:
+        from schemas.physical_damage import authored_construct_damage
+        enemy['physical_damage'] = authored_construct_damage(monster).model_dump(mode='json')
     initialize_legendary_resistances(enemy)
     initialize_legendary_actions(enemy)
     from services.combat_enemy_weapon_service import initialize_enemy_weapons
@@ -194,6 +197,8 @@ async def init_combat(
     enemies = living_enemies
     await reconcile_retained_stoneskin(db, session)
     await retain_encounter_stoneskin(db, session, enemies)
+    from services.construct_body_service import bind_construct_bodies
+    bind_construct_bodies(session, enemies)
     for enemy in enemies:
         enemy["is_enemy"] = True
         enemy.setdefault("is_player", False)
@@ -344,8 +349,9 @@ def _resolve_initial_enemies_from_sources(
             return enemies, encounter_template
 
     module_monsters = get_module_content(module).get("monsters", [])
+    from services.physical_space_service import is_authored_module
     for monster in module_monsters[:3]:
-        enemies.append(build_enemy_from_module(monster))
+        enemies.append(build_enemy_from_module(monster, authored_physical=is_authored_module(module)))
 
     if not enemies:
         enemies.append(_generic_fallback_enemy())
@@ -604,7 +610,8 @@ def _build_enemies_from_initial_items(items: list, module: Module) -> list[dict]
         reference_id = item.get("monster_id") if isinstance(item, dict) else None
         base = (monsters_by_id.get(reference_id) if isinstance(reference_id, str) else None) if reference_id is not None else parsed_monsters.get(name)
         if base:
-            enemy = build_enemy_from_module(base)
+            from services.physical_space_service import is_authored_module
+            enemy = build_enemy_from_module(base, authored_physical=is_authored_module(module))
             if isinstance(item, dict) and item.get("hp_current"):
                 enemy["hp_current"] = item["hp_current"]
         else:

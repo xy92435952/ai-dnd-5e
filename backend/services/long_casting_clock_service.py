@@ -213,3 +213,5 @@ async def leave_combat_clock(db, session, combat):
         round_number=int(combat.round_number or 1), closed=True)
     state.world.physical_scene = None
     write_gameplay_state(session, state)
+    from services.construct_body_service import retain_construct_touch_scene
+    await retain_construct_touch_scene(db, session, combat)

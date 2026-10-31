@@ -1,0 +1,32 @@
+{
+  "format": "ai-dnd-5e.module",
+  "schema_version": 1,
+  "ruleset_id": "dnd5e-2014",
+  "name": "构装修补演练",
+  "content": {
+    "setting": "一间用于检查构装体外壳的练习工坊。练习守卫为本模组自订训练生物。",
+    "plot_summary": "两具同型守卫各有独立破损。修补其中一具不会修好另一具，也不会恢复生命或魔力。",
+    "level_min": 1, "level_max": 5, "recommended_party_size": 1,
+    "scenes": [{
+      "id": "workshop", "name": "构装练习工坊", "order": 0,
+      "description": "你来到练习工坊。两具黄铜守卫的外壳都有裂口，可以逐一检查和修补。",
+      "visual": {"environment": "room"},
+      "physical_space": {"width": 20, "height": 12, "party_start": [{"x":1,"y":1}]},
+      "combat_start": {
+        "party": [{"x":1,"y":1}],
+        "enemies": {"practice-construct": [{"x":2,"y":1},{"x":2,"y":2}]}
+      }
+    }],
+    "monsters": [{
+      "id": "practice-construct", "name": "黄铜练习守卫", "type": "construct",
+      "hp": 18, "ac": 12, "speed": 20, "cr": 0, "actions": [],
+      "physical_damage": {"breaks": [
+        {"id":"shell-split","description":"胸甲一道两英寸裂口，边缘齐全。","dimensions_inches":[2,0,0],"parts_present":true},
+        {"id":"shoulder-split","description":"肩甲另一处裂口，边缘齐全。","dimensions_inches":[1,0,0],"parts_present":true}
+      ]}
+    }],
+    "gameplay_world": {"entities": {
+      "workshop": {"id":"workshop","kind":"location","name":"构装练习工坊"}
+    }}
+  }
+}

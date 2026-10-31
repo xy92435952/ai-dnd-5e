@@ -131,6 +131,17 @@ async def _world(db, session, caster, target, require_touch):
     if not visible or entity.kind == 'npc' and entity.state.get('creature_type') not in ('construct', '构装体'):
         unavailable()
     damage, fracture = _fracture(entity.physical_damage, target.break_id)
+    from services.construct_body_service import linked_constructs
+    enemies = (session.game_state or {}).get('enemies') or []
+    linked = linked_constructs(entity.id, enemies)
+    if len(linked) > 1 or any(row.get('physical_damage') is not None for row in linked):
+        unavailable()
+    if entity.physical_creature and linked and entity.physical_creature.actor_id != str(linked[0].get('id')):
+        unavailable()
+    if entity.physical_creature:
+        actors = [row for row in enemies if str(row.get('id')) == entity.physical_creature.actor_id]
+        if len(actors) > 1 or any(row.get('physical_entity_id') != entity.id for row in actors):
+            unavailable()
     if require_touch:
         if (entity.location_id != current_location_id(session)
                 or entity.state.get('present') is False or entity.state.get('departed') is True
@@ -141,17 +152,32 @@ async def _world(db, session, caster, target, require_touch):
             unavailable()
         # Only an explicit world identity can connect an encounter construct.
         # Names and shared monster templates cannot disambiguate instances.
-        enemies = (session.game_state or {}).get('enemies') or []
-        linked = [row for row in enemies if (row.get('entity_id') or row.get('source_monster_id')) == entity.id]
-        if len(linked) > 1:
-            unavailable()
         identity = entity.id
-        if session.combat_active and linked:
+        if linked:
             enemy = linked[0]
             if not present_in_scene(enemy, session) or enemy.get('physical_damage') is not None:
                 # A separate encounter damage ledger would have two authorities.
                 unavailable()
-            identity = str(enemy.get('id'))
+            from services.combat_fear_service import can_see_fear_source
+            if entity.physical_creature:
+                kind = enemy.get('type') or enemy.get('creature_type')
+                if not isinstance(kind, str) or kind.strip().lower() not in {'construct','构装体'}:
+                    unavailable()
+            if session.combat_active:
+                battles = list(await db.scalars(select(CombatState).where(CombatState.session_id == session.id)))
+                if len(battles) != 1:
+                    unavailable()
+                positions, grid = battles[0].entity_positions or {}, battles[0].grid_data or {}
+                identity = str(enemy.get('id'))
+            else:
+                scene = state.world.physical_scene
+                positions = {key:value.model_dump() for key,value in scene.positions.items()} if scene else {}
+                grid = scene.grid_data if scene else {}
+            start, end = positions.get(str(caster.id)), positions.get(identity)
+            if not start or not end or not can_see_fear_source(caster, enemy, start, end, grid):
+                unavailable()
+        elif entity.physical_creature and session.combat_active:
+            unavailable()
         await _touch(db, session, caster, identity)
     return LocatedBreak(entity.name, damage, fracture, world_id=entity.id)
 

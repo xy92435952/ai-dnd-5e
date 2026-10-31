@@ -62,6 +62,25 @@ class PhysicalPart(BaseModel):
     joined: bool = False
 
 
+class PhysicalCreature(BaseModel):
+    """Runtime body identity, never a monster-template or narrative alias."""
+    model_config = ConfigDict(extra='forbid', strict=True)
+    actor_id: str = Field(min_length=1, max_length=100)
+
+
+def authored_construct_damage(monster):
+    """Only explicit construct stat blocks can supply reusable body damage."""
+    kind = monster.get('type') or monster.get('creature_type') or monster.get('creatureType')
+    if not isinstance(kind, str) or kind.strip().lower() not in {'construct', '构装体'}:
+        raise ValueError('Physical body damage requires an explicit construct type')
+    if not isinstance(monster.get('name'), str) or not 1 <= len(monster['name']) <= 80:
+        raise ValueError('Damaged construct names must contain 1 to 80 characters')
+    damage = PhysicalDamage.model_validate(monster['physical_damage'])
+    if any(row.required_part_ids for row in damage.breaks):
+        raise ValueError('Shared monster templates cannot own world fragments; author a unique world construct instead')
+    return damage
+
+
 class TouchPosition(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     x: int = Field(ge=0, le=199)

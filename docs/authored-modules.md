@@ -221,3 +221,26 @@ NPC 放在 `content.npcs`，`entity_id` 必须引用 `gameplay_world.entities` �
 在`physical_space.entities`中分别放置`rope`和`rope-end`的触点。玩家靠近散片后可点“拾取部件”，带回父物件旁修复；也可以在全部部件已触及的情况下直接修复。拾取为背包生成真实唯一实例，正常转交保留身份，修复后合并消失；重试和重入场景都不会复制。别人背包中的部件需明确拿出/暴露且可触及，不能靠知道编号使用私人物品。
 
 `item_id`、`joined`属于运行时，不得在作者文件预填非空/true。缺部件而未列身份仍不可修；旧文件继续兼容。PDF/DOCX的自然语言描述不会自动获得此权限。重量目前只记录到物品，本阶段未实现完整负重、体型搬运或战斗散片拾取；大型构件不要当作已支持普通背包搬运。完整示例见`examples/modules/menders-workshop.json`。
+
+### 普通遭遇的构装体破损（E00-4b 第十六批）
+
+不需要提前放进`gameplay_world.entities`的构装体，可以在`monsters`模板中明确提供物理破损：
+
+```json
+{
+  "id": "practice-construct", "name": "黄铜练习守卫", "type": "construct",
+  "hp": 18, "ac": 12,
+  "physical_damage": {"breaks": [{
+    "id": "shell-split", "description": "胸甲一道两英寸裂口，边缘齐全。",
+    "dimensions_inches": [2, 0, 0], "parts_present": true
+  }]}
+}
+```
+
+这是原创演练数据，不是官方怪物属性。实际生成两个同模板敌人时，各有独立实物身份和破损，页面以编号区分同名个体；修好其中一个不会修好另一个，也不修改模板。新遭遇生成的新个体不会自动冒认旧身体。`physical_entity_id`和`physical_creature`为存档绑定，作者文件不能预填。
+
+模板ID必须唯一，类型须明确为construct/构装体（兼容既有creature_type/creatureType字段）；名称1–80字。若该ID已经是世界构装体，请只在世界实体定义破损，不同时在模板声明。共享模板不得引用唯一世界散片；需要“找回该NPC的手臂”等独立部件关系时，应使用已有的唯一世界NPC构装体及双向散片定义。
+
+战斗中沿实际站位判断触及；战斗结束只在全部在场演员有可信世界映射、地形为已支持平面格时保留真实站位供探索继续。复杂危险地形或未知映射会保留破损记录、清除未知触及信息，不能把模组入口当成当前位置。跨场景重遇同一个构装体尚无自动识别功能。
+
+只修明确的小范围物理破损，不回血、不复活、不恢复魔力/充能。没有`physical_damage`的旧怪物继续原行为；普通PDF/DOCX解析和临时模型敌人不会凭外观或掉血获得破损规则。完整双个体例子见`examples/modules/construct-workshop.json`，验收见`docs/eldritch-e-implementation.md`第三十五批。

@@ -122,6 +122,7 @@ def public_game_state(
         # expose a scoped held-object projection, never this entire ledger.
         enemy.pop('equipment', None)
         enemy.pop('physical_damage', None)
+        enemy.pop('physical_entity_id', None)
         enemy.pop('physical_weapons_version', None)
         resources = dict(enemy.get('class_resources') or {})
         for name in ('native_plane', 'current_plane', 'current_location_id'):
