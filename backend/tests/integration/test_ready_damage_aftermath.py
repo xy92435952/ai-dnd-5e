@@ -150,24 +150,28 @@ async def test_ready_rebuke_keeps_save_choice_and_each_receipt(client, db_sessio
 @pytest.mark.parametrize('kind', ['character', 'enemy'])
 async def test_ready_rebuke_commit_fault_replays_without_double_payment(client, db_session, shield_battle,
         combat_turn_intent, combat_server_dice, monkeypatch, after_commit, kind):
-    from services import state_revision_service as boundary
+    from sqlalchemy.ext.asyncio import AsyncSession
     session, caster, combat, headers, _, ward = shield_battle
     url, move, source, prompt = await start(client, db_session, shield_battle, combat_turn_intent,
         combat_server_dice, kind=kind, missile=True)
     answer = choice(ward, combat, prompt, 'hellish_rebuke')
-    commit = boundary.commit_revisioned
-    async def fail(db, session, **kwargs):
-        # Nested children are deliberately deferred by the parent transaction.
-        if db.sync_session.info.get(boundary.COMBAT_BATCH_KEY):
-            return await commit(db, session, **kwargs)
+    commit = AsyncSession.commit
+    async def fail(db):
+        # The counter adapter batches child revisions; inject at the actual
+        # transaction boundary, including the committed-but-lost response.
         if after_commit:
-            await commit(db, session, **kwargs)
+            await commit(db)
         raise RuntimeError('Ready aftermath commit fault')
-    monkeypatch.setattr(boundary, 'commit_revisioned', fail)
+    monkeypatch.setattr(AsyncSession, 'commit', fail)
     combat_server_dice(d20=[1], damage=[3])
     with pytest.raises(RuntimeError, match='Ready aftermath commit fault'):
         await client.post(url+'/reaction', headers=headers, json=answer)
-    monkeypatch.setattr(boundary, 'commit_revisioned', commit)
+    monkeypatch.setattr(AsyncSession, 'commit', commit)
+    for obj in (ward, caster, session):
+        await db_session.refresh(obj)
+    assert ward.hp_current == 88 and ward.spell_slots['1st'] == (2 if after_commit else 3)
+    assert (caster.hp_current if kind == 'character' else session.game_state['enemies'][0]['hp_current']) == (
+        (6 if kind == 'character' else 94) if after_commit else (12 if kind == 'character' else 100))
     combat_server_dice(d20=[1], damage=[3])
     done = await client.post(url+'/reaction', headers=headers, json=answer)
     assert done.status_code == 200 and not done.json()['pending_movement'], done.text

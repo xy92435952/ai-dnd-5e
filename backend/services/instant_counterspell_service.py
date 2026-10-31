@@ -95,7 +95,8 @@ def prompt(window, actor):
             'pending_attack_id': window.pending_snapshot['pending_attack_id']}
             if window.cast_state.get('parent_kind') == 'active_retaliation' else {}),
         **({'movement_owner_id': window.cast_state['movement_owner_id']}
-            if window.cast_state.get('parent_kind') in {'ready_hit', 'movement_hit', 'movement_rebuke'} else {}),
+            if window.cast_state.get('parent_kind') in {'ready_hit', 'movement_hit', 'movement_rebuke'}
+            or window.cast_state.get('parent_kind') == 'ray_rebuke' and window.cast_state.get('movement_owner_id') else {}),
         'pending_reaction_id':window.reaction_id, 'combat_id':window.combat_id,
         'caster_id':frame.caster_id, 'reactor_character_id':str(actor.id), 'reactor_name':actor.name,
         'spell_name':name, 'spell_level':frame.spell_level, 'can_react':True,

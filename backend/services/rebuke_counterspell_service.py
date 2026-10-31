@@ -59,7 +59,7 @@ async def stage(db, session, combat, caster, target, req, incoming, payload):
         movement = await capture_parent(db, session, combat, incoming, payload)
     from services.ray_rebuke_counterspell_service import supports as supports_ray, capture_parent as capture_ray
     if supports_ray(incoming, combat):
-        movement = capture_ray(combat, incoming, payload)
+        movement = await capture_ray(db, session, combat, incoming, payload)
     owner = incoming.get('active_after_damage_owner_id')
     frame = (get_turn_state(combat, owner).get(FRAME) or {}) if owner else {}
     if owner and (incoming.get('resolution_stage') != 'after_damage'

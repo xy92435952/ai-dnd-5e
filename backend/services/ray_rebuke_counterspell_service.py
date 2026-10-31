@@ -14,17 +14,24 @@ from services.state_revision_service import atomic_combat_batch, COMBAT_BATCH_KE
 def snapshot(combat, origin):
     # Bind the entire saved cast, including its roll and paid ray checkpoint.
     # The parent stays frozen until the counter stack has finished.
-    if origin.get('family') not in {'character', 'ai'}:
+    if origin.get('family') not in {'character', 'ai', 'ready', 'ready_damage'}:
         raise HTTPException(409, '本次反制尚不能恢复该射线来源。')
     frame, context, pending = load_ray_frame(combat, origin)
-    seq, damage = pending.get('ray_sequence') or {}, pending.get('ray_damage') or {}
+    single = origin['family'] == 'ready_damage'
+    seq = pending.get('ray_sequence') or {}
+    damage = (context.get('damage_concentration') if single else pending.get('ray_damage')) or {}
     after = damage.get('aftermath') or {}
     if (not frame or frame.get('turn_token') != turn_token(combat)
             or frame.get('combat_id', str(combat.id)) != str(combat.id)
-            or seq.get('index') != origin['ray_index'] or after.get('origin') != origin
+            or (not single and seq.get('index') != origin['ray_index']) or after.get('origin') != origin
+            or (single and (context.get('completed_ready_result') or {}).get('target_id') != origin['target_id'])
             or (damage.get('application') or {}).get('target_state', {}).get('target_id') != origin['target_id']):
         raise HTTPException(409, '地狱斥责所属射线伤害已经改变，请刷新。')
-    return {'frame': frame, 'context': context, 'pending': pending}
+    saved = {'frame': frame, 'context': context, 'pending': pending}
+    if origin['family'] in {'ready', 'ready_damage'}:
+        from services.ready_ray_rebuke_counterspell_service import movement_context
+        saved['movement'] = movement_context(combat, origin, frame)
+    return saved
 
 
 def supports(incoming, combat):
@@ -40,9 +47,17 @@ def supports(incoming, combat):
     return True
 
 
-def capture_parent(combat, incoming, payload):
+async def capture_parent(db, session, combat, incoming, payload):
     origin = deepcopy(incoming[ORIGIN])
     saved = snapshot(combat, origin)
+    if 'movement' in saved:
+        from services.combat_movement_frame_service import movement_frame
+        from services.combat_ready_move_continuation_service import parent_frames
+        move = saved['movement']
+        await parent_frames(db, session, combat, move['movement_owner_id'],
+            movement_frame(combat, move['movement_owner_id'], move['movement_depth']))
+        return {'parent_kind': 'ray_rebuke', 'ray_origin': origin, 'ray_parent': saved,
+            'request': deepcopy(payload), **move}
     if origin['family'] == 'character':
         root = saved['frame']['cast_state']['origin']
         receipt = {'key': root['receipt_key'], 'payload': deepcopy(root['payload'])}
@@ -63,24 +78,16 @@ def parent_matches(combat, window):
 
 
 async def continue_cast(db, session, combat, window):
-    from api.combat.schemas import ReactionRequest
-    from services.combat_ray_aftermath_service import finish_ray_aftermath
+    if window.cast_state.get('movement_owner_id'):
+        from services.ready_ray_rebuke_counterspell_service import continue_cast as continue_ready
+        return await continue_ready(db, session, combat, window)
     from services.instant_counterspell_service import matches
     from services.rebuke_counterspell_service import resolve_cast
     context = window.cast_state
     valid = matches(session, combat, window) and not context.get('closing_combat')
     with nullcontext() if db.sync_session.info.get(COMBAT_BATCH_KEY) else atomic_combat_batch(db):
         if valid and not window.reactor_id:
-            async def resume_saved_ray(_session_id, _request, _db, _user_id, **_flags):
-                response, _ = await resolve_cast(db, session, combat, window)
-                return response
-            await finish_ray_aftermath(db, session_id=str(session.id), req=ReactionRequest(**context['request']),
-                user_id=session.host_user_id or session.user_id, resolve_reaction=resume_saved_ray,
-                resolve_other=resume_saved_ray, saved_rebuke=window)
-            # The finisher's return is projected for its caller. Use the
-            # canonical receipt so the outer route can project for each owner.
-            response = deepcopy(combat_receipt(session, context['origin']['receipt_key']).response)
-            response['pending_counterspell'] = False
+            response = await resume_ray(db, session, combat, window)
         else:
             response, _ = await resolve_cast(db, session, combat, window)
             if valid:
@@ -97,3 +104,19 @@ async def continue_cast(db, session, combat, window):
         remember_combat_response(session, key=origin['receipt_key'], combat_id=window.combat_id,
             actor_id=window.caster_id, payload=origin['payload'], response=response)
     return response, CombatUpdate(**response)
+
+
+async def resume_ray(db, session, combat, window):
+    from api.combat.schemas import ReactionRequest
+    from services.combat_ray_aftermath_service import finish_ray_aftermath
+    from services.rebuke_counterspell_service import resolve_cast
+    async def resume_saved_ray(_session_id, _request, _db, _user_id, **_flags):
+        response, _ = await resolve_cast(db, session, combat, window)
+        return response
+    await finish_ray_aftermath(db, session_id=str(session.id), req=ReactionRequest(**window.cast_state['request']),
+        user_id=session.host_user_id or session.user_id, resolve_reaction=resume_saved_ray,
+        resolve_other=resume_saved_ray, saved_rebuke=window)
+    # Use the canonical receipt; the outer route projects for the actual owner.
+    response = deepcopy(combat_receipt(session, window.cast_state['origin']['receipt_key']).response)
+    response['pending_counterspell'] = False
+    return response

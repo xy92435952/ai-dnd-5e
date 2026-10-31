@@ -68,8 +68,10 @@ async def owns_request(db, session, combat, state, req):
     from services.instant_counterspell_service import windows
     pending = state.get('pending_spell_reaction') or {}
     window = windows(session).get(pending.get('instant_spell_id'))
-    return bool(window and pending.get('pending_reaction_id') == req.pending_reaction_id
-        and window.cast_state.get('parent_kind') == 'movement_rebuke')
+    if window and pending.get('pending_reaction_id') == req.pending_reaction_id and window.cast_state.get('parent_kind') == 'movement_rebuke':
+        return True
+    from services.ready_ray_rebuke_counterspell_service import owns_request as owns_ready_rebuke
+    return await owns_ready_rebuke(db, session, combat, state, req)
 
 
 async def allows_paid_pushing_rebuke(db, session, combat, state, req):
@@ -80,7 +82,8 @@ async def allows_paid_pushing_rebuke(db, session, combat, state, req):
         from services.instant_counterspell_service import windows
         pending = state.get('pending_spell_reaction') or {}
         window = windows(session).get(pending.get('instant_spell_id'))
-        if not window or not parent_matches(combat, window):
+        from services.instant_counterspell_service import matches
+        if not window or not matches(session, combat, window):
             return False
         owner = window.cast_state['movement_owner_id']
     frame = movement_frame(combat, owner)
