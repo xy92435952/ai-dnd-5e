@@ -125,6 +125,8 @@ export default function InventoryPanel({ character, partyMembers = [], onCharact
 
   const applyResult = (payload) => {
     onCharacterChange?.(mergeCharacterInventory(character, payload))
+    if (payload.narration) setMessage(payload.narration)
+    else if (!payload.pending_activity) setMessage('')
   }
 
   const runAction = async (key, action, successText) => {
@@ -225,7 +227,7 @@ export default function InventoryPanel({ character, partyMembers = [], onCharact
         onObserve={params => runAction('know-your-enemy', () => charactersApi.knowYourEnemy(character.id, params), payload => payload.narration)} />}
       {character?.derived?.subclass_effects?.weapon_bond && <WeaponBondPanel character={character} busy={Boolean(busyKey)} disabled={!canTrade}
         onBind={params => runAction('weapon-bond', () => charactersApi.bindWeapon(character.id, params),
-          payload => payload.status === 'scheduled' ? '已安排在下一次休息时进行绑定仪式' : payload.status === 'interrupted' ? '仪式被打断，原有绑定保留' : payload.status === 'cancelled' ? '已取消仪式安排' : '武器绑定完成')}
+          payload => payload.narration || (payload.status === 'awaiting_spell_completion' ? '绑定仪式进度已保存，等待同伴施法结算' : payload.status === 'scheduled' ? '已安排在下一次休息时进行绑定仪式' : payload.status === 'interrupted' ? '仪式被打断，原有绑定保留' : payload.status === 'cancelled' ? '已取消仪式安排' : '武器绑定完成'))}
         onRecall={id => runAction('weapon-recall', () => charactersApi.recallWeapon(character.id, id), payload => payload.narration)} />}
       {character?.session_id && <p className="inventory-message">战役资源由规则结算；战斗中使用消耗品需要一个动作。</p>}
       {!canTrade && <p className="inventory-message">装备整理、交易和物品转交将在战斗结束后开放。</p>}

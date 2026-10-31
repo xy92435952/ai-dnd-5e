@@ -3699,7 +3699,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "observation" | "preparation" | "narrative";
+            kind: "observation" | "preparation" | "narrative" | "weapon_bond";
             /** Remaining Seconds */
             remaining_seconds: number;
         };
@@ -4372,7 +4372,7 @@ export interface components {
              * Path
              * @enum {string}
              */
-            path: "know-your-enemy" | "prepared-spells" | "narrative-activity";
+            path: "know-your-enemy" | "prepared-spells" | "narrative-activity" | "weapon-bond";
         };
         /** PlayerActionRequest */
         PlayerActionRequest: {

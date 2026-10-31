@@ -32,6 +32,7 @@
 .adventure-jump-action { display: none; }
 .adventure-progress, .adventure-rest-result { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; padding: 14px 18px; border: 1px solid #c39d5850; border-radius: 6px; background: #30271880; font-size: 13px; color: #ead7b6; }
 .adventure-progress p, .adventure-rest-result p { margin: 5px 0 0; line-height: 1.6; }
+.adventure-rest-result > button { flex-shrink: 0; white-space: nowrap; }
 .adventure-progress-time { flex-shrink: 0; color: #c9b898; font-variant-numeric: tabular-nums; }
 .adventure-rest-result.interrupted, .rest-eligibility { border: 1px solid #e1a86c60; background: #38251d80; }
 .rest-eligibility { border-radius: 6px; padding: 12px 14px; margin: 12px 0; color: #f0cda3; font-size: 13px; line-height: 1.65; }

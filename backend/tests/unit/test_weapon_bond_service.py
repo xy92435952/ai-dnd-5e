@@ -53,6 +53,19 @@ def test_two_bonds_require_explicit_replacement_and_interruption_keeps_old_bond(
     assert PENDING_BOND not in hero.class_resources
 
 
+@pytest.mark.parametrize('change', ['duplicate_target', 'missing_replacement'])
+def test_finish_rechecks_binding_selection_and_keeps_current_bonds(change):
+    hero = knight()
+    first = bind(hero)
+    pending = prepare_weapon_bond(hero, item_name='Dagger', item_index=1, replace_weapon_id=first)
+    current = ([{'weapon_id': first, 'name': 'Dagger'}, {'weapon_id': pending['weapon_id'], 'name': 'Dagger'}]
+               if change == 'duplicate_target' else [])
+    hero.class_resources = {**hero.class_resources, BONDS: deepcopy(current)}
+    assert finish_weapon_bond(hero)['status'] == 'interrupted'
+    assert hero.class_resources[BONDS] == current
+    assert PENDING_BOND not in hero.class_resources
+
+
 def test_disarm_protection_is_weapon_specific_and_ends_while_incapacitated():
     hero = knight()
     bind(hero)

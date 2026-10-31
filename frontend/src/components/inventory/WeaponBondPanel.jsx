@@ -9,7 +9,7 @@ export default function WeaponBondPanel({ character, busy, disabled, onBind, onR
   const selected = weapons[Number(selection)]
   const alreadyBound = selected && bonds.some(b => b.weapon_id === selected.instance_id)
   const replacement = bonds.some(b => b.weapon_id === replaceId) ? replaceId : ''
-  const blocked = busy || disabled
+  const blocked = busy || disabled || Boolean(character.pending_activity_command)
   const canBind = !blocked && selected && !alreadyBound && (bonds.length < 2 || replacement)
   const bind = mode => onBind({ item_name: selected.name,
     item_index: weapons.slice(0, Number(selection)).filter(w => w.name === selected.name).length,

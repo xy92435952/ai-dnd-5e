@@ -8,7 +8,8 @@ export default function AdventureRestResult({ result, onClose }) {
       {result.interrupted && <p>{result.interruption_reason || '环境已改变，无法继续休息。'} 本次未获得恢复。</p>}
       {result.characters?.map(member => <p key={member.character_id || member.name}>{member.name}：HP {member.hp_current}/{member.hp_max}
         {member.hit_dice_spent > 0 ? ` · 消耗 ${member.hit_dice_spent} 颗生命骰` : ' · 未消耗生命骰'}
-        {member.ineligible_reason ? ` · ${member.ineligible_reason}` : ''}</p>)}
+        {member.ineligible_reason ? ` · ${member.ineligible_reason}` : ''}
+        {member.weapon_bond && <span> · {member.weapon_bond.status === 'completed' ? '武器绑定已完成' : '武器绑定未完成'}：{member.weapon_bond.name}</span>}</p>)}
     </div><button className="btn-ghost" onClick={onClose} aria-label="收起休息结果">收起</button>
   </section>
 }

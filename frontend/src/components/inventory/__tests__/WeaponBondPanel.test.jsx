@@ -7,6 +7,19 @@ const character = { equipment: { weapons: [
 ] }, class_resources: { weapon_bonds: [{ weapon_id: 'first', name: 'Dagger' }, { weapon_id: 'second', name: 'Sword' }] } }
 
 describe('WeaponBondPanel', () => {
+  it('does not start a second ritual or recall while a timed activity is waiting', () => {
+    const onBind = vi.fn(), onRecall = vi.fn()
+    render(<WeaponBondPanel character={{ ...character,
+      pending_activity_command: { activity: { kind: 'weapon_bond', remaining_seconds: 3552 } } }}
+      onBind={onBind} onRecall={onRecall} />)
+    expect(screen.getByRole('combobox', { name: '仪式武器' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '进行仪式（1小时）' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '随下次休息绑定' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: '召回绑定武器 1 Dagger' }))
+    expect(onBind).not.toHaveBeenCalled()
+    expect(onRecall).not.toHaveBeenCalled()
+  })
+
   it('requires replacing a full bond slot and distinguishes matching weapon names', () => {
     const onBind = vi.fn()
     render(<WeaponBondPanel character={character} onBind={onBind} onRecall={vi.fn()} />)

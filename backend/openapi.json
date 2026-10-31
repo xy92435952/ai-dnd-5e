@@ -3614,7 +3614,8 @@
             "enum": [
               "observation",
               "preparation",
-              "narrative"
+              "narrative",
+              "weapon_bond"
             ],
             "title": "Kind",
             "type": "string"
@@ -5424,7 +5425,8 @@
             "enum": [
               "know-your-enemy",
               "prepared-spells",
-              "narrative-activity"
+              "narrative-activity",
+              "weapon-bond"
             ],
             "title": "Path",
             "type": "string"

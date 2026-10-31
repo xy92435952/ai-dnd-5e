@@ -84,10 +84,13 @@ def finish_weapon_bond(character, *, interrupted=False):
     character.class_resources = resources
     weapons = (character.equipment or {}).get('weapons', [])
     present = any(item.get('instance_id') == pending['weapon_id'] for item in weapons if isinstance(item, dict))
-    if interrupted or not present or get_incapacitating_reasons(character):
+    if (interrupted or not present or get_incapacitating_reasons(character)
+            or not get_effective_derived(character).get('subclass_effects', {}).get('weapon_bond')):
         return {'status': 'interrupted', 'name': pending['name'], 'reason': '仪式被打断或武器不在身边，原有绑定保留。'}
-    bonds = [b for b in resources.get(BONDS, []) if b['weapon_id'] != pending.get('replace_weapon_id')]
-    if len(bonds) >= 2:
+    previous = resources.get(BONDS, [])
+    bonds = [b for b in previous if b['weapon_id'] != pending.get('replace_weapon_id')]
+    if (len(bonds) >= 2 or any(b['weapon_id'] == pending['weapon_id'] for b in previous)
+            or pending.get('replace_weapon_id') and not any(b['weapon_id'] == pending['replace_weapon_id'] for b in previous)):
         return {'status': 'interrupted', 'name': pending['name'], 'reason': '绑定名额已改变，请重新选择。'}
     bonds.append({'weapon_id': pending['weapon_id'], 'name': pending['name']})
     character.class_resources = {**resources, BONDS: bonds}
@@ -95,6 +98,12 @@ def finish_weapon_bond(character, *, interrupted=False):
 
 
 async def conduct_weapon_bond(db, session, character, request):
+    from services.exploration_activity_service import needs_activity_clock
+    if session and request.mode == 'ritual':
+        from services.long_casting_action_service import stop_casting_for_activity
+        await stop_casting_for_activity(db, session, character, activity='other_action')
+        if needs_activity_clock(session, character.id, request.request_id, 'weapon_bond'):
+            return await _conduct_timed_weapon_bond(db, session, character, request)
     require_weapon_bond(character)
     if request.mode == 'cancel':
         resources = dict(character.class_resources or {})
@@ -121,6 +130,60 @@ async def conduct_weapon_bond(db, session, character, request):
             content=f"{character.name}为{pending['name']}进行武器绑定仪式，经过{timing['elapsed_minutes']}分钟，"
                 + ('绑定完成。' if result['status'] == 'completed' else '仪式中断，原有绑定保留。')))
     return {**result, 'ritual_minutes': 60, **{k: v for k, v in timing.items() if k != 'event_ids'}}
+
+
+def _ritual_place(session, character):
+    from services.world_state_service import current_location_id
+    return [session.current_scene, current_location_id(session), plane_of(character, session)]
+
+
+async def _conduct_timed_weapon_bond(db, session, character, request):
+    from services.exploration_activity_service import (activity_for, begin_activity, advance_activity,
+        activity_timing, finish_activity)
+    from services.banishment_world_service import present_in_scene
+    activity = activity_for(session, character.id, request.request_id, 'weapon_bond')
+    if activity is None:
+        if not present_in_scene(character, session):
+            raise HTTPException(409, '该角色不在当前场景，不能开始武器绑定。')
+        pending = prepare_weapon_bond(character, item_name=request.item_name, item_index=request.item_index,
+                                      replace_weapon_id=request.replace_weapon_id)
+        # The active ritual belongs to the private activity, not the separate
+        # "during rest" queue. Cancelling it must never complete it at a later rest.
+        resources = dict(character.class_resources or {})
+        resources.pop(PENDING_BOND, None)
+        character.class_resources = resources
+        activity = begin_activity(session, character, request_id=request.request_id, kind='weapon_bond',
+            rounds=600, payload=request.model_dump(), context={'pending': deepcopy(pending),
+                'bonds': deepcopy(resources.get(BONDS, [])), 'place': _ritual_place(session, character)})
+    pending = activity.context['pending']
+    async def valid():
+        try:
+            require_weapon_bond(character)
+        except HTTPException:
+            return False
+        return (present_in_scene(character, session) and _ritual_place(session, character) == activity.context['place']
+            and (character.class_resources or {}).get(BONDS, []) == activity.context['bonds']
+            and not (character.class_resources or {}).get(PENDING_BOND)
+            and any(isinstance(item, dict) and item.get('instance_id') == pending['weapon_id']
+                    for item in (character.equipment or {}).get('weapons', [])))
+    if not await valid():
+        finish_activity(session, activity, reason='ritual_invalid')
+    else:
+        activity = await advance_activity(db, session, activity, valid=valid, resting=True)
+    if activity.phase == 'waiting':
+        return {'status': 'awaiting_spell_completion', 'ritual_minutes': 60, 'name': pending['name'],
+            **activity_timing(session, activity), 'narration': '绑定仪式进度已保存，请先结算同伴的施法，再继续原仪式。'}
+    if activity.phase == 'interrupted':
+        result = {'status': 'interrupted', 'name': pending['name']}
+    else:
+        character.class_resources = {**(character.class_resources or {}), PENDING_BOND: deepcopy(pending)}
+        result = finish_weapon_bond(character)
+        finish_activity(session, activity, reason='ritual_invalid' if result['status'] != 'completed' else None)
+    timing = activity_timing(session, activity)
+    narration = (f"{character.name}为{pending['name']}进行武器绑定仪式，经过{timing['elapsed_seconds']}秒游戏时间，"
+        + ('绑定完成。' if result['status'] == 'completed' else '仪式中断，原有绑定保留。'))
+    db.add(GameLog(session_id=session.id, role='system', log_type='system', content=narration))
+    return {**result, 'ritual_minutes': 60, **timing, 'narration': narration}
 
 
 def archive_sold_weapon(session, weapon, character):

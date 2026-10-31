@@ -15,12 +15,29 @@ vi.mock('../../../api/client', () => ({
     transferItem: vi.fn(),
     buyItem: vi.fn(),
     updateAmmo: vi.fn(),
+    bindWeapon: vi.fn(),
   },
 }))
 
 describe('InventoryPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('shows a saved ritual as waiting without claiming the weapon is bound', async () => {
+    const character = { id: 'knight', derived: { subclass_effects: { weapon_bond: true } },
+      class_resources: {}, equipment: { weapons: [{ name: 'Dagger' }] } }
+    const snapshot = { ...character, pending_activity_command: { activity: { kind: 'weapon_bond', remaining_seconds: 3552 } } }
+    const changed = vi.fn()
+    charactersApi.bindWeapon.mockResolvedValue({ status: 'awaiting_spell_completion',
+      narration: '绑定仪式进度已保存，请先结算同伴的施法，再继续原仪式。', character_snapshot: snapshot })
+    const { rerender } = render(<InventoryPanel character={character} onCharacterChange={changed} />)
+    fireEvent.click(screen.getByRole('button', { name: '进行仪式（1小时）' }))
+    expect(await screen.findByText('绑定仪式进度已保存，请先结算同伴的施法，再继续原仪式。')).toBeInTheDocument()
+    expect(screen.queryByText('武器绑定完成')).not.toBeInTheDocument()
+    expect(changed).toHaveBeenCalledWith(snapshot)
+    rerender(<InventoryPanel character={snapshot} onCharacterChange={changed} />)
+    expect(screen.getByRole('button', { name: '进行仪式（1小时）' })).toBeDisabled()
   })
 
   it.each(['sell', 'transfer'])('keeps different material lots visible and targets the selected lot when using %s', async action => {

@@ -35,6 +35,7 @@ function formatRestCharacterSummary(character, restType) {
     `${character.name} HP+${character.hp_recovered} → ${character.hp_current}${character.hp_max ? `/${character.hp_max}` : ''}`,
   ]
   if (character.ineligible_reason) parts.push(character.ineligible_reason)
+  if (character.weapon_bond) parts.push(`${character.weapon_bond.status === 'completed' ? '武器绑定已完成' : '武器绑定未完成'}：${character.weapon_bond.name}`)
   if (restType === 'short') {
     if (character.ordinary_healing_blocked) {
       parts.push('普通治疗无法复活')

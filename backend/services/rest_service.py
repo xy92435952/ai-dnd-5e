@@ -48,6 +48,45 @@ def close_hit_dice_window(session, *, keep_preparation=False):
         write_gameplay_state(session, state)
 
 
+async def _advance_rest_clock(db, session, party, plan, *, interrupted):
+    """Resolve a scheduled one-hour bond at its own boundary during a longer rest.
+
+    All resting party casts have already stopped. Rest benefits and both clock
+    segments still share the outer rest transaction and original receipt.
+    """
+    from services.stoneskin_service import advance_encounter_stoneskin_time
+    from services.weapon_bond_service import PENDING_BOND, finish_weapon_bond, require_weapon_bond
+    duration = 0 if interrupted else 480 if plan.rest_type == 'long' else 60
+    segments = [60, duration - 60] if duration > 60 and any(
+        (character.class_resources or {}).get(PENDING_BOND) for character in party) else [duration]
+    started = read_gameplay_state(session).world.clock.elapsed_minutes
+    expired = {character.id: [] for character in party}
+    bonds = {}
+    for character in party:
+        if (character.class_resources or {}).get(PENDING_BOND):
+            try:
+                require_weapon_bond(character)
+            except HTTPException:
+                bonds[character.id] = {**finish_weapon_bond(character, interrupted=True), 'resolved_at_minute': started}
+    elapsed, event_ids = 0, []
+    for minutes in segments:
+        timing = advance_world_time(session, minutes, source_action_id=plan.id, resting=True,
+                                    requires_sleep=plan.rest_type == 'long')
+        elapsed += timing['elapsed_minutes']
+        event_ids.extend(timing['event_ids'])
+        encounter_expired = await advance_encounter_stoneskin_time(db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)
+        for character in party:
+            expired[character.id].extend(await advance_character_time_in_session(db, session, character, timing['elapsed_minutes']))
+            expired[character.id].extend(condition for change in encounter_expired if change['target_id'] == str(character.id)
+                                        for condition in change['removed_conditions'])
+            bond = finish_weapon_bond(character, interrupted=interrupted or timing['interrupted'] or elapsed < 60)
+            if bond:
+                bonds[character.id] = {**bond, 'resolved_at_minute': timing['world_time_minutes']}
+        if timing['interrupted']:
+            break
+    return ({**timing, 'started_at_minute': started, 'elapsed_minutes': elapsed, 'event_ids': event_ids}, expired, bonds)
+
+
 async def spend_rest_hit_die(*, db, session, user_id, rest_id, request):
     party = await CharacterRoster(db, session).party()
     if (await rest_controllers(db, session, party)).get(request.character_id) != user_id:
@@ -159,17 +198,13 @@ async def take_party_rest(*, db, session, user_id: str, rest_type: str, request:
     from services.long_casting_action_service import stop_casting_for_activity
     for character in party:
         await stop_casting_for_activity(db, session, character, activity='rest')
-    timing = advance_world_time(session, 0 if interrupted else (480 if rest_type == "long" else 60), source_action_id=plan.id, resting=True, requires_sleep=rest_type == "long")
+    timing, expired_by_character, bonds = await _advance_rest_clock(db, session, party, plan, interrupted=interrupted)
     interrupted = interrupted or timing["interrupted"]
     state = read_gameplay_state(session)
     results = []
     conditions = effective_rest_conditions(session, state)
-    from services.stoneskin_service import advance_encounter_stoneskin_time
-    encounter_expired = await advance_encounter_stoneskin_time(db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)
     for character in party:
-        expired = await advance_character_time_in_session(db, session, character, timing["elapsed_minutes"])
-        expired.extend(condition for change in encounter_expired if change['target_id'] == str(character.id)
-                       for condition in change['removed_conditions'])
+        expired = expired_by_character[character.id]
         if interrupted or character.id in ineligible:
             result = _interrupted_rest_result(character, rest_type)
             result["ineligible_reason"] = ineligible.get(character.id)
@@ -186,8 +221,7 @@ async def take_party_rest(*, db, session, user_id: str, rest_type: str, request:
                 from services.character_preparation_service import grant_preparation
                 grant_preparation(state, character, f"long_rest:{plan.id}")
         result["conditions_removed"] = list(dict.fromkeys(expired + result.get("conditions_removed", [])))
-        from services.weapon_bond_service import finish_weapon_bond
-        bond = finish_weapon_bond(character, interrupted=interrupted or timing['elapsed_minutes'] < 60)
+        bond = bonds.get(character.id)
         if bond:
             result['weapon_bond'] = bond
             from services.concentration_identity_service import public_class_resources
