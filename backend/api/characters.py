@@ -34,6 +34,7 @@ from schemas.game_responses import (
 from services.character_options_service import build_character_options
 from services.character_serializer import serialize_character
 from services.spell_service import spell_service
+from schemas.exploration_activity import CancelExplorationActivity
 
 router = APIRouter(prefix="/characters", tags=["characters"])
 
@@ -96,9 +97,50 @@ async def get_character(
                    "combat_active": bool(session.combat_active)} if session else None
         from services.character_preparation_service import preparation_status
         from services.spell_source_policy_service import effective_spell_sources
+        from services.exploration_activity_service import pending_activity_command
         return {**serialize_character(char), "advancement": advancement, "command_context": context,
                 "spell_source_policy": effective_spell_sources(session, char).model_dump(),
+                "pending_activity_command": await pending_activity_command(db, session, char, user_id) if session else None,
                 "preparation": preparation_status(session, char)}
+
+
+@router.post('/{character_id}/activity/cancel')
+async def cancel_character_activity(character_id: str, req: CancelExplorationActivity,
+        db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    from api.deps import assert_character_write_access, assert_can_act, broadcast_to_session
+    from services.exploration_activity_service import current_activity, interrupt_activity
+    from services.combat_command_service import combat_receipt
+    from services.state_revision_service import commit_revisioned
+    from schemas.ws_events import GameplayUpdated
+    char = await db.get(Character, character_id)
+    if char is None:
+        raise HTTPException(404, '角色不存在')
+    session_id = char.session_id
+    async with gameplay_session_lock(session_id or f'character:{character_id}'):
+        await db.refresh(char)
+        if not session_id or char.session_id != session_id:
+            raise HTTPException(409, '角色所在战役已变化，请刷新。')
+        await assert_character_write_access(char, user_id, db)
+        session = await db.get(Session, session_id)
+        if session is None:
+            raise HTTPException(409, '角色所属战役不存在。')
+        await db.refresh(session)
+        await assert_can_act(session, user_id, character_id, db, require_current_turn=False, allow_incapacitated=True)
+        row = current_activity(session)
+        if not row or row.id != req.activity_id or row.character_id != character_id:
+            raise HTTPException(409, '这次活动已不存在或已被新的活动替代。')
+        key = f'character-command:{character_id}:{row.request_id}'
+        if row.phase not in {'running', 'waiting'}:
+            receipt = combat_receipt(session, key)
+            return receipt.response if receipt else {'status': row.phase, 'pending_activity': None}
+        interrupt_activity(session, reason='cancelled')
+        await commit_revisioned(db, session, session_changed=True, combat_changed=False)
+        response = combat_receipt(session, key)
+        result = response.response if response else {'status': 'interrupted', 'pending_activity': None}
+    if session.is_multiplayer:
+        await broadcast_to_session(session, GameplayUpdated(reason='activity_cancelled').with_revisions(
+            session_revision=session.session_revision, combat_revision=session.combat_revision))
+    return result
 
 
 @router.patch("/{character_id}/prepared-spells", response_model=PreparedSpellsResult)

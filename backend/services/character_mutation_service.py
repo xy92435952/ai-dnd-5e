@@ -66,15 +66,23 @@ def campaign_character_write(policy="downtime"):
                         raise HTTPException(422, "战役角色操作需要请求 ID 和当前战役版本，请刷新角色")
                     command_key = f"character-command:{character_id}:{req.request_id}"
                     record = combat_receipt(session, command_key)
+                    resuming = None
                     if record is not None:
-                        return replay_combat_response(record, payload)
-                    if req.expected_session_revision != int(session.session_revision or 0):
+                        replay = replay_combat_response(record, payload)
+                        from services.exploration_activity_service import current_activity
+                        activity = current_activity(session)
+                        if (replay.get('pending_activity') and activity and activity.phase in {'running', 'waiting'}
+                                and activity.character_id == character_id and activity.request_id == req.request_id):
+                            resuming = activity
+                        else:
+                            return replay
+                    if not resuming and req.expected_session_revision != int(session.session_revision or 0):
                         raise HTTPException(409, "战役状态已改变，请刷新角色后重新选择操作")
-                    assert_no_pending_adjudication(session)
+                    assert_no_pending_adjudication(session, allow_activity_id=resuming.id if resuming else None)
                     if session.combat_active and policy != "item":
                         raise HTTPException(409, "请先结束战斗，再整理装备、交易或准备法术")
                     await assert_can_act(session, user_id, character_id, db,
-                                         require_current_turn=bool(session.combat_active))
+                                         require_current_turn=bool(session.combat_active), allow_incapacitated=bool(resuming))
                     if session.combat_active:
                         combat = await db.scalar(select(CombatState).where(CombatState.session_id == session.id)
                                                  .order_by(CombatState.created_at.desc()))
@@ -95,6 +103,12 @@ def campaign_character_write(policy="downtime"):
                 try:
                     response = await function(*args, **kwargs)
                     if session:
+                        from services.exploration_activity_service import attach_activity_command
+                        activity_paths = {'use_know_your_enemy': ('post', 'know-your-enemy'),
+                                          'update_prepared_spells': ('patch', 'prepared-spells')}
+                        if function.__name__ in activity_paths:
+                            method, path = activity_paths[function.__name__]
+                            attach_activity_command(session, character_id, req.request_id, method=method, path=path, body=req.model_dump())
                         close_hit_dice_window(session, keep_preparation=True)
                         await advance_revisions(db, session, session_changed=True,
                                                 combat_changed=bool(session.combat_active))

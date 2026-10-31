@@ -65,11 +65,20 @@ async def update_character_prepared_spells(
             ],
         )
     except CharacterSpellError as exc:
+        from services.exploration_activity_service import activity_for, interrupt_activity, activity_timing
+        session = await db.get(Session, char.session_id) if char.session_id else None
+        activity = activity_for(session, char.id, req.request_id, 'preparation')
+        if activity and activity.phase in {'running', 'waiting'}:
+            interrupt_activity(session, reason='spell_selection_invalid')
+            activity = activity_for(session, char.id, req.request_id, 'preparation')
+            return {**activity.context['result'], 'prepared_spells': list(char.prepared_spells or []),
+                    'status': 'interrupted', **activity_timing(session, activity),
+                    'narration': '备法资格已变化，原列表保留；已停止本次备法。'}
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     from services.character_preparation_service import apply_preparation
     session = await db.get(Session, char.session_id) if char.session_id else None
-    result = await apply_preparation(db, session, char, result)
+    result = await apply_preparation(db, session, char, result, request_id=req.request_id)
     await commit_character_changes(db)
     return result
 

@@ -85,21 +85,24 @@ async def interrupt_casts_for_events(db, session, event_ids):
     _save_enemies(session, enemies)
 
 
-async def advance_clock_interval(db, session, source_id, *, casting=False):
+async def advance_clock_interval(db, session, source_id, *, casting=False, activity_id=None, **time_options):
     """Clock/events only. Combat must not tick every actor's conditions twice."""
     from services.world_state_service import advance_world_time
-    timing = advance_world_time(session, 0, source_action_id=source_id, casting=casting, coordinated=True)
+    timing = advance_world_time(session, 0, source_action_id=source_id, casting=casting, coordinated=True,
+                                activity_id=activity_id, **time_options)
     await interrupt_casts_for_events(db, session, timing['event_ids'])
-    if casting and timing['interrupted']:
+    if timing['interrupted']:
         return {**timing, 'elapsed_rounds': 0, 'world_tick': world_tick(session)}
     state = read_gameplay_state(session)
     rounds = state.world.clock.subminute_rounds + 1
     state.world.clock.subminute_rounds = rounds % 10
-    state.rests.preparation_windows.clear()
+    if not time_options.get('preparing_spells'):
+        state.rests.preparation_windows.clear()
     state.rests.hit_dice_window = None
     write_gameplay_state(session, state)
     if rounds >= 10:
-        boundary = advance_world_time(session, 1, source_action_id=source_id, casting=casting, coordinated=True)
+        boundary = advance_world_time(session, 1, source_action_id=source_id, casting=casting, coordinated=True,
+                                     activity_id=activity_id, **time_options)
         await interrupt_casts_for_events(db, session, boundary['event_ids'])
         timing = {**boundary, 'event_ids': [*timing['event_ids'], *boundary['event_ids']]}
     from services.state_revision_service import mark_session_revision_changed
@@ -120,6 +123,8 @@ def credit_exploration_casts(session, eligible, *, start_tick, skip_id=None):
 
 def enter_combat_clock(session, combat):
     """Called after a new combat has its durable ID, before any turn is played."""
+    from services.exploration_activity_service import interrupt_activity
+    interrupt_activity(session, reason='combat_started')
     state = read_gameplay_state(session)
     old = state.adjudication.combat_clock
     if old and old.combat_id == str(combat.id):

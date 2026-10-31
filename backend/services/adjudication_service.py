@@ -125,7 +125,9 @@ def finish_check(session, check_id: str, response: dict) -> None:
     write_gameplay_state(session,state)
 
 
-def assert_no_pending_adjudication(session, *, allow_rest: bool = False) -> None:
+def assert_no_pending_adjudication(session, *, allow_rest: bool = False, allow_activity_id=None) -> None:
+    from services.exploration_activity_service import assert_activity_available
+    assert_activity_available(session, activity_id=allow_activity_id)
     state = read_gameplay_state(session)
     active = state.adjudication.checks.get(state.adjudication.active_check_id or "")
     legacy = ((session.game_state or {}).get("last_turn") or {}).get("needs_check") or {}

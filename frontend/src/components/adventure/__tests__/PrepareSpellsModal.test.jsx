@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 
-const { charactersOptionsMock } = vi.hoisted(() => ({
+const { charactersOptionsMock, pendingCommandMock } = vi.hoisted(() => ({
   charactersOptionsMock: vi.fn(),
+  pendingCommandMock: vi.fn(),
 }))
 
 vi.mock('../../../api/client', () => ({
   charactersApi: {
     options: charactersOptionsMock,
+    pendingCommand: pendingCommandMock,
   },
 }))
 
@@ -34,6 +36,19 @@ function renderModal(player, onSave = vi.fn(), onClose = vi.fn()) {
 }
 
 describe('PrepareSpellsModal', () => {
+  it('locks a competing preparation while the saved activity can be continued or stopped', async () => {
+    pendingCommandMock.mockReturnValue(JSON.stringify({ activity: { remaining_seconds: 12 } }))
+    charactersOptionsMock.mockResolvedValue({ spell_preparation_type: { Wizard: 'spellbook' } })
+    const { onSave } = renderModal({ id: 'waiting', char_class: 'Wizard', level: 3, derived: baseDerived,
+      known_spells: ['魔法飞弹'], prepared_spells: ['魔法飞弹'] })
+    await screen.findByRole('button', { name: '继续活动' })
+    await waitFor(() => expect(screen.getByRole('button', { name: /魔法飞弹/ })).toBeDisabled())
+    expect(screen.getByLabelText('保存准备法术')).toBeDisabled()
+    expect(screen.getByRole('button', { name: '停止活动' })).toBeEnabled()
+    fireEvent.click(screen.getByLabelText('保存准备法术'))
+    expect(onSave).not.toHaveBeenCalled()
+    pendingCommandMock.mockReset()
+  })
   const missile = { name: '魔法飞弹', name_en: 'Magic Missile', level: 1, identity: {
     spell_id: '5e_2014:spell:magic-missile', canonical_name: 'Magic Missile',
     aliases: ['旧飞弹'], rules_version: '5e_2014', books: ['PHB2014'],

@@ -18,6 +18,7 @@ from __future__ import annotations
 from typing import Any, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
+from schemas.exploration_activity import ExplorationActivitySummary, PendingActivityCommand
 from schemas.character_appearance import Gender, CharacterPortrait
 
 
@@ -337,6 +338,7 @@ class CharacterDetail(BaseModel):
     id: str
     session_id: Optional[str] = None
     command_context: Optional[dict[str, Any]] = None
+    pending_activity_command: Optional[PendingActivityCommand] = None
     is_player: bool
     name: str
     race: str
@@ -394,6 +396,7 @@ class PreparedSpellsResult(BaseModel):
     prepared_spells: list[str]
     max_prepared: int
     preparation_type: Optional[str] = None
+    pending_activity: Optional[ExplorationActivitySummary] = None
 
 
 class GoldUpdateResult(BaseModel):

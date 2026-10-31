@@ -10,6 +10,75 @@ const intent = { item_name: 'Healing Potion', target_character_id: 'ally' }
 describe('campaign character command recovery', () => {
   beforeEach(() => sessionStorage.clear())
 
+  it('keeps a successful paused activity and resumes the exact original request', async () => {
+    const activity = { id: 'activity-1', remaining_seconds: 12 }
+    const api = { get: vi.fn().mockResolvedValue(snapshot),
+      post: vi.fn().mockResolvedValueOnce({ status: 'awaiting_spell_completion', pending_activity: activity })
+        .mockResolvedValue({ status: 'completed', pending_activity: null }) }
+    const commands = createCharacterCommands(api)
+    const result = await commands.run('hero', 'post', 'know-your-enemy', { target_id: 'world:guard' })
+    expect(result.pending_activity).toEqual(activity)
+    const original = api.post.mock.calls[0]
+    expect(JSON.parse(commands.pending('hero')).activity).toEqual(activity)
+    await createCharacterCommands(api).recover('hero')
+    expect(api.post.mock.calls[1]).toEqual(original)
+    expect(commands.pending('hero')).toBeNull()
+  })
+
+  it('restores a paused activity from the server on a new device without issuing a fresh intent', async () => {
+    const saved = { method: 'patch', path: 'prepared-spells', body: {
+      request_id: 'original-request', expected_session_revision: 2, prepared_spells: ['Mage Armor'] },
+      activity: { id: 'activity-1', remaining_seconds: 132 } }
+    const api = { get: vi.fn().mockResolvedValue({ ...snapshot, pending_activity_command: saved }),
+      patch: vi.fn().mockResolvedValue({ status: 'completed' }) }
+    const commands = createCharacterCommands(api)
+    await commands.read('hero')
+    expect(JSON.parse(commands.pending('hero'))).toEqual(saved)
+    await commands.recover('hero')
+    expect(api.patch).toHaveBeenCalledWith('/characters/hero/prepared-spells', saved.body)
+    expect(commands.pending('hero')).toBeNull()
+  })
+
+  it('shares passive recovery reads across mounted panels and never sends an action', async () => {
+    const saved = { method: 'patch', path: 'prepared-spells', body: { request_id: 'saved' }, activity: { id: 'a' } }
+    const api = { get: vi.fn().mockResolvedValue({ ...snapshot, pending_activity_command: saved }), patch: vi.fn() }
+    const commands = createCharacterCommands(api)
+    await Promise.all([commands.restorePending('hero'), commands.restorePending('hero')])
+    expect(api.get).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(commands.pending('hero'))).toEqual(saved)
+    expect(api.patch).not.toHaveBeenCalled()
+  })
+
+  it('keeps pause controls when the response arrives but its fresh character read fails', async () => {
+    const activity = { id: 'activity-1', remaining_seconds: 12 }
+    const api = { get: vi.fn().mockResolvedValueOnce(snapshot).mockRejectedValueOnce(new Error('read lost')),
+      post: vi.fn().mockResolvedValue({ status: 'awaiting_spell_completion', pending_activity: activity }) }
+    const commands = createCharacterCommands(api)
+    await expect(commands.run('hero', 'post', 'know-your-enemy', {})).rejects.toThrow('read lost')
+    expect(JSON.parse(commands.pending('hero')).activity).toEqual(activity)
+    api.get.mockResolvedValue(snapshot)
+    await commands.recover('hero')
+    expect(api.post.mock.calls[1]).toEqual(api.post.mock.calls[0])
+  })
+
+  it('retains activity recovery after cancellation loses its response, then reads the original terminal result', async () => {
+    const saved = { method: 'post', path: 'know-your-enemy', body: { request_id: 'original' },
+      activity: { id: 'activity-1', remaining_seconds: 12 } }
+    sessionStorage.setItem('character-command:hero', JSON.stringify(saved))
+    const api = { get: vi.fn().mockResolvedValue(snapshot), post: vi.fn().mockRejectedValueOnce(new Error('lost cancel'))
+      .mockResolvedValue({ status: 'interrupted', pending_activity: null }) }
+    const commands = createCharacterCommands(api)
+    await expect(commands.cancelActivity('hero')).rejects.toThrow('lost cancel')
+    expect(commands.pending('hero')).toBeTruthy()
+    const result = await commands.recover('hero')
+    expect(result.status).toBe('interrupted')
+    expect(api.post.mock.calls).toEqual([
+      ['/characters/hero/activity/cancel', { activity_id: 'activity-1' }],
+      ['/characters/hero/know-your-enemy', saved.body],
+    ])
+    expect(commands.pending('hero')).toBeNull()
+  })
+
   it('persists unbound level-up intent and restores current state after a lost response and reload', async () => {
     const api = { get: vi.fn().mockResolvedValue({ ...snapshot, session_id: null, level: 4 }),
       post: vi.fn().mockRejectedValue(new Error('response lost')) }

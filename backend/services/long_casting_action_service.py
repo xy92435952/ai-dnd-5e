@@ -99,7 +99,10 @@ async def resolve_long_casting_step(db, session, req, *, user_id, resolve=None):
         if req.expected_world_tick != tick or (record.schedule and record.schedule.last_world_tick != tick):
             raise HTTPException(409, '游戏时间已经变化，需先同步施法时段；未增加施法进度。')
         from services.adjudication_service import assert_no_pending_adjudication
-        assert_no_pending_adjudication(session)
+        from services.exploration_activity_service import current_activity
+        activity = current_activity(session)
+        assert_no_pending_adjudication(session,
+            allow_activity_id=activity.id if activity and record.phase == 'ready' else None)
         state = read_gameplay_state(session)
         if state.adjudication.active_check_id or state.rests.pending:
             raise HTTPException(409, '请先完成当前检定或休息决定，再继续施法。')

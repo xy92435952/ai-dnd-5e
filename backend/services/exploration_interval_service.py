@@ -9,10 +9,12 @@ from services.long_casting_clock_service import (world_tick, advance_clock_inter
     prepare_exploration_casts, credit_exploration_casts)
 
 
-async def advance_exploration_interval(db, session, source_id, *, casting=False, casting_id=None):
+async def advance_exploration_interval(db, session, source_id, *, casting=False, casting_id=None, activity_id=None, **time_options):
+    from services.exploration_activity_service import assert_activity_available
+    assert_activity_available(session, activity_id=activity_id)
     eligible = await prepare_exploration_casts(db, session)
     tick = world_tick(session)
-    timing = await advance_clock_interval(db, session, source_id, casting=casting)
+    timing = await advance_clock_interval(db, session, source_id, casting=casting, activity_id=activity_id, **time_options)
     if not timing['elapsed_rounds']:
         return timing
     from services.stoneskin_service import advance_encounter_stoneskin_time, advance_stoneskin_clock

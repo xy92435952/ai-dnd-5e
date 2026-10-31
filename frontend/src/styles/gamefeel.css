@@ -1541,6 +1541,21 @@
   font-size: 11px;
   overflow-wrap: anywhere;
 }
+.character-command-recovery {
+  margin-left: 0;
+  padding: 12px;
+  border: 1px solid var(--amber);
+  border-radius: 8px;
+  color: var(--parchment);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.character-command-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
 .inventory-section {
   min-width: 0;
   margin-bottom: 12px;

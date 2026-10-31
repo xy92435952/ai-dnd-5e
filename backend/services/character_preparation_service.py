@@ -36,22 +36,36 @@ def preparation_status(session, character):
             "minutes_per_spell_level": 1}
 
 
-async def apply_preparation(db, session, character, result):
+async def apply_preparation(db, session, character, result, *, request_id=None):
     """Stage changes only; the character-command transaction commits the receipt."""
     selected = result["prepared_spells"]
+    from services.exploration_activity_service import (activity_for, needs_activity_clock, begin_activity,
+        advance_activity, activity_timing, finish_activity)
+    activity = activity_for(session, character.id, request_id, 'preparation')
+    def invalid_continuation(reason):
+        finish_activity(session, activity, reason=reason)
+        return {**activity.context['result'], 'prepared_spells': list(character.prepared_spells or []),
+                'status': 'interrupted', **activity_timing(session, activity),
+                'narration': '备法条件已变化，当前列表保留；已停止本次备法。'}
     from services.spell_reference_service import character_spell_index
     try:
         index = character_spell_index(character)
     except ValueError as exc:
+        if activity:
+            return invalid_continuation('spell_identity_invalid')
         raise HTTPException(409, str(exc)) from exc
     if set(index.choices(selected)) == set(index.choices(character.prepared_spells)):
+        if activity:
+            return invalid_continuation('prepared_list_changed')
         return {**result, 'prepared_spells': list(character.prepared_spells or []),
                 "status": "unchanged", "preparation_minutes": 0}
     if not session or not daily_preparation(character):
+        if activity:
+            return invalid_continuation('preparation_eligibility_changed')
         character.prepared_spells = selected
         return {**result, "status": "completed", "preparation_minutes": 0}
     status = preparation_status(session, character)
-    if not status["available"]:
+    if not status["available"] and activity is None:
         raise HTTPException(409, status["reason"])
     minutes = 0
     for name in selected:
@@ -62,13 +76,31 @@ async def apply_preparation(db, session, character, result):
         minutes += int(spell["level"])
     from services.long_casting_action_service import stop_casting_for_activity
     await stop_casting_for_activity(db, session, character, activity='prepare_spells')
-    timing = advance_world_time(session, minutes, source_action_id=f"prepare:{character.id}",
-                                resting=True, preparing_spells=True)
     party = await CharacterRoster(db, session).party()
-    from services.stoneskin_service import advance_encounter_stoneskin_time
-    await advance_encounter_stoneskin_time(db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)
-    for member in party:
-        await advance_character_time_in_session(db, session, member, timing["elapsed_minutes"])
+    if activity is not None or needs_activity_clock(session, character.id, request_id, 'preparation'):
+        activity = begin_activity(session, character, request_id=request_id, kind='preparation',
+            rounds=minutes * 10, payload={'selected': selected}, context={'result': result})
+        async def valid():
+            from services.dnd_rules import get_incapacitating_reasons
+            from services.banishment_world_service import present_in_scene
+            from services.world_state_service import effective_rest_conditions
+            return (not get_incapacitating_reasons(character) and present_in_scene(character, session)
+                    and effective_rest_conditions(session).rest_allowed)
+        activity = await advance_activity(db, session, activity, valid=valid, resting=True, preparing_spells=True)
+        timing = activity_timing(session, activity)
+        if activity.phase == 'waiting':
+            return {**result, 'prepared_spells': list(character.prepared_spells or []),
+                    'status': 'awaiting_spell_completion', 'preparation_minutes': minutes, **timing,
+                    'narration': '同伴的施法已到结算时点，备法进度已保存；结算后可继续备法。'}
+        if activity.phase != 'interrupted':
+            finish_activity(session, activity)
+    else:
+        timing = advance_world_time(session, minutes, source_action_id=f"prepare:{character.id}",
+                                    resting=True, preparing_spells=True)
+        from services.stoneskin_service import advance_encounter_stoneskin_time
+        await advance_encounter_stoneskin_time(db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)
+        for member in party:
+            await advance_character_time_in_session(db, session, member, timing["elapsed_minutes"])
     state = read_gameplay_state(session)
     state.rests.preparation_windows.pop(str(character.id), None)
     if timing["interrupted"]:
@@ -79,7 +111,7 @@ async def apply_preparation(db, session, character, result):
     from services.progression_service import evaluate_milestones
     evaluate_milestones(session, party)
     db.add(GameLog(session_id=session.id, role="system", log_type="system",
-                   content=f"{character.name} 备法{'被世界事件打断，保留原列表' if timing['interrupted'] else '完成'}，经过 {timing['elapsed_minutes']} 分钟。"))
+                   content=f"{character.name} 备法{'中断，保留原列表' if timing['interrupted'] else '完成'}，经过 {timing.get('elapsed_seconds', timing['elapsed_minutes'] * 60)} 秒游戏时间。"))
     return {**result, "prepared_spells": list(character.prepared_spells or []),
             "status": "interrupted" if timing["interrupted"] else "completed",
             "preparation_minutes": minutes,

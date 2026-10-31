@@ -213,6 +213,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/characters/{character_id}/activity/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Character Activity */
+        post: operations["cancel_character_activity_characters__character_id__activity_cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/characters/{character_id}/ammo": {
         parameters: {
             query?: never;
@@ -2381,6 +2398,11 @@ export interface components {
             /** Request Id */
             request_id?: string | null;
         };
+        /** CancelExplorationActivity */
+        CancelExplorationActivity: {
+            /** Activity Id */
+            activity_id: string;
+        };
         /**
          * CharacterBrief
          * @description 对应 api.deps.char_brief(Character) 的返回。
@@ -2654,6 +2676,7 @@ export interface components {
             } | null;
             /** Name */
             name: string;
+            pending_activity_command?: components["schemas"]["PendingActivityCommand"] | null;
             /** Personality */
             personality?: string | null;
             /**
@@ -3639,6 +3662,22 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** ExplorationActivitySummary */
+        ExplorationActivitySummary: {
+            /** Character Id */
+            character_id: string;
+            /** Elapsed Seconds */
+            elapsed_seconds: number;
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "observation" | "preparation";
+            /** Remaining Seconds */
+            remaining_seconds: number;
+        };
         /** ExplorationReactionRequest */
         ExplorationReactionRequest: {
             /** Character Id */
@@ -4292,6 +4331,24 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** PendingActivityCommand */
+        PendingActivityCommand: {
+            activity: components["schemas"]["ExplorationActivitySummary"];
+            /** Body */
+            body: {
+                [key: string]: unknown;
+            };
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "post" | "patch";
+            /**
+             * Path
+             * @enum {string}
+             */
+            path: "know-your-enemy" | "prepared-spells";
+        };
         /** PlayerActionRequest */
         PlayerActionRequest: {
             /**
@@ -4500,6 +4557,7 @@ export interface components {
         PreparedSpellsResult: {
             /** Max Prepared */
             max_prepared: number;
+            pending_activity?: components["schemas"]["ExplorationActivitySummary"] | null;
             /** Preparation Type */
             preparation_type?: string | null;
             /** Prepared Spells */
@@ -5974,6 +6032,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CharacterDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_character_activity_characters__character_id__activity_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelExplorationActivity"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

@@ -402,8 +402,12 @@ export function useAdventureActions({
       const result = await charactersApi.prepareSpells(playerId, prepared)
       setPlayer(prev => result?.character_snapshot || ({ ...prev, prepared_spells: prepared }))
       await loadSession?.()
+      if (result?.pending_activity) {
+        addLog('system', result.narration || '备法进度已保存，等待同伴施法结算。', 'system')
+        return
+      }
       addLog('system', result?.status === 'interrupted'
-        ? `备法被世界事件打断，保留原列表；经过 ${result.elapsed_minutes || 0} 分钟。`
+          ? (result.narration || `备法中断，保留原列表；经过 ${result.elapsed_seconds ?? (result.elapsed_minutes || 0) * 60} 秒游戏时间。`)
         : `📖 已备法术更新（${result?.prepared_spells?.length ?? prepared.length} 个），经过 ${result?.elapsed_minutes || 0} 分钟。`, 'system')
       setPrepareOpen(false)
     } catch (e) {

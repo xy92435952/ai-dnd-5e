@@ -454,7 +454,7 @@ export default function Adventure() {
   return (
     <main className="adventure-page" aria-label="冒险主界面">
       <DiceRollerOverlay />
-      {prepareOpen && player && <PrepareSpellsModal player={player} onSave={handlePrepareSpells} onRecovered={async () => { await loadSession(); setPrepareOpen(false) }} onClose={() => setPrepareOpen(false)} />}
+      {prepareOpen && player && <PrepareSpellsModal player={player} onSave={handlePrepareSpells} onRecovered={async result => { await loadSession(); if (!result?.pending_activity) setPrepareOpen(false) }} onClose={() => setPrepareOpen(false)} />}
       {checkpointOpen && (
         <CheckpointModal
           sessionId={sessionId}

@@ -429,6 +429,18 @@ describe('useAdventureActions', () => {
     )
   })
 
+  it('keeps preparation open at a saved completion boundary without reporting a new list', async () => {
+    const deps = makeDeps()
+    const snapshot = { id: 'hero', prepared_spells: ['old'] }
+    charactersApi.prepareSpells.mockResolvedValue({ status: 'awaiting_spell_completion',
+      pending_activity: { remaining_seconds: 12 }, character_snapshot: snapshot, narration: '备法进度已保存。' })
+    const { result } = renderHook(() => useAdventureActions(deps))
+    await act(async () => result.current.handlePrepareSpells(['Magic Missile']))
+    expect(deps.setPlayer.mock.calls[0][0]({ prepared_spells: ['old'] })).toEqual(snapshot)
+    expect(deps.setPrepareOpen).not.toHaveBeenCalled()
+    expect(deps.addLog).toHaveBeenCalledWith('system', '备法进度已保存。', 'system')
+  })
+
   it('blocks rest, prepared spells, and checkpoint mutations while multiplayer sync is unavailable', async () => {
     const deps = makeDeps({
       actionBlockedReason: '房间正在重新同步，请恢复连接后再发言。',

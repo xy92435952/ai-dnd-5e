@@ -6,7 +6,7 @@
  * class list plus subclass expanded spells, while spellbook/known casters keep
  * their narrower source lists.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import CharacterCommandRecovery from '../inventory/CharacterCommandRecovery'
 import RuleSupportNote from '../RuleSupportNote'
 import { charactersApi } from '../../api/client'
@@ -112,10 +112,16 @@ function preparationTypeLabel(type) {
   return '角色法术'
 }
 
+const subscribeCommands = callback => {
+  window.addEventListener('character-command-change', callback)
+  return () => window.removeEventListener('character-command-change', callback)
+}
+
 export default function PrepareSpellsModal({ player, onSave, onClose, onRecovered }) {
   const savingRef = useRef(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const pendingCommand = useSyncExternalStore(subscribeCommands, () => charactersApi.pendingCommand?.(player.id) || null)
   const derived = player.derived || {}
   const mods = derived.ability_modifiers || {}
   const spellMod = derived.spell_ability ? (mods[derived.spell_ability] || 0) : 0
@@ -174,7 +180,7 @@ export default function PrepareSpellsModal({ player, onSave, onClose, onRecovere
   const shownSpells = [...new Set([...availableSpellNames, ...selected])]
 
   const toggle = (spell) => setSelected(prev => {
-    if (knownCasterLocked || preparationBlocked || saving) return prev
+    if (knownCasterLocked || preparationBlocked || saving || pendingCommand) return prev
     const next = new Set(prev)
     if (next.has(spell)) next.delete(spell)
     else if (next.size < maxPrepared) next.add(spell)
@@ -221,7 +227,7 @@ export default function PrepareSpellsModal({ player, onSave, onClose, onRecovere
             <button
               key={spell}
               onClick={() => toggle(spell)}
-              disabled={identityBlocked || knownCasterLocked || preparationBlocked || saving || !canSelect}
+              disabled={identityBlocked || knownCasterLocked || preparationBlocked || saving || pendingCommand || !canSelect}
               aria-pressed={selectedSpell}
               className={`btn-fantasy prepare-spell-option ${selectedSpell ? 'selected' : ''} ${!canSelect ? 'capped' : ''}`}
             >
@@ -241,7 +247,7 @@ export default function PrepareSpellsModal({ player, onSave, onClose, onRecovere
         <button
           aria-label="保存准备法术"
           className="btn-gold"
-          disabled={identityBlocked || preparationBlocked || saving}
+          disabled={identityBlocked || preparationBlocked || saving || Boolean(pendingCommand)}
           onClick={async () => {
             if (savingRef.current) return
             savingRef.current = true

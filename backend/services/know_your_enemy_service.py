@@ -137,27 +137,60 @@ async def observation_options(db, session, actor):
 
 
 async def observe_enemy(db, session, actor, request):
-    require_observer(actor, session)
+    from services.exploration_activity_service import (activity_for, needs_activity_clock, begin_activity,
+        advance_activity, activity_timing, finish_activity)
+    activity = activity_for(session, actor.id, request.request_id, 'observation')
+    try:
+        require_observer(actor, session)
+    except HTTPException:
+        if activity and activity.phase in {'running', 'waiting'}:
+            finish_activity(session, activity, reason='observer_invalid')
+            return {'status': 'interrupted', **activity_timing(session, activity), 'comparisons': [],
+                    'narration': '当前状态无法继续观察，已停止本次活动。'}
+        raise
     if len(set(request.characteristics)) != 2:
         raise HTTPException(400, '请选择两个不同的比较项目。')
     target = next((row for row in await observation_targets(db, session, actor) if row['id'] == request.target_id), None)
     if not target or not _accessible(actor, target, request.method):
+        if activity and activity.phase in {'running', 'waiting'}:
+            finish_activity(session, activity, reason='target_unavailable')
+            return {'status': 'interrupted', **activity_timing(session, activity), 'comparisons': [],
+                    'narration': '目标已无法继续观察或互动，已停止本次活动。'}
         raise HTTPException(409, '目标不在当前可观察或可互动范围，请刷新后重新选择。')
     def continuous(state):
         if not request.target_id.startswith('world:'):
             return True
         current = _world_target(state.world.entities.get(target['entity_id']), actor, session)
         return current is not None and _accessible(actor, current, request.method)
-    timing = advance_world_time(session, 1, source_action_id=request.request_id, observing=True,
-        observation_validator=continuous)
-    from services.stoneskin_service import advance_encounter_stoneskin_time
-    await advance_encounter_stoneskin_time(db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)
-    for member in await CharacterRoster(db, session).party():
-        await advance_character_time_in_session(db, session, member, timing['elapsed_minutes'])
+    coordinated = needs_activity_clock(session, actor.id, request.request_id, 'observation')
+    from services.long_casting_action_service import stop_casting_for_activity
+    await stop_casting_for_activity(db, session, actor, activity='other_action')
+    if coordinated:
+        activity = begin_activity(session, actor, request_id=request.request_id, kind='observation', rounds=10,
+            payload={'target_id': request.target_id, 'method': request.method, 'characteristics': request.characteristics})
+        async def valid():
+            current = next((item for item in await observation_targets(db, session, actor) if item['id'] == request.target_id), None)
+            return current is not None and not get_incapacitating_reasons(actor) and _accessible(actor, current, request.method)
+        activity = await advance_activity(db, session, activity, valid=valid,
+            observing=True, observation_validator=continuous)
+        timing = activity_timing(session, activity)
+        if activity.phase == 'waiting':
+            return {'status': 'awaiting_spell_completion', **timing, 'comparisons': [],
+                    'narration': '同伴的施法已到结算时点，观察进度已保存；结算后可继续观察。'}
+        if activity.phase != 'interrupted':
+            finish_activity(session, activity)
+    else:
+        timing = advance_world_time(session, 1, source_action_id=request.request_id, observing=True,
+            observation_validator=continuous)
+        from services.stoneskin_service import advance_encounter_stoneskin_time
+        await advance_encounter_stoneskin_time(db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)
+        for member in await CharacterRoster(db, session).party():
+            await advance_character_time_in_session(db, session, member, timing['elapsed_minutes'])
     current = next((row for row in await observation_targets(db, session, actor) if row['id'] == request.target_id), None)
     completed = (not timing['interrupted'] and timing['elapsed_minutes'] >= 1 and current is not None
         and not get_incapacitating_reasons(actor) and _accessible(actor, current, request.method))
-    public_timing = {key: timing[key] for key in ('started_at_minute', 'elapsed_minutes', 'world_time_minutes')}
+    public_timing = {key: timing[key] for key in ('started_at_minute', 'elapsed_minutes', 'world_time_minutes',
+                                                'elapsed_seconds', 'pending_activity') if key in timing}
     if not completed:
         return {'status': 'interrupted', **public_timing, 'comparisons': [],
             'narration': '观察或互动被打断，尚未获得比较结果。'}

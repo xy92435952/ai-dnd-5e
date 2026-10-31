@@ -32,10 +32,16 @@ def replay_combat_response(record: CombatCommandReceipt, payload: dict) -> dict:
 def remember_combat_response(session, *, key: str, combat_id: str, actor_id: str, payload: dict, response: dict) -> None:
     state = read_gameplay_state(session)
     records = state.adjudication.combat_commands
+    # A continuation's final receipt is recent even when its start was old.
+    records.pop(key, None)
     records[key] = CombatCommandReceipt(combat_id=str(combat_id), actor_character_id=str(actor_id),
                                         fingerprint=combat_command_fingerprint(payload), response=deepcopy(response))
-    full = [record for record in records.values() if record.response is not None]
-    for old in full[:-64]:
+    activity = state.adjudication.exploration_activity
+    pinned = (f'character-command:{activity.character_id}:{activity.request_id}'
+              if activity and activity.phase in {'running', 'waiting'} else None)
+    pinned_count = int(pinned in records and records[pinned].response is not None)
+    full = [record for record_key, record in records.items() if record.response is not None and record_key != pinned]
+    for old in full[:-(64 - pinned_count)]:
         old.response = None
     write_gameplay_state(session, state)
 

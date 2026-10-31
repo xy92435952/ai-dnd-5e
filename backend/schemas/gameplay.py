@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from schemas.spell_sources import SpellSourcePolicy
 from schemas.long_casting import LongCastingRecord, CombatWorldClock
+from schemas.exploration_activity import ExplorationActivity
 
 
 class DomainModel(BaseModel):
@@ -174,6 +175,7 @@ class CombatCommandReceipt(DomainModel):
 
 
 class AdjudicationState(DomainModel):
+    exploration_activity: ExplorationActivity | None = None
     combat_clock: CombatWorldClock | None = None
     long_castings: dict[str, LongCastingRecord] = Field(default_factory=dict)
     # Private generations prevent a handoff away and back restoring old consent.

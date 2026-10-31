@@ -85,7 +85,7 @@ export const charactersApi = {
   options:        () => api.get('/characters/options'),
   create:         (data) => api.post('/characters/create', data),
   generateParty:  (data) => api.post('/characters/generate-party', data),
-  get:            (id) => api.get(`/characters/${id}`),
+  get:            (id) => characterCommands.read(id),
   mageArmorOptions: id => api.get(`/characters/${id}/mage-armor`),
   mageArmor: (id, params) => characterCommands.run(id, 'post', 'mage-armor', params),
   prepareSpells:  (id, preparedSpells) =>
@@ -454,6 +454,7 @@ export const roomsApi = {
 // ── 角色额外操作 ─────────────────────────────────────────
 Object.assign(charactersApi, {
   pendingCommand: characterCommands.pending,
+  restorePendingCommand: characterCommands.restorePending,
   secondWind: charId => characterCommands.run(charId, 'post', 'second-wind', {}),
   observationOptions: charId => api.get(`/characters/${charId}/know-your-enemy`),
   knowYourEnemy: (charId, params) => characterCommands.run(charId, 'post', 'know-your-enemy', params),
@@ -463,6 +464,7 @@ Object.assign(charactersApi, {
   changeWeaponGrip: (charId, params) => characterCommands.run(charId, 'post', 'weapon-grip', params),
   pickupGroundItem: (charId, params) => characterCommands.run(charId, 'post', 'ground-item', params),
   recoverCommand: characterCommands.recover,
+  cancelActivity: characterCommands.cancelActivity,
   updateEquipment: (charId, equipment) =>
     api.patch(`/characters/${charId}/equipment-bulk`, { equipment }),
   equipItem: (charId, itemName, itemCategory, equip = true) =>
