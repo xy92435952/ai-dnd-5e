@@ -16,6 +16,7 @@ def initialize_module_world(session, module_content: dict, *, authored_physical=
     if not authored_physical:
         for entity in (raw.get('entities') or {}).values():
             entity.pop('physical_damage', None)
+            entity.pop('physical_part', None)
     state = read_gameplay_state(session)
     state.world = WorldState.model_validate(raw)
     write_gameplay_state(session, state)
@@ -51,6 +52,7 @@ def _apply_patch(state, patch: WorldPatch, *, source_action_id: str, minute: int
             values = entity.model_dump(exclude_unset=True)
             # A serialized narrative/event default cannot erase real repairs.
             values.pop('physical_damage', None)
+            values.pop('physical_part', None)
             if 'location_id' in values and values['location_id'] != current.location_id:
                 state.world.physical_scene = None
             values["state"] = {**current.state, **entity.state}

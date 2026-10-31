@@ -9,4 +9,6 @@
 .approach-content select { width: 100%; max-width: 100%; min-height: 44px; }
 .approach-content button { min-height: 44px; white-space: normal; }
 .approach-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.approach-content .approach-part { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.approach-part small { flex: 1 1 180px; }
 @media (max-width: 480px) { .approach-panel { padding: .65rem; } .approach-content li > button { width: 100%; } }

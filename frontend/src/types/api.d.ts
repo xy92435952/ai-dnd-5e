@@ -2417,8 +2417,15 @@ export interface components {
         ApproachCandidate: {
             /** Blocked Reason */
             blocked_reason?: string | null;
+            /** Collect Disabled Reason */
+            collect_disabled_reason?: string | null;
             /** Distance Feet */
             distance_feet?: number | null;
+            /**
+             * Is Loose Part
+             * @default false
+             */
+            is_loose_part: boolean;
             /** Movement Cost Feet */
             movement_cost_feet?: number | null;
             /** Name */
@@ -2443,6 +2450,12 @@ export interface components {
              * @enum {string}
              */
             mode: "walk" | "crawl";
+            /**
+             * Operation
+             * @default approach
+             * @enum {string}
+             */
+            operation: "approach" | "collect_part";
             /** Request Id */
             request_id: string;
             target: components["schemas"]["ApproachTarget"];
@@ -2467,7 +2480,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "moved" | "already_close" | "interrupted";
+            status: "moved" | "already_close" | "interrupted" | "collected";
             /** Target Name */
             target_name: string;
         };

@@ -10,6 +10,16 @@ function setup() {
   return { api, storage, commands: createExplorationApproachCommands(api, () => storage) }
 }
 describe('durable approach commands', () => {
+  it('keeps pickup operation on the original retry even when walking is blocked', async () => {
+    const { api, commands } = setup()
+    api.get.mockResolvedValue({ ...snapshot, disabled_reason: '速度为零' })
+    api.post.mockRejectedValueOnce(new Error('lost pickup response'))
+    await expect(commands.run('save', 'hero', 'user', target, 'walk', 'collect_part')).rejects.toThrow('lost pickup response')
+    const original = api.post.mock.calls[0][1]
+    expect(original.operation).toBe('collect_part')
+    await commands.recover('save', 'hero', 'user')
+    expect(api.post.mock.calls[1][1]).toEqual(original)
+  })
   it('submits a later-page target as intent with fresh revision, never coordinates', async () => {
     const { api, commands } = setup()
     await commands.run('save', 'hero', 'user', target, 'crawl')

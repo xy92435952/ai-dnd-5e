@@ -730,6 +730,58 @@
       "title": "FactVisibility",
       "type": "object"
     },
+    "MendingTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "item_id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Item Id",
+          "type": "string"
+        },
+        "break_id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Break Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "item_id",
+        "break_id"
+      ],
+      "title": "MendingTarget",
+      "type": "object"
+    },
+    "MendingWorldTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "world",
+          "title": "Kind",
+          "type": "string"
+        },
+        "entity_id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Entity Id",
+          "type": "string"
+        },
+        "break_id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Break Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "entity_id",
+        "break_id"
+      ],
+      "title": "MendingWorldTarget",
+      "type": "object"
+    },
     "MilestoneDefinition": {
       "additionalProperties": false,
       "properties": {
@@ -885,6 +937,14 @@
           "default": false,
           "title": "Repaired",
           "type": "boolean"
+        },
+        "required_part_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "title": "Required Part Ids",
+          "type": "array"
         }
       },
       "required": [
@@ -919,6 +979,54 @@
         "breaks"
       ],
       "title": "PhysicalDamage",
+      "type": "object"
+    },
+    "PhysicalPart": {
+      "additionalProperties": false,
+      "description": "One authored fragment; inventory ownership is resolved by its live ID.",
+      "properties": {
+        "target": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MendingTarget"
+            },
+            {
+              "$ref": "#/$defs/MendingWorldTarget"
+            }
+          ],
+          "title": "Target"
+        },
+        "weight_lb": {
+          "maximum": 1000,
+          "minimum": 0,
+          "title": "Weight Lb",
+          "type": "number"
+        },
+        "item_id": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Item Id"
+        },
+        "joined": {
+          "default": false,
+          "title": "Joined",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "target",
+        "weight_lb"
+      ],
+      "title": "PhysicalPart",
       "type": "object"
     },
     "PhysicalScene": {
@@ -1221,6 +1329,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/PhysicalDamage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "physical_part": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PhysicalPart"
             },
             {
               "type": "null"

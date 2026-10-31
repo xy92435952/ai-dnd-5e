@@ -48,6 +48,9 @@ async def resolve_mending(db, session, caster, record):
     # Mending has no slot cost and its two lodestones are not consumed.
     pay_spell_material(caster, plan)
     located.repair(session)
+    if located.fracture.required_part_ids:
+        from services.mending_part_service import join_parts
+        await join_parts(db, session, caster, record.execution.target, located.fracture.required_part_ids)
     target = record.execution.target
     identity = {'entity_id': target.entity_id, 'target_kind': 'world'} if isinstance(target, MendingWorldTarget) else {'item_id': target.item_id}
     result = {'status': 'completed', 'spell_id': SPELL_ID, **identity,

@@ -13,7 +13,7 @@ def _breaks(raw):
         damage = PhysicalDamage.model_validate(raw)
     except ValidationError:
         return []
-    return [row for row in damage.breaks if not row.repaired and row.parts_present and max(row.dimensions_inches) <= 12]
+    return [row for row in damage.breaks if not row.repaired and (row.parts_present or row.required_part_ids) and max(row.dimensions_inches) <= 12]
 
 
 def _item_identity(item):

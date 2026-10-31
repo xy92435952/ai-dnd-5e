@@ -68,6 +68,8 @@ def bind_authored_physical_scene(session, module, party):
         entity = state.world.entities.get(identity)
         if entity is None or entity.kind not in {'object', 'npc'} or entity.location_id != location_id:
             continue
+        if entity.physical_part and (entity.physical_part.item_id or entity.physical_part.joined):
+            continue
         if (entity.state.get('present') is False or entity.state.get('departed') is True
                 or entity.state.get('banishment_status') in AWAY
                 or entity.state.get('current_plane', plane_of(None, session)) != layout.plane):

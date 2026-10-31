@@ -115,6 +115,23 @@ class AuthoredContent(DomainModel):
             if entity.physical_damage is not None and not (entity.kind == 'object' or
                     entity.kind == 'npc' and entity.state.get('creature_type') in {'construct', '构装体'}):
                 raise ValueError('physical_damage requires an object or an explicitly identified construct')
+            part = entity.physical_part
+            if part:
+                from schemas.physical_damage import MendingWorldTarget
+                if (entity.kind != 'object' or entity.physical_damage is not None or part.item_id or part.joined
+                        or not isinstance(part.target, MendingWorldTarget) or part.target.entity_id == entity.id):
+                    raise ValueError('An authored fragment must be a loose object linked to a distinct world break')
+                parent = world.entities.get(part.target.entity_id)
+                fracture = next((row for row in parent.physical_damage.breaks if row.id == part.target.break_id), None) if parent and parent.physical_damage else None
+                if fracture is None or entity.id not in fracture.required_part_ids or fracture.repaired:
+                    raise ValueError('Fragment and unrepaired parent break must reference each other')
+            if entity.physical_damage:
+                for fracture in entity.physical_damage.breaks:
+                    for identity in fracture.required_part_ids:
+                        fragment = world.entities.get(identity)
+                        if (fragment is None or fragment.physical_part is None
+                                or fragment.physical_part.target.model_dump() != {'kind':'world','entity_id':entity.id,'break_id':fracture.id}):
+                            raise ValueError('Every required fragment must identify this exact parent break')
         if world.clock.elapsed_minutes or world.clock.subminute_rounds or world.clock.last_long_rest_started:
             raise ValueError("an adventure starts at minute zero, without rest history")
         for collection in (world.entities, world.facts, world.events):

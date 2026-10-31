@@ -34,7 +34,8 @@ def unavailable():
 
 
 def _present(entity, session):
-    return (entity.location_id == current_location_id(session)
+    return (not (entity.physical_part and (entity.physical_part.item_id or entity.physical_part.joined))
+        and entity.location_id == current_location_id(session)
         and entity.state.get('current_plane', plane_of(None, session)) == plane_of(None, session)
         and entity.state.get('present') is not False and entity.state.get('departed') is not True
         and entity.state.get('banishment_status') not in AWAY)
@@ -252,6 +253,14 @@ async def approach_view(db, session, actor, *, mode='walk', offset=0, limit=50):
         targets=[{key: value for key, value in _plan(context, row[0]).items() if not key.startswith('_')}
             for row in candidates[offset:offset + limit]],
         next_offset=offset + limit if len(candidates) > offset + limit else None)
+    from services.mending_part_service import pickup_error
+    for candidate in result['targets']:
+        target = candidate['target']
+        entity = read_gameplay_state(session).world.entities.get(target.id) if target.kind == 'world' else None
+        if entity and entity.physical_part and not (entity.physical_part.item_id or entity.physical_part.joined):
+            candidate['is_loose_part'] = True
+            candidate['collect_disabled_reason'] = (await pickup_error(db, session, actor, target.id)
+                if candidate['within_touch'] else '先靠近这块部件，再将它收进背包。')
     return result
 
 
@@ -259,12 +268,21 @@ async def execute_approach(db, session, actor, request, *, user_id):
     from api.deps import assert_can_act
     from services.combat_command_service import combat_receipt, replay_combat_response, remember_combat_response
     key = f'exploration-approach:{request.request_id}'
+    payload = request.model_dump(exclude={'operation'} if request.operation == 'approach' else set())
     old = combat_receipt(session, key)
     if old is not None:
         await assert_can_act(session, user_id, old.actor_character_id, db, require_current_turn=False, allow_incapacitated=True)
-        return replay_combat_response(old, request.model_dump())
+        return replay_combat_response(old, payload)
     if request.expected_world_tick != world_tick(session) or request.expected_session_revision != int(session.session_revision or 0):
         raise HTTPException(409, '场景或时间已变化，请刷新后重新选择；本次没有移动。')
+    if request.operation == 'collect_part':
+        from services.mending_part_service import collect_part
+        result = await collect_part(db, session, actor, request, key)
+        db.add(GameLog(session_id=session.id, role='system', log_type='system', content=result['narration'],
+            visibility={'scope':'characters','character_ids':[str(actor.id)]},
+            dice_result={'type':'physical_part_pickup','request_id':request.request_id,'actor_id':str(actor.id)}))
+        remember_combat_response(session, key=key, combat_id='exploration', actor_id=str(actor.id), payload=payload, response=deepcopy(result))
+        return result
     context = await _context(db, session, actor, request.mode)
     plan = _plan(context, request.target)
     if plan['blocked_reason']:
@@ -326,5 +344,5 @@ async def execute_approach(db, session, actor, request, *, user_id):
             visibility={'scope': 'characters', 'character_ids': [str(actor.id)]},
             dice_result={'type': 'exploration_approach', 'request_id': request.request_id, 'actor_id': str(actor.id)}))
     remember_combat_response(session, key=key, combat_id='exploration', actor_id=str(actor.id),
-        payload=request.model_dump(), response=deepcopy(result))
+        payload=payload, response=deepcopy(result))
     return result

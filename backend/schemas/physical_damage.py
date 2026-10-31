@@ -14,12 +14,17 @@ class PhysicalBreak(BaseModel):
     dimensions_inches: list[float] = Field(min_length=3, max_length=3)
     parts_present: bool
     repaired: bool = False
+    required_part_ids: list[str] = Field(default_factory=list, max_length=16)
 
     @model_validator(mode='after')
     def dimensions(self):
         from math import isfinite
         if any(not isfinite(value) or value < 0 for value in self.dimensions_inches) or max(self.dimensions_inches) <= 0:
             raise ValueError('Physical damage requires positive, finite extent')
+        if (len(set(self.required_part_ids)) != len(self.required_part_ids)
+                or any(not value or len(value) > 100 for value in self.required_part_ids)
+                or self.required_part_ids and self.parts_present):
+            raise ValueError('Explicit missing parts need distinct identities and parts_present=false')
         return self
 
 
@@ -46,6 +51,15 @@ class MendingWorldTarget(BaseModel):
     kind: Literal['world']
     entity_id: str = Field(min_length=1, max_length=100)
     break_id: str = Field(min_length=1, max_length=100)
+
+
+class PhysicalPart(BaseModel):
+    """One authored fragment; inventory ownership is resolved by its live ID."""
+    model_config = ConfigDict(extra='forbid', strict=True)
+    target: MendingTarget | MendingWorldTarget
+    weight_lb: float = Field(ge=0, le=1000, allow_inf_nan=False)
+    item_id: str | None = Field(default=None, min_length=1, max_length=100)
+    joined: bool = False
 
 
 class TouchPosition(BaseModel):

@@ -362,6 +362,17 @@
             ],
             "title": "Blocked Reason"
           },
+          "collect_disabled_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Collect Disabled Reason"
+          },
           "distance_feet": {
             "anyOf": [
               {
@@ -372,6 +383,11 @@
               }
             ],
             "title": "Distance Feet"
+          },
+          "is_loose_part": {
+            "default": false,
+            "title": "Is Loose Part",
+            "type": "boolean"
           },
           "movement_cost_feet": {
             "anyOf": [
@@ -437,6 +453,15 @@
             "title": "Mode",
             "type": "string"
           },
+          "operation": {
+            "default": "approach",
+            "enum": [
+              "approach",
+              "collect_part"
+            ],
+            "title": "Operation",
+            "type": "string"
+          },
           "request_id": {
             "maxLength": 100,
             "minLength": 1,
@@ -491,7 +516,8 @@
             "enum": [
               "moved",
               "already_close",
-              "interrupted"
+              "interrupted",
+              "collected"
             ],
             "title": "Status",
             "type": "string"

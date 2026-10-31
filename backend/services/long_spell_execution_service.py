@@ -20,7 +20,13 @@ async def execution_error(db, session, caster, record, *, require_touch=False):
     try:
         await validate_mending(db, session, caster, record.execution.target, require_touch=require_touch)
         fracture = (await locate_mending_target(db, session, caster, record.execution.target, require_touch=require_touch)).fracture
-        if fracture.model_dump() != record.execution.target_snapshot:
+        from schemas.physical_damage import PhysicalBreak
+        from pydantic import ValidationError
+        try:
+            saved = PhysicalBreak.model_validate(record.execution.target_snapshot).model_dump()
+        except ValidationError:
+            return '原破损记录无法验证，请重新选择。'
+        if fracture.model_dump() != saved:
             return '原破损记录已改变，请重新选择；不会将旧施法应用到另一处破损。'
     except HTTPException as exc:
         if exc.status_code not in (400, 409):

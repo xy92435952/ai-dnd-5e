@@ -86,7 +86,7 @@ def _fracture(raw, break_id):
     fracture = next((row for row in damage.breaks if row.id == break_id), None)
     if fracture is None or fracture.repaired:
         unavailable()
-    if max(fracture.dimensions_inches) > 12 or not fracture.parts_present:
+    if max(fracture.dimensions_inches) > 12 or not (fracture.parts_present or fracture.required_part_ids):
         raise HTTPException(400, '修复术只能修复各方向均不超过1尺、所需部分齐全的一处破损。')
     return damage, fracture
 
@@ -136,7 +136,8 @@ async def _world(db, session, caster, target, require_touch):
                 or entity.state.get('present') is False or entity.state.get('departed') is True
                 or entity.state.get('banishment_status') in AWAY
                 or entity.state.get('current_plane', plane_of(None, session)) != plane_of(caster, session)
-                or entity.state.get('inaccessible') is True):
+                or entity.state.get('inaccessible') is True or entity.state.get('hidden') is True
+                or entity.state.get('invisible') is True or entity.state.get('visible') is False):
             unavailable()
         # Only an explicit world identity can connect an encounter construct.
         # Names and shared monster templates cannot disambiguate instances.
@@ -156,6 +157,14 @@ async def _world(db, session, caster, target, require_touch):
 
 
 async def locate_mending_target(db, session, caster, target, *, require_touch=True):
+    located = await _locate_target(db, session, caster, target, require_touch=require_touch)
+    if located.fracture.required_part_ids:
+        from services.mending_part_service import resolve_parts
+        await resolve_parts(db, session, caster, target, located.fracture.required_part_ids, require_touch=require_touch)
+    return located
+
+
+async def _locate_target(db, session, caster, target, *, require_touch=True):
     if isinstance(target, MendingWorldTarget):
         return await _world(db, session, caster, target, require_touch)
     party = list((await db.scalars(select(Character).where(Character.session_id == session.id))).all())

@@ -13,6 +13,34 @@ const props = { sessionId: 'save', characterId: 'hero', userId: 'user', revision
 beforeEach(() => { vi.resetAllMocks(); gameApi.approachView.mockResolvedValue(initial) })
 async function open() { fireEvent.click(await screen.findByText('场景走位 · 靠近物件与同伴')) }
 
+it('collects a touched fragment as a separate intent even when walking is unavailable', async () => {
+  gameApi.approachView.mockResolvedValue({ ...initial, disabled_reason: '当前速度为零', targets: [
+    { ...initial.targets[0], within_touch: true, is_loose_part: true, collect_disabled_reason: null },
+  ] })
+  gameApi.approachTarget.mockResolvedValue({ view: { ...initial, targets: [] }, result: { narration:'部件已收进背包', elapsed_seconds:6 } })
+  render(<ExplorationApproachPanel {...props} />)
+  await open()
+  fireEvent.click(screen.getByRole('button', { name:'拾取铜灯' }))
+  await waitFor(() => expect(gameApi.approachTarget).toHaveBeenCalledWith('save','hero','user',target,'walk','collect_part'))
+  expect(await screen.findByText(/部件已收进背包/)).toBeVisible()
+})
+it('shows pickup recovery without submitting automatically on reload', async () => {
+  gameApi.pendingApproach.mockReturnValue(JSON.stringify({ operation:'collect_part' }))
+  gameApi.recoverApproach.mockResolvedValue({ view:initial })
+  render(<ExplorationApproachPanel {...props} />)
+  const recover = await screen.findByRole('button',{name:'取回拾取结果'})
+  expect(gameApi.recoverApproach).not.toHaveBeenCalled()
+  fireEvent.click(recover)
+  await waitFor(() => expect(gameApi.recoverApproach).toHaveBeenCalledOnce())
+})
+it('requires approaching a distant fragment before collection', async () => {
+  gameApi.approachView.mockResolvedValue({ ...initial, targets:[{...initial.targets[0],is_loose_part:true,collect_disabled_reason:'请先靠近'}] })
+  render(<ExplorationApproachPanel {...props} />)
+  await open()
+  expect(screen.getByRole('button',{name:'拾取铜灯'})).toBeDisabled()
+  expect(screen.getByRole('button',{name:'靠近铜灯'})).toBeEnabled()
+})
+
 it('mounts read-only, shows the actual cost, moves selected target and refreshes', async () => {
   const changed = vi.fn()
   gameApi.approachTarget.mockResolvedValue({ view: { ...initial, session_revision: 1 }, result: { narration: '向铜灯靠近了30尺。', elapsed_seconds: 6 } })

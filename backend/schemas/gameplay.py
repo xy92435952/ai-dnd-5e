@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from schemas.spell_sources import SpellSourcePolicy
 from schemas.long_casting import LongCastingRecord, CombatWorldClock
 from schemas.exploration_activity import ExplorationActivity
-from schemas.physical_damage import PhysicalDamage, PhysicalScene
+from schemas.physical_damage import PhysicalDamage, PhysicalScene, PhysicalPart
 
 
 class DomainModel(BaseModel):
@@ -71,6 +71,7 @@ class WorldEntity(DomainModel):
     visibility: FactVisibility = Field(default_factory=FactVisibility)
     statistics: CreatureStatistics | None = None
     physical_damage: PhysicalDamage | None = None
+    physical_part: PhysicalPart | None = None
 
 
 class RestConditions(DomainModel):
@@ -88,7 +89,7 @@ class WorldPatch(DomainModel):
 
     @model_validator(mode='after')
     def no_inferred_physical_damage(self):
-        if any(entity.physical_damage is not None for entity in self.entities):
+        if any(entity.physical_damage is not None or entity.physical_part is not None for entity in self.entities):
             raise ValueError('Physical damage must come from trusted mechanics or authored world data, not narrative patches')
         return self
 
