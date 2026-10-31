@@ -31,6 +31,7 @@ from schemas.character_requests import (
     WeaponBondRequest,
     RecallWeaponRequest,
     HeldItemRequest,
+    HolySymbolRequest,
     GroundItemRequest,
     WeaponGripRequest,
 )
@@ -107,6 +108,26 @@ async def change_held_item(character_id: str, req: HeldItemRequest,
         others=others, allow_action=req.allow_action)
     cost_text = '' if result['cost'] == 'none' else f"，使用{'一个动作' if result['cost'] == 'action' else '本回合免费物品交互'}"
     result['narration'] = f"{char.name}{'拿出' if req.held else '收起'}{req.item_name}{cost_text}。"
+    db.add(GameLog(session_id=session.id, role='player', log_type='combat' if combat else 'system', content=result['narration']))
+    return result
+
+
+@router.post('/{character_id}/holy-symbol')
+@campaign_character_write('item')
+async def set_holy_symbol(character_id: str, req: HolySymbolRequest,
+        db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    from models import Session, CombatState, GameLog
+    from sqlalchemy import select
+    from services.character_roster import CharacterRoster
+    from services.holy_symbol_service import change_holy_symbol
+    char = await _load_character_or_404(db, character_id, user_id=user_id, write=True)
+    session = await db.get(Session, char.session_id) if char.session_id else None
+    if not session:
+        raise HTTPException(409, '请先进入战役，再整理圣徽。')
+    combat = await db.scalar(select(CombatState).where(CombatState.session_id == session.id)
+        .order_by(CombatState.created_at.desc())) if session.combat_active else None
+    others = [*await CharacterRoster(db, session).party(), *(session.game_state or {}).get('enemies', [])]
+    result = change_holy_symbol(session=session, combat=combat, entity=char, req=req, others=others)
     db.add(GameLog(session_id=session.id, role='player', log_type='combat' if combat else 'system', content=result['narration']))
     return result
 

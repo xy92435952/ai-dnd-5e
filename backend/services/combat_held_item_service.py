@@ -263,6 +263,7 @@ def change_item_hold(*, session, combat, entity, category, item_index, expected_
         if combat is not None else (None, 'none'))
     changed = {**item, 'instance_id': item.get('instance_id') or f'item_{uuid4().hex}', 'quantity': 1}
     changed['equipped' if category == 'weapon' else 'held'] = held
+    changed.pop('worn_visible', None)
     items[item_index] = changed
     if count > 1:
         remaining = {**item, 'quantity': count - 1, 'equipped': False, 'held': False}

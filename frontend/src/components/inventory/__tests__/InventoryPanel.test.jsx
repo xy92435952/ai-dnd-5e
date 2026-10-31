@@ -10,6 +10,7 @@ vi.mock('../../../api/client', () => ({
     getShopInventory: vi.fn(),
     equipItem: vi.fn(),
     changeHeldItem: vi.fn(),
+    changeHolySymbol: vi.fn(),
     useItem: vi.fn(),
     sellItem: vi.fn(),
     transferItem: vi.fn(),
@@ -20,6 +21,19 @@ vi.mock('../../../api/client', () => ({
 }))
 
 describe('InventoryPanel', () => {
+  it('mounts a symbol from the backpack and applies the returned character snapshot', async () => {
+    const item = { name: 'Holy Symbol' }, shield = { name: 'Shield' }
+    const changed = { id: 'hero', equipment: { gear: [], shield: { ...shield, holy_symbol: item } } }
+    charactersApi.changeHolySymbol.mockResolvedValue({ character_snapshot: changed, narration: '已固定圣徽' })
+    const onCharacterChange = vi.fn()
+    render(<InventoryPanel character={{ id: 'hero', equipment: { gear: [item], shield } }} onCharacterChange={onCharacterChange} />)
+    fireEvent.click(screen.getByText('施法用品与手持物品'))
+    fireEvent.click(screen.getByRole('button', { name: '固定圣徽到盾牌' }))
+    await waitFor(() => expect(charactersApi.changeHolySymbol).toHaveBeenCalledExactlyOnceWith('hero', {
+      source: 'gear', item_index: 0, item_snapshot: item, shield_snapshot: shield, placement: 'shield',
+    }))
+    await waitFor(() => expect(onCharacterChange).toHaveBeenCalledWith(changed))
+  })
   beforeEach(() => {
     vi.clearAllMocks()
   })

@@ -474,6 +474,7 @@ Object.assign(charactersApi, {
   bindWeapon: (charId, params) => characterCommands.run(charId, 'post', 'weapon-bond', params),
   recallWeapon: (charId, weaponId) => characterCommands.run(charId, 'post', 'recall-weapon', { weapon_id: weaponId }),
   changeHeldItem: (charId, params) => characterCommands.run(charId, 'post', 'held-item', params),
+  changeHolySymbol: (charId, params) => characterCommands.run(charId, 'post', 'holy-symbol', params),
   changeWeaponGrip: (charId, params) => characterCommands.run(charId, 'post', 'weapon-grip', params),
   pickupGroundItem: (charId, params) => characterCommands.run(charId, 'post', 'ground-item', params),
   recoverCommand: characterCommands.recover,

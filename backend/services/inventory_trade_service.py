@@ -50,6 +50,8 @@ def buy_item(
         updated["weapons"] = weapons
     elif item_category == "armor":
         if item_name == "Shield":
+            if updated.get('shield'):
+                raise InventoryError(400, '已有盾牌，请先转交或出售旧盾牌，避免覆盖其物品。')
             updated["shield"] = {"name": "Shield", "ac": 2, "equipped": False}
         else:
             armor_list = list(updated.get("armor", []))
@@ -112,6 +114,8 @@ def sell_item(
             shield = updated.get("shield")
             if not shield:
                 raise InventoryError(404, "背包中没有盾牌")
+            if isinstance(shield, dict) and shield.get('holy_symbol') is not None:
+                raise InventoryError(400, '请先卸下盾牌上的圣徽，再出售盾牌。')
             if isinstance(shield, dict) and shield.get("equipped"):
                 raise InventoryError(400, "不能出售装备中的盾牌，请先卸下")
             sell_price = priced_sell_value(ARMOR.get("Shield", {}).get("cost", 10), pricing)
@@ -220,6 +224,9 @@ def transfer_item(
             raise InventoryError(404, f"背包中未找到物品：{item_name}")
         actual_idx, moved_item = found
         gear.pop(actual_idx)
+        if isinstance(moved_item, dict) and moved_item.get('worn_visible'):
+            moved_item = {**moved_item, 'held': False}
+            moved_item.pop('worn_visible', None)
         source["gear"] = gear
         target["gear"] = list(target.get("gear", [])) + [moved_item]
 

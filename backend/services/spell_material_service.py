@@ -98,6 +98,11 @@ def plan_spell_material(caster, spell, *, others=(), target_ids=()) -> MaterialP
     item_sets = requirement.get('item_sets') or [[{'names': requirement['items'], 'quantity': 1}]]
     focuses = available_focus_names(caster, requirement)
     hands = _occupied_hands(caster, others)
+    from services.holy_symbol_service import special_holy_symbol
+    holy_symbol = special_holy_symbol(caster, focuses, requirement['components'], hands=hands)
+    if holy_symbol and not requirement['cost_gp'] and not requirement['consumed']:
+        item, hand_use = holy_symbol
+        return MaterialPlan(requirement, item['name'], equipment, deepcopy(equipment), hand_use)
     if 'priced_groups' in requirement or 'material_modes' in requirement or 'recipes' in requirement:
         from services.spell_priced_material_service import select_priced_materials
         from services.spell_compound_material_service import select_compound_materials
@@ -141,7 +146,9 @@ def plan_spell_material(caster, spell, *, others=(), target_ids=()) -> MaterialP
                 continue
             held = isinstance(item, dict) and item.get('held') is True
             if name in focuses and not held:
-                hand_error = '请先拿出本职业可用的施法法器，再施放此法术；也可用空手取用材料包或实际材料。'
+                hand_error = ('佩戴的圣徽可以提供材料，但姿势成分仍需要空手或战争施法者；请先收起武器或其他手持物品。'
+                    if isinstance(item, dict) and item.get('worn_visible') is True and name in ('Holy Symbol', '圣徽') else
+                    '请先拿出本职业可用的施法法器，再施放此法术；也可用空手取用材料包或实际材料。')
                 continue
             if hands > 2 or hands >= 2 and name not in focuses:
                 hand_error = '施法需要一只空手取用材料；请先收起武器、手持物品或结束擒抱。战争施法者不能免除材料要求。'

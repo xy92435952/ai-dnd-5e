@@ -4734,6 +4734,116 @@
         "title": "HeldItemRequest",
         "type": "object"
       },
+      "HolySymbolRequest": {
+        "properties": {
+          "allow_action": {
+            "default": false,
+            "title": "Allow Action",
+            "type": "boolean"
+          },
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_session_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Session Revision"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
+          "item_index": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Item Index",
+            "type": "integer"
+          },
+          "item_snapshot": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Item Snapshot"
+          },
+          "placement": {
+            "enum": [
+              "worn_visible",
+              "stowed",
+              "shield"
+            ],
+            "title": "Placement",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          },
+          "shield_snapshot": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shield Snapshot"
+          },
+          "source": {
+            "default": "gear",
+            "enum": [
+              "gear",
+              "shield"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_snapshot",
+          "placement"
+        ],
+        "title": "HolySymbolRequest",
+        "type": "object"
+      },
       "HouseRules": {
         "additionalProperties": false,
         "properties": {
@@ -10986,6 +11096,56 @@
           }
         },
         "summary": "Change Held Item",
+        "tags": [
+          "characters"
+        ]
+      }
+    },
+    "/characters/{character_id}/holy-symbol": {
+      "post": {
+        "operationId": "set_holy_symbol_characters__character_id__holy_symbol_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HolySymbolRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Holy Symbol",
         "tags": [
           "characters"
         ]

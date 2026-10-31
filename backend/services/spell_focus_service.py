@@ -1,7 +1,7 @@
 """Reviewed class focus permissions, including explicit feat-only spell sources.
 
-This does not grant other classes' focus features, subclass/multiclass features,
-or worn/shield-mounted holy-symbol handling. Those need their own adapters.
+This does not grant other classes' focus features or subclass/multiclass
+features. Physical worn/shield holy-symbol providers live in their own adapter.
 """
 from services.character_feat_service import magic_initiate_learning
 from services.dnd_rules import _normalize_class

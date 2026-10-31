@@ -381,6 +381,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/characters/{character_id}/holy-symbol": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set Holy Symbol */
+        post: operations["set_holy_symbol_characters__character_id__holy_symbol_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/characters/{character_id}/know-your-enemy": {
         parameters: {
             query?: never;
@@ -4223,6 +4240,46 @@ export interface components {
             /** Request Id */
             request_id?: string | null;
         };
+        /** HolySymbolRequest */
+        HolySymbolRequest: {
+            /**
+             * Allow Action
+             * @default false
+             */
+            allow_action: boolean;
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Session Revision */
+            expected_session_revision?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
+            /**
+             * Item Index
+             * @default 0
+             */
+            item_index: number;
+            /** Item Snapshot */
+            item_snapshot: {
+                [key: string]: unknown;
+            } | string;
+            /**
+             * Placement
+             * @enum {string}
+             */
+            placement: "worn_visible" | "stowed" | "shield";
+            /** Request Id */
+            request_id?: string | null;
+            /** Shield Snapshot */
+            shield_snapshot?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Source
+             * @default gear
+             * @enum {string}
+             */
+            source: "gear" | "shield";
+        };
         /** HouseRules */
         HouseRules: {
             /**
@@ -6795,6 +6852,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["HeldItemRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_holy_symbol_characters__character_id__holy_symbol_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HolySymbolRequest"];
             };
         };
         responses: {

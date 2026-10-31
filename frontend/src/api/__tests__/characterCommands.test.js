@@ -177,6 +177,18 @@ describe('campaign character command recovery', () => {
     await createCharacterCommands(api).recover('hero')
     expect(api.post.mock.calls[1]).toEqual(original)
   })
+  it('preserves the exact symbol and shield during a lost-response recovery', async () => {
+    const api = { get: vi.fn().mockResolvedValue(snapshot), post: vi.fn().mockRejectedValue(new Error('lost response')) }
+    const commands = createCharacterCommands(api)
+    const selection = { source: 'gear', item_index: 3, item_snapshot: { name: 'Holy Symbol', instance_id: 'symbol' },
+      shield_snapshot: { name: 'Shield', instance_id: 'original-shield' }, placement: 'shield' }
+    await expect(commands.run('hero', 'post', 'holy-symbol', selection)).rejects.toThrow('lost response')
+    const original = api.post.mock.calls[0]
+    api.post.mockResolvedValue({})
+    await createCharacterCommands(api).recover('hero')
+    expect(api.post.mock.calls[1]).toEqual(original)
+    expect(original[1]).toEqual(expect.objectContaining(selection))
+  })
   it('preserves the chosen physical item and interaction cost across preflight and lost-response recovery', async () => {
     const chosen = { name: 'Dagger', instance_id: 'chosen', equipped: false }
     const api = { get: vi.fn().mockResolvedValue({ ...snapshot,

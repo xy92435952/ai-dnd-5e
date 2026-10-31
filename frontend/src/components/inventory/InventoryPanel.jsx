@@ -254,7 +254,8 @@ export default function InventoryPanel({ character, partyMembers = [], onCharact
       <WeaponGripControls character={character} disabled={Boolean(busyKey) || !canTrade}
         onChange={params => runAction('weapon-grip', () => charactersApi.changeWeaponGrip(character.id, params), payload => payload.narration)} />
       <HeldCastingItems character={character} disabled={Boolean(busyKey) || !canTrade}
-        onChange={params => runAction('held-casting-item', () => charactersApi.changeHeldItem(character.id, params), payload => payload.narration)} />
+        onChange={params => runAction('held-casting-item', () => charactersApi.changeHeldItem(character.id, params), payload => payload.narration)}
+        onHolySymbolChange={params => runAction('holy-symbol', () => charactersApi.changeHolySymbol(character.id, params), payload => payload.narration)} />
       {renderEquippable(sections.armor, <ShieldIcon size={11} color="var(--blue-light)" />)}
       {renderEquippable(sections.shield, <DefendIcon size={11} color="var(--blue-light)" />)}
 

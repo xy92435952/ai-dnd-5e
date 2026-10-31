@@ -149,6 +149,15 @@ class HeldItemRequest(CharacterCommand):
     allow_action: bool = False
 
 
+class HolySymbolRequest(CharacterCommand):
+    source: Literal['gear', 'shield'] = 'gear'
+    item_index: int = Field(default=0, ge=0)
+    item_snapshot: dict | str
+    shield_snapshot: dict | None = None
+    placement: Literal['worn_visible', 'stowed', 'shield']
+    allow_action: bool = False
+
+
 class WeaponGripRequest(CharacterCommand):
     item_name: str = Field(min_length=1, max_length=160)
     item_index: int = Field(ge=0)

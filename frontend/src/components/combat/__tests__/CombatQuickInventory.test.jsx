@@ -7,6 +7,7 @@ vi.mock('../../../api/client', () => ({
   charactersApi: {
     useItem: vi.fn(),
     changeHeldItem: vi.fn(),
+    changeHolySymbol: vi.fn(),
     changeWeaponGrip: vi.fn(),
     pickupGroundItem: vi.fn(),
     pendingCommand: vi.fn(() => null),
@@ -20,6 +21,21 @@ beforeEach(() => {
   })
 
 describe('CombatQuickInventory', () => {
+  it('wears a symbol with the actual combat cost and refreshes after success', async () => {
+    const symbol = { name: 'Holy Symbol', instance_id: 'symbol' }
+    const onRefresh = vi.fn().mockResolvedValue({})
+    charactersApi.changeHolySymbol.mockResolvedValue({ narration: '已佩戴圣徽' })
+    render(<CombatQuickInventory session={{ player: { id: 'hero', equipment: { gear: [symbol] } } }}
+      combat={{ combat_id: 'battle', round_number: 1, current_turn_index: 0, turn_order: [{ character_id: 'hero' }] }}
+      turnState={{ object_interaction_used: true }} onRefresh={onRefresh} />)
+    fireEvent.click(screen.getByText('施法用品与手持物品'))
+    fireEvent.click(screen.getByRole('button', { name: '佩戴 圣徽' }))
+    await waitFor(() => expect(charactersApi.changeHolySymbol).toHaveBeenCalledExactlyOnceWith('hero', {
+      source: 'gear', item_index: 0, item_snapshot: symbol, placement: 'worn_visible',
+      allow_action: true, combat_id: 'battle', expected_turn_token: '1:0:hero',
+    }))
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false }))
+  })
   it.each([['Arcane Focus', '奥术法器'], ['Holy Symbol', '圣徽'], ['Yew Wand', '紫杉魔杖'],
     ['Lute', '鲁特琴'], ['Musical Instrument', '乐器']])('draws %s using the original snapshot and remaining object interaction', async (name, label) => {
     const onRefresh = vi.fn().mockResolvedValue({})

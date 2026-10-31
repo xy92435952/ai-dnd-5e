@@ -71,7 +71,7 @@ export default function CombatQuickInventory({
 
   const weapons = (player?.equipment?.weapons || []).map((item, index) => ({ item, index })).filter(({ item }) => item?.name)
   const groundItems = combat?.ground_items || []
-  if (!player?.id || (!consumables.length && !weapons.length && !getHeldCastingItems(player).length && !groundItems.length && !message && !pendingCommand)) return null
+  if (!player?.id || (!consumables.length && !weapons.length && !getHeldCastingItems(player).length && !player.equipment?.shield?.holy_symbol && !groundItems.length && !message && !pendingCommand)) return null
 
   const actionUsed = Boolean(turnState?.action_used || turnState?.attacks_made)
   const waitingTurn = !isPlayerTurn
@@ -112,7 +112,7 @@ export default function CombatQuickInventory({
       if (activeGeneration === generation.current) { busyRef.current = false; setBusyName('') }
     }
   }
-  const handleHeldItem = async (item, index, gripSelection = null, category = 'weapon') => {
+  const handleHeldItem = async (item, index, gripSelection = null, category = 'weapon', holySelection = null) => {
     if ((gripSelection ? gripDisabled : equipmentDisabled) || busyRef.current) return
     busyRef.current = true
     const activeGeneration = generation.current
@@ -120,7 +120,10 @@ export default function CombatQuickInventory({
     setBusyName(itemName)
     setMessage('')
     try {
-      const payload = gripSelection ? await charactersApi.changeWeaponGrip(player.id, {
+      const payload = holySelection ? await charactersApi.changeHolySymbol(player.id, {
+        ...holySelection, allow_action: objectCostsAction,
+        combat_id: combat?.combat_id || combat?.id, expected_turn_token: getCombatTurnToken(combat),
+      }) : gripSelection ? await charactersApi.changeWeaponGrip(player.id, {
         ...gripSelection, combat_id: combat?.combat_id || combat?.id, expected_turn_token: getCombatTurnToken(combat),
       }) : await charactersApi.changeHeldItem(player.id, {
         item_name: itemName, item_index: index, item_category: category, item_snapshot: item,
@@ -206,7 +209,9 @@ export default function CombatQuickInventory({
         onChange={selection => handleHeldItem(selection.item_snapshot, selection.item_index, selection)} />
       <HeldCastingItems character={player} disabled={equipmentDisabled}
         actionCost={objectCostsAction ? 'action' : 'interaction'}
-        onChange={selection => handleHeldItem(selection.item_snapshot, selection.item_index, null, 'gear')} />
+        inCombat
+        onChange={selection => handleHeldItem(selection.item_snapshot, selection.item_index, null, 'gear')}
+        onHolySymbolChange={selection => handleHeldItem(selection.item_snapshot, selection.item_index, null, 'gear', selection)} />
       {groundItems.length > 0 && <details className="combat-held-equipment" open>
         <summary>地面物品 · {groundItems.length}</summary>
         <p className="combat-quick-inventory-hint">需要一只空手，并在物品5尺内。{objectCostsAction ? '本次拾取需要一个动作。' : '本回合可免费拾取一件物品。'}</p>
