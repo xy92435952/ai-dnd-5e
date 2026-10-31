@@ -1,0 +1,70 @@
+{
+  "format": "ai-dnd-5e.module",
+  "schema_version": 1,
+  "ruleset_id": "dnd5e-2014",
+  "name": "修补匠的工坊",
+  "content": {
+    "setting": "一间供冒险者练习修复与检查物件的工坊。",
+    "plot_summary": "修补匠留下了几件损坏的物品。修复单处破损不会恢复魔力、充能或构装体生命值；超过尺寸和缺少部件的损坏需要其他办法。",
+    "level_min": 1,
+    "level_max": 5,
+    "recommended_party_size": 2,
+    "scenes": [
+      {
+        "id": "workshop", "name": "工坊工作台", "order": 0,
+        "description": "你来到工作台旁。眼前的黄铜小铃有一道裂口，桌上还放着断绳。更远处挂着一盏破灯。",
+        "visual": {"environment": "room"},
+        "physical_space": {
+          "width": 10, "height": 8, "plane": "material",
+          "party_start": [{"x":1,"y":1},{"x":1,"y":2},{"x":1,"y":3},{"x":1,"y":4},{"x":1,"y":5},{"x":1,"y":6}],
+          "entities": {"bell":{"x":2,"y":1},"rope":{"x":2,"y":1},"hidden-jar":{"x":2,"y":2},"lamp":{"x":8,"y":3},"sentinel":{"x":2,"y":5}},
+          "grid_data": {"5_2":"wall","5_3":"wall","5_4":"total_cover","4_5":"difficult"}
+        }
+      },
+      {
+        "id": "gallery", "name": "工坊陈列室", "order": 1,
+        "description": "陈列室的矮架上放着一面小镜子，木框的接合处裂开了。",
+        "physical_space": {
+          "width": 6, "height": 8,
+          "party_start": [{"x":1,"y":1},{"x":1,"y":2},{"x":1,"y":3},{"x":1,"y":4},{"x":1,"y":5},{"x":1,"y":6}],
+          "entities": {"mirror":{"x":2,"y":1}}
+        }
+      }
+    ],
+    "gameplay_world": {
+      "entities": {
+        "workshop": {"id":"workshop","kind":"location","name":"工坊工作台"},
+        "gallery": {"id":"gallery","kind":"location","name":"工坊陈列室"},
+        "bell": {
+          "id":"bell","kind":"object","name":"黄铜小铃","location_id":"workshop",
+          "state":{"charges":0,"magic_lost":true},
+          "physical_damage":{"breaks":[
+            {"id":"split","description":"铃沿一道两英寸裂口，边缘齐全。","dimensions_inches":[2,0,0],"parts_present":true},
+            {"id":"handle","description":"另一处铃柄断口，部件齐全。","dimensions_inches":[1,1,0],"parts_present":true}
+          ]}
+        },
+        "rope": {
+          "id":"rope","kind":"object","name":"断绳","location_id":"workshop",
+          "physical_damage":{"breaks":[{"id":"missing-end","description":"绳端缺失，尚未找回。","dimensions_inches":[1,0,0],"parts_present":false}]}
+        },
+        "hidden-jar": {
+          "id":"hidden-jar","kind":"object","name":"暗格瓷罐","location_id":"workshop","visibility":{"scope":"dm"},
+          "physical_damage":{"breaks":[{"id":"crack","description":"一条细裂缝。","dimensions_inches":[3,0,0],"parts_present":true}]}
+        },
+        "lamp": {
+          "id":"lamp","kind":"object","name":"远处的灯罩","location_id":"workshop",
+          "physical_damage":{"breaks":[{"id":"crack","description":"灯罩上一条四英寸裂口。","dimensions_inches":[4,0,0],"parts_present":true}]}
+        },
+        "sentinel": {
+          "id":"sentinel","kind":"npc","name":"黄铜构装守卫","location_id":"workshop",
+          "state":{"creature_type":"construct"},"statistics":{"hp_current":3},
+          "physical_damage":{"breaks":[{"id":"shell","description":"外壳上一条三英寸裂口。","dimensions_inches":[3,0,0],"parts_present":true}]}
+        },
+        "mirror": {
+          "id":"mirror","kind":"object","name":"木框小镜","location_id":"gallery",
+          "physical_damage":{"breaks":[{"id":"frame","description":"镜框接合处的断裂，部件齐全。","dimensions_inches":[1,1,0],"parts_present":true}]}
+        }
+      }
+    }
+  }
+}

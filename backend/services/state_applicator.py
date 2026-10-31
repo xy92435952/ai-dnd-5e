@@ -251,6 +251,9 @@ class StateApplicator:
             session.combat_active = False
 
         # ── 场景推进 ──
+        from services.world_state_service import current_location_id
+        previous_location_id = current_location_id(session)
+        previous_scene = session.current_scene
         if ar.action_type == 'movement' or delta.get('scene_advance'):
             from services.gameplay_domain import invalidate_physical_scene
             invalidate_physical_scene(session)
@@ -285,6 +288,12 @@ class StateApplicator:
             if current_node and (ar.action_type == "movement" or delta.get("scene_advance")
                                  or current_node.get("name") != (session.current_scene or "")):
                 session.current_scene = current_node["name"]
+            if previous_location_id != current_location_id(session):
+                from services.physical_space_service import bind_authored_physical_scene
+                bind_authored_physical_scene(session, module, characters)
+            elif ar.action_type != 'movement' and not delta.get('scene_advance'):
+                from services.physical_space_service import rename_physical_scene
+                rename_physical_scene(session, previous_scene)
 
         if any(normalized_campaign_delta.get(key) for key in (
             "quest_updates",

@@ -9,6 +9,7 @@ from schemas.entity_visual import EntityVisual
 from schemas.encounter_objective import EncounterObjective
 from schemas.battlefield import AuthoredBattlefield
 from schemas.enemy_behavior import EnemyBehavior
+from schemas.physical_space import AuthoredPhysicalSpace
 
 
 class CombatStartCell(DomainModel):
@@ -39,6 +40,7 @@ class AuthoredScene(DomainModel):
     combat_start: AuthoredCombatStart | None = None
     objective: EncounterObjective | None = None
     battlefield: AuthoredBattlefield | None = None
+    physical_space: AuthoredPhysicalSpace | None = None
 
     @model_validator(mode='after')
     def accessible_start_and_exit(self):
@@ -94,6 +96,25 @@ class AuthoredContent(DomainModel):
             if scene.objective and not set(scene.objective.reward_ids).issubset(reward_ids):
                 raise ValueError('objective rewards must reference authored loot ids')
         world = self.gameplay_world
+        if world.physical_scene is not None:
+            raise ValueError('physical_scene belongs to a save; author scenes.physical_space instead')
+        for index, scene in enumerate(self.scenes):
+            if scene.physical_space is None:
+                continue
+            location_id = scene.id or f'scene_{index}'
+            location = world.entities.get(location_id)
+            if location is None or location.kind != 'location':
+                raise ValueError('physical_space needs a world location with the same scene id')
+            for entity_id in scene.physical_space.entities:
+                entity = world.entities.get(entity_id)
+                if entity is None or entity.kind not in {'object', 'npc'} or entity.location_id != location_id:
+                    raise ValueError('physical_space entities must reference objects or NPCs at this location')
+                if entity.state.get('current_plane', scene.physical_space.plane) != scene.physical_space.plane:
+                    raise ValueError('physical_space and positioned entity planes must agree')
+        for entity in world.entities.values():
+            if entity.physical_damage is not None and not (entity.kind == 'object' or
+                    entity.kind == 'npc' and entity.state.get('creature_type') in {'construct', '构装体'}):
+                raise ValueError('physical_damage requires an object or an explicitly identified construct')
         if world.clock.elapsed_minutes or world.clock.subminute_rounds or world.clock.last_long_rest_started:
             raise ValueError("an adventure starts at minute zero, without rest history")
         for collection in (world.entities, world.facts, world.events):

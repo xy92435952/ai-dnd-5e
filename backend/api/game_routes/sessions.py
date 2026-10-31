@@ -80,7 +80,9 @@ async def create_session(
         player.session_id = session.id
 
     initialize_gameplay(session, await roster.party(), rules=rules)
-    initialize_module_world(session, parsed)
+    from services.physical_space_service import bind_authored_physical_scene, is_authored_module
+    initialize_module_world(session, parsed, authored_physical=is_authored_module(module))
+    bind_authored_physical_scene(session, module, await roster.party())
     initialize_module_progression(session, parsed, await roster.party())
 
     db.add(GameLog(

@@ -124,7 +124,9 @@ async def start_game(
         flag_modified(session, "game_state")
 
         initialize_gameplay(session, await CharacterRoster(db, session).party())
-        initialize_module_world(session, parsed)
+        from services.physical_space_service import bind_authored_physical_scene, is_authored_module
+        initialize_module_world(session, parsed, authored_physical=is_authored_module(module))
+        bind_authored_physical_scene(session, module, await CharacterRoster(db, session).party())
         initialize_module_progression(session, parsed, await CharacterRoster(db, session).party())
         await commit_revisioned(
             db,

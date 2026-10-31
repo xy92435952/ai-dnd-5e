@@ -68,3 +68,6 @@ class PhysicalScene(BaseModel):
     plane: str = Field(min_length=1, max_length=100)
     positions: dict[str, TouchPosition] = Field(default_factory=dict, max_length=300)
     grid_data: dict[str, str] = Field(default_factory=dict, max_length=40000)
+    # Absent in old saves; no bounds are inferred from the occupied positions.
+    width: int | None = Field(default=None, ge=1, le=40)
+    height: int | None = Field(default=None, ge=1, le=40)

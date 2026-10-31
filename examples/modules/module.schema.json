@@ -275,6 +275,67 @@
       "title": "AuthoredContent",
       "type": "object"
     },
+    "AuthoredPhysicalSpace": {
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "maximum": 40,
+          "minimum": 1,
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "maximum": 40,
+          "minimum": 1,
+          "title": "Height",
+          "type": "integer"
+        },
+        "plane": {
+          "default": "material",
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Plane",
+          "type": "string"
+        },
+        "party_start": {
+          "items": {
+            "$ref": "#/$defs/TouchPosition"
+          },
+          "maxItems": 6,
+          "minItems": 1,
+          "title": "Party Start",
+          "type": "array"
+        },
+        "entities": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TouchPosition"
+          },
+          "maxProperties": 294,
+          "title": "Entities",
+          "type": "object"
+        },
+        "grid_data": {
+          "additionalProperties": {
+            "enum": [
+              "wall",
+              "total_cover",
+              "difficult"
+            ],
+            "type": "string"
+          },
+          "maxProperties": 1600,
+          "title": "Grid Data",
+          "type": "object"
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "party_start"
+      ],
+      "title": "AuthoredPhysicalSpace",
+      "type": "object"
+    },
     "AuthoredScene": {
       "additionalProperties": false,
       "properties": {
@@ -347,6 +408,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/AuthoredBattlefield"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "physical_space": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AuthoredPhysicalSpace"
             },
             {
               "type": "null"
@@ -781,6 +853,159 @@
       "title": "ObjectiveCell",
       "type": "object"
     },
+    "PhysicalBreak": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "description": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "dimensions_inches": {
+          "items": {
+            "type": "number"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "title": "Dimensions Inches",
+          "type": "array"
+        },
+        "parts_present": {
+          "title": "Parts Present",
+          "type": "boolean"
+        },
+        "repaired": {
+          "default": false,
+          "title": "Repaired",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "description",
+        "dimensions_inches",
+        "parts_present"
+      ],
+      "title": "PhysicalBreak",
+      "type": "object"
+    },
+    "PhysicalDamage": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "default": 1,
+          "maximum": 1,
+          "minimum": 1,
+          "title": "Version",
+          "type": "integer"
+        },
+        "breaks": {
+          "items": {
+            "$ref": "#/$defs/PhysicalBreak"
+          },
+          "maxItems": 100,
+          "title": "Breaks",
+          "type": "array"
+        }
+      },
+      "required": [
+        "breaks"
+      ],
+      "title": "PhysicalDamage",
+      "type": "object"
+    },
+    "PhysicalScene": {
+      "additionalProperties": false,
+      "description": "Trusted exploration geometry, never a player's claimed distance.\n\nExact scene/location/plane anchors prevent reuse after travel. Positions use\nthe existing five-foot grid convention; missing geometry never means touch.",
+      "properties": {
+        "scene": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Scene"
+        },
+        "location_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Location Id"
+        },
+        "plane": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Plane",
+          "type": "string"
+        },
+        "positions": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TouchPosition"
+          },
+          "maxProperties": 300,
+          "title": "Positions",
+          "type": "object"
+        },
+        "grid_data": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "maxProperties": 40000,
+          "title": "Grid Data",
+          "type": "object"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "maximum": 40,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Width"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "maximum": 40,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Height"
+        }
+      },
+      "required": [
+        "scene",
+        "location_id",
+        "plane"
+      ],
+      "title": "PhysicalScene",
+      "type": "object"
+    },
     "RestConditions": {
       "additionalProperties": false,
       "properties": {
@@ -863,6 +1088,36 @@
         }
       },
       "title": "SceneVisual",
+      "type": "object"
+    },
+    "TouchPosition": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "maximum": 199,
+          "minimum": 0,
+          "title": "X",
+          "type": "integer"
+        },
+        "y": {
+          "maximum": 199,
+          "minimum": 0,
+          "title": "Y",
+          "type": "integer"
+        },
+        "z": {
+          "default": 0,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Z",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "TouchPosition",
       "type": "object"
     },
     "WorldClock": {
@@ -961,6 +1216,17 @@
             }
           ],
           "default": null
+        },
+        "physical_damage": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PhysicalDamage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -1007,6 +1273,19 @@
           },
           "maxItems": 100,
           "title": "Observation Location Ids",
+          "type": "array"
+        },
+        "interrupts_casting": {
+          "default": false,
+          "title": "Interrupts Casting",
+          "type": "boolean"
+        },
+        "casting_location_ids": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 100,
+          "title": "Casting Location Ids",
           "type": "array"
         },
         "rest_location_ids": {
@@ -1141,6 +1420,17 @@
           },
           "title": "Entities",
           "type": "object"
+        },
+        "physical_scene": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PhysicalScene"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "facts": {
           "additionalProperties": {

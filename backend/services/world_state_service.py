@@ -3,11 +3,19 @@ from schemas.gameplay import RestConditions, WorldEntity, WorldFact, WorldPatch,
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 
 
-def initialize_module_world(session, module_content: dict):
+def initialize_module_world(session, module_content: dict, *, authored_physical=False):
     """Import an explicitly structured module; old prose modules keep empty defaults."""
     raw = module_content.get("gameplay_world")
     if raw is None:
         return
+    from copy import deepcopy
+    raw = deepcopy(raw)
+    # Runtime positions contain save-specific character IDs. Prose/model input
+    # cannot manufacture trusted dimensions or geometry for a new campaign.
+    raw.pop('physical_scene', None)
+    if not authored_physical:
+        for entity in (raw.get('entities') or {}).values():
+            entity.pop('physical_damage', None)
     state = read_gameplay_state(session)
     state.world = WorldState.model_validate(raw)
     write_gameplay_state(session, state)
