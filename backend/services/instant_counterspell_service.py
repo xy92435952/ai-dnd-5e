@@ -37,6 +37,9 @@ def save(session, window, *, remove=False):
 
 
 def root_pending(combat, window):
+    if window.engine == 'ready':
+        pending = get_turn_state(combat, window.caster_id).get('pending_ready_cast') or {}
+        return pending if pending.get('counterspell_id') == window.pending_spell_id else None
     if window.engine == 'ai':
         pending = get_turn_state(combat, window.caster_id).get('ai_spell_continuation') or {}
         return pending if pending.get('counterspell_id') == window.pending_spell_id else None
@@ -56,7 +59,8 @@ def prompt(window, actor):
         'pending_reaction_id':window.reaction_id, 'combat_id':window.combat_id,
         'caster_id':frame.caster_id, 'reactor_character_id':str(actor.id), 'reactor_name':actor.name,
         'spell_name':name, 'spell_level':frame.spell_level, 'can_react':True,
-        'context':f'正在施放{name}（{frame.spell_level}环）。反制也能被反制；已经支付的法术位与反应保留。',
+        'context':f'正在施放{name}（{frame.spell_level}环）。反制也能被反制；已经支付的法术位与反应保留。'
+            + (' 你若使用反制，反应恢复前将无法释放准备法术。' if window.engine == 'ready' and str(actor.id) == window.caster_id else ''),
         'options':[{'type':'counterspell','label':f'反制法术（{level}环）','spell_slot_level':level,
             'target_id':frame.caster_id,'character_id':str(actor.id),'cost':f'反应 + {level}环法术位',
             'effect':'自动反制（仍可能被反制）' if level >= frame.spell_level else f'施法属性检定 DC {10+frame.spell_level}'}
@@ -69,6 +73,10 @@ async def project(db, session, combat, actor, pending):
             or window.reactor_id != str(actor.id) or window.reaction_id != pending.get('pending_reaction_id')):
         return {**pending,'can_react':True,'options':[], 'context':'原施法已变化，请结束旧反应；不会新增扣费。'}
     actors = await _actors(db,session)
+    if window.engine == 'ready':
+        from services.ready_counterspell_service import hold_matches
+        if not hold_matches(actors.get(window.caster_id), window):
+            return {**pending, 'can_react': True, 'options': [], 'context': '原准备专注已结束，可免费结束本次反制等待。'}
     reason = _reason(session,combat,actor,window.stack[-1],actors) if str(actor.id) in actors else '反制者已离开队伍。'
     result = prompt(window,actor)
     return {**result,'options':[],'context':reason+' 可放弃本次反制。'} if reason else result
@@ -87,7 +95,8 @@ def record_resolution(db, session, window):
     if not window.events:
         return
     message = '反制链已结算，原法术被打断。' if window.outcome == 'countered' else (
-        '反制链已结束，原施法失效。' if window.outcome == 'cancelled' else '反制链已结算，继续原法术的效果与防御选择。')
+        '反制链已结束，原施法失效。' if window.outcome == 'cancelled' else (
+            '反制链已结算，准备法术成立，等待触发。' if window.engine == 'ready' else '反制链已结算，继续原法术的效果与防御选择。'))
     db.add(GameLog(session_id=session.id, role='system', log_type='combat', content=message,
         dice_result={'type': 'instant_counterspell', 'pending_spell_id': window.pending_spell_id,
             'outcome': window.outcome, 'events': deepcopy(window.events)}))
@@ -96,7 +105,9 @@ def record_resolution(db, session, window):
 async def advance(db, session, combat, window):
     actors = await _actors(db,session)
     root = actors.get(window.caster_id)
-    if not matches(session,combat,window) or root is None or not present_in_scene(root, session) or not can_take_reaction(root):
+    from services.ready_counterspell_service import hold_matches
+    if (not matches(session,combat,window) or root is None or not present_in_scene(root, session)
+            or not can_take_reaction(root) or window.engine == 'ready' and not hold_matches(root, window)):
         clear_prompt(combat,window)
         window.outcome='cancelled'
         save(session,window)
@@ -198,6 +209,9 @@ async def stage(db, *, session,combat,caster,pending,cast_state):
 
 async def continue_cast(db, session, combat, window):
     """Return the original command's result, including its next human choice."""
+    if window.engine == 'ready':
+        from services.ready_counterspell_service import continue_cast as continue_ready_cast
+        return await continue_ready_cast(db, session, combat, window)
     if window.engine == 'ai':
         from services.ai_counterspell_service import continue_cast as continue_ai_cast
         return await continue_ai_cast(db, session, combat, window)

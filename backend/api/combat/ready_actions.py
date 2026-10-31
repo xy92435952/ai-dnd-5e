@@ -233,6 +233,16 @@ async def ready_action(
     turn_state["ready_action"] = ready_payload
     _save_ts(combat, req.entity_id, turn_state)
 
+    if req.action_type == 'spell':
+        from services.ready_counterspell_service import stage
+        from api.combat._shared import _project_combat_event_for_user
+        response, event = await stage(db, session=session, combat=combat, caster=actor,
+            ready=ready_payload, receipt_key=receipt_key, payload=payload,
+            concentration_effect_updates=concentration_effect_updates)
+        await commit_revisioned(db, session, session_changed=True, combat_changed=True)
+        await _broadcast_combat(session, combat, event, db=db)
+        return await _project_combat_event_for_user(db, session, user_id, response)
+
     dice_result = {"type": "ready_action_declared", "ready_action": ready_payload}
     if actor_state:
         dice_result["actor_state"] = actor_state

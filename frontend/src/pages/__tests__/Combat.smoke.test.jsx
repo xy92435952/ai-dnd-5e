@@ -428,6 +428,34 @@ describe('Combat render smoke', () => {
     expect(moveMock).not.toHaveBeenCalled()
   })
 
+  it.each([false, true])('declares a Ready spell through the page runtime and preserves ray targeting (%s)', async rays => {
+    const spell = { name: rays ? '灼热射线' : '魔法飞弹', name_en: rays ? 'Scorching Ray' : 'Magic Missile',
+      level: rays ? 2 : 1, type: 'damage', damage_dice: rays ? '2d6' : '3d4+3', casting_time: 'action', range: 24 }
+    const slot = rays ? '2nd' : '1st'
+    getSpellsMock.mockResolvedValue([spell])
+    getSessionMock.mockResolvedValue({ ...sessionFixture, player: { ...sessionFixture.player,
+      known_spells: [spell.name_en], prepared_spells: [spell.name_en], spell_slots: { [slot]: 2 } } })
+    getSkillBarMock.mockResolvedValue({ bar: [{ k: 'spell', label: '法术书', kind: 'spell',
+      cost: '选择法术', available: true, requires_target: false }] })
+    const { container } = render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    await screen.findByText(/结束回合/)
+    fireEvent.click(container.querySelector('.unit-chip.enemy'))
+    fireEvent.click(await screen.findByRole('button', { name: /^法术书：/ }))
+    fireEvent.click(screen.getByRole('button', { name: '继续：法术书' }))
+    fireEvent.click(await screen.findByRole('tab', { name: `${spell.level} 环法术，可用 2` }))
+    fireEvent.click(screen.getByRole('option', { name: `选择 ${spell.name}` }))
+    fireEvent.click(screen.getByRole('button', { name: `准备【${spell.name}】` }))
+    await waitFor(() => expect(readyActionMock).toHaveBeenCalledWith('sess-1', 'char-1', 'enemy-1', expect.objectContaining({
+      actionType: 'spell', spellName: spell.name, spellLevel: spell.level,
+      combatId: 'battle-1', expectedTurnToken: '2:0:char-1', requestId: expect.any(String),
+      ...(rays ? { rayTargeting: 'sequential' } : {}),
+    })))
+    expect(readyActionMock).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('dialog', { name: '选择法术' })).not.toBeInTheDocument()
+  })
+
   it('declares a precision Ready attack from the real page', async () => {
     getSessionMock.mockResolvedValue({ ...sessionFixture, player: { ...sessionFixture.player,
       class_resources: { superiority_dice_remaining: 3, maneuvers_known: ['precision'] } } })
