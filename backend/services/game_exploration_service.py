@@ -40,6 +40,8 @@ async def execute_exploration_action(
     before_commit=None,
     continuation_check_id: str | None = None,
     turn_user_id: str | None = None,
+    activity_origin: dict | None = None,
+    room_decision: dict | None = None,
 ) -> dict:
     """Run the shared exploration DM flow used by /game/action and AI takeover."""
     from fastapi import HTTPException
@@ -113,111 +115,24 @@ async def execute_exploration_action(
             multiplayer_table_decision=multiplayer_table_decision,
         )
 
-        applicator = StateApplicator(db)
-        with timing_stage('state_apply'):
-            applied = await applicator.apply(
-                session=session,
-                result_json=dm_result["result"],
-                characters=characters,
-                combat_state=combat_state,
-                actor_user_id=actor_user_id,
-                source_action_id=continuation_check_id,
-            )
-
-        if applied.combat_triggered:
-            await init_combat(
-                session=session,
-                initial_enemies=applied.initial_enemies,
-                characters=characters,
-                module=module,
-                db=db,
-            )
-
-        if after_success:
-            await after_success()
-
-        if (applied.needs_check or {}).get("required"):
-            if actor is None:
-                raise ValueError("A pending check must belong to an acting character")
-            record = register_pending_check(
-                session,applied.needs_check,character_id=actor.id,user_id=actor_user_id,
-                action_text=displayed_action,visibility=multiplayer_visibility,
-            )
-            applied.needs_check = check_prompt(record)
-
-        _persist_last_turn(
-            session=session,
-            applied=applied,
-            actor_user_id=actor_user_id,
-            actor_character_id=actor.id if actor else None,
-            is_takeover=is_takeover,
-            takeover_by_user_id=takeover_by_user_id,
-        )
-        next_speaker_user_id = None
-        if (
-            session.is_multiplayer
-            and not session.combat_active
-            and not applied.combat_triggered
-            and not applied.exploration_reaction_prompt
-            and not (applied.needs_check or {}).get("required")
-        ):
-            from api.ws import _advance_speaker
-
-            next_speaker_user_id = await _advance_speaker(
-                db,
-                session.id,
-                turn_user_id or actor_user_id,
-                commit=False,
-            )
-        response = {
-            "type": applied.action_type,
-            "narrative": applied.narrative,
-            "companion_reactions": applied.companion_reactions,
-            "dice_display": applied.dice_display,
-            "player_choices": [] if is_takeover else applied.player_choices,
-            "needs_check": applied.needs_check,
-            "combat_triggered": applied.combat_triggered,
-            "combat_ended": applied.combat_ended,
-            "combat_end_result": applied.combat_end_result,
-            "combat_update": None,
-            "visibility": multiplayer_visibility,
-            "table_reason": multiplayer_table_reason,
-            "table_decision": multiplayer_table_decision,
-            "exploration_reaction_prompt": project_exploration_reaction_prompt(
-                applied.exploration_reaction_prompt,
-                viewer_character_id=actor.id if actor else None,
-                viewer_user_id=actor_user_id,
-            ),
-            "errors": applied.errors,
-        }
-        if session.is_multiplayer:
-            clear_dm_thinking_state(session, actor_user_id=actor_user_id)
-        if before_commit:
-            await before_commit(response)
-        with timing_stage('state_commit'):
-            await commit_revisioned(
-                db,
-                session,
-                session_changed=True,
-                combat_changed=bool(applied.combat_triggered or applied.combat_ended),
-            )
+        from services.narrative_activity_service import stage_narrative_activity
+        staged = await stage_narrative_activity(db=db, session=session, actor=actor, actor_user_id=actor_user_id,
+            dm_result=dm_result, displayed_action=displayed_action, origin=activity_origin,
+            multiplayer_visibility=multiplayer_visibility, multiplayer_table_reason=multiplayer_table_reason,
+            multiplayer_table_decision=multiplayer_table_decision, room_decision=room_decision,
+            is_takeover=is_takeover, takeover_by_user_id=takeover_by_user_id, turn_user_id=turn_user_id,
+            before_commit=before_commit)
+        if staged is not None:
+            thinking_cleared_for_success = bool(session.is_multiplayer)
+            return staged
+        response = await apply_exploration_output(db=db, session=session, module=module, characters=characters,
+            actor=actor, actor_user_id=actor_user_id, dm_result=dm_result, displayed_action=displayed_action,
+            multiplayer_visibility=multiplayer_visibility, multiplayer_table_reason=multiplayer_table_reason,
+            multiplayer_table_decision=multiplayer_table_decision, combat_state=combat_state,
+            is_takeover=is_takeover, takeover_by_user_id=takeover_by_user_id, turn_user_id=turn_user_id,
+            after_success=after_success, after_commit=after_commit, before_commit=before_commit,
+            continuation_check_id=continuation_check_id)
         thinking_cleared_for_success = bool(session.is_multiplayer)
-
-        if after_commit:
-            await after_commit()
-
-        if session.is_multiplayer:
-            await _broadcast_exploration_result(
-                db=db,
-                session=session,
-                actor_user_id=actor_user_id,
-                applied=applied,
-                multiplayer_visibility=multiplayer_visibility,
-                multiplayer_table_reason=multiplayer_table_reason,
-                multiplayer_table_decision=multiplayer_table_decision,
-                next_speaker_user_id=next_speaker_user_id,
-            )
-
         return response
     finally:
         if is_multiplayer and not thinking_cleared_for_success:
@@ -233,6 +148,120 @@ async def execute_exploration_action(
                     )
             except Exception:
                 pass
+
+
+async def apply_exploration_output(*, db, session, module, characters, actor, actor_user_id,
+        dm_result, displayed_action, multiplayer_visibility, multiplayer_table_reason,
+        multiplayer_table_decision, combat_state=None, is_takeover=False, takeover_by_user_id=None,
+        after_success=None, after_commit=None, before_commit=None, continuation_check_id=None,
+        turn_user_id=None, time_paid_activity_id=None):
+    """Apply one saved or freshly generated result in its owning transaction."""
+    applicator = StateApplicator(db)
+    with timing_stage('state_apply'):
+        applied = await applicator.apply(
+            session=session,
+            result_json=dm_result["result"],
+            characters=characters,
+            combat_state=combat_state,
+            actor_user_id=actor_user_id,
+            source_action_id=continuation_check_id or time_paid_activity_id,
+            **({"time_paid_activity_id": time_paid_activity_id} if time_paid_activity_id else {}),
+        )
+
+    if applied.combat_triggered:
+        await init_combat(
+            session=session,
+            initial_enemies=applied.initial_enemies,
+            characters=characters,
+            module=module,
+            db=db,
+        )
+
+    if after_success:
+        await after_success()
+
+    if (applied.needs_check or {}).get("required"):
+        if actor is None:
+            raise ValueError("A pending check must belong to an acting character")
+        record = register_pending_check(
+            session,applied.needs_check,character_id=actor.id,user_id=actor_user_id,
+            action_text=displayed_action,visibility=multiplayer_visibility,
+        )
+        applied.needs_check = check_prompt(record)
+
+    _persist_last_turn(
+        session=session,
+        applied=applied,
+        actor_user_id=actor_user_id,
+        actor_character_id=actor.id if actor else None,
+        is_takeover=is_takeover,
+        takeover_by_user_id=takeover_by_user_id,
+    )
+    next_speaker_user_id = None
+    if (
+        session.is_multiplayer
+        and not session.combat_active
+        and not applied.combat_triggered
+        and not applied.exploration_reaction_prompt
+        and not (applied.needs_check or {}).get("required")
+    ):
+        from api.ws import _advance_speaker
+
+        next_speaker_user_id = await _advance_speaker(
+            db,
+            session.id,
+            turn_user_id or actor_user_id,
+            commit=False,
+        )
+    response = {
+        "type": applied.action_type,
+        "narrative": applied.narrative,
+        "companion_reactions": applied.companion_reactions,
+        "dice_display": applied.dice_display,
+        "player_choices": [] if is_takeover else applied.player_choices,
+        "needs_check": applied.needs_check,
+        "combat_triggered": applied.combat_triggered,
+        "combat_ended": applied.combat_ended,
+        "combat_end_result": applied.combat_end_result,
+        "combat_update": None,
+        "visibility": multiplayer_visibility,
+        "table_reason": multiplayer_table_reason,
+        "table_decision": multiplayer_table_decision,
+        "exploration_reaction_prompt": project_exploration_reaction_prompt(
+            applied.exploration_reaction_prompt,
+            viewer_character_id=actor.id if actor else None,
+            viewer_user_id=actor_user_id,
+        ),
+        "errors": applied.errors,
+    }
+    if session.is_multiplayer:
+        clear_dm_thinking_state(session, actor_user_id=actor_user_id)
+    if before_commit:
+        await before_commit(response)
+    with timing_stage('state_commit'):
+        await commit_revisioned(
+            db,
+            session,
+            session_changed=True,
+            combat_changed=bool(applied.combat_triggered or applied.combat_ended),
+        )
+
+    if after_commit:
+        await after_commit()
+
+    if session.is_multiplayer:
+        await _broadcast_exploration_result(
+            db=db,
+            session=session,
+            actor_user_id=actor_user_id,
+            applied=applied,
+            multiplayer_visibility=multiplayer_visibility,
+            multiplayer_table_reason=multiplayer_table_reason,
+            multiplayer_table_decision=multiplayer_table_decision,
+            next_speaker_user_id=next_speaker_user_id,
+        )
+
+    return response
 
 
 def _attach_multiplayer_table_metadata(

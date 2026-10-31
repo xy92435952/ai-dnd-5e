@@ -29,12 +29,13 @@ from schemas.game_responses import (
     ExhaustionUpdateResult,
     GeneratePartyResponse,
     LevelUpResult,
+    PlayerActionResponse,
     PreparedSpellsResult,
 )
 from services.character_options_service import build_character_options
 from services.character_serializer import serialize_character
 from services.spell_service import spell_service
-from schemas.exploration_activity import CancelExplorationActivity
+from schemas.exploration_activity import CancelExplorationActivity, ContinueNarrativeActivity
 
 router = APIRouter(prefix="/characters", tags=["characters"])
 
@@ -102,6 +103,36 @@ async def get_character(
                 "spell_source_policy": effective_spell_sources(session, char).model_dump(),
                 "pending_activity_command": await pending_activity_command(db, session, char, user_id) if session else None,
                 "preparation": preparation_status(session, char)}
+
+
+@router.post('/{character_id}/narrative-activity', response_model=PlayerActionResponse)
+async def continue_character_narrative(character_id: str, req: ContinueNarrativeActivity,
+        db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    from api.deps import assert_character_write_access, assert_can_act
+    from services.exploration_activity_service import current_activity
+    from services.narrative_activity_service import continue_narrative_activity
+    char = await db.get(Character, character_id)
+    if char is None:
+        raise HTTPException(404, '角色不存在')
+    session_id = char.session_id
+    async with gameplay_session_lock(session_id or f'character:{character_id}'):
+        await db.refresh(char)
+        if not session_id or char.session_id != session_id:
+            raise HTTPException(409, '角色所在战役已变化，请刷新。')
+        await assert_character_write_access(char, user_id, db)
+        session = await db.get(Session, session_id)
+        if session is None:
+            raise HTTPException(409, '角色所属战役不存在。')
+        await db.refresh(session)
+        await assert_can_act(session, user_id, character_id, db, require_current_turn=False, allow_incapacitated=True)
+        row = current_activity(session)
+        if not row or row.id != req.activity_id or row.character_id != character_id or row.kind != 'narrative':
+            raise HTTPException(409, '原叙事活动已不存在，请刷新当前结果。')
+        try:
+            return await continue_narrative_activity(db, session, char, row, user_id=user_id)
+        except BaseException:
+            await db.rollback()
+            raise
 
 
 @router.post('/{character_id}/activity/cancel')

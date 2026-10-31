@@ -437,6 +437,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/characters/{character_id}/narrative-activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Continue Character Narrative */
+        post: operations["continue_character_narrative_characters__character_id__narrative_activity_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/characters/{character_id}/prepared-spells": {
         parameters: {
             query?: never;
@@ -3256,6 +3273,14 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /**
+         * ContinueNarrativeActivity
+         * @description An immutable activity identity; no client time or generated effects.
+         */
+        ContinueNarrativeActivity: {
+            /** Activity Id */
+            activity_id: string;
+        };
         /** CreateCharacterRequest */
         CreateCharacterRequest: {
             ability_scores: components["schemas"]["AbilityScores"];
@@ -3674,7 +3699,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "observation" | "preparation";
+            kind: "observation" | "preparation" | "narrative";
             /** Remaining Seconds */
             remaining_seconds: number;
         };
@@ -4347,7 +4372,7 @@ export interface components {
              * Path
              * @enum {string}
              */
-            path: "know-your-enemy" | "prepared-spells";
+            path: "know-your-enemy" | "prepared-spells" | "narrative-activity";
         };
         /** PlayerActionRequest */
         PlayerActionRequest: {
@@ -4419,6 +4444,7 @@ export interface components {
             needs_check?: {
                 [key: string]: unknown;
             } | null;
+            pending_activity?: components["schemas"]["ExplorationActivitySummary"] | null;
             /**
              * Player Choices
              * @default []
@@ -5010,6 +5036,7 @@ export interface components {
             module_id?: string | null;
             /** Module Name */
             module_name?: string | null;
+            pending_activity?: components["schemas"]["ExplorationActivitySummary"] | null;
             player?: components["schemas"]["CharacterBrief"] | null;
             /** Room Code */
             room_code?: string | null;
@@ -6514,6 +6541,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    continue_character_narrative_characters__character_id__narrative_activity_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContinueNarrativeActivity"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlayerActionResponse"];
                 };
             };
             /** @description Validation Error */

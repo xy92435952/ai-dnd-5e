@@ -88,6 +88,10 @@ async def _player_action_locked(req, db, user_id):
         session = await get_session_or_404(req.session_id,db)
         await assert_session_access(session,user_id,db)
         key = normalize_idempotency_key(req.idempotency_key)
+        if not key and not session.combat_active:
+            from services.narrative_activity_service import has_coordinated_casting
+            if has_coordinated_casting(session):
+                raise HTTPException(422, '与持续施法并行的行动需要原请求编号，请刷新后重试。')
         if key and not req.resolution_id:
             cached = get_cached_action_response(session, key=key, fingerprint=action_payload_fingerprint(
                 session_id=session.id, user_id=user_id, action_text=req.action_text,
@@ -263,7 +267,7 @@ async def _run_player_action(
 
     async def prepare_action_commit(response: dict) -> None:
         close_hit_dice_window(session)
-        if req.resolution_id:
+        if req.resolution_id and not response.get('pending_activity'):
             finish_check(session,req.resolution_id,response)
         if session.is_multiplayer:
             clear_dm_thinking_state(session, actor_user_id=user_id)
@@ -448,6 +452,13 @@ async def _run_player_action(
         after_commit=after_multiplayer_commit if multiplayer_decision else None,
         before_commit=prepare_action_commit,
         continuation_check_id=req.resolution_id,
+        activity_origin={'kind': 'action', 'key': normalize_idempotency_key(req.idempotency_key),
+            'user_id': user_id, 'check_id': req.resolution_id,
+            'fingerprint': action_payload_fingerprint(session_id=session.id, user_id=user_id,
+                action_text=req.action_text, action_source=req.action_source, character_id=req.character_id,
+                combat_id=req.combat_id, expected_turn_token=req.expected_turn_token)},
+        room_decision={name: getattr(multiplayer_decision, name, default) for name, default in (
+            ('clear_pending_group_ids', []), ('room_updates', {}))} if multiplayer_decision else None,
     )
 
 

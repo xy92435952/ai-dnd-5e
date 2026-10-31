@@ -259,6 +259,7 @@ def _prune_records(records: dict[str, Any]) -> dict[str, Any]:
             if isinstance(record, dict)
             and record.get("status") == "completed"
             and isinstance(record.get("response"), dict)
+            and not record['response'].get('pending_activity')
         ),
         key=lambda item: (
             item[1].get("completed_at")
@@ -266,7 +267,10 @@ def _prune_records(records: dict[str, Any]) -> dict[str, Any]:
             or "",
         ),
     )
-    evicted = completed_with_responses[:-MAX_ACTION_IDEMPOTENCY_RECORDS]
+    pinned_count = sum(isinstance(record, dict) and isinstance(record.get('response'), dict)
+                       and bool(record['response'].get('pending_activity')) for record in pruned.values())
+    keep = max(0, MAX_ACTION_IDEMPOTENCY_RECORDS - pinned_count)
+    evicted = completed_with_responses[:-keep] if keep else completed_with_responses
     for key, record in evicted:
         pruned[key] = {
             field: record[field]

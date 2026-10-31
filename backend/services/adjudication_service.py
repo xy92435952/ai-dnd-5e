@@ -125,13 +125,17 @@ def finish_check(session, check_id: str, response: dict) -> None:
     write_gameplay_state(session,state)
 
 
-def assert_no_pending_adjudication(session, *, allow_rest: bool = False, allow_activity_id=None) -> None:
+def assert_no_pending_adjudication(session, *, allow_rest: bool = False, allow_activity_id=None, allow_resolved_check_id=None) -> None:
     from services.exploration_activity_service import assert_activity_available
     assert_activity_available(session, activity_id=allow_activity_id)
     state = read_gameplay_state(session)
     active = state.adjudication.checks.get(state.adjudication.active_check_id or "")
     legacy = ((session.game_state or {}).get("last_turn") or {}).get("needs_check") or {}
-    if (active and active.phase != "completed") or legacy.get("required"):
+    resolved_continuation = bool(active and active.id == allow_resolved_check_id and active.phase == 'resolved')
+    blocked_check = active and active.phase != "completed" and not resolved_continuation
+    blocked_legacy = legacy.get("required") and not (
+        resolved_continuation and legacy.get('check_id') == allow_resolved_check_id)
+    if blocked_check or blocked_legacy:
         raise HTTPException(409,"请先完成当前检定及其结果叙述")
     if (session.game_state or {}).get("pending_exploration_reaction"):
         raise HTTPException(409,"请先完成当前反应")

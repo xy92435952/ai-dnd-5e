@@ -2455,6 +2455,23 @@
         "title": "ConditionUpdateResult",
         "type": "object"
       },
+      "ContinueNarrativeActivity": {
+        "additionalProperties": false,
+        "description": "An immutable activity identity; no client time or generated effects.",
+        "properties": {
+          "activity_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Activity Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "activity_id"
+        ],
+        "title": "ContinueNarrativeActivity",
+        "type": "object"
+      },
       "CreateCharacterRequest": {
         "properties": {
           "ability_scores": {
@@ -3596,7 +3613,8 @@
           "kind": {
             "enum": [
               "observation",
-              "preparation"
+              "preparation",
+              "narrative"
             ],
             "title": "Kind",
             "type": "string"
@@ -5405,7 +5423,8 @@
           "path": {
             "enum": [
               "know-your-enemy",
-              "prepared-spells"
+              "prepared-spells",
+              "narrative-activity"
             ],
             "title": "Path",
             "type": "string"
@@ -5589,6 +5608,16 @@
               }
             ],
             "title": "Needs Check"
+          },
+          "pending_activity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExplorationActivitySummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "player_choices": {
             "default": [],
@@ -7164,6 +7193,16 @@
               }
             ],
             "title": "Module Name"
+          },
+          "pending_activity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExplorationActivitySummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "player": {
             "anyOf": [
@@ -10201,6 +10240,58 @@
           }
         },
         "summary": "Use Mage Armor",
+        "tags": [
+          "characters"
+        ]
+      }
+    },
+    "/characters/{character_id}/narrative-activity": {
+      "post": {
+        "operationId": "continue_character_narrative_characters__character_id__narrative_activity_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContinueNarrativeActivity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlayerActionResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Continue Character Narrative",
         "tags": [
           "characters"
         ]

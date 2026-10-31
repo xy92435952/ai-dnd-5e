@@ -36,6 +36,7 @@ const {
   submitGroupActionMock,
   joinGroupMock,
   setGroupReadinessMock,
+  characterPendingMock, characterRecoverMock, restoreCharacterPendingMock,
 } = vi.hoisted(() => ({
   sessionFixture: {
     session_id:    'sess-1',
@@ -69,6 +70,7 @@ const {
   submitGroupActionMock: vi.fn(),
   joinGroupMock: vi.fn(),
   setGroupReadinessMock: vi.fn(),
+  characterPendingMock: vi.fn(), characterRecoverMock: vi.fn(), restoreCharacterPendingMock: vi.fn(),
 }))
 
 vi.mock('../../api/client', () => ({
@@ -87,7 +89,8 @@ vi.mock('../../api/client', () => ({
     getCheckpoint:   vi.fn(),
     generateJournal: generateJournalMock,
   },
-  charactersApi: { prepareSpells: vi.fn() },
+  charactersApi: { prepareSpells: vi.fn(), pendingCommand: characterPendingMock,
+    recoverCommand: characterRecoverMock, restorePendingCommand: restoreCharacterPendingMock },
   roomsApi: {
     get: roomsGetMock,
     submitGroupAction: submitGroupActionMock,
@@ -152,6 +155,8 @@ describe('Adventure render smoke', () => {
   })
   beforeEach(() => {
     vi.clearAllMocks()
+    characterPendingMock.mockReturnValue(null)
+    restoreCharacterPendingMock.mockResolvedValue(undefined)
     localStorage.setItem('user', JSON.stringify({ user_id: 'me', username: 'me', display_name: '我' }))
     getSessionMock.mockResolvedValue(sessionFixture)
     pendingActionMock.mockReturnValue(null)
@@ -176,6 +181,38 @@ describe('Adventure render smoke', () => {
       success: false,
       proficient: false,
     })
+  })
+
+  it('restores the timed narrative in the main adventure and refreshes the final persisted outcome', async () => {
+    const hero = { id: 'hero', name: 'Hero', char_class: 'Fighter', level: 1, hp_current: 12, derived: {} }
+    const pending = { id: 'story-activity', character_id: 'hero', kind: 'narrative', remaining_seconds: 72 }
+    getSessionMock.mockResolvedValue({ ...sessionFixture, player: hero, pending_activity: pending, controlled_character_ids: ['hero'] })
+    characterPendingMock.mockReturnValue(JSON.stringify({ path: 'narrative-activity', body: { activity_id: pending.id }, activity: pending }))
+    characterRecoverMock.mockResolvedValue({ status: 'completed', character_snapshot: hero, pending_activity: null })
+    render(<MemoryRouter initialEntries={['/adventure/sess-1']}><Routes>
+      <Route path="/adventure/:sessionId" element={<Adventure />} />
+    </Routes></MemoryRouter>)
+    expect(await screen.findByRole('region', { name: '进行中的活动' })).toBeInTheDocument()
+    expect(screen.getByText(/还需 72 秒游戏时间/)).toBeInTheDocument()
+    getSessionMock.mockResolvedValue({ ...sessionFixture, player: hero, pending_activity: null, controlled_character_ids: ['hero'] })
+    fireEvent.click(screen.getByRole('button', { name: '继续活动' }))
+    await waitFor(() => expect(characterRecoverMock).toHaveBeenCalledWith('hero'))
+    await waitFor(() => expect(screen.queryByRole('region', { name: '进行中的活动' })).not.toBeInTheDocument())
+    expect(actionMock).not.toHaveBeenCalled()
+    cleanup()
+  })
+
+  it('shows a waiting notice instead of controls for another player’s timed narrative', async () => {
+    const hero = { id: 'hero', name: 'Hero', char_class: 'Fighter', level: 1, hp_current: 12, derived: {} }
+    getSessionMock.mockResolvedValue({ ...sessionFixture, player: hero,
+      pending_activity: { id: 'other', character_id: 'guest', kind: 'narrative', remaining_seconds: 72 }, controlled_character_ids: ['hero'] })
+    render(<MemoryRouter initialEntries={['/adventure/sess-1']}><Routes>
+      <Route path="/adventure/:sessionId" element={<Adventure />} />
+    </Routes></MemoryRouter>)
+    expect(await screen.findByText(/请由该角色当前的控制者继续或停止/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '继续活动' })).not.toBeInTheDocument()
+    expect(characterRecoverMock).not.toHaveBeenCalled()
+    cleanup()
   })
 
   it('能挂载且不抛 TDZ / hook 顺序错误', () => {

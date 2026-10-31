@@ -190,7 +190,10 @@ async def get_session(
     from services.entity_visual_service import public_npc_portraits
     public_state["npcs"] = public_npc_portraits(parsed, public_state["gameplay"],
         viewer_character_id=set(controlled_ids))
+    from services.exploration_activity_service import current_activity, activity_summary
+    timed_activity = current_activity(session)
     return {
+        "pending_activity": activity_summary(timed_activity) if timed_activity and timed_activity.phase in {'running', 'waiting'} else None,
         "session_id": session.id,
         "session_revision": int(session.session_revision or 0),
         "combat_revision": int(session.combat_revision or 0),

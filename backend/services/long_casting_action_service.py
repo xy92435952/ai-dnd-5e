@@ -101,10 +101,13 @@ async def resolve_long_casting_step(db, session, req, *, user_id, resolve=None):
         from services.adjudication_service import assert_no_pending_adjudication
         from services.exploration_activity_service import current_activity
         activity = current_activity(session)
+        allowed_check = ((activity.context.get('origin') or {}).get('check_id')
+                         if activity and activity.kind == 'narrative' and record.phase == 'ready' else None)
         assert_no_pending_adjudication(session,
-            allow_activity_id=activity.id if activity and record.phase == 'ready' else None)
+            allow_activity_id=activity.id if activity and record.phase == 'ready' else None,
+            allow_resolved_check_id=allowed_check)
         state = read_gameplay_state(session)
-        if state.adjudication.active_check_id or state.rests.pending:
+        if (state.adjudication.active_check_id and state.adjudication.active_check_id != allowed_check) or state.rests.pending:
             raise HTTPException(409, '请先完成当前检定或休息决定，再继续施法。')
         from services.banishment_world_service import present_in_scene
         if not present_in_scene(caster, session):

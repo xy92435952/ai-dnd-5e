@@ -99,6 +99,7 @@ class SessionDetail(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     session_id: str
+    pending_activity: Optional[ExplorationActivitySummary] = None
     session_revision: int = 0
     combat_revision: int = 0
     save_name: Optional[str] = None
@@ -143,6 +144,7 @@ class PlayerActionResponse(BaseModel):
     exploration_reaction_prompt: Optional[dict[str, Any]] = None
     errors: list[Any] = []
     retryable: bool = False
+    pending_activity: Optional[ExplorationActivitySummary] = None
 
 
 # ─── /game/skill-check ─────────────────────────────────────

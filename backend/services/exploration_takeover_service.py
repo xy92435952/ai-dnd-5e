@@ -35,7 +35,20 @@ async def execute_takeover(*, db, session, user_id, request):
     if receipt and (receipt["user_id"] != user_id or (request.character_id and request.character_id != receipt["character_id"])):
         raise HTTPException(409, "代演编号已用于另一位操作者或角色")
     if receipt and receipt["phase"] == "completed":
+        if receipt['response'].get('actor_character_id'):
+            # A saved narrative may have followed the character to a new
+            # controller. Being the AI driver does not grant its private result.
+            await assert_can_act(session, user_id, receipt['response']['actor_character_id'], db,
+                                 require_current_turn=False, allow_incapacitated=True)
         return receipt["response"]
+    from services.exploration_activity_service import current_activity, assert_activity_available
+    activity = current_activity(session)
+    if activity and activity.phase in {'running', 'waiting'}:
+        origin = activity.context.get('origin') or {}
+        if (origin.get('kind'), origin.get('key')) == ('takeover', request.request_id):
+            await assert_can_act(session, user_id, activity.character_id, db, require_current_turn=False, allow_incapacitated=True)
+            return receipt['response']
+        assert_activity_available(session)
     if state.rests.pending:
         raise HTTPException(409, "请先确认或取消队伍休息")
 
@@ -102,7 +115,7 @@ async def execute_takeover(*, db, session, user_id, request):
         item = current.adjudication.takeovers[request_id]
         item["response"] = response
         item["pending_reaction_id"] = pending_reaction.get("id") if pending_reaction else None
-        item["phase"] = "pending" if (response.get("needs_check") or {}).get("required") or pending_reaction else "completed"
+        item["phase"] = "pending" if (response.get("needs_check") or {}).get("required") or pending_reaction or response.get('pending_activity') else "completed"
         write_gameplay_state(session, current)
 
     module = await db.get(Module, session.module_id)
@@ -160,7 +173,7 @@ async def execute_takeover(*, db, session, user_id, request):
                 await commit_revisioned(db, session, session_changed=True, combat_changed=False)
 
         async def complete_step(result):
-            if continuation_id:
+            if continuation_id and not result.get('pending_activity'):
                 finish_check(session, continuation_id, result)
             await remember(result)
 
@@ -174,8 +187,9 @@ async def execute_takeover(*, db, session, user_id, request):
             db=db, session=session, module=module, characters=party, actor=character, actor_user_id=user_id,
             turn_user_id=turn_user_id, action_text=action_text, action_source="system_action" if continuation_id else "ai_takeover",
             is_takeover=True, takeover_by_user_id=user_id, continuation_check_id=continuation_id, before_commit=complete_step,
+            activity_origin={'kind': 'takeover', 'key': request_id, 'user_id': user_id, 'check_id': continuation_id},
         )
-        if response.get("retryable") or response.get("combat_triggered"):
+        if response.get("retryable") or response.get("combat_triggered") or response.get('pending_activity'):
             return response
         if read_gameplay_state(session).adjudication.takeovers[request_id]["phase"] == "completed":
             return response

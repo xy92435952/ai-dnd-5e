@@ -71,6 +71,7 @@ class StateApplicator:
         combat_state: Optional[CombatState] = None,
         actor_user_id: str | None = None,
         source_action_id: str | None = None,
+        time_paid_activity_id: str | None = None,
     ) -> ApplyResult:
         """
         解析 WF3 返回的完整 JSON，应用所有状态变化。
@@ -126,7 +127,10 @@ class StateApplicator:
             raise HTTPException(502, "DM 世界变化格式无效，当前行动未提交，请重试") from exc
         from services.banishment_world_service import present_in_scene
         present_characters = [character for character in characters if present_in_scene(character, session)]
-        if minutes and not session.combat_active:
+        if time_paid_activity_id:
+            from services.narrative_activity_service import assert_activity_time_paid
+            assert_activity_time_paid(session, time_paid_activity_id, result_json, minutes)
+        elif minutes and not session.combat_active:
             timing = advance_world_time(session, minutes, source_action_id=source_action_id)
             from services.stoneskin_service import advance_encounter_stoneskin_time
             await advance_encounter_stoneskin_time(self.db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)

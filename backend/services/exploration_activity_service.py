@@ -87,6 +87,10 @@ def interrupt_activity(session, *, reason):
     if not row or row.phase not in ACTIVE:
         return
     finish_activity(session, row, reason=reason)
+    if row.kind == 'narrative':
+        from services.narrative_activity_service import finish_narrative_receipts, interrupted_response
+        finish_narrative_receipts(session, row, interrupted_response(session, row))
+        return
     # Terminalize the original pending receipt immediately, even if a later
     # activity replaces this single active slot before the old request replays.
     state = read_gameplay_state(session)

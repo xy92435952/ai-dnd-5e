@@ -8,7 +8,7 @@ class ExplorationActivity(BaseModel):
     id: str = Field(min_length=1, max_length=100)
     character_id: str = Field(min_length=1, max_length=100)
     request_id: str = Field(min_length=1, max_length=100)
-    kind: Literal['observation', 'preparation']
+    kind: Literal['observation', 'preparation', 'narrative']
     fingerprint: str
     context: dict = Field(default_factory=dict)
     original_command: dict | None = None
@@ -30,7 +30,7 @@ class ExplorationActivity(BaseModel):
 
 class ExplorationActivitySummary(BaseModel):
     id: str
-    kind: Literal['observation', 'preparation']
+    kind: Literal['observation', 'preparation', 'narrative']
     character_id: str
     elapsed_seconds: int = Field(ge=0)
     remaining_seconds: int = Field(ge=0)
@@ -38,7 +38,7 @@ class ExplorationActivitySummary(BaseModel):
 
 class PendingActivityCommand(BaseModel):
     method: Literal['post', 'patch']
-    path: Literal['know-your-enemy', 'prepared-spells']
+    path: Literal['know-your-enemy', 'prepared-spells', 'narrative-activity']
     body: dict
     activity: ExplorationActivitySummary
 
@@ -46,3 +46,7 @@ class PendingActivityCommand(BaseModel):
 class CancelExplorationActivity(BaseModel):
     model_config = ConfigDict(extra='forbid')
     activity_id: str = Field(min_length=1, max_length=100)
+
+
+class ContinueNarrativeActivity(CancelExplorationActivity):
+    """An immutable activity identity; no client time or generated effects."""

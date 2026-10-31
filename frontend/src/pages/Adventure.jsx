@@ -44,6 +44,7 @@ import CheckpointModal from '../components/adventure/CheckpointModal'
 import LootModal from '../components/adventure/LootModal'
 import LocationMapModal from '../components/adventure/LocationMapModal'
 import PrepareSpellsModal from '../components/adventure/PrepareSpellsModal'
+import CharacterCommandRecovery from '../components/inventory/CharacterCommandRecovery'
 import MultiplayerSpeakBar from '../components/adventure/MultiplayerSpeakBar'
 import AdventureTopBar from '../components/adventure/AdventureTopBar'
 import AdventureSituation from '../components/adventure/AdventureSituation'
@@ -242,6 +243,8 @@ export default function Adventure() {
   const actorBlockedReason = banishmentActionReason(actingCharacter)
   const actionBlockedReason = pendingAction
     ? '请先确认上一行动的结果，再继续冒险。'
+    : session?.pending_activity
+    ? '队伍有未完成的耗时活动，请先继续或停止该活动。'
     : !multiplayerSyncBlocked
     ? ''
     : !room
@@ -569,6 +572,13 @@ export default function Adventure() {
 
       {/* ═══ 主舞台区 ═══ */}
       <section className="adventure-main-stack" aria-label="冒险行动区">
+        {session?.pending_activity && <section aria-label="进行中的活动">
+          {controlledIds.includes(session.pending_activity.character_id)
+            ? <CharacterCommandRecovery key={session.pending_activity.id}
+                characterId={session.pending_activity.character_id} onError={setError}
+                onRecovered={async () => { await loadSession(); await refreshRoom({ preserveOnError: true }) }} />
+            : <p role="status">队伍有未完成的耗时活动，请由该角色当前的控制者继续或停止。</p>}
+        </section>}
 
         <AdventureSituation session={session} quest={questLine} scene={sceneVibe} generatedArt={artwork?.scene}
           actor={actingCharacter || player} controllers={controllers} pendingCheck={pendingCheck} />
