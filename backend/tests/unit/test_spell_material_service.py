@@ -16,8 +16,8 @@ STONE = {'name_en': 'Stoneskin'}
 @pytest.mark.parametrize('cls,item,allowed', [
     ('Fighter', 'Component Pouch', True), ('Rogue', '材料包', True),
     ('Fighter', 'Arcane Focus', False), ('Rogue', '奥术法器', False),
-    ('Wizard', 'Arcane Focus', True), ('法师', '奥术法器', True),
-    ('术士', 'Arcane Focus', True), ('Fighter', '鞣制皮革', True),
+    ('Wizard', 'Arcane Focus', False), ('法师', '奥术法器', False),
+    ('术士', {'name':'Arcane Focus','held':True}, True), ('Fighter', '鞣制皮革', True),
     ('Wizard', 'Leather', False), ('Fighter', 'Cured Leather', True),
 ])
 def test_ordinary_material_substitution_is_class_bound_and_read_only(cls, item, allowed):

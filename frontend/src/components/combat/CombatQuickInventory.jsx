@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import CharacterCommandRecovery from '../inventory/CharacterCommandRecovery'
 import WeaponGripControls from '../inventory/WeaponGripControls'
+import HeldCastingItems from '../inventory/HeldCastingItems'
+import { getHeldCastingItems } from '../../utils/heldCastingItems'
 import { getCombatTurnToken } from '../../utils/combat'
 import { charactersApi } from '../../api/client'
 import {
@@ -69,7 +71,7 @@ export default function CombatQuickInventory({
 
   const weapons = (player?.equipment?.weapons || []).map((item, index) => ({ item, index })).filter(({ item }) => item?.name)
   const groundItems = combat?.ground_items || []
-  if (!player?.id || (!consumables.length && !weapons.length && !groundItems.length && !message && !pendingCommand)) return null
+  if (!player?.id || (!consumables.length && !weapons.length && !getHeldCastingItems(player).length && !groundItems.length && !message && !pendingCommand)) return null
 
   const actionUsed = Boolean(turnState?.action_used || turnState?.attacks_made)
   const waitingTurn = !isPlayerTurn
@@ -110,18 +112,19 @@ export default function CombatQuickInventory({
       if (activeGeneration === generation.current) { busyRef.current = false; setBusyName('') }
     }
   }
-  const handleHeldItem = async (item, index, gripSelection = null) => {
+  const handleHeldItem = async (item, index, gripSelection = null, category = 'weapon') => {
     if ((gripSelection ? gripDisabled : equipmentDisabled) || busyRef.current) return
     busyRef.current = true
     const activeGeneration = generation.current
-    setBusyName(item.name)
+    const itemName = typeof item === 'string' ? item : item.name
+    setBusyName(itemName)
     setMessage('')
     try {
       const payload = gripSelection ? await charactersApi.changeWeaponGrip(player.id, {
         ...gripSelection, combat_id: combat?.combat_id || combat?.id, expected_turn_token: getCombatTurnToken(combat),
       }) : await charactersApi.changeHeldItem(player.id, {
-        item_name: item.name, item_index: index, item_category: 'weapon', item_snapshot: item,
-        held: !item.equipped, allow_action: objectCostsAction,
+        item_name: itemName, item_index: index, item_category: category, item_snapshot: item,
+        held: !(category === 'gear' ? item.held : item.equipped), allow_action: objectCostsAction,
         combat_id: combat?.combat_id || combat?.id, expected_turn_token: getCombatTurnToken(combat),
       })
       if (activeGeneration !== generation.current) return
@@ -182,6 +185,7 @@ export default function CombatQuickInventory({
       <CharacterCommandRecovery characterId={player.id} onRecovered={async payload => {
         if (onRefresh) await onRefresh({ throwOnError: true, scheduleAi: true })
         else onSessionChange?.(mergeConsumableUseResult(session, payload))
+        onError?.('')
         setMessage('操作结果已确认')
       }} onError={onError} />
       <div className="combat-quick-inventory-title">
@@ -200,6 +204,9 @@ export default function CombatQuickInventory({
       </details>}
       <WeaponGripControls character={player} disabled={gripDisabled}
         onChange={selection => handleHeldItem(selection.item_snapshot, selection.item_index, selection)} />
+      <HeldCastingItems character={player} disabled={equipmentDisabled}
+        actionCost={objectCostsAction ? 'action' : 'interaction'}
+        onChange={selection => handleHeldItem(selection.item_snapshot, selection.item_index, null, 'gear')} />
       {groundItems.length > 0 && <details className="combat-held-equipment" open>
         <summary>地面物品 · {groundItems.length}</summary>
         <p className="combat-quick-inventory-hint">需要一只空手，并在物品5尺内。{objectCostsAction ? '本次拾取需要一个动作。' : '本回合可免费拾取一件物品。'}</p>

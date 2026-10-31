@@ -3847,7 +3847,7 @@ export interface components {
             /** Item Snapshot */
             item_snapshot: {
                 [key: string]: unknown;
-            };
+            } | string;
             /** Request Id */
             request_id?: string | null;
         };

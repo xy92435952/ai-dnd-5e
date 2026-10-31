@@ -2,7 +2,8 @@
 
 This first adapter covers Mage Armor's existing execution paths and the priced
 Stoneskin requirement for the shared cost contract. It does not enable Stoneskin.
-Hand occupancy, V/S components and further spell definitions remain separate work.
+The two audited V/S/M spells share the physical hand check. Other spells' component
+definitions and special class exemptions remain separate work.
 """
 from copy import deepcopy
 from dataclasses import dataclass
@@ -15,12 +16,14 @@ REQUIREMENTS = {
         'version': 1, 'ruleset': '5e_2014', 'spell_id': '5e_2014:spell:mage-armor',
         'label': '鞣制皮革', 'items': ['Cured Leather', '鞣制皮革'],
         'cost_gp': 0, 'consumed': False, 'focus_classes': ['Wizard', 'Sorcerer'],
+        'components': ['V', 'S', 'M'],
         'source': 'https://www.dndbeyond.com/spells/2172-mage-armor',
     },
     'Stoneskin': {
         'version': 1, 'ruleset': '5e_2014', 'spell_id': '5e_2014:spell:stoneskin',
         'label': '价值100金币的钻石粉', 'items': ['Diamond Dust (100 gp)'],
         'cost_gp': 100, 'consumed': True, 'focus_classes': [],
+        'components': ['V', 'S', 'M'],
         'source': 'https://www.dndbeyond.com/spells/2266-stoneskin',
     },
 }
@@ -51,12 +54,29 @@ class MaterialPlan:
     item_name: str
     before: dict
     after: dict
+    hand_use: str
 
 
-def plan_spell_material(caster, spell) -> MaterialPlan | None:
+def _occupied_hands(caster, others):
+    from services.combat_held_item_service import occupied_hands
+    from services.combat_grapple_rules_service import grapple_sources
+    from services.dnd_rules import normalize_conditions
+    identity = str(field(caster, 'id'))
+    rescue = str((field(caster, 'class_resources', {}) or {}).get('rescue_target') or '')
+    targets = {str(field(target, 'id')) for target in others
+        if 'grappled' in normalize_conditions(field(target, 'conditions', []) or [])
+        and identity in grapple_sources(field(target, 'condition_durations', {}) or {})}
+    targets.discard(rescue)  # Rescuing and grappling the same creature uses one hand.
+    return occupied_hands(caster) + len(targets)
+
+
+def plan_spell_material(caster, spell, *, others=()) -> MaterialPlan | None:
     requirement = material_requirement(spell)
     if requirement is None:
         return None
+    from services.dnd_rules import normalize_conditions
+    if {'silenced', 'gagged'} & set(normalize_conditions(field(caster, 'conditions', []) or [])):
+        raise HTTPException(400, '此法术需要言语成分，沉默或被堵住嘴时无法施放。')
     from services.dnd_rules import _normalize_class
     equipment = deepcopy(field(caster, 'equipment', {}) or {})
     if not isinstance(equipment, dict):
@@ -65,13 +85,27 @@ def plan_spell_material(caster, spell) -> MaterialPlan | None:
     if not isinstance(gear, list):
         raise HTTPException(409, '背包材料记录无法识别，请先检查角色装备；未消耗本次施法资源。')
     acceptable = list(requirement['items'])
+    focuses = []
     if not requirement['cost_gp'] and not requirement['consumed']:
         acceptable += ['Component Pouch', '材料包']
         if _normalize_class(field(caster, 'char_class', '') or '') in requirement['focus_classes']:
-            acceptable += ['Arcane Focus', '奥术法器']
+            focuses = ['Arcane Focus', '奥术法器']
+            acceptable += focuses
+    hands = _occupied_hands(caster, others)
+    hand_error = None
     for index, item in enumerate(gear):
         name = _available_item(item)
         if name not in acceptable:
+            continue
+        held = isinstance(item, dict) and item.get('held') is True
+        if name in focuses and not held:
+            hand_error = '请先拿出奥术法器，再施放此法术；也可用空手取用材料包或实际材料。'
+            continue
+        # A pouch holds the material; holding the pouch is not the same as
+        # having its contents in hand. An actual component/focus hand also does S.
+        material_in_hand = held and name not in {'Component Pouch', '材料包'}
+        if hands > 2 or (hands >= 2 and not material_in_hand):
+            hand_error = '施法需要一只空手取用材料；请先收起武器、手持物品或结束擒抱。战争施法者不能免除材料要求。'
             continue
         after = deepcopy(equipment)
         if requirement['consumed']:
@@ -80,7 +114,9 @@ def plan_spell_material(caster, spell) -> MaterialPlan | None:
                 after['gear'][index]['quantity'] = quantity - 1
             else:
                 after['gear'].pop(index)
-        return MaterialPlan(requirement, name, equipment, after)
+        return MaterialPlan(requirement, name, equipment, after, 'held' if material_in_hand else 'accessible')
+    if hand_error:
+        raise HTTPException(400, hand_error)
     alternatives = '；金币、材料包与法器不能替代'
     if not requirement['cost_gp'] and not requirement['consumed']:
         alternatives = '；可使用材料包替代'
@@ -89,18 +125,27 @@ def plan_spell_material(caster, spell) -> MaterialPlan | None:
     raise HTTPException(400, f"缺少施法材料：{requirement['label']}{alternatives}。")
 
 
-def material_error(caster, spell):
+def material_error(caster, spell, *, others=()):
     try:
-        plan_spell_material(caster, spell)
+        plan_spell_material(caster, spell, others=others)
     except HTTPException as exc:
         return str(exc.detail)
     return None
 
 
-def material_status(caster):
+def material_status(caster, *, others=()):
     """Read-only eligibility for combat previews, without exposing inventory."""
-    return {requirement['spell_id']: material_error(caster, {'name_en': name})
+    return {requirement['spell_id']: material_error(caster, {'name_en': name}, others=others)
             for name, requirement in REQUIREMENTS.items()}
+
+
+async def plan_session_spell_material(db, session, caster, spell, *, enemies=None):
+    if material_requirement(spell) is None:
+        return None
+    from services.character_roster import CharacterRoster
+    others = await CharacterRoster(db, session).party() if session is not None else []
+    others.extend(((session.game_state or {}).get('enemies') or []) if enemies is None and session is not None else enemies or [])
+    return plan_spell_material(caster, spell, others=others)
 
 
 def pay_spell_material(caster, plan):
@@ -125,4 +170,4 @@ def material_receipt(plan):
         return None
     return {'version': 1, 'spell_id': plan.requirement['spell_id'],
             'item_name': plan.item_name, 'consumed': plan.requirement['consumed'],
-            'cost_gp': plan.requirement['cost_gp']}
+            'cost_gp': plan.requirement['cost_gp'], 'hand_use': plan.hand_use}

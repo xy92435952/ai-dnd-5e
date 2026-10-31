@@ -233,7 +233,11 @@ def change_item_hold(*, session, combat, entity, category, item_index, expected_
     A new command's session revision must also be checked by its HTTP caller;
     an index alone is never a durable identity or permission to select a fallback.
     """
-    _assert_scope(session, combat, entity)
+    if combat is not None:
+        _assert_scope(session, combat, entity)
+    elif (session.combat_active or isinstance(entity, dict)
+            or str(_read(entity, 'session_id')) != str(session.id)):
+        raise HTTPException(409, '物品持有者或战场已经改变，请刷新。')
     try:
         validate_can_take_action(entity)
     except CombatActionRuleError as exc:
@@ -245,6 +249,8 @@ def change_item_hold(*, session, combat, entity, category, item_index, expected_
     equipment = deepcopy(_read(entity, 'equipment', {}) or {})
     key = ITEM_CATEGORIES[category]
     items = list(equipment.get(key) or [])
+    if item_index < len(items) and isinstance(items[item_index], str) and category == 'gear':
+        items[item_index] = {'name': items[item_index], 'quantity': 1, 'held': False}
     if item_index >= len(items) or not isinstance(items[item_index], dict) or items[item_index].get('name') != expected_name:
         raise HTTPException(409, '背包中的物品位置已改变，请刷新后重新选择。')
     item = items[item_index]
@@ -253,7 +259,8 @@ def change_item_hold(*, session, combat, entity, category, item_index, expected_
     if held and occupied_hands(entity, others=others) >= 2:
         raise HTTPException(400, '拿出物品需要一只空手。')
     count = _quantity(item)
-    turn_state, cost = spend_object_interaction(get_turn_state(combat, _read(entity, 'id')), allow_action=allow_action)
+    turn_state, cost = (spend_object_interaction(get_turn_state(combat, _read(entity, 'id')), allow_action=allow_action)
+        if combat is not None else (None, 'none'))
     changed = {**item, 'instance_id': item.get('instance_id') or f'item_{uuid4().hex}', 'quantity': 1}
     changed['equipped' if category == 'weapon' else 'held'] = held
     items[item_index] = changed
@@ -265,9 +272,10 @@ def change_item_hold(*, session, combat, entity, category, item_index, expected_
     _assert_unique_ids(equipment)
     _write_equipment(entity, equipment)
     _persist_enemy(session, entity)
-    save_turn_state(combat, _read(entity, 'id'), turn_state)
+    if combat is not None:
+        save_turn_state(combat, _read(entity, 'id'), turn_state)
     return {'item_id': changed['instance_id'], 'name': expected_name, 'held': held, 'cost': cost,
-        'equipment': equipment, 'turn_state': get_turn_state(combat, _read(entity, 'id'))}
+        'equipment': equipment, 'turn_state': get_turn_state(combat, _read(entity, 'id')) if combat else None}
 
 
 def pickup_ground_item(*, session, combat, entity, ground_item_id, others=(), allow_action=False):

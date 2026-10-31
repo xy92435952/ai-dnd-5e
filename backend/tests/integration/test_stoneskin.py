@@ -185,7 +185,9 @@ async def test_unpaid_confirmation_rechecks_materials(client, db_session, fighte
     hero.equipment = {'gear': [], 'gold': 999}
     await db_session.commit()
     rejected = await client.post(url+'/spell-confirm', headers=headers, json=confirmation)
-    assert rejected.status_code == 400, rejected.text
+    assert rejected.status_code == 200 and rejected.json()['cancelled'], rejected.text
+    assert '缺少施法材料' in rejected.json()['narration']
+    assert (await client.post(url+'/spell-confirm', headers=headers, json=confirmation)).json() == rejected.json()
     await db_session.refresh(hero)
     assert hero.spell_slots['4th'] == 2 and not hero.concentration
 

@@ -152,10 +152,18 @@ async def confirm_pending_spell(
             resolved_core_targets = await validate_core_spell(db, session=session, name=runtime_spell_name, spell=spell, caster=caster,
                 caster_id=caster_entity_id, positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
                 grid=dict(getattr(combat_obj, 'grid_data', None) or {}), enemies=enemies,
-                target_ids=resolved_core_targets, aoe_center=pending.get('aoe_center'), destination=pending.get('destination'), spell_level=pending['spell_level'])
+                target_ids=resolved_core_targets, aoe_center=pending.get('aoe_center'), destination=pending.get('destination'), spell_level=pending['spell_level'],
+                check_casting=not (resolution or pending.get('cast_costs_paid') or pending.get('slot_already_consumed')))
         except HTTPException as exc:
             core_error = str(exc.detail)
             support_error = core_error
+    from services.spell_material_service import plan_session_spell_material, pay_spell_material, material_receipt
+    material_plan = None
+    if not support_error and not resolution and not pending.get('cast_costs_paid') and not pending.get('slot_already_consumed'):
+        try:
+            material_plan = await plan_session_spell_material(db, session, caster, spell, enemies=enemies)
+        except HTTPException as exc:
+            core_error = support_error = str(exc.detail)
     if support_error:
         # A saved proposal from before a rules update must not lock its owner
         # into an unresolvable turn. Confirmation records a no-cost cancellation
@@ -199,10 +207,6 @@ async def confirm_pending_spell(
         bardic_target_id=bardic_target_id,
     )
 
-    from services.spell_material_service import plan_spell_material, pay_spell_material, material_receipt
-    material_plan = None
-    if not resolution and not pending.get('cast_costs_paid') and not pending.get('slot_already_consumed'):
-        material_plan = plan_spell_material(caster, spell)
     spell_resource = resolution.get('spell_resource') if resolution else None
     if pending.get("slot_already_consumed"):
         new_slots = dict(caster.spell_slots or {})

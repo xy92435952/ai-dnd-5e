@@ -4073,9 +4073,16 @@
             "type": "string"
           },
           "item_snapshot": {
-            "additionalProperties": true,
-            "title": "Item Snapshot",
-            "type": "object"
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Item Snapshot"
           },
           "request_id": {
             "anyOf": [

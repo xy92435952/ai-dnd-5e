@@ -1,0 +1,5 @@
+.held-casting-items { margin: 0.75rem 0; padding: 0.75rem; border: 1px solid var(--border-dim, rgba(200, 170, 110, 0.25)); border-radius: 8px; }
+.held-casting-items summary { cursor: pointer; color: var(--gold-light); }
+.held-casting-items p { font-size: 0.85rem; line-height: 1.6; margin: 0.5rem 0; }
+.held-casting-items-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.held-casting-items-actions button { white-space: normal; overflow-wrap: anywhere; max-width: 100%; }

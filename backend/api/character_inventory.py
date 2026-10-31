@@ -91,11 +91,12 @@ async def change_held_item(character_id: str, req: HeldItemRequest,
     from services.combat_held_item_service import change_item_hold
     char = await _load_character_or_404(db, character_id, user_id=user_id, write=True)
     session = await db.get(Session, char.session_id) if char.session_id else None
-    if not session or not session.combat_active:
-        raise HTTPException(409, '此操作用于当前战斗；战斗外请使用装备整理。')
+    if not session:
+        raise HTTPException(409, '请先进入战役，再整理手持物品。')
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session.id)
-        .order_by(CombatState.created_at.desc()))
-    if not combat or str(combat.id) != req.combat_id:
+        .order_by(CombatState.created_at.desc())) if session.combat_active else None
+    if (session.combat_active and (not combat or str(combat.id) != req.combat_id)
+            or not session.combat_active and req.combat_id):
         raise HTTPException(409, '物品操作所属战斗已改变，请刷新。')
     items = (char.equipment or {}).get('weapons' if req.item_category == 'weapon' else 'gear') or []
     if req.item_index >= len(items) or items[req.item_index] != req.item_snapshot:
@@ -104,8 +105,9 @@ async def change_held_item(character_id: str, req: HeldItemRequest,
     result = change_item_hold(session=session, combat=combat, entity=char, category=req.item_category,
         item_index=req.item_index, expected_name=req.item_name, held=req.held,
         others=others, allow_action=req.allow_action)
-    result['narration'] = f"{char.name}{'拿出' if req.held else '收起'}{req.item_name}，使用{'一个动作' if result['cost'] == 'action' else '本回合免费物品交互'}。"
-    db.add(GameLog(session_id=session.id, role='player', log_type='combat', content=result['narration']))
+    cost_text = '' if result['cost'] == 'none' else f"，使用{'一个动作' if result['cost'] == 'action' else '本回合免费物品交互'}"
+    result['narration'] = f"{char.name}{'拿出' if req.held else '收起'}{req.item_name}{cost_text}。"
+    db.add(GameLog(session_id=session.id, role='player', log_type='combat' if combat else 'system', content=result['narration']))
     return result
 
 

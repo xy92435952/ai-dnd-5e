@@ -5,6 +5,7 @@ import MageArmorPanel from './MageArmorPanel'
 import SecondWindPanel from './SecondWindPanel'
 import BattleMasterObservationPanel from './BattleMasterObservationPanel'
 import WeaponGripControls from './WeaponGripControls'
+import HeldCastingItems from './HeldCastingItems'
 import { charactersApi } from '../../api/client'
 import {
   canSellInventoryItem,
@@ -250,6 +251,8 @@ export default function InventoryPanel({ character, partyMembers = [], onCharact
       {renderEquippable(sections.weapons, <SwordIcon size={11} color="var(--red-light)" />)}
       <WeaponGripControls character={character} disabled={Boolean(busyKey) || !canTrade}
         onChange={params => runAction('weapon-grip', () => charactersApi.changeWeaponGrip(character.id, params), payload => payload.narration)} />
+      <HeldCastingItems character={character} disabled={Boolean(busyKey) || !canTrade}
+        onChange={params => runAction('held-casting-item', () => charactersApi.changeHeldItem(character.id, params), payload => payload.narration)} />
       {renderEquippable(sections.armor, <ShieldIcon size={11} color="var(--blue-light)" />)}
       {renderEquippable(sections.shield, <DefendIcon size={11} color="var(--blue-light)" />)}
 

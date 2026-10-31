@@ -145,7 +145,7 @@ class HeldItemRequest(CharacterCommand):
     item_index: int = Field(ge=0)
     item_category: Literal['weapon', 'gear'] = 'weapon'
     held: bool
-    item_snapshot: dict
+    item_snapshot: dict | str
     allow_action: bool = False
 
 

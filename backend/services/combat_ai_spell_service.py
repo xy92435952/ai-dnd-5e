@@ -441,7 +441,8 @@ async def resolve_ai_spell_action(
                 core_targets = await validate_core_spell(db, session=session, name=spell_name, spell=spell_data,
                     caster=caster, caster_id=_caster_id(caster), positions=positions or {}, grid=grid_data or {},
                     enemies=enemies, target_ids=[str(spell_target)] if spell_target else [],
-                    aoe_center=center, destination=decision.get('_spell_destination'), spell_level=spell_level)
+                    aoe_center=center, destination=decision.get('_spell_destination'), spell_level=spell_level,
+                    check_casting=not bool(ready_cast))
             except SpellConsentRequired:
                 raise  # The API must not turn a deferred protective spell into an attack.
             except HTTPException:
@@ -503,7 +504,7 @@ async def resolve_ai_spell_action(
                 return None
         from services.spell_material_service import plan_spell_material, pay_spell_material
         try:
-            material_plan = None if ready_cast else plan_spell_material(caster, spell_data)
+            material_plan = None if ready_cast else plan_spell_material(caster, spell_data, others=[*all_characters, *enemies])
         except HTTPException:
             return None
         if not is_cantrip and caster and not (ready_cast or {}).get('slot_already_consumed'):

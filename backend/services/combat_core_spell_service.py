@@ -75,9 +75,10 @@ def validate_teleport(*, caster, caster_id, positions, grid, destination):
 
 
 async def validate_core_spell(db, *, name, spell, caster, caster_id, positions, grid,
-                              enemies, target_ids, aoe_center=None, destination=None, session=None, spell_level=None):
+                              enemies, target_ids, aoe_center=None, destination=None, session=None, spell_level=None,
+                              check_casting=True):
     kind = core_spell_kind(name, spell)
-    if kind and 'silenced' in (field(caster, 'conditions', []) or []):
+    if check_casting and kind and 'silenced' in (field(caster, 'conditions', []) or []):
         raise HTTPException(400, '此法术需要言语成分，沉默中无法施放。')
     if kind == 'banishment':
         from services.combat_banishment_cast_service import validate_banishment_targets

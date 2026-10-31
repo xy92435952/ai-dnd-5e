@@ -137,8 +137,8 @@ async def ready_action(
             validate_spell_turn_state(turn_state, is_cantrip=spell.get('level', 0) == 0)
         except CombatSpellRollError as exc:
             raise HTTPException(exc.status_code, exc.detail) from exc
-        from services.spell_material_service import plan_spell_material, pay_spell_material, material_receipt
-        material_plan = plan_spell_material(actor, spell)
+        from services.spell_material_service import plan_session_spell_material, pay_spell_material, material_receipt
+        material_plan = await plan_session_spell_material(db, session, actor, spell)
         slot_already_consumed = False
         slot_key = None
         slots_remaining = None

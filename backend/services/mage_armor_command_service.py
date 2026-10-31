@@ -9,7 +9,7 @@ from services.magic_initiate_spell_service import magic_initiate_spell_resource,
 from services.spell_service import spell_service
 from services.weapon_bond_service import plane_of
 from services.world_state_service import current_location_id
-from services.spell_material_service import material_error, plan_spell_material, pay_spell_material
+from services.spell_material_service import material_error, plan_session_spell_material, pay_spell_material
 
 SPELL = '魔法护甲'
 
@@ -80,7 +80,7 @@ async def armor_options(db, session, caster, *, disabled_reason=None, combat=Non
     dismiss_reason = '解除需要一个完整动作；当前动作已经使用' if turn.get('action_used') or int(turn.get('attacks_made', 0)) > 0 else None
     return {'can_cast': can_cast(caster), 'resources': resources, 'targets': targets, 'effects': effects,
             'combat_active': combat_active, 'disabled_reason': disabled_reason or (None if session else '请先进入战役'),
-            'cast_reason': '战斗中请使用施法面板' if combat_active else material_error(caster, spell_service.get(SPELL)), 'dismiss_reason': dismiss_reason,
+            'cast_reason': '战斗中请使用施法面板' if combat_active else material_error(caster, spell_service.get(SPELL), others=[*party, *((session.game_state or {}).get('enemies') or [])] if session else party), 'dismiss_reason': dismiss_reason,
             'description': '在同一场景中接近并触及一名自愿接受防护的队伍角色；一个动作，持续8小时。解除由原施法者花费一个动作。'}
 
 
@@ -131,7 +131,7 @@ async def resolve_armor_command(db, session, caster, req, *, combat=None):
             raise HTTPException(400, '尚未学习或准备魔法护甲，请先检查角色法术列表。')
         if reason := target_error(session, caster, target):
             raise HTTPException(400, reason)
-        material_plan = plan_spell_material(caster, spell)
+        material_plan = await plan_session_spell_material(db, session, caster, spell)
         free = magic_initiate_spell_resource(caster, spell_name=SPELL, spell=spell, spell_level=req.spell_level)
         if free and free['uses_remaining'] > 0:
             consume_magic_initiate_spell_use(caster)

@@ -228,6 +228,9 @@ async def handle_ai_spell_action(
             is_enemy, enemy=enemy, character=achar, enemies=enemies, session_id=session_id)
 
     if is_enemy and spell_data and not resume_spell and not resume_cast:
+        from services.spell_material_service import material_error
+        if material_error(enemy, spell_data, others=[*all_characters, *enemies]):
+            return None
         from fastapi import HTTPException
         from services.combat_core_spell_service import core_spell_kind, resolve_target
         if core_spell_kind(spell_name, spell_data) == 'stoneskin':

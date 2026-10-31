@@ -225,7 +225,8 @@ async def cast_direct_spell(
     resolved_target_ids = await validate_core_spell(db, session=session, name=spell_name, spell=spell, caster=caster,
         caster_id=caster_id, positions=dict(getattr(combat_obj, 'entity_positions', None) or {}),
         grid=dict(getattr(combat_obj, 'grid_data', None) or {}), enemies=enemies,
-        target_ids=resolved_target_ids, aoe_center=aoe_center, destination=destination, spell_level=spell_level)
+        target_ids=resolved_target_ids, aoe_center=aoe_center, destination=destination, spell_level=spell_level,
+        check_casting=not bool(ready_cast))
     if spell_type == "damage" and not is_aoe and not resolved_target_ids:
         raise CombatDirectSpellError(400, "请选择一个法术目标")
     from services.combat_spell_target_service import single_target_damage_error
@@ -265,8 +266,8 @@ async def cast_direct_spell(
     except BardicInspirationError as exc:
         raise CombatDirectSpellError(exc.status_code, exc.detail) from exc
 
-    from services.spell_material_service import plan_spell_material, pay_spell_material
-    material_plan = None if ready_cast else plan_spell_material(caster, spell)
+    from services.spell_material_service import plan_session_spell_material, pay_spell_material
+    material_plan = None if ready_cast else await plan_session_spell_material(db, session, caster, spell, enemies=enemies)
     spell_resource = None
     if skip_slot_consumption:
         new_slots = dict(caster.spell_slots or {})

@@ -179,7 +179,7 @@ def build_decision_options(*, actor, actor_is_enemy, all_characters, all_enemies
         if spell_admission_error(name, spell):
             continue
         from services.spell_material_service import material_error
-        if material_error(actor, spell):
+        if material_error(actor, spell, others=[*all_characters, *all_enemies]):
             continue
         level = _available_spell_level(actor, spell)
         kind = spell.get('type')

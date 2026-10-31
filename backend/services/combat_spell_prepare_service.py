@@ -83,8 +83,8 @@ async def prepare_spell_roll(
     if support_error:
         raise CombatSpellRollError(400, support_error)
     if not release_readied_spell:
-        from services.spell_material_service import plan_spell_material
-        plan_spell_material(caster, spell)
+        from services.spell_material_service import plan_session_spell_material
+        await plan_session_spell_material(db, session, caster, spell, enemies=enemies)
     try:
         if not release_readied_spell:
             validate_can_take_action(caster)
@@ -143,7 +143,8 @@ async def prepare_spell_roll(
     raw_ids = await validate_core_spell(db, session=session, name=spell_name, spell=spell, caster=caster,
         caster_id=caster_id, positions=dict(combat_obj.entity_positions or {}) if combat_obj else {},
         grid=dict(getattr(combat_obj, 'grid_data', None) or {}), enemies=enemies,
-        target_ids=raw_ids, aoe_center=aoe_center, destination=destination, spell_level=spell_level)
+        target_ids=raw_ids, aoe_center=aoe_center, destination=destination, spell_level=spell_level,
+        check_casting=not release_readied_spell)
     if spell.get("type") == "damage" and not is_aoe and not raw_ids:
         raise CombatSpellRollError(400, "请选择一个法术目标")
     from services.combat_spell_target_service import single_target_damage_error

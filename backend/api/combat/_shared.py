@@ -147,6 +147,7 @@ async def _build_combat_snapshot(
     state = session.game_state or {}
     enemies = state.get("enemies", []) or []
     entities: dict = {}
+    material_actors = []
     seen_character_ids: set[str] = set()
     from services.character_control_service import is_ai_controlled
     from services.gameplay_domain import controller_for
@@ -160,6 +161,7 @@ async def _build_combat_snapshot(
         if not character:
             return
         cid = str(character.id)
+        material_actors.append(character)
         entities[cid] = entity_snapshot(character, is_enemy=False)
         entities[cid]["is_player"] = not is_ai_controlled(session, character)
         entities[cid]["controller"] = controller_for(session, character).model_dump(mode="json")
@@ -175,6 +177,11 @@ async def _build_combat_snapshot(
         character_id = turn.get("character_id") or turn.get("id")
         if character_id and str(character_id) not in seen_character_ids:
             await add_character(character_id=str(character_id))
+
+    from services.spell_material_service import material_status
+    for character in material_actors:
+        entities[str(character.id)]['spell_material_status'] = material_status(character,
+            others=[*material_actors, *enemies])
 
     for enemy in enemies:
         enemy_id = enemy.get("id")

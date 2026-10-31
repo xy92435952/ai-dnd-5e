@@ -1,5 +1,6 @@
 """Real spell commands must validate the caster's materials before paying."""
 from copy import deepcopy
+from uuid import uuid4
 import pytest
 from tests.integration.test_mage_armor import knight, fighter_battle  # noqa: F401
 from tests.integration.test_mage_armor_commands import setup as armor_setup
@@ -41,12 +42,16 @@ async def test_confirmation_rechecks_unpaid_material_but_replay_does_not(client,
     hero.equipment = {'gear':[], 'gold':5}
     await db_session.commit()
     rejected = await client.post(url+'/spell-confirm',headers=headers,json=request)
-    assert rejected.status_code == 400 and '材料' in rejected.json()['detail'], rejected.text
+    assert rejected.status_code == 200 and rejected.json()['cancelled'] and '材料' in rejected.json()['narration'], rejected.text
     await db_session.refresh(hero)
     await db_session.refresh(combat)
-    assert hero.spell_slots['1st'] == 3 and combat.turn_states[hero.id]['pending_spell']
+    assert hero.spell_slots['1st'] == 3 and not combat.turn_states[hero.id].get('pending_spell')
     hero.equipment = {'gear':['鞣制皮革'], 'gold':5}
     await db_session.commit()
+    assert (await client.post(url+'/spell-confirm',headers=headers,json=request)).json() == rejected.json()
+    proposal = await client.post(url+'/spell-roll',headers=headers,json={**body,'request_id':str(uuid4())})
+    assert proposal.status_code == 200, proposal.text
+    request = {'pending_spell_id':proposal.json()['pending_spell_id']}
     accepted = await client.post(url+'/spell-confirm',headers=headers,json=request)
     assert accepted.status_code == 200, accepted.text
     await db_session.refresh(hero)

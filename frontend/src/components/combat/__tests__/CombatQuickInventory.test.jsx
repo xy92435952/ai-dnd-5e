@@ -20,6 +20,28 @@ beforeEach(() => {
   })
 
 describe('CombatQuickInventory', () => {
+  it('draws a focus using the original snapshot and remaining object interaction', async () => {
+    const onRefresh = vi.fn().mockResolvedValue({})
+    charactersApi.changeHeldItem.mockResolvedValue({ narration: '已拿出法器' })
+    render(<CombatQuickInventory session={{ player: { id: 'hero', equipment: { gear: ['Rope', 'Arcane Focus'] } } }}
+      combat={{ combat_id: 'battle', round_number: 1, current_turn_index: 0, turn_order: [{ character_id: 'hero' }] }}
+      turnState={{ object_interaction_used: true, action_used: false }} onRefresh={onRefresh} />)
+    fireEvent.click(screen.getByText('施法用品与手持物品'))
+    expect(screen.getByText('免费交互已用完，本次整理需要一个动作。')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: '拿出 奥术法器' }))
+    await waitFor(() => expect(charactersApi.changeHeldItem).toHaveBeenCalledExactlyOnceWith('hero', {
+      item_name: 'Arcane Focus', item_category: 'gear', item_index: 1, item_snapshot: 'Arcane Focus', held: true,
+      allow_action: true, combat_id: 'battle', expected_turn_token: '1:0:hero',
+    }))
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledWith({ throwOnError: true, scheduleAi: false }))
+  })
+
+  it('keeps focus controls disabled while a prior character command awaits recovery', () => {
+    charactersApi.pendingCommand.mockReturnValue({ request_id: 'old' })
+    render(<CombatQuickInventory session={{ player: { id: 'hero', equipment: { gear: ['Arcane Focus'] } } }} turnState={{}} />)
+    fireEvent.click(screen.getByText('施法用品与手持物品'))
+    expect(screen.getByRole('button', { name: '拿出 奥术法器' })).toBeDisabled()
+  })
   it('switches versatile grip after spending actions with the exact item and turn snapshot', async () => {
     const item = { name: 'Longsword', equipped: true, grip: 'one_handed', quantity: 1 }
     const player = { id: 'hero', equipment: { weapons: [item] }, derived: { weapon_grip_options: [{
@@ -412,11 +434,13 @@ it('can recover an earlier item result with an empty inventory outside the actor
   charactersApi.pendingCommand.mockReturnValue('saved-command')
   charactersApi.recoverCommand.mockResolvedValue({ hp_after: 9 })
   const onRefresh = vi.fn().mockResolvedValue({ combat: null, combatEnded: true })
+  const onError = vi.fn()
   render(<CombatQuickInventory session={{ player: { id: 'hero', equipment: { gear: [] } } }}
-    isPlayerTurn={false} turnState={{ action_used: true }} onRefresh={onRefresh} />)
+    isPlayerTurn={false} turnState={{ action_used: true }} onRefresh={onRefresh} onError={onError} />)
   fireEvent.click(screen.getByRole('button', { name: '确认角色操作结果' }))
   await waitFor(() => expect(onRefresh).toHaveBeenCalled())
   expect(charactersApi.recoverCommand).toHaveBeenCalledWith('hero')
+  expect(onError).toHaveBeenCalledWith('')
   charactersApi.pendingCommand.mockReturnValue(null)
 })
 
