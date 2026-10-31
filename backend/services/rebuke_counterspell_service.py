@@ -36,6 +36,9 @@ def supports_incoming(incoming, combat):
 
 def parent_matches(combat, window):
     context = window.cast_state
+    if context.get('parent_kind') == 'ai_return_rebuke':
+        from services.ai_return_rebuke_counterspell_service import parent_matches as ai_matches
+        return ai_matches(combat, window)
     if context.get('parent_kind') == 'riposte_rebuke':
         from services.riposte_defense_counterspell_service import parent_matches as maneuver_matches
         return maneuver_matches(combat, window)
@@ -74,6 +77,9 @@ async def stage(db, session, combat, caster, target, req, incoming, payload):
     from services.maneuver_rebuke_counterspell_service import supports as supports_maneuver, capture_parent as capture_maneuver
     if supports_maneuver(incoming, combat):
         movement = capture_maneuver(session, combat, incoming, payload)
+    from services.ai_return_rebuke_counterspell_service import owns as owns_ai, capture_parent as capture_ai
+    if owns_ai(incoming):
+        movement = capture_ai(session, combat, incoming)
     owner = incoming.get('active_after_damage_owner_id')
     frame = (get_turn_state(combat, owner).get(FRAME) or {}) if owner else {}
     if owner and (incoming.get('resolution_stage') != 'after_damage'
@@ -108,6 +114,9 @@ async def stage(db, session, combat, caster, target, req, incoming, payload):
 
 
 async def continue_cast(db, session, combat, window, *, initial=False):
+    if window.cast_state.get('parent_kind') == 'ai_return_rebuke':
+        from services.ai_return_rebuke_counterspell_service import continue_cast as continue_ai
+        return await continue_ai(db, session, combat, window)
     if window.cast_state.get('parent_kind') == 'riposte_rebuke':
         from services.riposte_defense_counterspell_service import continue_cast as continue_maneuver
         return await continue_maneuver(db, session, combat, window)

@@ -41,7 +41,7 @@ def root_pending(combat, window):
         from services.spell_defense_counterspell_service import root_pending as defense_root
         return defense_root(combat, window)
     if window.engine == 'defense':
-        if window.cast_state.get('parent_kind') in {'active_rebuke', 'incoming_rebuke', 'movement_rebuke', 'ray_rebuke', 'legendary_rebuke', 'riposte_rebuke', 'commanders_rebuke'}:
+        if window.cast_state.get('parent_kind') in {'active_rebuke', 'incoming_rebuke', 'movement_rebuke', 'ray_rebuke', 'legendary_rebuke', 'riposte_rebuke', 'commanders_rebuke', 'ai_return_rebuke'}:
             from services.rebuke_counterspell_service import parent_matches
             if not parent_matches(combat, window):
                 return None
@@ -80,6 +80,10 @@ def root_pending(combat, window):
 
 
 def matches(session, combat, window):
+    if window.cast_state.get('parent_kind') == 'ai_return_rebuke':
+        from services.ai_return_rebuke_counterspell_service import receipt_matches
+        if not receipt_matches(session, window):
+            return False
     if window.cast_state.get('parent_kind') in {'riposte_rebuke','commanders_rebuke'}:
         from services.maneuver_rebuke_counterspell_service import receipt_matches
         if not receipt_matches(session, window):
@@ -155,8 +159,16 @@ async def advance(db, session, combat, window):
     actors = await _actors(db,session)
     root = actors.get(window.caster_id)
     from services.ready_counterspell_service import hold_matches
+    # This parent has already completed its arrivals. If its injured actor can
+    # no longer retaliate against the original enemy, close the paid spell now
+    # instead of offering another counter against an impossible retaliation.
+    ai_rebuke_target = actors.get(window.cast_state.get('target_id'))
+    absent_ai_rebuke = window.cast_state.get('parent_kind') == 'ai_return_rebuke' and (
+        ai_rebuke_target is None or not present_in_scene(ai_rebuke_target, session)
+        or int(field(ai_rebuke_target, 'hp_current', 0) or 0) <= 0)
     if (not matches(session,combat,window) or root is None or not present_in_scene(root, session)
-            or not can_take_reaction(root) or window.engine == 'ready' and not hold_matches(root, window)):
+            or absent_ai_rebuke or not can_take_reaction(root)
+            or window.engine == 'ready' and not hold_matches(root, window)):
         clear_prompt(combat,window)
         window.outcome='cancelled'
         save(session,window)

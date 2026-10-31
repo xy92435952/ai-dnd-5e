@@ -83,7 +83,9 @@ def ai_return_fields(response):
     if not response.get('ai_return'):
         return {}
     from services.combat_banishment_return_push_service import pushing_return_fields
-    return {**{key: deepcopy(response.get(key)) for key in AI_FIELDS}, **pushing_return_fields(response)}
+    return {**{key: deepcopy(response.get(key)) for key in AI_FIELDS}, **pushing_return_fields(response),
+        'pending_counterspell': bool(response.get('pending_counterspell')),
+        'pending_after_damage': bool(response.get('pending_after_damage'))}
 
 
 def identity(combat_id, token):
@@ -170,7 +172,7 @@ async def finish_ai_return(db, *, session, combat, frame):
         'combat_over': over, 'outcome': outcome}, None, False
 
 
-async def update_ai_return_receipt(db, *, session, combat, actor_id, token, result):
+async def update_ai_return_receipt(db, *, session, combat, actor_id, token, result, cancelled=False):
     key = identity(str(combat.id), token)
     old = combat_receipt(session, key)
     if not old or not old.response:
@@ -178,9 +180,10 @@ async def update_ai_return_receipt(db, *, session, combat, actor_id, token, resu
     from api.combat._shared import _build_combat_snapshot
     from services.state_revision_service import combat_revision_after_commit
     from services.combat_banishment_return_command_service import refresh_return_command_receipts
-    complete = bool((result.get('combat_over') or token != turn_token(combat))
+    complete = bool((cancelled or result.get('combat_over') or token != turn_token(combat))
         and not (result.get('banishment_return') or {}).get('pending_reaction_id'))
     response = {'pending_save': False, 'pending_movement': False, 'awaiting_attack': False,
+        'pending_counterspell': False, 'pending_after_damage': False,
         'player_can_react': False, 'pending_return_placement': False, 'reaction_prompt': None,
         **deepcopy(result), 'ai_return': True,
         'banishment_return': deepcopy(result.get('banishment_return') or old.response['banishment_return']),

@@ -989,8 +989,10 @@ async def _use_reaction(
             from services.movement_rebuke_counterspell_service import supports as supports_movement
             from services.ray_rebuke_counterspell_service import supports as supports_ray
             from services.legendary_rebuke_counterspell_service import supports as supports_boss
+            from services.ai_return_rebuke_counterspell_service import owns as owns_ai
             if (supports_incoming(pending_reaction, combat) or supports_movement(pending_reaction, combat)
-                    or supports_ray(pending_reaction, combat) or supports_boss(pending_reaction, combat)):
+                    or supports_ray(pending_reaction, combat) or supports_boss(pending_reaction, combat)
+                    or owns_ai(pending_reaction)):
                 response = await stage(db, session, combat, player, attacker, req, pending_reaction, reaction_payload)
                 await commit_revisioned(db, session, session_changed=True, combat_changed=True)
                 await _broadcast_combat(session, combat, CombatUpdate(**response), db=db)
