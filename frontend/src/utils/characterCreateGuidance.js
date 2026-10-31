@@ -15,6 +15,7 @@ export function recommendedStandardArray(classKey) {
 export function creationStepIssues({ form, model, chosenSkills, chosenCantrips, chosenSpells }) {
   const issues = {}
   issues[1] = [!form.name.trim() && '填写英雄姓名', !form.race && '选择种族', !form.char_class && '选择职业',
+    model.metamagicPlan?.capacity && !model.metamagicPlan.valid && `选满 ${model.metamagicPlan.capacity} 项不同超魔`,
     form.multiclassEnabled && !form.multiclass_class && '选择兼职职业'].filter(Boolean)
   issues[2] = [!model.step2Valid && '为六项能力各分配一个标准数组数值',
     form.multiclassEnabled && !model.multiReqMet && '能力值尚未满足兼职条件'].filter(Boolean)

@@ -22,6 +22,8 @@ def tune_spell(character, spell, option=None):
         raise HTTPException(400, '超魔需要术士 3 级。')
     if option not in {'quickened', 'extended'}:
         raise HTTPException(400, '此超魔选项尚未支持。')
+    from services.metamagic_learning_service import require_known
+    require_known(character, option)
     cost = 2 if option == 'quickened' else 1
     if points(character) < cost:
         raise HTTPException(400, f'需要 {cost} 点术法点。')

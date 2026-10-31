@@ -109,6 +109,17 @@ describe('CharacterSheet inventory integration', () => {
     })
   })
 
+  it('keeps legacy metamagic filling available at level twenty without offering level twenty-one', async () => {
+    charactersGetMock.mockResolvedValue({ ...characterFixture, char_class: 'Sorcerer', level: 20,
+      class_resources: { sorcery_points: 0 } })
+    render(<MemoryRouter initialEntries={['/character/char-1']}><Routes><Route path="/character/:characterId" element={<CharacterSheet />} /></Routes></MemoryRouter>)
+    await screen.findByText('已达到20级。')
+    expect(screen.queryByRole('button', { name: 'Level Up' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: '超魔学习' })).toHaveTextContent('还有 2 项可补选')
+    expect(screen.getByRole('button', { name: '确认补选超魔' })).toBeDisabled()
+    cleanup()
+  })
+
   it('does not offer an unearned in-campaign level', async () => {
     charactersGetMock.mockResolvedValue({ ...characterFixture, advancement: { mode: 'milestone', configured: true, available: false, level_cap: 1 } })
     render(<MemoryRouter initialEntries={['/character/char-1?sessionId=sess-1']}><Routes><Route path="/character/:characterId" element={<CharacterSheet />} /></Routes></MemoryRouter>)

@@ -3,6 +3,21 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import SpellModal from '../SpellModal'
 
 describe('SpellModal', () => {
+  it('only offers learned executable metamagic and blocks a stale selection', async () => {
+    const spell={name:'魔法飞弹',name_en:'Magic Missile',level:1,type:'damage',casting_time:'action'}
+    const actor={id:'p',char_class:'Sorcerer',level:3,class_resources:{sorcery_points:3,metamagic_known:['quickened','subtle']}}
+    const props={spells:[spell],slots:{'1st':2},quickPick:spell.name,playerId:'p',selectedTarget:'e',
+      combat:{entities:{p:actor,e:{id:'e',is_enemy:true,hp_current:20}}},onCast:vi.fn(),onClose:vi.fn()}
+    const {rerender}=render(<SpellModal {...props} />)
+    const choice=await screen.findByRole('combobox',{name:'超魔选择'})
+    expect(within(choice).queryByRole('option',{name:/延时/})).not.toBeInTheDocument()
+    expect(within(choice).queryByRole('option',{name:/精妙/})).not.toBeInTheDocument()
+    fireEvent.change(choice,{target:{value:'quickened'}})
+    rerender(<SpellModal {...props} combat={{entities:{...props.combat.entities,p:{...actor,
+      class_resources:{sorcery_points:3,metamagic_known:['distant','subtle']}}}}} />)
+    expect(screen.getByRole('button',{name:/施放/})).toBeDisabled()
+    expect(props.onCast).not.toHaveBeenCalled()
+  })
   it('blocks somatic casting and Ready from the shared snapshot then recovers after stowing', async () => {
     const spell = { name: '魔法飞弹', name_en: 'Magic Missile', level: 1, type: 'damage', casting_time: 'action',
       component_definition: { spell_id: '5e_2014:spell:magic-missile', components: ['V', 'S'] } }

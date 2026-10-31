@@ -73,7 +73,7 @@ export function createCharacterCommands(api, storage = () => sessionStorage) {
         ...intent, request_id: crypto.randomUUID(),
       } }
       // Upgrades have a private character ledger even before joining a campaign.
-      if (!character.session_id && path !== 'level-up') {
+      if (!character.session_id && !['level-up', 'metamagic'].includes(path)) {
         const result = await api[method](`/characters/${id}/${path}`, command.body)
         return { ...result, character_snapshot: await api.get(`/characters/${id}`) }
       }

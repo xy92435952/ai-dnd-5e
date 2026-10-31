@@ -1,4 +1,5 @@
 import SpellRayPicker from './SpellRayPicker'
+import { knownMetamagic } from '../../utils/metamagic'
 import BanishmentTargetPicker from './BanishmentTargetPicker'
 import { isBanishment, banishmentTargetError } from '../../utils/banishment'
 import { spellRayCount, spellRayTargets, spellRayDisabledReason } from '../../utils/spellRays'
@@ -109,9 +110,11 @@ export default function SpellModal({
   }, [cantrips, onSpellHover, quickPick, spells])
 
   const isSorcerer = ['Sorcerer', '术士'].includes(caster?.char_class) && caster?.level >= 3
+  const learnedMetamagic = knownMetamagic(caster)
   const sorceryPoints = caster?.class_resources?.sorcery_points ?? (caster?.level || 0)
   const metamagicCost = metamagic === 'quickened' ? 2 : metamagic === 'extended' ? 1 : 0
   const selectionUnavailable = Boolean(selectedSpell && !spells.some(spell => spell.name === selectedSpell.name))
+    || Boolean(metamagic && !learnedMetamagic.includes(metamagic))
   const castDisabledReason = (selectionUnavailable ? '该法术已不在当前角色的可用列表中，请重新选择。' : '') || (banishing ? banishmentTargetError({ ids: banishIds, level, playerId, combat }) : '') || (metamagicCost > sorceryPoints ? '术法点不足' : '') || (rayCount ? spellRayDisabledReason({spell: effectiveSpell, level, available: selectedAvailable, playerId, combat}, submittedRayTargets) : getSpellCastDisabledReason({
     spell: effectiveSpell,
     level,
@@ -198,10 +201,10 @@ export default function SpellModal({
           超魔 · 术法点 {sorceryPoints}
           <select aria-label="超魔选择" value={metamagic} onChange={event => setMetaChoice({spell:selectedSpell.name,value:event.target.value})}>
             <option value="">普通施法</option>
-            <option value="quickened" disabled={sorceryPoints < 2 || /bonus|reaction|附赠|反应/i.test(selectedSpell.casting_time || '')}>瞬发 · 2 点 · 附赠动作</option>
-            <option value="extended" disabled={sorceryPoints < 1 || !['Guidance','Resistance','Bless','Hold Person','Entangle','Web','Faerie Fire','Blindness/Deafness','Fear','Silence','Hex',"Hunter's Mark",'Divine Favor','Bane'].includes(selectedSpell.name_en)}>延时 · 1 点 · 持续时间翻倍</option>
+            {learnedMetamagic.includes('quickened') && <option value="quickened" disabled={sorceryPoints < 2 || /bonus|reaction|附赠|反应/i.test(selectedSpell.casting_time || '')}>瞬发 · 2 点 · 附赠动作</option>}
+            {learnedMetamagic.includes('extended') && <option value="extended" disabled={sorceryPoints < 1 || !['Guidance','Resistance','Bless','Hold Person','Entangle','Web','Faerie Fire','Blindness/Deafness','Fear','Silence','Hex',"Hunter's Mark",'Divine Favor','Bane'].includes(selectedSpell.name_en)}>延时 · 1 点 · 持续时间翻倍</option>}
           </select>
-          <small>{metamagic ? `确认施法时消耗 ${metamagicCost} 点，剩余 ${sorceryPoints-metamagicCost} 点。` : '基础版提供瞬发与已接入持续效果的延时；其余超魔待扩展。'}</small>
+          <small>{metamagic ? `确认施法时消耗 ${metamagicCost} 点，剩余 ${sorceryPoints-metamagicCost} 点。` : '仅显示已学且本入口支持的瞬发/延时；其余超魔效果待接入。'}</small>
         </label>}
         {banishing && <BanishmentTargetPicker combat={combat} ids={banishIds} level={level}
           onChange={ids => setBanishChoice({ key: banishKey, ids })} />}

@@ -6,6 +6,7 @@ import {
 } from '../data/dnd5e.js'
 import { thirdCasterPlan, unrestrictedSelection } from './thirdCaster'
 import { creationManeuverPlan } from './battleMaster'
+import { metamagicPlan as buildMetamagicPlan } from './metamagic'
 import { spellSourceAllowed, filterFeatSpellSources } from './spellSources'
 
 export const POINT_BUY_TOTAL = 27
@@ -459,11 +460,13 @@ export function buildCharacterCreateModel({
   const multiReqMet = Object.entries(multiReqs).every(([ab, min]) => (finalScores[ab] || 0) >= min)
 
   const maneuverPlan = creationManeuverPlan(classEnKey, form, options)
+  const metamagicPlan = buildMetamagicPlan(classEnKey, form.level, form.metamagic_choices)
   const step1Valid = !!(
     form?.name?.trim()
     && form?.race
     && form?.char_class
     && maneuverPlan.valid
+    && metamagicPlan.valid
     && (!form?.multiclassEnabled || (form?.multiclass_class && multiReqMet))
   )
   const step2Valid = scoreMethod === 'pointbuy'
@@ -504,6 +507,7 @@ export function buildCharacterCreateModel({
     classEnKey,
     thirdCaster,
     maneuverPlan,
+    metamagicPlan,
     thirdCasterDetails,
     unrestrictedSpells: unrestricted.names,
     spellSelectionError: unrestricted.error,

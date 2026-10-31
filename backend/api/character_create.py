@@ -193,6 +193,10 @@ async def create_player_character(
         raise HTTPException(400, str(exc)) from exc
     if learned_maneuvers:
         class_resources['maneuvers_known'] = learned_maneuvers
+    from services.metamagic_learning_service import learn_options
+    learned_metamagic = learn_options(cls_key, req.level, req.metamagic_choices)
+    if learned_metamagic:
+        class_resources['metamagic_known'] = learned_metamagic
     if 'unrestricted_spells' in spell_choices:
         class_resources['third_caster_unrestricted_spells'] = spell_choices['unrestricted_spells']
     if feature_choices:

@@ -120,6 +120,7 @@ def build_level_up_update(
     feature_choices: dict | None = None,
     unrestricted_spells: list[str] | None = None,
     maneuver_replacement: dict | None = None,
+    metamagic_choices: list[str] | None = None,
     spell_sources=None,
 ) -> dict:
     from services.spell_source_policy_service import learning_source_error, source_policy, feat_spell_names, POLICY_KEY
@@ -269,6 +270,15 @@ def build_level_up_update(
         replacement=maneuver_replacement,
     )
     next_class_resources = maneuver_learning["class_resources"]
+    from services.metamagic_learning_service import learn_options
+    from fastapi import HTTPException
+    try:
+        learned_metamagic = learn_options(cls_key, new_level, metamagic_choices,
+            resources=class_resources, old_level=old_level)
+    except HTTPException as exc:
+        raise CharacterLevelingError(exc.status_code, str(exc.detail)) from exc
+    if cls_key == 'Sorcerer' and new_level >= 3:
+        next_class_resources['metamagic_known'] = learned_metamagic
     # Preserve an unbound character's creation policy. Bound campaigns remain
     # authoritative; do not copy their policy into old names or learning slots.
     if POLICY_KEY in (class_resources or {}):

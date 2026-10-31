@@ -454,6 +454,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/characters/{character_id}/metamagic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Learn Character Metamagic
+         * @description Fill unchosen 2014 slots; never respec or grant spell execution support.
+         */
+        post: operations["learn_character_metamagic_characters__character_id__metamagic_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/characters/{character_id}/narrative-activity": {
         parameters: {
             query?: never;
@@ -3074,6 +3094,12 @@ export interface components {
             magic_initiate_spell_options: {
                 [key: string]: unknown;
             };
+            /** Metamagic Options */
+            metamagic_options?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            };
             /**
              * Races
              * @default []
@@ -3632,6 +3658,8 @@ export interface components {
             level: number;
             /** Maneuver Choices */
             maneuver_choices?: string[] | null;
+            /** Metamagic Choices */
+            metamagic_choices?: string[] | null;
             /** Module Id */
             module_id: string;
             /** Multiclass Info */
@@ -4396,6 +4424,8 @@ export interface components {
              */
             maneuver_choices: string[];
             maneuver_replacement?: components["schemas"]["ManeuverReplacementRequest"] | null;
+            /** Metamagic Choices */
+            metamagic_choices?: string[] | null;
             /** Request Id */
             request_id?: string | null;
             /**
@@ -4648,6 +4678,21 @@ export interface components {
              * @constant
              */
             kind: "world";
+        };
+        /** MetamagicLearningCommand */
+        MetamagicLearningCommand: {
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Level */
+            expected_level: number;
+            /** Expected Session Revision */
+            expected_session_revision?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
+            /** Metamagic Choices */
+            metamagic_choices: string[];
+            /** Request Id */
+            request_id: string;
         };
         /**
          * ModuleDetail
@@ -7054,6 +7099,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MageArmorCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    learn_character_metamagic_characters__character_id__metamagic_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetamagicLearningCommand"];
             };
         };
         responses: {

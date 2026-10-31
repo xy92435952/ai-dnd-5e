@@ -21,6 +21,7 @@ from schemas.character_requests import (
     ExhaustionRequest,
     GeneratePartyRequest,
     LevelUpRequest,
+    MetamagicLearningCommand,
     PreparedSpellsRequest,
 )
 from schemas.game_responses import (
@@ -103,6 +104,66 @@ async def get_character(
                 "spell_source_policy": effective_spell_sources(session, char).model_dump(),
                 "pending_activity_command": await pending_activity_command(db, session, char, user_id) if session else None,
                 "preparation": preparation_status(session, char)}
+
+
+@router.post('/{character_id}/metamagic')
+async def learn_character_metamagic(character_id: str, req: MetamagicLearningCommand,
+        db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    """Fill unchosen 2014 slots; never respec or grant spell execution support."""
+    from api.deps import assert_character_write_access, assert_can_act, broadcast_to_session
+    from services.character_level_up_receipt_service import replay_level_up, remember_level_up
+    from services.metamagic_learning_service import learn_options, learning_view
+    from services.adjudication_service import assert_no_pending_adjudication
+    from services.gameplay_domain import read_gameplay_state
+    from schemas.ws_events import GameplayUpdated
+    char = await db.get(Character, character_id)
+    if char is None:
+        raise HTTPException(404, '角色不存在。')
+    bound = char.session_id
+    async with gameplay_session_lock(bound or f'character:{character_id}'):
+        await db.refresh(char)
+        if char.session_id != bound:
+            raise HTTPException(409, '角色所在战役已变化，请刷新。')
+        await assert_character_write_access(char, user_id, db)
+        key = 'metamagic:' + req.request_id
+        payload = {'kind': 'metamagic_learning', 'character_id': character_id, **req.model_dump()}
+        cached = replay_level_up(char, key, payload)
+        if cached is not None:
+            return cached
+        session = await db.get(Session, bound) if bound else None
+        if bound and session is None:
+            raise HTTPException(409, '角色所属战役不存在。')
+        if session:
+            await db.refresh(session)
+            if req.expected_session_revision != int(session.session_revision or 0):
+                raise HTTPException(409, '战役状态已变化，请刷新后重新补选。')
+            if session.combat_active:
+                raise HTTPException(409, '请先结束战斗再补选超魔。')
+            assert_no_pending_adjudication(session)
+            if any(row.caster_id == str(char.id) and row.phase in {'casting', 'ready'}
+                   for row in read_gameplay_state(session).adjudication.long_castings.values()):
+                raise HTTPException(409, '请先完成或停止当前施法。')
+            await assert_can_act(session, user_id, char.id, db, require_current_turn=False)
+        if req.expected_level != char.level or req.combat_id or req.expected_turn_token:
+            raise HTTPException(409, '角色等级或战斗状态已变化，请刷新。')
+        selected = learn_options(char.char_class, char.level, req.metamagic_choices,
+            resources=char.class_resources, old_level=char.level)
+        try:
+            char.class_resources = {**(char.class_resources or {}), 'metamagic_known': selected}
+            result = {'request_id': req.request_id, **learning_view(char)}
+            if session:
+                from services.state_revision_service import advance_revisions
+                await advance_revisions(db, session, session_changed=True, combat_changed=False)
+                result.update(session_revision=session.session_revision, combat_revision=session.combat_revision)
+            remember_level_up(char, key, payload, result)
+            await db.commit()
+        except BaseException:
+            await db.rollback()
+            raise
+        if session and session.is_multiplayer:
+            await broadcast_to_session(session, GameplayUpdated(reason='character_changed').with_revisions(
+                session_revision=session.session_revision, combat_revision=session.combat_revision))
+        return result
 
 
 @router.post('/{character_id}/narrative-activity', response_model=PlayerActionResponse)

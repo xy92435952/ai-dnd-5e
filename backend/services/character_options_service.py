@@ -42,6 +42,7 @@ def build_character_options(spell_service) -> dict:
     from schemas.spell_sources import SpellSourcePolicy
     from services.subclass_coverage_service import subclass_coverage_catalog
     from services.subclass_choice_service import choice_catalog
+    from services.metamagic_learning_service import OPTIONS as metamagic_options
     from services.third_caster_service import third_caster_catalog
     from services.rule_support_service import class_support_catalog, spell_support
     spell_support_catalog = {s['name']: spell_support(s['name'], s)
@@ -104,6 +105,7 @@ def build_character_options(spell_service) -> dict:
         "subclass_unlock_levels": SUBCLASS_UNLOCK_LEVELS,
         "subclass_options": SUBCLASS_OPTIONS,
         "subclass_feature_choices": choice_catalog(),
+        "metamagic_options": {key: dict(value) for key, value in metamagic_options.items()},
         "third_caster_rules": third_caster_catalog(),
         "feats": FEATS,
         "magic_initiate_spell_options": magic_initiate_spell_options(spell_service),

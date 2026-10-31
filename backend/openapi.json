@@ -1742,6 +1742,16 @@
             "title": "Magic Initiate Spell Options",
             "type": "object"
           },
+          "metamagic_options": {
+            "additionalProperties": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "title": "Metamagic Options",
+            "type": "object"
+          },
           "races": {
             "default": [],
             "items": {},
@@ -3055,6 +3065,21 @@
               }
             ],
             "title": "Maneuver Choices"
+          },
+          "metamagic_choices": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 4,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metamagic Choices"
           },
           "module_id": {
             "title": "Module Id",
@@ -5232,6 +5257,21 @@
               }
             ]
           },
+          "metamagic_choices": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 4,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metamagic Choices"
+          },
           "request_id": {
             "anyOf": [
               {
@@ -6040,6 +6080,73 @@
           "break_id"
         ],
         "title": "MendingWorldTarget",
+        "type": "object"
+      },
+      "MetamagicLearningCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_level": {
+            "maximum": 20.0,
+            "minimum": 3.0,
+            "title": "Expected Level",
+            "type": "integer"
+          },
+          "expected_session_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Session Revision"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
+          "metamagic_choices": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 4,
+            "minItems": 2,
+            "title": "Metamagic Choices",
+            "type": "array"
+          },
+          "request_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "expected_level",
+          "metamagic_choices"
+        ],
+        "title": "MetamagicLearningCommand",
         "type": "object"
       },
       "ModuleDetail": {
@@ -11375,6 +11482,57 @@
           }
         },
         "summary": "Use Mage Armor",
+        "tags": [
+          "characters"
+        ]
+      }
+    },
+    "/characters/{character_id}/metamagic": {
+      "post": {
+        "description": "Fill unchosen 2014 slots; never respec or grant spell execution support.",
+        "operationId": "learn_character_metamagic_characters__character_id__metamagic_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MetamagicLearningCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Learn Character Metamagic",
         "tags": [
           "characters"
         ]

@@ -1,0 +1,18 @@
+export const legacyMetamagic = ['quickened', 'extended']
+
+export function metamagicCapacity(classKey, level) {
+  return ['Sorcerer', '术士'].includes(classKey) && level >= 3 ? 2 + Number(level >= 10) + Number(level >= 17) : 0
+}
+
+export function knownMetamagic(character) {
+  if (!metamagicCapacity(character?.char_class, character?.level)) return []
+  const value = character?.class_resources?.metamagic_known ?? legacyMetamagic
+  return Array.isArray(value) ? value : []
+}
+
+export function metamagicPlan(classKey, level, selected, known = []) {
+  const capacity = metamagicCapacity(classKey, level)
+  const values = capacity ? (selected ?? (known.length ? known : legacyMetamagic)) : []
+  return { capacity, known, selected: values,
+    valid: !capacity || values.length === capacity && new Set(values).size === capacity && known.every(id => values.includes(id)) }
+}

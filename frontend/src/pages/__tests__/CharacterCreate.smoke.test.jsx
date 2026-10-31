@@ -63,6 +63,10 @@ vi.mock('../../components/character-create/CharacterCreateStepBasics', () => ({
       >
         填充基础信息
       </button>
+      <button type="button" onClick={() => ctx.setForm(form => ({ ...form, name: 'Mira', race: '人类',
+        char_class: '术士', level: 3, metamagic_choices: [] }))}>填写待选超魔术士</button>
+      <button type="button" onClick={() => ctx.setForm(form => ({ ...form,
+        metamagic_choices: ['distant', 'subtle'] }))}>选择远程精妙</button>
     </div>
   ),
 }))
@@ -203,6 +207,25 @@ describe('CharacterCreate shell polish', () => {
     fireEvent.click(screen.getByRole('button', { name: /开始冒险/ }))
     await waitFor(() => expect(createSessionMock).toHaveBeenCalledWith(expect.objectContaining({ companion_ids: [] })))
     expect(generatePartyMock).not.toHaveBeenCalled()
+    cleanup()
+  })
+
+  it('blocks incomplete metamagic in the real page navigation and sends the chosen pair', async () => {
+    optionsMock.mockResolvedValue(makeOptions({ class_skill_choices: { Sorcerer: { count: 0, options: [] } } }))
+    await loadCharacterCreate()
+    fireEvent.click(screen.getByRole('button', { name: '填写待选超魔术士' }))
+    expect(screen.getByRole('button', { name: /能力值/ })).toBeDisabled()
+    expect(screen.getByRole('status')).toHaveTextContent('选满 2 项不同超魔')
+    expect(createMock).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '选择远程精妙' }))
+    expect(screen.getByRole('button', { name: /能力值/ })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: /能力值/ }))
+    fireEvent.click(screen.getByRole('button', { name: /技能熟练/ }))
+    fireEvent.click(screen.getByRole('button', { name: /装备选择/ }))
+    fireEvent.click(screen.getByRole('button', { name: /确认并选择队伍/ }))
+    await waitFor(() => expect(createMock).toHaveBeenCalledWith(expect.objectContaining({
+      char_class: '术士', level: 3, metamagic_choices: ['distant', 'subtle'],
+    })))
     cleanup()
   })
 

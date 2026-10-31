@@ -27,6 +27,7 @@ class CreateCharacterRequest(CharacterAppearance):
     subclass: Optional[str] = None
     feature_choices: dict[str, str] = Field(default_factory=dict)
     maneuver_choices: Optional[list[str]] = None
+    metamagic_choices: list[str] | None = Field(default=None, max_length=4)
     unrestricted_spells: list[str] = Field(default_factory=list, description='本次不限学派选择；接受现有法术名或已注册的2014稳定法术ID。')
     level: int = 1
     background: Optional[str] = None
@@ -62,6 +63,13 @@ class CharacterCommand(BaseModel):
 
 class SecondWindCommand(CharacterCommand):
     model_config = ConfigDict(extra='forbid')
+
+
+class MetamagicLearningCommand(CharacterCommand):
+    model_config = ConfigDict(extra='forbid')
+    request_id: str = Field(min_length=1, max_length=100)
+    expected_level: int = Field(ge=3, le=20)
+    metamagic_choices: list[str] = Field(min_length=2, max_length=4)
 
 
 class MageArmorCommand(CharacterCommand):
@@ -114,6 +122,7 @@ class LevelUpRequest(BaseModel):
     unrestricted_spells: list[str] = Field(default_factory=list, description='本次新增不限学派选择；接受现有名或稳定ID，不能借别名挪动旧名额。')
     fighting_style_choice: Optional[str] = None
     maneuver_choices: list[str] = []
+    metamagic_choices: list[str] | None = Field(default=None, max_length=4)
     maneuver_replacement: Optional[ManeuverReplacementRequest] = None
     learned_spells: list[str] = Field(default=[], description='本次新学法术的现有名、已核别名或已注册2014稳定ID。请求原文参与幂等校验。')
     learned_cantrips: list[str] = Field(default=[], description='本次新学戏法的现有名、已核别名或已注册2014稳定ID。')

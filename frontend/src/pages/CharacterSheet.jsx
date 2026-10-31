@@ -15,6 +15,9 @@ import InventoryPanel from '../components/inventory/InventoryPanel'
 import CharacterCommandRecovery from '../components/inventory/CharacterCommandRecovery'
 import MagicInitiateChoiceFields from '../components/feats/MagicInitiateChoiceFields'
 import SubclassChoiceFields from '../components/SubclassChoiceFields'
+import MetamagicChoices from '../components/MetamagicChoices'
+import MetamagicLearningPanel from '../components/MetamagicLearningPanel'
+import { knownMetamagic, metamagicPlan } from '../utils/metamagic'
 import ThirdCasterSpellChoices from '../components/ThirdCasterSpellChoices'
 import { unrestrictedSelection } from '../utils/thirdCaster'
 import { spellReferencesForOptions } from '../utils/spellReferences'
@@ -270,6 +273,8 @@ export default function CharacterSheet() {
     else if (Object.keys(abilityIncreases).length) payload.ability_score_increases = abilityIncreases
     if (levelUpSelections.subclassName) payload.subclass_choice = levelUpSelections.subclassName
     if (Object.keys(levelUpSelections.featureChoices || {}).length) payload.feature_choices = levelUpSelections.featureChoices
+    if (metamagicPlan(char.char_class, char.level + 1).capacity) payload.metamagic_choices =
+      metamagicPlan(char.char_class, char.level + 1, levelUpSelections.metamagic, knownMetamagic(char)).selected
     if (levelUpSelections.fightingStyleName) payload.fighting_style_choice = levelUpSelections.fightingStyleName
     if (levelUpSelections.maneuvers.length) payload.maneuver_choices = levelUpSelections.maneuvers
     if (levelUpManeuverPlan?.canReplace && levelUpSelections.maneuverReplacementOld && levelUpSelections.maneuverReplacementNew) {
@@ -564,7 +569,12 @@ export default function CharacterSheet() {
           }
           setError(null)
         }} />
+        <MetamagicLearningPanel key={char.id} character={char} options={characterOptions?.metamagic_options}
+          blocked={Boolean(pendingCommand)} onChanged={setChar} onError={setError} />
         <LevelUpPanel
+          maxLevel={char.level >= 20}
+          metamagicOptions={characterOptions?.metamagic_options}
+          metamagic={metamagicPlan(char.char_class, char.level + 1, levelUpSelections.metamagic, knownMetamagic(char))}
           blocked={Boolean(pendingCommand)}
           featureChoices={availableSubclassChoices(characterOptions?.subclass_feature_choices, getClassEnKey(char.char_class),
             levelUpSelections.subclassName || char.subclass, char.level + 1, char.class_resources?.feature_choices, char.fighting_style)}
@@ -812,6 +822,9 @@ export default function CharacterSheet() {
 // ── Sub-components ────────────────────────────────────────
 
 function LevelUpPanel({
+  maxLevel = false,
+  metamagic,
+  metamagicOptions,
   featureChoices = [],
   advancement,
   onImportProgression,
@@ -833,6 +846,7 @@ function LevelUpPanel({
 }) {
   const plan = spellPlan || abilityPlan || featPlan || subclassPlan || fightingStylePlan || maneuverPlan
   if (!plan) return null
+  if (maxLevel) return <section className="panel metamagic-learning-panel" aria-label="最高等级"><p>已达到20级。</p></section>
 
   const hasSpellChoices = (spellPlan?.spellOptions || []).length > 0 && spellPlan.spellCapacity > 0
   const hasCantripChoices = (spellPlan?.cantripOptions || []).length > 0 && spellPlan.cantripCapacity > 0
@@ -886,6 +900,7 @@ function LevelUpPanel({
     && (!spellPlan.thirdCaster.required_cantrip || selections.cantrips.includes(spellPlan.thirdCaster.required_cantrip))
     && (!selections.replacementNew || replacementNewOptions.includes(selections.replacementNew)))
   const canSubmitLevelUp = hasCompletedAsiChoice
+    && (!metamagic || metamagic.valid)
     && !spellPlan?.identityError
     && (!selections.replacementOld || replacementNewOptions.includes(selections.replacementNew))
     && advancement?.available !== false
@@ -989,6 +1004,8 @@ function LevelUpPanel({
         </div>
       )}
 
+      <MetamagicChoices plan={metamagic} options={metamagicOptions} disabled={busy || blocked}
+        onChange={metamagic => onSelectionChange(prev => ({ ...prev, metamagic }))} />
       {hasManeuverChoices && (
         <LevelUpChoiceGroup
           title={`Maneuvers ${selectedManeuverCount}/${maneuverPlan.requiredChoices}`}

@@ -318,6 +318,7 @@ class CharacterOptionsResponse(BaseModel):
     magic_initiate_spell_options: dict[str, Any] = {}
     rules_support: RuleSupportCatalog = Field(default_factory=RuleSupportCatalog)
     subclass_feature_choices: dict[str, dict[str, dict[str, SubclassChoiceDefinition]]] = Field(default_factory=dict)
+    metamagic_options: dict[str, dict[str, str]] = Field(default_factory=dict)
     third_caster_rules: dict[str, ThirdCasterRules] = Field(default_factory=dict)
     spell_source_default: SpellSourcePolicy = Field(default_factory=SpellSourcePolicy)
     spell_source_catalog: dict[str, SpellIdentity] = Field(default_factory=dict)

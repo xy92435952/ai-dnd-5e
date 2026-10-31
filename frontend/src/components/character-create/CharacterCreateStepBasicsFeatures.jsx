@@ -1,5 +1,7 @@
 import React from 'react'
 import SubclassChoiceFields from '../SubclassChoiceFields'
+import MetamagicChoices from '../MetamagicChoices'
+import { metamagicPlan } from '../../utils/metamagic'
 import { availableSubclassChoices } from '../../utils/subclassChoices'
 import { creationManeuverPlan } from '../../utils/battleMaster'
 import { ABILITY_ZH, CLASS_INFO } from '../../data/dnd5e.js'
@@ -88,6 +90,8 @@ export default function CharacterCreateStepBasicsFeatures({ ctx }) {
 
       <SubclassChoiceFields choices={availableSubclassChoices(options.subclass_feature_choices, classEnKey, form.subclass, form.level, {}, fightingStyle)}
         value={form.feature_choices} onChange={feature_choices => setForm(f => ({ ...f, feature_choices }))} />
+      <MetamagicChoices plan={metamagicPlan(classEnKey, form.level, form.metamagic_choices)} options={options.metamagic_options}
+        onChange={metamagic_choices => setForm(f => ({ ...f, metamagic_choices }))} />
 
       {maneuvers.active && <fieldset className="create-field">
         <legend className="lbl">已学战技（{maneuvers.selected.length}/{maneuvers.count}）</legend>

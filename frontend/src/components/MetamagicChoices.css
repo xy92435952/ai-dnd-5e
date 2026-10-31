@@ -1,0 +1,10 @@
+.metamagic-choices { min-width: 0; margin: 1rem 0; padding: 1rem; border: 1px solid var(--border-color, #655334); border-radius: 8px; }
+.metamagic-choices p { font-size: .875rem; line-height: 1.6; margin: .5rem 0; }
+.metamagic-choice-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: .6rem; }
+.metamagic-choice-grid label { display: flex; align-items: flex-start; gap: .6rem; padding: .7rem; border: 1px solid #65533466; border-radius: 6px; cursor: pointer; }
+.metamagic-choice-grid input { flex: 0 0 auto; margin-top: .3rem; }
+.metamagic-choice-grid span { min-width: 0; }
+.metamagic-choice-grid small { display: block; font-size: .8rem; line-height: 1.5; opacity: .8; margin-top: .3rem; }
+.metamagic-learning-panel { padding: 1rem; margin: 1rem 0; line-height: 1.6; }
+.metamagic-learning-panel h2 { margin: 0 0 .5rem; font-size: 1.1rem; }
+.metamagic-learning-panel p { margin: .4rem 0; }
