@@ -16,7 +16,6 @@ from services.exploration_reaction_service import (
     pending_exploration_reaction,
     resolve_pending_exploration_reaction,
     user_can_answer_exploration_reaction,
-    project_exploration_reaction_prompt,
 )
 from services.state_applicator import StateApplicator
 from services.state_revision_service import commit_revisioned
@@ -209,11 +208,8 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
 
 
 def _project_response(response, user_id, session):
-    current = pending_exploration_reaction(session)
-    expected = response.get('exploration_reaction_prompt')
-    current = current if current and expected and current.get('id') == expected.get('id') else None
-    return {**response, 'exploration_reaction_prompt': project_exploration_reaction_prompt(
-        current, viewer_user_id=user_id)}
+    from services.exploration_reaction_service import project_saved_exploration_response
+    return project_saved_exploration_response(session, response, viewer_user_id=user_id)
 
 
 def _reaction_narrative(

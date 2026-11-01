@@ -89,7 +89,9 @@ def get_cached_action_response(
     _assert_same_fingerprint(record, fingerprint)
     if record.get("status") == "completed":
         if isinstance(record.get("response"), dict):
-            return record["response"]
+            from services.exploration_reaction_service import project_saved_exploration_response
+            return project_saved_exploration_response(session, record['response'],
+                viewer_user_id=record.get('user_id') or session.user_id)
         raise HTTPException(
             409,
             "Completed action response is no longer cached; refresh session state and use a new idempotency key",

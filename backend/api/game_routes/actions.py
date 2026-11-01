@@ -87,6 +87,8 @@ async def _player_action_locked(req, db, user_id):
     try:
         session = await get_session_or_404(req.session_id,db)
         await assert_session_access(session,user_id,db)
+        from services.character_control_service import reconcile_pending_control
+        await reconcile_pending_control(db, session)
         key = normalize_idempotency_key(req.idempotency_key)
         if not key and not session.combat_active:
             from services.narrative_activity_service import has_coordinated_casting
@@ -99,8 +101,9 @@ async def _player_action_locked(req, db, user_id):
                 combat_id=req.combat_id, expected_turn_token=req.expected_turn_token,
             ))
             if cached is not None:
-                if cached.get("actor_character_id"):
-                    await assert_can_act(session, user_id, cached["actor_character_id"], db,
+                cached_actor = cached.get('actor_character_id') or req.character_id
+                if cached_actor:
+                    await assert_can_act(session, user_id, cached_actor, db,
                                          require_current_turn=False, allow_incapacitated=True)
                 return cached
         if session.combat_active:
@@ -124,14 +127,14 @@ async def _player_action_locked(req, db, user_id):
 
         key = normalize_idempotency_key(req.idempotency_key)
         if req.resolution_id:
-            from services.character_control_service import reconcile_pending_control
-            await reconcile_pending_control(db, session)
             record = require_check(session,req.resolution_id,user_id=user_id)
             if req.character_id and req.character_id != record.actor_character_id:
                 raise HTTPException(409, "续接角色与原检定不一致")
-            await assert_can_act(session,user_id,record.actor_character_id,db,require_current_turn=False)
+            await assert_can_act(session,user_id,record.actor_character_id,db,require_current_turn=False,
+                                 allow_incapacitated=record.phase == 'completed')
             if record.phase == "completed":
-                return record.response
+                from services.exploration_reaction_service import project_saved_exploration_response
+                return project_saved_exploration_response(session, record.response, viewer_user_id=user_id)
             if record.phase != "resolved":
                 raise HTTPException(409,"请先投掷并结算当前检定")
             req = req.model_copy(update={"action_text":continuation_text(record),"action_source":"system_action"})

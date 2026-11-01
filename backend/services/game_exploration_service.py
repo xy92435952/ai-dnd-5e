@@ -215,6 +215,7 @@ async def apply_exploration_output(*, db, session, module, characters, actor, ac
         )
     response = {
         "type": applied.action_type,
+        "actor_character_id": str(actor.id) if actor else None,
         "narrative": applied.narrative,
         "companion_reactions": applied.companion_reactions,
         "dice_display": applied.dice_display,

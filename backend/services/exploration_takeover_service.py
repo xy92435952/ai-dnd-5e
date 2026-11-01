@@ -30,6 +30,7 @@ async def execute_takeover(*, db, session, user_id, request):
         await update_heartbeat(db, session.id, user_id)
     if not await user_can_drive_ai_combat(db, session, user_id):
         raise HTTPException(403, "只有当前 AI 操作者可以触发代演")
+    await reconcile_pending_control(db, session)
     state = read_gameplay_state(session)
     receipt = state.adjudication.takeovers.get(request.request_id or "")
     if receipt and (receipt["user_id"] != user_id or (request.character_id and request.character_id != receipt["character_id"])):
@@ -40,7 +41,8 @@ async def execute_takeover(*, db, session, user_id, request):
             # controller. Being the AI driver does not grant its private result.
             await assert_can_act(session, user_id, receipt['response']['actor_character_id'], db,
                                  require_current_turn=False, allow_incapacitated=True)
-        return receipt["response"]
+        from services.exploration_reaction_service import project_saved_exploration_response
+        return project_saved_exploration_response(session, receipt['response'], viewer_user_id=user_id)
     from services.exploration_activity_service import current_activity, assert_activity_available
     activity = current_activity(session)
     if activity and activity.phase in {'running', 'waiting'}:

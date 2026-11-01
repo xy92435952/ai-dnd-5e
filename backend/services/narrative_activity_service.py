@@ -164,7 +164,12 @@ async def continue_narrative_activity(db, session, actor, row, *, user_id):
         receipt = combat_receipt(session, receipt_key(row))
         if not receipt or receipt.response is None:
             raise HTTPException(409, '活动已经结束，详细回执已过期；请刷新查看当前结果。')
-        return receipt.response
+        from types import SimpleNamespace
+        from services.character_control_service import pending_control_projection
+        from services.exploration_reaction_service import project_saved_exploration_response
+        # A replay is read-only, including after a pending reactor was handed off.
+        view = SimpleNamespace(game_state=await pending_control_projection(db, session))
+        return project_saved_exploration_response(view, receipt.response, viewer_user_id=user_id)
     from services.adjudication_service import assert_no_pending_adjudication
     assert_no_pending_adjudication(session, allow_activity_id=row.id,
                                   allow_resolved_check_id=row.context['origin'].get('check_id'))

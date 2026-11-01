@@ -121,6 +121,38 @@ def pending_exploration_reaction(session: Session) -> dict[str, Any] | None:
     return pending if isinstance(pending, dict) else None
 
 
+def project_saved_exploration_response(session, response, *, viewer_user_id):
+    """Keep historical results immutable; expose only their live choice descendant.
+
+    The saved child receipts establish ancestry. A later unrelated prompt must
+    never be inserted into an old response, even when it belongs to this user.
+    Reading a receipt neither resolves a choice nor advances the world.
+    """
+    projected = deepcopy(response)
+    if 'exploration_reaction_prompt' not in projected:
+        return projected
+    expected = projected.get('exploration_reaction_prompt')
+    expected_id = expected.get('id') if isinstance(expected, dict) else None
+    from services.gameplay_domain import read_gameplay_state
+    receipts = read_gameplay_state(session).adjudication.reactions
+    current = pending_exploration_reaction(session)
+    seen = set()
+    live = None
+    while expected_id and expected_id not in seen:
+        seen.add(expected_id)
+        receipt = receipts.get(expected_id)
+        if receipt:
+            child = (receipt.get('response') or {}).get('exploration_reaction_prompt')
+            expected_id = child.get('id') if isinstance(child, dict) else None
+        else:
+            if current and current.get('id') == expected_id:
+                live = current
+            break
+    projected['exploration_reaction_prompt'] = project_exploration_reaction_prompt(
+        live, viewer_user_id=viewer_user_id)
+    return projected
+
+
 def project_exploration_reaction_prompt(
     prompt: dict[str, Any] | None,
     *,
