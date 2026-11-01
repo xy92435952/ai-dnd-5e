@@ -182,6 +182,20 @@ def validate_dm_output_adjudication(data: dict, state: dict | None = None) -> tu
         data["state_delta"] = delta
 
     needs_check = data.get("needs_check") if isinstance(data.get("needs_check"), dict) else {}
+    # Spell executors and the explicit end-concentration command own casts.
+    # A narration (including an AI companion's sub-delta) cannot mint, replace,
+    # or close a paid spell merely by writing its display name.
+    character_deltas = list(delta.get('characters') or [])
+    for turn in data.get('ai_turns') or []:
+        if isinstance(turn, dict) and isinstance(turn.get('state_delta'), dict):
+            character_deltas.extend(turn['state_delta'].get('characters') or [])
+    for change in character_deltas:
+        if not isinstance(change, dict):
+            continue
+        for key in ('concentration_set', 'concentration_clear'):
+            if key in change:
+                change.pop(key)
+                warnings.append(f'removed model-owned {key}; concentration is resolved by the rules engine')
     if needs_check.get("required"):
         _clear_list_delta(
             delta,

@@ -108,6 +108,9 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
 
+    from services.exploration_concentration_service import end_incapacitated_concentration
+    await end_incapacitated_concentration(db, session, target, result=result)
+
     applicator = StateApplicator(db)
     dice_display = applicator._trap_dice_display(result)
     next_prompt = result.get('next_prompt')

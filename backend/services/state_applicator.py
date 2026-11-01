@@ -28,7 +28,8 @@ from models import Module
 from models.character import Character
 from models.session import Session, CombatState
 from services.campaign_delta import apply_campaign_delta, normalize_campaign_delta
-from services.dnd_rules import apply_character_damage, apply_character_healing, get_effective_hp_max, stabilize_character
+from services.dnd_rules import apply_character_damage, apply_character_healing, stabilize_character
+from services.exploration_concentration_service import end_incapacitated_concentration
 from services.exploration_rules_service import (
     apply_trap_attack_to_target,
     apply_trap_resolution_to_target,
@@ -153,13 +154,13 @@ class StateApplicator:
 
         # ── 应用角色状态变化 ──
         for char_delta in delta.get("characters", []):
-            await self._apply_character_delta(char_delta, char_map, session.id)
+            await self._apply_character_delta(char_delta, char_map, session)
 
         # ── 应用 AI 回合中的状态变化 ──
         for ai_turn in data.get("ai_turns", []):
             sub_delta = ai_turn.get("state_delta", {})
             for char_delta in sub_delta.get("characters", []):
-                await self._apply_character_delta(char_delta, char_map, session.id)
+                await self._apply_character_delta(char_delta, char_map, session)
             for trap_update in sub_delta.get("trap_updates", []):
                 self._apply_trap_update_delta(trap_update, session)
             for trap_delta in sub_delta.get("trap_triggers", []):
@@ -178,6 +179,8 @@ class StateApplicator:
                 self._apply_trap_attack_delta(attack_delta, char_map, ar, session)
             for disarm_delta in sub_delta.get("trap_disarms", []):
                 self._apply_trap_disarm_delta(disarm_delta, char_map, ar, session)
+            for character in present_characters:
+                await end_incapacitated_concentration(self.db, session, character)
             if combat_state:
                 for enemy_delta in sub_delta.get("enemies", []):
                     self._apply_enemy_delta(enemy_delta, session)
@@ -223,6 +226,8 @@ class StateApplicator:
 
         for disarm_delta in delta.get("trap_disarms", []):
             self._apply_trap_disarm_delta(disarm_delta, char_map, ar, session)
+        for character in present_characters:
+            await end_incapacitated_concentration(self.db, session, character)
 
         # ── 位置变化（自然语言战斗中的移动）──
         if combat_state:
@@ -345,16 +350,13 @@ class StateApplicator:
         self,
         delta: dict,
         char_map: dict[str, Character],
-        session_id: str,
+        session: Session,
     ) -> None:
         char_id = str(delta.get("id", ""))
         char = char_map.get(char_id)
         if not char:
             logger.warning(f"state_delta 包含未知角色 ID: {char_id}")
             return
-
-        derived = char.derived or {}
-        hp_max  = get_effective_hp_max(char, derived.get("hp_max", char.hp_current))
 
         # HP 变化（边界保护）
         hp_change = int(delta.get("hp_change", 0))
@@ -363,6 +365,9 @@ class StateApplicator:
                 apply_character_damage(char, abs(hp_change))
             else:
                 apply_character_healing(char, hp_change)
+            # End immediately on falling unconscious, even if this same delta
+            # subsequently revives the character or removes the condition.
+            await end_incapacitated_concentration(self.db, session, char)
 
         # 条件管理
         conditions = set(char.conditions or [])
@@ -371,6 +376,7 @@ class StateApplicator:
         for c in delta.get("conditions_remove", []):
             conditions.discard(c)
         char.conditions = list(conditions)
+        await end_incapacitated_concentration(self.db, session, char)
 
         # 法术位消耗
         slots_used = delta.get("spell_slots_used", {})
@@ -380,12 +386,6 @@ class StateApplicator:
                 current = current_slots.get(slot_level, 0)
                 current_slots[slot_level] = max(0, current - int(count))
             char.spell_slots = current_slots
-
-        # 专注
-        if delta.get("concentration_set") is not None:
-            char.concentration = delta["concentration_set"] or None
-        if delta.get("concentration_clear"):
-            char.concentration = None
 
         # 濒死豁免
         ds_change = delta.get("death_saves")
@@ -400,6 +400,7 @@ class StateApplicator:
                 ds = char.death_saves
             else:
                 char.death_saves = ds
+            await end_incapacitated_concentration(self.db, session, char)
 
         # 鼓舞（inspiration）
         if delta.get("inspiration_gained"):
