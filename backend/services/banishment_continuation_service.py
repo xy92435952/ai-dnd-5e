@@ -16,7 +16,7 @@ from services.combat_core_spell_service import field
 from services.combat_banishment_service import (
     LEDGER_KEY, SOURCE_TYPE, _ledger as combat_ledger, _save_ledger as save_combat_ledger,
     _participants, _owns_marker, _adopt_cast_concentrations, _cast_concentration_intact,
-    _write, _summary, nearest_return_position,
+    _write, _summary, nearest_return_position, _source_for_cast,
 )
 
 LEDGER = '_banishment_continuations'
@@ -34,8 +34,11 @@ def records(session):
         clock = row.get('clock') or {}
         if (type(clock.get('remaining_rounds')) is not int or not 0 <= clock['remaining_rounds'] <= 10
                 or type(clock.get('last_world_tick')) is not int or clock['last_world_tick'] < 0
-                or row.get('phase') not in {'active', 'return_pending', 'finished'}):
+                or row.get('phase') not in {'active', 'return_pending', 'combat_owned', 'finished'}):
             raise HTTPException(409, '世界放逐时钟无效，不能重算持续时间。')
+        if row['phase'] == 'combat_owned' and any(not isinstance(row.get(key), str) or not row[key].strip()
+                for key in ('combat_owner', 'combat_cast_id')):
+            raise HTTPException(409, '放逐的新遭遇归属无效，请保留原记录恢复。')
     return deepcopy(raw)
 
 
@@ -88,16 +91,18 @@ async def handoff_banishments(db, session, combat, *, final_round_elapsed):
     moved = []
     captured = set()
     for cast_id, cast in selected.items():
-        key = json.dumps([str(combat.id), cast_id], separators=(',', ':'))
-        if key in ledger['casts']:
+        source, source_cast_id = _source_for_cast(combat, cast_id, cast)
+        key = cast.get('world_origin_record_id') or json.dumps([str(source.id), source_cast_id], separators=(',', ':'))
+        previous = ledger['casts'].get(key)
+        if previous and (previous['phase'] != 'combat_owned' or previous.get('combat_owner') != str(combat.id)):
             raise HTTPException(409, '放逐记录已有世界所有者，不能重复移交或重置时钟。')
         for target_id, target in cast['targets'].items():
             if target['status'] in LIVE:
-                if target_id not in actors or not _owns_marker(actors[target_id], combat, cast_id):
+                if target_id not in actors or not _owns_marker(actors[target_id], source, source_cast_id):
                     raise HTTPException(409, '放逐目标的原身份缺失，不能删除战斗。')
-                sync_presence(session, combat, cast_id, actors[target_id], target)
+                sync_presence(session, source, source_cast_id, actors[target_id], target)
         origin = next(((session.game_state or {}).get(PRESENCE_LEDGER, {}).get(
-            f'{combat.id}:{cast_id}:{target_id}') for target_id in cast['targets']), None)
+            f'{source.id}:{source_cast_id}:{target_id}') for target_id in cast['targets']), None)
         if origin is None:
             raise HTTPException(409, '放逐原地点缺失，不能猜测世界返场位置。')
         order = [str(turn.get('character_id') or turn.get('id') or '') for turn in combat.turn_order or []]
@@ -109,8 +114,10 @@ async def handoff_banishments(db, session, combat, *, final_round_elapsed):
         elapsed = completed + final_round_elapsed
         remaining = max(0, cast.get('duration_rounds', 10) - elapsed)
         targets_live = any(target['status'] == 'active' for target in cast['targets'].values())
+        saved_cast = deepcopy(cast)
+        saved_cast.pop('world_origin_record_id', None)
         ledger['casts'][key] = {
-            'combat_id': str(combat.id), 'cast_id': cast_id, 'cast': deepcopy(cast),
+            'combat_id': str(source.id), 'cast_id': source_cast_id, 'cast': saved_cast,
             'phase': 'active' if targets_live else 'return_pending',
             'scope': {'scene': origin['origin_scene'], 'location_id': origin['origin_location_id'],
                 'plane': origin['origin_plane']},
@@ -261,14 +268,14 @@ async def advance_world_banishments(db, session, *, end_caster_id=None):
     Pending returns preserve their original mature/early-end decision.
     """
     ledger = records(session)
-    if not any(row['phase'] != 'finished' for row in ledger['casts'].values()):
+    if not any(row['phase'] in LIVE for row in ledger['casts'].values()):
         return []
     from services.long_casting_clock_service import world_tick
     tick = world_tick(session)
     actors, enemies = await _world_actors(db, session, ledger)
     events = []
     for row in ledger['casts'].values():
-        if row['phase'] == 'finished':
+        if row['phase'] not in LIVE:
             continue
         if end_caster_id is not None and row['cast']['caster_id'] != str(end_caster_id):
             continue

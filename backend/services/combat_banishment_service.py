@@ -4,6 +4,7 @@ Callers must authorize/validate the cast and finish saves first. They own the lo
 receipt, turn hooks, log publication and commit; reads never advance this clock.
 """
 from copy import deepcopy
+from types import SimpleNamespace
 
 from fastapi import HTTPException
 from sqlalchemy.orm.attributes import flag_modified
@@ -91,7 +92,8 @@ def _sync_enemies(session, enemies):
 async def _participants(db, session, combat):
     _assert_session(session, combat)
     enemies = list((session.game_state or {}).get('enemies') or [])
-    actors = {str(e['id']): e for e in enemies if e.get('id')}
+    from services.stoneskin_presence_service import retained_entities
+    actors = {str(e['id']): e for e in [*retained_entities(session, enemies), *enemies] if e.get('id')}
     from services.character_roster import CharacterRoster
     for character in await CharacterRoster(db, session).party():
         actors[str(character.id)] = character
@@ -125,6 +127,12 @@ def permanently_banished(entity):
 def _owns_marker(entity, combat, cast_id):
     marker = (field(entity, 'class_resources', {}) or {}).get(RESOURCE_KEY) or {}
     return marker.get('combat_id') == str(combat.id) and marker.get('cast_id') == cast_id
+
+
+def _source_for_cast(combat, cast_id, cast):
+    """Re-entered effects still own their original marker and condition source."""
+    return (SimpleNamespace(id=cast.get('source_combat_id', str(combat.id))),
+        cast.get('source_cast_id', cast_id))
 
 
 def _clock(combat):
@@ -283,26 +291,27 @@ async def begin_banishment(db, *, session, combat, caster_id, target_ids, spell_
     return _summary(cast_id, _ledger(combat)['casts'][cast_id])
 
 
-def _finish_target(target, record, *, session, combat, cast_id, caster_id, positions, mature):
+def _finish_target(target, record, *, session, combat, cast_id, cast, caster_id, positions, mature):
     from services.combat_concentration_effect_service import clear_concentration_sources_from_target
-    if not _owns_marker(target, combat, cast_id):
+    source, source_cast_id = _source_for_cast(combat, cast_id, cast)
+    if not _owns_marker(target, source, source_cast_id):
         raise HTTPException(409, '放逐目标的离场来源不一致，请先恢复原状态。')
     if str(field(target, 'id')) in positions:
         raise HTTPException(409, '离场目标意外出现战场坐标，不能覆盖当前位置。')
     clear_concentration_sources_from_target(target, caster_id=caster_id,
-        spell_name=cast_id, source_type=SOURCE_TYPE)
+        spell_name=source_cast_id, source_type=SOURCE_TYPE)
     resources = dict(field(target, 'class_resources', {}) or {})
     if not record['native_to_current'] and mature:
         record['status'] = 'departed'
-        resources[RESOURCE_KEY] = {'combat_id': str(combat.id), 'cast_id': cast_id, 'status': 'departed'}
+        resources[RESOURCE_KEY] = {'combat_id': str(source.id), 'cast_id': source_cast_id, 'status': 'departed'}
         _write(target, 'class_resources', resources)
         from services.banishment_world_service import sync_presence
-        sync_presence(session, combat, cast_id, target, record)
+        sync_presence(session, source, source_cast_id, target, record)
         return
     point = nearest_return_position(record['origin'], positions, combat.grid_data or {})
     if point is None:
         record['status'] = 'return_pending'
-        resources[RESOURCE_KEY] = {'combat_id': str(combat.id), 'cast_id': cast_id, 'status': 'return_pending'}
+        resources[RESOURCE_KEY] = {'combat_id': str(source.id), 'cast_id': source_cast_id, 'status': 'return_pending'}
     else:
         record.update(status='returned', returned_position=point)
         positions[str(field(target, 'id'))] = point
@@ -313,7 +322,7 @@ def _finish_target(target, record, *, session, combat, cast_id, caster_id, posit
             resources.pop('current_plane', None)
     _write(target, 'class_resources', resources)
     from services.banishment_world_service import sync_presence
-    sync_presence(session, combat, cast_id, target, record)
+    sync_presence(session, source, source_cast_id, target, record)
     return record['status'] == 'returned'
 
 
@@ -330,8 +339,9 @@ async def end_banishments_for_caster(db, *, session, combat, caster_id, reason='
     actors, enemies = await _participants(db, session, combat)
     # Check ownership first; the caller must roll back any raised error.
     for key, cast in selected.items():
+        source, source_cast_id = _source_for_cast(combat, key, cast)
         for target_id, record in cast['targets'].items():
-            if record['status'] == 'active' and (target_id not in actors or not _owns_marker(actors[target_id], combat, key)):
+            if record['status'] == 'active' and (target_id not in actors or not _owns_marker(actors[target_id], source, source_cast_id)):
                 raise HTTPException(409, '放逐目标已缺失，必须保留返场账本。')
     positions = deepcopy(combat.entity_positions or {})
     results = []
@@ -348,7 +358,7 @@ async def end_banishments_for_caster(db, *, session, combat, caster_id, reason='
             if record['status'] != 'active':
                 continue
             record.update(ended_reason=reason, full_duration=mature)
-            if _finish_target(actors[target_id], record, session=session, combat=combat, cast_id=cast_id,
+            if _finish_target(actors[target_id], record, session=session, combat=combat, cast_id=cast_id, cast=cast,
                     caster_id=str(caster_id), positions=positions, mature=mature):
                 returned.append((cast_id, target_id))
         results.append(_summary(cast_id, cast))
@@ -363,6 +373,8 @@ async def end_banishments_for_caster(db, *, session, combat, caster_id, reason='
         at_turn_start=at_turn_start)
     _save_ledger(combat, ledger)
     _sync_enemies(session, enemies)
+    from services.banishment_reentry_service import sync_combat_owned_banishments
+    sync_combat_owned_banishments(session, combat, ledger, actors)
     return results
 
 
@@ -413,7 +425,7 @@ async def retry_banishment_returns(db, *, session, combat, at_turn_start=False):
                 continue
             if target_id not in actors:
                 raise HTTPException(409, '待返场目标已缺失，必须保留返场账本。')
-            if _finish_target(actors[target_id], record, session=session, combat=combat, cast_id=cast_id,
+            if _finish_target(actors[target_id], record, session=session, combat=combat, cast_id=cast_id, cast=cast,
                     caster_id=cast['caster_id'], positions=positions, mature=False):
                 returned.append((cast_id, target_id))
                 changed = True
@@ -427,6 +439,8 @@ async def retry_banishment_returns(db, *, session, combat, at_turn_start=False):
         at_turn_start=at_turn_start)
     _save_ledger(combat, ledger)
     _sync_enemies(session, enemies)
+    from services.banishment_reentry_service import sync_combat_owned_banishments
+    sync_combat_owned_banishments(session, combat, ledger, actors)
     return results
 
 
@@ -451,12 +465,17 @@ async def finish_combat_banishments(db, *, session, combat):
         from services.banishment_world_service import archive_departed_marker, sync_presence
         actors, enemies = await _participants(db, session, combat)
         for cast_id, cast in ledger['casts'].items():
+            if cast.get('world_record_id'):
+                continue
+            source, source_cast_id = _source_for_cast(combat, cast_id, cast)
             for target_id, record in cast['targets'].items():
                 if record['status'] == 'departed' and target_id in actors:
-                    if _owns_marker(actors[target_id], combat, cast_id):
+                    if _owns_marker(actors[target_id], source, source_cast_id):
                         # Upgrade an older combat's completed departure before
                         # removing the only marker that still identifies it.
-                        sync_presence(session, combat, cast_id, actors[target_id], record)
-                    archive_departed_marker(actors[target_id], combat, cast_id)
+                        sync_presence(session, source, source_cast_id, actors[target_id], record)
+                    archive_departed_marker(actors[target_id], source, source_cast_id)
+        from services.banishment_reentry_service import sync_combat_owned_banishments
+        sync_combat_owned_banishments(session, combat, ledger, actors)
         _sync_enemies(session, enemies)
     return finished

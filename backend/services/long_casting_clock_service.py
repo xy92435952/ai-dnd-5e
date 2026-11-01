@@ -204,11 +204,11 @@ async def leave_combat_clock(db, session, combat):
     No missed action credit is invented for a caster whose turn never arrived.
     """
     if combat is None:
-        return
+        return 0
     state = read_gameplay_state(session)
     clock = state.adjudication.combat_clock
     if clock and clock.combat_id == str(combat.id) and clock.closed:
-        return
+        return 0
     if clock and (clock.combat_id != str(combat.id) or clock.round_number != int(combat.round_number or 1)):
         raise HTTPException(409, '结束战斗前需要同步实际轮次。')
     from services.long_casting_counterspell_service import close_counterspell_windows
@@ -224,8 +224,10 @@ async def leave_combat_clock(db, session, combat):
         ('action_used', 'actions_completed', 'bonus_action_used', 'movement_used', 'attacks_made', 'action_surge_used_this_turn'))
         or any(f'combat:{combat.id}:{combat.round_number}:{row.caster_id}' in row.action_credits
                for row in state.adjudication.long_castings.values()))
+    final_elapsed = 0
     if active_round:
         timing = await advance_clock_interval(db, session, f'combat-clock:{combat.id}:final')
+        final_elapsed = timing['elapsed_rounds']
         from services.condition_time_service import advance_ordinary_sources
         from services.condition_period_service import combat_period
         await advance_ordinary_sources(db, session, elapsed_rounds=timing['elapsed_rounds'],
@@ -245,3 +247,13 @@ async def leave_combat_clock(db, session, combat):
     write_gameplay_state(session, state)
     from services.construct_body_service import retain_construct_touch_scene
     await retain_construct_touch_scene(db, session, combat)
+    # Imported effects must not remain assigned to an encounter whose clock is
+    # now closed. Legacy exit callers do not all run the usual spell cleanup.
+    from services.combat_banishment_service import LEDGER_KEY
+    if any(cast.get('world_origin_record_id') and not cast.get('world_record_id')
+            and any(target['status'] in {'active', 'return_pending'} for target in cast['targets'].values())
+            for cast in ((combat.grid_data or {}).get(LEDGER_KEY) or {}).get('casts', {}).values()):
+        from services.banishment_continuation_service import handoff_banishments, advance_world_banishment_clock
+        await handoff_banishments(db, session, combat, final_round_elapsed=final_elapsed)
+        await advance_world_banishment_clock(db, session)
+    return final_elapsed

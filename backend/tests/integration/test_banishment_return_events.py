@@ -84,7 +84,14 @@ async def test_return_records_one_unrolled_event_across_reload_and_reentry(
     assert not {'damage_roll', 'rolled_damage', 'save_result'} & event['hazard'].keys()
     assert hero.hp_current == before[0] and combat.turn_states == before[2]
     if not enemy_caster:
-        assert hero.class_resources == before[1]
+        from services.concentration_identity_service import public_class_resources, INSTANCE_KEY
+        assert public_class_resources(hero) == public_class_resources({'class_resources': before[1]})
+        # Ending the original cast changes its private instance tombstone, not
+        # the player's paid resources; this has been required since E00-4c6.
+        assert hero.concentration is None
+        ended = hero.class_resources[INSTANCE_KEY]
+        assert ended['id'] != before[1][INSTANCE_KEY]['id'] and ended['spell_name'] is None
+        assert ended['ended_spell']['spell_identity']['spell_id'] == '5e_2014:spell:banishment'
     else:
         # Restore the pre-absence location, not the transient location=None
         # marker captured after begin(). All ordinary resources are preserved.

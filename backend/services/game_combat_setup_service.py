@@ -167,6 +167,7 @@ async def init_combat(
 ) -> None:
     """Initialize combat state using DM-specified enemies, module monsters, or a fallback enemy."""
     from services.banishment_world_service import present_in_scene
+    all_characters = list(characters)
     characters = [character for character in characters if present_in_scene(character, session)]
     from services.rest_service import close_hit_dice_window
     close_hit_dice_window(session)
@@ -180,16 +181,26 @@ async def init_combat(
     # a new initiative. Otherwise the final partial round is lost on replacement.
     old_combats = await db.execute(select(CombatState).where(CombatState.session_id == session.id))
     for old_combat in old_combats.scalars().all():
+        from services.combat_banishment_return_hazard_service import has_unfinished_returns
+        if has_unfinished_returns(old_combat):
+            from fastapi import HTTPException
+            raise HTTPException(409, '请先完成原战斗的返场后果，再进入新遭遇。')
         from services.long_casting_clock_service import leave_combat_clock
-        await leave_combat_clock(db, session, old_combat)
+        final_elapsed = await leave_combat_clock(db, session, old_combat)
+        from services.banishment_continuation_service import handoff_banishments
+        await handoff_banishments(db, session, old_combat, final_round_elapsed=final_elapsed)
         await db.delete(old_combat)
     from services.world_entity_reconciliation import npc_for_enemy
     from services.gameplay_domain import read_gameplay_state
     from services.banishment_world_service import AWAY
+    from services.banishment_reentry_service import pending_here, reentry_participants, resume_world_banishments
+    from services.banishment_continuation_service import advance_world_banishment_clock
+    await advance_world_banishment_clock(db, session)
+    characters = [character for character in all_characters if present_in_scene(character, session)]
     world = read_gameplay_state(session)
     present_enemies = [enemy for enemy in enemies
         if not ((npc := npc_for_enemy(world, enemy, enemies)) and npc.state.get('banishment_status') in AWAY)]
-    if enemies and not present_enemies:
+    if enemies and not present_enemies and not pending_here(session):
         from fastapi import HTTPException
         raise HTTPException(409, '这些敌人已被放逐离场，不能重新加入当前战斗。')
     enemies = present_enemies
@@ -207,6 +218,7 @@ async def init_combat(
     enemies = living_enemies
     await reconcile_retained_stoneskin(db, session)
     await retain_encounter_stoneskin(db, session, enemies)
+    characters, enemies = await reentry_participants(db, session, characters, enemies)
     from services.construct_body_service import bind_construct_bodies
     bind_construct_bodies(session, enemies)
     for enemy in enemies:
@@ -228,7 +240,7 @@ async def init_combat(
     initiative_order = roll_initiative(combatants)
     from services.battle_master_service import recover_relentless_at_initiative
     for actor in [*characters, *enemies]:
-        recovery = recover_relentless_at_initiative(actor)
+        recovery = recover_relentless_at_initiative(actor) if present_in_scene(actor, session) else None
         if recovery:
             actor_id = str(actor['id'] if isinstance(actor, dict) else actor.id)
             name = actor.get('name', '战斗大师') if isinstance(actor, dict) else actor.name
@@ -239,14 +251,16 @@ async def init_combat(
                 content=f'{name}在掷先攻时因百折不挠恢复1枚优势骰。',
                 dice_result={'type': 'class_feature', 'actor_id': actor_id, **recovery}))
 
-    positions = _initial_combat_positions(characters, enemies, encounter_template)
+    present_characters = [c for c in characters if present_in_scene(c, session)]
+    present_enemies = [e for e in enemies if present_in_scene(e, session)]
+    positions = _initial_combat_positions(present_characters, present_enemies, encounter_template)
     grid_data = _grid_data_from_encounter_template(encounter_template)
     grid_data.update(_authored_battlefield(module, session.game_state or {}))
-    positions = _authored_start_positions(session.game_state, module, characters, enemies) or positions
+    positions = _authored_start_positions(session.game_state, module, present_characters, present_enemies) or positions
     for enemy in enemies:
         enemy['guard_position'] = dict(positions.get(str(enemy['id'])) or {})
     from services.encounter_objectives import authored_objective
-    objective = authored_objective(module, session.game_state or {}, [str(c.id) for c in characters])
+    objective = authored_objective(module, session.game_state or {}, [str(c.id) for c in present_characters])
     if objective:
         grid_data['_authored_objective'] = objective
         for cell in objective['definition'].get('cells', []):
@@ -299,6 +313,8 @@ async def init_combat(
     from services.stoneskin_service import advance_encounter_stoneskin_time
     await advance_encounter_stoneskin_time(db, session, elapsed_rounds=0)
     await db.flush()
+
+    await resume_world_banishments(db, session, combat)
 
     from services.long_casting_clock_service import enter_combat_clock
     enter_combat_clock(session, combat)
