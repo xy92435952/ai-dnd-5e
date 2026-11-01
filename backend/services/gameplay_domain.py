@@ -36,6 +36,8 @@ def write_gameplay_state(session, state: GameplayState, *, contact_grant_actor: 
 
 def invalidate_physical_scene(session):
     """Movement without a new trusted map cannot retain old touch coordinates."""
+    from services.banishment_continuation_service import invalidate_banishment_geometry
+    invalidate_banishment_geometry(session)
     if not (((session.game_state or {}).get('gameplay') or {}).get('world') or {}).get('physical_scene'):
         return
     state = read_gameplay_state(session)

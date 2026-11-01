@@ -42,14 +42,22 @@ async def on_banishment_concentration_end(db, session, caster_id, spell_name, *,
     metadata = {'spell_name': spell_name, **({'spell_identity': spell_identity} if spell_identity is not None else {})}
     if spell_name is not None and not same_effect_spell(metadata, {'spell_name': 'Banishment'}) and str(spell_name).casefold() not in SPELL_NAMES:
         return []
+    from services.banishment_continuation_service import advance_world_banishments, world_banishment_updates, LEDGER as WORLD_LEDGER
+    if (session.game_state or {}).get(WORLD_LEDGER):
+        from sqlalchemy.orm.attributes import flag_modified
+        session.game_state = {**(session.game_state or {}), 'enemies': enemies}
+        flag_modified(session, 'game_state')
+    world_events = await advance_world_banishments(db, session, end_caster_id=caster_id)
+    _log_events(db, session, world_events)
+    world_updates = await world_banishment_updates(db, session, world_events)
     if not any(is_banished(entity) for entity in [*characters, *enemies]):
-        return []
+        return world_updates
     from sqlalchemy import select
     from models import CombatState
     from sqlalchemy.orm.attributes import flag_modified
     combat = await db.scalar(select(CombatState).where(CombatState.session_id == session.id))
     if not isinstance(combat, CombatState) or not (combat.grid_data or {}).get(LEDGER_KEY):
-        return []
+        return world_updates
     # Preserve damage/HP writes held in the caller's enemy references.
     session.game_state = {**(session.game_state or {}), 'enemies': enemies}
     flag_modified(session, 'game_state')
@@ -62,7 +70,7 @@ async def on_banishment_concentration_end(db, session, caster_id, spell_name, *,
         if fresh is not None and fresh is not enemy:
             enemy.clear()
             enemy.update(deepcopy(fresh))
-    updates = []
+    updates = world_updates
     public = public_banishments(combat)
     for cast in events:
         for row in cast['targets']:

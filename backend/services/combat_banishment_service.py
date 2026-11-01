@@ -146,7 +146,7 @@ def _due(combat, cast):
     return (combat.current_turn_index or 0) >= anchor_index
 
 
-def nearest_return_position(origin, positions, grid):
+def nearest_return_position(origin, positions, grid, *, width=20, height=12):
     """One-square creatures on the existing 20 x 12 board; no path traversal."""
     origin = parse_grid_position(origin)
     if origin is None:
@@ -154,8 +154,8 @@ def nearest_return_position(origin, positions, grid):
     occupied = {(point['x'], point['y']) for value in positions.values()
         if (point := parse_grid_position(value)) is not None}
     candidates = []
-    for y in range(12):
-        for x in range(20):
+    for y in range(height):
+        for x in range(width):
             cell = (grid or {}).get(f'{x}_{y}')
             if ((x, y) in occupied or terrain_kind(cell) in {'wall', 'blocking', 'blocker', 'total_cover'}
                     or isinstance(cell, dict) and cell.get('blocks_movement')):
@@ -323,7 +323,7 @@ async def end_banishments_for_caster(db, *, session, combat, caster_id, reason='
     _assert_session(session, combat)
     ledger = _ledger(combat)
     selected = {key: cast for key, cast in ledger['casts'].items()
-        if cast['caster_id'] == str(caster_id) and (cast_ids is None or key in cast_ids)
+        if not cast.get('world_record_id') and cast['caster_id'] == str(caster_id) and (cast_ids is None or key in cast_ids)
         and any(r['status'] == 'active' for r in cast['targets'].values())}
     if not selected:
         return []
@@ -378,6 +378,8 @@ async def advance_banishments(db, *, session, combat):
         _sync_enemies(session, enemies)
     ending = []
     for cast_id, cast in ledger['casts'].items():
+        if cast.get('world_record_id'):
+            continue
         if not any(r['status'] == 'active' for r in cast['targets'].values()):
             continue
         caster = actors.get(cast['caster_id'])
@@ -403,6 +405,8 @@ async def retry_banishment_returns(db, *, session, combat, at_turn_start=False):
     results = []
     returned = []
     for cast_id, cast in ledger['casts'].items():
+        if cast.get('world_record_id'):
+            continue
         changed = False
         for target_id, record in cast['targets'].items():
             if record['status'] != 'return_pending':
@@ -442,7 +446,7 @@ async def finish_combat_banishments(db, *, session, combat):
     await retry_banishment_returns(db, session=session, combat=combat)
     ledger = _ledger(combat)
     finished = not any(r['status'] in {'active', 'return_pending'}
-        for c in ledger['casts'].values() for r in c['targets'].values())
+        for c in ledger['casts'].values() if not c.get('world_record_id') for r in c['targets'].values())
     if finished:
         from services.banishment_world_service import archive_departed_marker, sync_presence
         actors, enemies = await _participants(db, session, combat)

@@ -124,7 +124,7 @@ def sync_banished_enemy_health(session, enemies):
         _save_ledger(session, saved)
 
 
-def sync_presence(session, combat, cast_id, target, record):
+def sync_presence(session, combat, cast_id, target, record, *, restore_origin=False):
     """Stage world and character changes in the caller's original transaction."""
     from services.world_state_service import current_location_id
     from services.world_entity_reconciliation import npc_for_enemy, unique_enemy_source_id, enemy_world_health
@@ -161,6 +161,9 @@ def sync_presence(session, combat, cast_id, target, record):
     else:
         resources.pop('current_location_id', None)
         resources.update(entry['previous_character_location'])
+        if (restore_origin and 'current_location_id' not in entry['previous_character_location']
+                and current_location_id(session) != entry['origin_location_id']):
+            resources['current_location_id'] = entry['origin_location_id']
         resources.pop('world_presence', None)
     _write(target, 'class_resources', resources)
     if npc:

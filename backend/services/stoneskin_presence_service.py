@@ -14,12 +14,18 @@ from services.spell_effect_identity_service import same_effect_spell
 LEDGER = '_stoneskin_entities'
 
 
-def needed_entities(actors):
+def needed_entities(actors, session=None):
     # Keep the persisted ledger key for old saves. It also owns ordinary timed
     # conditions now; an NPC must not disappear just because Stoneskin expired.
     from services.combat_concentration_effect_service import _source_map, _conditions
     from services.condition_source_clock_service import ordinary
     needed = set()
+    # World Banishment keeps its exact NPC source/recipients alive in the shared
+    # offboard store so ordinary conditions and other effects keep aging too.
+    continuations = (getattr(session, 'game_state', None) or {}).get('_banishment_continuations') or {}
+    for row in continuations.get('casts', {}).values():
+        if row['phase'] != 'finished':
+            needed.update((row['cast']['caster_id'], *row['cast']['targets']))
     for actor in actors:
         if timer := timer_for(actor):
             needed.update((str(field(actor, 'id')), str(timer['target_id'])))
@@ -68,7 +74,7 @@ async def prune_retained(db, session, *, enemies=None):
     from services.character_roster import CharacterRoster
     enemies = (session.game_state or {}).get('enemies', []) if enemies is None else enemies
     actors = [*await CharacterRoster(db, session).party(), *enemies, *retained_entities(session, enemies)]
-    needed = needed_entities(actors)
+    needed = needed_entities(actors, session)
     save_retained(session, {key: row for key, row in ledger.items() if key in needed})
 
 
@@ -106,7 +112,7 @@ async def retain_encounter_stoneskin(db, session, new_enemies):
     world = read_gameplay_state(session)
     actors = [*await CharacterRoster(db, session).party(), *old_enemies,
               *(row['actor'] for row in ledger.values())]
-    needed = needed_entities(actors)
+    needed = needed_entities(actors, session)
     for actor in old_enemies:
         if str(actor['id']) in needed:
             ledger[str(actor['id'])] = {'actor': deepcopy(actor),

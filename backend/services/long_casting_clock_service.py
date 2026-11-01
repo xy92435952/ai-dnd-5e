@@ -188,6 +188,8 @@ async def advance_combat_clock(db, session, combat, *, previous_round):
     await advance_ordinary_sources(db, session, elapsed_rounds=timing['elapsed_rounds'],
         period=combat_period(combat, previous_round), party=True, combat_boundary=True,
         legacy=clock.condition_clock_version is None)
+    from services.banishment_continuation_service import advance_world_banishment_clock
+    await advance_world_banishment_clock(db, session)
     state = read_gameplay_state(session)
     state.adjudication.combat_clock.round_number = combat.round_number
     state.adjudication.combat_clock.condition_clock_version = 1
@@ -229,6 +231,8 @@ async def leave_combat_clock(db, session, combat):
         await advance_ordinary_sources(db, session, elapsed_rounds=timing['elapsed_rounds'],
             period=combat_period(combat), party=True, combat_boundary=True,
             legacy=clock is None or clock.condition_clock_version is None)
+        from services.banishment_continuation_service import advance_world_banishment_clock
+        await advance_world_banishment_clock(db, session)
     state = read_gameplay_state(session)
     for row in state.adjudication.long_castings.values():
         if row.phase in ACTIVE and row.schedule is not None:

@@ -31,6 +31,8 @@ async def advance_world_condition_time(db, session, *, elapsed_rounds, period=No
             changes.append({'target_id': str(member.id), 'removed_conditions': removed})
         changes.extend(await advance_stoneskin_clock(db, session, member,
             elapsed_rounds=elapsed_rounds))
+    from services.banishment_continuation_service import advance_world_banishment_clock
+    await advance_world_banishment_clock(db, session)
     return changes
 
 
