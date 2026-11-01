@@ -7,7 +7,7 @@ const subscribe = callback => {
   return () => window.removeEventListener('long-casting-change', callback)
 }
 const pendingIsTouch = raw => {
-  try { return JSON.parse(raw)?.operation === 'touch' } catch { return false }
+  try { return ['touch', 'search'].includes(JSON.parse(raw)?.operation) } catch { return false }
 }
 const stopReasons = {
   cancelled: '已停止施法，已经经过的时间和使用的资源保留。',
@@ -25,6 +25,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
   const touchScope = `${userId}:${sessionId}:${characterId}`
   const [busy, setBusy] = useState(false)
   const [selected, setSelected] = useState('')
+  const [searchDirection, setSearchDirection] = useState('here')
   const [metamagicChoice, setMetamagicChoice] = useState(null)
   const [sourceChoice, setSourceChoice] = useState(null)
   const learningSource = sourceChoice?.characterId === characterId ? sourceChoice.id : ''
@@ -186,6 +187,20 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
           onClick={() => execute('touch', { target: target.target })}>触摸确认破损（{view.clock.mode === 'combat' ? '动作' : '6 秒'}）</button>
         {metamagic === 'distant' && <small>触摸检查需要实际触及；切换普通或精妙施法，可查看近处的检查目标。</small>}
         <small>可先检查已定位的物件，再施法。步行全程保持触及时会保留接触；远离、跳跃、被移动、目标移位或转交后需重新确认。不会搜索隐藏物件。</small>
+        <details>
+          <summary>看不见目标？摸索身边物件</summary>
+          <p>检查所选方向的一格，不移动；摸到物件后才显示可修补的破损。不会打开容器或直接揭露藏匿目标。</p>
+          <label>摸索方向
+            <select aria-label="摸索方向" value={searchDirection} disabled={blocked}
+              onChange={event => setSearchDirection(event.target.value)}>
+              {Object.entries({here:'当前位置',north:'北侧一格',northeast:'东北一格',east:'东侧一格',southeast:'东南一格',south:'南侧一格',southwest:'西南一格',west:'西侧一格',northwest:'西北一格'})
+                .map(([value,label]) => <option value={value} key={value}>{label}</option>)}
+            </select>
+          </label>
+          {view?.search_disabled_reason && <p>{view.search_disabled_reason}</p>}
+          <button type="button" className="btn-ghost" disabled={blocked || Boolean(view?.search_disabled_reason)}
+            onClick={() => execute('search', {direction:searchDirection})}>摸索所选位置（{view.clock.mode === 'combat' ? '动作' : '6 秒'}）</button>
+        </details>
         <button type="button" className="btn-gold" disabled={blocked || !target || Boolean(view?.start_disabled_reason) || (view?.metamagic || '') !== metamagic || (view?.learning_source || '') !== learningSource}
           onClick={() => execute('start', { spell_name: '5e_2014:spell:mending', target: target.target,
             ...(metamagic ? { metamagic } : {}), ...(learningSource ? { learning_source: learningSource } : {}) })}>开始修复术</button>

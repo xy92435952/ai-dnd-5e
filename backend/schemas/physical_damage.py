@@ -119,6 +119,16 @@ class PhysicalScene(BaseModel):
 class MendingContactPreparation(BaseModel):
     """One explicit tactile inspection, private to its current character."""
     model_config = ConfigDict(extra='forbid', strict=True)
-    target: MendingTarget | MendingWorldTarget
-    target_snapshot: PhysicalBreak
-    contacts: list[CastingContact] = Field(max_length=17)
+    purpose: Literal['inspection', 'search'] = 'inspection'
+    target: MendingTarget | MendingWorldTarget | None = None
+    target_snapshot: PhysicalBreak | None = None
+    contacts: list[CastingContact] = Field(max_length=300)
+
+    @model_validator(mode='after')
+    def inspection_target(self):
+        if self.purpose == 'inspection':
+            if self.target is None or self.target_snapshot is None or len(self.contacts) > 17:
+                raise ValueError('An inspection requires its original break and at most seventeen contacts')
+        elif self.target is not None or self.target_snapshot is not None:
+            raise ValueError('A physical search does not preselect a repairable break')
+        return self

@@ -128,6 +128,13 @@ async def long_casting_view(db, session, caster, combat, *, user_id, offset=0, l
     pending = pending_window(session) if not combat else None
     from services.mending_touch_service import touch_block_reason
     touch_reason = await touch_block_reason(db, session, caster, combat, user_id)
+    search_reason = touch_reason
+    if not search_reason:
+        from services.tactile_search_service import search_geometry
+        try:
+            search_geometry(session, caster, combat)
+        except HTTPException as exc:
+            search_reason = str(exc.detail)
     return {'character_id': str(caster.id), 'known': known,
         'learning_source': learning_source, 'learning_source_options': sources,
         'metamagic': metamagic, 'metamagic_options': choices, 'sorcery_points': points(caster) if learned else 0,
@@ -137,7 +144,7 @@ async def long_casting_view(db, session, caster, combat, *, user_id, offset=0, l
         'targets': targets, 'next_offset': next_offset, 'casting': progress, 'reaction': reaction,
         'reaction_actor_id': pending.counter_window.reactor_id if pending else None,
         'start_disabled_reason': start_reason, 'continue_disabled_reason': reason,
-        'touch_disabled_reason': touch_reason}
+        'touch_disabled_reason': touch_reason, 'search_disabled_reason': search_reason}
 
 
 async def cancel_casting_command(db, session, caster, combat, req):

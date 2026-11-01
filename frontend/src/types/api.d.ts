@@ -1847,6 +1847,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/game/sessions/{session_id}/casting/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search Nearby */
+        post: operations["search_nearby_game_sessions__session_id__casting_search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/game/sessions/{session_id}/casting/start": {
         parameters: {
             query?: never;
@@ -4667,6 +4684,8 @@ export interface components {
             reaction?: components["schemas"]["ExplorationCounterView"] | null;
             /** Reaction Actor Id */
             reaction_actor_id?: string | null;
+            /** Search Disabled Reason */
+            search_disabled_reason?: string | null;
             /** Session Revision */
             session_revision: number;
             /**
@@ -6376,6 +6395,49 @@ export interface components {
              * @default main
              */
             group_id: string;
+        };
+        /** TactileSearch */
+        TactileSearch: {
+            /** Character Id */
+            character_id: string;
+            /** Combat Id */
+            combat_id?: string | null;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "here" | "north" | "northeast" | "east" | "southeast" | "south" | "southwest" | "west" | "northwest";
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
+            /** Expected World Tick */
+            expected_world_tick?: number | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "combat" | "exploration";
+            /** Request Id */
+            request_id: string;
+        };
+        /** TactileSearchResult */
+        TactileSearchResult: {
+            /** Combat Revision */
+            combat_revision: number;
+            /** Elapsed Seconds */
+            elapsed_seconds: number;
+            /** Found Objects */
+            found_objects?: string[];
+            /** Narration */
+            narration: string;
+            /** Request Id */
+            request_id: string;
+            /** Session Revision */
+            session_revision: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "found" | "empty" | "interrupted";
         };
         /** ThirdCasterRules */
         ThirdCasterRules: {
@@ -10027,6 +10089,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LongCastingResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_nearby_game_sessions__session_id__casting_search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TactileSearch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TactileSearchResult"];
                 };
             };
             /** @description Validation Error */

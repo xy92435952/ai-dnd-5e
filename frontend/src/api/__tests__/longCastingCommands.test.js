@@ -12,6 +12,18 @@ function setup() {
 const intent = { spell_name: 'Mending', target: { item_id: 'key', break_id: 'split' } }
 
 describe('durable long casting intent', () => {
+  it('recovers a search with the original direction and clock after reload', async () => {
+    const {api,commands,storage}=setup()
+    api.post.mockRejectedValueOnce(new Error('lost search response'))
+    await expect(commands.run('save','hero','user','search',{direction:'east'})).rejects.toThrow('lost search')
+    const original=api.post.mock.calls[0]
+    expect(original[0]).toBe('/game/sessions/save/casting/search')
+    expect(original[1]).toMatchObject({direction:'east',expected_world_tick:0})
+    expect(original[1]).not.toHaveProperty('target')
+    api.get.mockResolvedValue(current(9))
+    await createLongCastingCommands(api,()=>storage).recover('save','hero','user')
+    expect(api.post.mock.calls[1]).toEqual(original)
+  })
   it('restores the exact touch command after response loss and reload', async () => {
     const { api, commands, storage } = setup()
     api.post.mockRejectedValueOnce(new Error('lost touch response'))

@@ -3,16 +3,23 @@ from dataclasses import dataclass, field
 from hashlib import sha256
 import json
 
-from schemas.physical_damage import CastingContact
+from schemas.physical_damage import CastingContact, TouchPosition
 
 
 @dataclass
 class ContactContext:
     known: list[CastingContact] = field(default_factory=list)
     captured: list[CastingContact] | None = None
+    # Only an explicit, paid tactile search supplies this server-resolved cell.
+    probing: TouchPosition | None = None
 
     def contains(self, contact):
-        return contact is not None and contact in self.known
+        return contact is not None and (contact in self.known or self.probes(contact))
+
+    def probes(self, contact):
+        return contact is not None and self.probing is not None and (
+            contact.destination.x, contact.destination.y) == (self.probing.x, self.probing.y
+            ) and abs(contact.destination.z - self.probing.z) <= 5
 
     def remember(self, contact):
         if contact is not None and self.captured is not None and contact not in self.captured:
@@ -39,7 +46,7 @@ def for_execution(execution):
 def preparation_context(session, caster, target):
     from services.gameplay_domain import read_gameplay_state
     row = read_gameplay_state(session).adjudication.mending_contacts.get(str(caster.id))
-    return ContactContext(known=row.contacts if row and row.target == target else [])
+    return ContactContext(known=row.contacts if row and (row.purpose == 'search' or row.target == target) else [])
 
 
 def invalidate_geometry_contacts(previous, current, *, contact_grant_actor=None, contact_relocations=None):
@@ -55,7 +62,7 @@ def invalidate_geometry_contacts(previous, current, *, contact_grant_actor=None,
             continue  # Only an explicit, validated touch action grants evidence.
         old = previous.adjudication.mending_contacts.get(actor)
         row.contacts = [contact for contact in row.contacts
-            if old and old.target == row.target and old.target_snapshot == row.target_snapshot
+            if old and old.purpose == row.purpose and old.target == row.target and old.target_snapshot == row.target_snapshot
             and retained(actor, contact, old.contacts)]
         if not row.contacts:
             del current.adjudication.mending_contacts[actor]
@@ -123,7 +130,16 @@ async def sync_contacts(db, session):
         try:
             if actor is None:
                 raise HTTPException(409)
-            await locate_mending_target(db, session, actor, row.target, contact_context=current)
+            if getattr(row, 'purpose', None) == 'search':
+                from services.mending_target_service import locate_contact_object
+                for contact in row.contacts:
+                    try:
+                        await locate_contact_object(db, session, actor, contact.target_key, contact_context=current)
+                    except HTTPException as exc:
+                        if exc.status_code not in (400, 409):
+                            raise
+            else:
+                await locate_mending_target(db, session, actor, row.target, contact_context=current)
             kept = [contact for contact in row.contacts if contact in current.captured]
         except HTTPException as exc:
             if exc.status_code not in (400, 409):

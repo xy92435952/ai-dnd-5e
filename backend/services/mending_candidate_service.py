@@ -66,6 +66,6 @@ async def mending_candidates(db, session, caster, *, combat=None, offset=0, limi
                 raise
             continue
         visible.append({'target': target, 'name': located.name, 'description': located.fracture.description,
-            'touch_prepared': bool(contacts.known) and all(row in contacts.captured for row in contacts.known)})
+            'touch_prepared': any(row in contacts.captured for row in contacts.known)})
     visible.sort(key=lambda row: (row['name'], row['target'].model_dump_json()))
     return visible[offset:offset + limit], offset + limit if len(visible) > offset + limit else None

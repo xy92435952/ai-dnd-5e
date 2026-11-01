@@ -8,8 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.deps import get_user_id, get_session_or_404, assert_can_act, broadcast_to_session
 from database import get_db
 from models import Character, CombatState
-from schemas.long_casting_command import MendingStart, MendingTouch, LongCastingStep, LongCastingCancel
-from schemas.long_casting_view import LongCastingView, LongCastingResult, MendingTouchResult
+from schemas.long_casting_command import MendingStart, MendingTouch, TactileSearch, LongCastingStep, LongCastingCancel
+from schemas.long_casting_view import LongCastingView, LongCastingResult, MendingTouchResult, TactileSearchResult
 from schemas.long_casting_reaction import ExplorationCounterChoice
 from services.gameplay_lock import serialized_gameplay_mutation
 
@@ -47,7 +47,10 @@ async def _execute(db, session_id, req, user_id, operation):
     # authoritative ledger too, so every committed spell step advances revisions.
     before = deepcopy(session.game_state)
     try:
-        if operation == 'touch':
+        if operation == 'search':
+            from services.tactile_search_service import search_objects
+            result = await search_objects(db, session, caster, combat, req, user_id=user_id)
+        elif operation == 'touch':
             from services.mending_touch_service import touch_mending_target
             result = await touch_mending_target(db, session, caster, combat, req, user_id=user_id)
         elif operation == 'start':
@@ -97,6 +100,12 @@ async def touch_target(session_id: str, req: MendingTouch, db: AsyncSession = De
 @serialized_gameplay_mutation
 async def continue_casting(session_id: str, req: LongCastingStep, db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
     return await _execute(db, session_id, req, user_id, 'continue')
+
+
+@router.post('/{session_id}/casting/search', response_model=TactileSearchResult)
+@serialized_gameplay_mutation
+async def search_nearby(session_id: str, req: TactileSearch, db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    return await _execute(db, session_id, req, user_id, 'search')
 
 
 @router.post('/{session_id}/casting/cancel', response_model=LongCastingResult)

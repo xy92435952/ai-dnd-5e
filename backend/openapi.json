@@ -5771,6 +5771,17 @@
             ],
             "title": "Reaction Actor Id"
           },
+          "search_disabled_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Search Disabled Reason"
+          },
           "session_revision": {
             "title": "Session Revision",
             "type": "integer"
@@ -10517,6 +10528,139 @@
           "action_text"
         ],
         "title": "SubmitGroupActionRequest",
+        "type": "object"
+      },
+      "TactileSearch": {
+        "additionalProperties": false,
+        "properties": {
+          "character_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Character Id",
+            "type": "string"
+          },
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "direction": {
+            "enum": [
+              "here",
+              "north",
+              "northeast",
+              "east",
+              "southeast",
+              "south",
+              "southwest",
+              "west",
+              "northwest"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
+          "expected_world_tick": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected World Tick"
+          },
+          "mode": {
+            "enum": [
+              "combat",
+              "exploration"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "character_id",
+          "mode",
+          "direction"
+        ],
+        "title": "TactileSearch",
+        "type": "object"
+      },
+      "TactileSearchResult": {
+        "properties": {
+          "combat_revision": {
+            "title": "Combat Revision",
+            "type": "integer"
+          },
+          "elapsed_seconds": {
+            "title": "Elapsed Seconds",
+            "type": "integer"
+          },
+          "found_objects": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 300,
+            "title": "Found Objects",
+            "type": "array"
+          },
+          "narration": {
+            "title": "Narration",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "session_revision": {
+            "title": "Session Revision",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "found",
+              "empty",
+              "interrupted"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "status",
+          "narration",
+          "elapsed_seconds",
+          "session_revision",
+          "combat_revision"
+        ],
+        "title": "TactileSearchResult",
         "type": "object"
       },
       "ThirdCasterRules": {
@@ -16072,6 +16216,58 @@
           }
         },
         "summary": "React To Casting",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/casting/search": {
+      "post": {
+        "operationId": "search_nearby_game_sessions__session_id__casting_search_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TactileSearch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TactileSearchResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Nearby",
         "tags": [
           "game"
         ]

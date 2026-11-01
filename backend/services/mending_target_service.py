@@ -77,7 +77,8 @@ def _perception_source(*objects, owner=None):
             unavailable()
         if item.get('invisible') is True:
             conditions.append('invisible')
-    return {'conditions': conditions}
+    hidden_owner = bool(owner and (owner.get('hidden') if isinstance(owner, dict) else getattr(owner, 'hidden', False)))
+    return {'conditions': conditions, 'hidden': hidden_owner}
 
 
 def _world_perception(entity, caster, *, owner=None):
@@ -85,6 +86,11 @@ def _world_perception(entity, caster, *, owner=None):
             and str(caster.id) in entity.visibility.character_ids):
         unavailable()
     return _perception_source(entity.state, owner=owner)
+
+
+@dataclass
+class LocatedObject:
+    name: str
 
 
 @dataclass
@@ -194,6 +200,10 @@ async def _touch(db, session, caster, entity_id, *, ground=None, range_feet=5, p
         if any(not _reachable(grid, a, b) for a, b in zip(path, path[1:])) or not _reachable(grid, path[-1], path[-1]):
             unavailable()
     if perceived_source is not None:
+        if contact_context and contact_context.probing is not None:
+            from services.dnd_rules import normalize_conditions
+            if perceived_source.get('hidden') or 'hidden' in normalize_conditions(perceived_source.get('conditions') or []):
+                unavailable()
         from services.mending_contact_service import contact_at
         contact = contact_at(session, caster, key=contact_key, holder_id=entity_id,
             combat_id=combat_id, origin=start, destination=end) if range_feet == 5 else None
@@ -211,7 +221,7 @@ async def _touch(db, session, caster, entity_id, *, ground=None, range_feet=5, p
             contact_context.remember(contact)
 
 
-async def _world(db, session, caster, target, require_touch, range_feet, contact_context):
+async def _world(db, session, caster, target, require_touch, range_feet, contact_context, *, physical_only=False):
     state = read_gameplay_state(session)
     entity = state.world.entities.get(target.entity_id)
     if entity is None or entity.id != target.entity_id or entity.kind not in ('object', 'npc'):
@@ -258,6 +268,8 @@ async def _world(db, session, caster, target, require_touch, range_feet, contact
             perceived_source=_world_perception(entity, caster, owner=linked[0] if linked else None),
             contact_context=contact_context, contact_key=f'world:{entity.id}')
     # Never answer a hidden target's break-size/material question before access.
+    if physical_only:
+        return LocatedObject(entity.name)
     damage, fracture = _fracture(entity.physical_damage, target.break_id)
     return LocatedBreak(entity.name, damage, fracture, world_id=entity.id)
 
@@ -272,7 +284,8 @@ async def locate_mending_target(db, session, caster, target, *, require_touch=Tr
     return located
 
 
-async def _locate_target(db, session, caster, target, *, require_touch=True, range_feet=5, contact_context=None):
+async def _locate_target(db, session, caster, target, *, require_touch=True, range_feet=5, contact_context=None,
+                         physical_only=False):
     if isinstance(target, MendingWorldTarget):
         return await _world(db, session, caster, target, require_touch, range_feet, contact_context)
     party = list((await db.scalars(select(Character).where(Character.session_id == session.id))).all())
@@ -319,8 +332,27 @@ async def _locate_target(db, session, caster, target, *, require_touch=True, ran
             await _touch(db, session, caster, str(entry.get('id')), ground=entry, range_feet=range_feet,
                 perceived_source=_perception_source(entry, root, item),
                 contact_context=contact_context, contact_key=f'item:{target.item_id}')
-    damage, fracture = _fracture(item.get('physical_damage'), target.break_id)
     name = item.get('name', '物品')
     if nested:
         name = f'{name}（{root.get("name", "盾牌")}上）'
+    if physical_only:
+        return LocatedObject(name)
+    damage, fracture = _fracture(item.get('physical_damage'), target.break_id)
     return LocatedBreak(name, damage, fracture, owner, bucket, index, pool, nested=nested)
+
+
+async def locate_contact_object(db, session, caster, key, *, contact_context):
+    """Re-use physical access checks without inventing a repairable fracture."""
+    from types import SimpleNamespace
+    kind, _, identity = key.partition(':')
+    if kind == 'world':
+        return await _world(db, session, caster, SimpleNamespace(entity_id=identity), True, 5,
+            contact_context, physical_only=True)
+    if kind == 'item':
+        return await _locate_target(db, session, caster, SimpleNamespace(item_id=identity),
+            contact_context=contact_context, physical_only=True)
+    if kind == 'part':
+        from services.mending_part_service import resolve_part
+        entity, _ = await resolve_part(db, session, caster, identity, contact_context=contact_context)
+        return LocatedObject(entity.name)
+    unavailable()

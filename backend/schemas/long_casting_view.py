@@ -56,6 +56,7 @@ class LongCastingView(BaseModel):
     start_disabled_reason: str | None = None
     continue_disabled_reason: str | None = None
     touch_disabled_reason: str | None = None
+    search_disabled_reason: str | None = None
     reaction: 'ExplorationCounterView | None' = None
     reaction_actor_id: str | None = None
 
@@ -87,6 +88,16 @@ class LongCastingResult(BaseModel):
 class MendingTouchResult(BaseModel):
     request_id: str
     status: Literal['touched', 'interrupted']
+    narration: str
+    elapsed_seconds: int
+    session_revision: int
+    combat_revision: int
+
+
+class TactileSearchResult(BaseModel):
+    request_id: str
+    status: Literal['found', 'empty', 'interrupted']
+    found_objects: list[str] = Field(default_factory=list, max_length=300)
     narration: str
     elapsed_seconds: int
     session_revision: int

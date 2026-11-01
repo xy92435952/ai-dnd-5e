@@ -40,6 +40,10 @@ class MendingTouch(LongCastingContext):
     target: MendingTarget | MendingWorldTarget
 
 
+class TactileSearch(LongCastingContext):
+    direction: Literal['here', 'north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest']
+
+
 class LongCastingCancel(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     request_id: str = Field(min_length=1, max_length=100)

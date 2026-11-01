@@ -20,6 +20,40 @@ beforeEach(() => {
   gameApi.pendingLongCasting.mockReturnValue(null)
 })
 
+it('searches an explicit direction when no visible repair target exists', async () => {
+  gameApi.longCastingView.mockResolvedValue({...idle,targets:[],start_disabled_reason:'材料未就绪'})
+  gameApi.longCastingCommand.mockResolvedValue({result:{narration:'已摸到折断的钥匙。'},
+    view:{...idle,session_revision:1,targets:[{...idle.targets[0],touch_prepared:true}]}})
+  render(<LongCastingPanel {...props} />)
+  fireEvent.click(await screen.findByText('修复术 · 修补物品'))
+  fireEvent.click(screen.getByText('看不见目标？摸索身边物件'))
+  expect(gameApi.longCastingCommand).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByLabelText('摸索方向'),{target:{value:'east'}})
+  fireEvent.click(screen.getByRole('button',{name:'摸索所选位置（6 秒）'}))
+  await waitFor(()=>expect(gameApi.longCastingCommand).toHaveBeenCalledWith('save','hero','user','search',{direction:'east'}))
+  expect(await screen.findByText('已摸到折断的钥匙。')).toBeVisible()
+  expect(screen.getByText('已触摸确认，保持接触时可盲触施法。')).toBeVisible()
+})
+
+it('explains missing geometry without allowing a paid search', async () => {
+  gameApi.longCastingView.mockResolvedValue({...idle,search_disabled_reason:'当前没有可信的站位。'})
+  render(<LongCastingPanel {...props} />)
+  fireEvent.click(await screen.findByText('修复术 · 修补物品'))
+  fireEvent.click(screen.getByText('看不见目标？摸索身边物件'))
+  expect(screen.getByText('当前没有可信的站位。')).toBeVisible()
+  expect(screen.getByRole('button',{name:'摸索所选位置（6 秒）'})).toBeDisabled()
+  expect(gameApi.longCastingCommand).not.toHaveBeenCalled()
+})
+
+it('offers recovery for an uncertain search without submitting on mount', async () => {
+  gameApi.pendingLongCasting.mockReturnValue(JSON.stringify({operation:'search',body:{request_id:'same',direction:'west'}}))
+  gameApi.recoverLongCasting.mockResolvedValue({view:idle,result:{narration:'已取回原摸索结果。'}})
+  render(<LongCastingPanel {...props} />)
+  fireEvent.click(await screen.findByRole('button',{name:'取回检查结果'}))
+  await waitFor(()=>expect(gameApi.recoverLongCasting).toHaveBeenCalledWith('save','hero','user'))
+  expect(gameApi.longCastingCommand).not.toHaveBeenCalled()
+})
+
 it('inspects only after explicit selection even when spell materials are unavailable', async () => {
   gameApi.longCastingView.mockResolvedValue({ ...idle, start_disabled_reason: '材料未就绪' })
   gameApi.longCastingCommand.mockResolvedValue({ result: { narration: '已触摸确认折断的钥匙的破损。' },

@@ -9,7 +9,7 @@ export function createLongCastingCommands(api, storage = () => sessionStorage) {
     if (!raw) return null
     try {
       const saved = JSON.parse(raw)
-      if (['start', 'continue', 'cancel', 'reaction', 'touch'].includes(saved.operation) && saved.body?.request_id && saved.body?.character_id) return raw
+      if (['start', 'continue', 'cancel', 'reaction', 'touch', 'search'].includes(saved.operation) && saved.body?.request_id && saved.body?.character_id) return raw
     } catch { /* A damaged local draft must not prevent reading server progress. */ }
     try { storage().removeItem(id); fallback.delete(id) } catch { fallback.set(id, null) }
     return null
@@ -60,7 +60,7 @@ export function createLongCastingCommands(api, storage = () => sessionStorage) {
           fresh.reaction?.pending_reaction_id !== intent.pending_reaction_id)) {
           throw new Error('当前反制选择已经变化，请刷新后重新选择。')
         }
-        if (!['start', 'reaction', 'touch'].includes(operation) && fresh.casting?.casting_id !== intent.casting_id) {
+        if (!['start', 'reaction', 'touch', 'search'].includes(operation) && fresh.casting?.casting_id !== intent.casting_id) {
           throw new Error('当前施法已经变化，请刷新后重新选择。')
         }
         const command = { operation, body: {
