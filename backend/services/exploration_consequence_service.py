@@ -1,0 +1,133 @@
+"""Resume validated exploration effects in order, inside the owning transaction.
+
+Only a resolved, authorized child choice advances this private cursor. Reading or
+replaying a receipt never runs it, and the original clock/model result is not rerun.
+"""
+from copy import deepcopy
+
+from fastapi import HTTPException
+from sqlalchemy.orm.attributes import flag_modified
+
+from schemas.gameplay import ExplorationConsequences
+from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+from services.state_apply_result import ApplyResult
+
+
+def _steps(data):
+    steps = []
+    def add(kind, rows):
+        steps.extend({'kind': kind, 'payload': deepcopy(row)} for row in rows)
+    delta = data.get('state_delta', {})
+    add('character', delta.get('characters', []))
+    for turn in data.get('ai_turns', []):
+        sub = turn.get('state_delta', {})
+        for kind, key in (('character', 'characters'), ('trap_update', 'trap_updates'),
+                          ('trap_trigger', 'trap_triggers'), ('trap_attack', 'trap_attacks'),
+                          ('trap_disarm', 'trap_disarms')):
+            add(kind, sub.get(key, []))
+        add('ai_log', [{key: value for key, value in turn.items() if key != 'state_delta'}])
+    add('gold', delta.get('gold_changes', []))
+    add('loot', [delta.get('loot_discoveries', [])])
+    for kind, key in (('trap_update', 'trap_updates'), ('trap_trigger', 'trap_triggers'),
+                      ('trap_attack', 'trap_attacks'), ('trap_disarm', 'trap_disarms')):
+        add(kind, delta.get(key, []))
+    # The final scene/campaign/combat transition waits behind every earlier choice.
+    add('finish', [{key: deepcopy(value) for key, value in data.items() if key != 'ai_turns'}])
+    return steps
+
+
+async def apply_exploration_consequences(applicator, session, data, characters, ar, *, actor_user_id, source_action_id):
+    row = ExplorationConsequences(id=source_action_id, steps=_steps(data), cursor=0,
+        character_ids=[str(c.id) for c in characters], actor_user_id=actor_user_id, waiting_prompt_id='')
+    completed_ai_turns = []
+    await _run(applicator, session, row, characters, ar, completed_ai_turns=completed_ai_turns)
+    return completed_ai_turns
+
+
+async def continue_exploration_consequences(applicator, session, *, prompt_id, next_prompt):
+    row = read_gameplay_state(session).adjudication.exploration_consequences
+    if row is None:
+        return None  # Old saves have no queued remainder to reconstruct.
+    if row.waiting_prompt_id != prompt_id:
+        raise HTTPException(409, '探索后果与原选择不一致，请刷新后恢复原选择')
+    if next_prompt:
+        row.waiting_prompt_id = next_prompt['id']
+        _save(session, row)
+        return None
+    from services.character_roster import CharacterRoster
+    from services.banishment_world_service import present_in_scene
+    characters = [c for c in await CharacterRoster(applicator.db, session).party()
+                  if str(c.id) in row.character_ids and present_in_scene(c, session)]
+    ar = ApplyResult()
+    await _run(applicator, session, row, characters, ar)
+    # Keep the original root narrative and actor identity; update actionable UI.
+    last = dict((session.game_state or {}).get('last_turn') or {})
+    last['player_choices'] = ar.player_choices
+    if ar.exploration_reaction_prompt:
+        last['pending_exploration_reaction_id'] = ar.exploration_reaction_prompt['id']
+    else:
+        last.pop('pending_exploration_reaction_id', None)
+    session.game_state = {**(session.game_state or {}), 'last_turn': last}
+    flag_modified(session, 'game_state')
+    return ar
+
+
+def _save(session, row):
+    state = read_gameplay_state(session)
+    state.adjudication.exploration_consequences = row
+    write_gameplay_state(session, state)
+
+
+async def _run(applicator, session, row, characters, ar, *, completed_ai_turns=None):
+    from services.character_control_service import character_operator
+    from services.exploration_concentration_service import end_incapacitated_concentration
+    from services.state_log_service import write_game_logs
+    char_map = {str(c.id): c for c in characters}
+    applicator._reaction_operators = {str(c.id): await character_operator(applicator.db, session, c) for c in characters}
+    for index in range(row.cursor, len(row.steps)):
+        step = row.steps[index]
+        kind, payload = step['kind'], step['payload']
+        if kind == 'character':
+            await applicator._apply_character_delta(payload, char_map, session)
+        elif kind == 'trap_update':
+            applicator._apply_trap_update_delta(payload, session)
+        elif kind == 'trap_trigger':
+            applicator._apply_trap_trigger_delta(payload, char_map, ar, session, actor_user_id=row.actor_user_id)
+        elif kind == 'trap_attack':
+            applicator._apply_trap_attack_delta(payload, char_map, ar, session)
+        elif kind == 'trap_disarm':
+            applicator._apply_trap_disarm_delta(payload, char_map, ar, session, actor_user_id=row.actor_user_id)
+        elif kind == 'gold':
+            await applicator._apply_gold_change(payload, char_map)
+        elif kind == 'loot':
+            if payload:
+                parsed_module = await applicator._get_session_module_content(session)
+                rewards = []
+                for item in payload:
+                    reward = applicator._apply_loot_discovery_delta(item, session, parsed_module)
+                    if reward and reward not in rewards:
+                        rewards.append(reward)
+                if rewards:
+                    ar.narrative += '\n\n【待领取奖励】' + '、'.join(rewards) + '。请在战利品中领取，领取后才计入背包。'
+        elif kind == 'ai_log':
+            ar.dice_display.extend(payload.get('dice_results', []))
+            if completed_ai_turns is not None:
+                completed_ai_turns.append(payload)
+            else:
+                await write_game_logs(applicator.db, session=session, ar=ApplyResult(), full_data={'ai_turns': [payload]})
+        elif kind == 'finish':
+            ar.action_type = payload.get('action_type', 'unknown')
+            ar.player_choices = deepcopy(payload.get('player_choices', []))
+            ar.needs_check = deepcopy(payload.get('needs_check', {'required': False}))
+            await applicator._finish_state_delta(session, payload, characters, None, ar)
+        else:
+            raise HTTPException(409, '探索后果版本不受支持，请先修复存档')
+        if kind in {'trap_trigger', 'trap_attack', 'trap_disarm'}:
+            for character in characters:
+                await end_incapacitated_concentration(applicator.db, session, character)
+        row.cursor = index + 1
+        if ar.exploration_reaction_prompt:
+            row.waiting_prompt_id = ar.exploration_reaction_prompt['id']
+            _save(session, row)
+            return
+    _save(session, None)

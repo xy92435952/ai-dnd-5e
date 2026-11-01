@@ -190,7 +190,19 @@ class CombatCommandReceipt(DomainModel):
     follow_spell_receipt: str | None = None
 
 
+class ExplorationConsequences(DomainModel):
+    """Private, already validated effects waiting behind one exploration choice."""
+    version: Literal[1] = 1
+    id: str
+    steps: list[dict]
+    cursor: int = Field(ge=0)
+    character_ids: list[str]
+    actor_user_id: str | None = None
+    waiting_prompt_id: str
+
+
 class AdjudicationState(DomainModel):
+    exploration_consequences: ExplorationConsequences | None = None
     mending_contacts: dict[str, MendingContactPreparation] = Field(default_factory=dict, max_length=300)
     exploration_reaction_clock: ExplorationReactionClock | None = None
     exploration_activity: ExplorationActivity | None = None

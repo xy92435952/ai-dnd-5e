@@ -116,6 +116,10 @@ class StateApplicator:
 
         delta = data.get("state_delta", {})
 
+        from services.gameplay_domain import read_gameplay_state
+        if read_gameplay_state(session).adjudication.exploration_consequences:
+            raise HTTPException(409, "请先完成当前探索后果，不能开始另一项行动")
+
         # A check declaration is stripped by the validator above. Completed actions
         # may now persist durable world facts and advance the same clock as rests.
         source_action_id = source_action_id or str(uuid4())
@@ -152,6 +156,15 @@ class StateApplicator:
             str(c.id): await character_operator(self.db, session, c) for c in present_characters
         }
 
+        if not session.combat_active and combat_state is None:
+            from services.exploration_consequence_service import apply_exploration_consequences
+            completed_ai_turns = await apply_exploration_consequences(self, session, data, present_characters, ar,
+                actor_user_id=actor_user_id, source_action_id=source_action_id)
+            self._append_session_history(session, ar)
+            # Each AI segment is logged only when its own effects have finished.
+            await self._write_logs(session, ar, {**data, 'ai_turns': completed_ai_turns})
+            return ar
+
         # ── 应用角色状态变化 ──
         for char_delta in delta.get("characters", []):
             await self._apply_character_delta(char_delta, char_map, session)
@@ -178,7 +191,7 @@ class StateApplicator:
                     break
                 self._apply_trap_attack_delta(attack_delta, char_map, ar, session)
             for disarm_delta in sub_delta.get("trap_disarms", []):
-                self._apply_trap_disarm_delta(disarm_delta, char_map, ar, session)
+                self._apply_trap_disarm_delta(disarm_delta, char_map, ar, session, actor_user_id=actor_user_id)
             for character in present_characters:
                 await end_incapacitated_concentration(self.db, session, character)
             if combat_state:
@@ -225,10 +238,22 @@ class StateApplicator:
             self._apply_trap_attack_delta(attack_delta, char_map, ar, session)
 
         for disarm_delta in delta.get("trap_disarms", []):
-            self._apply_trap_disarm_delta(disarm_delta, char_map, ar, session)
+            self._apply_trap_disarm_delta(disarm_delta, char_map, ar, session, actor_user_id=actor_user_id)
         for character in present_characters:
             await end_incapacitated_concentration(self.db, session, character)
 
+        await self._finish_state_delta(session, data, characters, combat_state, ar)
+
+        # ── 写入会话历史 ──
+        self._append_session_history(session, ar)
+
+        # ── 写入 GameLog ──
+        await self._write_logs(session, ar, data)
+
+        return ar
+
+    async def _finish_state_delta(self, session, data, characters, combat_state, ar):
+        delta = data.get("state_delta", {})
         # ── 位置变化（自然语言战斗中的移动）──
         if combat_state:
             for pc in delta.get("position_changes", []):
@@ -334,13 +359,6 @@ class StateApplicator:
         if read_gameplay_state(session).progression.milestones:
             evaluate_milestones(session, await CharacterRoster(self.db, session).party())
 
-        # ── 写入会话历史 ──
-        self._append_session_history(session, ar)
-
-        # ── 写入 GameLog ──
-        await self._write_logs(session, ar, data)
-
-        return ar
 
     # ─────────────────────────────────────────────
     # 角色状态变化
@@ -872,6 +890,8 @@ class StateApplicator:
         char_map: dict[str, Character],
         ar: ApplyResult,
         session: Session,
+        *,
+        actor_user_id: str | None = None,
     ) -> None:
         if not isinstance(delta, dict):
             return
@@ -904,6 +924,7 @@ class StateApplicator:
                 char_map,
                 ar,
                 session,
+                actor_user_id=actor_user_id,
             )
 
     def _trap_disarm_dice_display(self, result: dict) -> dict:

@@ -136,8 +136,28 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         dice_result=dice_display or None,
     ))
 
+    from services.exploration_consequence_service import continue_exploration_consequences
+    continued = await continue_exploration_consequences(applicator, session,
+        prompt_id=pending['id'], next_prompt=next_prompt)
+    combat_triggered = bool(continued and continued.combat_triggered)
+    if continued:
+        next_prompt = continued.exploration_reaction_prompt
+        if continued.narrative or continued.dice_display:
+            db.add(GameLog(session_id=session.id, role='system',
+                content=continued.narrative or '继续结算原探索行动的后续结果。',
+                log_type='narrative', dice_result=continued.dice_display or None))
+        narrative += continued.narrative
+        dice_display = [*dice_display, *continued.dice_display]
+        if combat_triggered:
+            from models import Module
+            from services.character_roster import CharacterRoster
+            from services.game_combat_setup_service import init_combat
+            await init_combat(session=session, initial_enemies=continued.initial_enemies,
+                characters=await CharacterRoster(db, session).party(),
+                module=await db.get(Module, session.module_id), db=db)
+
     next_user = None
-    if session.is_multiplayer and not next_prompt:
+    if session.is_multiplayer and not next_prompt and not session.combat_active:
         from api.ws import _advance_speaker
 
         next_user = await _advance_speaker(
@@ -156,14 +176,16 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         "narrative": narrative,
         "companion_reactions": "",
         "dice_display": dice_display,
-        "player_choices": [],
+        "player_choices": continued.player_choices if continued else [],
         "needs_check": {"required": False},
-        "combat_triggered": False,
+        "combat_triggered": combat_triggered,
         "combat_ended": False,
         "combat_end_result": None,
         "combat_update": None,
         "reaction_effect": reaction_effect,
-        "target_state": result.get("target_state"),
+        "target_state": ({**result['target_state'], 'hp_current': target.hp_current,
+            'conditions': list(target.conditions or []), 'condition_durations': dict(target.condition_durations or {}),
+            'death_saves': target.death_saves, 'concentration': target.concentration} if result.get('target_state') else None),
         "caster_state": char_brief(reactor),
         "exploration_reaction_prompt": next_prompt,
         "errors": [],
@@ -187,7 +209,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         db,
         session,
         session_changed=True,
-        combat_changed=False,
+        combat_changed=combat_triggered,
     )
 
     if session.is_multiplayer:
@@ -199,6 +221,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
             session_revision=revision.session_revision,
             narrative=narrative,
             dice_display=dice_display,
+            combat_triggered=combat_triggered,
         )
         if next_prompt:
             from services.game_exploration_service import _send_exploration_reaction_prompt
@@ -242,6 +265,7 @@ async def _broadcast_exploration_reaction_result(
     session_revision: int,
     narrative: str,
     dice_display: list,
+    combat_triggered: bool = False,
 ) -> None:
     from schemas.ws_events import DMResponded, DMSpeakTurn, RoomStateUpdated
     from services import room_service
@@ -256,7 +280,7 @@ async def _broadcast_exploration_reaction_result(
                 narrative=narrative,
                 companion_reactions="",
                 dice_display=dice_display or [],
-                combat_triggered=False,
+                combat_triggered=combat_triggered,
                 combat_ended=False,
             ).with_revisions(session_revision=session_revision),
         )

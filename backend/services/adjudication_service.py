@@ -141,6 +141,8 @@ def assert_no_pending_adjudication(session, *, allow_rest: bool = False, allow_a
         raise HTTPException(409,"请先完成当前检定及其结果叙述")
     if (session.game_state or {}).get("pending_exploration_reaction"):
         raise HTTPException(409,"请先完成当前反应")
+    if state.adjudication.exploration_consequences:
+        raise HTTPException(409, "请先恢复当前探索后果")
     if state.rests.pending and not allow_rest:
         raise HTTPException(409,"请先确认或取消队伍休息")
 
