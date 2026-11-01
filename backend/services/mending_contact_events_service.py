@@ -59,6 +59,35 @@ def equipment_identities(equipment):
     return identities
 
 
+def forget_removed_equipment_contacts(session, before, after):
+    forget_item_contacts(session, equipment_identities(before) - equipment_identities(after))
+
+
+def forget_relocated_equipment_contacts(session, before, after):
+    """Equipment placement changes, not gold, charges or list ordering."""
+    def placements(equipment):
+        found = {}
+        def add(item, category, parent=None):
+            if not isinstance(item, dict):
+                return
+            identity = item.get('instance_id')
+            # Match occupied_hands and the existing legacy shield convention.
+            equipped = item.get('equipped') is not False if category == 'shield' else bool(item.get('equipped'))
+            if identity:
+                found[str(identity)] = (category, parent, bool(item.get('held')),
+                    equipped, bool(item.get('worn_visible')))
+            if item.get('holy_symbol'):
+                add(item['holy_symbol'], 'holy_symbol', (identity, equipped))
+        equipment = equipment or {}
+        add(equipment.get('shield'), 'shield')
+        for category in ('weapons', 'armor', 'gear'):
+            for item in equipment.get(category, []):
+                add(item, category)
+        return found
+    old, new = placements(before), placements(after)
+    forget_item_contacts(session, {identity for identity, place in old.items() if new.get(identity) != place})
+
+
 def forget_item_contacts(session, identities):
     identities = set(identities)
     if not identities:

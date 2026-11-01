@@ -610,7 +610,7 @@ async def handle_ai_attack_action(
                 from services.combat_ammunition_service import consume_attack_weapon_resource
                 from services.combat_thrown_recovery_service import record_recoverable_thrown_weapon
                 try:
-                    use = consume_attack_weapon_resource(achar, is_ranged=ai_is_ranged)
+                    use = consume_attack_weapon_resource(achar, is_ranged=ai_is_ranged, session=session)
                 except CombatAttackRollError as exc:
                     all_narrations.append(f'{actor_name}：{exc.detail}')
                     break

@@ -86,6 +86,9 @@ async def sell_character_item(
             session = await db.get(Session, char.session_id) if char.session_id else None
             archive_sold_weapon(session, sold[1], char)
     equipment = result["equipment"]
+    from services.mending_contact_events_service import forget_removed_equipment_contacts
+    session = await db.get(Session, char.session_id) if char.session_id else None
+    forget_removed_equipment_contacts(session, char.equipment, equipment)
     char.equipment = equipment
     if item_category == "armor":
         recalculate_character_derived(char, equipment)

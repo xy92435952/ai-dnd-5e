@@ -301,7 +301,7 @@ def consume_enemy_weapon(session, enemy, action):
         if index is None or not items[index].get('equipped'):
             raise CombatAttackRollError(409, '所选武器已不在敌人手中。')
         actor = SimpleNamespace(equipment={'weapons': [items[index]]}, class_resources=enemy.get('class_resources') or {})
-        result = consume_attack_weapon_resource(actor, is_ranged=_action_is_ranged(action), weapon_name=weapon['name']).to_dict()
+        result = consume_attack_weapon_resource(actor, is_ranged=_action_is_ranged(action), weapon_name=weapon['name'], session=session).to_dict()
         items[index:index + 1] = actor.equipment['weapons']
         enemy['equipment'] = {**enemy['equipment'], 'weapons': items}
         recovered = record_recoverable_thrown_weapon(session.game_state, character_id=enemy['id'],

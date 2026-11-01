@@ -246,7 +246,7 @@ async def plan_session_spell_material(db, session, caster, spell, *, enemies=Non
         learning_source=learning_source)
 
 
-def pay_spell_material(caster, plan):
+def pay_spell_material(caster, plan, *, session=None):
     """Apply alongside slot/action payment, under the caller's transaction lock.
 
     Restoring a paid Ready/deferred cast must not call this again. No gold debit
@@ -257,6 +257,8 @@ def pay_spell_material(caster, plan):
     if (field(caster, 'equipment', {}) or {}) != plan.before:
         raise HTTPException(409, '施法材料已改变，请重新确认本次施法。')
     if plan.requirement['consumed']:
+        from services.mending_contact_events_service import forget_removed_equipment_contacts
+        forget_removed_equipment_contacts(session, plan.before, plan.after)
         if isinstance(caster, dict):
             caster['equipment'] = deepcopy(plan.after)
         else:

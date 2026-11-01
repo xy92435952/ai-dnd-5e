@@ -234,7 +234,7 @@ async def confirm_pending_spell(
         )
         caster.spell_slots = new_slots
 
-    pay_spell_material(caster, material_plan)
+    pay_spell_material(caster, material_plan, session=session)
     if material_plan:
         pending['material_cost'] = material_receipt(material_plan)
     concentration_effect_updates: list[dict[str, Any]] = resolution.get('concentration_effect_updates', []) if resolution else []

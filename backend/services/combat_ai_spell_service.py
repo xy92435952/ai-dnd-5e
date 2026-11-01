@@ -522,7 +522,7 @@ async def resolve_ai_spell_action(
         if not is_cantrip and caster and not (ready_cast or {}).get('slot_already_consumed'):
             if not consume_ai_spell_slot(caster, spell_level):
                 return None
-        pay_spell_material(caster, material_plan)
+        pay_spell_material(caster, material_plan, session=session)
         if material_plan or (not is_cantrip and caster and not (ready_cast or {}).get('slot_already_consumed')):
             _persist_enemy_caster_state(
                 session=session,

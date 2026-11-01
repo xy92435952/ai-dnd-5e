@@ -128,6 +128,7 @@ async def update_character_equipment(
         raise HTTPException(exc.status_code, exc.detail) from exc
 
     equipment = result["equipment"]
+    previous_equipment = char.equipment
     char.equipment = equipment
     derived = recalculate_character_derived(char, equipment)
 
@@ -136,6 +137,8 @@ async def update_character_equipment(
         from services.mending_casting_state_service import interrupt_unqualified_mending_casts
         session = await db.get(Session, char.session_id)
         if session:
+            from services.mending_contact_events_service import forget_relocated_equipment_contacts
+            forget_relocated_equipment_contacts(session, previous_equipment, equipment)
             interrupt_unqualified_mending_casts(session, char)
 
     await commit_character_changes(db)
@@ -155,6 +158,11 @@ async def update_character_equipment_bulk(
     user_id: str | None = None,
 ) -> dict:
     char = await load_character_or_404(db, character_id, user_id=user_id, write=True)
+    if char.session_id:
+        from models import Session
+        from services.mending_contact_events_service import forget_relocated_equipment_contacts
+        session = await db.get(Session, char.session_id)
+        forget_relocated_equipment_contacts(session, char.equipment, equipment)
     char.equipment = equipment
     derived = recalculate_character_derived(char, equipment)
 

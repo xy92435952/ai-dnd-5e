@@ -63,7 +63,7 @@ async def resolve_mending(db, session, caster, record):
     located = await locate_mending_target(db, session, caster, record.execution.target,
         range_feet=range_feet(option), contact_context=contacts)
     # Mending has no slot cost and its two lodestones are not consumed.
-    pay_spell_material(caster, plan)
+    pay_spell_material(caster, plan, session=session)
     located.repair(session)
     if located.fracture.required_part_ids:
         from services.mending_part_service import join_parts

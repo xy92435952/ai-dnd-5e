@@ -51,6 +51,7 @@ def consume_attack_weapon_resource(
     *,
     is_ranged: bool,
     weapon_name: str | None = None,
+    session=None,
 ) -> WeaponResourceUse:
     """Consume ammo/thrown inventory for a committed ranged weapon attack."""
     from services.wild_shape_service import natural_weapon
@@ -121,6 +122,8 @@ def consume_attack_weapon_resource(
         equipment["weapons"] = weapons
         character.equipment = equipment
         recoverable_weapon = {**weapon, "quantity": 1, "equipped": False}
+        from services.mending_contact_events_service import forget_item_contacts, item_identities
+        forget_item_contacts(session, item_identities(recoverable_weapon))
         return WeaponResourceUse(
             weapon=dict(weapon),
             weapon_name=weapon_name,

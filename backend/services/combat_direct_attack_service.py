@@ -179,7 +179,7 @@ async def prepare_direct_attack(
     if turn_state.get("being_helped"):
         attack_advantage = True
         turn_state["being_helped"] = False
-    weapon_resource_use = consume_attack_weapon_resource(player, is_ranged=is_ranged)
+    weapon_resource_use = consume_attack_weapon_resource(player, is_ranged=is_ranged, session=session)
     weapon_resource = weapon_resource_use.to_dict() or None
 
     positions = dict(positions_override or combat.entity_positions or {})

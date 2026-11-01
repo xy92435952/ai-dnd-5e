@@ -91,6 +91,8 @@ async def use_character_item(
     equipment = consume_result["equipment"]
     if "uses_remaining" in consume_result:
         result["uses_remaining"] = consume_result["uses_remaining"]
+    from services.mending_contact_events_service import forget_removed_equipment_contacts
+    forget_removed_equipment_contacts(session, char.equipment, equipment)
     char.equipment = equipment
 
     if combat_action is not None:

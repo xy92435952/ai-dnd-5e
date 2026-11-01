@@ -226,6 +226,7 @@ async def prepare_attack_roll(
             turn_state["offhand_weapons"] = [*(turn_state.get("offhand_weapons") or []), *eligible]
         weapon_resource_use = consume_attack_weapon_resource(
             player,
+            session=session,
             is_ranged=is_ranged,
             weapon_name=offhand_weapon.get("name") if offhand_weapon else weapon_name,
         )

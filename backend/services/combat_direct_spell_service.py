@@ -300,7 +300,7 @@ async def cast_direct_spell(
                 raise CombatDirectSpellError(exc.status_code, exc.detail) from exc
             caster.spell_slots = new_slots
 
-    pay_spell_material(caster, material_plan)
+    pay_spell_material(caster, material_plan, session=session)
     if ready_cast:
         spell_name = ready_cast['spell_name']
     if spell.get("concentration"):

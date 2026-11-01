@@ -153,7 +153,7 @@ async def ready_action(
             remaining_slots = new_slots
             slots_remaining = int(new_slots.get(slot_key, 0) or 0)
             slot_already_consumed = True
-        pay_spell_material(actor, material_plan)
+        pay_spell_material(actor, material_plan, session=session)
         concentration_spell_name, concentration_effect_updates = await set_ready_spell_concentration_hold(
             db,
             session,

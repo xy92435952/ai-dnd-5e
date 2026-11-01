@@ -76,7 +76,8 @@ def test_missing_any_mandatory_physical_part_does_not_mutate_equipment(name):
 
 @pytest.mark.parametrize('name', list(COMPOUND_MATERIALS))
 def test_full_hands_cannot_take_unheld_parts_even_with_war_caster(name):
-    actor = caster(*recipe(name), feats=[{'name': 'War Caster'}])
+    actor = caster(*recipe(name), feats=[{'name': 'War Caster'}],
+        char_class='Fighter', subclass='Eldritch Knight', level=19)
     actor['equipment']['weapons'] = [{'name': 'Longsword', 'equipped': True}]
     actor['equipment']['shield'] = {'name': 'Shield', 'equipped': True}
     assert '空手' in material_error(actor, spell(name))

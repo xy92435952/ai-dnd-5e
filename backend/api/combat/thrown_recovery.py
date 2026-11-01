@@ -43,6 +43,9 @@ async def recover_combat_thrown_weapons(
     session.game_state = result["game_state"]
     flag_modified(character, "equipment")
     flag_modified(session, "game_state")
+    from services.mending_contact_events_service import forget_item_contacts, item_identities
+    for entry in result['recovered']:
+        forget_item_contacts(session, item_identities(entry['item']))
 
     if result["recovered"]:
         db.add(GameLog(

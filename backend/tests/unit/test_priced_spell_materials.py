@@ -63,6 +63,7 @@ def test_partial_stack_preserves_units_metadata_and_exact_value():
 
 def test_partial_held_instance_retains_identity_and_remains_usable():
     actor = caster(material('diamond_dust', 12500, held=True, instance_id='powder-1'),
+                   char_class='Fighter', subclass='Eldritch Knight', level=19,
                    equipment={'gear': [material('diamond_dust', 12500, held=True, instance_id='powder-1')],
                               'shield': {'name': 'Shield', 'equipped': True}, 'gold': 777})
     plan = plan_spell_material(actor, spell('Stoneskin'))
@@ -75,7 +76,7 @@ def test_partial_held_instance_retains_identity_and_remains_usable():
 
 
 def test_full_hands_cannot_access_an_unheld_part_of_the_value():
-    actor = caster()
+    actor = caster(char_class='Fighter', subclass='Eldritch Knight', level=19)
     actor['equipment'].update(gear=[material('diamond_dust', 5000, held=True), material('diamond_dust', 5000)],
                               shield={'name': 'Shield', 'equipped': True})
     assert '空手' in material_error(actor, spell('Stoneskin'))
