@@ -7,7 +7,7 @@ from services.combat_movement_actor_service import movement_value
 from services.combat_turn_state_service import get_turn_state
 
 
-def cancel_absent_move(combat, req, actor, frame):
+def cancel_absent_move(combat, req, actor, frame, *, session=None):
     from api.combat.movement import _build_movement_payload
     from services.combat_evasive_service import stop_evasive
     from services.combat_movement_rules_service import StandUpResult
@@ -20,6 +20,8 @@ def cancel_absent_move(combat, req, actor, frame):
     stop = {'reason': 'banished', 'to': None}
     positions = dict(combat.entity_positions or {})
     positions.pop(req.entity_id, None)
+    from services.mending_contact_events_service import forget_displaced_contacts
+    forget_displaced_contacts(session, combat.entity_positions, positions)
     combat.entity_positions = positions
     flag_modified(combat, 'entity_positions')
     stop_evasive(req.entity_id)

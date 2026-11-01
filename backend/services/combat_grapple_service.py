@@ -470,6 +470,7 @@ def _apply_shove_result(
         return f"💥 {player_name} 成功推倒 {target_name}！{target_name} 陷入倒地状态！"
 
     _push_target_away(
+        session=session,
         combat=combat,
         player_id=player_id,
         target_id=target_id,
@@ -515,6 +516,7 @@ def _add_condition_to_grapple_target(
 def _push_target_away(
     *,
     combat,
+    session=None,
     player_id: str,
     target_id: str,
     flag_modified_func: Callable[[Any, str], None],
@@ -533,5 +535,7 @@ def _push_target_away(
         "x": max(0, min(19, push_x)),
         "y": max(0, min(11, push_y)),
     }
+    from services.mending_contact_events_service import forget_displaced_contacts
+    forget_displaced_contacts(session, combat.entity_positions, positions)
     combat.entity_positions = positions
     flag_modified_func(combat, "entity_positions")

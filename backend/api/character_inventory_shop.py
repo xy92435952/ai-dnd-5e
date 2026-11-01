@@ -128,6 +128,10 @@ async def transfer_character_item(
     except InventoryError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
 
+    from models import Session
+    from services.mending_contact_events_service import equipment_identities, forget_item_contacts
+    session = await db.get(Session, source.session_id)
+    forget_item_contacts(session, equipment_identities(source.equipment) - equipment_identities(result["source_equipment"]))
     source.equipment = result["source_equipment"]
     target.equipment = result["target_equipment"]
     await commit_character_changes(db)

@@ -104,6 +104,8 @@ def change_holy_symbol(*, session, combat, entity, req, others=()):
         gear.insert(min(req.item_index, len(gear)), changed)
     equipment['gear'] = gear
     _write_equipment(entity, equipment)
+    from services.mending_contact_events_service import forget_item_contacts
+    forget_item_contacts(session, {changed["instance_id"]})
     if combat is not None: save_turn_state(combat, entity.id, turn_state)
     names = {'shield':'固定在盾牌上', 'worn_visible':'佩戴在显眼处', 'stowed':'收入背包'}
     return {'equipment':equipment, 'item_id':changed['instance_id'], 'placement':req.placement,

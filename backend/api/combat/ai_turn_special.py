@@ -279,6 +279,7 @@ async def _apply_recharge_damage_to_target(
             if condition_result.get("concentration_effect_updates"):
                 target_state["concentration_effect_updates"] = condition_result["concentration_effect_updates"]
         forced_movement = _apply_recharge_forced_movement(
+            session=session,
             combat=combat,
             actor_id=actor_id,
             target_id=str(target_character.id),
@@ -327,6 +328,7 @@ async def _apply_recharge_damage_to_target(
     )
     target_state = {**injury['target_state'], **_enemy_target_state(target_enemy)}
     forced_movement = _apply_recharge_forced_movement(
+        session=session,
         combat=combat,
         actor_id=actor_id,
         target_id=str(target_enemy.get("id")),
@@ -487,6 +489,7 @@ def _public_recharge_ability_payload(ability: dict[str, Any]) -> dict[str, Any]:
 def _apply_recharge_forced_movement(
     *,
     combat,
+    session=None,
     actor_id: str,
     target_id: str,
     target_name: str,
@@ -585,6 +588,8 @@ def _apply_recharge_forced_movement(
 
     if steps > 0:
         positions[str(target_id)] = dict(current)
+        from services.mending_contact_events_service import forget_displaced_contacts
+        forget_displaced_contacts(session, combat.entity_positions, positions)
         combat.entity_positions = positions
         _safe_flag_modified(combat, "entity_positions")
 

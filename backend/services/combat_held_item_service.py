@@ -162,6 +162,8 @@ def drop_held_item(*, session, combat, entity, item_id, source='disarm'):
     session.game_state = state
     flag_modified(session, 'game_state')
     _persist_enemy(session, entity)
+    from services.mending_contact_events_service import forget_item_contacts, item_identities
+    forget_item_contacts(session, item_identities(item))
     return {'dropped': True, 'item_id': item_id, 'ground_item_id': entry['id'],
         'name': item['name'], 'position': position, 'category': category}
 
@@ -273,6 +275,8 @@ def change_item_hold(*, session, combat, entity, category, item_index, expected_
     _assert_unique_ids(equipment)
     _write_equipment(entity, equipment)
     _persist_enemy(session, entity)
+    from services.mending_contact_events_service import forget_item_contacts, item_identities
+    forget_item_contacts(session, item_identities(changed))
     if combat is not None:
         save_turn_state(combat, _read(entity, 'id'), turn_state)
     return {'item_id': changed['instance_id'], 'name': expected_name, 'held': held, 'cost': cost,
@@ -331,6 +335,8 @@ def pickup_ground_item(*, session, combat, entity, ground_item_id, others=(), al
     session.game_state = state
     flag_modified(session, 'game_state')
     _persist_enemy(session, entity)
+    from services.mending_contact_events_service import forget_item_contacts, item_identities
+    forget_item_contacts(session, item_identities(item))
     save_turn_state(combat, _read(entity, 'id'), turn_state)
     return {'picked_up': True, 'ground_item_id': ground_item_id, 'item_id': item['instance_id'],
         'name': item['name'], 'cost': cost, 'equipment': equipment, 'turn_state': get_turn_state(combat, _read(entity, 'id'))}

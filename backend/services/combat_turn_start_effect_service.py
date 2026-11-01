@@ -39,7 +39,7 @@ async def resolve_turn_start_confusion(db, *, session, combat, entity_id):
         save_turn_start_effects(combat, confusion_complete=True)
         return None
     previous = get_turn_state(combat, entity_id).get('confusion_turn')
-    result = apply_confusion_turn_start(combat, entity_id, actor)
+    result = apply_confusion_turn_start(combat, entity_id, actor, session=session)
     if result:
         name = field(actor, 'name', entity_id)
         if not previous or previous.get('turn_token') != result['turn_token']:

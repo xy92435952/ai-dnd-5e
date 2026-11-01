@@ -69,7 +69,7 @@ async def touch_mending_target(db, session, actor, combat, req, *, user_id):
         state = read_gameplay_state(session)
         state.adjudication.mending_contacts[str(actor.id)] = MendingContactPreparation(
             target=req.target, target_snapshot=before.fracture, contacts=contacts.captured)
-        write_gameplay_state(session, state)
+        write_gameplay_state(session, state, contact_grant_actor=str(actor.id))
         elapsed, interrupted = 0, False
         if combat:
             from services.combat_turn_state_service import get_turn_state, save_turn_state
@@ -96,7 +96,7 @@ async def touch_mending_target(db, session, actor, combat, req, *, user_id):
         if not interrupted and after_contacts.captured:
             state.adjudication.mending_contacts[str(actor.id)] = MendingContactPreparation(
                 target=req.target, target_snapshot=after.fracture, contacts=after_contacts.captured)
-        write_gameplay_state(session, state)
+        write_gameplay_state(session, state, contact_grant_actor=str(actor.id))
         result = {'request_id': req.request_id, 'status': 'interrupted' if interrupted else 'touched',
             'elapsed_seconds': elapsed, 'narration': '检查时目标或场景已变化，未保留接触；已经经过的时间保留。'
                 if interrupted else f'已触摸确认{before.name}的破损。位置和持有者不变时，看不见也可以开始修复。'}

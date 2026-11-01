@@ -270,6 +270,8 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
             result['stop_reason'] = 'banished'
             positions = dict(combat.entity_positions or {})
             positions.pop(str(movement_value(actor, 'id', None)), None)
+            from services.mending_contact_events_service import forget_displaced_contacts
+            forget_displaced_contacts(session, combat.entity_positions, positions)
             combat.entity_positions = positions
             flag_modified(combat, 'entity_positions')
             break
@@ -371,6 +373,8 @@ async def execute_reaction_movement(db, *, session, combat, actor, path, protect
             if result['cost_ft'] + cost > min(plan['budget_ft'], context['budget']):
                 result['stop_reason'] = 'speed_reduced'
                 break
+            from services.mending_contact_events_service import forget_displaced_contacts
+            forget_displaced_contacts(session, combat.entity_positions, after)
             combat.entity_positions = after
             flag_modified(combat, 'entity_positions')
             result['path'].append(dict(point))

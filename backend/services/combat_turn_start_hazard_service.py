@@ -156,7 +156,7 @@ async def resume_turn_start_hazard(db, *, session, combat, character, req, conti
     if (str(current.get('character_id')) != owner_id
             or not hazard_position_matches(combat, character, continuation)):
         raise HTTPException(409, '回合开始危险豁免的角色或位置已经改变，请刷新。')
-    clear_absent_hazard_position(combat, character)
+    clear_absent_hazard_position(combat, character, session=session)
     from services.combat_hazard_concentration_service import apply_hazard_with_concentration
     result, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
         character=character, continuation=continuation, save=save, req=req)

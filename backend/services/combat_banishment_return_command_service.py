@@ -348,7 +348,7 @@ async def resume_return_command_hazard(db, *, session, combat, character, req, c
     validate_return_choice(combat, character, req, continuation)
     if not hazard_position_matches(combat, character, continuation):
         raise HTTPException(409, '返场危险的位置已经改变，请刷新。')
-    clear_absent_hazard_position(combat, character)
+    clear_absent_hazard_position(combat, character, session=session)
     result, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
         character=character, continuation=continuation, save=save, req=req)
     save_return_hazard(db, session, combat, continuation['return_event_id'], result=result, prompt=prompt)

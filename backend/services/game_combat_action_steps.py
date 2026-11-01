@@ -59,6 +59,8 @@ def execute_move_action(
     if not result:
         return move_remaining
 
+    from services.mending_contact_events_service import forget_displaced_contacts
+    forget_displaced_contacts(session, positions, {**positions, player_id: {"x": result["x"], "y": result["y"]}})
     positions[player_id] = {"x": result["x"], "y": result["y"]}
     combat_state.entity_positions = positions
     turn_state["movement_used"] += result["steps"]
@@ -233,7 +235,9 @@ def execute_attack_action(
         action_results.append(f"攻击 {target_enemy.get('name', '敌人')} 未命中（d20={d20}）")
 
     state["enemies"] = enemies
-    session.game_state = dict(state)
+    # Earlier actions may have replaced the authoritative gameplay ledger.
+    # This attack owns the enemy update, not the caller's pre-move snapshot.
+    session.game_state = {**(session.game_state or {}), "enemies": enemies}
     try:
         flag_modified(session, "game_state")
     except Exception:

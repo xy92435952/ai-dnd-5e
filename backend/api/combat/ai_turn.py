@@ -393,7 +393,7 @@ async def _ai_combat_turn_locked(
             resume_attack=resume_attack, user_id=user_id)
         return await _broadcast_ai_turn_result(session, combat, db, response, user_id, decision=resume_attack.get('decision'))
 
-    confusion_turn = apply_confusion_turn_start(combat, actor_id, actor_rule_state)
+    confusion_turn = apply_confusion_turn_start(combat, actor_id, actor_rule_state, session=session)
     if confusion_turn and confusion_turn.get("outcome") != "act_normally":
         had_confusion_attack = bool(confusion_turn.get("attack"))
         confusion_attack = await resolve_confusion_random_melee_attack(

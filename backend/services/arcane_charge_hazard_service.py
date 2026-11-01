@@ -24,7 +24,7 @@ async def resume_arcane_charge_hazard(db, *, session, combat, character, req, co
     if (not state.get('arcane_charge_used') or str(current.get('character_id')) != str(character.id)
             or not hazard_position_matches(combat, character, continuation)):
         raise HTTPException(409, '奥能冲锋的落点或所属回合已经改变，请刷新。')
-    clear_absent_hazard_position(combat, character)
+    clear_absent_hazard_position(combat, character, session=session)
     from services.combat_hazard_concentration_service import apply_hazard_with_concentration, refresh_hazard_receipts
     hazard, prompt = await apply_hazard_with_concentration(db, session=session, combat=combat,
         character=character, continuation=continuation, save=save, req=req)

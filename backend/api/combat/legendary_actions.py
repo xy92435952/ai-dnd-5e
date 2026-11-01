@@ -827,6 +827,7 @@ async def _resolve_legendary_save_target(
                 target_state = _enemy_target_state(target_enemy)
 
     forced_movement = _apply_legendary_forced_movement(
+        session=session,
         combat=combat,
         actor_id=actor_id,
         target_id=target_id,
@@ -1096,6 +1097,7 @@ def _legendary_movement_tiles(
 def _apply_legendary_forced_movement(
     *,
     combat,
+    session=None,
     actor_id: str,
     target_id: str,
     target_name: str,
@@ -1195,6 +1197,8 @@ def _apply_legendary_forced_movement(
 
     if steps > 0:
         positions[str(target_id)] = dict(current)
+        from services.mending_contact_events_service import forget_displaced_contacts
+        forget_displaced_contacts(session, combat.entity_positions, positions)
         combat.entity_positions = positions
         flag_modified(combat, "entity_positions")
 

@@ -13,12 +13,14 @@ def hazard_position_matches(combat, character, continuation):
     return live == continuation['position'] or (live is None and is_banished(character))
 
 
-def clear_absent_hazard_position(combat, character):
+def clear_absent_hazard_position(combat, character, *, session=None):
     """Called only after the original standalone hazard position was validated."""
     if is_banished(character) and str(character.id) in (combat.entity_positions or {}):
         from sqlalchemy.orm.attributes import flag_modified
         positions = dict(combat.entity_positions)
         positions.pop(str(character.id))
+        from services.mending_contact_events_service import forget_displaced_contacts
+        forget_displaced_contacts(session, combat.entity_positions, positions)
         combat.entity_positions = positions
         flag_modified(combat, 'entity_positions')
 

@@ -194,6 +194,8 @@ async def apply_core_spell(db, *, kind, caster_id, spell_level, enemies, target_
         positions = dict(combat.entity_positions or {})
         before = positions[str(caster_id)]
         positions[str(caster_id)] = point
+        from services.mending_contact_events_service import forget_displaced_contacts
+        forget_displaced_contacts(session, combat.entity_positions, positions)
         combat.entity_positions = positions
         flag_modified(combat, 'entity_positions')
         # Teleporting out of reach ends grapples, without movement/OA costs.

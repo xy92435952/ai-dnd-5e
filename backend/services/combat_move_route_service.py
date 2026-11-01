@@ -200,7 +200,7 @@ async def execute_move_route(session_id, req, db, user_id, *, continuation, exec
         from services.combat_banishment_return_ready_spell_service import finish_absent_ready_returns
         continuation['ready_actions'] = await finish_absent_ready_returns(db, session, combat,
             req.entity_id, continuation.get('depth', 0), continuation.get('ready_actions') or [])
-        response = cancel_absent_move(combat, req, actor, continuation)
+        response = cancel_absent_move(combat, req, actor, continuation, session=session)
         if continuation.get('route'):
             response = _merge(response, continuation['route'], req)
         response['narration'] = '移动者已离场，剩余路线取消；保留已经走过的距离及消耗。'

@@ -234,6 +234,8 @@ class StateApplicator:
                     x, y = new_pos.get("x", 0), new_pos.get("y", 0)
                     if 0 <= x < 20 and 0 <= y < 12:
                         positions[eid] = {"x": x, "y": y}
+                        from services.mending_contact_events_service import forget_displaced_contacts
+                        forget_displaced_contacts(session, combat_state.entity_positions, positions)
                         combat_state.entity_positions = positions
                         logger.info(f"位置变化: {eid[:8]} → ({x},{y}) | {pc.get('reason','')}")
 

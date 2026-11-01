@@ -399,6 +399,8 @@ async def _execute_combat_move_segment(
     if not resume_ready:
         positions = apply_grapple_drag_positions(positions, grapple_drag)
         positions[str(req.entity_id)] = destination
+        from services.mending_contact_events_service import forget_displaced_contacts
+        forget_displaced_contacts(session, combat.entity_positions, positions)
         combat.entity_positions = positions
         flag_modified(combat, 'entity_positions')
         air_step = (route_context or {}).get('air_step')

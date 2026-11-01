@@ -208,6 +208,8 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
             identity, depth, result['ready_action_results'])
         positions = dict(combat.entity_positions or {})
         positions.pop(identity, None)
+        from services.mending_contact_events_service import forget_displaced_contacts
+        forget_displaced_contacts(session, combat.entity_positions, positions)
         combat.entity_positions = positions
         flag_modified(combat, 'entity_positions')
         result['blocked_by'] = 'banished'
@@ -232,6 +234,8 @@ async def advance_pushing(db, *, session, combat, pending, enemies, target_state
             if any(str(other) != identity and pos == point for other, pos in combat.entity_positions.items()):
                 result['blocked_by'] = 'occupied'
                 break
+            from services.mending_contact_events_service import forget_displaced_contacts
+            forget_displaced_contacts(session, combat.entity_positions, {**combat.entity_positions, identity: dict(point)})
             combat.entity_positions = {**combat.entity_positions, identity: dict(point)}
             flag_modified(combat, 'entity_positions')
             result['path'].append(dict(point))

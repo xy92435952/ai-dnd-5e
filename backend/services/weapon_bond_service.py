@@ -249,6 +249,8 @@ async def recall_bound_weapon(db, *, session, character, weapon_id, combat=None,
     if session:
         session.game_state = state
         flag_modified(session, 'game_state')
+    from services.mending_contact_events_service import forget_item_contacts
+    forget_item_contacts(session, {weapon_id})
     if combat:
         from services.combat_turn_state_service import save_turn_state
         turn_state['bonus_action_used'] = True

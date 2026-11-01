@@ -230,6 +230,8 @@ async def begin_banishment(db, *, session, combat, caster_id, target_ids, spell_
         positions.pop(target_id)
         from services.banishment_world_service import sync_presence
         sync_presence(session, combat, cast_id, target, record)
+    from services.mending_contact_events_service import forget_displaced_contacts
+    forget_displaced_contacts(session, combat.entity_positions, positions)
     _write(combat, 'entity_positions', positions)
     _release_physical_links(actors, set(target_ids))
     _sync_enemies(session, enemies)
@@ -312,6 +314,8 @@ async def end_banishments_for_caster(db, *, session, combat, caster_id, reason='
         results.append(_summary(cast_id, cast))
     if concentration_intact:
         _write(caster, 'concentration', None)
+    from services.mending_contact_events_service import forget_displaced_contacts
+    forget_displaced_contacts(session, combat.entity_positions, positions)
     _write(combat, 'entity_positions', positions)
     from services.combat_banishment_return_event_service import capture_return_events
     capture_return_events(combat, session=session, ledger=ledger, actors=actors, returned=returned,
@@ -367,6 +371,8 @@ async def retry_banishment_returns(db, *, session, combat, at_turn_start=False):
                 changed = True
         if changed:
             results.append(_summary(cast_id, cast))
+    from services.mending_contact_events_service import forget_displaced_contacts
+    forget_displaced_contacts(session, combat.entity_positions, positions)
     _write(combat, 'entity_positions', positions)
     from services.combat_banishment_return_event_service import capture_return_events
     capture_return_events(combat, session=session, ledger=ledger, actors=actors, returned=returned,

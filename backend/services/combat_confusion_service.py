@@ -38,6 +38,7 @@ def apply_confusion_turn_start(
     entity_id: str,
     actor: dict | object | None,
     *,
+    session=None,
     d10_value: int | None = None,
     direction_index: int | None = None,
     rng: random.Random | None = None,
@@ -80,6 +81,7 @@ def apply_confusion_turn_start(
             combat,
             entity_id,
             turn_state,
+            session=session,
             direction_index=direction_index,
             rng=rng,
         )
@@ -502,6 +504,7 @@ def _apply_random_movement(
     entity_id: str,
     turn_state: dict[str, Any],
     *,
+    session=None,
     direction_index: int | None,
     rng: random.Random,
 ) -> dict[str, Any]:
@@ -534,6 +537,8 @@ def _apply_random_movement(
 
     destination = {"x": x, "y": y}
     positions[entity_id] = destination
+    from services.mending_contact_events_service import forget_displaced_contacts
+    forget_displaced_contacts(session, combat.entity_positions, positions)
     combat.entity_positions = positions
     _flag_modified(combat, "entity_positions")
     return {

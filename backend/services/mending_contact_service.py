@@ -42,10 +42,19 @@ def preparation_context(session, caster, target):
     return ContactContext(known=row.contacts if row and row.target == target else [])
 
 
-def invalidate_geometry_contacts(previous, current):
+def invalidate_geometry_contacts(previous, current, *, contact_grant_actor=None):
     """Every trusted exploration write forgets a displaced contact permanently."""
     # A continuation may still hold an older record while a world event writes
     # new state. It must not restore contact that a preceding write invalidated.
+    for actor, row in list(current.adjudication.mending_contacts.items()):
+        if actor == contact_grant_actor:
+            continue  # Only an explicit, validated touch action grants evidence.
+        old = previous.adjudication.mending_contacts.get(actor)
+        row.contacts = [contact for contact in row.contacts
+            if old and old.target == row.target and old.target_snapshot == row.target_snapshot
+            and contact in old.contacts]
+        if not row.contacts:
+            del current.adjudication.mending_contacts[actor]
     for identity, record in current.adjudication.long_castings.items():
         old = previous.adjudication.long_castings.get(identity)
         if record.execution and old and old.execution and old.execution.version >= 5:
