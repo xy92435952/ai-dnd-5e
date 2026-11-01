@@ -57,6 +57,14 @@ def third_caster_spell_access_error(character, spell_name, spell, slot_level):
     except ValueError as exc:
         return str(exc)
     names = {index.canonical(name).casefold() for name in (spell_name, spell.get('name'), spell.get('name_en')) if name}
+    if spell.get('level') == 0:
+        from services.cantrip_source_service import source_options
+        from fastapi import HTTPException
+        try:
+            if source_options(character, spell_name):
+                return None
+        except (HTTPException, ValueError, TypeError) as exc:
+            return str(getattr(exc, 'detail', exc))
     learned = read('cantrips', []) if spell.get('level') == 0 else read('known_spells', [])
     if names.intersection(index.canonical(name).casefold() for name in learned or []):
         return None

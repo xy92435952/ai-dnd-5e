@@ -1,0 +1,7 @@
+.racial-cantrip-choice { min-width: 0; margin-block: 1rem; }
+.racial-cantrip-choice label { display: grid; gap: .5rem; }
+.racial-cantrip-choice select { width: 100%; max-width: 100%; min-height: 44px; }
+.racial-cantrip-choice p { line-height: 1.6; overflow-wrap: anywhere; }
+.racial-cantrip-learning-panel { padding: 1rem; margin: 1rem 0; line-height: 1.6; }
+.racial-cantrip-learning-panel h2 { margin: 0 0 .5rem; font-size: 1.1rem; }
+.racial-cantrip-learning-panel p { margin: .4rem 0; overflow-wrap: anywhere; }

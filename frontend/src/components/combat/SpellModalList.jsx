@@ -74,6 +74,7 @@ export default function SpellModalList({
                     : <SpellIcon size={12} className="spell-modal-list-icon is-damage" />}
                 {spell.name}
                 {isCantrip && <span className="spell-modal-list-cantrip">戏法</span>}
+                {spell.learning_source === 'racial:high_elf' && <span className="spell-modal-list-cantrip">高等精灵 · 智力</span>}
               </span>
               {spellOutput && <span className="spell-modal-list-output">{spellOutput}</span>}
             </div>

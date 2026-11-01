@@ -174,7 +174,9 @@ async def prepare_spell_roll(
         spell_range_ft=spell.get("range", 0),
     )
 
-    ability_context = build_spell_ability_context(get_effective_derived(caster))
+    from services.cantrip_source_service import bind_spell, spell_derived, CAST_KEY
+    spell = bind_spell(caster, spell, spell_name=spell_name, paid=release_readied_spell)
+    ability_context = build_spell_ability_context(spell_derived(caster, spell))
     spell_attack_required = (
         bool(raw_ids)
         and not is_aoe
@@ -232,6 +234,8 @@ async def prepare_spell_roll(
             pending_spell['ray_sequence'].update(targeting=ray_targeting, selected_index=0)
         pending_spell['target_ids'] = [planned_rays[0]]
     pending_spell['character_level'] = character_level
+    if CAST_KEY in spell:
+        pending_spell[CAST_KEY] = spell[CAST_KEY]
     if destination is not None:
         pending_spell['destination'] = destination
     if metamagic:

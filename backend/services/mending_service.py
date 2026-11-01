@@ -22,10 +22,8 @@ SPELL = {'name': '修复术', 'name_en': 'Mending', 'level': 0, 'rules_version':
 
 
 def knows_mending(caster):
-    from services.character_feat_service import magic_initiate_cantrip_choices
-    index = character_spell_index(caster)
-    names = [*(caster.cantrips or []), *magic_initiate_cantrip_choices(caster.feats)]
-    return SPELL_ID in {index.identity_id(name) for name in names}
+    from services.mending_source_service import source_options
+    return bool(source_options(caster))
 
 
 async def validate_mending(db, session, caster, target, *, require_touch=True, metamagic=None, paid=False, learning_source=None):

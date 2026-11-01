@@ -62,6 +62,25 @@ def test_spellbook_keeps_the_wild_shape_casting_restriction():
     assert book['reason'] == '野性变身中请先恢复原形'
 
 
+def test_spellbook_exposes_separate_racial_grant_without_class_spells():
+    from services.racial_cantrip_service import learn
+    fighter = _character('Fighter', class_resources={'racial_cantrip': learn('Elf', 'Fire Bolt')})
+    fighter.race = 'Elf'
+    assert next(item for item in build_skill_bar(fighter) if item['k'] == 'spell')['available']
+    fighter.race = 'Human'
+    assert not any(item['k'] == 'spell' for item in build_skill_bar(fighter))
+    fighter.race = 'Elf'
+    fighter.class_resources = {}
+    assert not any(item['k'] == 'spell' for item in build_skill_bar(fighter))
+
+
+def test_spellbook_exposes_magic_initiate_without_copying_class_cantrips():
+    fighter = _character('Fighter')
+    fighter.feats = [{'name': 'Magic Initiate', 'spellcasting_class': 'Cleric',
+                     'cantrips': ['Guidance', 'Light'], 'spell': 'Bless'}]
+    assert next(item for item in build_skill_bar(fighter) if item['k'] == 'spell')['available']
+
+
 def test_action_surge_explains_unlock_level_separately_from_used_resource():
     locked = next(slot for slot in build_skill_bar(_character("Fighter", level=1, resources={"action_surge_remaining": 1})) if slot["k"] == "action_surge")
     spent = next(slot for slot in build_skill_bar(_character("Fighter", level=2, class_resources={"action_surge_used": True})) if slot["k"] == "action_surge")

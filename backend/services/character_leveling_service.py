@@ -314,12 +314,14 @@ def build_level_up_update(
             else 'new_selection' if 'unrestricted_spells' in spell_learning else 'none'))
     if selected_feat_choice:
         try:
+            from services.racial_cantrip_service import names as racial_cantrip_names
+            racial_names = racial_cantrip_names({'race': race, 'class_resources': next_class_resources})
             validate_feat_prerequisites(
                 [selected_feat_choice],
                 ability_scores=next_scores,
                 derived=next_derived,
                 known_spells=spell_learning["known_spells"],
-                cantrips=spell_learning["cantrips"],
+                cantrips=[*spell_learning["cantrips"], *racial_names],
                 spell_slots=next_spell_slots,
             )
         except CharacterFeatError as exc:

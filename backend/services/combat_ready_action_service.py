@@ -1891,6 +1891,8 @@ async def _resolve_ready_spell_attack(
     ready_action=None,
     allow_incoming_reactions=False,
 ):
+    from services.cantrip_source_service import bind_spell, CAST_KEY
+    spell = bind_spell(actor, spell, spell_name=spell_name, saved=(ready_action or {}).get(CAST_KEY), paid=True)
     prepared = await prepare_spell_roll(
         db,
         combat_obj=combat,

@@ -244,7 +244,8 @@ export function buildLevelUpFeatChoicePlan(character, options = {}) {
           abilityScores: character?.ability_scores,
           derived: character?.derived,
           knownSpells: character?.known_spells,
-          cantrips: character?.cantrips,
+          cantrips: [...(character?.cantrips || []), ...(character?.racial_cantrip_learning?.selected
+            ? [character.racial_cantrip_learning.selected.name] : [])],
           spellSlots: character?.spell_slots,
         }),
       }))

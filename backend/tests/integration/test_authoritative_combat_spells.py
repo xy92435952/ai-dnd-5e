@@ -645,7 +645,7 @@ async def test_spell_catalog_and_creation_options_expose_support(client):
     assert spell['identity']['spell_id'] == '5e_2014:spell:mage-hand'
     assert spell['identity']['books'] == ['PHB2014']
     assert spell['identity']['verification'] == 'official_legacy_wizard_index_only'
-    assert len(spells) == 101 and sum(s['identity'] is not None for s in spells) == 46
+    assert len(spells) == 102 and sum(s['identity'] is not None for s in spells) == 47
     class_spells = (await client.get('/game/spells/class/Wizard?max_level=0')).json()
     assert next(s for s in class_spells if s['name_en'] == 'Mage Hand')['identity'] == spell['identity']
 

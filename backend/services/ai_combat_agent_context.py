@@ -49,7 +49,8 @@ def format_actions(actions: list) -> str:
 def format_spells(char: dict) -> str:
     """格式化队友的可用法术"""
     known = char.get("known_spells", []) or []
-    cantrips = char.get("cantrips", []) or []
+    from services.spell_reference_service import character_spell_names
+    cantrips = character_spell_names(char, ['cantrips'])
     slots = char.get("spell_slots", {}) or {}
     prepared = char.get("prepared_spells", []) or []
     from services.combat_ai_options import usable_spell_names

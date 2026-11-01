@@ -8,12 +8,20 @@ from services.dnd_rules import get_effective_derived, get_effective_hp_base, get
 def with_character_action_options(char, derived):
     from services.weapon_grip_service import grip_options
     from services.combat_jump_service import jump_profile
-    return {**derived, 'weapon_grip_options': grip_options(char), 'jump': jump_profile(char, derived)}
+    from fastapi import HTTPException
+    from services.cantrip_source_service import casting_previews
+    try:
+        previews = casting_previews(char, derived)
+    except (HTTPException, ValueError, TypeError):
+        previews = {}
+    return {**derived, 'weapon_grip_options': grip_options(char), 'jump': jump_profile(char, derived),
+            'cantrip_casting': previews}
 
 
 def serialize_character(char: Any) -> dict:
     from services.spell_source_policy_service import effective_spell_sources
     from services.concentration_identity_service import public_class_resources
+    from services.racial_cantrip_service import learning_view
     derived = with_character_action_options(char, get_effective_derived(char))
     from services.dnd_rules import SPELL_PREPARATION_TYPE, _normalize_class
     base_hp_max = get_effective_hp_base(char, char.derived or {})
@@ -40,6 +48,7 @@ def serialize_character(char: Any) -> dict:
         "known_spells": char.known_spells or [],
         "prepared_spells": char.prepared_spells or [],
         "cantrips": char.cantrips or [],
+        "racial_cantrip_learning": learning_view(char),
         "concentration": char.concentration,
         "caster_type": derived.get("caster_type"),
         "preparation_type": 'known' if derived.get('caster_type') == 'third' else SPELL_PREPARATION_TYPE.get(_normalize_class(char.char_class)),

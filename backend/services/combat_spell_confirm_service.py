@@ -144,6 +144,11 @@ async def confirm_pending_spell(
         support_error = core_error
     if not support_error:
         try:
+            from services.cantrip_source_service import bind_spell, CAST_KEY
+            spell = bind_spell(caster, spell, spell_name=runtime_spell_name, saved=pending.get(CAST_KEY),
+                paid=bool(resolution or pending.get('cast_costs_paid') or pending.get('slot_already_consumed')))
+            if CAST_KEY in spell:
+                pending[CAST_KEY] = spell[CAST_KEY]
             from services.combat_presence_service import require_present, require_entity_ids_present
             require_present(caster)
             if session is not None:
@@ -255,7 +260,8 @@ async def confirm_pending_spell(
             paid_state['bonus_spell_cast'] = True
             save_turn_state(combat_obj, caster_entity_id, paid_state)
     from services.dnd_rules import get_effective_derived
-    spell_context = build_spell_resolution_context(get_effective_derived(caster))
+    from services.cantrip_source_service import spell_derived
+    spell_context = build_spell_resolution_context(spell_derived(caster, spell))
     if resolution and resolution.get('spell_context'):
         spell_context = resolution['spell_context']
     if (not resolution and not pending.get('counterspell_checked') and save_origin
@@ -277,10 +283,12 @@ async def confirm_pending_spell(
     if pending.get('attack_roll_deferred') and pending.get('attack_roll') is None:
         # Costs and the entire casting counter chain precede the attack.
         # Legacy pending spells retain their already-persisted attack exactly.
+        from services.combat_spell_roll_service import build_spell_ability_context
         from services.combat_spell_prepare_service import roll_spell_attack
         pending['attack_roll'] = await roll_spell_attack(db, combat_obj=combat_obj,
             session=session, caster=caster, caster_id=caster_entity_id, spell=spell,
-            target_id=target_ids[0], enemies=enemies)
+            target_id=target_ids[0], enemies=enemies,
+            ability_context=build_spell_ability_context(spell_derived(caster, spell)))
         pending.update(hit=pending['attack_roll']['hit'], is_crit=pending['attack_roll']['is_crit'])
     attack_roll = pending.get('attack_roll')
     attack_hit = attack_roll.get('hit') if isinstance(attack_roll, dict) else None

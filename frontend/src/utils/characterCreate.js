@@ -428,6 +428,12 @@ export function buildCharacterCreateModel({
   const spellCount = thirdCaster?.knownCount ?? options?.starting_spells_count?.[classEnKey] ?? 0
   const sourceAllowed = name => spellSourceAllowed(name, options?.spell_source_catalog, rules?.spell_sources || options?.spell_source_default)
   const availableCantrips = (options?.class_cantrips?.[thirdCaster?.spell_list_class || classEnKey] || []).filter(sourceAllowed)
+  const racialCantripPlan = {
+    active: Boolean(options?.racial_cantrip_rules?.races?.includes(form?.race)),
+    options: (options?.class_cantrips?.Wizard || []).filter(sourceAllowed),
+    selected: form?.racial_cantrip || '',
+  }
+  racialCantripPlan.valid = !racialCantripPlan.active || racialCantripPlan.options.includes(racialCantripPlan.selected)
   const thirdCasterDetails = options?.class_spell_details?.[thirdCaster?.spell_list_class] || []
   const unrestricted = unrestrictedSelection(thirdCaster, chosenSpells, thirdCasterDetails, form?.unrestricted_spells)
   const availableSpells = buildStartingSpellOptions(
@@ -467,6 +473,7 @@ export function buildCharacterCreateModel({
     && form?.char_class
     && maneuverPlan.valid
     && metamagicPlan.valid
+    && racialCantripPlan.valid
     && (!form?.multiclassEnabled || (form?.multiclass_class && multiReqMet))
   )
   const step2Valid = scoreMethod === 'pointbuy'
@@ -488,7 +495,7 @@ export function buildCharacterCreateModel({
       abilityScores: finalScores,
       isSpellcaster,
       knownSpells: chosenSpells,
-      cantrips: chosenCantrips,
+      cantrips: [...chosenCantrips, ...(racialCantripPlan.active && racialCantripPlan.valid ? [racialCantripPlan.selected] : [])],
       magicInitiateSpellOptions: filterFeatSpellSources(options?.magic_initiate_spell_options,
         options?.spell_source_catalog, rules?.spell_sources || options?.spell_source_default),
     })
@@ -508,6 +515,7 @@ export function buildCharacterCreateModel({
     thirdCaster,
     maneuverPlan,
     metamagicPlan,
+    racialCantripPlan,
     thirdCasterDetails,
     unrestrictedSpells: unrestricted.names,
     spellSelectionError: unrestricted.error,

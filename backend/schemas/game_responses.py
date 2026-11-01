@@ -362,6 +362,7 @@ class CharacterDetail(BaseModel):
     cantrips: list[str] = []
     concentration: Optional[str] = None
     caster_type: Optional[str] = None
+    racial_cantrip_learning: dict[str, Any] = {}
     cantrips_count: int = 0
     proficient_skills: list[str] = []
     proficient_saves: list[str] = []

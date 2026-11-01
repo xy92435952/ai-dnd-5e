@@ -14,6 +14,8 @@ describe('CombatHudSkillBar decision flow', () => {
     const spellbook = { k: 'spell', label: '法术书', kind: 'spell', cost: '选择法术', available: true, requires_target: false }
     const { props, rerender } = setup({ skillBar: [spellbook], selectedTarget: null, turnState: { action_used: true } })
     fireEvent.click(screen.getByRole('button', { name: /^法术书：/ }))
+    expect(screen.getByRole('region', { name: '行动预览' })).toHaveTextContent('选定法术后按学习来源显示')
+    expect(screen.getByRole('region', { name: '行动预览' })).not.toHaveTextContent('法术 DC')
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '继续：法术书' })))
     expect(props.onSkillClick).toHaveBeenCalledExactlyOnceWith(spellbook)
     rerender(<CombatHudSkillBar {...props} syncBlocked />)

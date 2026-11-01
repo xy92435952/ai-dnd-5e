@@ -81,6 +81,8 @@ def _occupied_hands(caster, others):
 
 
 def plan_spell_material(caster, spell, *, others=(), target_ids=(), omit_verbal_somatic=False, learning_source=None) -> MaterialPlan | None:
+    from services.cantrip_source_service import bound_source
+    learning_source = learning_source or bound_source(spell)
     from services.spell_component_service import validate_spell_components, component_definition
     definition = component_definition(spell)
     if definition and definition['spell_id'] == '5e_2014:spell:mending':

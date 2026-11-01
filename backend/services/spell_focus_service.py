@@ -3,6 +3,7 @@
 This does not grant other classes' focus features or subclass/multiclass
 features. Physical worn/shield holy-symbol providers live in their own adapter.
 """
+from fastapi import HTTPException
 from services.character_feat_service import magic_initiate_learning
 from services.dnd_rules import _normalize_class
 from services.spell_material_definitions import FOCUS_ITEMS
@@ -15,8 +16,16 @@ def available_focus_names(caster, requirement, *, learning_source=None):
     if cls not in requirement['focus_classes']:
         return []
     if learning_source is not None:
-        # Only the trusted Mending adapter supplies a resolved, saved grant.
+        if learning_source.id.startswith('racial:'):
+            return []  # A Wizard-list racial spell does not grant a class focus feature.
         return list(FOCUS_ITEMS.get(cls, [])) if cls == learning_source.spellcasting_class else []
+    from services.cantrip_source_service import source_options
+    try:
+        options = source_options(caster, requirement['spell_id'])
+        if options and options[0]['id'].startswith('racial:'):
+            return []
+    except (HTTPException, ValueError, TypeError):
+        return []
     choices = magic_initiate_learning(read('feats', []) or [])
     if choices:
         try:

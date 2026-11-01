@@ -203,7 +203,9 @@ async def cast_direct_spell(
             raise CombatDirectSpellError(exc.status_code, exc.detail) from exc
 
     from services.dnd_rules import get_effective_derived
-    spell_context = build_spell_resolution_context(get_effective_derived(caster))
+    from services.cantrip_source_service import bind_spell, spell_derived, CAST_KEY
+    spell = bind_spell(caster, spell, spell_name=spell_name, saved=(ready_cast or {}).get(CAST_KEY), paid=bool(ready_cast))
+    spell_context = build_spell_resolution_context(spell_derived(caster, spell))
     state = session.game_state or {}
     enemies = list(state.get("enemies", []))
     is_aoe = spell.get("aoe", False)

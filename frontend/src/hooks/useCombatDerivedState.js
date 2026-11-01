@@ -60,6 +60,8 @@ export function useCombatDerivedState({
 
   const spellSelection = useMemo(() => ({
       spells,
+      racialCantrip: controlledCharacter?.class_resources?.racial_cantrip,
+      cantripCasting: controlledCharacter?.derived?.cantrip_casting,
       knownSpells: [
         ...(controlledCharacter?.known_spells || playerKnownSpells || []),
         ...(controlledCharacter?.prepared_spells || []),

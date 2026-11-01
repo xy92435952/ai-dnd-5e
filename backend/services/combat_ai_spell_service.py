@@ -274,7 +274,8 @@ async def _roll_ai_spell_attack(
     if cover_bonus:
         target_derived["ac"] = target_derived.get("ac", target_ac or 10) + cover_bonus
 
-    ability_context = build_spell_ability_context(actor_derived or {})
+    from services.cantrip_source_service import spell_derived
+    ability_context = build_spell_ability_context(spell_derived(caster, spell_data, actor_derived or {}))
     spell_attack_bonus = ability_context.get("spell_attack_bonus", 0)
     from services.combat_distracting_service import consume_distracting
     if await consume_distracting(db, session=session, combat=combat, target_id=spell_target, attacker_id=caster_id, enemies=enemies, snapshot=target if isinstance(target, dict) else None):
@@ -418,8 +419,16 @@ async def resolve_ai_spell_action(
         if not ready_cast and third_caster_spell_access_error(caster, spell_name, spell_data, spell_level):
             return None
 
-        spell_mod = _spell_modifier(actor_derived)
-        spell_save_dc = actor_derived.get("spell_save_dc", 13)
+        from services.cantrip_source_service import bind_spell, spell_derived, CAST_KEY
+        from fastapi import HTTPException
+        try:
+            spell_data = bind_spell(caster, spell_data, spell_name=spell_name,
+                saved=(declaration or {}).get(CAST_KEY), paid=bool(ready_cast))
+        except (HTTPException, ValueError):
+            return None
+        casting_derived = spell_derived(caster, spell_data, actor_derived)
+        spell_mod = _spell_modifier(casting_derived)
+        spell_save_dc = casting_derived.get("spell_save_dc", 13)
         bonus_healing = actor_derived.get("bonus_healing", False)
         is_cantrip = spell_data.get("level", 0) == 0
         spell_type = spell_data.get("type", "damage")

@@ -291,7 +291,10 @@ def build_skill_bar(player: Any) -> list[dict[str, Any]]:
                 'key': '', 'kind': 'bonus', 'available': True, 'requires_target': False,
                 'weapon_choices': [{'value': b['weapon_id'], 'label': b['name']} for b in bonds],
                 'desc': '以附赠动作将一把绑定武器召回空手。同一位面内不限距离；每次仅召回一把。'})
-    has_spells = any(getattr(player, field, None) for field in ('known_spells', 'prepared_spells', 'cantrips'))
+    from services.spell_reference_service import character_spell_names
+    from services.character_feat_service import magic_initiate_learning
+    has_spells = bool(character_spell_names(player, ('known_spells', 'prepared_spells', 'cantrips'))
+                      or magic_initiate_learning(getattr(player, 'feats', None) or []))
     has_spell_slots = any((value or 0) > 0 for value in [*slots.values(), *(derived.get('spell_slots_max') or {}).values()])
     if has_spells or has_spell_slots:
         shaped = bool(resources.get('wild_shape_active'))

@@ -511,6 +511,26 @@ export interface paths {
         patch: operations["update_prepared_spells_characters__character_id__prepared_spells_patch"];
         trace?: never;
     };
+    "/characters/{character_id}/racial-cantrip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Learn Character Racial Cantrip
+         * @description Fill one missing High Elf grant without rewriting class lists or legacy saves.
+         */
+        post: operations["learn_character_racial_cantrip_characters__character_id__racial_cantrip_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/characters/{character_id}/recall-weapon": {
         parameters: {
             query?: never;
@@ -3035,6 +3055,13 @@ export interface components {
             proficient_skills: string[];
             /** Race */
             race: string;
+            /**
+             * Racial Cantrip Learning
+             * @default {}
+             */
+            racial_cantrip_learning: {
+                [key: string]: unknown;
+            };
             /** Session Id */
             session_id?: string | null;
             /** Speech Style */
@@ -3688,6 +3715,8 @@ export interface components {
             proficient_skills: string[];
             /** Race */
             race: string;
+            /** Racial Cantrip */
+            racial_cantrip?: string | null;
             /** Room Session Id */
             room_session_id?: string | null;
             /** Speech Style */
@@ -5172,6 +5201,21 @@ export interface components {
             prepared_spells: string[];
         } & {
             [key: string]: unknown;
+        };
+        /** RacialCantripLearningCommand */
+        RacialCantripLearningCommand: {
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Level */
+            expected_level: number;
+            /** Expected Session Revision */
+            expected_session_revision?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
+            /** Racial Cantrip */
+            racial_cantrip: string;
+            /** Request Id */
+            request_id: string;
         };
         /** ReactionMovePoint */
         ReactionMovePoint: {
@@ -7265,6 +7309,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PreparedSpellsResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    learn_character_racial_cantrip_characters__character_id__racial_cantrip_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RacialCantripLearningCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

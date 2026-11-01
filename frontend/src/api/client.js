@@ -91,6 +91,7 @@ export const charactersApi = {
   generateParty:  (data) => api.post('/characters/generate-party', data),
   get:            (id) => characterCommands.read(id),
   mageArmorOptions: id => api.get(`/characters/${id}/mage-armor`),
+  learnRacialCantrip: (id, params) => characterCommands.run(id, 'post', 'racial-cantrip', params),
   learnMetamagic: (id, params) => characterCommands.run(id, 'post', 'metamagic', params),
   mageArmor: (id, params) => characterCommands.run(id, 'post', 'mage-armor', params),
   prepareSpells:  (id, preparedSpells) =>

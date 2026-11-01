@@ -36,6 +36,7 @@ class CreateCharacterRequest(CharacterAppearance):
     proficient_skills: list[str] = []
     known_spells: list[str] = Field(default=[], description='建角已知法术；接受现有名、已核别名或已注册的2014稳定ID，不会解锁缺失法术。')
     cantrips: list[str] = Field(default=[], description='建角戏法；接受现有名、已核别名或已注册的2014稳定ID。')
+    racial_cantrip: str | None = Field(default=None, min_length=1, max_length=120)
     multiclass_info: Optional[dict] = None
     fighting_style: Optional[str] = None
     equipment_choice: Optional[int] = None
@@ -70,6 +71,13 @@ class MetamagicLearningCommand(CharacterCommand):
     request_id: str = Field(min_length=1, max_length=100)
     expected_level: int = Field(ge=3, le=20)
     metamagic_choices: list[str] = Field(min_length=2, max_length=4)
+
+
+class RacialCantripLearningCommand(CharacterCommand):
+    model_config = ConfigDict(extra='forbid')
+    request_id: str = Field(min_length=1, max_length=100)
+    expected_level: int = Field(ge=1, le=20)
+    racial_cantrip: str = Field(min_length=1, max_length=120)
 
 
 class MageArmorCommand(CharacterCommand):

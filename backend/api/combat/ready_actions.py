@@ -138,6 +138,8 @@ async def ready_action(
         except CombatSpellRollError as exc:
             raise HTTPException(exc.status_code, exc.detail) from exc
         from services.spell_material_service import plan_session_spell_material, pay_spell_material, material_receipt
+        from services.cantrip_source_service import bind_spell, CAST_KEY
+        spell = bind_spell(actor, spell, spell_name=spell_name)
         material_plan = await plan_session_spell_material(db, session, actor, spell, target_ids=[req.target_id])
         slot_already_consumed = False
         slot_key = None
@@ -181,6 +183,8 @@ async def ready_action(
             ready_payload['material_cost'] = material_receipt(material_plan)
         from services.cantrip_scaling_service import spell_damage_level
         ready_payload['character_level'] = spell_damage_level(actor)
+        if CAST_KEY in spell:
+            ready_payload[CAST_KEY] = spell[CAST_KEY]
         if req.ray_targeting:
             ready_payload['ray_targeting'] = req.ray_targeting
         narration = f"{actor.name} 准备法术：{ready_payload['condition_text']}。"

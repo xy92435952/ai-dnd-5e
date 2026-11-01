@@ -356,7 +356,8 @@ def _actor_spell_names(actor: dict[str, Any]) -> list[str]:
         index = character_spell_index(actor)
     except ValueError:
         return []
-    names: list[str] = []
+    from services.spell_reference_service import character_spell_names
+    names = character_spell_names(actor, ['cantrips'])
     for key in ("prepared_spells", "known_spells", "cantrips", "spells"):
         values = actor.get(key) or []
         if isinstance(values, dict):

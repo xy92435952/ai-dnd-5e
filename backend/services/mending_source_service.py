@@ -1,15 +1,10 @@
-"""Resolve actual saved class/feat learning; never infer racial or pact grants.
+"""Resolve actual saved class, feat and explicit racial learning grants.
 
 Creation/level services own learning legality. This adapter binds an existing
 grant to one cast, so losing it cannot silently select a different grant.
 """
 from fastapi import HTTPException
 from schemas.mending_source import MendingSource
-from services.character_feat_service import magic_initiate_learning
-from services.dnd_data import SPELLCASTING_ABILITY
-from services.dnd_rules import _normalize_class
-from services.spell_component_service import field
-from services.spell_reference_service import character_spell_index
 
 SPELL_ID = '5e_2014:spell:mending'
 LABELS = {'Wizard': '法师', 'Cleric': '牧师', 'Druid': '德鲁伊', 'Sorcerer': '术士',
@@ -18,22 +13,8 @@ LABELS = {'Wizard': '法师', 'Cleric': '牧师', 'Druid': '德鲁伊', 'Sorcere
 
 
 def source_options(caster):
-    index = character_spell_index(caster)
-    knows = lambda names: any(index.identity_id(name) == SPELL_ID for name in names or [])
-    cls = _normalize_class(field(caster, 'char_class', '') or '')
-    spell_class = 'Wizard' if cls in ('Fighter', 'Rogue') else cls
-    result = []
-    if spell_class in SPELLCASTING_ABILITY and knows(field(caster, 'cantrips', [])):
-        result.append({'id': f'class:{cls}', 'spellcasting_class': spell_class,
-            'ability': SPELLCASTING_ABILITY[spell_class], 'label': f'职业学习 · {LABELS.get(cls, cls)}'})
-    for entry in magic_initiate_learning(field(caster, 'feats', [])):
-        origin = entry['spellcasting_class']
-        if origin in SPELLCASTING_ABILITY and knows(entry['cantrips']):
-            option = {'id': f'magic_initiate:{origin}', 'spellcasting_class': origin,
-                'ability': SPELLCASTING_ABILITY[origin], 'label': f'魔法学徒 · {LABELS.get(origin, origin)}'}
-            if option not in result:
-                result.append(option)
-    return result
+    from services.cantrip_source_service import source_options as cantrip_sources
+    return cantrip_sources(caster, SPELL_ID)
 
 
 def resolve_source(caster, requested=None):
@@ -57,5 +38,7 @@ def validate_source(caster, saved):
 def source_label(source):
     if source is None:
         return None
+    if source.id == 'racial:high_elf':
+        return '种族学习 · 高等精灵（智力）'
     kind, _, cls = source.id.partition(':')
     return f'{"职业学习" if kind == "class" else "魔法学徒"} · {LABELS.get(cls, cls)}'

@@ -114,6 +114,8 @@ export function computeSkillStats(skill, player, target, hoverTarget) {
       stats.push({ label: '命中率', value: '需选目标' })
       stats.push({ label: '攻击加值', value: `+${atkBonus}` })
     }
+  } else if (skill.k === 'spell') {
+    stats.push({ label: '施法数值', value: '选定法术后按学习来源显示' })
   } else if (skill.kind === 'spell') {
     stats.push({ label: '法术 DC', value: d.spell_save_dc ?? '—' })
     stats.push({ label: '施法加值', value: `+${(d.proficiency_bonus || 2) + (d.ability_modifiers?.cha || 0)}` })
@@ -949,6 +951,8 @@ export function getPlayerAvailableSpells({
   playerClass = '',
   feats = [],
   identityRecord = null,
+  racialCantrip = null,
+  cantripCasting = {},
 }) {
   const references = createSpellReferences({ spells, record: identityRecord })
   if (references.error) return []
@@ -957,9 +961,14 @@ export function getPlayerAvailableSpells({
     ...(knownSpells || []),
     ...(cantrips || []),
     ...magicInitiateNames,
+    ...(racialCantrip?.version === 1 && racialCantrip?.origin === 'high_elf' ? [racialCantrip.spell_id] : []),
   ].map(references.canonical).map(normalizeSpellKey))
   if (known.size > 0) {
     return spells.filter(s => known.has(normalizeSpellKey(s.name)) || known.has(normalizeSpellKey(s.name_en)))
+      .map(spell => {
+        const preview = spell.level === 0 && cantripCasting?.[references.canonical(spell.name)]
+        return preview ? { ...spell, ...preview, save_dc: preview.spell_save_dc } : spell
+      })
   }
   if (playerClass) {
     const mappedClass = CLASS_SPELL_MAP[playerClass] || playerClass.replace(/[\u4e00-\u9fff]/g, '') || playerClass

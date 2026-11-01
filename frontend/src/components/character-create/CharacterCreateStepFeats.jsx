@@ -29,9 +29,11 @@ export default function CharacterCreateStepFeats({ ctx }) {
     options,
     finalScores,
     isSpellcaster,
-    chosenCantrips,
+    chosenCantrips: classCantrips,
     chosenSpells,
   } = ctx
+  const chosenCantrips = [...(classCantrips || []), ...(ctx.racialCantripPlan?.active && ctx.racialCantripPlan.valid
+    ? [ctx.racialCantripPlan.selected] : [])]
 
   if (!needsASI) return null
 

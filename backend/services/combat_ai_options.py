@@ -32,7 +32,8 @@ def usable_spell_names(actor):
         mode = 'prepared'
     learned = actor.get('prepared_spells') if mode in {'prepared', 'spellbook'} else (
         list(actor.get('known_spells') or []) + list(actor.get('prepared_spells') or []))
-    return sorted(set(list(actor.get('cantrips') or []) + list(learned or [])))
+    from services.spell_reference_service import character_spell_names
+    return sorted(set(character_spell_names(actor, ['cantrips']) + list(learned or [])))
 
 
 def movement_budget(actor):

@@ -65,7 +65,7 @@ async def test_prepared_cantrip_keeps_cast_level_even_if_live_sheet_changes(clie
     await db_session.refresh(caster)
     caster.level = 17  # Simulate a changed sheet; do not rewrite a paid/pending cast.
     await db_session.commit()
-    combat_server_dice(damage=[3])
+    combat_server_dice(d20=[15], damage=[3])
     done = await client.post(url + '/spell-confirm', headers=headers,
         json={'pending_spell_id': prepared.json()['pending_spell_id']})
     assert done.status_code == 200 and done.json()['damage'] == 6, done.text
@@ -85,7 +85,7 @@ async def test_legacy_pending_without_level_recovers_from_authoritative_characte
     states[caster.id]['pending_spell'].pop('character_level')
     combat.turn_states = states
     await db_session.commit()
-    combat_server_dice(damage=[3])
+    combat_server_dice(d20=[15], damage=[3])
     request = {'pending_spell_id': prepared.json()['pending_spell_id']}
     done = await client.post(url + '/spell-confirm', headers=headers, json=request)
     assert done.status_code == 200 and done.json()['damage'] == 9, done.text

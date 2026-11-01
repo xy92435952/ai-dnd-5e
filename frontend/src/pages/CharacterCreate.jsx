@@ -290,6 +290,7 @@ export default function CharacterCreate() {
         known_spells:      chosenSpells,
         unrestricted_spells: model.unrestrictedSpells,
         cantrips:          chosenCantrips,
+        ...(model.racialCantripPlan.active ? { racial_cantrip: model.racialCantripPlan.selected } : {}),
         multiclass_info:   multiclassInfo,
         fighting_style:    fightingStyle || null,
         equipment_choice:  equipChoice,
@@ -381,6 +382,7 @@ export default function CharacterCreate() {
   )
 
   const ctx = {
+    racialCantripPlan: model.racialCantripPlan,
     module,
     step,
     STEPS,

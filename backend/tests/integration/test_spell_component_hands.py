@@ -215,8 +215,8 @@ async def test_focus_command_control_handoff_applies_outside_combat(client, db_s
 
 async def test_npc_full_hands_do_not_open_consent_or_counterspell(client, db_session, fighter_battle,
         internal_stoneskin, monkeypatch):
-    from unittest.mock import Mock
-    from api.combat import ai_turn_spell
+    from unittest.mock import AsyncMock
+    from services import ai_counterspell_service
     from tests.integration.test_stoneskin_encounter_clock import enemy_cast_setup
     session, _, combat, headers = fighter_battle
     url, body = await enemy_cast_setup(db_session, fighter_battle, monkeypatch, 'other_party')
@@ -224,8 +224,8 @@ async def test_npc_full_hands_do_not_open_consent_or_counterspell(client, db_ses
     enemies[0]['equipment'].update(weapons=[{'name':'Dagger','equipped':True}], shield={'name':'Shield'})
     session.game_state = {**session.game_state, 'enemies': enemies}
     await db_session.commit()
-    counterspell = Mock(wraps=ai_turn_spell.build_counterspell_prompt)
-    monkeypatch.setattr(ai_turn_spell, 'build_counterspell_prompt', counterspell)
+    counterspell = AsyncMock(wraps=ai_counterspell_service.stage)
+    monkeypatch.setattr(ai_counterspell_service, 'stage', counterspell)
     response = await client.post(url, headers=headers, json=body)
     assert response.status_code == 200, response.text
     counterspell.assert_not_called()

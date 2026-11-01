@@ -172,13 +172,16 @@ async def create_player_character(
             prepared.append(spell)
 
     spell_slots = dict(derived.get("spell_slots_max", {}))
+    from services.racial_cantrip_service import learn as learn_racial_cantrip
+    racial_cantrip = (learn_racial_cantrip(req.race, req.racial_cantrip, policy=spell_sources)
+                      if req.racial_cantrip is not None else None)
     try:
         validate_feat_prerequisites(
             feats,
             ability_scores=final_scores,
             derived=derived,
             known_spells=spell_choices["known_spells"],
-            cantrips=spell_choices["cantrips"],
+            cantrips=[*spell_choices["cantrips"], *([racial_cantrip['spell_id']] if racial_cantrip else [])],
             spell_slots=spell_slots,
         )
     except CharacterFeatError as exc:
@@ -186,6 +189,8 @@ async def create_player_character(
 
     class_resources = get_class_resource_defaults(cls_key, req.level, subclass=req.subclass)
     class_resources[POLICY_KEY] = spell_sources.model_dump()
+    if racial_cantrip:
+        class_resources['racial_cantrip'] = racial_cantrip
     from services.battle_master_service import initial_maneuvers
     try:
         learned_maneuvers = initial_maneuvers(cls_key, req.subclass, req.level, req.maneuver_choices)

@@ -1669,6 +1669,12 @@
             "title": "Race",
             "type": "string"
           },
+          "racial_cantrip_learning": {
+            "additionalProperties": true,
+            "default": {},
+            "title": "Racial Cantrip Learning",
+            "type": "object"
+          },
           "session_id": {
             "anyOf": [
               {
@@ -3161,6 +3167,19 @@
           "race": {
             "title": "Race",
             "type": "string"
+          },
+          "racial_cantrip": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Racial Cantrip"
           },
           "room_session_id": {
             "anyOf": [
@@ -7270,6 +7289,70 @@
           "max_prepared"
         ],
         "title": "PreparedSpellsResult",
+        "type": "object"
+      },
+      "RacialCantripLearningCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_level": {
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Expected Level",
+            "type": "integer"
+          },
+          "expected_session_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Session Revision"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
+          "racial_cantrip": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Racial Cantrip",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "expected_level",
+          "racial_cantrip"
+        ],
+        "title": "RacialCantripLearningCommand",
         "type": "object"
       },
       "ReactionMovePoint": {
@@ -11806,6 +11889,57 @@
           }
         },
         "summary": "Update Prepared Spells",
+        "tags": [
+          "characters"
+        ]
+      }
+    },
+    "/characters/{character_id}/racial-cantrip": {
+      "post": {
+        "description": "Fill one missing High Elf grant without rewriting class lists or legacy saves.",
+        "operationId": "learn_character_racial_cantrip_characters__character_id__racial_cantrip_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RacialCantripLearningCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Learn Character Racial Cantrip",
         "tags": [
           "characters"
         ]

@@ -16,6 +16,7 @@ import CharacterCommandRecovery from '../components/inventory/CharacterCommandRe
 import MagicInitiateChoiceFields from '../components/feats/MagicInitiateChoiceFields'
 import SubclassChoiceFields from '../components/SubclassChoiceFields'
 import MetamagicChoices from '../components/MetamagicChoices'
+import RacialCantripLearningPanel from '../components/RacialCantripLearningPanel'
 import MetamagicLearningPanel from '../components/MetamagicLearningPanel'
 import { knownMetamagic, metamagicPlan } from '../utils/metamagic'
 import ThirdCasterSpellChoices from '../components/ThirdCasterSpellChoices'
@@ -569,6 +570,8 @@ export default function CharacterSheet() {
           }
           setError(null)
         }} />
+        <RacialCantripLearningPanel key={`racial-${char.id}`} character={char} options={characterOptions}
+          blocked={Boolean(pendingCommand)} onChanged={setChar} onError={setError} />
         <MetamagicLearningPanel key={char.id} character={char} options={characterOptions?.metamagic_options}
           blocked={Boolean(pendingCommand)} onChanged={setChar} onError={setError} />
         <LevelUpPanel

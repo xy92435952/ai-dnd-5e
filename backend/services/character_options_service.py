@@ -84,6 +84,7 @@ def build_character_options(spell_service) -> dict:
         "class_save_proficiencies": CLASS_SAVE_PROFICIENCIES,
         "all_skills": ALL_SKILLS,
         "class_cantrips": class_cantrips,
+        "racial_cantrip_rules": {"races": ["Elf", "精灵"], "spell_list_class": "Wizard", "ability": "int"},
         "class_spells": class_spells,
         "class_spell_details": class_spell_details,
         "starting_cantrips_count": starting_cantrips_count,
