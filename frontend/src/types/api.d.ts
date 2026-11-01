@@ -3677,6 +3677,8 @@ export interface components {
         };
         /** ConditionRequest */
         ConditionRequest: {
+            /** Combat Id */
+            combat_id?: string | null;
             /** Condition */
             condition: string;
             /** Entity Id */
@@ -3686,6 +3688,8 @@ export interface components {
              * @default false
              */
             is_enemy: boolean;
+            /** Request Id */
+            request_id?: string | null;
             /** Rounds */
             rounds?: number | null;
         };

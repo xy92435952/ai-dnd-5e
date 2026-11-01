@@ -5,6 +5,20 @@ vi.mock('axios', () => ({ default: { create: () => ({ post,
 }) } }))
 import { gameApi } from '../client'
 
+it('preserves an optional condition command identity on add and remove', async () => {
+  const intent = { request_id: 'condition-1', combat_id: 'battle' }
+  await gameApi.addCondition('s', 'caster', 'stunned', true, 3, intent)
+  expect(post).toHaveBeenLastCalledWith('/game/combat/s/condition/add', {
+    ...intent, entity_id: 'caster', condition: 'stunned', is_enemy: true, rounds: 3,
+  })
+  await gameApi.removeCondition('s', 'caster', 'stunned', true, intent)
+  expect(post).toHaveBeenLastCalledWith('/game/combat/s/condition/remove', {
+    ...intent, entity_id: 'caster', condition: 'stunned', is_enemy: true,
+  })
+  await gameApi.addCondition('s', 'caster', 'prone')
+  expect(post.mock.calls.at(-1)[1]).not.toHaveProperty('request_id')
+})
+
 it('sends release target ids only for the explicit prepared-spell selection', async () => {
   await gameApi.useReaction('s', 'ready_spell', 'mover', 'caster', {
     pendingReactionId: 'release', combatId: 'battle', readySpellTargetIds: ['mover', 'other'] })

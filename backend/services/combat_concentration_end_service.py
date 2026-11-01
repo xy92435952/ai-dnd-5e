@@ -44,16 +44,21 @@ class EndConcentrationResult:
 
 
 async def end_concentration_for_character(db, session, character, *, reason="concentration_ended") -> EndConcentrationResult:
+    return await end_concentration_for_entity(db, session, character, reason=reason)
+
+
+async def end_concentration_for_entity(db, session, character, *, reason="concentration_ended", enemies=None) -> EndConcentrationResult:
     """End one current concentration, its identity and linked effects together."""
-    character_id = str(character.id)
-    character_name = character.name or character_id
-    spell_name = character.concentration
+    from services.spell_component_service import field
+    character_id = str(field(character, 'id'))
+    character_name = field(character, 'name') or character_id
+    spell_name = field(character, 'concentration')
     concentration_effect_updates: list[dict[str, Any]] = []
     if spell_name:
         # Preserve the specific cause before shared cleanup closes the same hold.
         from services.long_casting_service import interrupt_long_casting
         interrupt_long_casting(session, character_id, concentration_name=spell_name, reason=reason)
-        concentration_effect_updates = await set_concentration_with_cleanup(db, session, character, None)
+        concentration_effect_updates = await set_concentration_with_cleanup(db, session, character, None, enemies=enemies)
 
     actor_state = {
         "target_id": character_id,
@@ -66,10 +71,12 @@ async def end_concentration_for_character(db, session, character, *, reason="con
 
     ready_action_failed = None
     if is_ready_spell_concentration(spell_name):
+        from types import SimpleNamespace
+        ready_actor = SimpleNamespace(id=character_id, name=character_name, concentration=None) if isinstance(character, dict) else character
         cleared_ready_spell = await clear_ready_spell_for_lost_concentration(
             db,
             session,
-            character,
+            ready_actor,
             concentration_spell_name=spell_name,
             reason=reason,
             add_log=False,

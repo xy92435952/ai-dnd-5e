@@ -229,6 +229,9 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
         refresh_actor_fields(response, actor)
         if frame['kind'] == 'class_feature':
             refresh_class_feature_return_state(combat, response, actor)
+    if frame['kind'] == 'condition':
+        from services.combat_condition_command_service import refresh_condition_return_state
+        await refresh_condition_return_state(db, session, response)
     if frame['kind'] in {'spell', 'ray_spell', 'ai_spell'}:
         from services.combat_banishment_return_spell_service import refresh_spell_return_state
         response['action'] = 'reaction_prompt' if prompt else 'spell'
@@ -351,6 +354,9 @@ async def refresh_return_command_receipts(db, session, combat, command_id, respo
                 previous['class_resources'] = public_class_resources(actor)
             if 'turn_state' in previous:
                 previous['turn_state'] = public_move_state(get_turn_state(combat, actor.id))
+        if previous.get('action') in {'condition_add', 'condition_remove'}:
+            from services.combat_condition_command_service import refresh_condition_return_state
+            await refresh_condition_return_state(db, session, previous)
         await refresh_linked_effects(db, session, combat, previous)
         record.response = deepcopy(previous)
         changed = True

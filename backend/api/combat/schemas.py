@@ -39,6 +39,8 @@ class MoveRequest(BaseModel):
 
 
 class ConditionRequest(BaseModel):
+    request_id: Optional[str] = Field(default=None, min_length=1, max_length=100)
+    combat_id: Optional[str] = None
     entity_id:   str              # character_id 或 enemy["id"]
     condition:   str              # e.g. "poisoned"
     is_enemy:    bool = False     # True → 在 game_state.enemies 中查找

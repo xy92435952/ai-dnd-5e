@@ -286,13 +286,14 @@ export const gameApi = {
       ...intent,
       character_id: characterId,
     }),
-  addCondition: (sessionId, entityId, condition, isEnemy = false, rounds = null) =>
+  addCondition: (sessionId, entityId, condition, isEnemy = false, rounds = null, intent = {}) =>
     api.post(`/game/combat/${sessionId}/condition/add`, {
+      ...intent,
       entity_id: entityId, condition, is_enemy: isEnemy,
       ...(rounds != null ? { rounds } : {}),
     }),
-  removeCondition: (sessionId, entityId, condition, isEnemy = false) =>
-    api.post(`/game/combat/${sessionId}/condition/remove`, { entity_id: entityId, condition, is_enemy: isEnemy }),
+  removeCondition: (sessionId, entityId, condition, isEnemy = false, intent = {}) =>
+    api.post(`/game/combat/${sessionId}/condition/remove`, { ...intent, entity_id: entityId, condition, is_enemy: isEnemy }),
   deathSave: (sessionId, intent) =>
     api.post(`/game/combat/${sessionId}/death-save`, {
       character_id: intent.character_id, combat_id: intent.combat_id,

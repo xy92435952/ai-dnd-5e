@@ -19,12 +19,10 @@ from api.combat.schemas import ConditionRequest
 from schemas.combat_responses import ConditionUpdateResult
 from schemas.ws_events import CombatUpdate
 from services.combat_concentration_effect_service import (
-    clear_concentration_effects_for_caster,
     discard_condition_sources,
 )
-from services.combat_concentration_service import break_concentration_if_incapacitated
 from services.combat_condition_immunity_service import is_condition_immune
-from services.dnd_rules import get_life_state
+from services.dnd_rules import get_life_state, is_incapacitated
 from services.state_revision_service import commit_revisioned
 
 from api.combat.mutation_route import CombatMutationRoute
@@ -41,11 +39,14 @@ async def add_condition(
 ):
     """Add a manual condition to a combat entity."""
     session = await get_session_or_404(session_id, db)
-    await _assert_condition_edit_authority(db, session, user_id, req)
+    combat, key, payload, replay = await _prepare_condition_command(db, session, user_id, req, 'add')
+    if replay is not None:
+        return replay
     state = session.game_state or {}
 
     char = None
     enemy = None
+    enemies = None
     changed = False
     if req.is_enemy:
         enemies = list(state.get("enemies", []) or [])
@@ -97,17 +98,30 @@ async def add_condition(
                 char.conditions = conditions
                 if req.rounds is not None:
                     char.condition_durations = durations
-            concentration_log = break_concentration_if_incapacitated(char, session_id)
-            if concentration_log:
-                changed = True
-                await clear_concentration_effects_for_caster(
-                    db,
-                    session,
-                    char.id,
-                    spell_name=(concentration_log.dice_result or {}).get("spell_name"),
-                )
-                db.add(concentration_log)
         target_state = _character_condition_target_state(char)
+
+    concentration_exit = None
+    if applied:
+        if char is not None and 'unconscious' in (char.conditions or []) and (char.class_resources or {}).get('wild_shape_active'):
+            from services.wild_shape_service import end_form
+            end_form(char)
+            changed = True
+        target = enemy if enemy is not None else char
+        if is_incapacitated(target):
+            from services.combat_concentration_end_service import end_concentration_for_entity
+            concentration_exit = await end_concentration_for_entity(db, session, target,
+                reason='incapacitated', enemies=enemies)
+            changed = changed or concentration_exit.ended
+            if concentration_exit.ended:
+                if enemy is not None:
+                    flag_modified(session, 'game_state')
+                db.add(GameLog(session_id=session_id, role='system', log_type='dice',
+                    content=f'{target_name}因失去行动能力结束了【{concentration_exit.spell_name}】的专注。',
+                    dice_result={'type': 'concentration', 'broke': True, 'automatic': True,
+                        'reason': 'incapacitated', 'spell_name': concentration_exit.spell_name}))
+        # Ending a self-applied effect may also remove an existing condition.
+        target_state = _enemy_condition_target_state(enemy, target_id) if enemy is not None else _character_condition_target_state(char)
+        conditions = target_state['conditions']
 
     condition_result = _condition_result(
         condition=req.condition,
@@ -150,22 +164,25 @@ async def add_condition(
         removed=False,
         immune=immune,
     )
-    if char is not None:
-        response["concentration"] = char.concentration
-    if not changed:
+    response['concentration'] = target_state.get('concentration')
+    if concentration_exit and concentration_exit.ended:
+        response.update(concentration_exit.to_response())
+    if not changed and not key:
         await db.rollback()
         return response
 
-    db.add(GameLog(
-        session_id=session_id,
-        role="system",
-        content=narration,
-        log_type="system",
-        dice_result=dice_result,
-    ))
-    combat = await _latest_combat(db, session_id)
-    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
-    if combat:
+    if changed:
+        db.add(GameLog(
+            session_id=session_id,
+            role="system",
+            content=narration,
+            log_type="system",
+            dice_result=dice_result,
+        ))
+    response = await _save_condition_command(db, session, combat, key, payload, response,
+        end_concentration=bool(concentration_exit and concentration_exit.ended))
+    await commit_revisioned(db, session, session_changed=changed, combat_changed=changed)
+    if combat and changed:
         await _broadcast_condition_update(
             session=session,
             combat=combat,
@@ -179,11 +196,13 @@ async def add_condition(
             condition_result=condition_result,
             target_id=target_id,
             target_name=target_name,
-            target_state=target_state,
-            dice_result=dice_result,
+            target_state=response['target_state'],
+            dice_result=response['dice_result'],
+            response=response,
         )
 
-    return response
+    from api.combat._shared import _project_combat_event_for_user
+    return await _project_combat_event_for_user(db, session, user_id, response)
 
 
 @router.post("/combat/{session_id}/condition/remove", response_model=ConditionUpdateResult)
@@ -195,7 +214,9 @@ async def remove_condition(
 ):
     """Remove a manual condition from a combat entity."""
     session = await get_session_or_404(session_id, db)
-    await _assert_condition_edit_authority(db, session, user_id, req)
+    combat, key, payload, replay = await _prepare_condition_command(db, session, user_id, req, 'remove')
+    if replay is not None:
+        return replay
     state = session.game_state or {}
 
     char = None
@@ -273,20 +294,22 @@ async def remove_condition(
     )
     if char is not None:
         response["concentration"] = char.concentration
-    if not (removed or source_metadata_removed):
+    changed = removed or source_metadata_removed
+    if not changed and not key:
         await db.rollback()
         return response
 
-    db.add(GameLog(
-        session_id=session_id,
-        role="system",
-        content=narration,
-        log_type="system",
-        dice_result=dice_result,
-    ))
-    combat = await _latest_combat(db, session_id)
-    await commit_revisioned(db, session, session_changed=False, combat_changed=True)
-    if combat:
+    if changed:
+        db.add(GameLog(
+            session_id=session_id,
+            role="system",
+            content=narration,
+            log_type="system",
+            dice_result=dice_result,
+        ))
+    response = await _save_condition_command(db, session, combat, key, payload, response)
+    await commit_revisioned(db, session, session_changed=changed, combat_changed=changed)
+    if combat and changed:
         await _broadcast_condition_update(
             session=session,
             combat=combat,
@@ -300,10 +323,60 @@ async def remove_condition(
             condition_result=condition_result,
             target_id=target_id,
             target_name=target_name,
-            target_state=target_state,
-            dice_result=dice_result,
+            target_state=response['target_state'],
+            dice_result=response['dice_result'],
+            response=response,
         )
 
+    from api.combat._shared import _project_combat_event_for_user
+    return await _project_combat_event_for_user(db, session, user_id, response)
+
+
+async def _prepare_condition_command(db, session, user_id, req, action):
+    # These routes own their guards so a paid receipt can be recovered while
+    # its return consequences wait. Authority always precedes receipt reads.
+    from services.combat_command_service import combat_receipt, replay_combat_response, assert_no_pending_attack, assert_no_pending_spell, assert_no_pending_smite
+    from services.combat_reaction_command_service import assert_no_pending_reaction
+    from services.combat_boss_command_service import assert_no_pending_boss_window
+    from services.combat_banishment_return_command_service import command_frame
+    from api.combat._shared import _project_combat_event_for_user
+    await _assert_condition_edit_authority(db, session, user_id, req)
+    payload = {**req.model_dump(), 'condition_action': action}
+    key = f'condition:{req.request_id}' if req.request_id else None
+    record = combat_receipt(session, key) if key else None
+    if record is not None:
+        return None, key, payload, await _project_combat_event_for_user(db, session, user_id, replay_combat_response(record, payload))
+    combat = await _latest_combat(db, session.id)
+    if req.combat_id and (not combat or str(combat.id) != req.combat_id):
+        raise HTTPException(409, '战斗已改变，请刷新后重试。')
+    frame = command_frame(combat)
+    if frame:
+        if not key and frame['kind'] == 'condition' and frame['payload'] == payload:
+            record = combat_receipt(session, frame['key'])
+            if record is not None:
+                return combat, frame['key'], payload, await _project_combat_event_for_user(db, session, user_id, replay_combat_response(record, payload))
+        raise HTTPException(409, '请先完成上一次返场结算。')
+    assert_no_pending_boss_window(session)
+    if combat:
+        assert_no_pending_attack(combat)
+        assert_no_pending_smite(combat)
+        assert_no_pending_spell(combat)
+        await assert_no_pending_reaction(db, combat)
+    return combat, key, payload, None
+
+
+async def _save_condition_command(db, session, combat, key, payload, response, *, end_concentration=False):
+    from services.combat_command_service import remember_combat_response
+    if combat and end_concentration:
+        from uuid import uuid4
+        from services.combat_banishment_return_command_service import start_return_command, finish_return_command
+        key = key or f'condition:auto:{uuid4()}'
+        start_return_command(combat, kind='condition', actor_id=payload['entity_id'],
+            key=key, payload=payload, response=response)
+        return await finish_return_command(db, session=session, combat=combat)
+    if key:
+        remember_combat_response(session, key=key, combat_id=str(combat.id) if combat else '',
+            actor_id=payload['entity_id'], payload=payload, response=response)
     return response
 
 
@@ -352,6 +425,7 @@ async def _broadcast_condition_update(
     target_name: str,
     target_state: dict,
     dice_result: dict,
+    response: dict | None = None,
 ) -> None:
     await _broadcast_combat(
         session,
@@ -369,6 +443,11 @@ async def _broadcast_condition_update(
             condition_result=condition_result,
             dice_result=dice_result,
             special_action=dice_result,
+            reaction_prompt=(response or {}).get('reaction_prompt'),
+            pending_save=bool((response or {}).get('pending_save')),
+            banishment_return=(response or {}).get('banishment_return'),
+            concentration_effect_updates=(response or {}).get('concentration_effect_updates') or [],
+            ready_action_failed=(response or {}).get('ready_action_failed'),
         ),
         db=db,
     )
@@ -495,5 +574,6 @@ def _enemy_condition_target_state(enemy: dict, target_id: str) -> dict:
         "conditions": list(enemy.get("conditions") or []),
         "condition_durations": dict(enemy.get("condition_durations") or {}),
         "life_state": "dead" if int(enemy.get("hp_current", 0) or 0) <= 0 else "alive",
+        "concentration": enemy.get('concentration'),
         "is_enemy": True,
     }
