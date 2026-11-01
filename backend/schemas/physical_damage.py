@@ -114,3 +114,11 @@ class PhysicalScene(BaseModel):
     # Absent in old saves; no bounds are inferred from the occupied positions.
     width: int | None = Field(default=None, ge=1, le=40)
     height: int | None = Field(default=None, ge=1, le=40)
+
+
+class MendingContactPreparation(BaseModel):
+    """One explicit tactile inspection, private to its current character."""
+    model_config = ConfigDict(extra='forbid', strict=True)
+    target: MendingTarget | MendingWorldTarget
+    target_snapshot: PhysicalBreak
+    contacts: list[CastingContact] = Field(max_length=17)

@@ -126,6 +126,8 @@ async def long_casting_view(db, session, caster, combat, *, user_id, offset=0, l
     from services.exploration_counterspell_service import exploration_counter_view, pending_window
     reaction = await exploration_counter_view(db, session, caster) if not combat else None
     pending = pending_window(session) if not combat else None
+    from services.mending_touch_service import touch_block_reason
+    touch_reason = await touch_block_reason(db, session, caster, combat, user_id)
     return {'character_id': str(caster.id), 'known': known,
         'learning_source': learning_source, 'learning_source_options': sources,
         'metamagic': metamagic, 'metamagic_options': choices, 'sorcery_points': points(caster) if learned else 0,
@@ -134,7 +136,8 @@ async def long_casting_view(db, session, caster, combat, *, user_id, offset=0, l
             'expected_turn_token': turn_token(combat) if combat else None, 'expected_world_tick': None if combat else world_tick(session)},
         'targets': targets, 'next_offset': next_offset, 'casting': progress, 'reaction': reaction,
         'reaction_actor_id': pending.counter_window.reactor_id if pending else None,
-        'start_disabled_reason': start_reason, 'continue_disabled_reason': reason}
+        'start_disabled_reason': start_reason, 'continue_disabled_reason': reason,
+        'touch_disabled_reason': touch_reason}
 
 
 async def cancel_casting_command(db, session, caster, combat, req):

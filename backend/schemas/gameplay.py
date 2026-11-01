@@ -7,7 +7,7 @@ from schemas.long_casting import LongCastingRecord, CombatWorldClock
 from schemas.long_casting_reaction import ExplorationReactionClock
 from schemas.instant_counterspell import InstantCounterWindow
 from schemas.exploration_activity import ExplorationActivity
-from schemas.physical_damage import PhysicalDamage, PhysicalScene, PhysicalPart, PhysicalCreature
+from schemas.physical_damage import PhysicalDamage, PhysicalScene, PhysicalPart, PhysicalCreature, MendingContactPreparation
 
 
 class DomainModel(BaseModel):
@@ -191,6 +191,7 @@ class CombatCommandReceipt(DomainModel):
 
 
 class AdjudicationState(DomainModel):
+    mending_contacts: dict[str, MendingContactPreparation] = Field(default_factory=dict, max_length=300)
     exploration_reaction_clock: ExplorationReactionClock | None = None
     exploration_activity: ExplorationActivity | None = None
     combat_clock: CombatWorldClock | None = None

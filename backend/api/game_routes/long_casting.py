@@ -8,8 +8,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from api.deps import get_user_id, get_session_or_404, assert_can_act, broadcast_to_session
 from database import get_db
 from models import Character, CombatState
-from schemas.long_casting_command import MendingStart, LongCastingStep, LongCastingCancel
-from schemas.long_casting_view import LongCastingView, LongCastingResult
+from schemas.long_casting_command import MendingStart, MendingTouch, LongCastingStep, LongCastingCancel
+from schemas.long_casting_view import LongCastingView, LongCastingResult, MendingTouchResult
 from schemas.long_casting_reaction import ExplorationCounterChoice
 from services.gameplay_lock import serialized_gameplay_mutation
 
@@ -47,7 +47,10 @@ async def _execute(db, session_id, req, user_id, operation):
     # authoritative ledger too, so every committed spell step advances revisions.
     before = deepcopy(session.game_state)
     try:
-        if operation == 'start':
+        if operation == 'touch':
+            from services.mending_touch_service import touch_mending_target
+            result = await touch_mending_target(db, session, caster, combat, req, user_id=user_id)
+        elif operation == 'start':
             from services.mending_service import start_mending
             result = await start_mending(db, session, req, user_id=user_id)
         elif operation == 'continue':
@@ -82,6 +85,12 @@ async def _execute(db, session_id, req, user_id, operation):
 @serialized_gameplay_mutation
 async def start_casting(session_id: str, req: MendingStart, db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
     return await _execute(db, session_id, req, user_id, 'start')
+
+
+@router.post('/{session_id}/casting/touch', response_model=MendingTouchResult)
+@serialized_gameplay_mutation
+async def touch_target(session_id: str, req: MendingTouch, db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    return await _execute(db, session_id, req, user_id, 'touch')
 
 
 @router.post('/{session_id}/casting/continue', response_model=LongCastingResult)

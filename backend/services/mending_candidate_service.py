@@ -56,11 +56,16 @@ async def mending_candidates(db, session, caster, *, combat=None, offset=0, limi
             continue
         seen.add(key)
         try:
-            located = await locate_mending_target(db, session, caster, target, range_feet=range_feet)
+            from services.mending_contact_service import preparation_context
+            contacts = preparation_context(session, caster, target)
+            contacts.captured = []
+            located = await locate_mending_target(db, session, caster, target, range_feet=range_feet,
+                contact_context=contacts)
         except HTTPException as exc:
             if exc.status_code not in (400, 409):
                 raise
             continue
-        visible.append({'target': target, 'name': located.name, 'description': located.fracture.description})
+        visible.append({'target': target, 'name': located.name, 'description': located.fracture.description,
+            'touch_prepared': bool(contacts.known) and all(row in contacts.captured for row in contacts.known)})
     visible.sort(key=lambda row: (row['name'], row['target'].model_dump_json()))
     return visible[offset:offset + limit], offset + limit if len(visible) > offset + limit else None

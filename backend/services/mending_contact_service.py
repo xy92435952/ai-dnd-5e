@@ -34,3 +34,92 @@ def contact_at(session, caster, *, key, holder_id, combat_id, origin, destinatio
 
 def for_execution(execution):
     return ContactContext(known=execution.contacts if execution.version >= 5 else [])
+
+
+def preparation_context(session, caster, target):
+    from services.gameplay_domain import read_gameplay_state
+    row = read_gameplay_state(session).adjudication.mending_contacts.get(str(caster.id))
+    return ContactContext(known=row.contacts if row and row.target == target else [])
+
+
+def invalidate_geometry_contacts(previous, current):
+    """Every trusted exploration write forgets a displaced contact permanently."""
+    # A continuation may still hold an older record while a world event writes
+    # new state. It must not restore contact that a preceding write invalidated.
+    for identity, record in current.adjudication.long_castings.items():
+        old = previous.adjudication.long_castings.get(identity)
+        if record.execution and old and old.execution and old.execution.version >= 5:
+            record.execution.contacts = [row for row in record.execution.contacts if row in old.execution.contacts]
+    before, after = previous.world.physical_scene, current.world.physical_scene
+    def access(entity):
+        if entity is None:
+            return None
+        return (entity.location_id, entity.visibility, entity.physical_part, entity.physical_creature,
+            {key: entity.state.get(key) for key in ('present', 'departed', 'banishment_status',
+                'current_plane', 'hidden', 'visible', 'inaccessible')})
+    changed_entities = {key for key in previous.world.entities.keys() | current.world.entities.keys()
+        if access(previous.world.entities.get(key)) != access(current.world.entities.get(key))}
+    if before == after and not changed_entities:
+        return
+    scope_changed = before != after and (not before or not after or (
+        before.scene, before.location_id, before.plane) != (after.scene, after.location_id, after.plane)
+    )
+    moved = set() if scope_changed or not before or not after else {key for key in before.positions.keys() | after.positions.keys()
+        if before.positions.get(key) != after.positions.get(key)}
+    from services.combat_held_item_service import _reachable
+    def keep(actor, contacts):
+        return [row for row in contacts if not scope_changed and actor not in moved
+            and row.holder_id not in moved | changed_entities
+            and row.target_key not in {prefix + key for key in changed_entities for prefix in ('world:', 'part:')}
+            and (not after or before == after or _reachable(after.grid_data,
+                row.origin.model_dump(), row.destination.model_dump()))]
+    for actor, row in list(current.adjudication.mending_contacts.items()):
+        row.contacts = keep(actor, row.contacts)
+        if not row.contacts:
+            del current.adjudication.mending_contacts[actor]
+    for row in current.adjudication.long_castings.values():
+        if row.phase in {'casting', 'ready'} and row.execution:
+            row.execution.contacts = keep(row.caster_id, row.execution.contacts)
+
+
+async def sync_contacts(db, session):
+    """Forget changed holders/permissions/combat positions before any revision.
+
+    Do not grant contact from a read or re-acquire it merely because sight returns.
+    This runs on the outer command transaction, so rollback restores the evidence.
+    """
+    raw = ((session.game_state or {}).get('gameplay') or {}).get('adjudication') or {}
+    if not raw.get('mending_contacts') and not any(
+            row.get('phase') in {'casting', 'ready'} and (row.get('execution') or {}).get('contacts')
+            for row in raw.get('long_castings', {}).values()):
+        return False
+    from models import Character
+    from fastapi import HTTPException
+    from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+    from services.mending_target_service import locate_mending_target
+    state = read_gameplay_state(session)
+    rows = [(actor, row) for actor, row in state.adjudication.mending_contacts.items()]
+    rows += [(row.caster_id, row.execution) for row in state.adjudication.long_castings.values()
+        if row.phase in {'casting', 'ready'} and row.execution and row.execution.contacts]
+    changed = False
+    for actor_id, row in rows:
+        actor = await db.get(Character, actor_id)
+        current = ContactContext(known=row.contacts, captured=[])
+        try:
+            if actor is None:
+                raise HTTPException(409)
+            await locate_mending_target(db, session, actor, row.target, contact_context=current)
+            kept = [contact for contact in row.contacts if contact in current.captured]
+        except HTTPException as exc:
+            if exc.status_code not in (400, 409):
+                raise
+            kept = []
+        if kept != row.contacts:
+            row.contacts, changed = kept, True
+    for actor, row in list(state.adjudication.mending_contacts.items()):
+        if not row.contacts:
+            del state.adjudication.mending_contacts[actor]
+            changed = True
+    if changed:
+        write_gameplay_state(session, state)
+    return changed

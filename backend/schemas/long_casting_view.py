@@ -16,6 +16,7 @@ class MendingCandidate(BaseModel):
     target: MendingTarget | MendingWorldTarget
     name: str
     description: str
+    touch_prepared: bool = False
 
 
 class CastingProgressView(BaseModel):
@@ -54,6 +55,7 @@ class LongCastingView(BaseModel):
     casting: CastingProgressView | None = None
     start_disabled_reason: str | None = None
     continue_disabled_reason: str | None = None
+    touch_disabled_reason: str | None = None
     reaction: 'ExplorationCounterView | None' = None
     reaction_actor_id: str | None = None
 
@@ -78,5 +80,14 @@ class LongCastingResult(BaseModel):
     phase: Literal['casting', 'ready', 'completed', 'interrupted']
     credited_rounds: int
     awaiting_reaction: bool
+    session_revision: int
+    combat_revision: int
+
+
+class MendingTouchResult(BaseModel):
+    request_id: str
+    status: Literal['touched', 'interrupted']
+    narration: str
+    elapsed_seconds: int
     session_revision: int
     combat_revision: int

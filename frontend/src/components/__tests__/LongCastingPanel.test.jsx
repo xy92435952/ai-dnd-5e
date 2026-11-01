@@ -20,6 +20,33 @@ beforeEach(() => {
   gameApi.pendingLongCasting.mockReturnValue(null)
 })
 
+it('inspects only after explicit selection even when spell materials are unavailable', async () => {
+  gameApi.longCastingView.mockResolvedValue({ ...idle, start_disabled_reason: '材料未就绪' })
+  gameApi.longCastingCommand.mockResolvedValue({ result: { narration: '已触摸确认折断的钥匙的破损。' },
+    view: { ...idle, session_revision: 1, targets: [{ ...idle.targets[0], touch_prepared: true }] } })
+  render(<LongCastingPanel {...props} />)
+  fireEvent.click(await screen.findByText('修复术 · 修补物品'))
+  expect(gameApi.longCastingCommand).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: '触摸确认破损（6 秒）' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('radio'))
+  expect(screen.getByRole('button', { name: '开始修复术' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: '触摸确认破损（6 秒）' }))
+  await waitFor(() => expect(gameApi.longCastingCommand).toHaveBeenCalledWith('save', 'hero', 'user', 'touch', { target }))
+  expect(await screen.findByText('已触摸确认，可在原位置盲触施法。')).toBeVisible()
+  expect(screen.getByText('已触摸确认折断的钥匙的破损。')).toBeVisible()
+  expect(screen.getByText('已触摸确认折断的钥匙的破损。').closest('details')).toHaveAttribute('open')
+})
+
+it('recovers an uncertain inspection without triggering a new touch on mount', async () => {
+  gameApi.pendingLongCasting.mockReturnValue(JSON.stringify({ operation: 'touch', body: { request_id: 'original' } }))
+  gameApi.recoverLongCasting.mockResolvedValue({ view: idle, result: { narration: '已取回检查结果。' } })
+  render(<LongCastingPanel {...props} />)
+  expect(await screen.findByRole('button', { name: '取回检查结果' })).toBeEnabled()
+  expect(gameApi.longCastingCommand).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: '取回检查结果' }))
+  await waitFor(() => expect(gameApi.recoverLongCasting).toHaveBeenCalledWith('save', 'hero', 'user'))
+})
+
 it('explains confirmed touch without exposing private contact positions', async () => {
   gameApi.longCastingView.mockResolvedValue({ ...progress, casting: { ...progress.casting, touch_confirmed: true } })
   render(<LongCastingPanel {...props} />)
@@ -60,6 +87,7 @@ it('explains subtle material requirements and preserves server rejection before 
   expect(screen.getByText(/材料仍须有效取用/)).toHaveTextContent('施法仍可能被反制')
   fireEvent.click(screen.getByRole('radio'))
   expect(screen.getByRole('button', { name: '开始修复术' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: '触摸确认破损（6 秒）' })).toBeEnabled()
   expect(gameApi.longCastingCommand).not.toHaveBeenCalled()
 })
 

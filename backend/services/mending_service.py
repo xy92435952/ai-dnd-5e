@@ -125,15 +125,17 @@ async def start_mending(db, session, req, *, user_id):
         raise HTTPException(400, '此执行器仅接受已核实的2014修复术。')
     from services.mending_source_service import resolve_source
     source = resolve_source(caster, req.learning_source)
+    from services.mending_contact_service import preparation_context, ContactContext
+    prepared = preparation_context(session, caster, req.target)
     await validate_mending(db, session, caster, req.target, metamagic=req.metamagic,
-        learning_source=source)
+        learning_source=source, contact_context=prepared)
     async with transactional_savepoint(db):
         row = await begin_long_casting(db, session, caster, SPELL, request_id=req.request_id,
             spell_level=0, target_ids=[req.target.entity_id if isinstance(req.target, MendingWorldTarget) else req.target.item_id])
         # Replacing concentration can change the world. Record actual contact
         # with the same post-cleanup target snapshot, never the preflight state.
-        from services.mending_contact_service import ContactContext
-        contacts = ContactContext(captured=[] if req.metamagic != 'distant' else None)
+        contacts = ContactContext(known=preparation_context(session, caster, req.target).known,
+            captured=[] if req.metamagic != 'distant' else None)
         located = await locate_mending_target(db, session, caster, req.target,
             range_feet=range_feet(req.metamagic), contact_context=contacts)
         if req.metamagic:

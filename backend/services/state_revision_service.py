@@ -87,6 +87,9 @@ async def advance_revisions(
     session_changed: bool,
     combat_changed: bool,
 ) -> RevisionStamp:
+    from services.mending_contact_service import sync_contacts
+    if await sync_contacts(db, session):
+        session_changed = True
     from services.pact_tome_lifecycle_service import sync_dead_tomes
     if await sync_dead_tomes(db, session):
         session_changed = True

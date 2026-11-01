@@ -24,6 +24,10 @@ def read_gameplay_state(session) -> GameplayState:
 
 def write_gameplay_state(session, state: GameplayState) -> None:
     validated = GameplayState.model_validate(state.model_dump())
+    if validated.adjudication.mending_contacts or any(row.execution and row.execution.contacts
+            for row in validated.adjudication.long_castings.values() if row.phase in {'casting', 'ready'}):
+        from services.mending_contact_service import invalidate_geometry_contacts
+        invalidate_geometry_contacts(read_gameplay_state(session), validated)
     session.game_state = {**(session.game_state or {}), "gameplay": validated.model_dump(mode="json")}
     flag_modified(session, "game_state")
 

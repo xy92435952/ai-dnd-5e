@@ -6,6 +6,9 @@ const subscribe = callback => {
   window.addEventListener('long-casting-change', callback)
   return () => window.removeEventListener('long-casting-change', callback)
 }
+const pendingIsTouch = raw => {
+  try { return JSON.parse(raw)?.operation === 'touch' } catch { return false }
+}
 const stopReasons = {
   cancelled: '已停止施法，已经经过的时间和使用的资源保留。',
   counterspelled: '施法被反制，物品尚未修复。',
@@ -18,6 +21,8 @@ const stopReasons = {
 export default function LongCastingPanel({ sessionId, characterId, userId, revision, disabled = false, onChanged }) {
   const [view, setView] = useState(null)
   const [error, setError] = useState('')
+  const [touchResult, setTouchResult] = useState(null)
+  const touchScope = `${userId}:${sessionId}:${characterId}`
   const [busy, setBusy] = useState(false)
   const [selected, setSelected] = useState('')
   const [metamagicChoice, setMetamagicChoice] = useState(null)
@@ -76,6 +81,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
         : await gameApi.recoverLongCasting(sessionId, characterId, userId)
       if (!alive.current) return
       acceptView(response.view)
+      setTouchResult({ scope: touchScope, message: response.result?.narration || '' })
       setSelected('')
       setMetamagicChoice({ characterId, option: response.view?.metamagic || '' })
       setSourceChoice({ characterId, id: response.view?.learning_source || '' })
@@ -107,7 +113,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
     expected_world_tick: reaction.expected_world_tick, reaction_type: reactionType,
     spell_slot_level: slot ?? null,
   })
-  return <details ref={panel} className="long-casting-panel panel" open={Boolean(casting) || Boolean(reaction) || Boolean(pending) || undefined}>
+  return <details ref={panel} className="long-casting-panel panel" open={Boolean(casting) || Boolean(reaction) || Boolean(pending) || (touchResult?.scope === touchScope && Boolean(touchResult.message)) || undefined}>
     <summary>{reaction ? '施法反应 · 等待你的选择' : `修复术${active ? ` · ${casting.credited_rounds}/${casting.required_rounds} 轮` : ' · 修补物品'}`}</summary>
     <div className="long-casting-content">
       {(view?.known || casting) && <p>修补可触及物件的一处破损，不恢复生命或魔力。施法需要 1 分钟及专注，开始会结束原有专注。</p>}
@@ -115,9 +121,10 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
       {casting?.learning_source_label && <p>{active ? '本次' : '上次'}施法来源：{casting.learning_source_label}</p>}
         {active && casting?.touch_confirmed && <p>已确认触及的原物件。看不见时仍可继续；你或目标的位置变化后，需要重新定位。</p>}
       {error && <p role="alert">{error}</p>}
+      {touchResult?.scope === touchScope && touchResult.message && <p role="status">{touchResult.message}</p>}
       {pending && <div role="status">
-        上次施法操作尚未确认。取回原结果不会重复消耗动作或时间。
-        <button type="button" className="btn-gold" disabled={disabled || busy} onClick={() => execute()}>取回施法结果</button>
+        上次操作尚未确认。取回原结果不会重复消耗动作或时间。
+        <button type="button" className="btn-gold" disabled={disabled || busy} onClick={() => execute()}>{pendingIsTouch(pending) ? '取回检查结果' : '取回施法结果'}</button>
       </div>}
       {reaction && <section aria-label="探索反制选择">
         <p>{reaction.context}</p>
@@ -168,12 +175,17 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
           {(view?.targets || []).map(item => <label key={JSON.stringify(item.target)}>
             <input type="radio" name={`mending-${characterId}`} checked={selected === JSON.stringify(item.target)}
               onChange={() => setSelected(JSON.stringify(item.target))} />
-            <span><strong>{item.name}</strong><small>{item.description}</small></span>
+            <span><strong>{item.name}</strong><small>{item.description}</small>{item.touch_prepared && <small>已触摸确认，可在原位置盲触施法。</small>}</span>
           </label>)}
         </fieldset>
         {!view?.targets?.length && <p>当前没有可修补的目标。需要能定位、可触及、部件齐全且各方向不超过 1 尺的明确破损。看不见时，可先请同伴把物品交给你，再从自己的物品中选择。</p>}
         {view?.next_offset != null && <button type="button" disabled={blocked} onClick={() => refresh(view.next_offset)}>下一页目标</button>}
         {view?.start_disabled_reason && <p>{view.start_disabled_reason}</p>}
+        {view?.touch_disabled_reason && <p>{view.touch_disabled_reason}</p>}
+        <button type="button" className="btn-ghost" disabled={blocked || !target || Boolean(view?.touch_disabled_reason) || metamagic === 'distant'}
+          onClick={() => execute('touch', { target: target.target })}>触摸确认破损（{view.clock.mode === 'combat' ? '动作' : '6 秒'}）</button>
+        {metamagic === 'distant' && <small>触摸检查需要实际触及；切换普通或精妙施法，可查看近处的检查目标。</small>}
+        <small>可先检查已定位的物件，再施法。移动、转交或失去取用条件后需重新确认；不会搜索隐藏物件。</small>
         <button type="button" className="btn-gold" disabled={blocked || !target || Boolean(view?.start_disabled_reason) || (view?.metamagic || '') !== metamagic || (view?.learning_source || '') !== learningSource}
           onClick={() => execute('start', { spell_name: '5e_2014:spell:mending', target: target.target,
             ...(metamagic ? { metamagic } : {}), ...(learningSource ? { learning_source: learningSource } : {}) })}>开始修复术</button>

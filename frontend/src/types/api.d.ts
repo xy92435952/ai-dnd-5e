@@ -1864,6 +1864,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/game/sessions/{session_id}/casting/touch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Touch Target */
+        post: operations["touch_target_game_sessions__session_id__casting_touch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/game/sessions/{session_id}/casting/{character_id}": {
         parameters: {
             query?: never;
@@ -4661,6 +4678,8 @@ export interface components {
             start_disabled_reason?: string | null;
             /** Targets */
             targets?: components["schemas"]["MendingCandidate"][];
+            /** Touch Disabled Reason */
+            touch_disabled_reason?: string | null;
         };
         /** MageArmorCommand */
         MageArmorCommand: {
@@ -4781,6 +4800,11 @@ export interface components {
             name: string;
             /** Target */
             target: components["schemas"]["MendingTarget"] | components["schemas"]["MendingWorldTarget"];
+            /**
+             * Touch Prepared
+             * @default false
+             */
+            touch_prepared: boolean;
         };
         /** MendingMetamagicOption */
         MendingMetamagicOption: {
@@ -4838,6 +4862,44 @@ export interface components {
             break_id: string;
             /** Item Id */
             item_id: string;
+        };
+        /** MendingTouch */
+        MendingTouch: {
+            /** Character Id */
+            character_id: string;
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
+            /** Expected World Tick */
+            expected_world_tick?: number | null;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "combat" | "exploration";
+            /** Request Id */
+            request_id: string;
+            /** Target */
+            target: components["schemas"]["MendingTarget"] | components["schemas"]["MendingWorldTarget"];
+        };
+        /** MendingTouchResult */
+        MendingTouchResult: {
+            /** Combat Revision */
+            combat_revision: number;
+            /** Elapsed Seconds */
+            elapsed_seconds: number;
+            /** Narration */
+            narration: string;
+            /** Request Id */
+            request_id: string;
+            /** Session Revision */
+            session_revision: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "touched" | "interrupted";
         };
         /** MendingWorldTarget */
         MendingWorldTarget: {
@@ -10000,6 +10062,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LongCastingResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    touch_target_game_sessions__session_id__casting_touch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MendingTouch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MendingTouchResult"];
                 };
             };
             /** @description Validation Error */

@@ -5797,6 +5797,17 @@
             },
             "title": "Targets",
             "type": "array"
+          },
+          "touch_disabled_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Touch Disabled Reason"
           }
         },
         "required": [
@@ -6218,6 +6229,11 @@
               }
             ],
             "title": "Target"
+          },
+          "touch_prepared": {
+            "default": false,
+            "title": "Touch Prepared",
+            "type": "boolean"
           }
         },
         "required": [
@@ -6422,6 +6438,126 @@
           "break_id"
         ],
         "title": "MendingTarget",
+        "type": "object"
+      },
+      "MendingTouch": {
+        "additionalProperties": false,
+        "properties": {
+          "character_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Character Id",
+            "type": "string"
+          },
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
+          "expected_world_tick": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected World Tick"
+          },
+          "mode": {
+            "enum": [
+              "combat",
+              "exploration"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "request_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MendingTarget"
+              },
+              {
+                "$ref": "#/components/schemas/MendingWorldTarget"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "required": [
+          "request_id",
+          "character_id",
+          "mode",
+          "target"
+        ],
+        "title": "MendingTouch",
+        "type": "object"
+      },
+      "MendingTouchResult": {
+        "properties": {
+          "combat_revision": {
+            "title": "Combat Revision",
+            "type": "integer"
+          },
+          "elapsed_seconds": {
+            "title": "Elapsed Seconds",
+            "type": "integer"
+          },
+          "narration": {
+            "title": "Narration",
+            "type": "string"
+          },
+          "request_id": {
+            "title": "Request Id",
+            "type": "string"
+          },
+          "session_revision": {
+            "title": "Session Revision",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "touched",
+              "interrupted"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "status",
+          "narration",
+          "elapsed_seconds",
+          "session_revision",
+          "combat_revision"
+        ],
+        "title": "MendingTouchResult",
         "type": "object"
       },
       "MendingWorldTarget": {
@@ -15988,6 +16124,58 @@
           }
         },
         "summary": "Start Casting",
+        "tags": [
+          "game"
+        ]
+      }
+    },
+    "/game/sessions/{session_id}/casting/touch": {
+      "post": {
+        "operationId": "touch_target_game_sessions__session_id__casting_touch_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "session_id",
+            "required": true,
+            "schema": {
+              "title": "Session Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MendingTouch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MendingTouchResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Touch Target",
         "tags": [
           "game"
         ]

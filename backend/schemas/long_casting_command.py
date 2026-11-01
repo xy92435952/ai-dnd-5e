@@ -36,6 +36,10 @@ class MendingStart(LongCastingContext):
     learning_source: str | None = Field(default=None, min_length=1, max_length=80)
 
 
+class MendingTouch(LongCastingContext):
+    target: MendingTarget | MendingWorldTarget
+
+
 class LongCastingCancel(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     request_id: str = Field(min_length=1, max_length=100)
