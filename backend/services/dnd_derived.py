@@ -12,7 +12,6 @@ from services.dnd_data import (
     ARMOR,
     BASE_AC,
     CASTER_TYPE,
-    CLASS_ARMOR_PROFICIENCY,
     CLASS_SAVE_PROFICIENCIES,
     CLASS_WEAPON_PROFICIENCY,
     FEATS,
@@ -108,7 +107,8 @@ def calc_derived(char_class: str, level: int, ability_scores: dict, subclass: st
 
     equipped_weapon_damage = None
     equipped_weapon_type = None
-    armor_proficiencies = CLASS_ARMOR_PROFICIENCY.get(cls_key, [])
+    from services.armor_proficiency_service import armor_proficiencies as armor_training
+    armor_proficiencies = armor_training({'char_class': cls_key, 'level': level, 'subclass': subclass, 'race': race})
     weapon_proficiencies = CLASS_WEAPON_PROFICIENCY.get(cls_key, [])
 
     if equipment and isinstance(equipment, dict):

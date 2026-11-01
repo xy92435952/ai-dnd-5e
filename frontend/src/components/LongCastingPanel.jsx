@@ -12,6 +12,7 @@ const stopReasons = {
   missed_casting_turn: '上一回合未继续施法，需要重新开始。',
   concentration_ended: '专注已结束，需要重新开始施法。',
   spell_state_changed: '目标、材料或施法条件已变化，本次施法中断。',
+  armor_proficiency_lost: '穿戴装备的施法资格已失效，本次施法中断。请检查护甲或盾牌，再重新开始；已耗时间和资源保留。',
 }
 
 export default function LongCastingPanel({ sessionId, characterId, userId, revision, disabled = false, onChanged }) {
@@ -130,7 +131,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
       {active ? <>
         <progress aria-label="修复术施法进度" value={casting.credited_rounds} max={casting.required_rounds} />
         <p role="status">已完成 {casting.credited_rounds}/{casting.required_rounds} 轮。
-          {casting.awaiting_reaction ? '等待反制选择。' : casting.interruption_reason ? '原专注已失效，确认后结束本次施法，不消耗新动作或时间。' : view.clock.mode === 'combat' ? '每个自己的回合需要一个完整动作。' : '继续施法会推进队伍的游戏时间。'}</p>
+          {casting.awaiting_reaction ? '等待反制选择。' : casting.interruption_reason ? `${casting.interruption_reason === 'armor_proficiency_lost' ? '穿戴装备的施法资格' : '原专注'}已失效，确认后结束本次施法，不消耗新动作或时间。` : view.clock.mode === 'combat' ? '每个自己的回合需要一个完整动作。' : '继续施法会推进队伍的游戏时间。'}</p>
         {view.continue_disabled_reason && <p>{view.continue_disabled_reason}</p>}
         <div className="long-casting-actions">
           <button type="button" className="btn-gold" disabled={blocked || Boolean(view.continue_disabled_reason) || casting.awaiting_reaction}

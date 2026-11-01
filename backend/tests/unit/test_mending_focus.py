@@ -9,7 +9,9 @@ SID='5e_2014:spell:mending'
 @pytest.mark.parametrize('cls,focus', [('Cleric','Holy Symbol'),('牧师','圣徽'),('Druid','Yew Wand'),('德鲁伊','紫杉魔杖'),
     ('Druid','Druidic Focus'),('Bard','Lute'),('Bard','Musical Instrument')])
 def test_held_own_class_focus_replaces_lodestones_without_consumption(cls,focus):
-    actor={'char_class':cls,'cantrips':['修复术'],'equipment':{'gear':[{'name':focus,'held':True}],
+    # This positive full-hands fixture must actually be proficient with its shield.
+    actor={'char_class':cls,'level':3,'subclass':'Valor' if cls=='Bard' else None,
+        'cantrips':['修复术'],'equipment':{'gear':[{'name':focus,'held':True}],
         'shield':{'name':'Shield'}}}
     before=deepcopy(actor)
     plan=plan_spell_material(actor,SPELL)
@@ -38,7 +40,8 @@ def test_feat_learning_does_not_grant_another_classes_focus(cls,focus,source,own
 @pytest.mark.parametrize('cls,focus',[('Cleric','Holy Symbol'),('Druid','Yew Wand'),('Bard','Lute')])
 @pytest.mark.parametrize('invalid',['stowed','wrong_class','war_caster_pouch','too_many_hands'])
 def test_focus_access_is_real_and_no_material_exemption(cls,focus,invalid):
-    actor={'char_class':cls,'cantrips':['Mending'],'feats':['War Caster'],
+    actor={'char_class':cls,'level':3,'subclass':'Valor' if cls=='Bard' else None,
+        'cantrips':['Mending'],'feats':['War Caster'],
         'equipment':{'gear':[{'name':focus,'held':True}]}}
     if invalid=='stowed': actor['equipment']['gear'][0]['held']=False
     if invalid=='wrong_class': actor['char_class']='Fighter'

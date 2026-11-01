@@ -59,6 +59,22 @@ const reaction = { casting_id: 'peer-cast', pending_reaction_id: 'choice-1', exp
   context: '有人正在施法，可选择反制。', options: [{ label: '反制法术（3环）', spell_slot_level: 3,
     cost: '反应 + 3环法术位', effect: '自动反制（仍可能被反制）' }] }
 
+it('explains armor failure and explicitly confirms an old cast without offering another paid step', async () => {
+  gameApi.longCastingView.mockResolvedValue({ ...progress, casting: {
+    ...progress.casting, interruption_reason: 'armor_proficiency_lost',
+  } })
+  gameApi.longCastingCommand.mockResolvedValue({ view: { ...idle, session_revision: 2, casting: {
+    ...progress.casting, phase: 'interrupted', interruption_reason: 'armor_proficiency_lost',
+  }, start_disabled_reason: '没有重甲熟练，不能施法' } })
+  render(<LongCastingPanel {...props} />)
+  expect(await screen.findByText(/穿戴装备的施法资格已失效，确认后结束/)).toHaveTextContent('不消耗新动作或时间')
+  expect(gameApi.longCastingCommand).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: '确认施法结束' }))
+  await waitFor(() => expect(gameApi.longCastingCommand).toHaveBeenCalledWith('save', 'hero', 'user', 'continue', { casting_id: 'cast-1' }))
+  expect(await screen.findByText(/请检查护甲或盾牌/)).toHaveTextContent('已耗时间和资源保留')
+  expect(screen.getByRole('button', { name: '开始修复术' })).toBeDisabled()
+})
+
 it('opens and focuses only the requested character panel without spending time', async () => {
   const mounted = render(<LongCastingPanel {...props} />)
   await screen.findByRole('button', { name: '开始修复术' })

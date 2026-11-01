@@ -94,6 +94,11 @@ async def long_casting_view(db, session, caster, combat, *, user_id, offset=0, l
         progress['spell_name'] = '修复术'
         progress['metamagic'] = row.execution.metamagic if row.execution else None
         progress['sorcery_points_paid'] = row.execution.sorcery_points_paid if row.execution else 0
+        if current and current.phase in ACTIVE and not current.counter_window:
+            from services.armor_proficiency_service import armor_casting_block_reason
+            if armor_casting_block_reason(caster):
+                progress['interruption_reason'] = 'armor_proficiency_lost'
+                reason = None  # Explicit command confirms failure before paying any new cost.
         # A read never reconciles or commits a lost hold. The next explicit
         # command records interruption; do not expose private execution metadata.
         if current and current.phase in ACTIVE and not _concentrating(caster, current):

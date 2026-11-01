@@ -1,0 +1,100 @@
+"""Verified 2014 armor sources and read-only casting eligibility.
+
+See docs/mending-armor-acceptance.md for source gates. Cached derived stats,
+unvalidated multiclass records and arbitrary feat effects grant no proficiency.
+This is currently enforced by the audited Mending adapter, not every spell.
+"""
+from fastapi import HTTPException
+
+from services.dnd_data import ARMOR, CLASS_ARMOR_PROFICIENCY
+
+
+def _field(character, name, default=None):
+    return character.get(name, default) if isinstance(character, dict) else getattr(character, name, default)
+
+
+def _identity(character):
+    from services.dnd_character_rules import _normalize_class
+    raw = _normalize_class(str(_field(character, 'char_class', '') or '').strip())
+    cls = next((key for key in CLASS_ARMOR_PROFICIENCY if key.casefold() == raw.casefold()), '')
+    subclass = str(_field(character, 'subclass', '') or '').strip().casefold()
+    try:
+        level = int(_field(character, 'level', 0) or 0)
+    except (ValueError, TypeError):
+        level = 0
+    return cls, subclass, level
+
+
+def armor_proficiencies(character):
+    cls, subclass, level = _identity(character)
+    categories = set(CLASS_ARMOR_PROFICIENCY.get(cls, [])) if level >= 1 else set()
+    if cls == 'Cleric' and level >= 1 and subclass in {'life', 'life domain', '生命', '生命领域'}:
+        categories.add('heavy')
+    if cls == 'Bard' and level >= 3 and subclass in {'valor', 'college of valor', '英勇', '英勇学院'}:
+        categories.update(('medium', 'shield'))
+    if cls == 'Warlock' and level >= 1 and subclass in {'hexblade', 'the hexblade', '咒剑'}:
+        categories.update(('medium', 'shield'))
+    # Generic Dwarf has no armor training; only the explicit 2014 subrace does.
+    if str(_field(character, 'race', '') or '').strip().casefold() in {'mountain dwarf', '山地矮人'}:
+        categories.update(('light', 'medium'))
+    return [category for category in ('light', 'medium', 'heavy', 'shield') if category in categories]
+
+
+def _pending_source(character, category):
+    cls, subclass, level = _identity(character)
+    # Catalog entries exist, but their additional armor grants still need the
+    # official 2014 feature text gate. Never label these characters unproficient.
+    pending = {
+        'Cleric': {'war', 'war domain', '战争', '战争领域', 'nature', 'nature domain', '自然', '自然领域',
+                   'tempest', 'tempest domain', '风暴', '风暴领域'},
+        'Bard': {'swords', 'college of swords', '剑术', '剑术学院'},
+    }
+    if (level >= (3 if cls == 'Bard' else 1) and subclass in pending.get(cls, set())
+            and category == ('medium' if cls == 'Bard' else 'heavy')):
+        return '该子职业的额外护甲熟练尚待规则核验'
+    if _field(character, 'multiclass_info'):
+        return '兼职业的护甲熟练来源尚未完成校验'
+    feat_names = {'lightly armored', 'moderately armored', 'heavily armored', '轻甲熟练', '中甲熟练', '重甲熟练'}
+    if any(str(feat.get('name', '') if isinstance(feat, dict) else feat).strip().casefold() in feat_names
+           for feat in (_field(character, 'feats', []) or [])):
+        return '该护甲专长的学习来源尚未接入'
+    return None
+
+
+def worn_armor_categories(equipment):
+    """Inspect every worn entry; canonical names override conflicting metadata."""
+    equipment = equipment or {}
+    armor = equipment.get('armor') or []
+    index = {alias.casefold(): data['type'] for name, data in ARMOR.items()
+             for alias in (name, data['zh'])}
+    for item in armor if isinstance(armor, list) else [armor]:
+        if not item or isinstance(item, dict) and item.get('equipped') is False:
+            continue
+        name = str(item.get('name', '') if isinstance(item, dict) else item).strip()
+        category = index.get(name.casefold())
+        if category is None and isinstance(item, dict) and item.get('type') in {'light', 'medium', 'heavy', 'shield'}:
+            category = item['type']  # Explicit saved custom-item category, never inferred from AC.
+        yield name or '未命名护甲', category
+    shield = equipment.get('shield')
+    # Match occupied_hands: a legacy shield without an equipped flag is held.
+    # Explicitly stowed shields never restrict casting.
+    if shield and (not isinstance(shield, dict) or shield.get('equipped') is not False):
+        yield str(shield.get('name', '盾牌') if isinstance(shield, dict) else shield), 'shield'
+
+
+def armor_casting_block_reason(character):
+    proficient = armor_proficiencies(character)
+    labels = {'light': '轻甲', 'medium': '中甲', 'heavy': '重甲', 'shield': '盾牌'}
+    for name, category in worn_armor_categories(_field(character, 'equipment')):
+        if category is None:
+            return f'无法确认已穿戴「{name}」的护甲类别；请先卸下或补齐物品类别，再施法。'
+        if category not in proficient:
+            if pending := _pending_source(character, category):
+                return f'{pending}，暂不能确认「{name}」的施法资格；请先卸下这件装备。'
+            return f'当前穿戴「{name}」，但没有{labels[category]}熟练，不能施法；请先卸下这件装备。'
+    return None
+
+
+def validate_armor_casting(character):
+    if reason := armor_casting_block_reason(character):
+        raise HTTPException(400, reason)

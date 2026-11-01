@@ -19,6 +19,8 @@ def ignores_mending_components(caster):
 
 
 def validate_mending_state(caster):
+    from services.armor_proficiency_service import validate_armor_casting
+    validate_armor_casting(caster)
     resources = field(caster, 'class_resources', {}) or {}
     conditions = set(normalize_conditions(field(caster, 'conditions', []) or []))
     if resources.get('raging') or conditions & {'raging', 'rage'}:
@@ -36,3 +38,16 @@ def interrupt_raging_long_casts(session, caster):
     for row in list(read_gameplay_state(session).adjudication.long_castings.values()):
         if row.caster_id == str(caster.id) and row.phase in ACTIVE:
             cancel_long_casting(session, caster, row.id, reason='raging')
+
+
+def interrupt_unqualified_mending_casts(session, caster):
+    """Equipment writes end this cast in the same transaction, without refund."""
+    from services.armor_proficiency_service import armor_casting_block_reason
+    from services.gameplay_domain import read_gameplay_state
+    from services.long_casting_service import ACTIVE, cancel_long_casting
+    if not armor_casting_block_reason(caster):
+        return
+    for row in list(read_gameplay_state(session).adjudication.long_castings.values()):
+        if (row.caster_id == str(caster.id) and row.phase in ACTIVE
+                and row.spell_id == '5e_2014:spell:mending'):
+            cancel_long_casting(session, caster, row.id, reason='armor_proficiency_lost')

@@ -67,6 +67,8 @@ def get_effective_derived(character: dict | object | None) -> dict:
         derived = dict(getattr(character, "derived", None) or {})
     from services.dnd_subclass_effects import refresh_subclass_derived
     derived = refresh_subclass_derived(character, derived)
+    from services.armor_proficiency_service import armor_proficiencies
+    derived['armor_proficiencies'] = armor_proficiencies(character)
     derived["base_hp_max"] = get_effective_hp_base(character, derived)
     derived["hp_max"] = get_effective_hp_max(character, derived["base_hp_max"])
     from services.wild_shape_service import derived_in_form

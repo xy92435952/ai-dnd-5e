@@ -131,6 +131,13 @@ async def update_character_equipment(
     char.equipment = equipment
     derived = recalculate_character_derived(char, equipment)
 
+    if char.session_id:
+        from models import Session
+        from services.mending_casting_state_service import interrupt_unqualified_mending_casts
+        session = await db.get(Session, char.session_id)
+        if session:
+            interrupt_unqualified_mending_casts(session, char)
+
     await commit_character_changes(db)
     await db.refresh(char)
     return {

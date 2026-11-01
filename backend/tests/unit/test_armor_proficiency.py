@@ -1,0 +1,60 @@
+from copy import deepcopy
+import pytest
+from services.armor_proficiency_service import armor_proficiencies, armor_casting_block_reason
+from services.dnd_rules import calc_derived, get_effective_derived
+
+
+@pytest.mark.parametrize('cls,sub,level,expected', [
+    ('战士', None, 1, ['light', 'medium', 'heavy', 'shield']),
+    ('Wizard', None, 20, []), ('Cleric', 'Life', 1, ['light', 'medium', 'heavy', 'shield']),
+    ('牧师', '生命领域', 1, ['light', 'medium', 'heavy', 'shield']),
+    ('Cleric', 'Light', 20, ['light', 'medium', 'shield']),
+    ('Bard', 'Valor', 2, ['light']), ('Bard', 'College of Valor', 3, ['light', 'medium', 'shield']),
+    ('Bard', 'Lore', 20, ['light']), ('Warlock', 'Hexblade', 1, ['light', 'medium', 'shield']),
+    ('Wizard', 'Life', 20, []), ('Wizard/Fighter', None, 3, []),
+    ('Bard', 'Not Valor', 3, ['light']),
+])
+def test_actual_sources_drive_both_calculation_and_old_snapshot_without_writing(cls, sub, level, expected):
+    char = {'char_class': cls, 'level': level, 'subclass': sub,
+            'derived': {'armor_proficiencies': ['heavy'], 'hp_max': 42}}
+    before = deepcopy(char)
+    assert armor_proficiencies(char) == expected
+    assert get_effective_derived(char)['armor_proficiencies'] == expected
+    assert calc_derived(cls, level, {}, sub)['armor_proficiencies'] == expected
+    assert char == before
+
+
+@pytest.mark.parametrize('race,expected', [('Mountain Dwarf', ['light', 'medium']), ('山地矮人', ['light', 'medium']),
+    ('Dwarf', []), ('矮人', []), ('Hill Dwarf', []), ('Mountain Dwarf impostor', [])])
+def test_only_explicit_mountain_dwarf_training(race, expected):
+    assert armor_proficiencies({'char_class': 'Wizard', 'level': 3, 'race': race}) == expected
+
+
+@pytest.mark.parametrize('equipment,blocked', [
+    ({'armor': [{'name': 'Leather', 'equipped': False}]}, False),
+    ({'armor': [{'name': 'Leather'}]}, True), ({'armor': '全身板甲'}, True),
+    ({'armor': {'name': 'Plate', 'type': 'light'}}, True),
+    ({'armor': [{'name': 'Leather'}, {'name': 'Plate'}]}, True),
+    ({'armor': [{'name': 'Custom', 'type': 'light'}]}, False),
+    ({'armor': [{'name': 'Custom plate-like robe', 'ac': 18}]}, True),
+    ({'shield': {'name': 'Shield', 'equipped': False}}, False),
+    ({'shield': {'name': 'Shield'}}, True), ({'shield': 'Shield'}, True),
+])
+def test_worn_categories_not_name_fragments_or_first_armor_only(equipment, blocked):
+    # Rogue knows light armor: light entries are legal, except legacy Leather
+    # case specifically uses Wizard to check missing-equipped history.
+    cls = 'Wizard' if equipment == {'armor': [{'name': 'Leather'}]} else 'Rogue'
+    reason = armor_casting_block_reason({'char_class': cls, 'level': 3, 'equipment': equipment})
+    assert bool(reason) is blocked
+
+
+@pytest.mark.parametrize('extra,phrase', [
+    ({'multiclass_info': {'char_class': 'Fighter', 'level': 2}}, '兼职业'),
+    ({'feats': [{'name': 'Moderately Armored'}]}, '专长'),
+    ({'char_class': 'Cleric', 'subclass': 'Tempest'}, '子职业'),
+    ({'derived': {'armor_proficiencies': ['heavy']}}, '没有重甲熟练'),
+    ({'feats': [{'name': 'War Caster', 'effects': {'armor_proficiencies': ['heavy']}}]}, '没有重甲熟练'),
+])
+def test_unverified_grants_are_explicit_not_trusted_or_mislabeled(extra, phrase):
+    assert phrase in armor_casting_block_reason({'char_class': 'Wizard', 'level': 3,
+        'equipment': {'armor': [{'name': 'Plate'}]}, **extra})

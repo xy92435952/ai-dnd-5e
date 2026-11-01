@@ -10,7 +10,7 @@ def caster(mode,*,weapon=True,war_caster=False):
     shield={'name':'Shield','equipped':True}
     if mode=='worn': symbol['worn_visible']=True
     if mode=='shield': shield['holy_symbol']=symbol
-    return {'char_class':'Cleric','cantrips':['Mending'],'feats':['War Caster'] if war_caster else [],
+    return {'char_class':'Cleric','level':3,'cantrips':['Mending'],'feats':['War Caster'] if war_caster else [],
         'equipment':{'gear':gear,'shield':shield,'weapons':[{'name':'Mace','equipped':weapon}]}}
 
 @pytest.mark.parametrize('mode,weapon,war,allowed',[
