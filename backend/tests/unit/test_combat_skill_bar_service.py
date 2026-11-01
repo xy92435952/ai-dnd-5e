@@ -46,6 +46,18 @@ def test_spellbook_is_available_without_low_level_slots_or_a_target():
     assert book['key'] == '' and book['cost'] == '选择法术'
 
 
+def test_armor_blocks_spell_shortcuts_but_not_spellbook_attacks_or_divine_smite():
+    wizard = _character('Wizard', level=5, slots={'1st': 2}, known_spells=['Shield'],
+        equipment={'armor': [{'name': 'Plate'}]})
+    bar = {item['k']: item for item in build_skill_bar(wizard)}
+    for key in ('firebolt', 'shield'):
+        assert not bar[key]['available'] and '没有重甲熟练' in bar[key]['reason']
+    assert bar['spell']['available'] and bar['atk']['available']
+    paladin = _character('Paladin', slots={'1st': 1}, equipment={'armor': [{'name': 'Unverified custom armor'}]})
+    bar = {item['k']: item for item in build_skill_bar(paladin)}
+    assert bar['smite']['available'] and not bar['bless']['available']
+
+
 def test_spellbook_covers_feat_cantrips_and_exhausted_prepared_casters():
     fighter = _character('Fighter')
     fighter.cantrips = ['火焰箭']

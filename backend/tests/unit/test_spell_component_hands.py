@@ -23,6 +23,8 @@ STONE = {'name_en':'Stoneskin'}
 ])
 def test_actual_hand_and_material_provider_are_required(equipment,allowed):
     caster = {'char_class':'Wizard','equipment':equipment,'feats':['War Caster']}
+    if equipment.get('shield'):
+        caster.update(char_class='Fighter', subclass='Eldritch Knight', level=13)
     before = deepcopy(caster)
     assert (material_error(caster,MAGE) is None) is allowed
     assert caster == before

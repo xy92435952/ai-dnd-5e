@@ -5,6 +5,12 @@ const spell = { material_component: { spell_id: '5e_2014:spell:mage-armor', labe
   focus_classes: ['Wizard', 'Sorcerer'], cost_gp: 0, consumed: false } }
 
 describe('server material previews', () => {
+  it('shows a general armor restriction even when spell components are unknown', () => {
+    const caster = { spell_casting_block_reason: '没有重甲熟练，不能施法', spell_material_status: {} }
+    expect(spellMaterialReason({}, caster)).toContain('没有重甲熟练')
+    expect(spellMaterialReason(spell, caster)).toContain('没有重甲熟练')
+    expect(spellMaterialReason({}, { ...caster, spell_casting_block_reason: null })).toBe('')
+  })
   it('uses server somatic and verbal checks without a material requirement', () => {
     const spell = { component_definition: { spell_id: '5e_2014:spell:magic-missile', components: ['V', 'S'] } }
     const caster = { spell_material_status: { '5e_2014:spell:magic-missile': '姿势成分需要一只空手' } }

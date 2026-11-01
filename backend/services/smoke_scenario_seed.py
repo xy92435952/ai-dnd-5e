@@ -1105,7 +1105,7 @@ def _apply_smoke_variant(
         companion.char_class = "Wizard"
         companion.subclass = "Evocation"
         companion.known_spells = ["Feather Fall"]
-        companion.equipment = {**(companion.equipment or {}), 'weapons': [],
+        companion.equipment = {**(companion.equipment or {}), 'weapons': [], 'armor': [], 'shield': None,
             'gear': [{'name': 'Small Feather', 'held': True}]}
         companion.spell_slots = {"1st": 1}
         companion.class_resources = get_class_resource_defaults(

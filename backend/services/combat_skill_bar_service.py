@@ -302,6 +302,13 @@ def build_skill_bar(player: Any) -> list[dict[str, Any]]:
             'kind': 'spell', 'cost': '选择法术', 'available': not shaped, 'requires_target': False,
             'reason': '野性变身中请先恢复原形' if shaped else None,
             'desc': '查看已准备法术与戏法，选择目标和施法环级。打开法术书不消耗动作，确认施法时按所选法术结算。'})
+    from services.armor_proficiency_service import armor_casting_block_reason
+    if armor_reason := armor_casting_block_reason(player):
+        for item in bar:
+            # Opening the spellbook is read-only; 2014 Divine Smite is not a
+            # spell despite the legacy HUD's shared presentation kind.
+            if item['k'] in {'firebolt', 'sacred_flame', 'bless', 'heal', 'shield'}:
+                item.update(available=False, reason=armor_reason)
     return bar
 
 

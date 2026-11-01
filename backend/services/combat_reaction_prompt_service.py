@@ -230,7 +230,9 @@ def build_reaction_prompt(
                 reaction["effect"] = (f"获得{reaction['damage_type']}抗性，本次伤害 {damage_without_reaction} → {after}；"
                     f"下一回合首次近战命中附加 {reaction['slot_level_number']}d6 同类伤害")
 
+    from services.armor_proficiency_service import armor_casting_block_reason
     return True, bool(available_reactions), {
+        'spell_casting_block_reason': armor_casting_block_reason(player_check),
         **({'trigger': 'magic_missile', 'spell_name': pending_reaction.get('spell_name')} if missile else {}),
         "is_attack": pending_reaction.get('is_attack', True),
         "damage_source": pending_reaction.get('damage_source'),

@@ -1,5 +1,6 @@
 // Preview audited server requirements; absence of metadata is not a component waiver.
 export function spellMaterialReason(spell, caster) {
+  if (caster?.spell_casting_block_reason) return caster.spell_casting_block_reason
   const material = spell?.material_component
   const componentId = material?.spell_id || spell?.component_definition?.spell_id
   if (!componentId) return ''

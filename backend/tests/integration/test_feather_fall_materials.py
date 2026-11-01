@@ -139,7 +139,8 @@ async def test_ai_takeover_rechecks_materials_before_accepting_fall(client, db_s
     from services.character_control_service import set_character_control
     session, caster, target, headers, url, _ = falling
     set_character_control(session, caster, user_id=None)
-    caster.equipment = {'gear': ['Small Feather'], 'shield': {'name': 'Shield'}}
+    # Occupy one hand without inventing shield proficiency for this Wizard.
+    caster.equipment = {'gear': ['Small Feather', {'name': 'Torch', 'held': True}]}
     if full_hands:
         target.conditions = ['grappled']
         target.condition_durations = {'grappled': {'source_id': caster.id}}

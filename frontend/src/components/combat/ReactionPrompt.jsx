@@ -98,6 +98,9 @@ export default function ReactionPrompt({
         {damageOriginWarnings(prompt.damage_resolution_components).map(warning => (
           <p key={warning} className="reaction-prompt-context">{warning}</p>
         ))}
+        {prompt.spell_casting_block_reason && <p className="reaction-prompt-context" role="status">
+          {prompt.spell_casting_block_reason} 可放弃本次反应，继续结算。
+        </p>}
         {choosingRay && <ol aria-label="已结算射线" className="reaction-prompt-results">
           {(prompt.ray_results || []).map(ray => <li key={ray.index}>
             第 {ray.index} 束 → {ray.target_state?.target_name || ray.target_id}：

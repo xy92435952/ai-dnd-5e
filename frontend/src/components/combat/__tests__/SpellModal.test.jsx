@@ -3,6 +3,22 @@ import { render, screen, waitFor, fireEvent, within } from '@testing-library/rea
 import SpellModal from '../SpellModal'
 
 describe('SpellModal', () => {
+  it('disables casting and Ready for server armor restrictions and recovers on a fresh snapshot', async () => {
+    const spell = { name: '魔法飞弹', name_en: 'Magic Missile', level: 1, type: 'damage', casting_time: 'action' }
+    const hero = { id: 'p', char_class: 'Wizard', spell_casting_block_reason: '没有重甲熟练，不能施法；请先卸下这件装备。' }
+    const props = { spells: [spell], slots: { '1st': 2 }, quickPick: spell.name, playerId: 'p', selectedTarget: 'e',
+      combat: { entities: { p: hero, e: { id: 'e', name: '敌人', is_enemy: true, hp_current: 20 } } },
+      onCast: vi.fn(), onReady: vi.fn(), onClose: vi.fn() }
+    const { rerender } = render(<SpellModal {...props} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: /施放/ })).toBeDisabled())
+    expect(screen.getByRole('button', { name: '准备【魔法飞弹】' })).toBeDisabled()
+    expect(screen.getAllByText(/没有重甲熟练/).length).toBeGreaterThan(0)
+    expect(props.onCast).not.toHaveBeenCalled()
+    rerender(<SpellModal {...props} combat={{ entities: { ...props.combat.entities,
+      p: { ...hero, spell_casting_block_reason: null } } }} />)
+    await waitFor(() => expect(screen.getByRole('button', { name: /施放/ })).toBeEnabled())
+    expect(screen.getByRole('button', { name: '准备【魔法飞弹】' })).toBeEnabled()
+  })
   it('only offers learned executable metamagic and blocks a stale selection', async () => {
     const spell={name:'魔法飞弹',name_en:'Magic Missile',level:1,type:'damage',casting_time:'action'}
     const actor={id:'p',char_class:'Sorcerer',level:3,class_resources:{sorcery_points:3,metamagic_known:['quickened','subtle']}}

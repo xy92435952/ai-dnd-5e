@@ -18,6 +18,9 @@ def test_complete_nonconsumed_providers_are_read_only_and_reusable(name, provide
                 [{'name': group['names'][0], 'quantity': group['quantity']}
                  for group in requirement['item_sets'][0]])
     actor = {'char_class': 'Wizard', 'equipment': {'gear': gear, 'gold': 37}}
+    if name == 'Resistance' and provider == 'focus':
+        actor.update(char_class='Cleric', level=1)
+        actor['equipment']['gear'] = [{'name': 'Holy Symbol', 'held': True}]
     before = deepcopy(actor)
     for _ in range(2):
         plan = plan_spell_material(actor, {'name_en': name}, target_ids=['target'])
@@ -28,7 +31,7 @@ def test_complete_nonconsumed_providers_are_read_only_and_reusable(name, provide
 
 @pytest.mark.parametrize('name', ORDINARY_MATERIALS)
 def test_material_pouch_still_needs_access_even_with_war_caster(name):
-    actor = {'char_class': 'Wizard', 'feats': ['War Caster'], 'equipment': {
+    actor = {'char_class': 'Fighter', 'subclass': 'Eldritch Knight', 'level': 13, 'feats': ['War Caster'], 'equipment': {
         'weapons': [{'name': 'Dagger', 'equipped': True}], 'shield': {'name': 'Shield'}, 'gear': ['Component Pouch']}}
     assert '空手' in material_error(actor, {'name_en': name})
 
@@ -47,7 +50,8 @@ def test_lightning_needs_fur_and_one_of_three_rods(gear, allowed):
 @pytest.mark.parametrize('all_held', [False, True])
 def test_holding_only_one_component_does_not_supply_the_other_with_full_hands(all_held):
     gear = [{'name': 'Fur', 'held': True}, {'name': 'Glass Rod', 'held': all_held}]
-    actor = {'equipment': {'gear': gear, **({} if all_held else {'shield': {'name': 'Shield'}})}}
+    actor = {'char_class': 'Fighter', 'level': 13,
+        'equipment': {'gear': gear, **({} if all_held else {'shield': {'name': 'Shield'}})}}
     assert (material_error(actor, {'name_en': 'Lightning Bolt'}) is None) is all_held
 
 
@@ -62,8 +66,8 @@ def test_holding_only_one_component_does_not_supply_the_other_with_full_hands(al
     ('Sorcerer', 'Slow', 'Arcane Focus', True),
 ])
 def test_focus_is_bound_to_reviewed_class_spell_pair(cls, name, focus, allowed):
-    actor = {'char_class': cls, 'equipment': {'gear': [{'name': focus, 'held': True}],
-        'shield': {'name': 'Shield'}}}
+    actor = {'char_class': cls, 'equipment': {'gear': [{'name': focus, 'held': True},
+        {'name': 'Torch', 'held': True}]}}
     assert (material_error(actor, {'name_en': name}) is None) is allowed
 
 

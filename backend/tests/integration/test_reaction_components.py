@@ -4,13 +4,23 @@ from copy import deepcopy
 import pytest
 
 from tests.integration.test_authoritative_combat_spells import spell_battle  # noqa: F401
-from tests.integration.test_spell_hit_shield import shield_battle, choice  # noqa: F401
+from tests.integration.test_spell_hit_shield import shield_battle as unarmored_shield_battle, choice  # noqa: F401
 from tests.integration.test_ai_spell_hit_shield import ai_shield_battle  # noqa: F401
 from tests.integration.test_ai_scorching_ray import ai_rays as ai_rays_source, cast as ai_cast  # noqa: F401
 from tests.integration.test_ray_damage_reactions import start, prompt, KINDS
 
 pytestmark = pytest.mark.integration
 FULL = {'weapons': [{'name': 'Dagger', 'equipped': True}], 'shield': {'name': 'Shield'}}
+
+
+@pytest.fixture
+async def shield_battle(db_session, unarmored_shield_battle):
+    # This module isolates hand requirements; its wearer must actually know
+    # shields. War Caster alone never grants armor/shield proficiency.
+    ward = unarmored_shield_battle[-1]
+    ward.char_class, ward.subclass, ward.level = 'Warlock', 'Hexblade', 5
+    await db_session.commit()
+    return unarmored_shield_battle
 
 
 @pytest.fixture

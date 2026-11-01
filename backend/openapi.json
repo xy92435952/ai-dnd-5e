@@ -3930,6 +3930,17 @@
             "title": "Name",
             "type": "string"
           },
+          "spell_casting_block_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spell Casting Block Reason"
+          },
           "spell_material_status": {
             "anyOf": [
               {

@@ -18,7 +18,8 @@ def test_reaction_components_share_real_hands_and_do_not_mutate(kind, mode, allo
         equipment = {'gear': [{'name': 'Arcane Focus', 'held': True}, {'name': 'Torch', 'held': True}]}
     elif mode == 'overfull_war_caster':
         equipment['gear'] = [{'name': 'Arcane Focus', 'held': True}]
-    actor = {'id': 'caster', 'equipment': equipment, 'feats': feats, 'spell_slots': {'1st': 2, '3rd': 1}}
+    actor = {'id': 'caster', 'char_class': 'Fighter', 'subclass': 'Eldritch Knight', 'level': 13,
+        'equipment': equipment, 'feats': feats, 'spell_slots': {'1st': 2, '3rd': 1}}
     before = deepcopy(actor)
     assert (reaction_component_error(actor, kind) is None) is allowed
     assert actor == before

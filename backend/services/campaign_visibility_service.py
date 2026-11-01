@@ -124,6 +124,7 @@ def public_game_state(
         enemy.pop('physical_damage', None)
         enemy.pop('physical_entity_id', None)
         enemy.pop('physical_weapons_version', None)
+        enemy.pop('stat_block_armor', None)
         resources = dict(enemy.get('class_resources') or {})
         for name in ('native_plane', 'current_plane', 'current_location_id'):
             resources.pop(name, None)

@@ -3,6 +3,17 @@ import { describe, expect, it, vi } from 'vitest'
 import ReactionPrompt from '../ReactionPrompt'
 import { getPendingReactionPrompt } from '../../../utils/combatSession'
 
+it('explains an armor-blocked reaction and leaves decline available', () => {
+  const onCancel = vi.fn()
+  render(<ReactionPrompt currentCharacterId="hero" onCancel={onCancel} prompt={{
+    reactor_character_id: 'hero', can_react: true, options: [],
+    spell_casting_block_reason: '没有重甲熟练，不能施法。', pending_reaction_id: 'armor-choice',
+  }} />)
+  expect(screen.getByText(/没有重甲熟练/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /放弃/ }))
+  expect(onCancel).toHaveBeenCalledTimes(1)
+})
+
 it('restores a long-casting counterspell choice with slot costs and original reaction identity', () => {
   const onReact = vi.fn()
   const pending = {

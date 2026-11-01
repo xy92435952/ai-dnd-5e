@@ -4020,6 +4020,8 @@ export interface components {
             life_state?: string | null;
             /** Name */
             name: string;
+            /** Spell Casting Block Reason */
+            spell_casting_block_reason?: string | null;
             /** Spell Material Status */
             spell_material_status?: {
                 [key: string]: string | null;

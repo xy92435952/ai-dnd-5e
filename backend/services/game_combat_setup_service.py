@@ -151,6 +151,8 @@ def build_enemy_from_module(monster: dict, *, authored_physical=False) -> dict:
     initialize_legendary_actions(enemy)
     from services.combat_enemy_weapon_service import initialize_enemy_weapons
     initialize_enemy_weapons(enemy, fresh_instance=True)
+    from services.armor_proficiency_service import initialize_stat_block_armor
+    initialize_stat_block_armor(enemy)
     return enemy
 
 
@@ -697,6 +699,8 @@ def _fallback_enemy_from_dm(item, name: str) -> dict:
     initialize_legendary_actions(enemy)
     from services.combat_enemy_weapon_service import initialize_enemy_weapons
     initialize_enemy_weapons(enemy, fresh_instance=True)
+    from services.armor_proficiency_service import initialize_stat_block_armor
+    initialize_stat_block_armor(enemy)
     return enemy
 
 
