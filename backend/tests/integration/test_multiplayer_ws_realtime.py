@@ -5007,20 +5007,25 @@ async def test_multiplayer_guest_shield_prevents_ai_hit(combat_reaction_intent,
         assert ai_update["reaction_prompt"]["available_reactions"][0]["type"] == "shield"
         assert ai_update["reaction_prompt"]["available_reactions"][0]["damage_prevented"] == 4
 
+        shield_request = await combat_reaction_intent(sid, {
+            'reaction_type': 'shield', 'target_id': enemy['id'], 'character_id': guest_char.id,
+        })
         before_reaction_count = len(host_ws.sent)
         reaction = await client.post(
             f"/game/combat/{sid}/reaction",
             headers=_h(guest["token"]),
-            json=await combat_reaction_intent(sid, {'reaction_type': 'shield', 'target_id': enemy['id'], 'character_id': guest_char.id}),
+            json=shield_request,
         )
         assert reaction.status_code == 200, reaction.text
         reaction_body = reaction.json()
         assert reaction_body["reaction_effect"]["damage_prevented"] == 4
-        assert reaction_body["reaction_effect"]["hp_restored"] == 0
+        # The paid defense settles the original hit for the first time.
+        assert reaction_body["reaction_effect"]["incoming_attack"]["damage"] == 0
+        assert "hp_restored" not in reaction_body["reaction_effect"]
         assert reaction_body["dice_result"]["type"] == "reaction"
         assert reaction_body["dice_result"]["reaction_type"] == "shield"
         assert reaction_body["dice_result"]["damage_prevented"] == 4
-        assert reaction_body["dice_result"]["hp_restored"] == 0
+        assert reaction_body["dice_result"]["incoming_attack"]["damage"] == 0
         assert reaction_body["special_action"] == reaction_body["dice_result"]
 
         await db_session.refresh(guest_char)
@@ -5037,11 +5042,17 @@ async def test_multiplayer_guest_shield_prevents_ai_hit(combat_reaction_intent,
         assert reaction_update["remaining_slots"] == reaction_body["remaining_slots"]
         assert reaction_update["dice_result"] == reaction_body["dice_result"]
         assert reaction_update["special_action"] == reaction_body["special_action"]
-        assert "turn_state" not in reaction_update
+        assert reaction_update["turn_state"]["reaction_used"] is True
         assert reaction_update["combat"]["entities"][guest_char.id]["hp_current"] == 6
         assert reaction_update["combat"]["reaction_pending"] is False
         assert reaction_update["combat"]["turn_states"][guest_char.id]["reaction_used"] is True
         assert "pending_attack_reaction" not in reaction_update["combat"]["turn_states"][guest_char.id]
+        assert "pending_defense_cast" not in reaction_update["turn_state"]
+        replay = await client.post(f"/game/combat/{sid}/reaction", headers=_h(guest["token"]), json=shield_request)
+        assert replay.status_code == 200, replay.text
+        assert replay.json()["dice_result"] == reaction_body["dice_result"]
+        await db_session.refresh(guest_char)
+        assert guest_char.hp_current == 6 and guest_char.spell_slots["1st"] == 0
     finally:
         await host_ws.disconnect()
         await guest_ws.disconnect()
@@ -5219,20 +5230,24 @@ async def test_multiplayer_guest_absorb_elements_prevents_damage_and_broadcasts_
         assert absorb["damage_type"] == "fire"
         assert absorb["damage_prevented"] == 5
 
+        absorb_request = await combat_reaction_intent(sid, {
+            'reaction_type': 'absorb_elements', 'target_id': enemy['id'], 'character_id': guest_char.id,
+        })
         before_reaction_count = len(host_ws.sent)
         reaction = await client.post(
             f"/game/combat/{sid}/reaction",
             headers=_h(guest["token"]),
-            json=await combat_reaction_intent(sid, {'reaction_type': 'absorb_elements', 'target_id': enemy['id'], 'character_id': guest_char.id}),
+            json=absorb_request,
         )
         assert reaction.status_code == 200, reaction.text
         reaction_body = reaction.json()
         assert reaction_body["reaction_effect"]["damage_prevented"] == 5
-        assert reaction_body["reaction_effect"]["hp_restored"] == 0
+        assert reaction_body["reaction_effect"]["incoming_attack"]["damage"] == 4
+        assert "hp_restored" not in reaction_body["reaction_effect"]
         assert reaction_body["dice_result"]["type"] == "reaction"
         assert reaction_body["dice_result"]["reaction_type"] == "absorb_elements"
         assert reaction_body["dice_result"]["damage_prevented"] == 5
-        assert reaction_body["dice_result"]["hp_restored"] == 0
+        assert reaction_body["dice_result"]["incoming_attack"]["damage"] == 4
         assert reaction_body["special_action"] == reaction_body["dice_result"]
 
         await db_session.refresh(guest_char)
@@ -5250,11 +5265,17 @@ async def test_multiplayer_guest_absorb_elements_prevents_damage_and_broadcasts_
         assert reaction_update["remaining_slots"] == reaction_body["remaining_slots"]
         assert reaction_update["dice_result"] == reaction_body["dice_result"]
         assert reaction_update["special_action"] == reaction_body["special_action"]
-        assert "turn_state" not in reaction_update
+        assert reaction_update["turn_state"]["reaction_used"] is True
         assert reaction_update["combat"]["entities"][guest_char.id]["hp_current"] == 2
         assert reaction_update["combat"]["entities"][guest_char.id]["conditions"] == ["fire_resistance"]
         assert reaction_update["combat"]["turn_states"][guest_char.id]["reaction_used"] is True
         assert "pending_attack_reaction" not in reaction_update["combat"]["turn_states"][guest_char.id]
+        assert "pending_defense_cast" not in reaction_update["turn_state"]
+        replay = await client.post(f"/game/combat/{sid}/reaction", headers=_h(guest["token"]), json=absorb_request)
+        assert replay.status_code == 200, replay.text
+        assert replay.json()["dice_result"] == reaction_body["dice_result"]
+        await db_session.refresh(guest_char)
+        assert guest_char.hp_current == 2 and guest_char.spell_slots["1st"] == 0
     finally:
         await host_ws.disconnect()
         await guest_ws.disconnect()
@@ -5477,7 +5498,9 @@ async def test_multiplayer_guest_cutting_words_damage_reduces_damage_and_broadca
         ws_manager.ws_meta.clear()
 
 
-async def test_multiplayer_counterspell_prompt_broadcasts_to_guest_reactor_and_cancels_spell(combat_reaction_intent,
+@pytest.mark.parametrize("prepared", [True, False])
+async def test_multiplayer_counterspell_prompt_broadcasts_to_guest_reactor_and_cancels_spell(
+    prepared,
     client,
     db_session,
     engine,
@@ -5562,6 +5585,7 @@ async def test_multiplayer_counterspell_prompt_broadcasts_to_guest_reactor_and_c
     guest_char.char_class = "Wizard"
     guest_char.level = 5
     guest_char.known_spells = ["Counterspell"]
+    guest_char.prepared_spells = ["Counterspell"] if prepared else []
     guest_char.spell_slots = {"3rd": 1}
     guest_char.derived = {
         **(guest_char.derived or {}),
@@ -5623,9 +5647,11 @@ async def test_multiplayer_counterspell_prompt_broadcasts_to_guest_reactor_and_c
         combat_row.entity_positions = positions
         await db_session.commit()
 
+        from services.combat_death_save_service import turn_token
+        root_request = {"combat_id": str(combat_row.id), "expected_turn_token": turn_token(combat_row)}
         before_guest_ai_count = len(guest_ws.sent)
         before_host_ai_count = len(host_ws.sent)
-        ai_result = await client.post(f"/game/combat/{sid}/ai-turn", headers=_h(host["token"]))
+        ai_result = await client.post(f"/game/combat/{sid}/ai-turn", headers=_h(host["token"]), json=root_request)
         assert ai_result.status_code == 200, ai_result.text
         ai_body = ai_result.json()
         assert ai_body["target_id"] == host_char.id
@@ -5644,11 +5670,25 @@ async def test_multiplayer_counterspell_prompt_broadcasts_to_guest_reactor_and_c
             timeout=2,
             start_index=before_host_ai_count,
         )
+        if not prepared:
+            assert guest_ai_update["player_can_react"] is False
+            assert guest_ai_update["reaction_prompt"] is None
+            assert ai_body["damage"] > 0
+            await db_session.refresh(guest_char)
+            await db_session.refresh(session_row)
+            await db_session.refresh(combat_row)
+            assert guest_char.spell_slots["3rd"] == 1
+            assert session_row.game_state["enemies"][0]["spell_slots"]["1st"] == 0
+            assert "pending_spell_reaction" not in combat_row.turn_states.get(guest_char.id, {})
+            return
         assert guest_ai_update["player_can_react"] is True
         assert guest_ai_update["reaction_prompt"]["reactor_character_id"] == guest_char.id
-        assert guest_ai_update["reaction_prompt"]["spell_target_id"] == host_char.id
-        assert guest_ai_update["reaction_prompt"]["range"]["distance_ft"] == 5
-        assert guest_ai_update["reaction_prompt"]["range"]["range_ft"] == 60
+        pending = guest_ai_update["reaction_prompt"]
+        assert pending["instant_spell_id"] and pending["pending_reaction_id"]
+        assert pending["caster_id"] == enemy["id"]
+        assert pending["spell_name"] == "魔法飞弹" and pending["spell_level"] == 1
+        assert pending["options"][0]["type"] == "counterspell"
+        assert pending["options"][0]["spell_slot_level"] == 3
         assert guest_ai_update["current_entity_id"] == enemy["id"]
 
         assert host_ai_update["player_can_react"] is False
@@ -5656,6 +5696,14 @@ async def test_multiplayer_counterspell_prompt_broadcasts_to_guest_reactor_and_c
         assert host_ai_update["current_entity_id"] == enemy["id"]
         assert "pending_spell_reaction" not in host_ai_update["combat"]["turn_states"][guest_char.id]
         assert guest_ai_update["combat"]["turn_states"][guest_char.id]["pending_spell_reaction"]["trigger"] == "spell_cast"
+        assert pending["pending_reaction_id"] not in str(host_ai_update)
+
+        # A disconnected reactor recovers the same paid cast through GET and WS.
+        await guest_ws.disconnect()
+        await guest_task
+        guest_ws = QueueWebSocket()
+        guest_task = asyncio.create_task(ws_api.ws_endpoint(guest_ws, sid, token=guest["token"]))
+        await asyncio.wait_for(guest_ws.accepted.wait(), timeout=1)
 
         host_refresh = await client.get(f"/game/combat/{sid}", headers=_h(host["token"]))
         guest_refresh = await client.get(f"/game/combat/{sid}", headers=_h(guest["token"]))
@@ -5663,26 +5711,44 @@ async def test_multiplayer_counterspell_prompt_broadcasts_to_guest_reactor_and_c
         assert guest_refresh.status_code == 200, guest_refresh.text
         assert "pending_spell_reaction" not in host_refresh.json()["turn_states"][guest_char.id]
         assert guest_refresh.json()["turn_states"][guest_char.id]["pending_spell_reaction"]["trigger"] == "spell_cast"
+        restored = guest_refresh.json()["turn_states"][guest_char.id]["pending_spell_reaction"]
+        assert restored["pending_reaction_id"] == pending["pending_reaction_id"]
+        assert restored["instant_spell_id"] == pending["instant_spell_id"]
+        assert pending["pending_reaction_id"] not in host_refresh.text
 
         await db_session.refresh(combat_row)
         assert combat_row.turn_states[guest_char.id]["pending_spell_reaction"]["spell_name"] == "魔法飞弹"
+        await db_session.refresh(host_char)
+        await db_session.refresh(session_row)
+        assert host_char.hp_current == 12
+        assert session_row.game_state["enemies"][0]["spell_slots"]["1st"] == 0
+        payload = {
+            "reaction_type": "counterspell", "target_id": restored["caster_id"],
+            "character_id": guest_char.id, "combat_id": combat_row.id,
+            "pending_reaction_id": restored["pending_reaction_id"], "spell_slot_level": 3,
+        }
+        rejected = await client.post(f"/game/combat/{sid}/reaction", headers=_h(host["token"]), json=payload)
+        assert rejected.status_code == 403, rejected.text
 
         before_reaction_count = len(host_ws.sent)
         reaction = await client.post(
             f"/game/combat/{sid}/reaction",
             headers=_h(guest["token"]),
-            json=await combat_reaction_intent(sid, {'reaction_type': 'counterspell', 'target_id': enemy['id'], 'character_id': guest_char.id}),
+            json=payload,
         )
         assert reaction.status_code == 200, reaction.text
         reaction_body = reaction.json()
-        assert reaction_body["reaction_effect"]["spell_cancelled"] is True
-        assert reaction_body["reaction_effect"]["countered_spell"] == "魔法飞弹"
-        assert reaction_body["reaction_effect"]["slot_used"] == "3rd"
-        assert reaction_body["dice_result"]["type"] == "reaction"
-        assert reaction_body["dice_result"]["reaction_type"] == "counterspell"
-        assert reaction_body["dice_result"]["spell_cancelled"] is True
-        assert reaction_body["dice_result"]["slot_used"] == "3rd"
-        assert reaction_body["special_action"] == reaction_body["dice_result"]
+        assert reaction_body["reaction_type"] == "counterspell" and reaction_body["reaction_resolved"]
+        assert reaction_body["damage"] == 0 and reaction_body["target_new_hp"] == 12
+        assert reaction_body["remaining_slots"] == {"3rd": 0}
+        assert reaction_body["dice_result"] == reaction_body["spell_result"]
+        assert reaction_body["dice_result"]["type"] == "ai_spell"
+        assert reaction_body["dice_result"]["spell"]["spell_name"] == "魔法飞弹"
+        counter_dice = reaction_body["dice_result"]["dice"]
+        assert counter_dice["counterspelled"] and counter_dice["cancelled"]
+        paid = [event for event in counter_dice["counterspell_events"] if event["kind"] == "paid"]
+        assert len(paid) == 1
+        assert paid[0]["caster_id"] == guest_char.id and paid[0]["slot_key"] == "3rd"
 
         await db_session.refresh(guest_char)
         await db_session.refresh(session_row)
@@ -5698,17 +5764,26 @@ async def test_multiplayer_counterspell_prompt_broadcasts_to_guest_reactor_and_c
         assert reaction_body["turn_state"]["reaction_used"] is (next_actor != guest_char.id)
 
         reaction_update = await _wait_for_event(host_ws, "combat_update", timeout=2, start_index=before_reaction_count)
-        assert reaction_update["actor_id"] == guest_char.id
-        assert reaction_update["action"] == "reaction"
-        assert reaction_update["reaction_type"] == "counterspell"
-        assert reaction_update["reaction_effect"] == reaction_body["reaction_effect"]
+        # Resolving a counter resumes the original AI spell and broadcasts that result.
+        assert reaction_update["actor_id"] == enemy["id"]
         assert reaction_update["target_state"] == reaction_body["target_state"]
-        assert reaction_update["actor_state"] == reaction_body["target_state"]
-        assert reaction_update["remaining_slots"] == reaction_body["remaining_slots"]
         assert reaction_update["dice_result"] == reaction_body["dice_result"]
-        assert reaction_update["special_action"] == reaction_body["special_action"]
-        assert "turn_state" not in reaction_update
         assert "pending_spell_reaction" not in reaction_update["combat"]["turn_states"][guest_char.id]
+        guest_result = await _wait_for_event(guest_ws, "combat_update", timeout=2)
+        assert guest_result["dice_result"] == reaction_update["dice_result"]
+        assert guest_result["combat"]["entities"][host_char.id]["hp_current"] == 12
+
+        replay = await client.post(f"/game/combat/{sid}/reaction", headers=_h(guest["token"]), json=payload)
+        assert replay.status_code == 200, replay.text
+        assert replay.json()["dice_result"] == reaction_body["dice_result"]
+        parent = await client.post(f"/game/combat/{sid}/ai-turn", headers=_h(host["token"]), json=root_request)
+        assert parent.status_code == 200, parent.text
+        assert parent.json()["dice_result"] == reaction_body["dice_result"]
+        await db_session.refresh(guest_char)
+        await db_session.refresh(host_char)
+        await db_session.refresh(session_row)
+        assert guest_char.spell_slots["3rd"] == 0 and host_char.hp_current == 12
+        assert session_row.game_state["enemies"][0]["spell_slots"]["1st"] == 0
 
         host_after_reaction = await client.get(f"/game/combat/{sid}", headers=_h(host["token"]))
         guest_after_reaction = await client.get(f"/game/combat/{sid}", headers=_h(guest["token"]))
