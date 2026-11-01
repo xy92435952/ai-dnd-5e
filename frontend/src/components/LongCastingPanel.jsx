@@ -113,6 +113,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
       {(view?.known || casting) && <p>修补可触及物件的一处破损，不恢复生命或魔力。施法需要 1 分钟及专注，开始会结束原有专注。</p>}
       {casting?.metamagic && <p>{active ? '' : '上次施法：'}{casting.metamagic === 'distant' ? '远程法术 · 30尺' : '精妙法术 · 无言语/姿势，仍需材料'}；已支付 {casting.sorcery_points_paid} 点术法点{active ? '，续行不重复支付。' : '。'}</p>}
       {casting?.learning_source_label && <p>{active ? '本次' : '上次'}施法来源：{casting.learning_source_label}</p>}
+        {active && casting?.touch_confirmed && <p>已确认触及的原物件。看不见时仍可继续；你或目标的位置变化后，需要重新定位。</p>}
       {error && <p role="alert">{error}</p>}
       {pending && <div role="status">
         上次施法操作尚未确认。取回原结果不会重复消耗动作或时间。

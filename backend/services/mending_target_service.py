@@ -147,12 +147,15 @@ def _fracture(raw, break_id):
     return damage, fracture
 
 
-async def _touch(db, session, caster, entity_id, *, ground=None, range_feet=5, perceived_source=None):
+async def _touch(db, session, caster, entity_id, *, ground=None, range_feet=5, perceived_source=None,
+                 contact_context=None, contact_key=None):
+    combat_id = None
     if session.combat_active:
         battles = list((await db.scalars(select(CombatState).where(CombatState.session_id == session.id))).all())
         if len(battles) != 1:
             unavailable()
         combat = battles[0]
+        combat_id = combat.id
         positions, grid = combat.entity_positions or {}, combat.grid_data or {}
         if ground is not None:
             if ground.get('combat_id') != str(combat.id):
@@ -191,6 +194,9 @@ async def _touch(db, session, caster, entity_id, *, ground=None, range_feet=5, p
         if any(not _reachable(grid, a, b) for a, b in zip(path, path[1:])) or not _reachable(grid, path[-1], path[-1]):
             unavailable()
     if perceived_source is not None:
+        from services.mending_contact_service import contact_at
+        contact = contact_at(session, caster, key=contact_key, holder_id=entity_id,
+            combat_id=combat_id, origin=start, destination=end) if range_feet == 5 else None
         from services.combat_fear_service import can_see_fear_source, _sense_range
         # The shared sensory predicate is planar. Do not extend a short sense
         # vertically when this target has an explicit elevation (e.g. Distant).
@@ -198,11 +204,14 @@ async def _touch(db, session, caster, entity_id, *, ground=None, range_feet=5, p
         senses = {kind: reach if (reach := _sense_range(caster, kind)) >= distance else 0
                   for kind in ('blindsight', 'truesight', 'darkvision')}
         observer = {'conditions': caster.conditions or [], 'senses': senses}
-        if not can_see_fear_source(observer, perceived_source, start.model_dump(), end.model_dump(), grid):
+        perceived = can_see_fear_source(observer, perceived_source, start.model_dump(), end.model_dump(), grid)
+        if not perceived and not (contact_context and contact_context.contains(contact)):
             unavailable()
+        if contact_context:
+            contact_context.remember(contact)
 
 
-async def _world(db, session, caster, target, require_touch, range_feet):
+async def _world(db, session, caster, target, require_touch, range_feet, contact_context):
     state = read_gameplay_state(session)
     entity = state.world.entities.get(target.entity_id)
     if entity is None or entity.id != target.entity_id or entity.kind not in ('object', 'npc'):
@@ -246,23 +255,26 @@ async def _world(db, session, caster, target, require_touch, range_feet):
         elif entity.physical_creature and session.combat_active:
             unavailable()
         await _touch(db, session, caster, identity, range_feet=range_feet,
-            perceived_source=_world_perception(entity, caster, owner=linked[0] if linked else None))
+            perceived_source=_world_perception(entity, caster, owner=linked[0] if linked else None),
+            contact_context=contact_context, contact_key=f'world:{entity.id}')
     # Never answer a hidden target's break-size/material question before access.
     damage, fracture = _fracture(entity.physical_damage, target.break_id)
     return LocatedBreak(entity.name, damage, fracture, world_id=entity.id)
 
 
-async def locate_mending_target(db, session, caster, target, *, require_touch=True, range_feet=5):
-    located = await _locate_target(db, session, caster, target, require_touch=require_touch, range_feet=range_feet)
+async def locate_mending_target(db, session, caster, target, *, require_touch=True, range_feet=5, contact_context=None):
+    located = await _locate_target(db, session, caster, target, require_touch=require_touch, range_feet=range_feet,
+        contact_context=contact_context)
     if located.fracture.required_part_ids:
         from services.mending_part_service import resolve_parts
-        await resolve_parts(db, session, caster, target, located.fracture.required_part_ids, require_touch=require_touch, range_feet=range_feet)
+        await resolve_parts(db, session, caster, target, located.fracture.required_part_ids,
+            require_touch=require_touch, range_feet=range_feet, contact_context=contact_context)
     return located
 
 
-async def _locate_target(db, session, caster, target, *, require_touch=True, range_feet=5):
+async def _locate_target(db, session, caster, target, *, require_touch=True, range_feet=5, contact_context=None):
     if isinstance(target, MendingWorldTarget):
-        return await _world(db, session, caster, target, require_touch, range_feet)
+        return await _world(db, session, caster, target, require_touch, range_feet, contact_context)
     party = list((await db.scalars(select(Character).where(Character.session_id == session.id))).all())
     state = session.game_state or {}
     found = []
@@ -295,7 +307,8 @@ async def _locate_target(db, session, caster, target, *, require_touch=True, ran
                 if not _exposed(bucket, root):
                     unavailable()
                 await _touch(db, session, caster, identity, range_feet=range_feet,
-                    perceived_source=_perception_source(root, item, owner=owner))
+                    perceived_source=_perception_source(root, item, owner=owner),
+                    contact_context=contact_context, contact_key=f'item:{target.item_id}')
         else:
             if (pool != 'ground_items' or entry.get('holder') != 'ground'
                     or not entry.get('id') or sum(row.get('id') == entry['id'] for row in state.get(pool, [])) != 1
@@ -304,7 +317,8 @@ async def _locate_target(db, session, caster, target, *, require_touch=True, ran
                 unavailable()
             # Thrown recovery and merchant records have no trustworthy touch point.
             await _touch(db, session, caster, str(entry.get('id')), ground=entry, range_feet=range_feet,
-                perceived_source=_perception_source(entry, root, item))
+                perceived_source=_perception_source(entry, root, item),
+                contact_context=contact_context, contact_key=f'item:{target.item_id}')
     damage, fracture = _fracture(item.get('physical_damage'), target.break_id)
     name = item.get('name', '物品')
     if nested:

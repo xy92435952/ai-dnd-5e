@@ -195,7 +195,7 @@ async def test_special_senses_do_not_override_permission_cover_or_their_actual_r
 
 
 @pytest.mark.parametrize('restore', [False, True])
-async def test_losing_external_detection_rechecks_at_completion_and_never_restarts_on_replay(
+async def test_moved_external_target_rechecks_detection_at_completion_and_never_restarts_on_replay(
         client, db_session, player_cast, restore):
     s, c, headers = player_cast
     target = world_target(s, c)
@@ -204,6 +204,10 @@ async def test_losing_external_detection_rechecks_at_completion_and_never_restar
     first = await post(client, s, headers, 'start', original)
     await db_session.refresh(c)
     c.conditions = ['blinded']
+    await db_session.refresh(s)
+    state = read_gameplay_state(s)
+    state.world.physical_scene.positions['physical-1'].y = 6
+    write_gameplay_state(s, state)
     await db_session.commit()
     for _ in range(8):
         result = await post(client, s, headers, 'continue',

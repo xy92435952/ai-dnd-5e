@@ -2801,6 +2801,11 @@ export interface components {
             spell_name: string;
             /** Target Name */
             target_name?: string | null;
+            /**
+             * Touch Confirmed
+             * @default false
+             */
+            touch_confirmed: boolean;
         };
         /**
          * CharacterBrief

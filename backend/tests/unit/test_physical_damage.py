@@ -51,9 +51,35 @@ def test_narrative_cannot_author_or_reset_damage_but_module_world_can():
     assert WorldPatch(entities=[WorldEntity(id=entity.id, kind=entity.kind, name=entity.name)]).entities[0].physical_damage is None
 
 
-@pytest.mark.parametrize('version', [1, 3])
-def test_world_targets_require_supported_version_two_executor(version):
+@pytest.mark.parametrize('version', [1, 6])
+def test_world_targets_reject_version_one_and_unknown_executors(version):
     from schemas.long_casting import LongCastingExecution
     with pytest.raises(ValidationError):
         LongCastingExecution(kind='mending', version=version,
             target={'kind': 'world', 'entity_id': 'door', 'break_id': 'crack'}, target_snapshot={}, original_request={})
+
+
+@pytest.mark.parametrize('version', [2, 3, 4, 5])
+def test_supported_world_executor_versions_roundtrip_without_inferred_contact(version):
+    from schemas.long_casting import LongCastingExecution
+    source={'id':'class:Wizard','spellcasting_class':'Wizard','ability':'int'} if version>=4 else None
+    record=LongCastingExecution(kind='mending',version=version,learning_source=source,
+        target={'kind':'world','entity_id':'door','break_id':'crack'},target_snapshot={},original_request={})
+    assert LongCastingExecution.model_validate_json(record.model_dump_json()).contacts == []
+
+
+@pytest.mark.parametrize('invalid', ['old_version', 'distant', 'duplicate', 'unbounded', 'extra', 'missing_source'])
+def test_casting_contacts_cannot_expand_legacy_or_remote_executor_permissions(invalid):
+    from schemas.long_casting import LongCastingExecution
+    contact={'target_key':'world:door','holder_id':'door','frame':'a'*64,
+             'origin':{'x':1,'y':1},'destination':{'x':2,'y':1}}
+    raw={'kind':'mending','version':5,'learning_source':{'id':'class:Wizard','spellcasting_class':'Wizard','ability':'int'},
+         'target':{'kind':'world','entity_id':'door','break_id':'crack'},'target_snapshot':{},'original_request':{},
+         'contacts':[contact]}
+    if invalid=='old_version': raw['version']=4
+    if invalid=='distant': raw.update(metamagic='distant',sorcery_points_paid=1)
+    if invalid=='duplicate': raw['contacts'].append(deepcopy(contact))
+    if invalid=='unbounded': contact['destination']['x']=200
+    if invalid=='extra': contact['grants_sight']=True
+    if invalid=='missing_source': raw['learning_source']=None
+    with pytest.raises(ValidationError): LongCastingExecution.model_validate(raw)

@@ -1098,6 +1098,11 @@
               }
             ],
             "title": "Target Name"
+          },
+          "touch_confirmed": {
+            "default": false,
+            "title": "Touch Confirmed",
+            "type": "boolean"
           }
         },
         "required": [

@@ -30,6 +30,7 @@ class CastingProgressView(BaseModel):
     metamagic: Literal['distant', 'subtle'] | None = None
     sorcery_points_paid: Literal[0, 1] = 0
     learning_source_label: str | None = None
+    touch_confirmed: bool = False
 
 
 class MendingMetamagicOption(BaseModel):

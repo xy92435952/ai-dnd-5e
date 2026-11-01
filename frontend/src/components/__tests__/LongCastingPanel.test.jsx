@@ -20,6 +20,14 @@ beforeEach(() => {
   gameApi.pendingLongCasting.mockReturnValue(null)
 })
 
+it('explains confirmed touch without exposing private contact positions', async () => {
+  gameApi.longCastingView.mockResolvedValue({ ...progress, casting: { ...progress.casting, touch_confirmed: true } })
+  render(<LongCastingPanel {...props} />)
+  fireEvent.click(await screen.findByText('修复术 · 4/10 轮'))
+  expect(await screen.findByText(/已确认触及的原物件/)).toHaveTextContent('看不见时仍可继续')
+  expect(gameApi.longCastingCommand).not.toHaveBeenCalled()
+})
+
 it('waits for the selected range preview and sends exactly that learned option', async () => {
   const options = [{ id: 'distant', label: '远程法术' }, { id: 'subtle', label: '精妙法术' }]
   let resolvePreview

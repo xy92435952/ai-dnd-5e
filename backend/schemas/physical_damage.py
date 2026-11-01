@@ -89,6 +89,16 @@ class TouchPosition(BaseModel):
     z: float = Field(default=0, ge=0, le=10000, allow_inf_nan=False)
 
 
+class CastingContact(BaseModel):
+    """Private proof of the physical contact used to begin one casting."""
+    model_config = ConfigDict(extra='forbid', strict=True)
+    target_key: str = Field(min_length=1, max_length=110)
+    holder_id: str = Field(min_length=1, max_length=100)
+    frame: str = Field(pattern=r'^[a-f0-9]{64}$')
+    origin: TouchPosition
+    destination: TouchPosition
+
+
 class PhysicalScene(BaseModel):
     """Trusted exploration geometry, never a player's claimed distance.
 

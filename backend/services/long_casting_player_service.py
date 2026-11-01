@@ -102,6 +102,7 @@ async def long_casting_view(db, session, caster, combat, *, user_id, offset=0, l
         progress['metamagic'] = row.execution.metamagic if row.execution else None
         progress['sorcery_points_paid'] = row.execution.sorcery_points_paid if row.execution else 0
         progress['learning_source_label'] = source_label(row.execution.learning_source) if row.execution else None
+        progress['touch_confirmed'] = bool(row.execution and row.execution.version >= 5 and row.execution.contacts)
         if current and current.execution and current.execution.learning_source and not current.counter_window:
             from services.mending_source_service import validate_source
             try:

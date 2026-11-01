@@ -2,7 +2,7 @@
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from schemas.physical_damage import MendingTarget, MendingWorldTarget
+from schemas.physical_damage import MendingTarget, MendingWorldTarget, CastingContact
 from schemas.long_casting_reaction import LongCounterWindow
 from schemas.mending_source import MendingSource
 
@@ -10,20 +10,25 @@ from schemas.mending_source import MendingSource
 class LongCastingExecution(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     kind: Literal['mending']
-    version: Literal[1, 2, 3, 4] = 2
+    version: Literal[1, 2, 3, 4, 5] = 2
     target: MendingTarget | MendingWorldTarget
     target_snapshot: dict
     original_request: dict
     metamagic: Literal['distant', 'subtle'] | None = None
     sorcery_points_paid: Literal[0, 1] = 0
     learning_source: MendingSource | None = None
+    contacts: list[CastingContact] = Field(default_factory=list, max_length=17)
 
     @model_validator(mode='after')
     def versioned_target(self):
         if (self.metamagic is not None) != (self.sorcery_points_paid == 1) or self.version < 3 and self.metamagic:
             raise ValueError('Metamagic requires a version-three paid casting')
-        if (self.version == 4) != (self.learning_source is not None):
+        if (self.version >= 4) != (self.learning_source is not None):
             raise ValueError('Version-four Mending requires its original learning source')
+        if self.contacts and (self.version < 5 or self.metamagic == 'distant'):
+            raise ValueError('Only a version-five touch casting can record physical contact')
+        if len({row.target_key for row in self.contacts}) != len(self.contacts):
+            raise ValueError('Duplicate casting contact')
         if self.version == 1 and not isinstance(self.target, MendingTarget):
             raise ValueError('Version-one Mending records only support inventory targets')
         return self

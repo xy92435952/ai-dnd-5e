@@ -41,7 +41,7 @@ async def test_selected_source_completes_one_repair_and_replays_after_learning_r
     req, first = await begin(client, s, c, h, source)
     await db_session.refresh(s)
     saved = read_gameplay_state(s).adjudication.long_castings[first['casting_id']].execution
-    assert saved.version == 4 and saved.learning_source.id == (source or 'class:Cleric')
+    assert saved.version == 5 and saved.learning_source.id == (source or 'class:Cleric')
     assert saved.learning_source.ability == ability
     assert (await finish(client, s, c, h, first))['phase'] == 'completed'
     await reload(db_session, s, c)
