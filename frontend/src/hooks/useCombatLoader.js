@@ -93,6 +93,7 @@ export function useCombatLoader({
   const lifecycleRef = useRef(0)
   const retryTimerRef = useRef(null)
   const retryCountRef = useRef(0)
+  const snapshotErrorRef = useRef(null)
   const activeRequestReleasesRef = useRef(new Set())
 
   const loadSessionSnapshot = useCallback(async ({ throwOnError = false } = {}) => {
@@ -167,6 +168,13 @@ export function useCombatLoader({
       clearTimeout(retryTimerRef.current)
       retryTimerRef.current = null
       retryCountRef.current = 0
+      const previousError = snapshotErrorRef.current
+      if (previousError) {
+        // A snapshot may clear its own connection notice, never a newer action
+        // failure whose original request still needs the player's confirmation.
+        setError(current => current === previousError ? '' : current)
+        snapshotErrorRef.current = null
+      }
       if (!data) {
         setSession(sessionData)
         if (aiTimer.current) clearTimeout(aiTimer.current)
@@ -248,12 +256,17 @@ export function useCombatLoader({
         return { combat: null, combatEnded: true }
       }
       const status = e?.status ?? e?.response?.status
-      if (!status || status >= 500 || status === 408 || status === 429) {
+      const retryable = !status || status >= 500 || status === 408 || status === 429
+      if (retryable) {
         clearTimeout(retryTimerRef.current)
         const delay = Math.min(3000 * 2 ** retryCountRef.current++, 30000)
         retryTimerRef.current = setTimeout(() => latestLoadCombatRef.current({ scheduleAi: false }), delay)
       }
-      setError(e.message)
+      const message = retryable
+        ? '暂时无法同步战场。正在自动重试，也可以点击“重新连接”。'
+        : e.message
+      snapshotErrorRef.current = message
+      setError(message)
       if (throwOnError) throw e
       return null
     } finally {
@@ -298,6 +311,7 @@ export function useCombatLoader({
     lifecycleRef.current += 1
     clearTimeout(retryTimerRef.current)
     retryCountRef.current = 0
+    snapshotErrorRef.current = null
     for (const release of activeRequestReleasesRef.current) release()
     activeRequestReleasesRef.current.clear()
   }, [sessionId])

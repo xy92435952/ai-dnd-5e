@@ -524,6 +524,30 @@ describe('Combat render smoke', () => {
     errSpy.mockRestore()
   })
 
+  it('offers read-only reconnect after an outage and restores a saved hit without resending it', async () => {
+    getCombatMock.mockRejectedValueOnce(Object.assign(new Error('502 Bad Gateway'), { status: 502 }))
+    render(<MemoryRouter initialEntries={['/combat/sess-1']}><Routes>
+      <Route path="/combat/:sessionId" element={<Combat />} />
+    </Routes></MemoryRouter>)
+    const reconnect = await screen.findByRole('button', { name: '重新连接' })
+    expect(screen.getByText(/正在自动重试/)).toBeInTheDocument()
+    expect(screen.queryByText(/502 Bad Gateway/)).not.toBeInTheDocument()
+    let resolveSnapshot
+    getCombatMock.mockImplementationOnce(() => new Promise(resolve => { resolveSnapshot = resolve }))
+    fireEvent.click(reconnect)
+    expect(screen.getByRole('button', { name: '正在连接…' })).toBeDisabled()
+    await act(async () => resolveSnapshot({ ...combatFixture,
+      turn_states: { 'char-1': { ...combatFixture.turn_states['char-1'], action_used: true,
+        pending_attack: { hit: true, pending_attack_id: 'saved-hit', damage_dice: '1d8', target_name: '训练假人' },
+      } },
+    }))
+    await screen.findByRole('button', { name: '继续结算攻击' })
+    expect(screen.queryByText(/暂时无法同步战场/)).not.toBeInTheDocument()
+    expect(attackRollMock).not.toHaveBeenCalled()
+    expect(damageRollMock).not.toHaveBeenCalled()
+    expect(endTurnMock).not.toHaveBeenCalled()
+  })
+
   it('can open the player character sheet from combat', async () => {
     render(
       <MemoryRouter initialEntries={['/combat/sess-1']}>

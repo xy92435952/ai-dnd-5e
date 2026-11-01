@@ -4,6 +4,7 @@ from typing import Optional
 from models import GameLog
 from services.combat_service import CombatService
 from services.dnd_rules import get_incapacitating_reasons
+from services.concentration_identity_service import end_concentration_identity
 
 svc = CombatService()
 
@@ -24,7 +25,7 @@ def break_concentration_if_incapacitated(
         return None
 
     spell_name = char.concentration
-    char.concentration = None
+    end_concentration_identity(char)
     reason_text = "、".join(reasons)
     return GameLog(
         session_id=session_id,
@@ -109,7 +110,7 @@ def finish_concentration_check(char, check, session_id):
     spell_name = check["spell_name"]
     war_caster_tag = "（战争施法者·优势）" if check.get("war_caster") else ""
     if check["broke"]:
-        char.concentration = None
+        end_concentration_identity(char)
         message = (
             f"💔 {char.name} 失去了【{spell_name}】的专注！"
             f" CON豁免{war_caster_tag} DC{check['dc']}："

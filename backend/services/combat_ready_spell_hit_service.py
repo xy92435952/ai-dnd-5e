@@ -74,7 +74,8 @@ async def stage_ready_spell_hit(db, *, session, combat, caster_id, caster_name, 
             enemies = list((session.game_state or {}).get('enemies') or [])
             actor = next((e for e in enemies if str(e.get('id')) == str(caster_id)), None)
             if actor and ready_spell_concentration_matches(ready_action, actor.get('concentration')):
-                actor['concentration'] = None
+                from services.concentration_identity_service import end_concentration_identity
+                end_concentration_identity(actor)
                 session.game_state = {**(session.game_state or {}), 'enemies': enemies}
                 from sqlalchemy.orm.attributes import flag_modified
                 flag_modified(session, 'game_state')

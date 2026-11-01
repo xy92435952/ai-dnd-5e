@@ -17,7 +17,7 @@ from fastapi import HTTPException
 
 from schemas.long_casting import LongCastingRecord
 from services.combat_command_service import combat_command_fingerprint
-from services.concentration_identity_service import INSTANCE_KEY, record_concentration_transition
+from services.concentration_identity_service import INSTANCE_KEY, record_concentration_transition, end_concentration_identity
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
 from services.spell_casting_time_service import casting_definition
 from services.spell_component_service import field
@@ -69,11 +69,7 @@ def _concentrating(caster, record):
 
 def _clear_hold(caster, record):
     if _concentrating(caster, record):
-        if isinstance(caster, dict):
-            caster['concentration'] = None
-        else:
-            caster.concentration = None
-        record_concentration_transition(caster, None)
+        end_concentration_identity(caster)
 
 
 async def begin_long_casting(db, session, caster, spell, *, request_id, spell_level, target_ids=(), ritual=False):

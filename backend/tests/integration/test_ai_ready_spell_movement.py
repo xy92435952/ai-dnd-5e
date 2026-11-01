@@ -86,24 +86,28 @@ async def test_ai_move_pauses_for_readied_spell_then_resumes_saved_attack(client
 @pytest.mark.parametrize('after_commit', [False, True])
 async def test_ai_move_commit_fault_recovers_original_stage(client, db_session, shield_battle,
         combat_turn_intent, combat_server_dice, monkeypatch, stage, after_commit):
-    from api.combat import ai_turn
-    from services import state_revision_service
+    from sqlalchemy.ext.asyncio import AsyncSession
     session, _, combat, headers, _, ward = shield_battle
     url, request, _, decision = await setup_ai_move(client, db_session, shield_battle,
         combat_turn_intent, monkeypatch, missile=True)
     combat_server_dice(d20=[15], damage=[3])
-    async def fault_call(endpoint, body, module):
-        commit = module.commit_revisioned
-        async def fail(db, session, **kwargs):
+    async def fault_call(endpoint, body):
+        # Nested Ready defense now flushes inside its parent's atomic batch.
+        # Inject at the actual transaction boundary, not an internal flush.
+        commit = AsyncSession.commit
+        calls = []
+        async def fail(db):
+            calls.append(True)
             if after_commit:
-                await commit(db, session, **kwargs)
+                await commit(db)
             raise RuntimeError('AI movement commit fault')
-        monkeypatch.setattr(module, 'commit_revisioned', fail)
+        monkeypatch.setattr(AsyncSession, 'commit', fail)
         with pytest.raises(RuntimeError, match='AI movement commit fault'):
             await client.post(url + endpoint, headers=headers, json=body)
-        monkeypatch.setattr(module, 'commit_revisioned', commit)
+        monkeypatch.setattr(AsyncSession, 'commit', commit)
+        assert calls == [True]
     if stage == 'initial':
-        await fault_call('/ai-turn', request, ai_turn)
+        await fault_call('/ai-turn', request)
         if not after_commit:
             await db_session.refresh(combat)
             assert combat.entity_positions[ward.id] == {'x': 8, 'y': 5}
@@ -115,7 +119,7 @@ async def test_ai_move_commit_fault_recovers_original_stage(client, db_session, 
     snapshot = (await client.get(url, headers=headers)).json()
     answer = choice(ward, combat, snapshot['turn_states'][ward.id]['pending_attack_reaction'])
     if stage == 'choice':
-        await fault_call('/reaction', answer, state_revision_service)
+        await fault_call('/reaction', answer)
         await db_session.refresh(ward)
         await db_session.refresh(combat)
         assert ward.spell_slots['1st'] == (2 if after_commit else 3)
@@ -123,7 +127,7 @@ async def test_ai_move_commit_fault_recovers_original_stage(client, db_session, 
     resolved = await client.post(url + '/reaction', headers=headers, json=answer)
     assert resolved.status_code == 200, resolved.text
     if stage == 'attack':
-        await fault_call('/ai-turn', request, ai_turn)
+        await fault_call('/ai-turn', request)
     final = await client.post(url + '/ai-turn', headers=headers, json=request)
     assert final.status_code == (409 if stage == 'attack' and after_commit else 200), final.text
     await db_session.refresh(combat)

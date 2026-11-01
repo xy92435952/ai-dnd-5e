@@ -17,10 +17,11 @@ def _identity(entity):
     return record if record.get('spell_name') == _field(entity, 'concentration') and record.get('id') else {}
 
 
-def _write(entity, spell_name, *, legacy, spell=None):
+def _write(entity, spell_name, *, legacy, spell=None, ended_spell=None):
     resources = dict(_field(entity, 'class_resources') or {})
     resources[INSTANCE_KEY] = {'id': uuid4().hex, 'spell_name': spell_name, 'legacy': legacy,
-        **(effect_identity_fields(spell_name, spell=spell) if spell_name else {})}
+        **(effect_identity_fields(spell_name, spell=spell) if spell_name else {}),
+        **({'ended_spell': ended_spell} if ended_spell else {})}
     if isinstance(entity, dict):
         entity['class_resources'] = resources
     else:
@@ -28,6 +29,26 @@ def _write(entity, spell_name, *, legacy, spell=None):
         if hasattr(entity, '_sa_instance_state'):
             flag_modified(entity, 'class_resources')
     return resources[INSTANCE_KEY]['id']
+
+
+def end_concentration_identity(entity):
+    """Close the current cast once; the caller still owns linked-effect cleanup.
+
+    A saved pin remains available to that cleanup even after the display label
+    disappeared from the catalog. It lives only inside the private tombstone.
+    """
+    name = _field(entity, 'concentration')
+    if not name:
+        return None
+    from services.spell_effect_identity_service import concentration_metadata
+    metadata = concentration_metadata(entity, name)
+    ended = {'spell_name': name, **effect_identity_fields(name, pin=metadata.get('spell_identity'))}
+    if isinstance(entity, dict):
+        entity['concentration'] = None
+    else:
+        entity.concentration = None
+    _write(entity, None, legacy=False, ended_spell=ended)
+    return name
 
 
 def bind_concentration_check(entity, check):

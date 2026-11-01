@@ -340,6 +340,13 @@ export default function Combat() {
 
   // v0.10 — 伤害飘字（保留 floats 占位，目前未使用）
   const floats = []
+  const [reconnecting, setReconnecting] = useState(false)
+  const reconnectCombat = async () => {
+    if (reconnecting) return
+    setReconnecting(true)
+    try { await runtime.reloadCombat({ scheduleAi: false }) }
+    finally { setReconnecting(false) }
+  }
 
   // ── 渲染 ───────────────────────────────────────────────
   if (['objective_success', 'objective_failed'].includes(combatOver)) return (
@@ -357,6 +364,11 @@ export default function Combat() {
         {error
           ? <p className="combat-loading-error" role="status">{error}</p>
           : <p className="combat-loading-text animate-pulse" role="status">加载战斗...</p>}
+        {error && <>
+          <p className="combat-loading-hint">恢复连接后会读取服务器保存的进度。</p>
+          <button type="button" className="btn-primary" disabled={reconnecting}
+            onClick={reconnectCombat}>{reconnecting ? '正在连接…' : '重新连接'}</button>
+        </>}
         {runtime.concentrationNeedsRecovery && <button type="button" className="btn-primary"
           disabled={isProcessing || combatSyncBlocked} onClick={handleEndConcentration}>确认结束专注结果</button>}
         {endNeedsRecovery && <button type="button" className="btn-primary"

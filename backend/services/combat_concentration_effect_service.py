@@ -386,7 +386,7 @@ async def set_concentration_with_cleanup(
     db,
     session,
     caster,
-    spell_name: str,
+    spell_name: str | None,
     *,
     caster_id: str | None = None,
     spell=None,
@@ -409,12 +409,17 @@ async def set_concentration_with_cleanup(
             enemies=enemies,
         )
 
-    if isinstance(caster, dict):
-        caster["concentration"] = spell_name
+    from services.concentration_identity_service import record_concentration_transition, end_concentration_identity
+    if spell_name is None:
+        # Banishment cleanup may already have closed it. Do not rotate again or
+        # erase the ended spell pin needed by later cleanup in this transaction.
+        end_concentration_identity(caster)
     else:
-        caster.concentration = spell_name
-    from services.concentration_identity_service import record_concentration_transition
-    record_concentration_transition(caster, spell_name, spell=spell)
+        if isinstance(caster, dict):
+            caster["concentration"] = spell_name
+        else:
+            caster.concentration = spell_name
+        record_concentration_transition(caster, spell_name, spell=spell)
     if session is not None:
         from services.stoneskin_presence_service import prune_retained
         await prune_retained(db, session, enemies=enemies)

@@ -236,8 +236,9 @@ async def begin_banishment(db, *, session, combat, caster_id, target_ids, spell_
     _release_physical_links(actors, set(target_ids))
     _sync_enemies(session, enemies)
     from services.combat_concentration_effect_service import clear_concentration_effects_for_caster
+    from services.concentration_identity_service import end_concentration_identity
     for target_id, previous_spell in break_concentration:
-        _write(actors[target_id], 'concentration', None)
+        end_concentration_identity(actors[target_id])
         await clear_concentration_effects_for_caster(db, session, target_id, spell_name=previous_spell,
             characters=[a for a in actors.values() if not isinstance(a, dict)], enemies=enemies)
         # A native caster's incapacitation can also return targets of their own Banishment.
@@ -313,7 +314,8 @@ async def end_banishments_for_caster(db, *, session, combat, caster_id, reason='
                 returned.append((cast_id, target_id))
         results.append(_summary(cast_id, cast))
     if concentration_intact:
-        _write(caster, 'concentration', None)
+        from services.concentration_identity_service import end_concentration_identity
+        end_concentration_identity(caster)
     from services.mending_contact_events_service import forget_displaced_contacts
     forget_displaced_contacts(session, combat.entity_positions, positions)
     _write(combat, 'entity_positions', positions)

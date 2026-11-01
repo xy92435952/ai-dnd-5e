@@ -73,7 +73,8 @@ async def apply_enemy_injury(db, *, enemy, damage, session=None, session_id=None
             check['target_id'] = str(enemy['id'])
             check['target_name'] = enemy.get('name', 'Enemy')
             if check['broke']:
-                enemy['concentration'] = None
+                from services.concentration_identity_service import end_concentration_identity
+                end_concentration_identity(enemy)
                 if session is not None:
                     updates = await clear_concentration_effects_for_caster(db, session, str(enemy['id']),
                         spell_name=spell, enemies=enemies)

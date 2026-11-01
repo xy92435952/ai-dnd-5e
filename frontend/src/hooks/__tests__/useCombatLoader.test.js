@@ -146,10 +146,13 @@ describe('useCombatLoader', () => {
     getSessionMock.mockResolvedValue({ player: { id: 'char-1' }, logs: [] })
     const { deps, unmount } = renderLoader()
     await act(async () => { await Promise.resolve(); await Promise.resolve() })
-    expect(deps.setError).toHaveBeenCalledWith('offline')
+    expect(deps.setError).toHaveBeenCalledWith(expect.stringContaining('正在自动重试'))
     await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
     expect(deps.setCombat).toHaveBeenCalledTimes(1)
     expect(getCombatMock).toHaveBeenCalledTimes(2)
+    const clearOwnNotice = deps.setError.mock.calls.at(-1)[0]
+    expect(clearOwnNotice('暂时无法同步战场。正在自动重试，也可以点击“重新连接”。')).toBe('')
+    expect(clearOwnNotice('行动结果待确认')).toBe('行动结果待确认')
     await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
     expect(deps.triggerAiTurn).not.toHaveBeenCalled()
     unmount()
@@ -198,7 +201,7 @@ describe('useCombatLoader', () => {
       await Promise.resolve()
     })
     expect(getCombatMock).toHaveBeenCalledTimes(1)
-    expect(deps.setError).toHaveBeenCalledWith('temporary outage')
+    expect(deps.setError).toHaveBeenCalledWith(expect.stringContaining('重新连接'))
 
     await act(async () => {
       await result.current.loadCombat({ throwOnError: true })
@@ -786,7 +789,7 @@ describe('useCombatLoader', () => {
       )
     })
 
-    expect(deps.setError).toHaveBeenCalledWith('combat recovery failed')
+    expect(deps.setError).toHaveBeenCalledWith(expect.stringContaining('重新连接'))
   })
 
   it('cancels both snapshot tokens when combat loading fails before the pair is accepted', async () => {
@@ -800,7 +803,7 @@ describe('useCombatLoader', () => {
 
     await act(async () => { await Promise.resolve() })
 
-    expect(deps.setError).toHaveBeenCalledWith('offline')
+    expect(deps.setError).toHaveBeenCalledWith(expect.stringContaining('正在自动重试'))
     expect(revisionSync.cancelSnapshot).toHaveBeenCalledWith(61)
     expect(revisionSync.cancelSnapshot).toHaveBeenCalledWith(62)
     expect(revisionSync.acceptSnapshotBatch).not.toHaveBeenCalled()

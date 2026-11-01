@@ -736,7 +736,8 @@ def _clear_enemy_ready_spell_concentration_hold(
 ) -> dict[str, Any] | None:
     if not ready_spell_concentration_matches(ready_action, enemy_actor.get("concentration")):
         return None
-    enemy_actor["concentration"] = None
+    from services.concentration_identity_service import end_concentration_identity
+    end_concentration_identity(enemy_actor)
     return _ready_enemy_actor_state(enemy_actor, actor_id, concentration=None)
 
 

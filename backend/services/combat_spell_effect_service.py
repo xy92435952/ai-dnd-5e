@@ -776,14 +776,16 @@ async def apply_control_spell_to_target(
 
     target_enemy_hp = target_enemy.get("hp_current") if target_enemy else None
     if not saved:
-        from services.combat_core_spell_service import field, put
+        from services.combat_core_spell_service import field
         from services.dnd_rules import is_incapacitated
         target = target_enemy if target_enemy is not None else target_character
         if target is not None and is_incapacitated(target):
-            previous = field(target, 'concentration')
-            put(target, 'concentration', None)
-            if session is not None and (previous or concentration_log):
-                await clear_concentration_effects_for_caster(db, session, str(target_id))
+            from services.concentration_identity_service import end_concentration_identity
+            previous = field(target, 'concentration') or (concentration_log.dice_result if concentration_log else {}).get('spell_name')
+            end_concentration_identity(target)
+            if session is not None and previous:
+                await clear_concentration_effects_for_caster(db, session, str(target_id),
+                    spell_name=previous, enemies=enemies)
     if not saved and (target_enemy is not None or target_character is not None):
         from services.combat_repeat_save_service import build_repeat_save_condition_metadata
         metadata = build_repeat_save_condition_metadata(condition_name, save_ability=save_ability,

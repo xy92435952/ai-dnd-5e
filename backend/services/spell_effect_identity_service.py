@@ -77,5 +77,12 @@ def concentration_metadata(entity, spell_name=None):
     read = entity.get if isinstance(entity, dict) else lambda key: getattr(entity, key, None)
     name = read('concentration') if spell_name is None else spell_name
     record = (read('class_resources') or {}).get('_concentration_instance') or {}
+    # Explicit cleanup of the most recently ended cast retains its frozen pin.
+    # A new cast replaces the tombstone; unrelated labels never borrow the pin.
+    ended = record.get('ended_spell') or {}
+    if (spell_name is not None and read('concentration') is None
+            and record.get('spell_name') is None and ended.get('spell_name') == name):
+        return {'spell_name': name, **({'spell_identity': ended['spell_identity']}
+            if 'spell_identity' in ended else {})}
     return {'spell_name': name, **({'spell_identity': record['spell_identity']}
         if record.get('spell_name') == name and 'spell_identity' in record else {})}

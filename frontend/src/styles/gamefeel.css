@@ -7171,6 +7171,11 @@ button.companion-signal-item:focus-visible {
 .combat-loading-shell {
   min-height: 100vh;
   display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+  overflow-wrap: anywhere;
   align-items: center;
   justify-content: center;
   background: var(--bg);
@@ -7180,6 +7185,11 @@ button.companion-signal-item:focus-visible {
 }
 .combat-loading-error {
   color: var(--red-light);
+  max-width: 36rem;
+}
+.combat-loading-hint {
+  color: var(--text-dim);
+  max-width: 36rem;
 }
 .combat-page-shell {
   height: 100vh;

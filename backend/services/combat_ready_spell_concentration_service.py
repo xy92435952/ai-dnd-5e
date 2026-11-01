@@ -8,6 +8,7 @@ from sqlalchemy import select
 from models import Character, CombatState, GameLog
 from services.combat_concentration_effect_service import set_concentration_with_cleanup
 from services.combat_turn_state_service import get_turn_state, save_turn_state
+from services.concentration_identity_service import end_concentration_identity
 
 
 READY_SPELL_CONCENTRATION_PREFIX = "准备法术: "
@@ -78,7 +79,7 @@ async def set_ready_spell_concentration_hold(
 def clear_ready_spell_concentration_hold(actor: Character, ready_action: dict[str, Any]) -> dict[str, Any] | None:
     if not ready_spell_concentration_matches(ready_action, actor.concentration):
         return None
-    actor.concentration = None
+    end_concentration_identity(actor)
     return build_ready_spell_actor_state(actor, concentration=None)
 
 
@@ -98,7 +99,7 @@ async def clear_expired_ready_spell_concentration_hold(
         enemy = next((row for row in state.get('enemies', []) if str(row.get('id')) == actor_id), None)
         if enemy is None or not ready_spell_concentration_matches(expiry, enemy.get('concentration')):
             return None
-        enemy['concentration'] = None
+        end_concentration_identity(enemy)
         session.game_state = state
         flag_modified(session, 'game_state')
         actor_state = {'target_id': actor_id, 'entity_id': actor_id,
