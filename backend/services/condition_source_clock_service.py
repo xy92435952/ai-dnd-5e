@@ -26,7 +26,7 @@ def adopt_source_clocks(records, current):
         # The visible timer may have gained a save DC or another rule field.
         # Synchronize only the identified source, never a covered source's time.
         if _duration_from_sources(current, [row]):
-            row['condition_clock'] = {'version': 1, 'duration': deepcopy(current)}
+            row['condition_clock'] = {**(row.get('condition_clock') or {}), 'version': 1, 'duration': deepcopy(current)}
         elif not has_clock(row):
             value = next((value for value in candidates if _duration_from_sources(value, [row])), None)
             if value is not None:
@@ -48,7 +48,7 @@ def project_source_clock(target, condition):
     _set_durations(target, durations)
 
 
-def tick_source_clocks(target, *, elapsed_rounds, turn_end):
+def tick_source_clocks(target, *, elapsed_rounds, turn_end, period=None, adopt_legacy_period=False):
     """Return handled conditions so their public projection is not ticked twice."""
     if elapsed_rounds <= 0:
         return set()
@@ -76,7 +76,16 @@ def tick_source_clocks(target, *, elapsed_rounds, turn_end):
             continue
         handled.add(condition)
         for row in timed:
-            row['condition_clock']['duration'] = advance(condition, row['condition_clock']['duration'])
+            clock = row['condition_clock']
+            if adopt_legacy_period and period and not clock.get('period_tracking'):
+                # A pre-upgrade active round has no evidence of which old turns
+                # already aged this source. Preserve it once, never reconstruct history.
+                clock['last_period'] = period
+                row['previous_clock_period'] = period
+            if period is None or clock.get('last_period') != period:
+                clock['duration'] = advance(condition, clock['duration'])
+                clock['last_period'] = period
+            if period: clock['period_tracking'] = 1
         # Restoration links are snapshots, not extra time banks. Age external
         # baselines as well, and copy identified source clocks into their links.
         baseline_expired = False
@@ -85,8 +94,11 @@ def tick_source_clocks(target, *, elapsed_rounds, turn_end):
                 continue
             previous = row.get('previous_duration')
             owner = next((source for source in timed if _duration_from_sources(previous, [source])), None)
-            value = deepcopy(owner['condition_clock']['duration']) if owner else advance(condition, previous)
+            value = (deepcopy(owner['condition_clock']['duration']) if owner else
+                deepcopy(previous) if period is not None and row.get('previous_clock_period') == period else
+                advance(condition, previous))
             row['previous_duration'] = value
+            row['previous_clock_period'] = owner['condition_clock'].get('last_period') if owner else period
             if owner is None and _duration_expired(value):
                 row['had_previous_duration'] = False
                 row['previous_duration'] = None
@@ -102,6 +114,6 @@ def tick_source_clocks(target, *, elapsed_rounds, turn_end):
             if _duration_expired(row['condition_clock']['duration']):
                 clear_concentration_sources_from_target(target, caster_id=row['caster_id'],
                     spell_name=row['spell_name'], source_type=row['source_type'],
-                    spell_identity=row.get('spell_identity'))
+                    spell_identity=row.get('spell_identity'), condition_instance_id=row.get('condition_instance_id'))
         project_source_clock(target, condition)
     return handled

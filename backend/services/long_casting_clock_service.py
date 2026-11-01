@@ -162,7 +162,7 @@ def enter_combat_clock(session, combat):
             raise HTTPException(409, '请先同步持续施法的探索时段，再进入战斗。')
         row.schedule = LongCastingSchedule(mode='combat', combat_id=str(combat.id),
                                           last_combat_round=int(combat.round_number or 1) - 1)
-    state.adjudication.combat_clock = CombatWorldClock(combat_id=str(combat.id), round_number=int(combat.round_number or 1))
+    state.adjudication.combat_clock = CombatWorldClock(combat_id=str(combat.id), round_number=int(combat.round_number or 1), condition_clock_version=1)
     state.world.physical_scene = None
     write_gameplay_state(session, state)
 
@@ -182,9 +182,15 @@ async def advance_combat_clock(db, session, combat, *, previous_round):
         return
     if clock.round_number != previous_round or combat.round_number != previous_round + 1:
         raise HTTPException(409, '战斗轮次未连续推进，不能补造经过时间。')
-    await advance_clock_interval(db, session, f'combat-clock:{combat.id}:{previous_round}')
+    timing = await advance_clock_interval(db, session, f'combat-clock:{combat.id}:{previous_round}')
+    from services.condition_time_service import advance_ordinary_sources
+    from services.condition_period_service import combat_period
+    await advance_ordinary_sources(db, session, elapsed_rounds=timing['elapsed_rounds'],
+        period=combat_period(combat, previous_round), party=True, combat_boundary=True,
+        legacy=clock.condition_clock_version is None)
     state = read_gameplay_state(session)
     state.adjudication.combat_clock.round_number = combat.round_number
+    state.adjudication.combat_clock.condition_clock_version = 1
     write_gameplay_state(session, state)
 
 
@@ -217,7 +223,12 @@ async def leave_combat_clock(db, session, combat):
         or any(f'combat:{combat.id}:{combat.round_number}:{row.caster_id}' in row.action_credits
                for row in state.adjudication.long_castings.values()))
     if active_round:
-        await advance_clock_interval(db, session, f'combat-clock:{combat.id}:final')
+        timing = await advance_clock_interval(db, session, f'combat-clock:{combat.id}:final')
+        from services.condition_time_service import advance_ordinary_sources
+        from services.condition_period_service import combat_period
+        await advance_ordinary_sources(db, session, elapsed_rounds=timing['elapsed_rounds'],
+            period=combat_period(combat), party=True, combat_boundary=True,
+            legacy=clock is None or clock.condition_clock_version is None)
     state = read_gameplay_state(session)
     for row in state.adjudication.long_castings.values():
         if row.phase in ACTIVE and row.schedule is not None:
@@ -225,7 +236,7 @@ async def leave_combat_clock(db, session, combat):
                 raise HTTPException(409, '持续施法不属于正在结束的战斗。')
             row.schedule = LongCastingSchedule(mode='exploration', last_world_tick=world_tick(session))
     state.adjudication.combat_clock = CombatWorldClock(combat_id=str(combat.id),
-        round_number=int(combat.round_number or 1), closed=True)
+        round_number=int(combat.round_number or 1), closed=True, condition_clock_version=1)
     state.world.physical_scene = None
     write_gameplay_state(session, state)
     from services.construct_body_service import retain_construct_touch_scene

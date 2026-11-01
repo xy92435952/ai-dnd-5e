@@ -125,7 +125,9 @@ def public_game_state(
         enemy.pop('physical_entity_id', None)
         enemy.pop('physical_weapons_version', None)
         enemy.pop('stat_block_armor', None)
-        resources = dict(enemy.get('class_resources') or {})
+        enemy.pop('condition_sources', None)
+        from services.concentration_identity_service import public_class_resources
+        resources = public_class_resources(enemy)
         for name in ('native_plane', 'current_plane', 'current_location_id'):
             resources.pop(name, None)
         if 'class_resources' in enemy:

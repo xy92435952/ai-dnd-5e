@@ -6,7 +6,7 @@ from uuid import uuid4
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from services.combat_spell_effect_service import _apply_condition_to_character
+from services.combat_spell_effect_service import _apply_condition_to_character, _apply_condition_to_enemy
 from services.combat_concentration_effect_service import clear_concentration_sources_from_target
 from services.gameplay_domain import read_gameplay_state
 from tests.integration.test_know_your_enemy import observer  # noqa: F401
@@ -17,9 +17,13 @@ pytestmark = pytest.mark.integration
 
 async def stage(db, fixture, *, rounds=10):
     actor, session, headers = fixture
+    enemy={'id':'retained-clock-npc','hp_current':20,'conditions':[]}
     for caster, duration in [('older', 700), ('newer', rounds)]:
         _apply_condition_to_character(actor, 'blessed', duration, caster_id=caster,
             spell_name='Bless', spell_level=1, is_concentration=True)
+        _apply_condition_to_enemy(enemy,'blessed',duration,caster_id=caster,
+            spell_name='Bless',spell_level=1,is_concentration=True)
+    session.game_state={**session.game_state,'enemies':[enemy]}
     await db.commit()
     return actor, session, headers
 
@@ -33,6 +37,9 @@ async def check(db, actor, session, remaining):
     assert actor.conditions == ['blessed']
     assert actor.condition_durations['blessed']['duration_rounds'] == remaining
     assert [r['caster_id'] for r in actor.class_resources['condition_sources']['blessed']] == ['older']
+    enemy=session.game_state['enemies'][0]
+    assert enemy['condition_durations']['blessed']['duration_rounds']==remaining
+    assert [r['caster_id'] for r in enemy['condition_sources']['blessed']]==['older']
 
 
 async def test_minute_command_parallel_retry_and_reads_do_not_retime(client, db_session, observer):

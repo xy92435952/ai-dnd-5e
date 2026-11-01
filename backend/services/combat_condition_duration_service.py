@@ -3,14 +3,14 @@ from typing import Any
 from services.combat_concentration_effect_service import expire_timed_condition_sources
 
 
-def tick_character_conditions(char, *, elapsed_rounds: int = 1, turn_end: bool = True) -> list[str]:
+def tick_character_conditions(char, *, elapsed_rounds: int = 1, turn_end: bool = True, period=None) -> list[str]:
     """Decrease active character condition durations and remove expired conditions."""
     if elapsed_rounds <= 0:
         return []
     before = list(char.conditions or [])
     sleep_at_zero = bool((char.condition_durations or {}).get('magical_sleep')) and int(getattr(char, 'hp_current', 1)) <= 0
     from services.condition_source_clock_service import tick_source_clocks
-    handled = tick_source_clocks(char, elapsed_rounds=elapsed_rounds, turn_end=turn_end)
+    handled = tick_source_clocks(char, elapsed_rounds=elapsed_rounds, turn_end=turn_end, period=period)
     if sleep_at_zero and 'unconscious' in before and 'unconscious' not in (char.conditions or []):
         char.conditions = [*(char.conditions or []), 'unconscious']
     if elapsed_rounds >= 2 or not turn_end:
@@ -54,6 +54,9 @@ def tick_character_conditions(char, *, elapsed_rounds: int = 1, turn_end: bool =
                 removed.append(condition)
         else:
             durations[condition] = remaining
+        if period:
+            from services.condition_period_service import remember_period
+            remember_period(char, condition, durations.get(condition), period)
 
     char.condition_durations = durations
     char.conditions = conditions
@@ -90,12 +93,12 @@ def expire_turn_start_conditions(char, *, turn_token: str) -> list[str]:
     return removed
 
 
-def tick_enemy_conditions(enemy: dict[str, Any]) -> list[str]:
+def tick_enemy_conditions(enemy: dict[str, Any], *, period=None) -> list[str]:
     """Decrease active enemy condition durations and remove expired conditions."""
     before = list(enemy.get('conditions', []))
     sleep_at_zero = bool((enemy.get('condition_durations') or {}).get('magical_sleep')) and int(enemy.get('hp_current', 1)) <= 0
     from services.condition_source_clock_service import tick_source_clocks
-    handled = tick_source_clocks(enemy, elapsed_rounds=1, turn_end=False)
+    handled = tick_source_clocks(enemy, elapsed_rounds=1, turn_end=False, period=period)
     if sleep_at_zero and 'unconscious' in before and 'unconscious' not in enemy.get('conditions', []):
         enemy['conditions'] = [*enemy.get('conditions', []), 'unconscious']
     durations = dict(enemy.get("condition_durations", {}))
@@ -128,6 +131,9 @@ def tick_enemy_conditions(enemy: dict[str, Any]) -> list[str]:
                 removed.append(condition)
         else:
             durations[condition] = remaining
+        if period:
+            from services.condition_period_service import remember_period
+            remember_period(enemy, condition, durations.get(condition), period)
 
     enemy["condition_durations"] = durations
     enemy["conditions"] = conditions

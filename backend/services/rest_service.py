@@ -55,7 +55,7 @@ async def _advance_rest_clock(db, session, party, plan, *, interrupted):
     All resting party casts have already stopped. Rest benefits and both clock
     segments still share the outer rest transaction and original receipt.
     """
-    from services.stoneskin_service import advance_encounter_stoneskin_time
+    from services.condition_time_service import advance_encounter_condition_time
     from services.weapon_bond_service import PENDING_BOND, finish_weapon_bond, require_weapon_bond
     from services.pact_tome_lifecycle_service import PENDING, finish_rest_replacement, require_replacement, _place
     duration = 0 if interrupted else 480 if plan.rest_type == 'long' else 60
@@ -88,7 +88,7 @@ async def _advance_rest_clock(db, session, party, plan, *, interrupted):
                                     requires_sleep=plan.rest_type == 'long')
         elapsed += timing['elapsed_minutes']
         event_ids.extend(timing['event_ids'])
-        encounter_expired = await advance_encounter_stoneskin_time(db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)
+        encounter_expired = await advance_encounter_condition_time(db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)
         for character in party:
             expired[character.id].extend(await advance_character_time_in_session(db, session, character, timing['elapsed_minutes']))
             expired[character.id].extend(condition for change in encounter_expired if change['target_id'] == str(character.id)

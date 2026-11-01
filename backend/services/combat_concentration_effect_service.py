@@ -148,6 +148,7 @@ def track_concentration_condition(
 
     sources = _source_map(target)
     from services.condition_source_clock_service import adopt_source_clocks, project_source_clock
+    from services.condition_period_service import previous_period
     from uuid import uuid4
     adopt_source_clocks(sources.get(condition, []), previous_duration)
     identity_fields = effect_identity_fields(spell_name, pin=spell_identity) if source_type in {'concentration', 'spell'} else {}
@@ -171,7 +172,9 @@ def track_concentration_condition(
         "added_condition": previous.get('added_condition', not condition_preexisting) if previous else not condition_preexisting,
         "had_previous_duration": previous.get('had_previous_duration', False) if previous else had_previous_duration,
         "previous_duration": previous.get('previous_duration') if previous else previous_duration,
-        **({'condition_clock': {'version': 1, 'duration': deepcopy(duration_value)}}
+        "previous_clock_period": previous.get('previous_clock_period') if previous else
+            previous_period(target, condition, previous_duration, sources.get(condition, [])),
+        **({'condition_clock': {'version': 1, 'duration': deepcopy(duration_value), 'period_tracking': 1}}
            if duration_value is not _UNSPECIFIED_DURATION and source_type in {'spell', 'concentration'} else {}),
     })
     sources[condition] = records
@@ -227,6 +230,7 @@ def clear_concentration_sources_from_target(
                     if _duration_from_sources(other.get('previous_duration'), matching):
                         other['previous_duration'] = deepcopy(baseline.get('previous_duration'))
                         other['had_previous_duration'] = baseline.get('had_previous_duration', False)
+                        other['previous_clock_period'] = baseline.get('previous_clock_period')
                 if _duration_from_sources(durations.get(condition), matching):
                     previous = next((record.get('previous_duration') for record in reversed(matching)
                         if _duration_from_sources(record.get('previous_duration'), remaining)), None)
@@ -246,6 +250,7 @@ def clear_concentration_sources_from_target(
                 remaining[0]["added_condition"] = True
                 remaining[0]["had_previous_duration"] = matching[0].get("had_previous_duration", False)
                 remaining[0]["previous_duration"] = matching[0].get("previous_duration")
+                remaining[0]['previous_clock_period'] = matching[0].get('previous_clock_period')
             sources[condition] = remaining
             continue
 
@@ -266,6 +271,8 @@ def clear_concentration_sources_from_target(
         )
         if restore_record:
             durations[condition] = restore_record.get("previous_duration")
+            from services.condition_period_service import remember_period
+            remember_period(target, condition, durations[condition], restore_record.get('previous_clock_period'))
         elif source_type not in INDEPENDENT_SOURCE_TYPES:
             durations.pop(condition, None)
 

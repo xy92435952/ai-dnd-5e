@@ -17,10 +17,11 @@ async def advance_exploration_interval(db, session, source_id, *, casting=False,
     timing = await advance_clock_interval(db, session, source_id, casting=casting, activity_id=activity_id, **time_options)
     if not timing['elapsed_rounds']:
         return timing
-    from services.stoneskin_service import advance_encounter_stoneskin_time, advance_stoneskin_clock
-    await advance_encounter_stoneskin_time(db, session, elapsed_rounds=1)
+    from services.stoneskin_service import advance_stoneskin_clock
+    from services.condition_time_service import advance_encounter_condition_time
+    await advance_encounter_condition_time(db, session, elapsed_rounds=1, period=f'world:{world_tick(session)}')
     for member in await CharacterRoster(db, session).party():
-        tick_character_conditions(member, turn_end=False)
+        tick_character_conditions(member, turn_end=False, period=f'world:{world_tick(session)}')
         await advance_stoneskin_clock(db, session, member)
     credit_exploration_casts(session, eligible, start_tick=tick, skip_id=casting_id)
     from services.exploration_counterspell_service import open_exploration_counterspells

@@ -182,8 +182,8 @@ async def observe_enemy(db, session, actor, request):
     else:
         timing = advance_world_time(session, 1, source_action_id=request.request_id, observing=True,
             observation_validator=continuous)
-        from services.stoneskin_service import advance_encounter_stoneskin_time
-        await advance_encounter_stoneskin_time(db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)
+        from services.condition_time_service import advance_encounter_condition_time
+        await advance_encounter_condition_time(db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)
         for member in await CharacterRoster(db, session).party():
             await advance_character_time_in_session(db, session, member, timing['elapsed_minutes'])
     current = next((row for row in await observation_targets(db, session, actor) if row['id'] == request.target_id), None)

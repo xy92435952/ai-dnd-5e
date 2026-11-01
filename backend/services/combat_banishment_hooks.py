@@ -74,5 +74,5 @@ async def on_banishment_concentration_end(db, session, caster_id, spell_name, *,
                     'conditions': field(entity, 'conditions', []) or [],
                     'condition_durations': field(entity, 'condition_durations', {}) or {},
                     'class_resources': {key: value for key, value in (field(entity, 'class_resources', {}) or {}).items()
-                        if not isinstance(entity, dict) or key not in {'native_plane', 'current_plane', 'current_location_id', 'condition_sources'}}})
+                        if not isinstance(entity, dict) or key not in {'native_plane', 'current_plane', 'current_location_id', 'condition_sources', '_condition_time_bookmarks'}}})
     return updates

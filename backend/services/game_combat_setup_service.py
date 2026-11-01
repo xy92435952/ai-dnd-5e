@@ -176,6 +176,13 @@ async def init_combat(
         game_state=session.game_state,
         characters=characters,
     )
+    # Settle the outgoing roster before taking retained NPC snapshots or rolling
+    # a new initiative. Otherwise the final partial round is lost on replacement.
+    old_combats = await db.execute(select(CombatState).where(CombatState.session_id == session.id))
+    for old_combat in old_combats.scalars().all():
+        from services.long_casting_clock_service import leave_combat_clock
+        await leave_combat_clock(db, session, old_combat)
+        await db.delete(old_combat)
     from services.world_entity_reconciliation import npc_for_enemy
     from services.gameplay_domain import read_gameplay_state
     from services.banishment_world_service import AWAY
@@ -247,12 +254,6 @@ async def init_combat(
             # Do not erase authored walls, hazards or difficult terrain.
             if key not in grid_data:
                 grid_data[key] = {'terrain': 'objective', 'label': objective['definition']['title']}
-
-    old_combats = await db.execute(select(CombatState).where(CombatState.session_id == session.id))
-    for old_combat in old_combats.scalars().all():
-        from services.long_casting_clock_service import leave_combat_clock
-        await leave_combat_clock(db, session, old_combat)
-        await db.delete(old_combat)
 
     from services.combat_absorb_elements_service import advance_absorb_elements
     for character in characters:

@@ -339,7 +339,8 @@ def tick_ai_actor_conditions(
                 log_type="combat",
                 dice_result=condition_end_save,
             ))
-        removed = _tick_conditions_enemy(enemy)
+        from services.condition_period_service import combat_period
+        removed = _tick_conditions_enemy(enemy, period=combat_period(combat))
         for condition in removed:
             tick_logs.append(GameLog(
                 session_id=session_id,
@@ -384,7 +385,8 @@ def tick_ai_actor_conditions(
             ))
         from services.combat_absorb_elements_service import advance_absorb_elements
         advance_absorb_elements(character, combat, phase='end')
-        removed = _tick_conditions_char(character)
+        from services.condition_period_service import combat_period
+        removed = _tick_conditions_char(character, period=combat_period(combat))
         for condition in removed:
             tick_logs.append(GameLog(
                 session_id=session_id,

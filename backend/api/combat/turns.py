@@ -236,7 +236,8 @@ async def _end_player_turn_locked(
                     'log_type': log.log_type, 'dice_result': result})
             from services.combat_absorb_elements_service import advance_absorb_elements
             advance_absorb_elements(player, combat, phase='end')
-            removed = _tick_conditions_char(player)
+            from services.condition_period_service import combat_period
+            removed = _tick_conditions_char(player, period=combat_period(combat))
             from services.stoneskin_service import advance_stoneskin_clock
             await advance_stoneskin_clock(db, session, player)
             for c in removed:

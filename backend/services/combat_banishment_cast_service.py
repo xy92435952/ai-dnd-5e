@@ -69,7 +69,7 @@ async def apply_banishment_cast(db, *, session, combat, caster_id, spell_level, 
             'hp_current': field(target, 'hp_current'), 'conditions': field(target, 'conditions', []) or [],
             'condition_durations': field(target, 'condition_durations', {}) or {},
             'class_resources': {key: value for key, value in (field(target, 'class_resources', {}) or {}).items()
-                if not isinstance(target, dict) or key not in {'native_plane', 'current_plane', 'current_location_id', 'condition_sources'}},
+                if not isinstance(target, dict) or key not in {'native_plane', 'current_plane', 'current_location_id', 'condition_sources', '_condition_time_bookmarks'}},
             'banishment': public.get(target_id),
             'banishment_status': records.get(target_id, {}).get('status', 'saved'),
             'native_plane_assumed': records.get(target_id, {}).get('native_plane_assumed', False)}

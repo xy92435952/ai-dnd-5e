@@ -1,0 +1,59 @@
+"""Advance ordinary sources at real shared-time boundaries in the caller transaction."""
+from copy import deepcopy
+
+from services.condition_source_clock_service import tick_source_clocks
+from services.combat_concentration_effect_service import (
+    _conditions, _durations, _set_conditions, _set_durations)
+
+
+async def advance_encounter_condition_time(db, session, *, elapsed_rounds, period=None):
+    from services.stoneskin_service import advance_encounter_stoneskin_time
+    changes = await advance_encounter_stoneskin_time(db, session, elapsed_rounds=elapsed_rounds)
+    changes.extend(await advance_ordinary_sources(db, session, elapsed_rounds=elapsed_rounds, period=period))
+    return changes
+
+
+def advance_ordinary_condition_time(target, *, elapsed_rounds, period=None, combat_boundary=False, legacy=False):
+    if elapsed_rounds <= 0:
+        return []
+    from services.combat_condition_duration_service import _cleanup_duration_metadata
+    before = _conditions(target)
+    hp = target.get('hp_current', 1) if isinstance(target, dict) else target.hp_current
+    asleep_at_zero = bool(_durations(target).get('magical_sleep')) and int(hp) <= 0
+    handled = tick_source_clocks(target, elapsed_rounds=elapsed_rounds,
+        turn_end=combat_boundary, period=period, adopt_legacy_period=legacy)
+    conditions = _conditions(target)
+    if asleep_at_zero and 'unconscious' in before and 'unconscious' not in conditions:
+        conditions.append('unconscious')
+        _set_conditions(target, conditions)
+    durations = _durations(target)
+    for condition in handled:
+        if condition not in durations: _cleanup_duration_metadata(durations, condition)
+    _set_durations(target, durations)
+    return [condition for condition in before if condition not in conditions]
+
+
+async def advance_ordinary_sources(db, session, *, elapsed_rounds, period=None, party=False, combat_boundary=False, legacy=False):
+    if elapsed_rounds <= 0:
+        return []
+    from services.character_roster import CharacterRoster
+    from services.stoneskin_presence_service import retained_entities, save_retained, reconcile_retained_stoneskin, prune_retained
+    await reconcile_retained_stoneskin(db, session)
+    # Read after any world events/other source clocks, then persist our own copy.
+    enemies = deepcopy((session.game_state or {}).get('enemies') or [])
+    retained = retained_entities(session, enemies)
+    actors = [*(await CharacterRoster(db, session).party() if party else []), *enemies, *retained]
+    changes = []
+    for target in actors:
+        removed = advance_ordinary_condition_time(target, elapsed_rounds=elapsed_rounds,
+            period=period, combat_boundary=combat_boundary, legacy=legacy)
+        if removed:
+            target_id = target.get('id') if isinstance(target, dict) else target.id
+            changes.append({'target_id': str(target_id), 'removed_conditions': removed})
+    if enemies:
+        session.game_state = {**session.game_state, 'enemies': enemies}
+        from sqlalchemy.orm.attributes import flag_modified
+        flag_modified(session, 'game_state')
+    if retained: save_retained(session)
+    await prune_retained(db, session)
+    return changes

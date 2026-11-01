@@ -1,4 +1,4 @@
-"""Keep paid Stoneskin sources/targets when an encounter roster is replaced.
+"""Keep ongoing condition sources/targets when an encounter roster is replaced.
 
 These are private mechanical records, never extra combatants or consent grants.
 Only an unambiguous authored world NPC ID permits re-entry as the same creature.
@@ -12,6 +12,24 @@ from services.concentration_identity_service import INSTANCE_KEY
 from services.spell_effect_identity_service import same_effect_spell
 
 LEDGER = '_stoneskin_entities'
+
+
+def needed_entities(actors):
+    # Keep the persisted ledger key for old saves. It also owns ordinary timed
+    # conditions now; an NPC must not disappear just because Stoneskin expired.
+    from services.combat_concentration_effect_service import _source_map, _conditions
+    from services.condition_source_clock_service import ordinary
+    needed = set()
+    for actor in actors:
+        if timer := timer_for(actor):
+            needed.update((str(field(actor, 'id')), str(timer['target_id'])))
+        for condition, rows in _source_map(actor).items():
+            if condition not in _conditions(actor): continue
+            for row in rows:
+                if not ordinary(row): continue
+                needed.add(str(field(actor, 'id')))
+                if row.get('source_type') == 'concentration': needed.add(str(row.get('caster_id')))
+    return needed
 
 
 def timer_for(entity):
@@ -50,10 +68,7 @@ async def prune_retained(db, session, *, enemies=None):
     from services.character_roster import CharacterRoster
     enemies = (session.game_state or {}).get('enemies', []) if enemies is None else enemies
     actors = [*await CharacterRoster(db, session).party(), *enemies, *retained_entities(session, enemies)]
-    needed = set()
-    for actor in actors:
-        if timer := timer_for(actor):
-            needed.update((str(field(actor, 'id')), str(timer['target_id'])))
+    needed = needed_entities(actors)
     save_retained(session, {key: row for key, row in ledger.items() if key in needed})
 
 
@@ -91,10 +106,7 @@ async def retain_encounter_stoneskin(db, session, new_enemies):
     world = read_gameplay_state(session)
     actors = [*await CharacterRoster(db, session).party(), *old_enemies,
               *(row['actor'] for row in ledger.values())]
-    needed = set()
-    for actor in actors:
-        if timer := timer_for(actor):
-            needed.update((str(field(actor, 'id')), str(timer['target_id'])))
+    needed = needed_entities(actors)
     for actor in old_enemies:
         if str(actor['id']) in needed:
             ledger[str(actor['id'])] = {'actor': deepcopy(actor),
@@ -124,6 +136,10 @@ async def reconcile_retained_stoneskin(db, session, *, enemies=None):
         npc = world.world.entities.get(row.get('world_entity_id'))
         if npc:
             sync_explicit_npc_health(actor, npc)
+        from services.dnd_rules import get_incapacitating_reasons
+        if field(actor, 'concentration') and (field(actor, 'dead', False) or get_incapacitating_reasons(actor)):
+            from services.combat_concentration_effect_service import set_concentration_with_cleanup
+            await set_concentration_with_cleanup(db, session, actor, None, enemies=enemies)
         await advance_stoneskin_clock(db, session, actor, elapsed_rounds=0, enemies=enemies)
     await prune_retained(db, session)
 

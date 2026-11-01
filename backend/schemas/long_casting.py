@@ -58,6 +58,7 @@ class CombatWorldClock(BaseModel):
     combat_id: str = Field(min_length=1, max_length=100)
     round_number: int = Field(ge=1)
     closed: bool = False
+    condition_clock_version: Literal[1] | None = None
 
 
 class LongCastingRecord(BaseModel):
