@@ -157,6 +157,7 @@ def char_brief(char: Character) -> dict:
         "char_class":       char.char_class,
         "level":            char.level,
         "hp_current":       char.hp_current,
+        "hit_dice_remaining": char.hit_dice_remaining if getattr(char, "hit_dice_remaining", None) is not None else char.level,
         "temporary_hp":      get_temporary_hp(char),
         "wild_shape_hp":     get_wild_shape_hp(char),
         "hp_max":           derived.get("hp_max", char.hp_current),

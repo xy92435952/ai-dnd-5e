@@ -146,6 +146,10 @@ class RestState(DomainModel):
     results: dict[str, dict] = Field(default_factory=dict)
     hit_dice_window: HitDiceWindow | None = None
     hit_dice_results: dict[str, dict] = Field(default_factory=dict)
+    # Private request identities survive bounded detailed-result retention.
+    commands: dict[str, dict] = Field(default_factory=dict)
+    rest_history: dict[str, str] = Field(default_factory=dict)
+    hit_die_history: dict[str, dict] = Field(default_factory=dict)
     # One daily-list change while the party is still making camp preparations.
     preparation_windows: dict[str, str] = Field(default_factory=dict)
 

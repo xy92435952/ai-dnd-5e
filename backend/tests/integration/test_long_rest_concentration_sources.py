@@ -213,6 +213,9 @@ async def test_party_consent_and_control_change_cannot_end_spells_early(client, 
         assert changed.status_code == 200, changed.text
     done = await client.post(url, headers=guest_headers,
         json={'proposal_id': rest_id, 'decision': 'cancel' if decision == 'cancel' else 'agree'})
+    if decision == 'handoff':
+        assert done.status_code == 403
+        done = await client.post(url, headers=headers, json={'request_id': rest_id})
     assert done.status_code == 200, done.text
     for entity in (actor, caster, session): await db_session.refresh(entity)
     assert done.json()['status'] == ('completed' if decision == 'accept' else 'cancelled')

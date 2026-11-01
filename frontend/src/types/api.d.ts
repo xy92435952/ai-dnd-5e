@@ -2912,6 +2912,8 @@ export interface components {
              * @default
              */
             gender_label: string;
+            /** Hit Dice Remaining */
+            hit_dice_remaining?: number | null;
             /** Hp Current */
             hp_current: number;
             /** Hp Max */
@@ -5561,6 +5563,8 @@ export interface components {
         RestHitDieRequest: {
             /** Character Id */
             character_id: string;
+            /** Expected Revision */
+            expected_revision?: number | null;
             /** Request Id */
             request_id: string;
         };
@@ -5572,6 +5576,8 @@ export interface components {
              * @enum {string}
              */
             decision: "agree" | "cancel";
+            /** Expected Revision */
+            expected_revision?: number | null;
             /** Hit Dice */
             hit_dice?: {
                 [key: string]: number;

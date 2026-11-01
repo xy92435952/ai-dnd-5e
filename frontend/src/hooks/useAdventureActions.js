@@ -13,6 +13,7 @@
  * 抽出后，Adventure 只负责把 state/setter 传进来并把返回的 handler 塞回现有子组件。
  */
 import { useCallback, useRef, useState } from 'react'
+import { useRestCommands } from './useRestCommands'
 import { gameApi, charactersApi } from '../api/client'
 import { formatAdventureDiceLog } from '../utils/adventureDiceLog'
 
@@ -82,6 +83,8 @@ export function formatRestSummary(result, restType) {
 export function useAdventureActions({
   sessionId,
   playerId,
+  userId,
+  sessionRevision,
   actorId = null,
   isLoading,
   input,
@@ -108,9 +111,24 @@ export function useAdventureActions({
   actionBlockedReason = '',
   actorBlockedReason = '',
 }) {
-  const actionSubmissionBlockedReason = actionBlockedReason || actorBlockedReason
-  const restRetry = useRef(null)
-  const hitDieRetry = useRef(null)
+  const onRestCommandResult = useCallback((result, command) => {
+    onRestResult?.(result)
+    if (command.kind === 'hit_die') {
+      addLog('system', formatRestCharacterSummary(result.characters[0], 'short'), 'dice')
+      return
+    }
+    const summary = formatRestSummary(result, command.restType)
+    const message = result.status === 'awaiting_consent' ? '休息提议已提交，等待其他角色控制者确认。'
+      : result.status === 'cancelled' ? '队伍休息提议已取消。'
+        : result.interrupted ? `休息被打断，经过 ${result.elapsed_minutes ?? 0} 分钟，未获得恢复。${result.interruption_reason || ''} ${summary}`
+          : `🌙 完成${command.restType === 'long' ? '长休' : '短休'}。${summary}`
+    addLog('system', message, 'system')
+  }, [addLog, onRestResult])
+  const restCommands = useRestCommands({ sessionId, userId, revision: sessionRevision, isLoading,
+    blockedReason: actionBlockedReason, setError, setIsLoading, setRestOpen, loadSession, onResult: onRestCommandResult })
+  const actionSubmissionBlockedReason = actionBlockedReason
+    || (restCommands.restCommandPending ? '请先确认上次休息或生命骰操作的结果。' : '')
+    || actorBlockedReason
   const reactionBusy = useRef(false)
   const reactionKey = `exploration-reaction:${sessionId}:${playerId || ''}`
   const [reactionRetryState, setReactionRetryState] = useState(null)
@@ -325,59 +343,6 @@ export function useAdventureActions({
     inputRef.current?.focus()
   }, [actionSubmissionBlockedReason, handleAction, inputRef, rollPending, setError])
 
-  const handleRest = useCallback(async (restType, options = {}) => {
-    if (actionBlockedReason) {
-      setError(actionBlockedReason)
-      return
-    }
-    setError('')
-    setRestOpen(false)
-    setIsLoading(true)
-    try {
-      const fingerprint = JSON.stringify([sessionId, restType, options])
-      if (restRetry.current?.fingerprint !== fingerprint) {
-        restRetry.current = { fingerprint, requestId: createActionIdempotencyKey(sessionId) }
-      }
-      const result = await gameApi.rest(sessionId, restType, { ...options, request_id: restRetry.current.requestId })
-      restRetry.current = null
-      onRestResult?.(result)
-      const summary = formatRestSummary(result, restType)
-      const message = result.status === 'awaiting_consent' ? '休息提议已提交，等待其他角色控制者确认。'
-        : result.status === 'cancelled' ? '队伍休息提议已取消。'
-          : result.interrupted ? `休息被打断，经过 ${result.elapsed_minutes ?? 0} 分钟，未获得恢复。${result.interruption_reason || ''} ${summary}`
-            : `🌙 完成${restType === 'long' ? '长休' : '短休'}。${summary}`
-      addLog('system', message, 'system')
-      await refreshCharacters()
-      if (restType === 'short' && result.status === 'completed') setRestOpen(true)
-    } catch (e) {
-      setError(e.message)
-    } finally {
-      setIsLoading(false)
-    }
-  }, [actionBlockedReason, addLog, refreshCharacters, sessionId, setError, setIsLoading, setRestOpen, onRestResult])
-
-  const handleRestHitDie = useCallback(async (restId, characterId) => {
-    if (isLoading || actionBlockedReason) return
-    setError('')
-    const fingerprint = `${sessionId}:${restId}:${characterId}`
-    if (hitDieRetry.current?.fingerprint !== fingerprint) {
-      hitDieRetry.current = { fingerprint, requestId: createActionIdempotencyKey(sessionId) }
-    }
-    setIsLoading(true)
-    try {
-      const result = await gameApi.restHitDie(sessionId, restId, {
-        character_id: characterId, request_id: hitDieRetry.current.requestId,
-      })
-      hitDieRetry.current = null
-      addLog('system', formatRestCharacterSummary(result, 'short'), 'dice')
-      await refreshCharacters()
-    } catch (error) {
-      setError(error.message)
-    } finally {
-      setIsLoading(false)
-    }
-  }, [actionBlockedReason, addLog, isLoading, refreshCharacters, sessionId, setError, setIsLoading])
-
   const handleGenerateJournal = useCallback(async () => {
     if (actionBlockedReason) {
       setError(actionBlockedReason)
@@ -440,8 +405,7 @@ export function useAdventureActions({
     refreshCharacters,
     handleAction,
     handleDiceRoll,
-    handleRest,
-    handleRestHitDie,
+    ...restCommands,
     handleGenerateJournal,
     handlePrepareSpells,
     handleCheckpoint,

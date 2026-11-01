@@ -39,6 +39,7 @@ class CharacterBrief(BaseModel):
     char_class: str
     level: int
     hp_current: int
+    hit_dice_remaining: Optional[int] = None
     hp_max: int
     base_hp_max: Optional[int] = None
     ac: int

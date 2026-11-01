@@ -76,12 +76,14 @@ class RestRequest(BaseModel):
     proposal_id: Optional[str] = Field(default=None, min_length=1, max_length=100)
     decision: Literal["agree", "cancel"] = "agree"
     hit_dice: dict[str, Annotated[int, Field(strict=True, ge=0, le=20)]] = Field(default_factory=dict)
+    expected_revision: Optional[int] = Field(default=None, strict=True, ge=0)
 
 
 class RestHitDieRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     character_id: str
     request_id: str = Field(min_length=1, max_length=100)
+    expected_revision: Optional[int] = Field(default=None, strict=True, ge=0)
 
 
 class CharacterControlRequest(BaseModel):

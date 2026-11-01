@@ -86,6 +86,7 @@ vi.mock('../../api/client', () => ({
     selectEncounterTemplate: selectEncounterTemplateMock,
     skillCheck: skillCheckMock,
     rest:       vi.fn(),
+    restHitDie: vi.fn(),
     saveCheckpoint:  vi.fn(),
     getCheckpoint:   vi.fn(),
     generateJournal: generateJournalMock,
@@ -121,6 +122,7 @@ vi.mock('../../juice', () => ({
 }))
 
 import Adventure from '../Adventure'
+import { gameApi } from '../../api/client'
 
 function deferred() {
   let resolve
@@ -156,6 +158,7 @@ describe('Adventure render smoke', () => {
   })
   beforeEach(() => {
     vi.clearAllMocks()
+    sessionStorage.clear()
     characterPendingMock.mockReturnValue(null)
     restoreCharacterPendingMock.mockResolvedValue(undefined)
     localStorage.setItem('user', JSON.stringify({ user_id: 'me', username: 'me', display_name: '我' }))
@@ -183,6 +186,30 @@ describe('Adventure render smoke', () => {
       proficient: false,
     })
   })
+
+  it.each(['rest', 'hit_die'])('restores the %s request in the real page without submitting on mount', async kind => {
+    const hero = { id: 'hero', name: '骑士', race: 'Human', char_class: 'Fighter', level: 3,
+      hp_current: 8, hp_max: 24, hit_dice_remaining: 1, derived: {} }
+    const command = { kind, restType: 'long', restId: 'original-rest',
+      payload: { request_id: 'original-request', expected_revision: 1, ...(kind === 'hit_die' ? { character_id: 'hero' } : {}) } }
+    sessionStorage.setItem('rest-command:v1:sess-1:me', JSON.stringify({ version: 1, command, result: null }))
+    getSessionMock.mockResolvedValue({ ...sessionFixture, player: hero, session_revision: 99 })
+    const member = { ...hero, character_id: 'hero', hit_dice_spent: 1, hit_die_rolls: [4], hit_dice_total: 3, conditions_removed: ['restrained'] }
+    const api = kind === 'rest' ? gameApi.rest : gameApi.restHitDie
+    api.mockResolvedValue(kind === 'rest' ? { rest_type: 'long', status: 'completed', elapsed_minutes: 480, characters: [member] } : member)
+    render(<MemoryRouter initialEntries={['/adventure/sess-1']}><Routes>
+      <Route path="/adventure/:sessionId" element={<Adventure />} />
+    </Routes></MemoryRouter>)
+    const recovery = await screen.findByRole('status', { name: '休息操作恢复' })
+    expect(api).not.toHaveBeenCalled()
+    fireEvent.click(within(recovery).getByRole('button'))
+    await waitFor(() => expect(screen.queryByRole('status', { name: '休息操作恢复' })).not.toBeInTheDocument())
+    expect(api).toHaveBeenCalledWith('sess-1', kind === 'rest' ? 'long' : 'original-rest', command.payload)
+    expect(screen.getByRole('status', { name: '休息结果' })).toHaveTextContent('解除 束缚')
+    expect(screen.getByRole('status', { name: '休息结果' })).toHaveTextContent('剩余生命骰 1/3')
+    cleanup()
+  })
+
 
   it('restores the timed narrative in the main adventure and refreshes the final persisted outcome', async () => {
     const hero = { id: 'hero', name: 'Hero', char_class: 'Fighter', level: 1, hp_current: 12, derived: {} }

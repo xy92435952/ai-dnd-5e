@@ -1233,6 +1233,17 @@
             "title": "Gender Label",
             "type": "string"
           },
+          "hit_dice_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hit Dice Remaining"
+          },
           "hp_current": {
             "title": "Hp Current",
             "type": "integer"
@@ -8400,6 +8411,18 @@
             "title": "Character Id",
             "type": "string"
           },
+          "expected_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          },
           "request_id": {
             "maxLength": 100,
             "minLength": 1,
@@ -8425,6 +8448,18 @@
             ],
             "title": "Decision",
             "type": "string"
+          },
+          "expected_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
           },
           "hit_dice": {
             "additionalProperties": {

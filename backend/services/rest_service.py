@@ -13,6 +13,10 @@ from services.state_revision_service import commit_revisioned
 from services.world_state_service import advance_world_time, effective_rest_conditions
 from services.character_rest_service import advance_character_time_in_session, spend_hit_dice
 from services.combat_ai_control_service import ai_combat_driver_user_id
+from services.rest_receipt_service import (
+    check_command, check_new_revision, command_identity, remember_command,
+    remember_rest_result, remember_hit_die_result, receipt_expired,
+)
 
 
 async def rest_controllers(db, session, party) -> dict[str, str]:
@@ -33,10 +37,7 @@ def _pending_response(plan):
 
 
 def _remember_result(state, rest_id, response):
-    state.rests.pending = None
-    state.rests.results[rest_id] = response
-    for key in list(state.rests.results)[:-8]:
-        del state.rests.results[key]
+    remember_rest_result(state, rest_id, response)
 
 
 def close_hit_dice_window(session, *, keep_preparation=False):
@@ -109,11 +110,16 @@ async def spend_rest_hit_die(*, db, session, user_id, rest_id, request):
     if (await rest_controllers(db, session, party)).get(request.character_id) != user_id:
         raise HTTPException(403, "不能替其他玩家消耗生命骰")
     state = read_gameplay_state(session)
+    identity = command_identity(request, kind="hit_die", user_id=user_id, rest_id=rest_id)
+    previous = check_command(state, request.request_id, identity)
     cached = state.rests.hit_dice_results.get(request.request_id)
     if cached:
         if cached["character_id"] != request.character_id or cached["rest_id"] != rest_id:
             raise HTTPException(409, "生命骰请求编号已被其他操作使用")
         return cached
+    if previous or request.request_id in state.rests.hit_die_history:
+        receipt_expired()
+    check_new_revision(session, request)
     window = state.rests.hit_dice_window
     if session.combat_active or not window or window.rest_id != rest_id or request.character_id not in window.character_ids or window.world_time_minutes != state.world.clock.elapsed_minutes:
         raise HTTPException(409, "本次短休已结束，不能继续消耗生命骰")
@@ -126,9 +132,8 @@ async def spend_rest_hit_die(*, db, session, user_id, rest_id, request):
     if not result["hit_dice_spent"]:
         raise HTTPException(409, "当前角色不能消耗生命骰：生命值已满、骰子不足或无法接受治疗")
     result.update(rest_id=rest_id, world_time_minutes=window.world_time_minutes)
-    state.rests.hit_dice_results[request.request_id] = result
-    for key in list(state.rests.hit_dice_results)[:-80]:
-        del state.rests.hit_dice_results[key]
+    remember_command(state, request.request_id, identity, rest_id)
+    remember_hit_die_result(state, request.request_id, result)
     write_gameplay_state(session, state)
     db.add(GameLog(session_id=session.id, role="system", log_type="dice", dice_result=result,
                    content=f"{character.name} 消耗一颗生命骰，恢复 {result['hp_recovered']} HP。"))
@@ -141,12 +146,28 @@ async def take_party_rest(*, db, session, user_id: str, rest_type: str, request:
     from api.game_routes.campaign import _apply_rest_to_character, _interrupted_rest_result
 
     state = read_gameplay_state(session)
+    # Current control is checked before either full or archived receipt lookup.
+    all_party = await CharacterRoster(db, session).party()
+    if user_id not in (await rest_controllers(db, session, all_party)).values():
+        raise HTTPException(403, "只有队伍角色的当前控制者可以决定休息或恢复结果")
+    identity = command_identity(request, kind="rest", user_id=user_id, rest_type=rest_type,
+                                interrupted=interrupted, interruption_reason=interruption_reason)
+    previous = check_command(state, request.request_id, identity)
     replay_id = request.proposal_id or request.request_id
+    if previous:
+        replay_id = previous["rest_id"]
     if replay_id and replay_id in state.rests.results:
         cached = state.rests.results[replay_id]
         if cached["rest_type"] != rest_type:
             raise HTTPException(409, "休息编号已用于另一种休息")
         return cached
+    if previous:
+        if state.rests.pending and state.rests.pending.id == replay_id:
+            return _pending_response(state.rests.pending)
+        receipt_expired()
+    if replay_id in state.rests.rest_history:
+        receipt_expired()
+    check_new_revision(session, request)
     party = await CharacterRoster(db, session).present_party()
     if not party:
         raise HTTPException(409, '当前场景没有在场队员，无法发起队伍休息。')
@@ -159,6 +180,7 @@ async def take_party_rest(*, db, session, user_id: str, rest_type: str, request:
         if not plan or request.proposal_id != plan.id:
             raise HTTPException(409, "休息提议已失效，请刷新")
         response = {"rest_type": plan.rest_type, "rest_id": plan.id, "status": "cancelled", "characters": [], "interrupted": False}
+        remember_command(state, request.request_id, identity, plan.id)
         _remember_result(state, plan.id, response)
         write_gameplay_state(session, state)
         await commit_revisioned(db, session, session_changed=True, combat_changed=False)
@@ -193,6 +215,7 @@ async def take_party_rest(*, db, session, user_id: str, rest_type: str, request:
     plan.hit_dice.update(request.hit_dice)
     if user_id not in plan.accepted_user_ids:
         plan.accepted_user_ids.append(user_id)
+    remember_command(state, request.request_id, identity, plan.id)
     if set(plan.required_user_ids) != set(plan.accepted_user_ids):
         state.rests.hit_dice_window = None
         state.rests.pending = plan

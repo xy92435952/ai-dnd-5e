@@ -29,7 +29,7 @@ function RestOption({ type, title, subtitle, summary, selected, onSelect }) {
         <span>{summary.wounded} 人回血</span>
         <span>{summary.slotUsers} 人回法术位</span>
         {type === 'long' ? (
-          <span>{summary.conditions} 个状态</span>
+          <span>已知到期状态 {summary.conditions} 个</span>
         ) : (
           <span>{summary.hitDiceRisk} 人生命骰不足</span>
         )}
@@ -98,6 +98,7 @@ export default function RestModal({ party = [], worldState, myUserId, controlled
       <p className="rest-explainer">
         短休经过 1 小时，长休经过 8 小时。多人需要各角色控制者确认，世界事件可能打断休息。下面是确认前预览，最终恢复以完成时的角色状态为准。24 小时内只能获得一次长休收益，开始时须有至少 1 点生命值。
       </p>
+      {selectedRestType === 'long' && <p role="note">长休结束时还会结束符合恢复条件队员的专注；关联状态是否解除，以完成后的结算为准。</p>}
       {pendingRest && <p role="note">队伍休息确认：{pendingRest.accepted_user_ids.length}/{pendingRest.required_user_ids.length} 人已同意。</p>}
       <div className="rest-selection-status" role="status" aria-live="polite">
         <span>当前选择</span>

@@ -55,6 +55,7 @@ import AdventurePeople from '../components/adventure/AdventurePeople'
 import { useSessionArtwork } from '../hooks/useModuleArtwork'
 import AdventureProgress from '../components/adventure/AdventureProgress'
 import AdventureRestResult from '../components/adventure/AdventureRestResult'
+import AdventureRestRecovery from '../components/adventure/AdventureRestRecovery'
 import '../styles/adventure-decision.css'
 import '../styles/adventure-art.css'
 import DialoguePanel from '../components/adventure/DialoguePanel'
@@ -74,7 +75,6 @@ export default function Adventure() {
   const { sessionId } = useParams()
   const navigate = useNavigate()
   const { isLoading, setIsLoading } = useGameStore()
-  const [restResult, setRestResult] = useState(null)
 
   // session / player / companions + loadSession 都在 useAdventureSession 里
   // logs 留给 Adventure 自己（因为 addLog 在太多地方被调用，state 留在这里最简单）
@@ -310,13 +310,15 @@ export default function Adventure() {
     handleDiceRoll,
     handleRest,
     handleRestHitDie,
+    restCommandPending, restResult, dismissRestResult, retryRestCommand,
     handleGenerateJournal,
     handlePrepareSpells,
     handleCheckpoint,
     handleExplorationReaction,
     explorationReactionRetry,
   } = useAdventureActions({
-    onRestResult: setRestResult,
+    userId: myUserId,
+    sessionRevision: session?.session_revision,
     sessionId,
     playerId: player?.id,
     actorId: actingCharacter?.id,
@@ -521,7 +523,7 @@ export default function Adventure() {
           onRest={handleRest}
           hitDiceWindow={session?.game_state?.gameplay?.hit_dice_window}
           onSpendHitDie={handleRestHitDie}
-          disabled={isLoading || gameplayBlocked}
+          disabled={isLoading || gameplayBlocked || Boolean(restCommandPending)}
           onClose={() => setRestOpen(false)}
         />
       )}
@@ -596,7 +598,8 @@ export default function Adventure() {
           onOpenLoot={() => setLootOpen(true)}
           onOpenCharacter={() => navigate(`/character/${(actingCharacter || player).id}?sessionId=${sessionId}`)} />
         {isLoading && <AdventureProgress resolved={pendingCheck?.phase === 'resolved'} hasAction={Boolean(pendingAction)} />}
-        <AdventureRestResult result={restResult} onClose={() => setRestResult(null)} />
+        <AdventureRestRecovery pending={restCommandPending} disabled={isLoading || multiplayerSyncBlocked} onRetry={retryRestCommand} />
+        <AdventureRestResult result={restResult} onClose={dismissRestResult} />
 
         {session?.game_state?.gameplay?.pending_rest && (
           <div className="rest-selection-status" role="status">

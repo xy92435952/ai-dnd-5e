@@ -4,6 +4,16 @@ import AdventureRestResult from '../AdventureRestResult'
 import { formatRestSummary } from '../../../hooks/useAdventureActions'
 
 describe('AdventureRestResult', () => {
+  it('shows the original die and actual cleared conditions in the persistent result', () => {
+    render(<AdventureRestResult result={{ kind: 'hit_die', characters: [{
+      character_id: 'hero', name: '骑士', hp_current: 8, hp_max: 20, hit_dice_spent: 1,
+      hit_die_rolls: [4], hit_dice_remaining: 1, hit_dice_total: 3, conditions_removed: ['restrained'],
+    }] }} />)
+    expect(screen.getByRole('status')).toHaveTextContent('生命骰结算')
+    expect(screen.getByRole('status')).toHaveTextContent('掷骰 4')
+    expect(screen.getByRole('status')).toHaveTextContent('剩余生命骰 1/3')
+    expect(screen.getByRole('status')).toHaveTextContent('解除 束缚')
+  })
   it.each(['completed','interrupted'])('keeps a %s Tome replacement distinct from the later rest interruption', status=>{
     const result={rest_type:'long',status:'interrupted',interrupted:true,elapsed_minutes:120,
       characters:[{character_id:'tome',name:'邪术师',hp_current:1,hp_max:24,pact_tome_replacement:{status}}]}

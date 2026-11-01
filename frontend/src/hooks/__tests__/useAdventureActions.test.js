@@ -23,6 +23,8 @@ function makeDeps(overrides = {}) {
   return {
     sessionId: 'sess-1',
     playerId: 'char-1',
+    userId: 'user-1',
+    sessionRevision: 1,
     isLoading: false,
     input: '我撬开后门。',
     inputRef: { current: { focus: vi.fn() } },

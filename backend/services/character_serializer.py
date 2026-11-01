@@ -42,6 +42,7 @@ def serialize_character(char: Any) -> dict:
         "ability_scores": char.ability_scores,
         "derived": derived,
         "hp_current": char.hp_current,
+        "hit_dice_remaining": char.hit_dice_remaining if getattr(char, "hit_dice_remaining", None) is not None else char.level,
         "hp_max": derived.get("hp_max", char.hp_current),
         "base_hp_max": base_hp_max,
         "ac": derived.get("ac", 10),

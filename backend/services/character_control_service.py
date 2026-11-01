@@ -114,14 +114,12 @@ async def reconcile_control_change(db, session) -> bool:
     state = read_gameplay_state(session)
     plan = state.rests.pending
     if plan:
-        state.rests.results[plan.id] = {
+        from services.rest_receipt_service import remember_rest_result
+        remember_rest_result(state, plan.id, {
             "rest_type": plan.rest_type, "rest_id": plan.id, "status": "cancelled",
             "characters": [], "interrupted": False,
             "reason": "队伍控制关系已改变，请重新发起休息并确认生命骰选择",
-        }
-        for key in list(state.rests.results)[:-8]:
-            del state.rests.results[key]
-        state.rests.pending = None
+        })
         write_gameplay_state(session, state)
     await reconcile_pending_control(db, session)
     if not session.combat_active:
