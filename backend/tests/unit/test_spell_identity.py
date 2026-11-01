@@ -33,13 +33,13 @@ def test_returned_metadata_and_supplied_annotations_cannot_mutate_source_identit
 def test_metadata_does_not_install_missing_spells_change_rules_or_mutate_registry():
     before = deepcopy(SPELL_REGISTRY)
     catalog = spell_service.get_all()
-    assert len(catalog) == len(before) == 101
+    assert len(catalog) == len(before) == 102
     assert {row['name'] for row in catalog} == set(before)
-    assert sum(row['identity'] is not None for row in catalog) == 46
+    assert sum(row['identity'] is not None for row in catalog) == 55
     assert not any(row['name_en'] == 'Find Familiar' for row in catalog)
     assert SPELL_REGISTRY == before
     for row in catalog:
-        assert {key: value for key, value in row.items() if key not in {'name', 'support', 'identity'}} == before[row['name']]
+        assert {key: row[key] for key in before[row['name']]} == before[row['name']]
     assert next(row for row in catalog if row['name_en'] == 'Mage Hand')['support']['status'] == 'narrative'
     assert next(row for row in catalog if row['name_en'] == 'Animate Dead')['level'] == 5  # Still a tracked E defect.
 

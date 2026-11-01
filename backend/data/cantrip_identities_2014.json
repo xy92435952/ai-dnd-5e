@@ -1,0 +1,136 @@
+{
+  "manifest_version": 1,
+  "scope": "Eight existing non-Wizard cantrips for cross-list learning; identity only, no execution expansion.",
+  "entries": [
+    {
+      "spell_id": "5e_2014:spell:sacred-flame",
+      "canonical_name": "Sacred Flame",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Sacred Flame",
+        "神圣烈焰"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spells"
+      ],
+      "verification": "official_legacy_cantrip_source_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:eldritch-blast",
+      "canonical_name": "Eldritch Blast",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Eldritch Blast",
+        "精神爆炸"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spells"
+      ],
+      "verification": "official_legacy_cantrip_source_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:thorn-whip",
+      "canonical_name": "Thorn Whip",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Thorn Whip",
+        "荆棘之鞭"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/spells?page=28&sort=range",
+        "https://www.dndbeyond.com/spells/2309-thorn-whip",
+        "https://www.dndbeyond.com/spells/class/3-druid"
+      ],
+      "verification": "official_legacy_cantrip_source_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:vicious-mockery",
+      "canonical_name": "Vicious Mockery",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Vicious Mockery",
+        "残酷嘲讽"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spells"
+      ],
+      "verification": "official_legacy_cantrip_source_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:guidance",
+      "canonical_name": "Guidance",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Guidance",
+        "引导"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spells"
+      ],
+      "verification": "official_legacy_cantrip_source_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:resistance",
+      "canonical_name": "Resistance",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Resistance",
+        "抵抗"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spells"
+      ],
+      "verification": "official_legacy_cantrip_source_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:spare-the-dying",
+      "canonical_name": "Spare the Dying",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Spare the Dying",
+        "救死扶伤"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spells"
+      ],
+      "verification": "official_legacy_cantrip_source_only"
+    },
+    {
+      "spell_id": "5e_2014:spell:druidcraft",
+      "canonical_name": "Druidcraft",
+      "rules_version": "5e_2014",
+      "books": [
+        "PHB2014"
+      ],
+      "aliases": [
+        "Druidcraft",
+        "德鲁伊之技"
+      ],
+      "source_urls": [
+        "https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spells"
+      ],
+      "verification": "official_legacy_cantrip_source_only"
+    }
+  ]
+}

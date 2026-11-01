@@ -75,6 +75,7 @@ export default function SpellModalList({
                 {spell.name}
                 {isCantrip && <span className="spell-modal-list-cantrip">戏法</span>}
                 {spell.learning_source === 'racial:high_elf' && <span className="spell-modal-list-cantrip">高等精灵 · 智力</span>}
+                {spell.learning_source?.startsWith('pact:tome:') && <span className="spell-modal-list-cantrip">书契 · 魅力</span>}
               </span>
               {spellOutput && <span className="spell-modal-list-output">{spellOutput}</span>}
             </div>

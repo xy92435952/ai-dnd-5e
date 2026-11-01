@@ -19,6 +19,9 @@ import MetamagicChoices from '../components/MetamagicChoices'
 import RacialCantripLearningPanel from '../components/RacialCantripLearningPanel'
 import MetamagicLearningPanel from '../components/MetamagicLearningPanel'
 import { knownMetamagic, metamagicPlan } from '../utils/metamagic'
+import { pactTomePlan } from '../utils/pactTome'
+import PactTomeChoices from '../components/PactTomeChoices'
+import PactTomeLearningPanel from '../components/PactTomeLearningPanel'
 import ThirdCasterSpellChoices from '../components/ThirdCasterSpellChoices'
 import { unrestrictedSelection } from '../utils/thirdCaster'
 import { spellReferencesForOptions } from '../utils/spellReferences'
@@ -274,6 +277,7 @@ export default function CharacterSheet() {
     else if (Object.keys(abilityIncreases).length) payload.ability_score_increases = abilityIncreases
     if (levelUpSelections.subclassName) payload.subclass_choice = levelUpSelections.subclassName
     if (Object.keys(levelUpSelections.featureChoices || {}).length) payload.feature_choices = levelUpSelections.featureChoices
+    if (levelUpSelections.tomeCantrips != null) payload.tome_cantrips = levelUpSelections.tomeCantrips
     if (metamagicPlan(char.char_class, char.level + 1).capacity) payload.metamagic_choices =
       metamagicPlan(char.char_class, char.level + 1, levelUpSelections.metamagic, knownMetamagic(char)).selected
     if (levelUpSelections.fightingStyleName) payload.fighting_style_choice = levelUpSelections.fightingStyleName
@@ -572,9 +576,13 @@ export default function CharacterSheet() {
         }} />
         <RacialCantripLearningPanel key={`racial-${char.id}`} character={char} options={characterOptions}
           blocked={Boolean(pendingCommand)} onChanged={setChar} onError={setError} />
+        <PactTomeLearningPanel key={`tome-${char.id}`} character={char} options={characterOptions}
+          blocked={Boolean(pendingCommand)} onChanged={setChar} onError={setError} />
         <MetamagicLearningPanel key={char.id} character={char} options={characterOptions?.metamagic_options}
           blocked={Boolean(pendingCommand)} onChanged={setChar} onError={setError} />
         <LevelUpPanel
+          tomePlan={char.class_resources?.pact_boon ? null : pactTomePlan(char.char_class, char.level + 1,
+            levelUpSelections.tomeCantrips, characterOptions, char.spell_source_policy)}
           maxLevel={char.level >= 20}
           metamagicOptions={characterOptions?.metamagic_options}
           metamagic={metamagicPlan(char.char_class, char.level + 1, levelUpSelections.metamagic, knownMetamagic(char))}
@@ -825,6 +833,7 @@ export default function CharacterSheet() {
 // ── Sub-components ────────────────────────────────────────
 
 function LevelUpPanel({
+  tomePlan,
   maxLevel = false,
   metamagic,
   metamagicOptions,
@@ -903,6 +912,7 @@ function LevelUpPanel({
     && (!spellPlan.thirdCaster.required_cantrip || selections.cantrips.includes(spellPlan.thirdCaster.required_cantrip))
     && (!selections.replacementNew || replacementNewOptions.includes(selections.replacementNew)))
   const canSubmitLevelUp = hasCompletedAsiChoice
+    && (!tomePlan || tomePlan.valid)
     && (!metamagic || metamagic.valid)
     && !spellPlan?.identityError
     && (!selections.replacementOld || replacementNewOptions.includes(selections.replacementNew))
@@ -1009,6 +1019,8 @@ function LevelUpPanel({
 
       <MetamagicChoices plan={metamagic} options={metamagicOptions} disabled={busy || blocked}
         onChange={metamagic => onSelectionChange(prev => ({ ...prev, metamagic }))} />
+      <PactTomeChoices plan={tomePlan} disabled={busy || blocked}
+        onChange={tomeCantrips => onSelectionChange(prev => ({ ...prev, tomeCantrips }))} />
       {hasManeuverChoices && (
         <LevelUpChoiceGroup
           title={`Maneuvers ${selectedManeuverCount}/${maneuverPlan.requiredChoices}`}

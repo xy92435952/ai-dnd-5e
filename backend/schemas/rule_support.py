@@ -58,7 +58,7 @@ class SpellIdentity(BaseModel):
     books: list[Literal['PHB2014', 'XGE', 'TCE']]
     aliases: list[str]
     source_urls: list[str]
-    verification: Literal['official_legacy_wizard_index_only']
+    verification: Literal['official_legacy_wizard_index_only', 'official_legacy_cantrip_source_only']
 
 
 class SpellComponentDefinition(BaseModel):

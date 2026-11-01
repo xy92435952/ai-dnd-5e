@@ -8,6 +8,7 @@ import { thirdCasterPlan, unrestrictedSelection } from './thirdCaster'
 import { creationManeuverPlan } from './battleMaster'
 import { metamagicPlan as buildMetamagicPlan } from './metamagic'
 import { spellSourceAllowed, filterFeatSpellSources } from './spellSources'
+import { pactTomePlan } from './pactTome'
 
 export const POINT_BUY_TOTAL = 27
 export const SCORE_COSTS = { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 }
@@ -424,8 +425,9 @@ export function buildCharacterCreateModel({
 
   const thirdCaster = thirdCasterPlan(options, classEnKey, form?.subclass, Number(form?.level) || 1)
   const isSpellcaster = !!thirdCaster || !!options?.spellcaster_classes?.includes(classEnKey)
-  const cantripCount = thirdCaster?.cantripCount ?? options?.starting_cantrips_count?.[classEnKey] ?? 0
-  const spellCount = thirdCaster?.knownCount ?? options?.starting_spells_count?.[classEnKey] ?? 0
+  const initialProgression = options?.starting_spell_progression?.[classEnKey]?.[form?.level || 1]
+  const cantripCount = thirdCaster?.cantripCount ?? initialProgression?.cantrips ?? options?.starting_cantrips_count?.[classEnKey] ?? 0
+  const spellCount = thirdCaster?.knownCount ?? initialProgression?.spells ?? options?.starting_spells_count?.[classEnKey] ?? 0
   const sourceAllowed = name => spellSourceAllowed(name, options?.spell_source_catalog, rules?.spell_sources || options?.spell_source_default)
   const availableCantrips = (options?.class_cantrips?.[thirdCaster?.spell_list_class || classEnKey] || []).filter(sourceAllowed)
   const racialCantripPlan = {
@@ -467,6 +469,7 @@ export function buildCharacterCreateModel({
 
   const maneuverPlan = creationManeuverPlan(classEnKey, form, options)
   const metamagicPlan = buildMetamagicPlan(classEnKey, form.level, form.metamagic_choices)
+  const tomePlan = pactTomePlan(classEnKey, form.level, form.tome_cantrips, options, rules?.spell_sources || options?.spell_source_default)
   const step1Valid = !!(
     form?.name?.trim()
     && form?.race
@@ -474,6 +477,7 @@ export function buildCharacterCreateModel({
     && maneuverPlan.valid
     && metamagicPlan.valid
     && racialCantripPlan.valid
+    && tomePlan.valid
     && (!form?.multiclassEnabled || (form?.multiclass_class && multiReqMet))
   )
   const step2Valid = scoreMethod === 'pointbuy'
@@ -516,6 +520,7 @@ export function buildCharacterCreateModel({
     maneuverPlan,
     metamagicPlan,
     racialCantripPlan,
+    tomePlan,
     thirdCasterDetails,
     unrestrictedSpells: unrestricted.names,
     spellSelectionError: unrestricted.error,

@@ -37,6 +37,7 @@ class CreateCharacterRequest(CharacterAppearance):
     known_spells: list[str] = Field(default=[], description='建角已知法术；接受现有名、已核别名或已注册的2014稳定ID，不会解锁缺失法术。')
     cantrips: list[str] = Field(default=[], description='建角戏法；接受现有名、已核别名或已注册的2014稳定ID。')
     racial_cantrip: str | None = Field(default=None, min_length=1, max_length=120)
+    tome_cantrips: list[str] | None = Field(default=None, min_length=3, max_length=3)
     multiclass_info: Optional[dict] = None
     fighting_style: Optional[str] = None
     equipment_choice: Optional[int] = None
@@ -80,6 +81,13 @@ class RacialCantripLearningCommand(CharacterCommand):
     racial_cantrip: str = Field(min_length=1, max_length=120)
 
 
+class PactTomeLearningCommand(CharacterCommand):
+    model_config = ConfigDict(extra='forbid')
+    request_id: str = Field(min_length=1, max_length=100)
+    expected_level: int = Field(ge=3, le=20)
+    tome_cantrips: list[str] = Field(min_length=3, max_length=3)
+
+
 class MageArmorCommand(CharacterCommand):
     model_config = ConfigDict(extra='forbid')
     operation: Literal['cast', 'dismiss']
@@ -120,6 +128,7 @@ class ManeuverReplacementRequest(BaseModel):
 
 
 class LevelUpRequest(BaseModel):
+    tome_cantrips: list[str] | None = Field(default=None, min_length=3, max_length=3)
     expected_level: Optional[int] = Field(default=None, ge=1, le=20)
     request_id: Optional[str] = Field(default=None, min_length=1, max_length=100)
     use_average_hp: bool = True

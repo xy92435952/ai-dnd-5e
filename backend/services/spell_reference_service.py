@@ -68,11 +68,16 @@ def character_spell_names(character, fields):
         values = read(field)
         if field == 'cantrips':
             from services.racial_cantrip_service import names as racial_names
+            from services.pact_tome_service import names as tome_names
             from fastapi import HTTPException
             try:
                 values = [*(values or []), *racial_names(character)]
             except HTTPException:
                 pass  # Invalid optional grant does not manufacture spell access.
+            try:
+                values = [*(values or []), *tome_names(character)]
+            except HTTPException:
+                pass
         for name in values if isinstance(values, list) else []:
             names.append(index.canonical(name))
             identity = identity_for_id(index.identity_id(name))

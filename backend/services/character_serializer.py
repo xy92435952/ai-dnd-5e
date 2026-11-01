@@ -1,6 +1,7 @@
 from typing import Any
 from services.character_appearance_service import appearance_fields
 from services.battle_master_service import effective_tool_proficiencies
+from services.pact_tome_service import learning_view as tome_learning_view
 
 from services.dnd_rules import get_effective_derived, get_effective_hp_base, get_life_state
 
@@ -15,7 +16,7 @@ def with_character_action_options(char, derived):
     except (HTTPException, ValueError, TypeError):
         previews = {}
     return {**derived, 'weapon_grip_options': grip_options(char), 'jump': jump_profile(char, derived),
-            'cantrip_casting': previews}
+            'cantrip_casting': previews, 'pact_tome': tome_learning_view(char)}
 
 
 def serialize_character(char: Any) -> dict:

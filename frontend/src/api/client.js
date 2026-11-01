@@ -93,6 +93,7 @@ export const charactersApi = {
   mageArmorOptions: id => api.get(`/characters/${id}/mage-armor`),
   learnRacialCantrip: (id, params) => characterCommands.run(id, 'post', 'racial-cantrip', params),
   learnMetamagic: (id, params) => characterCommands.run(id, 'post', 'metamagic', params),
+  learnPactTome: (id, params) => characterCommands.run(id, 'post', 'pact-tome', params),
   mageArmor: (id, params) => characterCommands.run(id, 'post', 'mage-armor', params),
   prepareSpells:  (id, preparedSpells) =>
     characterCommands.run(id, 'patch', 'prepared-spells', { prepared_spells: preparedSpells }),

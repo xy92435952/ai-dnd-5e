@@ -11,6 +11,11 @@ def item(*names, quantity=1):
 
 
 ORDINARY_MATERIALS = {
+    'Resistance': {
+        'label': '一件微型斗篷', 'material_text': 'a miniature cloak',
+        'focus_classes': ['Cleric', 'Druid'],
+        'item_sets': [[item('Miniature Cloak', '微型斗篷')]],
+    },
     'Mending': {
         'label': '两块磁石', 'material_text': 'two lodestones',
         'focus_classes': ['Bard', 'Cleric', 'Druid', 'Sorcerer', 'Wizard'],

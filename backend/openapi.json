@@ -3224,6 +3224,22 @@
             ],
             "title": "Subclass"
           },
+          "tome_cantrips": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tome Cantrips"
+          },
           "unrestricted_spells": {
             "description": "本次不限学派选择；接受现有法术名或已注册的2014稳定法术ID。",
             "items": {
@@ -5358,6 +5374,22 @@
             ],
             "title": "Subclass Choice"
           },
+          "tome_cantrips": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "minItems": 3,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tome Cantrips"
+          },
           "unrestricted_spells": {
             "description": "本次新增不限学派选择；接受现有名或稳定ID，不能借别名挪动旧名额。",
             "items": {
@@ -6765,6 +6797,73 @@
           "condition_met"
         ],
         "title": "ObjectiveProgress",
+        "type": "object"
+      },
+      "PactTomeLearningCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_level": {
+            "maximum": 20.0,
+            "minimum": 3.0,
+            "title": "Expected Level",
+            "type": "integer"
+          },
+          "expected_session_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Session Revision"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
+          "request_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          },
+          "tome_cantrips": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3,
+            "minItems": 3,
+            "title": "Tome Cantrips",
+            "type": "array"
+          }
+        },
+        "required": [
+          "request_id",
+          "expected_level",
+          "tome_cantrips"
+        ],
+        "title": "PactTomeLearningCommand",
         "type": "object"
       },
       "PendingActivityCommand": {
@@ -9605,7 +9704,10 @@
             "type": "string"
           },
           "verification": {
-            "const": "official_legacy_wizard_index_only",
+            "enum": [
+              "official_legacy_wizard_index_only",
+              "official_legacy_cantrip_source_only"
+            ],
             "title": "Verification",
             "type": "string"
           }
@@ -11836,6 +11938,56 @@
           }
         },
         "summary": "Continue Character Narrative",
+        "tags": [
+          "characters"
+        ]
+      }
+    },
+    "/characters/{character_id}/pact-tome": {
+      "post": {
+        "operationId": "learn_character_pact_tome_characters__character_id__pact_tome_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PactTomeLearningCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Learn Character Pact Tome",
         "tags": [
           "characters"
         ]

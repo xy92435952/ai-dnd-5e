@@ -62,6 +62,7 @@ export function useCombatDerivedState({
       spells,
       racialCantrip: controlledCharacter?.class_resources?.racial_cantrip,
       cantripCasting: controlledCharacter?.derived?.cantrip_casting,
+      tome: controlledCharacter?.derived?.pact_tome,
       knownSpells: [
         ...(controlledCharacter?.known_spells || playerKnownSpells || []),
         ...(controlledCharacter?.prepared_spells || []),

@@ -70,6 +70,9 @@ def validate_starting_spell_choices(
 
     expected_cantrips = third_caster_cantrips(cls_key, level) if third_caster else get_cantrips_count(cls_key, level)
     expected_spells = third_caster_known(level) if third_caster else STARTING_SPELLS_COUNT.get(cls_key, 0)
+    if cls_key == 'Warlock':
+        from services.character_leveling_service import SPELLS_KNOWN, _progression_count
+        expected_spells = _progression_count(SPELLS_KNOWN['Warlock'], level)
     if len(requested_cantrips) != expected_cantrips:
         raise CharacterStartingSpellError(
             400,

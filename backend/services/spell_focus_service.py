@@ -13,18 +13,24 @@ from services.spell_reference_service import character_spell_index
 def available_focus_names(caster, requirement, *, learning_source=None):
     read = caster.get if isinstance(caster, dict) else lambda key, default=None: getattr(caster, key, default)
     cls = _normalize_class(read('char_class', '') or '')
-    if cls not in requirement['focus_classes']:
-        return []
     if learning_source is not None:
         if learning_source.id.startswith('racial:'):
             return []  # A Wizard-list racial spell does not grant a class focus feature.
+        if learning_source.id.startswith('pact:tome:'):
+            return list(FOCUS_ITEMS.get('Warlock', [])) if cls == 'Warlock' else []
+        if cls not in requirement['focus_classes']:
+            return []
         return list(FOCUS_ITEMS.get(cls, [])) if cls == learning_source.spellcasting_class else []
     from services.cantrip_source_service import source_options
     try:
         options = source_options(caster, requirement['spell_id'])
         if options and options[0]['id'].startswith('racial:'):
             return []
+        if options and options[0]['id'].startswith('pact:tome:'):
+            return list(FOCUS_ITEMS.get('Warlock', [])) if cls == 'Warlock' else []
     except (HTTPException, ValueError, TypeError):
+        return []
+    if cls not in requirement['focus_classes']:
         return []
     choices = magic_initiate_learning(read('feats', []) or [])
     if choices:

@@ -253,6 +253,7 @@ export function getSpellCastDisabledReason({
   combat = null,
 } = {}) {
   if (!spell) return '请选择法术'
+  if (spell.learning_error) return spell.learning_error
   if (spell.support?.combat_mode === 'long_casting') return '请打开修复术面板，选择破损并持续施法一分钟'
   const caster = combat?.entities?.[playerId] || combat?.player
   if (isBanished(caster)) return '你已被放逐，当前只能等待或结束回合'
@@ -953,6 +954,7 @@ export function getPlayerAvailableSpells({
   identityRecord = null,
   racialCantrip = null,
   cantripCasting = {},
+  tome = null,
 }) {
   const references = createSpellReferences({ spells, record: identityRecord })
   if (references.error) return []
@@ -961,12 +963,15 @@ export function getPlayerAvailableSpells({
     ...(knownSpells || []),
     ...(cantrips || []),
     ...magicInitiateNames,
+    ...(tome?.selected || []),
     ...(racialCantrip?.version === 1 && racialCantrip?.origin === 'high_elf' ? [racialCantrip.spell_id] : []),
   ].map(references.canonical).map(normalizeSpellKey))
   if (known.size > 0) {
     return spells.filter(s => known.has(normalizeSpellKey(s.name)) || known.has(normalizeSpellKey(s.name_en)))
       .map(spell => {
         const preview = spell.level === 0 && cantripCasting?.[references.canonical(spell.name)]
+        const isTome = (tome?.selected || []).some(name => references.canonical(name) === references.canonical(spell.name))
+        if (isTome && !tome.book_present && !preview) return { ...spell, learning_error: '影之书不在身边，书契戏法暂不可用' }
         return preview ? { ...spell, ...preview, save_dc: preview.spell_save_dc } : spell
       })
   }

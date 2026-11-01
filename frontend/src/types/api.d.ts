@@ -491,6 +491,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/characters/{character_id}/pact-tome": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Learn Character Pact Tome */
+        post: operations["learn_character_pact_tome_characters__character_id__pact_tome_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/characters/{character_id}/prepared-spells": {
         parameters: {
             query?: never;
@@ -3724,6 +3741,8 @@ export interface components {
             spell_sources?: components["schemas"]["SpellSourcePolicy"] | null;
             /** Subclass */
             subclass?: string | null;
+            /** Tome Cantrips */
+            tome_cantrips?: string[] | null;
             /**
              * Unrestricted Spells
              * @description 本次不限学派选择；接受现有法术名或已注册的2014稳定法术ID。
@@ -4474,6 +4493,8 @@ export interface components {
             spell_replacements: components["schemas"]["SpellReplacementRequest"][];
             /** Subclass Choice */
             subclass_choice?: string | null;
+            /** Tome Cantrips */
+            tome_cantrips?: string[] | null;
             /**
              * Unrestricted Spells
              * @description 本次新增不限学派选择；接受现有名或稳定ID，不能借别名挪动旧名额。
@@ -4966,6 +4987,21 @@ export interface components {
             target: number;
             /** Title */
             title: string;
+        };
+        /** PactTomeLearningCommand */
+        PactTomeLearningCommand: {
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Level */
+            expected_level: number;
+            /** Expected Session Revision */
+            expected_session_revision?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
+            /** Request Id */
+            request_id: string;
+            /** Tome Cantrips */
+            tome_cantrips: string[];
         };
         /** PendingActivityCommand */
         PendingActivityCommand: {
@@ -6032,9 +6068,9 @@ export interface components {
             spell_id: string;
             /**
              * Verification
-             * @constant
+             * @enum {string}
              */
-            verification: "official_legacy_wizard_index_only";
+            verification: "official_legacy_wizard_index_only" | "official_legacy_cantrip_source_only";
         };
         /** SpellReplacementRequest */
         SpellReplacementRequest: {
@@ -7274,6 +7310,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlayerActionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    learn_character_pact_tome_characters__character_id__pact_tome_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PactTomeLearningCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

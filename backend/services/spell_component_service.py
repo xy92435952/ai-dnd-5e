@@ -41,8 +41,12 @@ def build_component_index(document):
 
 @lru_cache(maxsize=1)
 def _component_index():
-    path = Path(__file__).resolve().parents[1] / 'data/spell_components_2014.json'
-    return build_component_index(json.loads(path.read_text(encoding='utf-8')))
+    root = Path(__file__).resolve().parents[1] / 'data'
+    base = build_component_index(json.loads((root/'spell_components_2014.json').read_text(encoding='utf-8')))
+    extra = build_component_index(json.loads((root/'cantrip_components_2014.json').read_text(encoding='utf-8')))
+    if base.keys() & extra.keys():
+        raise ValueError('Cantrip supplement duplicates a component identity')
+    return {**base, **extra}
 
 
 def component_definition(spell):

@@ -291,6 +291,7 @@ export default function CharacterCreate() {
         unrestricted_spells: model.unrestrictedSpells,
         cantrips:          chosenCantrips,
         ...(model.racialCantripPlan.active ? { racial_cantrip: model.racialCantripPlan.selected } : {}),
+        ...(model.tomePlan.active && model.tomePlan.selected !== null ? { tome_cantrips: model.tomePlan.selected } : {}),
         multiclass_info:   multiclassInfo,
         fighting_style:    fightingStyle || null,
         equipment_choice:  equipChoice,
@@ -383,6 +384,7 @@ export default function CharacterCreate() {
 
   const ctx = {
     racialCantripPlan: model.racialCantripPlan,
+    tomePlan: model.tomePlan,
     module,
     step,
     STEPS,

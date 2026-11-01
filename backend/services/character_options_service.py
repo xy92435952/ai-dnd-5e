@@ -43,6 +43,8 @@ def build_character_options(spell_service) -> dict:
     from services.subclass_coverage_service import subclass_coverage_catalog
     from services.subclass_choice_service import choice_catalog
     from services.metamagic_learning_service import OPTIONS as metamagic_options
+    from services.character_leveling_service import SPELLS_KNOWN, _progression_count
+    from services.spell_component_service import component_definition
     from services.third_caster_service import third_caster_catalog
     from services.rule_support_service import class_support_catalog, spell_support
     spell_support_catalog = {s['name']: spell_support(s['name'], s)
@@ -85,10 +87,17 @@ def build_character_options(spell_service) -> dict:
         "all_skills": ALL_SKILLS,
         "class_cantrips": class_cantrips,
         "racial_cantrip_rules": {"races": ["Elf", "精灵"], "spell_list_class": "Wizard", "ability": "int"},
+        "pact_tome_rules": {"class": "Warlock", "level": 3, "count": 3, "ability": "cha",
+            "cantrips": list(dict.fromkeys(name for names in class_cantrips.values() for name in names)),
+            "unavailable": {spell['name']: '施法成分尚未核实，暂不可自动结算' for cls in SPELLCASTER_CLASSES
+                for spell in spell_service.get_cantrips_for_class(cls) if component_definition(spell) is None}},
         "class_spells": class_spells,
         "class_spell_details": class_spell_details,
         "starting_cantrips_count": starting_cantrips_count,
         "starting_spells_count": STARTING_SPELLS_COUNT,
+        "starting_spell_progression": {"Warlock": {str(level): {
+            "cantrips": get_cantrips_count('Warlock', level),
+            "spells": _progression_count(SPELLS_KNOWN['Warlock'], level)} for level in range(1,21)}},
         "spellcaster_classes": SPELLCASTER_CLASSES,
         "fighting_styles": FIGHTING_STYLES,
         "fighting_style_classes": FIGHTING_STYLE_CLASSES,

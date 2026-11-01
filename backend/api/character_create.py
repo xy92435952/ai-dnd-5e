@@ -251,6 +251,10 @@ async def create_player_character(
     from services.battle_master_service import effective_tool_proficiencies
     character.tool_proficiencies = effective_tool_proficiencies(character)
     db.add(character)
+    if req.tome_cantrips is not None:
+        from services.pact_tome_service import grant
+        await db.flush()
+        grant(character, req.tome_cantrips, policy=spell_sources)
     await db.commit()
     await db.refresh(character)
     return serialize_character(character)

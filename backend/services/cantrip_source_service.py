@@ -1,7 +1,7 @@
 """Server-owned cantrip provenance and per-cast ability snapshots.
 
 Old class lists remain authoritative; no missing class grants are invented.
-Default priority is class, Magic Initiate, then racial. Paid releases retain
+Default priority is class, Magic Initiate, Tome, then racial. Paid releases retain
 their original source and numbers even if a later character record changes.
 """
 from copy import deepcopy
@@ -39,6 +39,11 @@ def source_options(caster, spell_name):
                 'ability': SPELLCASTING_ABILITY[origin], 'label': f'魔法学徒 · {LABELS.get(origin, origin)}'}
             if option not in result:
                 result.append(option)
+    from services.pact_tome_service import record, has_book
+    tome = record(caster)
+    if tome and spell_id in tome.spell_ids and has_book(caster, tome):
+        result.append({'id': f'pact:tome:{tome.book_id}', 'spellcasting_class':'Warlock',
+                       'ability':'cha', 'label':'契约恩赐 · 书契（魅力）'})
     racial = learned(caster)
     if racial and racial['spell_id'] == spell_id:
         result.append({'id': SOURCE_ID, 'spellcasting_class': 'Wizard', 'ability': 'int',
@@ -56,6 +61,12 @@ def bind_spell(caster, spell, *, spell_name=None, saved=None, paid=False, derive
         result[CAST_KEY] = bound
         return result
     options = source_options(caster, spell_name or spell.get('name_en') or spell.get('name'))
+    if not options:
+        from services.pact_tome_service import record
+        tome = record(caster)
+        identity = character_spell_index(caster).identity_id(spell_name or spell.get('name_en') or spell.get('name'))
+        if tome and identity in tome.spell_ids:
+            raise HTTPException(400, '影之书不在身边，不能从书契来源施放此戏法。')
     if bound:
         old = bound['source']
         matching = next((row for row in options if row['id'] == old['id']), None)
@@ -104,6 +115,8 @@ def casting_previews(caster, derived):
     names = list(field(caster, 'cantrips', []) or [])
     for entry in magic_initiate_learning(field(caster, 'feats', [])):
         names.extend(entry['cantrips'])
+    from services.pact_tome_service import names as tome_names
+    names.extend(tome_names(caster))
     racial = learned(caster)
     if racial:
         names.append(racial['name'])
@@ -116,4 +129,7 @@ def casting_previews(caster, derived):
         if bound:
             result[name] = {key: bound[key] for key in ('spell_save_dc', 'spell_attack_bonus', 'spell_ability')}
             result[name]['learning_source'] = bound['source']['id']
+            from services.spell_component_service import component_definition
+            if bound['source']['id'].startswith('pact:tome:') and component_definition(spell) is None:
+                result[name]['learning_error'] = '此书契戏法的施法成分尚未核实，暂不能自动结算'
     return result

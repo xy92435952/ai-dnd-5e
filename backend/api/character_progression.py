@@ -115,6 +115,8 @@ async def _level_up_character_locked(*, db, character_id, req, user_id):
         payload.pop('maneuver_replacement', None)
     if req.metamagic_choices is None:
         payload.pop('metamagic_choices', None)
+    if req.tome_cantrips is None:
+        payload.pop('tome_cantrips', None)
     from services.character_level_up_receipt_service import replay_level_up, remember_level_up
     cached = replay_level_up(char, req.request_id, payload)
     if cached is not None:
@@ -201,6 +203,9 @@ async def _level_up_character_locked(*, db, character_id, req, user_id):
     char.hp_current = update["hp_current"] if old_hp > 0 else 0
     char.spell_slots = update["spell_slots"]
     char.class_resources = update["class_resources"]
+    if req.tome_cantrips is not None:
+        from services.pact_tome_service import grant
+        grant(char, req.tome_cantrips, policy=effective_spell_sources(session, char))
     from services.battle_master_service import effective_tool_proficiencies
     char.tool_proficiencies = effective_tool_proficiencies(char)
     flag_modified(char, 'class_resources')
