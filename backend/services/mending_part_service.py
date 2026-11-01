@@ -12,7 +12,8 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from models import Character
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
-from services.mending_target_service import _physical_items, _nodes, _exposed, _validate_attachment, _touch, unavailable
+from services.mending_target_service import (_physical_items, _nodes, _exposed, _validate_attachment,
+    _touch, _perception_source, _world_perception, unavailable)
 from services.banishment_world_service import present_in_scene
 
 
@@ -41,7 +42,7 @@ async def _inventory_locations(db, session, identity, item_id):
 
 
 async def resolve_part(db, session, caster, identity, *, target=None, require_touch=True, range_feet=5):
-    from services.exploration_approach_service import _present, _visible
+    from services.exploration_approach_service import _present
     from services.world_state_service import current_location_id
     from services.weapon_bond_service import plane_of
     entity = read_gameplay_state(session).world.entities.get(identity)
@@ -55,9 +56,10 @@ async def resolve_part(db, session, caster, identity, *, target=None, require_to
         if found:
             unavailable()
         if require_touch:
-            if not _present(entity, session) or not _visible(entity, caster):
+            if not _present(entity, session):
                 unavailable()
-            await _touch(db, session, caster, identity, range_feet=range_feet)
+            await _touch(db, session, caster, identity, range_feet=range_feet,
+                perceived_source=_world_perception(entity, caster))
         return entity, None
     if len(found) != 1:
         unavailable()
@@ -79,18 +81,15 @@ async def resolve_part(db, session, caster, identity, *, target=None, require_to
             if owner_id != str(caster.id):
                 if not (_exposed(bucket, root) if nested else item.get('held') is True or item.get('exposed') is True):
                     unavailable()
-                await _touch(db, session, caster, owner_id, range_feet=range_feet)
-                # A hidden carrier's inventory is not revealed by guessing a part.
-                conditions = owner.get('conditions', []) if isinstance(owner, dict) else owner.conditions or []
-                from services.dnd_rules import normalize_conditions
-                if {'hidden', 'invisible'}.intersection(normalize_conditions(conditions)):
-                    unavailable()
+                await _touch(db, session, caster, owner_id, range_feet=range_feet,
+                    perceived_source=_perception_source(root, item, owner=owner))
         else:
             if (pool != 'ground_items' or entry.get('holder') != 'ground' or not entry.get('id')
                     or entry.get('location_id') != current_location_id(session) or entry.get('plane') != plane_of(caster, session)
                     or sum(row.get('id') == entry['id'] for row in (session.game_state or {}).get(pool, [])) != 1):
                 unavailable()
-            await _touch(db, session, caster, str(entry['id']), ground=entry, range_feet=range_feet)
+            await _touch(db, session, caster, str(entry['id']), ground=entry, range_feet=range_feet,
+                perceived_source=_perception_source(entry, root, item))
     return entity, found[0]
 
 

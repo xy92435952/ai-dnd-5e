@@ -63,6 +63,30 @@ def _validate_attachment(root, nested):
         unavailable()
 
 
+def _perception_source(*objects, owner=None):
+    """Authored concealment stays private; invisibility may be perceived by senses.
+
+    This is discovery of an external break, not a sight component for Mending.
+    Own inventory has a separate physical-access path and needs no sight.
+    """
+    conditions = list((owner.get('conditions') if isinstance(owner, dict)
+                       else getattr(owner, 'conditions', None)) or [])
+    for item in objects:
+        if (item.get('hidden') is True or item.get('visible') is False
+                or item.get('inaccessible') is True):
+            unavailable()
+        if item.get('invisible') is True:
+            conditions.append('invisible')
+    return {'conditions': conditions}
+
+
+def _world_perception(entity, caster, *, owner=None):
+    if not (entity.visibility.scope == 'party' or entity.visibility.scope == 'characters'
+            and str(caster.id) in entity.visibility.character_ids):
+        unavailable()
+    return _perception_source(entity.state, owner=owner)
+
+
 @dataclass
 class LocatedBreak:
     name: str
@@ -123,7 +147,7 @@ def _fracture(raw, break_id):
     return damage, fracture
 
 
-async def _touch(db, session, caster, entity_id, *, ground=None, range_feet=5):
+async def _touch(db, session, caster, entity_id, *, ground=None, range_feet=5, perceived_source=None):
     if session.combat_active:
         battles = list((await db.scalars(select(CombatState).where(CombatState.session_id == session.id))).all())
         if len(battles) != 1:
@@ -166,6 +190,16 @@ async def _touch(db, session, caster, entity_id, *, ground=None, range_feet=5):
             for i in range(steps + 1)] if steps else [start.model_dump()]
         if any(not _reachable(grid, a, b) for a, b in zip(path, path[1:])) or not _reachable(grid, path[-1], path[-1]):
             unavailable()
+    if perceived_source is not None:
+        from services.combat_fear_service import can_see_fear_source, _sense_range
+        # The shared sensory predicate is planar. Do not extend a short sense
+        # vertically when this target has an explicit elevation (e.g. Distant).
+        distance = max(abs(start.x - end.x) * 5, abs(start.y - end.y) * 5, abs(start.z - end.z))
+        senses = {kind: reach if (reach := _sense_range(caster, kind)) >= distance else 0
+                  for kind in ('blindsight', 'truesight', 'darkvision')}
+        observer = {'conditions': caster.conditions or [], 'senses': senses}
+        if not can_see_fear_source(observer, perceived_source, start.model_dump(), end.model_dump(), grid):
+            unavailable()
 
 
 async def _world(db, session, caster, target, require_touch, range_feet):
@@ -177,7 +211,6 @@ async def _world(db, session, caster, target, require_touch, range_feet):
         entity.visibility.scope == 'characters' and str(caster.id) in entity.visibility.character_ids)
     if not visible or entity.kind == 'npc' and entity.state.get('creature_type') not in ('construct', '构装体'):
         unavailable()
-    damage, fracture = _fracture(entity.physical_damage, target.break_id)
     from services.construct_body_service import linked_constructs
     enemies = (session.game_state or {}).get('enemies') or []
     linked = linked_constructs(entity.id, enemies)
@@ -194,8 +227,7 @@ async def _world(db, session, caster, target, require_touch, range_feet):
                 or entity.state.get('present') is False or entity.state.get('departed') is True
                 or entity.state.get('banishment_status') in AWAY
                 or entity.state.get('current_plane', plane_of(None, session)) != plane_of(caster, session)
-                or entity.state.get('inaccessible') is True or entity.state.get('hidden') is True
-                or entity.state.get('invisible') is True or entity.state.get('visible') is False):
+                or entity.state.get('inaccessible') is True):
             unavailable()
         # Only an explicit world identity can connect an encounter construct.
         # Names and shared monster templates cannot disambiguate instances.
@@ -205,27 +237,18 @@ async def _world(db, session, caster, target, require_touch, range_feet):
             if not present_in_scene(enemy, session) or enemy.get('physical_damage') is not None:
                 # A separate encounter damage ledger would have two authorities.
                 unavailable()
-            from services.combat_fear_service import can_see_fear_source
             if entity.physical_creature:
                 kind = enemy.get('type') or enemy.get('creature_type')
                 if not isinstance(kind, str) or kind.strip().lower() not in {'construct','构装体'}:
                     unavailable()
             if session.combat_active:
-                battles = list(await db.scalars(select(CombatState).where(CombatState.session_id == session.id)))
-                if len(battles) != 1:
-                    unavailable()
-                positions, grid = battles[0].entity_positions or {}, battles[0].grid_data or {}
                 identity = str(enemy.get('id'))
-            else:
-                scene = state.world.physical_scene
-                positions = {key:value.model_dump() for key,value in scene.positions.items()} if scene else {}
-                grid = scene.grid_data if scene else {}
-            start, end = positions.get(str(caster.id)), positions.get(identity)
-            if not start or not end or not can_see_fear_source(caster, enemy, start, end, grid):
-                unavailable()
         elif entity.physical_creature and session.combat_active:
             unavailable()
-        await _touch(db, session, caster, identity, range_feet=range_feet)
+        await _touch(db, session, caster, identity, range_feet=range_feet,
+            perceived_source=_world_perception(entity, caster, owner=linked[0] if linked else None))
+    # Never answer a hidden target's break-size/material question before access.
+    damage, fracture = _fracture(entity.physical_damage, target.break_id)
     return LocatedBreak(entity.name, damage, fracture, world_id=entity.id)
 
 
@@ -261,7 +284,6 @@ async def _locate_target(db, session, caster, target, *, require_touch=True, ran
     _validate_attachment(root, nested)
     if type(item.get('quantity', 1)) is not int or item.get('quantity', 1) != 1:
         unavailable()
-    damage, fracture = _fracture(item.get('physical_damage'), target.break_id)
     if require_touch:
         if item.get('inaccessible') is True or root.get('inaccessible') is True:
             unavailable()
@@ -272,11 +294,8 @@ async def _locate_target(db, session, caster, target, *, require_touch=True, ran
             if identity != str(caster.id):
                 if not _exposed(bucket, root):
                     unavailable()
-                from services.dnd_rules import normalize_conditions
-                conditions = owner.get('conditions', []) if isinstance(owner, dict) else owner.conditions or []
-                if {'hidden', 'invisible'}.intersection(normalize_conditions(conditions)):
-                    unavailable()
-                await _touch(db, session, caster, identity, range_feet=range_feet)
+                await _touch(db, session, caster, identity, range_feet=range_feet,
+                    perceived_source=_perception_source(root, item, owner=owner))
         else:
             if (pool != 'ground_items' or entry.get('holder') != 'ground'
                     or not entry.get('id') or sum(row.get('id') == entry['id'] for row in state.get(pool, [])) != 1
@@ -284,7 +303,9 @@ async def _locate_target(db, session, caster, target, *, require_touch=True, ran
                     or entry.get('plane') != plane_of(caster, session)):
                 unavailable()
             # Thrown recovery and merchant records have no trustworthy touch point.
-            await _touch(db, session, caster, str(entry.get('id')), ground=entry, range_feet=range_feet)
+            await _touch(db, session, caster, str(entry.get('id')), ground=entry, range_feet=range_feet,
+                perceived_source=_perception_source(entry, root, item))
+    damage, fracture = _fracture(item.get('physical_damage'), target.break_id)
     name = item.get('name', '物品')
     if nested:
         name = f'{name}（{root.get("name", "盾牌")}上）'

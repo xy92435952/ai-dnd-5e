@@ -28,18 +28,8 @@ async def mending_candidates(db, session, caster, *, combat=None, offset=0, limi
     for owner in owners:
         enemy = isinstance(owner, dict)
         identity = str(owner.get('id')) if enemy else str(owner.id)
-        if identity != str(caster.id):
-            from services.combat_fear_service import can_see_fear_source
-            from services.banishment_world_service import present_in_scene
-            if not present_in_scene(owner, session):
-                continue
-            scene = read_gameplay_state(session).world.physical_scene
-            positions = (combat.entity_positions or {}) if combat else (
-                {key: value.model_dump() for key, value in scene.positions.items()} if scene else {})
-            grid = (combat.grid_data or {}) if combat else (scene.grid_data if scene else {})
-            start, end = positions.get(str(caster.id)), positions.get(identity)
-            if not start or not end or not can_see_fear_source(caster, owner, start, end, grid):
-                continue
+        # The resolver below applies the same access/sense/geometry rules as
+        # start and completion. Never maintain a second UI-only sight gate.
         equipment = owner.get('equipment', {}) if enemy else owner.equipment or {}
         for bucket, _, _, item, root in _physical_items(equipment or {}):
             if not _item_identity(item):

@@ -170,7 +170,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
             <span><strong>{item.name}</strong><small>{item.description}</small></span>
           </label>)}
         </fieldset>
-        {!view?.targets?.length && <p>当前没有可修补的目标。需要可触及、部件齐全且各方向不超过 1 尺的明确破损。</p>}
+        {!view?.targets?.length && <p>当前没有可修补的目标。需要能定位、可触及、部件齐全且各方向不超过 1 尺的明确破损。看不见时，可先请同伴把物品交给你，再从自己的物品中选择。</p>}
         {view?.next_offset != null && <button type="button" disabled={blocked} onClick={() => refresh(view.next_offset)}>下一页目标</button>}
         {view?.start_disabled_reason && <p>{view.start_disabled_reason}</p>}
         <button type="button" className="btn-gold" disabled={blocked || !target || Boolean(view?.start_disabled_reason) || (view?.metamagic || '') !== metamagic || (view?.learning_source || '') !== learningSource}
