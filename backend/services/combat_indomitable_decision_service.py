@@ -53,7 +53,9 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
             return cancelled
     if req.reaction_type == 'indomitable':
         from services.combat_concentration_absence_service import cancelled_damage_concentration
-        if cancelled_damage_concentration(character, continuation):
+        from services.condition_save_source_service import condition_save_still_current
+        ended_source = continuation['kind'] == 'end_turn' and not condition_save_still_current(character, continuation['result'])
+        if cancelled_damage_concentration(character, continuation) or ended_source:
             from services.indomitable_service import validate_reroll_die
             validate_reroll_die(save, req.indomitable_die)
         else:

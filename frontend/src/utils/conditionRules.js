@@ -657,7 +657,7 @@ function repeatSaveImpacts(key, condition = null, durations = {}) {
   const dc = metadata.save_dc ?? metadata.saveDc ?? metadata.dc
   const detail = ability && dc ? ` ${ability} DC ${dc}` : ''
   return [
-    impact('repeat_save', '\u56de\u5408\u672b\u8c41\u514d', `\u56de\u5408\u672b\u53ef\u91cd\u590d${detail}\u8c41\u514d\uff1b\u6210\u529f\u65f6\u89e3\u9664\u72b6\u6001\u3002`, 'warning'),
+    impact('repeat_save', '\u56de\u5408\u672b\u8c41\u514d', `回合末可重复${detail}豁免；成功时结束该来源的效果，其他来源仍可能使状态保留。`, 'warning'),
   ]
 }
 

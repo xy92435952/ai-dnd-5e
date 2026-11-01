@@ -242,6 +242,10 @@ def resolve_confusion_end_of_turn_save(
         return None
 
     metadata = _confusion_metadata(actor)
+    from services.condition_save_source_service import bind_condition_save, REFERENCE_KEY
+    reference = bind_condition_save(actor, 'confused', metadata)
+    if reference['kind'] == 'unresolved':
+        return None
     d20_override = d20_value if d20_value is not None else metadata.get("end_save_d20")
     resolved_ability = str(save_ability or metadata.get("save_ability") or "wis").strip().lower()
     resolved_dc = _read_int(
@@ -266,12 +270,11 @@ def resolve_confusion_end_of_turn_save(
         if can_reroll_save(actor, save_detail):
             save_detail = reroll_failed_save(actor, save_detail)
     ended = bool(save_detail.get("success"))
-    if ended and not defer_effects:
-        _remove_confused_condition(actor)
 
     result = {
         "type": "confusion_end_save",
         "condition": "confused",
+        REFERENCE_KEY: reference,
         "actor_id": str(entity_id) if entity_id is not None else _actor_id(actor),
         "actor_name": actor_name or _actor_name(actor, str(entity_id or "actor")),
         "save": save_detail,
@@ -287,7 +290,9 @@ def resolve_confusion_end_of_turn_save(
             "save": save_detail,
         },
     }
-    return result
+    from services.combat_repeat_save_service import apply_end_save_result
+    from copy import deepcopy
+    return deepcopy(result) if defer_effects else apply_end_save_result(actor, result)
 
 
 def build_confusion_turn_log(actor_name: str, result: dict[str, Any] | None) -> str:
@@ -325,12 +330,16 @@ def build_confusion_attack_log(actor_name: str, result: dict[str, Any] | None) -
 def build_confusion_end_save_log(actor_name: str, result: dict[str, Any] | None) -> str:
     if not result:
         return ""
+    if result.get('source_status') == 'unavailable':
+        return f"{actor_name}'s original Confusion source is no longer identifiable; current effects are unchanged."
     save = result.get("save") or {}
     total = save.get("total")
     dc = save.get("dc")
     ability = str(save.get("ability") or "wis").upper()
     outcome = "succeeds" if result.get("ended") else "fails"
     suffix = "and is no longer confused" if result.get("ended") else "and remains confused"
+    if result.get('ended') and 'confused' in result.get('conditions', []):
+        suffix = "but remains confused from another source"
     return f"{actor_name} {outcome} the Confusion end-of-turn {ability} save ({total} vs DC {dc}) {suffix}."
 
 

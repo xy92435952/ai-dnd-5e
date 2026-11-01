@@ -94,7 +94,9 @@ def _set_source_map(target: Any, sources: dict[str, list[dict[str, Any]]]) -> No
 
 
 def _same_source(record: dict[str, Any], *, caster_id: str, spell_name: str | None,
-                 source_type: str = CONCENTRATION_SOURCE_TYPE, spell_identity=None) -> bool:
+                 source_type: str = CONCENTRATION_SOURCE_TYPE, spell_identity=None, condition_instance_id=None) -> bool:
+    if condition_instance_id is not None and record.get('condition_instance_id') != condition_instance_id:
+        return False
     if str(record.get("caster_id")) != str(caster_id):
         return False
     if record.get("source_type") != source_type:
@@ -146,6 +148,7 @@ def track_concentration_condition(
 
     sources = _source_map(target)
     from services.condition_source_clock_service import adopt_source_clocks, project_source_clock
+    from uuid import uuid4
     adopt_source_clocks(sources.get(condition, []), previous_duration)
     identity_fields = effect_identity_fields(spell_name, pin=spell_identity) if source_type in {'concentration', 'spell'} else {}
     previous = next((record for record in sources.get(condition, [])
@@ -161,6 +164,7 @@ def track_concentration_condition(
         "source_type": source_type,
         "caster_id": str(caster_id),
         "spell_name": spell_name,
+        **({'condition_instance_id': str(uuid4())} if source_type in {'spell', 'concentration'} else {}),
         **identity_fields,
         **({'spell_level': spell_level} if type(spell_level) is int and 0 <= spell_level <= 9 else {}),
         "target_id": _target_id(target),
@@ -183,6 +187,7 @@ def clear_concentration_sources_from_target(
     spell_name: str | None = None,
     source_type: str = CONCENTRATION_SOURCE_TYPE,
     spell_identity=None,
+    condition_instance_id=None,
 ) -> list[str]:
     """Clear conditions that were introduced by one caster's concentration."""
     sources = _source_map(target)
@@ -200,7 +205,7 @@ def clear_concentration_sources_from_target(
         matching = [
             record
             for record in records
-            if _same_source(record, caster_id=str(caster_id), spell_name=spell_name, source_type=source_type, spell_identity=spell_identity)
+            if _same_source(record, caster_id=str(caster_id), spell_name=spell_name, source_type=source_type, spell_identity=spell_identity, condition_instance_id=condition_instance_id)
         ]
         if not matching:
             continue
@@ -208,7 +213,7 @@ def clear_concentration_sources_from_target(
         remaining = [
             record
             for record in records
-            if not _same_source(record, caster_id=str(caster_id), spell_name=spell_name, source_type=source_type, spell_identity=spell_identity)
+            if not _same_source(record, caster_id=str(caster_id), spell_name=spell_name, source_type=source_type, spell_identity=spell_identity, condition_instance_id=condition_instance_id)
         ]
         changed = True
 

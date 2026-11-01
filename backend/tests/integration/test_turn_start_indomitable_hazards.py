@@ -308,7 +308,9 @@ async def test_counterspell_then_next_turn_hazard(client, db_session, turn_hazar
         'derived': {'hp_max': 100, 'ac': 10, 'spell_save_dc': 14, 'spell_attack_bonus': 6}}
     session.game_state = {**session.game_state, 'enemies': [enemy]}
     combat.turn_order = [combat.turn_order[-1], combat.turn_order[1], combat.turn_order[0]]
-    combat.entity_positions = {**combat.entity_positions, 'enemy': {'x': 1, 'y': 0}}
+    # A planned Fireball must not include its caster in the blast, and this
+    # position still permits the player's 60-foot Counterspell reaction.
+    combat.entity_positions = {**combat.entity_positions, 'enemy': {'x': 9, 'y': 1}}
     await db_session.commit()
     decision = AsyncMock(return_value={'action_type': 'spell', 'action_name': '火球术',
         'target_id': caster.id, '_planned': True})
@@ -319,7 +321,7 @@ async def test_counterspell_then_next_turn_hazard(client, db_session, turn_hazar
         json={'expected_turn_token': turn_token(combat)})
     assert first.status_code == 200, first.text
     prompt = first.json()['reaction_prompt']
-    assert prompt['reactor_character_id'] == caster.id and prompt['trigger'] == 'spell_cast'
+    assert prompt and prompt['reactor_character_id'] == caster.id and prompt['trigger'] == 'spell_cast', first.text
     counter = {**choice(caster, combat, prompt, 'counterspell'), 'target_id': 'enemy'}
     combat_server_dice(d20=[1], damage=[5])
     second = await client.post(url + '/reaction', headers=headers, json=counter)

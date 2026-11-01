@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Any
+from copy import deepcopy
 
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -116,6 +117,11 @@ def resolve_repeat_save_end_of_turn_saves(
         if not eligible:
             continue
 
+        from services.condition_save_source_service import bind_condition_save, REFERENCE_KEY
+        reference = bind_condition_save(actor, condition_key, metadata)
+        if reference['kind'] == 'unresolved':
+            continue  # No verified source: don't spend dice or reroll resources.
+
         resolved_ability = str(
             metadata.get("save_ability") or config.get("save_ability") or "wis"
         ).strip().lower()
@@ -155,14 +161,13 @@ def resolve_repeat_save_end_of_turn_saves(
             if can_reroll_save(actor, save_detail):
                 save_detail = reroll_failed_save(actor, save_detail)
         ended = bool(save_detail.get("success"))
-        if ended and not defer_effects:
-            _remove_condition(actor, condition_key)
 
         resolved_entity_id = str(entity_id) if entity_id is not None else _actor_id(actor)
         resolved_actor_name = actor_name or _actor_name(actor, resolved_entity_id or "actor")
         result = {
             "type": "condition_end_save",
             "condition": condition_key,
+            REFERENCE_KEY: reference,
             "actor_id": resolved_entity_id,
             "actor_name": resolved_actor_name,
             "spell_name": metadata.get("spell_name") or config.get("spell_label"),
@@ -184,7 +189,7 @@ def resolve_repeat_save_end_of_turn_saves(
                 "save": save_detail,
             },
         }
-        results.append(result)
+        results.append(deepcopy(result) if defer_effects else apply_end_save_result(actor, result))
     return results
 
 
@@ -206,13 +211,26 @@ def apply_end_save_result(actor, result, save=None):
     from copy import deepcopy
     result = deepcopy(result)
     save = deepcopy(save if save is not None else result['save'])
-    ended = bool(save.get('success'))
-    if ended:
-        if result['condition'] == 'confused':
+    from services.condition_save_source_service import finish_condition_save, REFERENCE_KEY
+    def legacy_remove(target, condition):
+        if condition == 'confused':
             from services.combat_confusion_service import _remove_confused_condition
-            _remove_confused_condition(actor)
+            _remove_confused_condition(target)
         else:
-            _remove_condition(actor, result['condition'])
+            _remove_condition(target, condition)
+    current = finish_condition_save(actor, {**result, 'save': save}, legacy_remove=legacy_remove)
+    ended = bool(save.get('success')) and current
+    if not current:
+        result['source_status'] = 'unavailable'
+    result.pop(REFERENCE_KEY, None)
+    if ended and result['condition'] not in _actor_conditions(actor):
+        durations = _condition_durations(actor)
+        from services.combat_condition_duration_service import _cleanup_duration_metadata
+        _cleanup_duration_metadata(durations, result['condition'])
+        for key in list(durations):
+            if _is_condition_metadata_key(str(key), result['condition']):
+                durations.pop(key, None)
+        _set_condition_durations(actor, durations)
     result.update(save=save, ended=ended, removed_conditions=[result['condition']] if ended and result['condition'] not in [normalize_condition(c) for c in _actor_conditions(actor)] else [],
                   conditions=_actor_conditions(actor), condition_durations=_condition_durations(actor))
     result['target_state'] = {**result['target_state'], 'save': save,
@@ -223,6 +241,8 @@ def apply_end_save_result(actor, result, save=None):
 def build_condition_end_save_log(actor_name: str, result: dict[str, Any] | None) -> str:
     if not result:
         return ""
+    if result.get('source_status') == 'unavailable':
+        return f"{actor_name}'s original saving throw source is no longer identifiable; current effects are unchanged."
     save = result.get("save") or {}
     total = save.get("total")
     dc = save.get("dc")
