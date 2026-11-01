@@ -9,7 +9,8 @@ export default function AdventureRestResult({ result, onClose }) {
       {result.characters?.map(member => <p key={member.character_id || member.name}>{member.name}：HP {member.hp_current}/{member.hp_max}
         {member.hit_dice_spent > 0 ? ` · 消耗 ${member.hit_dice_spent} 颗生命骰` : ' · 未消耗生命骰'}
         {member.ineligible_reason ? ` · ${member.ineligible_reason}` : ''}
-        {member.weapon_bond && <span> · {member.weapon_bond.status === 'completed' ? '武器绑定已完成' : '武器绑定未完成'}：{member.weapon_bond.name}</span>}</p>)}
+        {member.weapon_bond && <span> · {member.weapon_bond.status === 'completed' ? '武器绑定已完成' : '武器绑定未完成'}：{member.weapon_bond.name}</span>}
+        {member.pact_tome_replacement && <span> · {member.pact_tome_replacement.status === 'completed' ? '影之书已重造，旧书已销毁' : '影之书重造未完成'}</span>}</p>)}
     </div><button className="btn-ghost" onClick={onClose} aria-label="收起休息结果">收起</button>
   </section>
 }

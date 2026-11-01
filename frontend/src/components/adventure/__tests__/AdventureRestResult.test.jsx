@@ -4,6 +4,14 @@ import AdventureRestResult from '../AdventureRestResult'
 import { formatRestSummary } from '../../../hooks/useAdventureActions'
 
 describe('AdventureRestResult', () => {
+  it.each(['completed','interrupted'])('keeps a %s Tome replacement distinct from the later rest interruption', status=>{
+    const result={rest_type:'long',status:'interrupted',interrupted:true,elapsed_minutes:120,
+      characters:[{character_id:'tome',name:'邪术师',hp_current:1,hp_max:24,pact_tome_replacement:{status}}]}
+    render(<AdventureRestResult result={result} />)
+    const label=status==='completed'?'影之书已重造，旧书已销毁':'影之书重造未完成'
+    expect(screen.getByRole('status')).toHaveTextContent(label)
+    expect(formatRestSummary(result,'long')).toContain(label)
+  })
   it.each(['completed', 'interrupted'])('keeps a %s weapon ritual distinct from the interrupted rest', status => {
     const result = { rest_type: 'long', status: 'interrupted', interrupted: true, elapsed_minutes: 120,
       characters: [{ character_id: 'knight', name: '骑士', hp_current: 1, hp_max: 28, hp_recovered: 0,

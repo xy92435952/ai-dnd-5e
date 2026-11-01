@@ -4124,7 +4124,8 @@
               "observation",
               "preparation",
               "narrative",
-              "weapon_bond"
+              "weapon_bond",
+              "pact_tome"
             ],
             "title": "Kind",
             "type": "string"
@@ -6866,6 +6867,78 @@
         "title": "PactTomeLearningCommand",
         "type": "object"
       },
+      "PactTomeReplacementRequest": {
+        "properties": {
+          "book_id": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Book Id",
+            "type": "string"
+          },
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_session_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Session Revision"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
+          "mode": {
+            "default": "ritual",
+            "enum": [
+              "ritual",
+              "during_rest",
+              "cancel"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "request_id": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Request Id"
+          }
+        },
+        "required": [
+          "book_id"
+        ],
+        "title": "PactTomeReplacementRequest",
+        "type": "object"
+      },
       "PendingActivityCommand": {
         "properties": {
           "activity": {
@@ -6889,7 +6962,8 @@
               "know-your-enemy",
               "prepared-spells",
               "narrative-activity",
-              "weapon-bond"
+              "weapon-bond",
+              "pact-tome/replacement"
             ],
             "title": "Path",
             "type": "string"
@@ -11988,6 +12062,56 @@
           }
         },
         "summary": "Learn Character Pact Tome",
+        "tags": [
+          "characters"
+        ]
+      }
+    },
+    "/characters/{character_id}/pact-tome/replacement": {
+      "post": {
+        "operationId": "replace_pact_tome_characters__character_id__pact_tome_replacement_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PactTomeReplacementRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replace Pact Tome",
         "tags": [
           "characters"
         ]

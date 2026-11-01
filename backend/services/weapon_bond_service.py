@@ -46,6 +46,8 @@ def bond_prevents_disarm(character, weapon):
 
 def prepare_weapon_bond(character, *, item_name, item_index=0, replace_weapon_id=None):
     require_weapon_bond(character)
+    if (character.class_resources or {}).get('pending_pact_tome'):
+        raise HTTPException(409, '已安排影之书重造，请先完成或取消该仪式。')
     equipment = copy_equipment(character.equipment)
     weapons = equipment.get('weapons') or []
     if item_index >= sum(isinstance(w, dict) and w.get('name') == item_name for w in weapons):

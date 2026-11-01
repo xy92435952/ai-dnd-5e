@@ -22,6 +22,7 @@ class PactTome(BaseModel):
     version: Literal[1] = 1
     spell_ids: list[str] = Field(min_length=3, max_length=3)
     book_id: str = Field(min_length=1, max_length=60)
+    book_state: Literal['intact', 'ash'] = 'intact'
 
 
 def eligible(character):
@@ -65,8 +66,9 @@ def record(character):
 
 
 def has_book(character, row=None):
+    from services.dnd_character_rules import is_dead
     row = row or record(character)
-    if not row:
+    if not row or row.book_state != 'intact' or is_dead(character):
         return False
     return any(isinstance(item, dict) and item.get('instance_id') == row.book_id
                and item.get('pact_tome_owner') == str(field(character, 'id', ''))
@@ -82,6 +84,12 @@ def names(character, *, require_book=True):
     return [index.canonical(value) for value in row.spell_ids]
 
 
+def book_item(character, row):
+    return {'name':'影之书', 'instance_id':row.book_id, 'pact_tome_owner':str(character.id),
+            'quantity':1, 'magical':True,
+            'desc':'随身携带时可施放书契戏法；它本身不代替法术材料或奥术法器。'}
+
+
 def grant(character, choices, *, policy=None):
     resources = field(character, 'class_resources', {}) or {}
     if not eligible(character):
@@ -94,9 +102,7 @@ def grant(character, choices, *, policy=None):
     book_id = 'tome_' + uuid4().hex
     row = PactTome(spell_ids=ids, book_id=book_id)
     equipment = deepcopy(field(character, 'equipment', {}) or {})
-    equipment['gear'] = [*(equipment.get('gear') or []), {'name':'影之书', 'instance_id':book_id,
-        'pact_tome_owner':str(character.id), 'quantity':1, 'magical':True,
-        'desc':'随身携带时可施放书契戏法；它本身不代替法术材料或奥术法器。'}]
+    equipment['gear'] = [*(equipment.get('gear') or []), book_item(character, row)]
     character.equipment = equipment
     character.class_resources = {**resources, 'pact_boon':'tome', KEY:row.model_dump()}
     return row
@@ -108,6 +114,8 @@ def learning_view(character):
         resources = field(character, 'class_resources', {}) or {}
         return {'eligible':eligible(character), 'other_boon':resources.get('pact_boon') not in (*BOONS, None),
                 'selected':names(character, require_book=False) if row else [],
-                'book_present':has_book(character, row) if row else False, 'ability':'cha', 'error':None}
+                'book_present':has_book(character, row) if row else False,
+                'book_id':row.book_id if row else None, 'book_state':row.book_state if row else None,
+                'replacement_scheduled':bool(resources.get('pending_pact_tome')), 'ability':'cha', 'error':None}
     except HTTPException as exc:
         return {'eligible':eligible(character), 'selected':[], 'book_present':False, 'ability':'cha', 'error':str(exc.detail)}

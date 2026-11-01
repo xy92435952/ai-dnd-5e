@@ -653,6 +653,8 @@ def apply_character_damage(character: object, damage: int, *, is_critical: bool 
         _set_death_saves(character, saves)
     if after_hp == 0:
         _add_condition(character, "unconscious")
+    from services.pact_tome_lifecycle_service import mark_tome_death
+    mark_tome_death(character)
     return {
         "hp_before": before_hp,
         "hp_after": after_hp,
@@ -715,6 +717,8 @@ def apply_character_healing(character: object, healing: int) -> dict:
 
 def apply_character_resurrection(character: object, *, hp: int | None = 1) -> dict:
     """Revive a dead character with the requested HP amount."""
+    from services.pact_tome_lifecycle_service import mark_tome_death
+    mark_tome_death(character)
     before_hp = int(getattr(character, "hp_current", 0) or 0)
     hp_max = get_effective_hp_max(character)
     if hp is None:

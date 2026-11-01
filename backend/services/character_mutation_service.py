@@ -106,7 +106,8 @@ def campaign_character_write(policy="downtime"):
                         from services.exploration_activity_service import attach_activity_command
                         activity_paths = {'use_know_your_enemy': ('post', 'know-your-enemy'),
                                           'update_prepared_spells': ('patch', 'prepared-spells'),
-                                          'bind_weapon': ('post', 'weapon-bond')}
+                                          'bind_weapon': ('post', 'weapon-bond'),
+                                          'replace_pact_tome': ('post', 'pact-tome/replacement')}
                         if function.__name__ in activity_paths:
                             method, path = activity_paths[function.__name__]
                             attach_activity_command(session, character_id, req.request_id, method=method, path=path, body=req.model_dump())

@@ -78,6 +78,13 @@ async def sell_character_item(
         if sold:
             session = await db.get(Session, char.session_id) if char.session_id else None
             archive_sold_weapon(session, sold[1], char)
+    if item_category == 'gear':
+        from services.inventory_models import find_named_item
+        from services.weapon_bond_service import archive_sold_weapon
+        sold = find_named_item((char.equipment or {}).get('gear', []), item_name, item_index)
+        if sold and isinstance(sold[1], dict) and sold[1].get('pact_tome_owner'):
+            session = await db.get(Session, char.session_id) if char.session_id else None
+            archive_sold_weapon(session, sold[1], char)
     equipment = result["equipment"]
     char.equipment = equipment
     if item_category == "armor":

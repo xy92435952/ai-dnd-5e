@@ -106,6 +106,11 @@ class KnowYourEnemyRequest(CharacterCommand):
     method: Literal['observe', 'interact'] = 'observe'
 
 
+class PactTomeReplacementRequest(CharacterCommand):
+    book_id: str = Field(min_length=1, max_length=60)
+    mode: Literal['ritual', 'during_rest', 'cancel'] = 'ritual'
+
+
 class WeaponBondRequest(CharacterCommand):
     item_name: str = Field(default='', max_length=160)
     item_index: int = Field(default=0, ge=0)

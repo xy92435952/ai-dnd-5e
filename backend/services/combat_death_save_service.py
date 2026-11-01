@@ -100,6 +100,8 @@ def resolve_turn_death_save(db, session, combat, char, *, use_bardic_inspiration
 
 def _pending_death_save_result(combat, char, pending):
     save = pending['save_result']
+    from services.pact_tome_lifecycle_service import mark_tome_death
+    mark_tome_death(char)
     target = _build_death_save_target_state(char, char.id)
     dice = {'type': 'death_save', 'd20': save['d20'], 'total': save['total'], 'outcome': 'awaiting_choice'}
     return {**dice, 'pending_save': True, 'character_id': char.id, 'character_name': char.name,

@@ -21,14 +21,24 @@ def mark_session_revision_changed(session):
     ORM session cannot carry the invalidation into an unrelated command.
     """
     db = object_session(session) if hasattr(session, '_sa_instance_state') else None
-    if db is None:
+    _mark_session_id_changed(db, getattr(session, 'id', None))
+
+
+def mark_character_session_revision_changed(character):
+    """Synchronous character rules can invalidate their campaign in this transaction."""
+    db = object_session(character) if hasattr(character, '_sa_instance_state') else None
+    _mark_session_id_changed(db, getattr(character, 'session_id', None))
+
+
+def _mark_session_id_changed(db, session_id):
+    if db is None or not session_id:
         return
     transaction = db.get_transaction()
     marker = db.info.get(_WORLD_CHANGE_TX_KEY)
     if marker is None or marker['transaction'] is not transaction:
         marker = {'transaction': transaction, 'sessions': set()}
         db.info[_WORLD_CHANGE_TX_KEY] = marker
-    marker['sessions'].add(session.id)
+    marker['sessions'].add(session_id)
 
 
 @contextmanager
@@ -77,6 +87,9 @@ async def advance_revisions(
     session_changed: bool,
     combat_changed: bool,
 ) -> RevisionStamp:
+    from services.pact_tome_lifecycle_service import sync_dead_tomes
+    if await sync_dead_tomes(db, session):
+        session_changed = True
     world_change = db.sync_session.info.get(_WORLD_CHANGE_TX_KEY)
     if (world_change and world_change['transaction'] is db.sync_session.get_transaction()
             and session.id in world_change['sessions']):

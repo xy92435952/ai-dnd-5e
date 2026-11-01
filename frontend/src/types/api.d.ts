@@ -508,6 +508,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/characters/{character_id}/pact-tome/replacement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replace Pact Tome */
+        post: operations["replace_pact_tome_characters__character_id__pact_tome_replacement_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/characters/{character_id}/prepared-spells": {
         parameters: {
             query?: never;
@@ -4066,7 +4083,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "observation" | "preparation" | "narrative" | "weapon_bond";
+            kind: "observation" | "preparation" | "narrative" | "weapon_bond" | "pact_tome";
             /** Remaining Seconds */
             remaining_seconds: number;
         };
@@ -5003,6 +5020,25 @@ export interface components {
             /** Tome Cantrips */
             tome_cantrips: string[];
         };
+        /** PactTomeReplacementRequest */
+        PactTomeReplacementRequest: {
+            /** Book Id */
+            book_id: string;
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Session Revision */
+            expected_session_revision?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
+            /**
+             * Mode
+             * @default ritual
+             * @enum {string}
+             */
+            mode: "ritual" | "during_rest" | "cancel";
+            /** Request Id */
+            request_id?: string | null;
+        };
         /** PendingActivityCommand */
         PendingActivityCommand: {
             activity: components["schemas"]["ExplorationActivitySummary"];
@@ -5019,7 +5055,7 @@ export interface components {
              * Path
              * @enum {string}
              */
-            path: "know-your-enemy" | "prepared-spells" | "narrative-activity" | "weapon-bond";
+            path: "know-your-enemy" | "prepared-spells" | "narrative-activity" | "weapon-bond" | "pact-tome/replacement";
         };
         /** PlayerActionRequest */
         PlayerActionRequest: {
@@ -7335,6 +7371,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PactTomeLearningCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_pact_tome_characters__character_id__pact_tome_replacement_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PactTomeReplacementRequest"];
             };
         };
         responses: {

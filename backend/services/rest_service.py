@@ -56,13 +56,26 @@ async def _advance_rest_clock(db, session, party, plan, *, interrupted):
     """
     from services.stoneskin_service import advance_encounter_stoneskin_time
     from services.weapon_bond_service import PENDING_BOND, finish_weapon_bond, require_weapon_bond
+    from services.pact_tome_lifecycle_service import PENDING, finish_rest_replacement, require_replacement, _place
     duration = 0 if interrupted else 480 if plan.rest_type == 'long' else 60
     segments = [60, duration - 60] if duration > 60 and any(
-        (character.class_resources or {}).get(PENDING_BOND) for character in party) else [duration]
+        any((character.class_resources or {}).get(key) for key in (PENDING_BOND, PENDING)) for character in party) else [duration]
     started = read_gameplay_state(session).world.clock.elapsed_minutes
     expired = {character.id: [] for character in party}
     bonds = {}
+    tomes = {}
     for character in party:
+        pending = (character.class_resources or {}).get(PENDING)
+        if pending:
+            try:
+                require_replacement(session, character, pending['book_id'])
+                # Scheduling is not the start of the ceremony. Bind its place
+                # only after everyone accepts this particular rest.
+                character.class_resources = {**character.class_resources,
+                    PENDING:{**pending, 'place':_place(session, character)}}
+            except HTTPException:
+                result = await finish_rest_replacement(db, session, character, interrupted=True)
+                tomes[character.id] = {**result, 'resolved_at_minute':started}
         if (character.class_resources or {}).get(PENDING_BOND):
             try:
                 require_weapon_bond(character)
@@ -82,9 +95,13 @@ async def _advance_rest_clock(db, session, party, plan, *, interrupted):
             bond = finish_weapon_bond(character, interrupted=interrupted or timing['interrupted'] or elapsed < 60)
             if bond:
                 bonds[character.id] = {**bond, 'resolved_at_minute': timing['world_time_minutes']}
+            tome = await finish_rest_replacement(db, session, character,
+                interrupted=interrupted or timing['interrupted'] or elapsed < 60)
+            if tome:
+                tomes[character.id] = {**tome, 'resolved_at_minute':timing['world_time_minutes']}
         if timing['interrupted']:
             break
-    return ({**timing, 'started_at_minute': started, 'elapsed_minutes': elapsed, 'event_ids': event_ids}, expired, bonds)
+    return ({**timing, 'started_at_minute': started, 'elapsed_minutes': elapsed, 'event_ids': event_ids}, expired, bonds, tomes)
 
 
 async def spend_rest_hit_die(*, db, session, user_id, rest_id, request):
@@ -198,7 +215,7 @@ async def take_party_rest(*, db, session, user_id: str, rest_type: str, request:
     from services.long_casting_action_service import stop_casting_for_activity
     for character in party:
         await stop_casting_for_activity(db, session, character, activity='rest')
-    timing, expired_by_character, bonds = await _advance_rest_clock(db, session, party, plan, interrupted=interrupted)
+    timing, expired_by_character, bonds, tomes = await _advance_rest_clock(db, session, party, plan, interrupted=interrupted)
     interrupted = interrupted or timing["interrupted"]
     state = read_gameplay_state(session)
     results = []
@@ -225,6 +242,10 @@ async def take_party_rest(*, db, session, user_id: str, rest_type: str, request:
         if bond:
             result['weapon_bond'] = bond
             from services.concentration_identity_service import public_class_resources
+            result['class_resources'] = public_class_resources(character)
+        if tome := tomes.get(character.id):
+            from services.concentration_identity_service import public_class_resources
+            result['pact_tome_replacement'] = tome
             result['class_resources'] = public_class_resources(character)
         results.append({"character_id": character.id, **result})
     response = {"rest_type": rest_type, "rest_id": plan.id, "status": "interrupted" if interrupted else "completed",

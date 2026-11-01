@@ -2,6 +2,7 @@ import asyncio
 from dataclasses import FrozenInstanceError
 
 import pytest
+from types import SimpleNamespace
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -13,6 +14,11 @@ from services.state_revision_service import (
     current_revision_stamp,
     mark_session_revision_changed,
 )
+
+
+@pytest.mark.parametrize('entity', [None, {}, SimpleNamespace(game_state={})])
+def test_world_change_marker_accepts_non_persistent_rule_contexts(entity):
+    mark_session_revision_changed(entity)
 
 
 @pytest.mark.asyncio

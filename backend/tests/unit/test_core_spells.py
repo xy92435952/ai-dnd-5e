@@ -107,7 +107,8 @@ async def test_control_spell_records_real_dc_and_can_end_on_repeat_save():
 @pytest.mark.asyncio
 async def test_ai_sleep_uses_the_same_hp_pool_for_both_sides():
     from services.combat_ai_spell_service import resolve_ai_spell_action
-    enemies=[creature('mage',30,spell_slots={'1st':1}),creature('friend',3)]
+    enemies=[creature('mage',30,spell_slots={'1st':1},
+        equipment={'gear':[{'name':'Component Pouch','quantity':1}]}),creature('friend',3)]
     character=SimpleNamespace(id='hero',name='Hero',hp_current=7,conditions=[],condition_durations={},race='Human',concentration=None)
     db=SimpleNamespace(get=AsyncMock(return_value=character))
     session=SimpleNamespace(game_state={'enemies':enemies})

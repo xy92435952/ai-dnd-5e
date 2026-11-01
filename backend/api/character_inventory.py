@@ -29,6 +29,7 @@ from schemas.character_requests import (
     TransferItemRequest,
     UseItemRequest,
     WeaponBondRequest,
+    PactTomeReplacementRequest,
     RecallWeaponRequest,
     HeldItemRequest,
     HolySymbolRequest,
@@ -39,6 +40,17 @@ from schemas.game_responses import AmmoUpdateResult, GoldUpdateResult
 from services.shop_pricing_service import build_shop_inventory
 
 router = APIRouter(prefix="/characters", tags=["characters"])
+
+
+@router.post('/{character_id}/pact-tome/replacement')
+@campaign_character_write()
+async def replace_pact_tome(character_id: str, req: PactTomeReplacementRequest,
+        db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    from models import Session
+    from services.pact_tome_lifecycle_service import conduct_replacement
+    char = await _load_character_or_404(db, character_id, user_id=user_id, write=True)
+    session = await db.get(Session, char.session_id) if char.session_id else None
+    return await conduct_replacement(db, session, char, req)
 
 
 @router.post('/{character_id}/weapon-grip')

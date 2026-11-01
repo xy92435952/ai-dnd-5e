@@ -36,6 +36,7 @@ function formatRestCharacterSummary(character, restType) {
   ]
   if (character.ineligible_reason) parts.push(character.ineligible_reason)
   if (character.weapon_bond) parts.push(`${character.weapon_bond.status === 'completed' ? '武器绑定已完成' : '武器绑定未完成'}：${character.weapon_bond.name}`)
+  if (character.pact_tome_replacement) parts.push(character.pact_tome_replacement.status === 'completed' ? '影之书已重造，旧书已销毁' : '影之书重造未完成')
   if (restType === 'short') {
     if (character.ordinary_healing_blocked) {
       parts.push('普通治疗无法复活')

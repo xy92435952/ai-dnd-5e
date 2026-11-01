@@ -7,8 +7,8 @@ import { buildCharacterCreateModel } from '../../utils/characterCreate'
 import { getPlayerAvailableSpells } from '../../utils/combat'
 import { createCharacterCommands } from '../../api/characterCommands'
 
-const { learn } = vi.hoisted(() => ({ learn: vi.fn() }))
-vi.mock('../../api/client', () => ({ charactersApi: { learnPactTome: learn } }))
+const { learn, replace } = vi.hoisted(() => ({ learn: vi.fn(), replace: vi.fn() }))
+vi.mock('../../api/client', () => ({ charactersApi: { learnPactTome: learn, replacePactTome: replace } }))
 const options = { pact_tome_rules: { level:3, cantrips:['Fire Bolt','Sacred Flame','Mending','Toll the Dead'] },
   spell_source_catalog:{ 'Toll the Dead':{books:['XGE']} },
   starting_spell_progression:{Warlock:{3:{cantrips:2,spells:4}}} }
@@ -17,6 +17,48 @@ const hero={id:'tome',char_class:'Warlock',level:3,spell_source_policy:{allowed_
 beforeEach(()=>vi.clearAllMocks())
 
 describe('2014 Tome choices and recovery',()=>{
+  const missing = {...hero,session_id:'campaign',derived:{pact_tome:{eligible:true,
+    selected:['Fire Bolt','Sacred Flame','Mending'],book_present:false,book_id:'original',book_state:'ash'}}}
+  it.each([['重造影之书（1小时）','ritual'],['随下次休息重造','during_rest']])('binds %s to the original book',async(label,mode)=>{
+    const changed=vi.fn()
+    replace.mockResolvedValue({character_snapshot:{...missing,updated:true},narration:'原请求已完成'})
+    render(<PactTomeLearningPanel character={missing} options={options} onChanged={changed} onError={vi.fn()} />)
+    expect(screen.getByText(/复活后需要重新举行仪式/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button',{name:label}))
+    await waitFor(()=>expect(changed).toHaveBeenCalledWith({...missing,updated:true}))
+    expect(replace).toHaveBeenCalledExactlyOnceWith('tome',{book_id:'original',mode})
+    expect(screen.getByRole('status')).toHaveTextContent('原请求已完成')
+  })
+  it('cancels a scheduled ceremony without offering an overlapping ritual',async()=>{
+    replace.mockResolvedValue({character_snapshot:missing})
+    render(<PactTomeLearningPanel character={{...missing,derived:{pact_tome:{...missing.derived.pact_tome,replacement_scheduled:true}}}}
+      options={options} onChanged={vi.fn()} onError={vi.fn()} />)
+    expect(screen.queryByRole('button',{name:'重造影之书（1小时）'})).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button',{name:'取消重造安排'}))
+    await waitFor(()=>expect(replace).toHaveBeenCalledExactlyOnceWith('tome',{book_id:'original',mode:'cancel'}))
+  })
+  it.each(['unbound','combat','pending','blocked'])('blocks new ceremonies while %s',mode=>{
+    render(<PactTomeLearningPanel character={{...missing,session_id:mode==='unbound'?null:'campaign',
+      command_context:{combat_active:mode==='combat'},pending_activity_command:mode==='pending'?{}:null}}
+      options={options} blocked={mode==='blocked'} />)
+    expect(screen.getByRole('button',{name:'重造影之书（1小时）'})).toBeDisabled()
+    expect(screen.getByRole('button',{name:'随下次休息重造'})).toBeDisabled()
+  })
+  it('restores the original replacement command from the server after storage loss',async()=>{
+    const mem=new Map(); const storage={getItem:k=>mem.get(k)||null,setItem:(k,v)=>mem.set(k,v),removeItem:k=>mem.delete(k)}
+    const saved={method:'post',path:'pact-tome/replacement',body:{book_id:'original',mode:'ritual',request_id:'original-request',expected_session_revision:3},
+      activity:{id:'activity',kind:'pact_tome',remaining_seconds:3552}}
+    const api={get:vi.fn().mockResolvedValueOnce({...missing,pending_activity_command:saved}).mockResolvedValue(missing),
+      post:vi.fn().mockRejectedValueOnce({status:503}).mockResolvedValue({status:'completed'})}
+    const commands=createCharacterCommands(api,()=>storage)
+    await commands.restorePending('tome')
+    expect(api.post).not.toHaveBeenCalled()
+    await expect(commands.recover('tome')).rejects.toMatchObject({status:503})
+    await createCharacterCommands(api,()=>storage).recover('tome')
+    expect(api.post.mock.calls[0]).toEqual(['/characters/tome/pact-tome/replacement',saved.body])
+    expect(api.post.mock.calls[1]).toEqual(api.post.mock.calls[0])
+    expect(commands.pending('tome')).toBeNull()
+  })
   it('shows unresolved casting restrictions before committing a learning choice',()=>{
     const plan=pactTomePlan('Warlock',3,['Fire Bolt','Sacred Flame','Mending'],{
       ...options,pact_tome_rules:{...options.pact_tome_rules,unavailable:{Mending:'测试中的未核实成分'}}})

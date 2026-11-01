@@ -8,7 +8,7 @@ class ExplorationActivity(BaseModel):
     id: str = Field(min_length=1, max_length=100)
     character_id: str = Field(min_length=1, max_length=100)
     request_id: str = Field(min_length=1, max_length=100)
-    kind: Literal['observation', 'preparation', 'narrative', 'weapon_bond']
+    kind: Literal['observation', 'preparation', 'narrative', 'weapon_bond', 'pact_tome']
     fingerprint: str
     context: dict = Field(default_factory=dict)
     original_command: dict | None = None
@@ -30,7 +30,7 @@ class ExplorationActivity(BaseModel):
 
 class ExplorationActivitySummary(BaseModel):
     id: str
-    kind: Literal['observation', 'preparation', 'narrative', 'weapon_bond']
+    kind: Literal['observation', 'preparation', 'narrative', 'weapon_bond', 'pact_tome']
     character_id: str
     elapsed_seconds: int = Field(ge=0)
     remaining_seconds: int = Field(ge=0)
@@ -38,7 +38,7 @@ class ExplorationActivitySummary(BaseModel):
 
 class PendingActivityCommand(BaseModel):
     method: Literal['post', 'patch']
-    path: Literal['know-your-enemy', 'prepared-spells', 'narrative-activity', 'weapon-bond']
+    path: Literal['know-your-enemy', 'prepared-spells', 'narrative-activity', 'weapon-bond', 'pact-tome/replacement']
     body: dict
     activity: ExplorationActivitySummary
 
