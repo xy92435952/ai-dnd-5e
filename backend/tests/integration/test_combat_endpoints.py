@@ -519,11 +519,13 @@ async def test_legendary_action_attack_can_prompt_shield_before_damage(boss_wind
     assert reaction.status_code == 200, reaction.text
     reaction_body = reaction.json()
     assert reaction_body["reaction_effect"]["damage_prevented"] == 8
-    assert reaction_body["reaction_effect"]["hp_restored"] == 0
+    incoming = reaction_body["reaction_effect"]["incoming_attack"]
+    assert incoming["damage"] == 0
+    assert incoming["damage_application"]["hp_before"] == incoming["damage_application"]["hp_after"] == 20
     assert reaction_body["dice_result"]["type"] == "reaction"
     assert reaction_body["dice_result"]["reaction_type"] == "shield"
     assert reaction_body["dice_result"]["damage_prevented"] == 8
-    assert reaction_body["dice_result"]["hp_restored"] == 0
+    assert reaction_body["dice_result"]["incoming_attack"] == incoming
     assert reaction_body["special_action"] == reaction_body["dice_result"]
     assert reaction_body["target_state"]["hp_current"] == 20
 
@@ -5730,7 +5732,7 @@ async def test_ready_cantrip_trigger_broadcasts_multiplayer_saved_resolution(
         },
     )
     assert ready_response.status_code == 200, ready_response.text
-    assert ready_response.json()["remaining_slots"] is None
+    assert ready_response.json()["remaining_slots"] == {}
     assert ready_response.json()["ready_action"].get("slot_already_consumed") is not True
 
     end_response = await client.post(
@@ -5926,7 +5928,7 @@ async def test_ready_spell_attack_trigger_broadcasts_multiplayer_saved_resolutio
         },
     )
     assert ready_response.status_code == 200, ready_response.text
-    assert ready_response.json()["remaining_slots"] is None
+    assert ready_response.json()["remaining_slots"] == {}
     assert ready_response.json()["ready_action"].get("slot_already_consumed") is not True
 
     end_response = await client.post(
@@ -8189,7 +8191,7 @@ async def test_ai_spell_can_be_counterspelled_before_effect_resolves(combat_reac
     flag_modified(ai_turn_combat, "entity_positions")
     sample_character.char_class = "Wizard"
     sample_character.level = 5
-    sample_character.known_spells = ["反制法术"]
+    sample_character.known_spells = sample_character.prepared_spells = ["反制法术"]
     sample_character.spell_slots = {"3rd": 1}
     sample_character.hp_current = 12
     sample_character.derived = {
@@ -8237,13 +8239,13 @@ async def test_ai_spell_can_be_counterspelled_before_effect_resolves(combat_reac
     )
     assert reaction.status_code == 200, reaction.text
     reaction_body = reaction.json()
-    assert reaction_body["reaction_effect"]["spell_cancelled"] is True
-    assert reaction_body["reaction_effect"]["slot_used"] == "3rd"
-    assert reaction_body["dice_result"]["type"] == "reaction"
-    assert reaction_body["dice_result"]["reaction_type"] == "counterspell"
-    assert reaction_body["dice_result"]["spell_cancelled"] is True
-    assert reaction_body["dice_result"]["slot_used"] == "3rd"
-    assert reaction_body["special_action"] == reaction_body["dice_result"]
+    assert reaction_body["damage"] == 0 and reaction_body["reaction_resolved"]
+    dice = reaction_body["spell_result"]["dice"]
+    assert dice["counterspelled"] and dice["cancelled"]
+    paid = [event for event in dice["counterspell_events"] if event["kind"] == "paid"]
+    assert len(paid) == 1 and paid[0]["caster_id"] == sample_character.id
+    assert paid[0]["slot_key"] == "3rd"
+    assert reaction_body["remaining_slots"] == {"3rd": 0}
     assert reaction_body["lair_action_prompt"] is None
     prompt = reaction_body["legendary_action_prompt"]
     assert prompt["trigger"] == "legendary_action"
@@ -8283,7 +8285,7 @@ async def test_declined_counterspell_resumes_pending_ai_spell(combat_reaction_in
     flag_modified(sample_session, "game_state")
     sample_character.char_class = "Wizard"
     sample_character.level = 5
-    sample_character.known_spells = ["Counterspell"]
+    sample_character.known_spells = sample_character.prepared_spells = ["Counterspell"]
     sample_character.spell_slots = {"3rd": 1}
     sample_character.hp_current = 12
     await db_session.commit()
@@ -8314,7 +8316,9 @@ async def test_declined_counterspell_resumes_pending_ai_spell(combat_reaction_in
     )
     assert decline.status_code == 200, decline.text
 
-    resumed = await client.post(f"/game/combat/{sample_session.id}/ai-turn", headers=headers)
+    # The choice finishes the original cast; a network retry must name that old turn.
+    resumed = await client.post(f"/game/combat/{sample_session.id}/ai-turn", headers=headers,
+        json={"combat_id": ai_turn_combat.id, "expected_turn_token": "1:0:orc-1"})
     assert resumed.status_code == 200, resumed.text
     resumed_body = resumed.json()
     assert resumed_body["damage"] > 0
@@ -8449,6 +8453,7 @@ async def test_counterspell_prompt_falls_back_to_party_caster_when_target_cannot
         },
         hp_current=8,
         known_spells=["Counterspell"],
+        prepared_spells=["Counterspell"],
         spell_slots={"3rd": 1},
         is_player=False,
     )
@@ -8471,6 +8476,10 @@ async def test_counterspell_prompt_falls_back_to_party_caster_when_target_cannot
     sample_character.known_spells = []
     sample_character.spell_slots = {}
     sample_character.hp_current = 12
+    await db_session.flush()
+    from services.character_control_service import set_character_control
+    set_character_control(sample_session, wizard, user_id=sample_user.id)
+    ai_turn_combat.entity_positions = {**ai_turn_combat.entity_positions, wizard.id: {"x": 4, "y": 5}}
     await db_session.commit()
 
     async def fake_get_ai_decision(**kwargs):
@@ -8492,7 +8501,7 @@ async def test_counterspell_prompt_falls_back_to_party_caster_when_target_cannot
     assert prompt_body["target_id"] == sample_character.id
     assert prompt_body["player_can_react"] is True
     assert prompt_body["reaction_prompt"]["reactor_character_id"] == wizard.id
-    assert prompt_body["reaction_prompt"]["spell_target_id"] == sample_character.id
+    assert prompt_body["reaction_prompt"]["caster_id"] == enemy["id"]
 
     await db_session.refresh(ai_turn_combat)
     assert "pending_spell_reaction" not in ai_turn_combat.turn_states.get(sample_character.id, {})
@@ -8520,7 +8529,7 @@ async def test_counterspell_prompt_is_not_offered_beyond_60ft(
     flag_modified(sample_session, "game_state")
     sample_character.char_class = "Wizard"
     sample_character.level = 5
-    sample_character.known_spells = ["Counterspell"]
+    sample_character.known_spells = sample_character.prepared_spells = ["Counterspell"]
     sample_character.spell_slots = {"3rd": 1}
     sample_character.hp_current = 12
     ai_turn_combat.entity_positions = {
@@ -8577,7 +8586,7 @@ async def test_counterspell_reaction_rechecks_range_before_consuming_slot(combat
     flag_modified(sample_session, "game_state")
     sample_character.char_class = "Wizard"
     sample_character.level = 5
-    sample_character.known_spells = ["Counterspell"]
+    sample_character.known_spells = sample_character.prepared_spells = ["Counterspell"]
     sample_character.spell_slots = {"3rd": 1}
     sample_character.hp_current = 12
     ai_turn_combat.entity_positions = {
@@ -8615,14 +8624,22 @@ async def test_counterspell_reaction_rechecks_range_before_consuming_slot(combat
         json=await combat_reaction_intent(sample_session.id, {'reaction_type': 'counterspell', 'target_id': enemy['id'], 'character_id': sample_character.id}),
     )
 
-    assert reaction.status_code == 400, reaction.text
-    assert "out of range" in reaction.text
+    assert reaction.status_code == 409, reaction.text
+    assert "60尺" in reaction.text
     await db_session.refresh(sample_character)
     await db_session.refresh(ai_turn_combat)
     await db_session.refresh(sample_session)
     assert sample_character.spell_slots["3rd"] == 1
-    assert sample_session.game_state["enemies"][0]["spell_slots"]["1st"] == 1
+    assert sample_session.game_state["enemies"][0]["spell_slots"]["1st"] == 0
     assert ai_turn_combat.turn_states[sample_character.id]["pending_spell_reaction"]["spell_name"] == "魔法飞弹"
+    declined = await client.post(f"/game/combat/{sample_session.id}/reaction", headers=headers,
+        json=await combat_reaction_intent(sample_session.id,
+            {'reaction_type': 'decline', 'character_id': sample_character.id}))
+    assert declined.status_code == 200 and declined.json()['damage'] > 0, declined.text
+    await db_session.refresh(sample_character)
+    await db_session.refresh(ai_turn_combat)
+    assert sample_character.spell_slots['3rd'] == 1
+    assert not ai_turn_combat.turn_states[sample_character.id]['reaction_used']
 
 
 async def test_concurrent_ai_turn_with_same_token_only_advances_once(
@@ -9014,7 +9031,10 @@ async def test_ai_fire_attack_offers_absorb_elements_and_reaction_prevents_half_
     assert reaction.status_code == 200, reaction.text
     reaction_body = reaction.json()
     assert reaction_body["reaction_effect"]["damage_prevented"] == 5
-    assert reaction_body["reaction_effect"]["hp_restored"] == 0
+    incoming = reaction_body["reaction_effect"]["incoming_attack"]
+    assert incoming["damage"] == 4
+    assert incoming["damage_application"]["hp_before"] == 12
+    assert incoming["damage_application"]["hp_after"] == 8
     assert reaction_body["reaction_effect"]["damage_dice"] == "1d6"
 
     await db_session.refresh(sample_character)
@@ -9214,7 +9234,10 @@ async def test_attack_reaction_resolution_surfaces_deferred_lair_action_prompt(c
     )
     assert reaction.status_code == 200, reaction.text
     reaction_body = reaction.json()
-    assert reaction_body["reaction_effect"]["hp_restored"] == 0
+    incoming = reaction_body["reaction_effect"]["incoming_attack"]
+    assert incoming["damage"] == 4
+    assert incoming["damage_application"]["hp_before"] == 12
+    assert incoming["damage_application"]["hp_after"] == 8
     assert reaction_body["lair_action_prompt"] is None
     continued = await client.post(f"/game/combat/{sample_session.id}/ai-turn", headers=headers)
     assert continued.status_code == 200, continued.text
@@ -9303,7 +9326,10 @@ async def test_duplicate_absorb_elements_reaction_is_idempotent(combat_reaction_
     payload = await combat_reaction_intent(sample_session.id, payload)
     first = await client.post(f"/game/combat/{sample_session.id}/reaction", headers=headers, json=payload)
     assert first.status_code == 200, first.text
-    assert first.json()["reaction_effect"]["hp_restored"] == 0
+    incoming = first.json()["reaction_effect"]["incoming_attack"]
+    assert incoming["damage"] == 4
+    assert incoming["damage_application"]["hp_before"] == 12
+    assert incoming["damage_application"]["hp_after"] == 8
 
     await db_session.refresh(sample_character)
     hp_after_first = sample_character.hp_current
@@ -11211,8 +11237,8 @@ async def test_spell_attack_roll_critical_hit_doubles_damage_dice(
     assert spell_roll.status_code == 200, spell_roll.text
     roll_data = spell_roll.json()
     assert roll_data["spell_attack_required"] is True
-    assert roll_data["hit"] is True
-    assert roll_data["is_crit"] is True
+    assert roll_data["hit"] is None and roll_data["attack_roll"] is None
+    assert roll_data["is_crit"] is None
 
     confirm = await client.post(
         f"/game/combat/{sample_session.id}/spell-confirm",
@@ -11221,6 +11247,8 @@ async def test_spell_attack_roll_critical_hit_doubles_damage_dice(
     )
     assert confirm.status_code == 200, confirm.text
     data = confirm.json()
+    assert data["dice_result"]["attack"]["hit"] is True
+    assert data["dice_result"]["attack"]["is_crit"] is True
     assert data["damage"] == 14
     assert data["dice_detail"]["crit_extra"] == 6
     assert data["target_new_hp"] == 16
@@ -11256,7 +11284,7 @@ async def test_spell_attack_roll_miss_consumes_action_without_damage(
     assert spell_roll.status_code == 200, spell_roll.text
     roll_data = spell_roll.json()
     assert roll_data["spell_attack_required"] is True
-    assert roll_data["hit"] is False
+    assert roll_data["hit"] is None and roll_data["attack_roll"] is None
 
     combat_server_dice(damage=[8])
     confirm = await client.post(
@@ -11266,6 +11294,7 @@ async def test_spell_attack_roll_miss_consumes_action_without_damage(
     )
     assert confirm.status_code == 200, confirm.text
     data = confirm.json()
+    assert data["dice_result"]["attack"]["hit"] is False
     assert data["damage"] == 0
     assert data["target_new_hp"] is None
     assert data["turn_state"]["action_used"] is True
@@ -11305,9 +11334,13 @@ async def test_spell_attack_roll_response_uses_second_d20_for_disadvantage(
 
     assert spell_roll.status_code == 200, spell_roll.text
     roll_data = spell_roll.json()
-    attack_roll = roll_data["attack_roll"]
     assert roll_data["spell_attack_required"] is True
-    assert roll_data["hit"] is False
+    assert roll_data["hit"] is None and roll_data["attack_roll"] is None
+    confirm_body = {"pending_spell_id": roll_data["pending_spell_id"]}
+    confirm = await client.post(f"/game/combat/{sample_session.id}/spell-confirm", headers=headers, json=confirm_body)
+    assert confirm.status_code == 200, confirm.text
+    attack_roll = confirm.json()["dice_result"]["attack"]
+    assert attack_roll["hit"] is False
     assert attack_roll["d20"] == 4
     assert attack_roll["d20_rolls"] == [18, 4]
     assert attack_roll["selected_d20"] == 4
@@ -11317,9 +11350,10 @@ async def test_spell_attack_roll_response_uses_second_d20_for_disadvantage(
     assert attack_roll["disadvantage"] is True
     assert attack_roll["roll_state"] == "disadvantage"
     assert attack_roll["disadvantage_sources"] == ["attacker poisoned", "close range"]
-    pending = roll_data["turn_state"]["pending_spell"]
-    assert pending["attack_roll"]["d20_rolls"] == [18, 4]
-    assert pending["attack_roll"]["d20_selection"] == "disadvantage"
+    replay = await client.post(f"/game/combat/{sample_session.id}/spell-confirm", headers=headers, json=confirm_body)
+    assert replay.status_code == 200 and replay.json() == confirm.json()
+    await db_session.refresh(sample_session)
+    assert sample_session.game_state["enemies"][0]["hp_current"] == 30
 
 
 async def test_spell_roll_then_confirm_aoe_control_applies_condition_durations(
