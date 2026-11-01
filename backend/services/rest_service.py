@@ -217,6 +217,16 @@ async def take_party_rest(*, db, session, user_id: str, rest_type: str, request:
         await stop_casting_for_activity(db, session, character, activity='rest')
     timing, expired_by_character, bonds, tomes = await _advance_rest_clock(db, session, party, plan, interrupted=interrupted)
     interrupted = interrupted or timing["interrupted"]
+    # End every eligible caster before resetting any recipient's resources.
+    # Source cleanup may also update gameplay state; read the final state below.
+    if rest_type == 'long' and not interrupted:
+        from services.combat_concentration_end_service import end_concentration_for_character
+        for character in party:
+            if character.id not in ineligible and character.concentration:
+                ended = await end_concentration_for_character(db, session, character, reason='long_rest')
+                for update in ended.concentration_effect_updates:
+                    if update['target_id'] in expired_by_character:
+                        expired_by_character[update['target_id']].extend(update.get('removed_conditions', []))
     state = read_gameplay_state(session)
     results = []
     conditions = effective_rest_conditions(session, state)
@@ -226,9 +236,6 @@ async def take_party_rest(*, db, session, user_id: str, rest_type: str, request:
             result = _interrupted_rest_result(character, rest_type)
             result["ineligible_reason"] = ineligible.get(character.id)
         else:
-            if rest_type == "long" and character.concentration:
-                from services.combat_concentration_effect_service import set_concentration_with_cleanup
-                await set_concentration_with_cleanup(db, session, character, None)
             result = _apply_rest_to_character(
                 character, rest_type, hit_dice_to_spend=plan.hit_dice.get(character.id, 0),
                 reduce_exhaustion=conditions.food_available and conditions.water_available,

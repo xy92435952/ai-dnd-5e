@@ -410,6 +410,13 @@ def _long_rest_class_resources(character, cls_key: str) -> dict:
     resources.update(_rest_calculated_resource_values(character, cls_key))
     for key in LONG_REST_TRANSIENT_RESOURCE_FLAGS:
         resources.pop(key, None)
+    # Surviving effects belong to their sources, not to the recipient's rest.
+    # Keep the closed concentration identity so stale decisions remain stale.
+    from services.combat_concentration_effect_service import CONDITION_SOURCES_KEY
+    from services.concentration_identity_service import INSTANCE_KEY
+    for key in (CONDITION_SOURCES_KEY, INSTANCE_KEY):
+        if key in (character.class_resources or {}):
+            resources[key] = deepcopy(character.class_resources[key])
     from services.subclass_choice_service import preserve_learned_resources
     return preserve_learned_resources(character, resources)
 
