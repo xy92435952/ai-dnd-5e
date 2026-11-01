@@ -12,7 +12,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from models import Character
 from services.gameplay_domain import read_gameplay_state, write_gameplay_state
-from services.mending_target_service import _items, _touch, unavailable
+from services.mending_target_service import _physical_items, _nodes, _exposed, _validate_attachment, _touch, unavailable
 from services.banishment_world_service import present_in_scene
 
 
@@ -27,15 +27,16 @@ async def _inventory_locations(db, session, identity, item_id):
         return item.get('physical_part_id') == identity or item_id is not None and item.get('instance_id') == item_id
     for owner in owners:
         equipment = owner.get('equipment', {}) if isinstance(owner, dict) else owner.equipment or {}
-        for bucket, index, item in _items(equipment or {}):
+        for bucket, index, nested, item, root in _physical_items(equipment or {}):
             if matches(item):
-                found.append((item, owner, bucket, index, None, None))
+                found.append((item, owner, bucket, index, None, None, nested, root))
     for pool in ('ground_items', WORLD_WEAPONS, THROWN_RECOVERY_POOL_KEY):
         entries = (state.get(pool) or {}).get('items', []) if pool == THROWN_RECOVERY_POOL_KEY else state.get(pool) or []
         for index, entry in enumerate(entries):
-            item = entry.get('item') or {}
-            if entry.get('status') == 'available' and matches(item):
-                found.append((item, None, None, index, pool, entry))
+            root = entry.get('item') or {}
+            for nested, item in _nodes(root):
+                if entry.get('status') == 'available' and matches(item):
+                    found.append((item, None, None, index, pool, entry, nested, root))
     return found
 
 
@@ -60,19 +61,23 @@ async def resolve_part(db, session, caster, identity, *, target=None, require_to
         return entity, None
     if len(found) != 1:
         unavailable()
-    item, owner, bucket, index, pool, entry = found[0]
+    item, owner, bucket, index, pool, entry, nested, root = found[0]
+    _validate_attachment(root, nested)
+    # Consuming a parent must not delete an attached object (including the target).
+    if isinstance(item.get('holy_symbol'), dict):
+        unavailable()
     if (item.get('instance_id') != part.item_id or item.get('physical_part_id') != identity
             or type(item.get('quantity', 1)) is not int or item.get('quantity', 1) != 1):
         unavailable()
     if require_touch:
-        if item.get('inaccessible') is True:
+        if item.get('inaccessible') is True or root.get('inaccessible') is True:
             unavailable()
         if owner is not None:
             owner_id = str(owner.get('id')) if isinstance(owner, dict) else str(owner.id)
             if not present_in_scene(owner, session):
                 unavailable()
             if owner_id != str(caster.id):
-                if not (item.get('held') is True or item.get('exposed') is True):
+                if not (_exposed(bucket, root) if nested else item.get('held') is True or item.get('exposed') is True):
                     unavailable()
                 await _touch(db, session, caster, owner_id, range_feet=range_feet)
                 # A hidden carrier's inventory is not revealed by guessing a part.
@@ -105,16 +110,22 @@ async def join_parts(db, session, caster, target, identities, *, range_feet=5):
     for identity in identities:
         entity, located = await resolve_part(db, session, caster, identity, target=target, range_feet=range_feet)
         if located:
-            _, owner, bucket, index, pool, _ = located
+            _, owner, bucket, index, pool, _, nested, _ = located
             if pool:
                 raw = deepcopy(session.game_state)
                 entries = raw[pool]
-                entries.pop(index)
+                if nested:
+                    entries[index]['item'].pop(nested)
+                else:
+                    entries.pop(index)
                 session.game_state = raw
                 flag_modified(session, 'game_state')
             else:
                 equipment = deepcopy(owner.get('equipment', {}) if isinstance(owner, dict) else owner.equipment)
-                if index is None:
+                if nested:
+                    root = equipment[bucket] if index is None else equipment[bucket][index]
+                    root.pop(nested)
+                elif index is None:
                     equipment[bucket] = None
                 else:
                     equipment[bucket].pop(index)

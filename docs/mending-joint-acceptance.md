@@ -20,7 +20,7 @@
 | 普通五职业、第三施法者、魔法学徒 | admission 的五种专长来源与骑士；mending_focus 的牧师/德鲁伊/吟游诗人真实初始装备；Wizard/Sorcerer材料与来源单元 | 路径分别有证据；不能把单元等同各职业完整建角验收 |
 | 有效材料、法器、满手、佩戴与盾徽 | unit/test_mending_focus.py、unit/test_holy_symbol.py、integration/test_holy_symbol.py | 已验当前列明法器；特殊来源和其他变体仍有缺口 |
 | 物品、世界物件、构装、破损尺寸和无HP收益 | integration/test_mending_executor.py、test_mending_targets.py、test_construct_mending.py | 已验可信身份与当前二维位置模型 |
-| 散片、转交、落地/拾取、重入不重生 | integration/test_mending_fragments.py、test_mending_targets.py | 已验对应真实物品路径；盾上嵌套圣徽见待办 |
+| 散片、转交、落地/拾取、重入不重生 | integration/test_mending_fragments.py、test_mending_targets.py；第69批test_mending_nested_symbols.py | 已验对应真实物品路径；嵌套圣徽独立目标/拆装/精确合并已验，详见独立报告 |
 | 施法中目标离开、最后触及、世界事件移除 | targets 的 move_away、final_world_event、external_item 等用例 | 已验；不把同场景当可触及 |
 | 十轮、额外动作、共享时间、战斗进出 | integration/test_long_casting_actions.py、test_long_casting_clock.py、test_ai_long_casting.py | 已验现有六秒约定 |
 | 专注结束、中断、重新开始与旧终态 | integration/test_long_casting_lifecycle.py；本批 acceptance 的 state_change/rage | 已验，旧请求不复活、不取消后来施法 |
@@ -44,11 +44,11 @@
 | 1（已完成本路径） | 第66批正式学习，第67批远程/精妙长施法、一次术法点、30尺/成分替换、M反制、复验、旧请求及UI恢复已验 | 当前只覆盖修复术；距离沿用二维网格与独立高度差。其他超魔法术与完整几何不借此签收；继续第2项 |
 | 2（基础已接，来源仍待续） | 第68批接已核实基础职业/生命/英勇/咒剑/明确山地矮人的实际熟练；开始/预览/续行、换装即时中断、AI/回执恢复已验，详见[mending-armor-acceptance.md](mending-armor-acceptance.md) | 战争/自然/风暴/剑术额外授予仍待2014正文核验，兼职业/护甲专长和正式穿脱耗时未接；旧盾牌状态语义仍需统一，不能标全部护甲规则完成 |
 | 3 | 种族戏法、书契、魔法奥秘/多职业的正式来源闭环没有联合证据；当前已学列表可能只有结果名 | 分别审查创建/成长/保存/来源与法器资格；扩展职业来源仍按原Goal边界，不自动豁免、不伪造历史来源 |
-| 4 | 新盾徽对象嵌套在shield.holy_symbol；mending_target_service._items只遍历顶层物品 | 能直接修补有可信破损的挂载圣徽，身份随拆卸/转交仍唯一；不能先要求玩家拆下来以掩盖目标缺口 |
+| 4（现有盾徽结构已验） | 第69批候选、真实定位和精确写回识别holy_symbol；32新增含拆装/转交、散片、故障/重放、AI与正式多人接手，桌面/390px重启恢复已验，详见[mending-nested-symbol-acceptance.md](mending-nested-symbol-acceptance.md) | 可直接修补可信破损挂载圣徽，身份随拆装/转交保持；不含任意容器递归、完整感官或正式装配耗时，不据此签收完整修复术 |
 | 5 | 目标可感知、盲触及和复杂三维几何目前采用保守二维/可见资格 | 逐项确认用户既定少量自订规则接受边界；明确合法目标与隐藏信息隔离，不能把不可见一律判为不可触及或宣称完整感官 |
 | 6 | 本批状态修复只覆盖修复术；rage入口立即清理长施法hold，尚未在这里重构所有普通专注法术及返场父链 | 留在共用施法/专注退出清单；不能据本批称所有狂暴和大德鲁伊法术已完成 |
 
-第68批后继续第2项剩余来源核验及第3–4项；目标/感官边界随相关公共基础处理。修复术完整签收仍须消除适用缺口，E00-4c/d与E01–E13继续保留，不能因为本文完成而跳到F/G。M34/82、完整0/135保持；其他134项、57项扩展和三书101子职/高环范围不减。下方浏览器样本和上方1125项统计保留第65批历史边界，第67/68批新增证据见独立验收文档。
+第69批完成第4项当前附着结构，继续第2项剩余来源核验及第3项特殊学习；目标/感官边界随相关公共基础处理。修复术完整签收仍须消除适用缺口，E00-4c/d与E01–E13继续保留，不能因为本文完成而跳到F/G。M34/82、完整0/135保持；其他134项、57项扩展和三书101子职/高环范围不减。下方浏览器样本和上方1125项统计保留第65批历史边界，第67–69批新增证据见独立验收文档。
 
 ## 本批浏览器样本说明
 

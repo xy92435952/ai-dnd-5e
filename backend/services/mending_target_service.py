@@ -37,6 +37,32 @@ def _items(equipment):
             yield bucket, None, equipment[bucket]
 
 
+def _nodes(item):
+    """Only the supported physical attachment, not arbitrary JSON containers."""
+    if not isinstance(item, dict):
+        return
+    yield None, item
+    if isinstance(item.get('holy_symbol'), dict):
+        yield 'holy_symbol', item['holy_symbol']
+
+
+def _physical_items(equipment):
+    for bucket, index, root in _items(equipment):
+        for nested, item in _nodes(root):
+            yield bucket, index, nested, item, root
+
+
+def _exposed(bucket, root):
+    return (root.get('held') is True or root.get('exposed') is True
+            or bucket in ('armor', 'shield', 'weapons') and root.get('equipped') is not False)
+
+
+def _validate_attachment(root, nested):
+    # One child cannot identify which member of a stack of shields is repaired.
+    if nested and (type(root.get('quantity', 1)) is not int or root.get('quantity', 1) != 1):
+        unavailable()
+
+
 @dataclass
 class LocatedBreak:
     name: str
@@ -47,6 +73,7 @@ class LocatedBreak:
     index: int | None = None
     pool: str | None = None
     world_id: str | None = None
+    nested: str | None = None
 
     def repair(self, session):
         self.fracture.repaired = True
@@ -58,12 +85,17 @@ class LocatedBreak:
         elif self.pool:
             state = deepcopy(session.game_state or {})
             entries = state[self.pool]['items'] if self.pool == THROWN_RECOVERY_POOL_KEY else state[self.pool]
-            entries[self.index]['item']['physical_damage'] = damage
+            item = entries[self.index]['item']
+            if self.nested:
+                item = item[self.nested]
+            item['physical_damage'] = damage
             session.game_state = state
             flag_modified(session, 'game_state')
         else:
             equipment = deepcopy(self.owner.get('equipment', {}) if isinstance(self.owner, dict) else self.owner.equipment)
             item = equipment[self.bucket] if self.index is None else equipment[self.bucket][self.index]
+            if self.nested:
+                item = item[self.nested]
             item['physical_damage'] = damage
             if isinstance(self.owner, dict):
                 enemies = deepcopy((session.game_state or {}).get('enemies') or [])
@@ -213,32 +245,36 @@ async def _locate_target(db, session, caster, target, *, require_touch=True, ran
     found = []
     for owner in [*party, *(state.get('enemies') or [])]:
         equipment = owner.get('equipment', {}) if isinstance(owner, dict) else owner.equipment or {}
-        for bucket, index, item in _items(equipment or {}):
+        for bucket, index, nested, item, root in _physical_items(equipment or {}):
             if item.get('instance_id') == target.item_id:
-                found.append((item, owner, bucket, index, None, None))
+                found.append((item, owner, bucket, index, None, None, nested, root))
     for pool in ('ground_items', WORLD_WEAPONS, THROWN_RECOVERY_POOL_KEY):
         entries = (state.get(pool) or {}).get('items', []) if pool == THROWN_RECOVERY_POOL_KEY else state.get(pool) or []
         for index, entry in enumerate(entries):
-            item = entry.get('item') or {}
-            if entry.get('status') == 'available' and item.get('instance_id') == target.item_id:
-                found.append((item, None, None, index, pool, entry))
+            root = entry.get('item') or {}
+            for nested, item in _nodes(root):
+                if entry.get('status') == 'available' and item.get('instance_id') == target.item_id:
+                    found.append((item, None, None, index, pool, entry, nested, root))
     if len(found) != 1:
         unavailable()
-    item, owner, bucket, index, pool, entry = found[0]
+    item, owner, bucket, index, pool, entry, nested, root = found[0]
+    _validate_attachment(root, nested)
     if type(item.get('quantity', 1)) is not int or item.get('quantity', 1) != 1:
         unavailable()
     damage, fracture = _fracture(item.get('physical_damage'), target.break_id)
     if require_touch:
-        if item.get('inaccessible') is True:
+        if item.get('inaccessible') is True or root.get('inaccessible') is True:
             unavailable()
         if owner is not None:
             identity = str(owner.get('id')) if isinstance(owner, dict) else str(owner.id)
             if not present_in_scene(owner, session):
                 unavailable()
             if identity != str(caster.id):
-                exposed = (bucket in ('armor', 'shield', 'weapons') and item.get('equipped') is not False
-                    or item.get('held') is True or item.get('exposed') is True)
-                if not exposed:
+                if not _exposed(bucket, root):
+                    unavailable()
+                from services.dnd_rules import normalize_conditions
+                conditions = owner.get('conditions', []) if isinstance(owner, dict) else owner.conditions or []
+                if {'hidden', 'invisible'}.intersection(normalize_conditions(conditions)):
                     unavailable()
                 await _touch(db, session, caster, identity, range_feet=range_feet)
         else:
@@ -249,4 +285,7 @@ async def _locate_target(db, session, caster, target, *, require_touch=True, ran
                 unavailable()
             # Thrown recovery and merchant records have no trustworthy touch point.
             await _touch(db, session, caster, str(entry.get('id')), ground=entry, range_feet=range_feet)
-    return LocatedBreak(item.get('name', '物品'), damage, fracture, owner, bucket, index, pool)
+    name = item.get('name', '物品')
+    if nested:
+        name = f'{name}（{root.get("name", "盾牌")}上）'
+    return LocatedBreak(name, damage, fracture, owner, bucket, index, pool, nested=nested)
