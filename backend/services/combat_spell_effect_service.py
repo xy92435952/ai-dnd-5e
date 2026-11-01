@@ -227,6 +227,7 @@ def _apply_condition_to_enemy(
             spell_level=spell_level,
             source_type='concentration' if is_concentration else 'spell',
             spell_identity=spell_identity,
+            duration_value=durations.get(condition_name) if duration_rounds is not None else None,
         )
 
 
@@ -266,6 +267,7 @@ def _apply_condition_to_character(
             spell_level=spell_level,
             source_type='concentration' if is_concentration else 'spell',
             spell_identity=spell_identity,
+            duration_value=durations.get(condition_name) if duration_rounds is not None else None,
         )
 
 

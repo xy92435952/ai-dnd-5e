@@ -73,4 +73,5 @@ def saved_concentration_replaced(entity, check):
 
 
 def public_class_resources(entity):
-    return {k: v for k, v in (_field(entity, 'class_resources') or {}).items() if k != INSTANCE_KEY}
+    return {k: v for k, v in (_field(entity, 'class_resources') or {}).items()
+            if k not in {INSTANCE_KEY, 'condition_sources'}}

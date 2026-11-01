@@ -5,6 +5,14 @@ from services.combat_concentration_effect_service import expire_timed_condition_
 
 def tick_character_conditions(char, *, elapsed_rounds: int = 1, turn_end: bool = True) -> list[str]:
     """Decrease active character condition durations and remove expired conditions."""
+    if elapsed_rounds <= 0:
+        return []
+    before = list(char.conditions or [])
+    sleep_at_zero = bool((char.condition_durations or {}).get('magical_sleep')) and int(getattr(char, 'hp_current', 1)) <= 0
+    from services.condition_source_clock_service import tick_source_clocks
+    handled = tick_source_clocks(char, elapsed_rounds=elapsed_rounds, turn_end=turn_end)
+    if sleep_at_zero and 'unconscious' in before and 'unconscious' not in (char.conditions or []):
+        char.conditions = [*(char.conditions or []), 'unconscious']
     if elapsed_rounds >= 2 or not turn_end:
         from services.combat_absorb_elements_service import advance_absorb_elements
         advance_absorb_elements(char, phase='clear')
@@ -13,13 +21,18 @@ def tick_character_conditions(char, *, elapsed_rounds: int = 1, turn_end: bool =
     from services.wild_shape_service import tick_form
     tick_form(char, elapsed_rounds)
     durations = dict(char.condition_durations or {})
+    for condition in handled:
+        if condition not in durations:
+            _cleanup_duration_metadata(durations, condition)
     from services.eldritch_knight_service import tick_eldritch_strikes
     tick_eldritch_strikes(durations, elapsed_rounds)
     conditions = list(char.conditions or [])
-    removed = []
+    removed = [condition for condition in before if condition not in conditions]
 
     active_conditions = set(conditions)
     for condition in list(durations.keys()):
+        if condition in handled:
+            continue
         if condition not in active_conditions:
             continue
         if condition == 'stoneskin' and isinstance(durations[condition], dict) and durations[condition].get('clock') == 'caster_turn':
@@ -79,14 +92,25 @@ def expire_turn_start_conditions(char, *, turn_token: str) -> list[str]:
 
 def tick_enemy_conditions(enemy: dict[str, Any]) -> list[str]:
     """Decrease active enemy condition durations and remove expired conditions."""
+    before = list(enemy.get('conditions', []))
+    sleep_at_zero = bool((enemy.get('condition_durations') or {}).get('magical_sleep')) and int(enemy.get('hp_current', 1)) <= 0
+    from services.condition_source_clock_service import tick_source_clocks
+    handled = tick_source_clocks(enemy, elapsed_rounds=1, turn_end=False)
+    if sleep_at_zero and 'unconscious' in before and 'unconscious' not in enemy.get('conditions', []):
+        enemy['conditions'] = [*enemy.get('conditions', []), 'unconscious']
     durations = dict(enemy.get("condition_durations", {}))
+    for condition in handled:
+        if condition not in durations:
+            _cleanup_duration_metadata(durations, condition)
     from services.eldritch_knight_service import tick_eldritch_strikes
     tick_eldritch_strikes(durations)
     conditions = list(enemy.get("conditions", []))
-    removed = []
+    removed = [condition for condition in before if condition not in conditions]
 
     active_conditions = set(conditions)
     for condition in list(durations.keys()):
+        if condition in handled:
+            continue
         if condition not in active_conditions:
             continue
         if condition == 'stoneskin' and isinstance(durations[condition], dict) and durations[condition].get('clock') == 'caster_turn':

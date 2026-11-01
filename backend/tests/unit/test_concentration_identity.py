@@ -51,7 +51,8 @@ def test_ended_identity_retained_but_unrelated_manual_name_drift_is_not_authorit
 
 def test_public_projection_cleans_nested_receipts_without_mutating_save():
     from api.combat._shared import _public_spell_save_prompt
-    payload = {'class_resources': {INSTANCE_KEY: {'id': 'private'}, 'uses': 1},
+    payload = {'class_resources': {INSTANCE_KEY: {'id': 'private'}, 'uses': 1,
+            'condition_sources': {'blessed': [{'condition_clock': {'version': 1, 'duration': 2}}]}},
         'results': [{'check': {CHECK_KEY: 'private', 'd20': 1}}]}
     original = deepcopy(payload)
     public = _public_spell_save_prompt(payload)

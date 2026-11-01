@@ -11,6 +11,7 @@ from services.spell_effect_identity_service import effect_identity_fields, same_
 CONDITION_SOURCES_KEY = "condition_sources"
 CONCENTRATION_SOURCE_TYPE = "concentration"
 INDEPENDENT_SOURCE_TYPES = {"maneuver", "absorb_elements", "banishment"}
+_UNSPECIFIED_DURATION = object()
 
 
 def _target_id(target: Any) -> str | None:
@@ -137,12 +138,15 @@ def track_concentration_condition(
     source_type: str = CONCENTRATION_SOURCE_TYPE,
     spell_level: int | None = None,
     spell_identity=None,
+    duration_value=_UNSPECIFIED_DURATION,
 ) -> None:
     """Track a condition source; the default keeps existing spell callers stable."""
     if not caster_id or not spell_name or not condition:
         return
 
     sources = _source_map(target)
+    from services.condition_source_clock_service import adopt_source_clocks, project_source_clock
+    adopt_source_clocks(sources.get(condition, []), previous_duration)
     identity_fields = effect_identity_fields(spell_name, pin=spell_identity) if source_type in {'concentration', 'spell'} else {}
     previous = next((record for record in sources.get(condition, [])
         if _same_source(record, caster_id=str(caster_id), spell_name=spell_name, source_type=source_type,
@@ -163,9 +167,13 @@ def track_concentration_condition(
         "added_condition": previous.get('added_condition', not condition_preexisting) if previous else not condition_preexisting,
         "had_previous_duration": previous.get('had_previous_duration', False) if previous else had_previous_duration,
         "previous_duration": previous.get('previous_duration') if previous else previous_duration,
+        **({'condition_clock': {'version': 1, 'duration': deepcopy(duration_value)}}
+           if duration_value is not _UNSPECIFIED_DURATION and source_type in {'spell', 'concentration'} else {}),
     })
     sources[condition] = records
     _set_source_map(target, sources)
+    if duration_value is not _UNSPECIFIED_DURATION:
+        project_source_clock(target, condition)
 
 
 def clear_concentration_sources_from_target(
@@ -187,6 +195,8 @@ def clear_concentration_sources_from_target(
     changed = False
 
     for condition, records in list(sources.items()):
+        from services.condition_source_clock_service import adopt_source_clocks
+        adopt_source_clocks(records, durations.get(condition))
         matching = [
             record
             for record in records
@@ -258,6 +268,9 @@ def clear_concentration_sources_from_target(
         _set_conditions(target, conditions)
         _set_durations(target, durations)
         _set_source_map(target, sources)
+        from services.condition_source_clock_service import project_source_clock
+        for condition in sources:
+            project_source_clock(target, condition)
         if any(r.get('clock') == 'caster_turn' for r in sources.get('stoneskin', [])) or 'stoneskin' in removed_conditions:
             from services.stoneskin_service import project_stoneskin
             project_stoneskin(target)
