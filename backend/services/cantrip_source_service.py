@@ -1,4 +1,4 @@
-"""Server-owned cantrip provenance and per-cast ability snapshots.
+"""Server-owned cantrip / Magical Secrets provenance and ability snapshots.
 
 Old class lists remain authoritative; no missing class grants are invented.
 Default priority is class, Magic Initiate, Tome, then racial. Paid releases retain
@@ -29,9 +29,13 @@ def source_options(caster, spell_name):
     cls = _normalize_class(field(caster, 'char_class', '') or '')
     spell_class = 'Wizard' if cls in ('Fighter', 'Rogue') else cls
     result = []
-    if spell_class in SPELLCASTING_ABILITY and knows(field(caster, 'cantrips', [])):
+    from services.magical_secrets_learning_service import sources as secret_sources
+    secrets = [row for row in secret_sources(caster) if row['spell_id'] == spell_id]
+    if spell_class in SPELLCASTING_ABILITY and knows(field(caster, 'cantrips', [])) and not secrets:
         result.append({'id': f'class:{cls}', 'spellcasting_class': spell_class,
             'ability': SPELLCASTING_ABILITY[spell_class], 'label': f'职业学习 · {LABELS.get(cls, cls)}'})
+    for secret in secrets:
+        result.append({key:secret[key] for key in ('id','spellcasting_class','ability')} | {'label':'魔法奥秘 · 吟游诗人（魅力）'})
     for entry in magic_initiate_learning(field(caster, 'feats', [])):
         origin = entry['spellcasting_class']
         if origin in SPELLCASTING_ABILITY and knows(entry['cantrips']):
@@ -54,11 +58,11 @@ def source_options(caster, spell_name):
 def bind_spell(caster, spell, *, spell_name=None, saved=None, paid=False, derived=None):
     """Return a copy. saved is only a trusted pending/Ready record, never a request."""
     result = deepcopy(spell)
-    if result.get('level') != 0:
-        return result
     bound = deepcopy(saved if saved is not None else result.get(CAST_KEY))
     if bound and paid:
         result[CAST_KEY] = bound
+        return result
+    if result.get('level') != 0 and not bound and 'magical_secrets' not in (field(caster, 'class_resources', {}) or {}):
         return result
     options = source_options(caster, spell_name or spell.get('name_en') or spell.get('name'))
     if not options:
@@ -71,7 +75,7 @@ def bind_spell(caster, spell, *, spell_name=None, saved=None, paid=False, derive
         old = bound['source']
         matching = next((row for row in options if row['id'] == old['id']), None)
         if not matching or {k: v for k, v in matching.items() if k != 'label'} != old:
-            raise HTTPException(409, '原戏法学习来源已失效，请重新选择；未支付本次施法成本。')
+            raise HTTPException(409, '原法术学习来源已失效，请重新选择；未支付本次施法成本。')
     elif options:
         source = {k: v for k, v in options[0].items() if k != 'label'}
         from services.dnd_rules import get_effective_derived
@@ -86,7 +90,8 @@ def bind_spell(caster, spell, *, spell_name=None, saved=None, paid=False, derive
             'spell_save_dc': 8 + proficiency + modifiers[ability],
             'spell_attack_bonus': proficiency + modifiers[ability]}
         # Class effects already included in the current derived calculation.
-        if source['id'].startswith('class:'):
+        if source['id'].startswith('class:') or (source['id'].startswith('magical_secrets:')
+                and derived.get('spell_ability') == ability):
             for key in ('spell_save_dc', 'spell_attack_bonus'):
                 if derived.get(key) is not None:
                     bound[key] = derived[key]
@@ -117,19 +122,24 @@ def casting_previews(caster, derived):
         names.extend(entry['cantrips'])
     from services.pact_tome_service import names as tome_names
     names.extend(tome_names(caster))
+    from services.magical_secrets_learning_service import sources as secret_sources
+    secrets = secret_sources(caster)
+    names.extend(row['name'] for row in secrets)
+    secret_ids = {row['spell_id'] for row in secrets}
     racial = learned(caster)
     if racial:
         names.append(racial['name'])
     for name in names:
         name = index.canonical(name)
         spell = index.catalog.get(name)
-        if not spell or spell.get('level') != 0:
+        if not spell or (spell.get('level') != 0 and index.identity_id(name) not in secret_ids):
             continue
         bound = bind_spell(caster, spell, spell_name=name, derived=derived).get(CAST_KEY)
         if bound:
             result[name] = {key: bound[key] for key in ('spell_save_dc', 'spell_attack_bonus', 'spell_ability')}
             result[name]['learning_source'] = bound['source']['id']
             from services.spell_component_service import component_definition
-            if bound['source']['id'].startswith('pact:tome:') and component_definition(spell) is None:
-                result[name]['learning_error'] = '此书契戏法的施法成分尚未核实，暂不能自动结算'
+            if bound['source']['id'].startswith(('pact:tome:', 'magical_secrets:')) and component_definition(spell) is None:
+                origin = '此书契戏法' if bound['source']['id'].startswith('pact:tome:') else '此魔法奥秘法术'
+                result[name]['learning_error'] = origin + '的施法成分尚未核实，暂不能自动结算'
     return result

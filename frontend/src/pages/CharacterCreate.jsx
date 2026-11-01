@@ -292,6 +292,7 @@ export default function CharacterCreate() {
         cantrips:          chosenCantrips,
         ...(model.racialCantripPlan.active ? { racial_cantrip: model.racialCantripPlan.selected } : {}),
         ...(model.tomePlan.active && model.tomePlan.selected !== null ? { tome_cantrips: model.tomePlan.selected } : {}),
+        ...(model.secretsPlan.active ? { magical_secrets:model.secretsPlan.selected } : {}),
         multiclass_info:   multiclassInfo,
         fighting_style:    fightingStyle || null,
         equipment_choice:  equipChoice,
@@ -385,6 +386,7 @@ export default function CharacterCreate() {
   const ctx = {
     racialCantripPlan: model.racialCantripPlan,
     tomePlan: model.tomePlan,
+    secretsPlan: model.secretsPlan,
     module,
     step,
     STEPS,

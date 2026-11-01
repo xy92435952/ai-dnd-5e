@@ -1094,6 +1094,16 @@ def test_known_casters_follow_higher_level_spell_learning_progression_with_real_
         _max_spell_rank(new_derived.get("spell_slots_max", {})),
     )
     cantrip_names = _class_cantrip_names(char_class)
+    secrets_choice = None
+    if char_class == 'Bard':
+        from services.bard_spell_learning_service import bard_spell_details
+        from services.spell_service import spell_service
+        legal_spells = [s['name'] for s in bard_spell_details(spell_service)
+                        if 0 < s['level'] <= _max_spell_rank(old_derived.get('spell_slots_max', {}))]
+        # The 2014 table's +2 at level 10 is Magical Secrets, not two ordinary
+        # Bard choices plus another two Secrets spells.
+        learn_count = 0
+        secrets_choice = {'bard_10':['Fireball','Magic Missile']}
     known_spells = legal_spells[:old_known_count]
     learned_spells = legal_spells[old_known_count:old_known_count + learn_count]
     cantrips = cantrip_names[:old_cantrip_count]
@@ -1113,12 +1123,17 @@ def test_known_casters_follow_higher_level_spell_learning_progression_with_real_
         learned_cantrips=learned_cantrips,
         available_class_spells=_class_spell_details(char_class),
         available_class_cantrips=cantrip_names,
+        magical_secrets=secrets_choice,
         race="Human",
     )
 
-    assert learn_count > 0
+    assert learn_count > 0 or char_class == 'Bard'
     assert update["new_level"] == old_level + 1
-    assert update["known_spells"] == [*known_spells, *learned_spells]
+    if char_class == 'Bard':
+        assert update['known_spells'][:len(known_spells)] == known_spells
+        assert set(update['known_spells'][len(known_spells):]) == {'火球术','魔法飞弹'}
+    else:
+        assert update["known_spells"] == [*known_spells, *learned_spells]
     assert update["learned_spells"] == learned_spells
     assert len(update["known_spells"]) == new_known_count
     if cantrip_gain:

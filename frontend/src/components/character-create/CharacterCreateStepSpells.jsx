@@ -3,6 +3,7 @@ import CharacterCreateStepSpellsHeader from './CharacterCreateStepSpellsHeader'
 import CharacterCreateStepSpellsCantrips from './CharacterCreateStepSpellsCantrips'
 import CharacterCreateStepSpellsKnown from './CharacterCreateStepSpellsKnown'
 import ThirdCasterSpellChoices from '../ThirdCasterSpellChoices'
+import MagicalSecretsChoices from '../MagicalSecretsChoices'
 
 export default function CharacterCreateStepSpells({ ctx }) {
   const {
@@ -50,6 +51,8 @@ export default function CharacterCreateStepSpells({ ctx }) {
       />
       <ThirdCasterSpellChoices plan={ctx.thirdCaster} details={ctx.thirdCasterDetails} spells={chosenSpells}
         value={ctx.form?.unrestricted_spells} onChange={unrestricted_spells => ctx.setForm(form => ({ ...form, unrestricted_spells }))} />
+      <MagicalSecretsChoices plan={ctx.secretsPlan} disabled={ctx.saving}
+        onChange={magical_secrets => ctx.setForm(form => ({ ...form, magical_secrets }))} />
     </div>
   )
 }

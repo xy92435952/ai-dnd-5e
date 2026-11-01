@@ -14,6 +14,12 @@ def available_focus_names(caster, requirement, *, learning_source=None):
     read = caster.get if isinstance(caster, dict) else lambda key, default=None: getattr(caster, key, default)
     cls = _normalize_class(read('char_class', '') or '')
     if learning_source is not None:
+        if learning_source.id.startswith('magical_secrets:'):
+            from services.magical_secrets_learning_service import sources
+            return list(FOCUS_ITEMS.get('Bard', [])) if cls == 'Bard' and any(
+                row['id'] == learning_source.id and row['spell_id'] == requirement['spell_id']
+                and row['spellcasting_class'] == learning_source.spellcasting_class and row['ability'] == learning_source.ability
+                for row in sources(caster)) else []
         if learning_source.id.startswith('racial:'):
             return []  # A Wizard-list racial spell does not grant a class focus feature.
         if learning_source.id.startswith('pact:tome:'):
@@ -24,6 +30,8 @@ def available_focus_names(caster, requirement, *, learning_source=None):
     from services.cantrip_source_service import source_options
     try:
         options = source_options(caster, requirement['spell_id'])
+        if options and options[0]['id'].startswith('magical_secrets:'):
+            return list(FOCUS_ITEMS.get('Bard', [])) if cls == 'Bard' else []
         if options and options[0]['id'].startswith('racial:'):
             return []
         if options and options[0]['id'].startswith('pact:tome:'):

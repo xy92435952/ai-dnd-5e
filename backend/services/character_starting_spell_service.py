@@ -47,7 +47,10 @@ def validate_starting_spell_choices(
 ) -> dict:
     cls_key = _normalize_class(char_class)
     from services.spell_source_policy_service import learning_source_error
-    catalog = {spell['name']: spell for spell in spell_service.get_for_class(spell_list_class(cls_key, subclass, level))}
+    from services.bard_spell_learning_service import bard_spell_details
+    class_details = (bard_spell_details(spell_service) if cls_key == 'Bard'
+                     else spell_service.get_for_class(spell_list_class(cls_key, subclass, level)))
+    catalog = {spell['name']: spell for spell in class_details}
     from services.spell_reference_service import SpellReferenceIndex
     references = SpellReferenceIndex(catalog)
     requested_cantrips = references.choices(_clean_choices(cantrips))
@@ -73,6 +76,9 @@ def validate_starting_spell_choices(
     if cls_key == 'Warlock':
         from services.character_leveling_service import SPELLS_KNOWN, _progression_count
         expected_spells = _progression_count(SPELLS_KNOWN['Warlock'], level)
+    if cls_key == 'Bard':
+        from services.magical_secrets_learning_service import ordinary_capacity
+        expected_spells = ordinary_capacity(level)['known_spells']
     if len(requested_cantrips) != expected_cantrips:
         raise CharacterStartingSpellError(
             400,
@@ -86,8 +92,8 @@ def validate_starting_spell_choices(
 
     available_cantrips = {
         spell.get("name")
-        for spell in spell_service.get_cantrips_for_class(spell_list_class(cls_key, subclass, level))
-        if spell.get("name")
+        for spell in (class_details if cls_key == 'Bard' else spell_service.get_cantrips_for_class(spell_list_class(cls_key, subclass, level)))
+        if spell.get("name") and (cls_key != 'Bard' or spell.get('level') == 0)
     }
     for cantrip in requested_cantrips:
         if cantrip not in available_cantrips:
@@ -96,12 +102,12 @@ def validate_starting_spell_choices(
     max_spell_level = _max_leveled_spell_rank((derived or {}).get("spell_slots_max", {}))
     available_spell_levels = {
         spell.get("name"): int(spell.get("level", 0) or 0)
-        for spell in available_spells_with_subclass_bonus(
+        for spell in (class_details if cls_key == 'Bard' else available_spells_with_subclass_bonus(
             spell_service,
             cls_key,
             subclass,
             level=level,
-        )
+        ))
         if spell.get("name")
     }
     for spell_name in requested_spells:

@@ -1,6 +1,7 @@
 from typing import Optional, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from schemas.magical_secrets import GrantId
 from schemas.character_appearance import CharacterAppearance
 from schemas.spell_sources import SpellSourcePolicy
 
@@ -17,6 +18,7 @@ class AbilityScores(BaseModel):
 
 
 class CreateCharacterRequest(CharacterAppearance):
+    magical_secrets: dict[GrantId, list[str]] | None = Field(default=None, max_length=4)
     model_config = ConfigDict(extra='ignore')
     module_id: str
     room_session_id: Optional[str] = None
@@ -88,6 +90,14 @@ class PactTomeLearningCommand(CharacterCommand):
     tome_cantrips: list[str] = Field(min_length=3, max_length=3)
 
 
+class MagicalSecretsLearningCommand(CharacterCommand):
+    model_config = ConfigDict(extra='forbid')
+    request_id: str = Field(min_length=1, max_length=100)
+    expected_level: int = Field(ge=1, le=20)
+    magical_secrets: dict[GrantId, list[str]] = Field(min_length=1, max_length=4)
+    adopt_existing: StrictBool = False
+
+
 class MageArmorCommand(CharacterCommand):
     model_config = ConfigDict(extra='forbid')
     operation: Literal['cast', 'dismiss']
@@ -133,6 +143,7 @@ class ManeuverReplacementRequest(BaseModel):
 
 
 class LevelUpRequest(BaseModel):
+    magical_secrets: dict[GrantId, list[str]] | None = Field(default=None, max_length=4)
     tome_cantrips: list[str] | None = Field(default=None, min_length=3, max_length=3)
     expected_level: Optional[int] = Field(default=None, ge=1, le=20)
     request_id: Optional[str] = Field(default=None, min_length=1, max_length=100)

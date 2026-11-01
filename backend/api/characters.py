@@ -24,6 +24,7 @@ from schemas.character_requests import (
     MetamagicLearningCommand,
     RacialCantripLearningCommand,
     PactTomeLearningCommand,
+    MagicalSecretsLearningCommand,
     PreparedSpellsRequest,
 )
 from schemas.game_responses import (
@@ -41,6 +42,13 @@ from services.spell_service import spell_service
 from schemas.exploration_activity import CancelExplorationActivity, ContinueNarrativeActivity
 
 router = APIRouter(prefix="/characters", tags=["characters"])
+
+
+@router.post('/{character_id}/magical-secrets')
+async def learn_character_magical_secrets(character_id: str, req: MagicalSecretsLearningCommand,
+        db: AsyncSession = Depends(get_db), user_id: str = Depends(get_user_id)):
+    from api.character_magical_secrets import learn_magical_secrets
+    return await learn_magical_secrets(character_id, req, db, user_id)
 
 
 @router.post('/{character_id}/pact-tome')

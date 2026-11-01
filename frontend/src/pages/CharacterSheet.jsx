@@ -22,6 +22,9 @@ import { knownMetamagic, metamagicPlan } from '../utils/metamagic'
 import { pactTomePlan } from '../utils/pactTome'
 import PactTomeChoices from '../components/PactTomeChoices'
 import PactTomeLearningPanel from '../components/PactTomeLearningPanel'
+import MagicalSecretsChoices from '../components/MagicalSecretsChoices'
+import MagicalSecretsLearningPanel from '../components/MagicalSecretsLearningPanel'
+import { magicalSecretsPlan } from '../utils/magicalSecrets'
 import ThirdCasterSpellChoices from '../components/ThirdCasterSpellChoices'
 import { unrestrictedSelection } from '../utils/thirdCaster'
 import { spellReferencesForOptions } from '../utils/spellReferences'
@@ -110,6 +113,7 @@ export default function CharacterSheet() {
   const [partyMembers, setPartyMembers] = useState([])
   const [characterOptions, setCharacterOptions] = useState(null)
   const [levelUpSelections, setLevelUpSelections] = useState({
+    magicalSecrets: {},
     unrestrictedSpells: [],
     spells: [],
     cantrips: [],
@@ -182,8 +186,16 @@ export default function CharacterSheet() {
     [char, characterOptions, levelUpSelections.subclassName],
   )
 
+  const levelUpSecretsPlan = useMemo(() => magicalSecretsPlan(
+    char ? { ...char, subclass:levelUpSelections.subclassName || char.subclass } : null,
+    characterOptions, levelUpSelections.magicalSecrets,
+    { level:(char?.level || 0) + 1, exclude:[...(levelUpSelections.spells || []),
+      ...(levelUpSelections.cantrips || []), levelUpSelections.replacementNew].filter(Boolean) }),
+  [char, characterOptions, levelUpSelections])
+
   const resetLevelUpSelections = useCallback(() => {
     setLevelUpSelections({
+      magicalSecrets: {},
       unrestrictedSpells: [],
       spells: [],
       cantrips: [],
@@ -253,7 +265,7 @@ export default function CharacterSheet() {
   }, [levelUpAbilityPlan])
 
   const handleLevelUp = useCallback(async () => {
-    if (!char || levelUpBusy || pendingCommand || levelUpSpellPlan?.identityError) return
+    if (!char || levelUpBusy || pendingCommand || levelUpSpellPlan?.identityError || !levelUpSecretsPlan.valid) return
     setLevelUpBusy(true)
     setError('')
     setLevelUpNotice('')
@@ -278,6 +290,7 @@ export default function CharacterSheet() {
     if (levelUpSelections.subclassName) payload.subclass_choice = levelUpSelections.subclassName
     if (Object.keys(levelUpSelections.featureChoices || {}).length) payload.feature_choices = levelUpSelections.featureChoices
     if (levelUpSelections.tomeCantrips != null) payload.tome_cantrips = levelUpSelections.tomeCantrips
+    if (levelUpSecretsPlan.hasSelection) payload.magical_secrets = levelUpSecretsPlan.selected
     if (metamagicPlan(char.char_class, char.level + 1).capacity) payload.metamagic_choices =
       metamagicPlan(char.char_class, char.level + 1, levelUpSelections.metamagic, knownMetamagic(char)).selected
     if (levelUpSelections.fightingStyleName) payload.fighting_style_choice = levelUpSelections.fightingStyleName
@@ -313,7 +326,7 @@ export default function CharacterSheet() {
     } finally {
       setLevelUpBusy(false)
     }
-  }, [char, levelUpBusy, pendingCommand, levelUpSelections, levelUpSpellPlan, levelUpManeuverPlan?.canReplace, resetLevelUpSelections])
+  }, [char, levelUpBusy, pendingCommand, levelUpSelections, levelUpSpellPlan, levelUpSecretsPlan, levelUpManeuverPlan?.canReplace, resetLevelUpSelections])
 
   if (error && !char) {
     return (
@@ -578,9 +591,12 @@ export default function CharacterSheet() {
           blocked={Boolean(pendingCommand)} onChanged={setChar} onError={setError} />
         <PactTomeLearningPanel key={`tome-${char.id}`} character={char} options={characterOptions}
           blocked={Boolean(pendingCommand)} onChanged={setChar} onError={setError} />
+        <MagicalSecretsLearningPanel key={`secrets-${char.id}`} character={char} options={characterOptions}
+          blocked={Boolean(pendingCommand)} onChanged={setChar} onError={setError} />
         <MetamagicLearningPanel key={char.id} character={char} options={characterOptions?.metamagic_options}
           blocked={Boolean(pendingCommand)} onChanged={setChar} onError={setError} />
         <LevelUpPanel
+          secretsPlan={levelUpSecretsPlan}
           tomePlan={char.class_resources?.pact_boon ? null : pactTomePlan(char.char_class, char.level + 1,
             levelUpSelections.tomeCantrips, characterOptions, char.spell_source_policy)}
           maxLevel={char.level >= 20}
@@ -833,6 +849,7 @@ export default function CharacterSheet() {
 // ── Sub-components ────────────────────────────────────────
 
 function LevelUpPanel({
+  secretsPlan,
   tomePlan,
   maxLevel = false,
   metamagic,
@@ -912,6 +929,7 @@ function LevelUpPanel({
     && (!spellPlan.thirdCaster.required_cantrip || selections.cantrips.includes(spellPlan.thirdCaster.required_cantrip))
     && (!selections.replacementNew || replacementNewOptions.includes(selections.replacementNew)))
   const canSubmitLevelUp = hasCompletedAsiChoice
+    && (!secretsPlan || secretsPlan.valid)
     && (!tomePlan || tomePlan.valid)
     && (!metamagic || metamagic.valid)
     && !spellPlan?.identityError
@@ -1021,6 +1039,8 @@ function LevelUpPanel({
         onChange={metamagic => onSelectionChange(prev => ({ ...prev, metamagic }))} />
       <PactTomeChoices plan={tomePlan} disabled={busy || blocked}
         onChange={tomeCantrips => onSelectionChange(prev => ({ ...prev, tomeCantrips }))} />
+      <MagicalSecretsChoices plan={secretsPlan} disabled={busy || blocked}
+        onChange={magicalSecrets => onSelectionChange(prev => ({ ...prev, magicalSecrets }))} />
       {hasManeuverChoices && (
         <LevelUpChoiceGroup
           title={`Maneuvers ${selectedManeuverCount}/${maneuverPlan.requiredChoices}`}

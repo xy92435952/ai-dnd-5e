@@ -368,7 +368,10 @@ export function buildLevelUpSpellChoicePlan(character, options = {}, selections 
     || {}
   const maxSpellLevel = thirdCaster?.maxSpellLevel || maxSlotLevelFromSlots(nextSpellSlotsMax) || maxSpellLevelForClassLevel(classKey, nextLevel)
 
-  const spellCapacity = thirdCaster ? Math.max(0, thirdCaster.knownCount - knownSpells.length)
+  const bardCapacity = options?.magical_secrets_rules?.ordinary_capacity
+  const spellCapacity = classKey === 'Bard' && bardCapacity
+    ? Math.max(0, (bardCapacity[nextLevel]?.known_spells || 0) - (bardCapacity[currentLevel]?.known_spells || 0))
+    : thirdCaster ? Math.max(0, thirdCaster.knownCount - knownSpells.length)
     : preparationType === 'spellbook' && classKey === 'Wizard'
     ? 2
     : preparationType === 'known'
@@ -398,7 +401,8 @@ export function buildLevelUpSpellChoicePlan(character, options = {}, selections 
     cantripCapacity,
     canReplaceSpell,
     maxSpellLevel,
-    identityError: [...new Set(identityIssues)].join(' '),
+    identityError: [...new Set([...identityIssues,
+      ...(classKey === 'Bard' && character?.derived?.magical_secrets?.error ? [character.derived.magical_secrets.error] : [])])].join(' '),
     replacementLabels: Object.fromEntries(originalKnown.map(name => [name, references.canonical(name)])),
     thirdCaster: thirdCaster ? { ...thirdCaster, unrestrictedCount: newFreeCount,
       required_cantrip: cantrips.includes(thirdCaster.required_cantrip) ? null : thirdCaster.required_cantrip } : null,

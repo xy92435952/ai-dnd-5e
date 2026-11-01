@@ -67,6 +67,8 @@ vi.mock('../../components/character-create/CharacterCreateStepBasics', () => ({
         char_class: '术士', level: 3, metamagic_choices: [] }))}>填写待选超魔术士</button>
       <button type="button" onClick={() => ctx.setForm(form => ({ ...form,
         metamagic_choices: ['distant', 'subtle'] }))}>选择远程精妙</button>
+      <button type="button" onClick={() => ctx.setForm(form => ({ ...form, name:'奥秘诗人', race:'人类',
+        char_class:'吟游诗人', level:10 }))}>填写十级诗人</button>
     </div>
   ),
 }))
@@ -83,9 +85,10 @@ vi.mock('../../components/character-create/CharacterCreateStepEquipment', () => 
   default: () => <div data-testid="mock-equipment">装备占位</div>,
 }))
 
-vi.mock('../../components/character-create/CharacterCreateStepSpells', () => ({
-  default: () => <div data-testid="mock-spells">法术占位</div>,
-}))
+vi.mock('../../components/character-create/CharacterCreateStepSpells', async importOriginal => {
+  const { default: Actual } = await importOriginal()
+  return { default: ({ctx}) => ctx.classEnKey === 'Bard' ? <Actual ctx={ctx} /> : <div data-testid="mock-spells">法术占位</div> }
+})
 
 vi.mock('../../components/character-create/CharacterCreateStepFeats', () => ({
   default: () => <div data-testid="mock-feats">专长占位</div>,
@@ -156,6 +159,23 @@ async function fillAndAdvanceToConfirm() {
 }
 
 describe('CharacterCreate shell polish', () => {
+  it('passes the actual Magical Secrets choices through the page and blocks an incomplete pair',async()=>{
+    optionsMock.mockResolvedValue(makeOptions({spellcaster_classes:['Bard'],
+      starting_spell_progression:{Bard:{10:{cantrips:0,spells:0}}},
+      magical_secrets_rules:{grants:{bard_10:{level:10,max_spell_level:5,counts_against_known:true}},
+        spells:[{name:'Fireball',spell_id:'fireball',level:3},{name:'Mending',spell_id:'mending',level:0}]},
+      class_skill_choices:{Bard:{count:0,options:[]}}}))
+    renderCreate()
+    await screen.findByText('A Very Long Candlekeep Forge Module Name')
+    fireEvent.click(screen.getByRole('button',{name:'填写十级诗人'}))
+    for(const name of ['能力值 ▶','技能熟练 ▶','装备选择 ▶','法术选择 ▶']) fireEvent.click(screen.getByRole('button',{name}))
+    expect(screen.getByRole('heading',{name:'魔法奥秘 · 10级'})).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('本组选择'),{target:{value:'choose'}})
+    expect(screen.getByRole('button',{name:'专长/属性提升 ▶'})).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('魔法奥秘 · 10级 · 法术 1'),{target:{value:'Fireball'}})
+    fireEvent.change(screen.getByLabelText('魔法奥秘 · 10级 · 法术 2'),{target:{value:'Mending'}})
+    expect(screen.getByRole('button',{name:'专长/属性提升 ▶'})).toBeEnabled()
+  })
   beforeEach(() => {
     vi.clearAllMocks()
     moduleGetMock.mockResolvedValue({

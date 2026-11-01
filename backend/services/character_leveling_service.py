@@ -122,6 +122,8 @@ def build_level_up_update(
     maneuver_replacement: dict | None = None,
     metamagic_choices: list[str] | None = None,
     spell_sources=None,
+    magical_secrets: dict | None = None,
+    multiclass_info: dict | None = None,
 ) -> dict:
     from services.spell_source_policy_service import learning_source_error, source_policy, feat_spell_names, POLICY_KEY
     from services.spell_reference_service import validate_saved_spell_identity, RECORD_KEY
@@ -303,7 +305,20 @@ def build_level_up_update(
         available_class_spells=available_class_spells,
         available_class_cantrips=available_class_cantrips,
         identity_record=(class_resources or {}).get(RECORD_KEY),
-    )
+    ) if cls_key != 'Bard' else None
+    if cls_key == 'Bard':
+        if unrestricted_spells:
+            raise CharacterLevelingError(400, '诗人没有第三施法者的不限学派名额。')
+        from services.bard_spell_learning_service import advance
+        spell_learning = advance(character={'char_class':char_class, 'level':old_level, 'subclass':next_subclass,
+            'known_spells':list(known_spells or []), 'cantrips':list(cantrips or []),
+            'class_resources':class_resources or {}, 'feats':next_feats, 'multiclass_info':multiclass_info},
+            new_level=new_level, next_spell_slots_max=next_derived.get('spell_slots_max', {}),
+            learned_spells=learned_spells, learned_cantrips=learned_cantrips,
+            replacements=spell_replacements, selections=magical_secrets, policy=policy)
+        next_class_resources['magical_secrets'] = spell_learning['magical_secrets']
+    elif magical_secrets is not None:
+        raise CharacterLevelingError(400, '只有诗人可以选择魔法奥秘。')
     if 'unrestricted_spells' in spell_learning:
         next_class_resources['third_caster_unrestricted_spells'] = spell_learning['unrestricted_spells']
     from services.spell_reference_service import with_spell_identity_record
@@ -826,6 +841,9 @@ def _leveled_spell_learning_capacity(
     new_level: int,
     preparation_type: str | None,
 ) -> int:
+    if cls_key == 'Bard':
+        from services.magical_secrets_learning_service import ordinary_capacity
+        return max(0, ordinary_capacity(new_level)['known_spells'] - ordinary_capacity(old_level)['known_spells'])
     if preparation_type == "spellbook" and cls_key == "Wizard":
         return 2
     if preparation_type == "known":

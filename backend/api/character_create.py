@@ -250,6 +250,11 @@ async def create_player_character(
     )
     from services.battle_master_service import effective_tool_proficiencies
     character.tool_proficiencies = effective_tool_proficiencies(character)
+    if cls_key == 'Bard':
+        from services.bard_spell_learning_service import initialize, apply_plan
+        apply_plan(character, initialize(character, req.magical_secrets, policy=spell_sources))
+    elif req.magical_secrets is not None:
+        raise HTTPException(400, '只有诗人可以选择魔法奥秘。')
     db.add(character)
     if req.tome_cantrips is not None:
         from services.pact_tome_service import grant

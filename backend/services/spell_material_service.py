@@ -85,12 +85,16 @@ def plan_spell_material(caster, spell, *, others=(), target_ids=(), omit_verbal_
     learning_source = learning_source or bound_source(spell)
     from services.spell_component_service import validate_spell_components, component_definition
     definition = component_definition(spell)
-    if definition is None and spell.get('level') == 0:
+    if definition is None and (spell.get('level') == 0
+            or 'magical_secrets' in (field(caster, 'class_resources', {}) or {})
+            or learning_source and learning_source.id.startswith('magical_secrets:')):
         from services.cantrip_source_service import source_options
         options = source_options(caster, spell.get('name_en') or spell.get('name')) if learning_source is None else []
         source_id = learning_source.id if learning_source else options[0]['id'] if options else ''
         if source_id.startswith('pact:tome:'):
             raise HTTPException(409, '此书契戏法的施法成分尚未核实，暂不能自动结算；未支付施法成本。')
+        if source_id.startswith('magical_secrets:'):
+            raise HTTPException(409, '此魔法奥秘法术的施法成分尚未核实，暂不能自动结算；未支付施法成本。')
     if definition and definition['spell_id'] == '5e_2014:spell:mending':
         from services.mending_casting_state_service import validate_mending_state, ignores_mending_components
         validate_mending_state(caster, learning_source=learning_source)
@@ -229,7 +233,8 @@ async def plan_session_spell_material(db, session, caster, spell, *, enemies=Non
     if material_requirement(spell) is None and component_definition(spell) is None:
         # New Tome grants still require verified components. The old unknown
         # spell fast path must not skip the source-specific admission check.
-        return plan_spell_material(caster, spell, learning_source=learning_source) if spell.get('level') == 0 else None
+        return plan_spell_material(caster, spell, learning_source=learning_source) if (spell.get('level') == 0
+            or 'magical_secrets' in (field(caster, 'class_resources', {}) or {})) else None
     from services.spell_component_service import session_component_others
     others = await session_component_others(db, session, enemies=enemies)
     return plan_spell_material(caster, spell, others=others, target_ids=target_ids, omit_verbal_somatic=omit_verbal_somatic,

@@ -454,6 +454,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/characters/{character_id}/magical-secrets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Learn Character Magical Secrets */
+        post: operations["learn_character_magical_secrets_characters__character_id__magical_secrets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/characters/{character_id}/metamagic": {
         parameters: {
             query?: never;
@@ -3727,6 +3744,10 @@ export interface components {
              * @default 1
              */
             level: number;
+            /** Magical Secrets */
+            magical_secrets?: {
+                [key: string]: string[];
+            } | null;
             /** Maneuver Choices */
             maneuver_choices?: string[] | null;
             /** Metamagic Choices */
@@ -4493,6 +4514,10 @@ export interface components {
              * @default []
              */
             learned_spells: string[];
+            /** Magical Secrets */
+            magical_secrets?: {
+                [key: string]: string[];
+            } | null;
             /**
              * Maneuver Choices
              * @default []
@@ -4654,6 +4679,28 @@ export interface components {
             spell_level: number;
             /** Target Id */
             target_id: string;
+        };
+        /** MagicalSecretsLearningCommand */
+        MagicalSecretsLearningCommand: {
+            /**
+             * Adopt Existing
+             * @default false
+             */
+            adopt_existing: boolean;
+            /** Combat Id */
+            combat_id?: string | null;
+            /** Expected Level */
+            expected_level: number;
+            /** Expected Session Revision */
+            expected_session_revision?: number | null;
+            /** Expected Turn Token */
+            expected_turn_token?: string | null;
+            /** Magical Secrets */
+            magical_secrets: {
+                [key: string]: string[];
+            };
+            /** Request Id */
+            request_id: string;
         };
         /** ManeuverReplacementRequest */
         ManeuverReplacementRequest: {
@@ -7266,6 +7313,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MageArmorCommand"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    learn_character_magical_secrets_characters__character_id__magical_secrets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                character_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MagicalSecretsLearningCommand"];
             };
         };
         responses: {

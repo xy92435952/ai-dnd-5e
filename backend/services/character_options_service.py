@@ -65,12 +65,19 @@ def build_character_options(spell_service) -> dict:
         ]
         for cls in SPELLCASTER_CLASSES
     }
+    from services.bard_spell_learning_service import bard_spell_details
+    from services.magical_secrets_learning_service import choice_catalog as secrets_catalog, ordinary_capacity
+    bard_spells = bard_spell_details(spell_service)
+    class_cantrips['Bard'] = [spell['name'] for spell in bard_spells if spell['level'] == 0]
+    class_spells['Bard'] = [spell['name'] for spell in bard_spells if spell['level'] > 0]
+    class_spell_details['Bard'] = [{'name':spell['name'], 'level':spell['level']} for spell in bard_spells if spell['level'] > 0]
     starting_cantrips_count = {
         cls: get_cantrips_count(cls, 1)
         for cls in SPELLCASTER_CLASSES
     }
 
     return {
+        'magical_secrets_rules': secrets_catalog(),
         'spell_source_default': SpellSourcePolicy().model_dump(),
         'spell_source_catalog': {spell['name']: identity for cls in SPELLCASTER_CLASSES
             for spell in spell_service.get_for_class(cls)
@@ -95,7 +102,8 @@ def build_character_options(spell_service) -> dict:
         "class_spell_details": class_spell_details,
         "starting_cantrips_count": starting_cantrips_count,
         "starting_spells_count": STARTING_SPELLS_COUNT,
-        "starting_spell_progression": {"Warlock": {str(level): {
+        "starting_spell_progression": {"Bard":{str(level):{'cantrips':get_cantrips_count('Bard',level),
+            'spells':ordinary_capacity(level)['known_spells']} for level in range(1,21)}, "Warlock": {str(level): {
             "cantrips": get_cantrips_count('Warlock', level),
             "spells": _progression_count(SPELLS_KNOWN['Warlock'], level)} for level in range(1,21)}},
         "spellcaster_classes": SPELLCASTER_CLASSES,

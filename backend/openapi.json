@@ -3093,6 +3093,32 @@
             "title": "Level",
             "type": "integer"
           },
+          "magical_secrets": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "maxProperties": 4,
+                "propertyNames": {
+                  "enum": [
+                    "lore_6",
+                    "bard_10",
+                    "bard_14",
+                    "bard_18"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Magical Secrets"
+          },
           "maneuver_choices": {
             "anyOf": [
               {
@@ -5310,6 +5336,32 @@
             "title": "Learned Spells",
             "type": "array"
           },
+          "magical_secrets": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "maxProperties": 4,
+                "propertyNames": {
+                  "enum": [
+                    "lore_6",
+                    "bard_10",
+                    "bard_14",
+                    "bard_18"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Magical Secrets"
+          },
           "maneuver_choices": {
             "default": [],
             "items": {
@@ -5831,6 +5883,89 @@
           "target_id"
         ],
         "title": "MageArmorCommand",
+        "type": "object"
+      },
+      "MagicalSecretsLearningCommand": {
+        "additionalProperties": false,
+        "properties": {
+          "adopt_existing": {
+            "default": false,
+            "title": "Adopt Existing",
+            "type": "boolean"
+          },
+          "combat_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Combat Id"
+          },
+          "expected_level": {
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Expected Level",
+            "type": "integer"
+          },
+          "expected_session_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Session Revision"
+          },
+          "expected_turn_token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Turn Token"
+          },
+          "magical_secrets": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "maxProperties": 4,
+            "minProperties": 1,
+            "propertyNames": {
+              "enum": [
+                "lore_6",
+                "bard_10",
+                "bard_14",
+                "bard_18"
+              ]
+            },
+            "title": "Magical Secrets",
+            "type": "object"
+          },
+          "request_id": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Request Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id",
+          "expected_level",
+          "magical_secrets"
+        ],
+        "title": "MagicalSecretsLearningCommand",
         "type": "object"
       },
       "ManeuverReplacementRequest": {
@@ -11909,6 +12044,56 @@
           }
         },
         "summary": "Use Mage Armor",
+        "tags": [
+          "characters"
+        ]
+      }
+    },
+    "/characters/{character_id}/magical-secrets": {
+      "post": {
+        "operationId": "learn_character_magical_secrets_characters__character_id__magical_secrets_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "character_id",
+            "required": true,
+            "schema": {
+              "title": "Character Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MagicalSecretsLearningCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Learn Character Magical Secrets",
         "tags": [
           "characters"
         ]

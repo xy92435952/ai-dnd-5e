@@ -293,3 +293,42 @@ def sources(character):
              'name': index.canonical(slot.spell_id), 'spellcasting_class': 'Bard', 'ability': 'cha',
              'grant_level': GRANTS[key].level, 'counts_against_known': GRANTS[key].counts_against_known}
             for key, grant in row.grants.items() for position, slot in enumerate(grant.slots)]
+
+
+def learning_view(character):
+    if _normalize_class(field(character, 'char_class', '') or '') != 'Bard':
+        return {'eligible':False, 'grants':[], 'error':None}
+    try:
+        grants = available_grants(character)
+        row = record(character)
+        index = character_spell_index(character)
+        choices = sources(character)
+        result = {'eligible':True, 'grants':[
+            {'id':key, 'level':grant.level, 'max_spell_level':grant.max_spell_level,
+             'counts_against_known':grant.counts_against_known,
+             'selected':[item for item in choices if item['id'].startswith(f'magical_secrets:{key}:')]}
+            for key, grant in grants.items()], 'error':None, 'record_error':False}
+        try:
+            _, remaining = _inventory(character, index, row)
+            result['ordinary_remaining'] = remaining
+        except ValueError as exc:
+            result['error'] = str(exc)
+        return result
+    except (HTTPException, ValueError, TypeError) as exc:
+        return {'eligible':True, 'grants':[], 'record_error':True, 'error':str(getattr(exc, 'detail', exc))}
+
+
+def choice_catalog():
+    index = character_spell_index()
+    choices = []
+    from services.spell_component_service import component_definition
+    for name, spell in index.catalog.items():
+        try:
+            identity, _, _ = _spell(index, name, max_level=9)
+        except ValueError:
+            continue
+        choices.append({'name':name, 'spell_id':identity, 'level':spell['level'],
+                        'unavailable':None if component_definition(spell) else '施法成分尚未核实，暂不可自动结算'})
+    return {'grants':{key:{'level':value.level, 'max_spell_level':value.max_spell_level,
+                          'counts_against_known':value.counts_against_known} for key,value in GRANTS.items()},
+            'spells':choices, 'ordinary_capacity':{str(level):ordinary_capacity(level) for level in range(1,21)}}

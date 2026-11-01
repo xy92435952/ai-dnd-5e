@@ -42,5 +42,7 @@ def source_label(source):
         return '种族学习 · 高等精灵（智力）'
     if source.id.startswith('pact:tome:'):
         return '契约恩赐 · 书契（魅力）'
+    if source.id.startswith('magical_secrets:'):
+        return '魔法奥秘 · 吟游诗人（魅力）'
     kind, _, cls = source.id.partition(':')
     return f'{"职业学习" if kind == "class" else "魔法学徒"} · {LABELS.get(cls, cls)}'

@@ -7,6 +7,7 @@ from services.dnd_rules import get_effective_derived, get_effective_hp_base, get
 
 
 def with_character_action_options(char, derived):
+    from services.magical_secrets_learning_service import learning_view as secrets_view
     from services.weapon_grip_service import grip_options
     from services.combat_jump_service import jump_profile
     from fastapi import HTTPException
@@ -16,7 +17,7 @@ def with_character_action_options(char, derived):
     except (HTTPException, ValueError, TypeError):
         previews = {}
     return {**derived, 'weapon_grip_options': grip_options(char), 'jump': jump_profile(char, derived),
-            'cantrip_casting': previews, 'pact_tome': tome_learning_view(char)}
+            'cantrip_casting': previews, 'pact_tome': tome_learning_view(char), 'magical_secrets':secrets_view(char)}
 
 
 def serialize_character(char: Any) -> dict:
