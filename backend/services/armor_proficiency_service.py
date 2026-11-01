@@ -1,4 +1,4 @@
-"""Verified 2014 armor sources and read-only casting eligibility.
+"""Verified 2014 armor sources, casting eligibility and STR/DEX roll penalties.
 
 See docs/mending-armor-acceptance.md for source gates. Cached derived stats,
 unvalidated multiclass records and arbitrary feat effects grant no proficiency.
@@ -59,7 +59,7 @@ def _pending_source(character, category):
     if any(str(feat.get('name', '') if isinstance(feat, dict) else feat).strip().casefold() in feat_names
            for feat in (_field(character, 'feats', []) or [])):
         return '该护甲专长的学习来源尚未接入'
-    if isinstance(character, dict) and character.get('is_player') is False:
+    if _is_monster_context(character):
         record = character.get('stat_block_armor')
         if (isinstance(record, dict) and record.get('version') == 1
                 and record.get('actor_id') == character.get('id')):
@@ -107,6 +107,47 @@ def armor_casting_block_reason(character):
     return None
 
 
+ARMOR_ROLL_REASON = 'nonproficient armor'
+
+
+def armor_roll_context(character):
+    """Private, current source facts for rule-only dice snapshots, never a grant.
+
+    Do not add this to public entity projections: equipment can be private.
+    Cached derived proficiencies are intentionally excluded.
+    """
+    from copy import deepcopy
+    context = {key: deepcopy(_field(character, key)) for key in (
+        'id', 'is_player', 'char_class', 'subclass', 'level', 'race',
+        'equipment', 'multiclass_info', 'feats', 'stat_block_armor')}
+    # AI-controlled ORM companions still use their character class, not the
+    # monster equipment ruling. Keep this distinction through private adapters.
+    if character is not None and (not isinstance(character, dict)
+            or character.get('_armor_character_context')):
+        context['_armor_character_context'] = True
+    return context
+
+
+def _is_monster_context(character):
+    return (isinstance(character, dict) and character.get('is_player') is False
+            and not character.get('_armor_character_context'))
+
+
+def armor_roll_disadvantage(character, ability):
+    """2014 nonproficiency affects STR/DEX rolls, not every roll by the wearer.
+
+    An unknown category or unverified extra grant is not proof of lacking
+    proficiency. Keep the existing source gate without inventing a penalty.
+    """
+    if ability not in {'str', 'dex'}:
+        return False
+    proficient = armor_proficiencies(character)
+    return any(category is not None and category not in proficient
+        and not _stat_block_armor_matches(character, name, category)
+        and not _pending_source(character, category)
+        for name, category in worn_armor_categories(_field(character, 'equipment')))
+
+
 def _armor_key(name, category):
     # Canonical aliases match the same armor, not every armor in its category.
     for canonical, data in ARMOR.items():
@@ -141,7 +182,7 @@ def initialize_stat_block_armor(enemy):
 def _stat_block_armor_matches(character, name, category):
     # ORM player/companion Characters never acquire monster privileges, even
     # from a similarly named saved field. The builder binds each encounter ID.
-    if not isinstance(character, dict) or character.get('is_player') is not False:
+    if not _is_monster_context(character):
         return False
     record = character.get('stat_block_armor')
     if (not isinstance(record, dict) or record.get('version') != 1

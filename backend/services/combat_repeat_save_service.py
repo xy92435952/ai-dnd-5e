@@ -4,6 +4,7 @@ from typing import Any
 
 from sqlalchemy.orm.attributes import flag_modified
 
+from services.armor_proficiency_service import armor_roll_context
 from services.combat_concentration_effect_service import expire_timed_condition_sources
 from services.combat_tactical_service import get_cover_analysis
 from services.bardic_inspiration_service import (
@@ -405,6 +406,7 @@ def _saving_throw_actor(actor: dict | object | None) -> dict[str, Any]:
     if isinstance(actor, dict):
         return dict(actor)
     return {
+        **armor_roll_context(actor),
         "derived": dict(getattr(actor, "derived", None) or {}),
         "ability_scores": dict(getattr(actor, "ability_scores", None) or {}),
         "conditions": list(getattr(actor, "conditions", None) or []),

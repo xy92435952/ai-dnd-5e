@@ -69,6 +69,9 @@ def resolve_melee_attack(
     from services.combat_condition_service import get_attack_modifier_sources, get_defense_modifier_sources
     own_adv, own_dis = get_attack_modifier_sources(attacker_conditions or [], attacker_entity,
         target_id=target_id, fear_visible=fear_visible)
+    from services.armor_proficiency_service import ARMOR_ROLL_REASON, armor_roll_disadvantage
+    if armor_roll_disadvantage(attacker_entity, (attacker_derived.get('_weapon_profile') or {}).get('ability')):
+        own_dis.append(ARMOR_ROLL_REASON)
     target_adv, target_dis = get_defense_modifier_sources(target_conditions or [])
     weapon_range = None
     profile_range = (attacker_derived.get('_weapon_profile') or {}).get('range')

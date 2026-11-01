@@ -6,6 +6,7 @@ from database import get_db
 from models import Character, GameLog
 from schemas.game_requests import SkillCheckRequest
 from schemas.game_responses import SkillCheckResult
+from services.armor_proficiency_service import armor_roll_context
 from services.adjudication_service import adopt_legacy_check, require_check, store_check_result
 from services.bardic_inspiration_service import BardicInspirationError, apply_bardic_inspiration_to_skill_check, spend_bardic_inspiration
 from services.dnd_rules import roll_dice, roll_skill_check
@@ -50,7 +51,7 @@ async def resolve_skill_check_locked(req, db, user_id):
     if (session.game_state or {}).get("pending_exploration_reaction"):
         raise HTTPException(409,"请先处理当前反应")
     result = roll_skill_check(
-        character={"derived":character.derived or {},"ability_scores":character.ability_scores or {},
+        character={**armor_roll_context(character), "derived":character.derived or {},"ability_scores":character.ability_scores or {},
                    "proficient_skills":character.proficient_skills or [],"conditions":character.conditions or [],
                    "condition_durations":character.condition_durations or {}},
         skill=record.check_type,dc=record.dc,advantage=record.advantage,disadvantage=record.disadvantage,

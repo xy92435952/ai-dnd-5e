@@ -186,6 +186,7 @@ function sourceLabel(value) {
 }
 
 function localizeSourceText(value) {
+  if (value === 'nonproficient armor') return '护甲不熟练：力量与敏捷掷骰劣势'
   if (value === 'protection fighting style') return '护卫：持盾者消耗反应干扰本次攻击'
   if (value === 'target prone at range') return '目标倒地：超过5尺的攻击劣势'
   if (value === 'long range') return '超过正常射程：远程攻击劣势'

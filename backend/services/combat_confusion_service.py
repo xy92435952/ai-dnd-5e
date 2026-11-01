@@ -6,6 +6,7 @@ from typing import Any
 from sqlalchemy.orm.attributes import flag_modified
 
 from models import Character
+from services.armor_proficiency_service import armor_roll_context
 from services.combat_attack_damage_service import apply_attack_damage_to_target
 from services.combat_concentration_effect_service import discard_condition_sources
 from services.combat_grid_service import chebyshev_distance
@@ -405,6 +406,7 @@ def _saving_throw_actor(actor: dict | object | None) -> dict[str, Any]:
     if isinstance(actor, dict):
         return dict(actor)
     return {
+        **armor_roll_context(actor),
         "derived": dict(getattr(actor, "derived", None) or {}),
         "ability_scores": dict(getattr(actor, "ability_scores", None) or {}),
         "conditions": list(getattr(actor, "conditions", None) or []),

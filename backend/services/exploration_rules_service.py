@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from services.armor_proficiency_service import armor_roll_context
 from services.dnd_rules import apply_character_damage, roll_attack, roll_dice, roll_saving_throw
 from services.feather_fall_service import (
     apply_feather_fall_damage_prevention,
@@ -970,6 +971,7 @@ def _character_dict(character: dict[str, Any] | object) -> dict[str, Any]:
     if isinstance(character, dict):
         return character
     return {
+        **armor_roll_context(character),
         "id": _read_attr(character, "id", ""),
         "name": _read_attr(character, "name", ""),
         "ability_scores": _read_mapping(character, "ability_scores"),

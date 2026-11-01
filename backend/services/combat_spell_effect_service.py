@@ -1,3 +1,4 @@
+from services.armor_proficiency_service import armor_roll_context
 from services.dnd_rules import get_effective_derived
 from services.spell_effect_identity_service import effect_identity_fields
 """
@@ -405,6 +406,7 @@ async def roll_spell_save(
     if target_character:
         save_detail = roll_saving_throw(
             {
+                **armor_roll_context(target_character),
                 "derived": get_effective_derived(target_character),
                 "conditions": target_character.conditions or [],
                 "condition_durations": target_character.condition_durations or {},

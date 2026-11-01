@@ -87,7 +87,7 @@ async def resolve_paid_enemy_rebuke(db, session, caster, target_id, *, slot_leve
     damage_roll = roll_dice(f'{count}d10')
     save = calculate_reaction_save(target.get('derived', {}), ability='dex', dc=spell_save_dc,
         d20=roll_dice('1d20')['rolls'][0], conditions=target.get('conditions', []),
-        condition_durations=target.get('condition_durations', {}))
+        condition_durations=target.get('condition_durations', {}), target=target)
     save = maybe_auto_reroll_save(target, save, is_enemy=True)
     save = maybe_use_legendary_resistance(target, save, reason='reaction_save')
     reduction = resolve_save_damage(damage_roll['total'], save_result=save,

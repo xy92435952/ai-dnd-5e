@@ -336,15 +336,15 @@ def roll_skill_check(
     """
     from services.skill_names import normalize_skill_name
     canonical_skill = normalize_skill_name(skill)
-    disadvantage_reasons = get_ability_check_disadvantage_reasons(character)
-    exhaustion_disadvantage = "exhaustion" in disadvantage_reasons
-    disadvantage = disadvantage or bool(disadvantage_reasons)
     derived  = character.get("derived", {})
     prof     = derived.get("proficiency_bonus", 2)
     mods     = derived.get("ability_modifiers", {})
     ability  = SKILL_ABILITY_MAP.get(canonical_skill, canonical_skill if canonical_skill in {"str", "dex", "con", "int", "wis", "cha"} else "wis")
     if ability_override in {"str", "dex", "con", "int", "wis", "cha"}:
         ability = ability_override
+    disadvantage_reasons = get_ability_check_disadvantage_reasons(character, ability)
+    exhaustion_disadvantage = "exhaustion" in disadvantage_reasons
+    disadvantage = disadvantage or bool(disadvantage_reasons)
     mod      = mods.get(ability, _ability_score_modifier(character, ability))
 
     # 检查实际熟练（必须在角色数据里有 proficient_skills）
@@ -399,9 +399,17 @@ def roll_initiative(characters: list[dict]) -> list[dict]:
     for char in characters:
         dex_mod    = char.get("derived", {}).get("ability_modifiers", {}).get("dex", 0)
         init_mod   = char.get("initiative", char.get("derived", {}).get("initiative", dex_mod))
-        d20        = random.randint(1, 20)
+        from services.armor_proficiency_service import ARMOR_ROLL_REASON, armor_roll_disadvantage
+        armor_penalty = armor_roll_disadvantage(char, 'dex')
+        d20 = random.randint(1, 20)
+        other = random.randint(1, 20) if armor_penalty else None
+        rolls = [d20, other] if armor_penalty else [d20]
+        if armor_penalty:
+            d20 = min(rolls)
         initiative = d20 + init_mod
         results.append({
+            **({'d20_rolls': rolls, 'disadvantage': True,
+                'disadvantage_sources': [ARMOR_ROLL_REASON]} if armor_penalty else {}),
             "character_id": char.get("id"),
             "name":         char.get("name"),
             "initiative":   initiative,

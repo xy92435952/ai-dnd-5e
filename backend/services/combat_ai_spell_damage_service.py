@@ -1,4 +1,5 @@
 from copy import deepcopy
+from services.armor_proficiency_service import armor_roll_context
 from services.dnd_rules import get_effective_derived
 from typing import Any, Callable
 
@@ -375,7 +376,7 @@ def resolve_ai_save_damage(
         from services.eldritch_knight_service import consume_eldritch_strike
         strike = consume_eldritch_strike(caster, combat, target.get('id'))
         save_detail = roll_saving_throw(
-            target,
+            {**target, **armor_roll_context(target_for_evasion if target_for_evasion is not None else target)},
             save_ability,
             spell_save_dc,
             d20_roller=roll_dice_func,

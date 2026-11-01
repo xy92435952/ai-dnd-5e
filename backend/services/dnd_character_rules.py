@@ -538,7 +538,7 @@ def should_auto_crit_melee_target(conditions: list[str], *, distance: int, is_ra
     )
 
 
-def get_ability_check_disadvantage_reasons(character: dict | object | None) -> list[str]:
+def get_ability_check_disadvantage_reasons(character: dict | object | None, ability: str | None = None) -> list[str]:
     """Return active conditions that impose disadvantage on ability or skill checks."""
     reasons = [
         condition
@@ -550,6 +550,9 @@ def get_ability_check_disadvantage_reasons(character: dict | object | None) -> l
         reasons = [condition for condition in reasons if condition != 'frightened']
     if has_exhaustion_effect(character, "ability_check_disadvantage"):
         reasons.append("exhaustion")
+    from services.armor_proficiency_service import ARMOR_ROLL_REASON, armor_roll_disadvantage
+    if armor_roll_disadvantage(character, ability):
+        reasons.append(ARMOR_ROLL_REASON)
     return reasons
 
 
@@ -563,6 +566,9 @@ def get_saving_throw_disadvantage_reasons(character: dict | object | None, abili
     ]
     if has_exhaustion_effect(character, "attack_save_disadvantage"):
         reasons.append("exhaustion")
+    from services.armor_proficiency_service import ARMOR_ROLL_REASON, armor_roll_disadvantage
+    if armor_roll_disadvantage(character, ability):
+        reasons.append(ARMOR_ROLL_REASON)
     return reasons
 
 

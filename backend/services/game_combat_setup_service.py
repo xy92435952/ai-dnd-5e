@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
 from models import CombatState, GameLog, Module, Session
+from services.armor_proficiency_service import armor_roll_context
 from services.dnd_rules import roll_initiative, get_effective_derived
 from services.combat_legendary_action_service import initialize_legendary_actions
 from services.combat_legendary_resistance_service import initialize_legendary_resistances
@@ -209,6 +210,7 @@ async def init_combat(
         {
             "id": str(character.id),
             "name": character.name,
+            **armor_roll_context(character),
             "initiative": get_effective_derived(character).get("initiative", 0),
             "derived": get_effective_derived(character),
             "is_player": not is_ai_controlled(session, character),

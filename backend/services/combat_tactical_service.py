@@ -1,4 +1,5 @@
 from typing import Optional
+from services.armor_proficiency_service import armor_roll_context
 
 
 WALL_TERRAIN = {"wall", "cover", "half_cover", "three_quarters_cover", "blocking", "blocker", "opaque"}
@@ -87,11 +88,12 @@ def resolve_grapple(
     target_condition_durations: dict | None = None,
     attacker_conditions: list[str] | None = None,
     target_conditions: list[str] | None = None,
-    *, attacker_fear_visible=None, target_fear_visible=None,
+    *, attacker_fear_visible=None, target_fear_visible=None, attacker=None, target=None,
 ) -> dict:
     from services.dnd_rules import roll_skill_check
     atk_check = roll_skill_check(
         {
+            **armor_roll_context(attacker),
             "derived": attacker_derived,
             "proficient_skills": attacker_proficient_skills or [],
             "conditions": attacker_conditions or [],
@@ -108,6 +110,7 @@ def resolve_grapple(
     if acrob_mod > athl_mod:
         def_check = roll_skill_check(
             {
+                **armor_roll_context(target),
                 "derived": target_derived,
                 "proficient_skills": t_skills,
                 "conditions": target_conditions or [],
@@ -119,6 +122,7 @@ def resolve_grapple(
     else:
         def_check = roll_skill_check(
             {
+                **armor_roll_context(target),
                 "derived": target_derived,
                 "proficient_skills": t_skills,
                 "conditions": target_conditions or [],
@@ -144,7 +148,7 @@ def resolve_shove(
     target_condition_durations: dict | None = None,
     attacker_conditions: list[str] | None = None,
     target_conditions: list[str] | None = None,
-    *, attacker_fear_visible=None, target_fear_visible=None,
+    *, attacker_fear_visible=None, target_fear_visible=None, attacker=None, target=None,
 ) -> dict:
     result = resolve_grapple(
         attacker_derived,
@@ -156,6 +160,7 @@ def resolve_shove(
         attacker_conditions,
         target_conditions,
         attacker_fear_visible=attacker_fear_visible, target_fear_visible=target_fear_visible,
+        attacker=attacker, target=target,
     )
     result["shove_type"] = shove_type
     return result

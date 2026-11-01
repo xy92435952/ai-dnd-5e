@@ -3,6 +3,7 @@ from typing import Any
 from sqlalchemy.orm.attributes import flag_modified
 
 from models import Session
+from services.armor_proficiency_service import armor_roll_context
 from services.dnd_rules import roll_dice, roll_skill_check
 
 
@@ -24,6 +25,7 @@ def execute_creative_action(
     description = action.get("description", "创意行动")
     check_result = roll_skill_check(
         character={
+            **armor_roll_context(player),
             "derived": player_derived,
             "proficient_skills": player.proficient_skills or [],
             "conditions": player.conditions or [],

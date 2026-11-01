@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 from uuid import uuid4
+from services.armor_proficiency_service import armor_roll_context
 from services.dnd_dice import roll_dice
 
 from sqlalchemy.orm.attributes import flag_modified
@@ -715,10 +716,12 @@ def calculate_reaction_save(
     d20: int,
     conditions: list[str] | None = None,
     condition_durations: dict[str, Any] | None = None,
+    target=None,
 ) -> dict[str, Any]:
     """Resolve a saving throw detail for reaction spells such as Hellish Rebuke."""
     return roll_saving_throw(
         {
+            **armor_roll_context(target),
             "derived": target_derived or {},
             "conditions": conditions or [],
             "condition_durations": condition_durations or {},

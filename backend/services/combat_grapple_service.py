@@ -151,6 +151,7 @@ async def resolve_grapple_shove(
 
     from services.combat_fear_service import fear_in_sight
     fear_context = {
+        'attacker': player, 'target': target.get('enemy') or target.get('character'),
         'attacker_fear_visible': await fear_in_sight(db, player, combat=combat, session=session),
         'target_fear_visible': await fear_in_sight(db, target.get('enemy') or target.get('character'), combat=combat, session=session),
     }

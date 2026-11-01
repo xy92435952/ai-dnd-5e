@@ -5,6 +5,7 @@ from typing import Any
 from sqlalchemy.orm.attributes import flag_modified
 
 from models import Character, CombatState, Session
+from services.armor_proficiency_service import armor_roll_context
 from services.combat_resistance_service import resolve_typed_damage_resistance, unknown_origin_fields
 from services.combat_damage_origin_service import magical_origin, damage_origin_fields
 from services.combat_service import CombatService
@@ -391,6 +392,7 @@ def _damage_after_hazard_save(
 
 def _character_rule_snapshot(character: Character) -> dict[str, Any]:
     return {
+        **armor_roll_context(character),
         "ability_scores": getattr(character, "ability_scores", None) or {},
         "derived": getattr(character, "derived", None) or {},
         "conditions": getattr(character, "conditions", None) or [],

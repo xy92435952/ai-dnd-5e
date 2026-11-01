@@ -4,6 +4,7 @@ from copy import deepcopy
 from fastapi import HTTPException
 from sqlalchemy.orm.attributes import flag_modified
 
+from services.armor_proficiency_service import armor_roll_context
 from services.combat_movement_cost_service import build_movement_path_cells, build_movement_cost_breakdown
 from services.combat_tactical_service import terrain_kind, DIFFICULT_TERRAIN
 from services.dnd_rules import get_effective_derived, roll_skill_check, normalize_conditions
@@ -76,7 +77,7 @@ async def settle_jump_landing(db, session, combat, actor, jump):
         return None
     from services.combat_fear_service import fear_in_sight
     derived = get_effective_derived(actor)
-    check = roll_skill_check({'derived': derived, 'char_class': actor.char_class, 'subclass': actor.subclass,
+    check = roll_skill_check({**armor_roll_context(actor), 'derived': derived, 'char_class': actor.char_class, 'subclass': actor.subclass,
         'level': actor.level, 'class_resources': actor.class_resources or {}, 'fighting_style': actor.fighting_style,
         'equipment': actor.equipment or {}, 'ability_scores': actor.ability_scores,
         'proficient_skills': actor.proficient_skills or [], 'conditions': actor.conditions or [],

@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
+from services.armor_proficiency_service import armor_roll_context
 from services.character_control_service import character_operator
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
@@ -394,6 +395,10 @@ async def _resolve_legendary_attack(
     own_adv, own_dis = get_attack_modifier_sources(
         attacker['conditions'], actor, target_id=target_id,
         fear_visible=await fear_in_sight(db, actor, combat=combat, session=session))
+    from services.armor_proficiency_service import ARMOR_ROLL_REASON, armor_roll_disadvantage
+    from services.combat_enemy_weapon_service import enemy_weapon_ability
+    if armor_roll_disadvantage(actor, enemy_weapon_ability(action)):
+        own_dis.append(ARMOR_ROLL_REASON)
     target_adv, target_dis = get_defense_modifier_sources(target_snapshot.get('conditions') or [])
     positions = combat.entity_positions or {}
     source_pos, target_pos = positions.get(str(actor['id'])), positions.get(str(target_id))
@@ -737,7 +742,7 @@ async def _resolve_legendary_save_target(
     if hp_before <= 0:
         raise HTTPException(400, "Legendary Action target is already defeated")
 
-    save_detail = roll_saving_throw(target_snapshot, save_ability, save_dc)
+    save_detail = roll_saving_throw({**target_snapshot, **armor_roll_context(target_enemy if target_enemy is not None else target_character)}, save_ability, save_dc)
     saved = bool(save_detail.get("success"))
     damage_after_save = rolled_damage // 2 if saved and half_on_save else (0 if saved else rolled_damage)
     applied_damage = 0

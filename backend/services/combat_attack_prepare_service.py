@@ -357,6 +357,10 @@ async def prepare_attack_roll(
     class_resources = player.class_resources or {}
     is_raging = class_resources.get("raging", False)
     crit_threshold = attack_attacker_derived.get("crit_threshold", 20)
+    from services.armor_proficiency_service import ARMOR_ROLL_REASON, armor_roll_disadvantage
+    if armor_roll_disadvantage(player, (attack_attacker_derived.get('_weapon_profile') or {}).get('ability')):
+        attacker_disadvantage = True
+        attacker_disadvantage_sources = _append_unique(attacker_disadvantage_sources, ARMOR_ROLL_REASON)
     advantage_sources = [*attacker_advantage_sources, *defense_advantage_sources]
     disadvantage_sources = [*attacker_disadvantage_sources, *defense_disadvantage_sources]
     roll_state = _resolve_roll_state(

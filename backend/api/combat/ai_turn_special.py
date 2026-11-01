@@ -11,6 +11,7 @@ from sqlalchemy.orm.attributes import flag_modified
 from api.combat._shared import _get_ts, svc
 from api.combat.ai_turn_utils import advance_ai_turn, resolve_ai_end_of_turn
 from models import Character, CombatState, GameLog
+from services.armor_proficiency_service import armor_roll_context
 from services.combat_condition_immunity_service import is_condition_immune, normalize_condition
 from services.combat_concentration_effect_service import clear_concentration_effects_for_caster
 from services.combat_concentration_service import break_concentration_if_incapacitated
@@ -246,7 +247,7 @@ async def _apply_recharge_damage_to_target(
     current = await resolve_target(db, enemies, str(target.get('id')))
     if is_banished(current):
         return None
-    save_detail = _roll_recharge_save(target, ability)
+    save_detail = _roll_recharge_save({**target, **armor_roll_context(current)}, ability)
     saved = bool(save_detail and save_detail.get("success"))
     damage_after_save = (base_damage // 2 if _half_on_save(ability) else 0) if saved else base_damage
     target_character = await db.get(Character, str(target.get("id")))

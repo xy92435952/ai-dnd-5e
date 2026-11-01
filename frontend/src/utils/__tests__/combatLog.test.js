@@ -7,6 +7,19 @@ import {
 } from '../combatLog'
 
 describe('combatLog', () => {
+  it.each(['advantage', 'disadvantage'])('shows both saved d20 values for %s', selection => {
+    const d20 = selection === 'advantage' ? 18 : 13
+    const view = buildCombatLogView({ dice_result: { attack: {
+      d20, attack_bonus: 5, attack_total: d20 + 5, d20_rolls: [18, 13], d20_selection: selection,
+    } } })
+    expect(view.sections.find(section => section.kind === 'dice').items)
+      .toContain(`d20 [18 / 13] ${selection === 'advantage' ? '取高' : '取低'} ${d20} +5 = ${d20 + 5}`)
+  })
+  it('does not reconstruct a pair when advantage and disadvantage cancel', () => {
+    const view = buildCombatLogView({ dice_result: { attack: { d20: 18, attack_total: 23,
+      roll_state: 'cancelled', disadvantage_sources: ['nonproficient armor'], advantage_sources: ['target prone'] } } })
+    expect(view.sections.find(section => section.kind === 'dice').items).toContain('d20 18 +5 = 23')
+  })
   it('shows persisted dispel checks without treating unknown levels as zero', () => {
     const view = buildCombatLogView({ dice_result: { dice: { dispel_results: [
       { spell_name: 'Bless', spell_level: 1, status: 'ended', check: null },

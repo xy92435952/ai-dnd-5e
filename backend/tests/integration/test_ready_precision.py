@@ -257,6 +257,15 @@ async def test_replay_follows_current_multiplayer_controller(client, db_session,
     await db_session.commit()
     assert (await client.post(url, headers=auth, json=body)).status_code == 403
     assert (await client.post(url, headers=headers, json=body)).json() == first.json()
+    await db_session.refresh(session)
+    await db_session.refresh(combat)
+    saved_turns = deepcopy(combat.turn_states)
+    set_character_control(session, actor, user_id=guest.id)
+    await db_session.commit()
+    assert (await client.post(url, headers=headers, json=body)).status_code == 403
+    assert (await client.post(url, headers=auth, json=body)).json() == first.json()
+    await db_session.refresh(combat)
+    assert combat.turn_states == saved_turns
 
 
 async def test_enemy_target_and_repeated_trigger_use_the_same_weapon_rules(client, db_session,

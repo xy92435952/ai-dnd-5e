@@ -15,6 +15,7 @@ from api.combat._shared import _broadcast_combat
 from api.combat.schemas import GrappleEscapeRequest, GrappleShoveRequest
 from schemas.combat_responses import CombatActionResult
 from schemas.ws_events import CombatUpdate
+from services.armor_proficiency_service import armor_roll_context
 from services.combat_action_rules_service import CombatActionRuleError, validate_can_take_reaction
 from services.combat_grapple_service import CombatGrappleError, resolve_grapple_shove
 from services.combat_reaction_service import (
@@ -133,6 +134,7 @@ async def grapple_escape(
     source_fear_visible = await fear_in_sight(db, source, combat=combat, session=session)
     actor_roll = roll_skill_check(
         {
+            **armor_roll_context(actor),
             "derived": actor.derived or {},
             "proficient_skills": actor.proficient_skills or [],
             "conditions": actor.conditions or [],
@@ -144,6 +146,7 @@ async def grapple_escape(
     )
     source_roll = roll_skill_check(
         {
+            **armor_roll_context(source),
             "derived": source.get("derived") or {},
             "proficient_skills": source.get("skills") or [],
             "conditions": source.get("conditions") or [],
@@ -294,6 +297,7 @@ async def _resolve_escape_source(db, *, session, source_id: str | None) -> dict:
             return {
                 "id": source_id,
                 "name": enemy.get("name", "Enemy"),
+                **armor_roll_context(enemy),
                 "derived": enemy.get("derived") or {},
                 "skills": enemy.get("proficient_skills") or [],
                 "conditions": enemy.get("conditions") or [],
@@ -307,6 +311,7 @@ async def _resolve_escape_source(db, *, session, source_id: str | None) -> dict:
             return {
                 "id": source_id,
                 "name": source_char.name,
+                **armor_roll_context(source_char),
                 "derived": source_char.derived or {},
                 "skills": source_char.proficient_skills or [],
                 "conditions": source_char.conditions or [],

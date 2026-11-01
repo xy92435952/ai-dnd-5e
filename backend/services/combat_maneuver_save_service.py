@@ -6,6 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm.attributes import flag_modified
 
 from models import Character, GameLog
+from services.armor_proficiency_service import armor_roll_context
 from services.bardic_inspiration_service import (
     get_bardic_inspiration_die, spend_bardic_inspiration,
     apply_bardic_inspiration_to_saving_throw,
@@ -76,7 +77,7 @@ def _roll_save(session, combat, target, enemy, pending, continuation, *, use_bar
     maneuver = pending['maneuver']
     label, ability = SAVE_MANEUVERS[maneuver['name']]
     ability_label = '力量' if ability == 'str' else '感知'
-    data = target if enemy else {'derived': get_effective_derived(target),
+    data = target if enemy else {**armor_roll_context(target), 'derived': get_effective_derived(target),
         'conditions': list(target.conditions or []), 'condition_durations': dict(target.condition_durations or {})}
     # This is not a spell: do not consume Eldritch Strike or spell resistance.
     conditions = set(normalize_conditions(data.get('conditions', [])))

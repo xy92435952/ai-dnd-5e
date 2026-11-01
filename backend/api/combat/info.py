@@ -244,6 +244,10 @@ async def predict_action_endpoint(
         except CombatAttackRollError as exc:
             raise HTTPException(exc.status_code, exc.detail) from exc
         profile = a_derived['_weapon_profile']
+        from services.armor_proficiency_service import ARMOR_ROLL_REASON, armor_roll_disadvantage
+        if armor_roll_disadvantage(attacker, profile.get('ability')):
+            attack_disadvantage_sources.append(ARMOR_ROLL_REASON)
+            attack_modifiers = (attack_modifiers[0], True)
         weapon_profile = {'name': profile['name'], 'dice': profile['dice'],
             'modifier': profile['modifier'], 'type': profile['damage_type'], 'dueling_bonus': profile.get('dueling_bonus', 0),
             'grip': profile.get('grip'), 'great_weapon_fighting': profile.get('great_weapon_fighting', False)}

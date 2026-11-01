@@ -539,7 +539,11 @@ def _project_combat_event_for_viewer(
             projected = {**projected, field: _project_combat_event_for_viewer(
                 nested_move, viewer_character_id=viewer_character_id,
                 viewer_can_drive_ai_combat=viewer_can_drive_ai_combat)}
-    owner_id = payload.get('actor_id') or payload.get('entity_id')
+    # Older saved Ready HTTP responses keep their actor inside ready_action,
+    # while WS events also carry actor_id at the top level.
+    ready_actor_id = ((payload.get('ready_action') or {}).get('actor_id')
+        if payload.get('action') == 'ready_action' and isinstance(payload.get('ready_action'), dict) else None)
+    owner_id = payload.get('actor_id') or payload.get('entity_id') or ready_actor_id
     if owner_id and isinstance(payload.get('turn_state'), dict):
         clean = _project_turn_states_for_viewer({str(owner_id): payload['turn_state']},
             viewer_character_id=viewer_character_id)[str(owner_id)]
@@ -565,7 +569,7 @@ def _project_combat_event_for_viewer(
             projected["reaction_prompt"] = None
             projected["player_can_react"] = False
 
-    actor_id = projected.get("actor_id")
+    actor_id = projected.get("actor_id") or ready_actor_id
     if projected.get("action") == "ready_action" and not _viewer_matches_character(viewer_character_id, actor_id):
         projected = dict(projected)
         actor_name = projected.get("actor_name") or "A combatant"

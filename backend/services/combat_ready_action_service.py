@@ -969,12 +969,16 @@ async def _resolve_enemy_ready_attack(
         attack_advantage = True
         turn_state['being_helped'] = False
     weapon_resource = consume_enemy_weapon(session, enemy_actor, enemy_action)
+    from services.armor_proficiency_service import armor_roll_disadvantage
+    if armor_roll_disadvantage(enemy_actor, (attacker_derived.get('_weapon_profile') or {}).get('ability')):
+        attack_disadvantage = True
     from services.combat_distracting_service import consume_distracting
     if await consume_distracting(db, session=session, combat=combat, target_id=target.id, attacker_id=actor_id, enemies=enemies):
         attack_advantage = True
     attack_result_obj = combat_service.resolve_melee_attack(
         combat=combat,
         attacker_derived=attacker_derived,
+        attacker_entity=enemy_actor, target_id=target.id,
         fear_visible=fear_visible,
         target_derived=dict(target.derived or {}),
         advantage=attack_advantage or defense_advantage,

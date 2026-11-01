@@ -2,6 +2,14 @@ import { describe, expect, it } from 'vitest'
 import { buildCombatRuleTags } from '../combatRuleTags'
 
 describe('combatRuleTags', () => {
+  it('explains nonproficient armor, including cancelled disadvantage', () => {
+    for (const roll_state of ['disadvantage', 'cancelled']) {
+      const tags = buildCombatRuleTags({ roll_state, disadvantage: roll_state === 'disadvantage',
+        disadvantage_sources: ['nonproficient armor'], advantage_sources: roll_state === 'cancelled' ? ['target prone'] : [] })
+      expect(tags.map(tag => tag.title).join(' ')).toContain('护甲不熟练：力量与敏捷掷骰劣势')
+      expect(JSON.stringify(tags)).not.toContain('nonproficient armor')
+    }
+  })
   it('explains a long range weapon attack in Chinese', () => {
     const tags = buildCombatRuleTags({ disadvantage: true, disadvantage_sources: ['long range'] })
     expect(tags.find(tag => tag.key === 'disadvantage').title).toContain('超过正常射程：远程攻击劣势')

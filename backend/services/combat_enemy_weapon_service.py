@@ -205,9 +205,21 @@ def enemy_action_derived(enemy, action):
         'modifier': int(match.group(3) or 0) if match else int(damage),
         'attack_bonus': bonus, 'damage_type': action.get('damage_type') or enemy.get('damage_type', 'bludgeoning'),
         'unarmed': bool(action.get('_unarmed_fallback')), 'static': not bool(match),
-        'magical': enemy_attack_origin(action)}
+        'magical': enemy_attack_origin(action), 'ability': enemy_weapon_ability(action)}
     return {**derived, 'name': enemy.get('name', '敌人'), 'attack_bonus': bonus,
         'ranged_attack_bonus': bonus, 'damage_type': profile['damage_type'], '_weapon_profile': profile}
+
+
+def enemy_weapon_ability(action):
+    """Use authored ability when present; only weapon attacks default to STR/DEX."""
+    ability = action.get('attack_ability')
+    if ability is not None:
+        return ability if ability in {'str', 'dex', 'con', 'int', 'wis', 'cha'} else None
+    if action.get('attack_kind') == 'spell' or 'spell' in str(action.get('type', '')).lower():
+        return None
+    if action.get('_unarmed_fallback') or _is_attack_action(action):
+        return 'dex' if _action_is_ranged(action) else 'str'
+    return None
 
 
 def enemy_action_reach(action):

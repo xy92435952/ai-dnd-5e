@@ -350,12 +350,18 @@ function formatAttackDice(attack = {}) {
   const precision = attack.maneuver?.name === 'precision' ? asNumber(attack.maneuver.roll) : null
   const inferredBonus = d20 !== null && total !== null ? total - d20 - (precision || 0) : null
   const bonus = explicitBonus !== null ? explicitBonus : inferredBonus
+  const pair = attack.d20_rolls
+  const selection = attack.d20_selection || attack.roll_state
+  const pairText = Array.isArray(pair) && pair.length === 2 && pair.every(value => Number.isInteger(value) && value >= 1 && value <= 20)
+    && ['advantage', 'disadvantage'].includes(selection)
+    ? ` [${pair.join(' / ')}] ${selection === 'advantage' ? '取高' : '取低'} ${d20}`
+    : ` ${d20}`
 
   if (d20 === null && total === null) return null
   if (d20 !== null && total !== null && bonus !== null) {
-    return `d20 ${d20} ${formatSigned(bonus)}${precision !== null ? ` +精准 ${precision}` : ''} = ${total}`
+    return `d20${pairText} ${formatSigned(bonus)}${precision !== null ? ` +精准 ${precision}` : ''} = ${total}`
   }
-  if (d20 !== null) return `d20 ${d20}`
+  if (d20 !== null) return `d20${pairText}`
   return `攻击总值 ${total}`
 }
 
