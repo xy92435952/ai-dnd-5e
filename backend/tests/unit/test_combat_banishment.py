@@ -231,7 +231,9 @@ async def test_banishment_breaks_only_links_to_departing_entities(battle):
     await cast(battle)
     assert caster.conditions == ['grappled'] and caster.condition_durations['grappled']['source_ids'] == ['other']
     assert 'grappled' not in target['conditions'] and 'grappled' not in target['condition_durations']
-    assert caster.class_resources == {'second_wind_used': True}
+    from services.concentration_identity_service import public_class_resources
+    assert public_class_resources(caster) == {'second_wind_used': True}
+    assert caster.class_resources['_concentration_instance']['spell_name'] == caster.concentration
     assert 'assisted_by' not in target['class_resources']
 
 

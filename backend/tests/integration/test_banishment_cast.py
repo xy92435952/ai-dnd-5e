@@ -148,9 +148,16 @@ async def test_command_turn_clock_and_absent_ai_skip(client, db_session, fighter
         json={'expected_turn_token': '1:1:target', 'request_id': str(uuid4())})
     assert skipped.status_code == 200, skipped.text
     assert not forbidden.called
-    await db_session.refresh(combat)
-    combat.round_number, combat.current_turn_index = 10, 1
-    await db_session.commit()
+    # Advance real turns so the shared world clock remains continuous too.
+    # Directly jumping only round_number leaves the world clock at round two.
+    for round_number in range(2, 11):
+        ended = await client.post(url+'/end-turn', headers=headers, json=await combat_turn_intent(session.id))
+        assert ended.status_code == 200, ended.text
+        if round_number < 10:
+            skipped = await client.post(url+'/ai-turn', headers=headers,
+                json={'expected_turn_token': f'{round_number}:1:target', 'request_id': str(uuid4())})
+            assert skipped.status_code == 200, skipped.text
+    assert not forbidden.called
     expired = await client.post(url+'/ai-turn', headers=headers,
         json={'expected_turn_token': '10:1:target', 'request_id': str(uuid4())})
     assert expired.status_code == 200, expired.text
@@ -272,6 +279,8 @@ async def test_enemy_ai_resumes_original_spell_without_second_decision(client, d
         'pending_reaction_id': prompt['pending_reaction_id']}
     chosen = await client.post(url+'/reaction', headers=headers, json=answer)
     assert chosen.status_code == 200, chosen.text
+    assert 'condition_sources' not in chosen.text
+    assert '_concentration_instance' not in chosen.text
     for obj in (session, hero, combat):
         await db_session.refresh(obj)
     assert (hero.id in combat.entity_positions) == (choice == 'indomitable')

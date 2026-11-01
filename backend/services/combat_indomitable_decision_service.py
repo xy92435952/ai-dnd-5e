@@ -117,8 +117,10 @@ async def resolve_indomitable_decision(db, *, session, combat, character, req, u
                 req=req, continuation=continuation, save=save)
         if continuation['origin'].get('source') == 'ai_spell':
             from services.combat_ai_spell_save_decision_service import resume_ai_spell_save
-            return await resume_ai_spell_save(db, session=session, combat=combat, character=character,
+            response = await resume_ai_spell_save(db, session=session, combat=combat, character=character,
                 req=req, continuation=continuation, save=save, user_id=user_id)
+            from api.combat._shared import _project_combat_event_for_user
+            return await _project_combat_event_for_user(db, session, user_id, response)
         from services.combat_spell_save_decision_service import resume_confirmed_spell_save
         response = await resume_confirmed_spell_save(db, session=session, combat=combat, character=character,
             req=req, continuation=continuation, save=save)

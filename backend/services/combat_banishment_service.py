@@ -28,6 +28,36 @@ def has_banishment_concentration(caster):
     return same_effect_spell(metadata, {'spell_name': 'Banishment'}) or str(metadata['spell_name'] or '').casefold() in SPELL_NAMES
 
 
+def _bind_concentration(caster):
+    from services.concentration_identity_service import bind_concentration_check, CHECK_KEY
+    binding = {}
+    bind_concentration_check(caster, binding)
+    return binding[CHECK_KEY]
+
+
+def _adopt_cast_concentrations(casts, actors):
+    """Pin legacy records on a command; do not infer unavailable old history."""
+    changed = False
+    for cast in casts.values():
+        caster = actors.get(cast['caster_id'])
+        if ('concentration_instance_id' not in cast and caster is not None
+                and has_banishment_concentration(caster)
+                and any(row['status'] == 'active' for row in cast['targets'].values())):
+            cast['concentration_instance_id'] = _bind_concentration(caster)
+            changed = True
+    return changed
+
+
+def _cast_concentration_intact(caster, cast):
+    from services.concentration_identity_service import INSTANCE_KEY
+    if caster is None or not has_banishment_concentration(caster):
+        return False
+    instance = (field(caster, 'class_resources', {}) or {}).get(INSTANCE_KEY) or {}
+    return (instance.get('spell_name') == field(caster, 'concentration')
+        and bool(cast.get('concentration_instance_id'))
+        and instance.get('id') == cast['concentration_instance_id'])
+
+
 def _write(entity, key, value):
     if isinstance(entity, dict):
         entity[key] = value
@@ -43,6 +73,10 @@ def _ledger(combat):
         return {'version': 1, 'casts': {}}
     if not isinstance(raw, dict) or raw.get('version') != 1 or not isinstance(raw.get('casts'), dict):
         raise HTTPException(409, '放逐状态版本无效，不能丢弃返场信息。')
+    for cast in raw['casts'].values():
+        if 'concentration_instance_id' in cast and (
+                not isinstance(cast['concentration_instance_id'], str) or not cast['concentration_instance_id'].strip()):
+            raise HTTPException(409, '放逐专注来源无效，不能重新认领或丢弃返场信息。')
     return deepcopy(raw)
 
 
@@ -205,6 +239,7 @@ async def begin_banishment(db, *, session, combat, caster_id, target_ids, spell_
             'previous_plane': resources.get('current_plane'), 'origin_plane': current_plane,
             'destination_plane': f'banishment:{combat.id}:{cast_id}' if is_native else native_plane}
     # All input checks finish before the first effect is applied.
+    cast['concentration_instance_id'] = _bind_concentration(caster)
     ledger['casts'][cast_id] = cast
     _save_ledger(combat, ledger)
     break_concentration = []
@@ -283,12 +318,13 @@ def _finish_target(target, record, *, session, combat, cast_id, caster_id, posit
 
 
 async def end_banishments_for_caster(db, *, session, combat, caster_id, reason='concentration_lost',
-        at_turn_start=False):
+        at_turn_start=False, cast_ids=None):
     """End that caster's active instances; never turn a late retry into a new cast."""
     _assert_session(session, combat)
     ledger = _ledger(combat)
     selected = {key: cast for key, cast in ledger['casts'].items()
-        if cast['caster_id'] == str(caster_id) and any(r['status'] == 'active' for r in cast['targets'].values())}
+        if cast['caster_id'] == str(caster_id) and (cast_ids is None or key in cast_ids)
+        and any(r['status'] == 'active' for r in cast['targets'].values())}
     if not selected:
         return []
     actors, enemies = await _participants(db, session, combat)
@@ -301,9 +337,12 @@ async def end_banishments_for_caster(db, *, session, combat, caster_id, reason='
     results = []
     returned = []
     caster = actors.get(str(caster_id))
-    concentration_intact = caster is not None and has_banishment_concentration(caster)
+    _adopt_cast_concentrations(selected, actors)
+    end_current_concentration = False
     for cast_id, cast in selected.items():
         # A missing/lost caster cannot prove an uninterrupted minute retrospectively.
+        concentration_intact = _cast_concentration_intact(caster, cast)
+        end_current_concentration |= concentration_intact
         mature = concentration_intact and reason != 'concentration_lost' and _due(combat, cast)
         for target_id, record in cast['targets'].items():
             if record['status'] != 'active':
@@ -313,7 +352,7 @@ async def end_banishments_for_caster(db, *, session, combat, caster_id, reason='
                     caster_id=str(caster_id), positions=positions, mature=mature):
                 returned.append((cast_id, target_id))
         results.append(_summary(cast_id, cast))
-    if concentration_intact:
+    if end_current_concentration:
         from services.concentration_identity_service import end_concentration_identity
         end_concentration_identity(caster)
     from services.mending_contact_events_service import forget_displaced_contacts
@@ -333,20 +372,23 @@ async def advance_banishments(db, *, session, combat):
     ledger = _ledger(combat)
     if not ledger['casts']:
         return []
-    actors, _ = await _participants(db, session, combat)
-    ending = {}
-    for cast in ledger['casts'].values():
+    actors, enemies = await _participants(db, session, combat)
+    if _adopt_cast_concentrations(ledger['casts'], actors):
+        _save_ledger(combat, ledger)
+        _sync_enemies(session, enemies)
+    ending = []
+    for cast_id, cast in ledger['casts'].items():
         if not any(r['status'] == 'active' for r in cast['targets'].values()):
             continue
         caster = actors.get(cast['caster_id'])
-        if caster is None or not has_banishment_concentration(caster):
-            ending[cast['caster_id']] = 'concentration_lost'
+        if not _cast_concentration_intact(caster, cast):
+            ending.append((cast_id, cast['caster_id'], 'concentration_lost'))
         elif _due(combat, cast):
-            ending[cast['caster_id']] = 'duration'
+            ending.append((cast_id, cast['caster_id'], 'duration'))
     results = []
-    for caster_id, reason in ending.items():
+    for cast_id, caster_id, reason in ending:
         results.extend(await end_banishments_for_caster(db, session=session, combat=combat,
-            caster_id=caster_id, reason=reason, at_turn_start=True))
+            caster_id=caster_id, reason=reason, at_turn_start=True, cast_ids={cast_id}))
     return results
 
 
