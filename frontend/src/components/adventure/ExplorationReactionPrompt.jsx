@@ -14,10 +14,13 @@ export default function ExplorationReactionPrompt({
     <button className="choice action" disabled={disabled} onClick={() => onResolve?.()}>重试上次探索选择</button>
   </div>
 
-  if (prompt.type === 'indomitable') return <div className="exploration-reaction-prompt" role="dialog" aria-label="探索豁免：不屈">
-    <h3>探索豁免：不屈</h3>
+  if (prompt.type === 'indomitable') return <div className="exploration-reaction-prompt" role="dialog"
+    aria-label={prompt.save_kind === 'concentration' ? '维持专注：不屈' : '探索豁免：不屈'}>
+    <h3>{prompt.save_kind === 'concentration' ? '维持专注：不屈' : '探索豁免：不屈'}</h3>
     <p>{prompt.reactor_character_name} · {prompt.context}</p>
-    <p>保留原伤害骰，选择完成后才结算伤害和状态。不消耗动作或反应。</p>
+    <p>{prompt.save_kind === 'concentration'
+      ? `已受到${prompt.damage_applied}点伤害。本次选择只决定能否维持专注，不会再次扣除生命值；不消耗动作或反应。`
+      : '保留原伤害骰，选择完成后才结算伤害和状态。不消耗动作或反应。'}</p>
     <div className="exploration-reaction-prompt__actions">
       {(prompt.options || []).map(option => <button key={option.indomitable_die || option.type} className="choice action"
         disabled={disabled} onClick={() => onResolve?.('indomitable', prompt, option)}>

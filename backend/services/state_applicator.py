@@ -591,7 +591,7 @@ class StateApplicator:
         session: Session,
         *,
         actor_user_id: str | None = None,
-    ) -> None:
+    ) -> dict | None:
         if not isinstance(delta, dict):
             return
 
@@ -707,6 +707,7 @@ class StateApplicator:
             result.get("hp_before"),
             result.get("hp_after"),
         )
+        return result
 
     def _trap_dice_display(self, result: dict) -> list[dict]:
         trap_name = result.get("name") or result.get("trap_id") or "Trap"
@@ -791,7 +792,7 @@ class StateApplicator:
         char_map: dict[str, Character],
         ar: ApplyResult,
         session: Session,
-    ) -> None:
+    ) -> dict | None:
         if not isinstance(delta, dict):
             return
 
@@ -826,6 +827,7 @@ class StateApplicator:
             result.get("hp_before"),
             result.get("hp_after"),
         )
+        return result
 
     def _trap_attack_dice_display(self, result: dict) -> list[dict]:
         trap_name = result.get("name") or result.get("trap_id") or "Trap"
@@ -892,7 +894,7 @@ class StateApplicator:
         session: Session,
         *,
         actor_user_id: str | None = None,
-    ) -> None:
+    ) -> dict | None:
         if not isinstance(delta, dict):
             return
 
@@ -919,7 +921,7 @@ class StateApplicator:
                 or delta.get("target_id")
                 or actor_id
             )
-            self._apply_trap_trigger_delta(
+            return self._apply_trap_trigger_delta(
                 {"target_character_id": target_id, "trap": trap},
                 char_map,
                 ar,

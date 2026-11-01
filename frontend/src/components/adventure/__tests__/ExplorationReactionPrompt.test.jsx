@@ -20,6 +20,19 @@ function prompt() {
 
 
 describe('ExplorationReactionPrompt', () => {
+  it('explains that a concentration choice cannot charge the injury again', () => {
+    const onResolve = vi.fn()
+    const saved = { type: 'indomitable', save_kind: 'concentration', damage_applied: 25,
+      reactor_character_name: '战士', context: 'Web专注豁免失败。',
+      options: [{ type: 'indomitable', label: '重掷原骰', cost: '消耗1次不屈' }] }
+    render(<ExplorationReactionPrompt prompt={saved} onResolve={onResolve} />)
+    const dialog = screen.getByRole('dialog', { name: '维持专注：不屈' })
+    expect(dialog).toHaveTextContent('已受到25点伤害')
+    expect(dialog).toHaveTextContent('不会再次扣除生命值')
+    expect(dialog).not.toHaveTextContent('选择完成后才结算伤害')
+    fireEvent.click(screen.getByRole('button', { name: '保留原豁免结果' }))
+    expect(onResolve).toHaveBeenCalledWith('decline', saved)
+  })
   it('offers either original d20 for Indomitable and locks all choices during recovery', () => {
     const onResolve = vi.fn()
     const saved = { type: 'indomitable', id: 'save-1', reactor_character_name: '战士',

@@ -167,7 +167,8 @@ def project_exploration_reaction_prompt(
         viewer_user_id=viewer_user_id,
     ):
         return None
-    return deepcopy(prompt)
+    # A client needs the saved roll and choices, never the private cast identity.
+    return deepcopy({key: value for key, value in prompt.items() if key != '_concentration_check'})
 
 
 def project_game_state_exploration_reaction(

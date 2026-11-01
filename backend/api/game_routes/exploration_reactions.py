@@ -94,8 +94,13 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
 
     kind = pending.get('type', 'feather_fall')
     accept = req.reaction_type == kind
+    is_concentration = pending.get('save_kind') == 'concentration'
     try:
-        if kind == 'indomitable':
+        if is_concentration:
+            from services.exploration_concentration_service import resolve_exploration_concentration
+            concentration_log = await resolve_exploration_concentration(db, session, target, pending, req)
+            result = {'save': concentration_log.dice_result, 'target_state': {}}
+        elif kind == 'indomitable':
             from services.exploration_indomitable_service import resolve_exploration_indomitable
             result = await resolve_exploration_indomitable(db, session=session, target=target, pending=pending, req=req)
         else:
@@ -111,23 +116,23 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
     await end_incapacitated_concentration(db, session, target, result=result)
 
     applicator = StateApplicator(db)
-    dice_display = applicator._trap_dice_display(result)
-    next_prompt = result.get('next_prompt')
-    if not next_prompt:
-        applicator._record_trap_trigger_state(session, result)
+    if is_concentration:
+        from services.exploration_concentration_service import concentration_dice
+        dice_display = [concentration_dice(concentration_log)]
+        narrative = concentration_log.content
+        next_prompt = None
     else:
-        dice_display = dice_display[:1]  # The saved damage has not been applied yet.
-
-    narrative = _reaction_narrative(
-        result,
-        reactor_name=reactor.name,
-        target_name=target.name,
-        accepted=accept,
-    )
-    if kind == 'indomitable':
-        save = result['save']
-        narrative = f'{target.name}{"使用不屈" if accept else "保留原豁免"}：{result["name"]}豁免总值{save["total"]}，{"成功" if save["success"] else "失败"}。'
-        narrative += '坠落伤害尚未结算，等待羽落术选择。' if next_prompt else f'结算{result["final_damage"]}点伤害。'
+        dice_display = applicator._trap_dice_display(result)
+        next_prompt = result.get('next_prompt')
+        if not next_prompt:
+            applicator._record_trap_trigger_state(session, result)
+        else:
+            dice_display = dice_display[:1]  # The saved damage has not been applied yet.
+        narrative = _reaction_narrative(result, reactor_name=reactor.name, target_name=target.name, accepted=accept)
+        if kind == 'indomitable':
+            save = result['save']
+            narrative = f'{target.name}{"使用不屈" if accept else "保留原豁免"}：{result["name"]}豁免总值{save["total"]}，{"成功" if save["success"] else "失败"}。'
+            narrative += '坠落伤害尚未结算，等待羽落术选择。' if next_prompt else f'结算{result["final_damage"]}点伤害。'
     db.add(GameLog(
         session_id=session.id,
         role="system",
@@ -135,6 +140,16 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         log_type="narrative",
         dice_result=dice_display or None,
     ))
+
+    if not is_concentration and not next_prompt:
+        from services.exploration_concentration_service import check_exploration_damage, concentration_dice
+        damage = (result.get('damage_application') or {}).get('damage', result.get('final_damage', 0))
+        next_prompt, log = await check_exploration_damage(db, session, target, damage,
+            actor_user_id=pending.get('trigger_actor_user_id'))
+        if log:
+            db.add(log)
+            narrative += '\n\n' + log.content
+            dice_display = [*dice_display, concentration_dice(log)]
 
     from services.exploration_consequence_service import continue_exploration_consequences
     continued = await continue_exploration_consequences(applicator, session,
@@ -185,7 +200,7 @@ async def resolve_exploration_reaction_locked(session_id, req, db, user_id, *, b
         "reaction_effect": reaction_effect,
         "target_state": ({**result['target_state'], 'hp_current': target.hp_current,
             'conditions': list(target.conditions or []), 'condition_durations': dict(target.condition_durations or {}),
-            'death_saves': target.death_saves, 'concentration': target.concentration} if result.get('target_state') else None),
+            'death_saves': target.death_saves, 'concentration': target.concentration} if 'target_state' in result else None),
         "caster_state": char_brief(reactor),
         "exploration_reaction_prompt": next_prompt,
         "errors": [],

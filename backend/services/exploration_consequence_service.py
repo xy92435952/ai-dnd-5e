@@ -78,25 +78,46 @@ def _save(session, row):
     write_gameplay_state(session, state)
 
 
+def _split_unpaid_damage(row):
+    """Upgrade only unapplied steps, including a v1 queue saved by older code."""
+    remaining = []
+    for step in row.steps[row.cursor:]:
+        if step['kind'] == 'character' and int(step['payload'].get('hp_change', 0)) < 0:
+            payload = step['payload']
+            remaining.append({'kind': 'character_damage', 'payload': {
+                'id': payload.get('id'), 'damage': -int(payload['hp_change'])}})
+            remaining.append({'kind': 'character', 'payload': {k: v for k, v in payload.items() if k != 'hp_change'}})
+        else:
+            remaining.append(step)
+    row.steps = row.steps[:row.cursor] + remaining
+
+
 async def _run(applicator, session, row, characters, ar, *, completed_ai_turns=None):
     from services.character_control_service import character_operator
     from services.exploration_concentration_service import end_incapacitated_concentration
     from services.state_log_service import write_game_logs
     char_map = {str(c.id): c for c in characters}
     applicator._reaction_operators = {str(c.id): await character_operator(applicator.db, session, c) for c in characters}
+    _split_unpaid_damage(row)
     for index in range(row.cursor, len(row.steps)):
         step = row.steps[index]
         kind, payload = step['kind'], step['payload']
-        if kind == 'character':
+        damage_result = None
+        if kind == 'character_damage':
+            character = char_map.get(str(payload.get('id')))
+            if character:
+                from services.dnd_rules import apply_character_damage
+                damage_result = {**apply_character_damage(character, payload['damage']), 'target_id': str(character.id)}
+        elif kind == 'character':
             await applicator._apply_character_delta(payload, char_map, session)
         elif kind == 'trap_update':
             applicator._apply_trap_update_delta(payload, session)
         elif kind == 'trap_trigger':
-            applicator._apply_trap_trigger_delta(payload, char_map, ar, session, actor_user_id=row.actor_user_id)
+            damage_result = applicator._apply_trap_trigger_delta(payload, char_map, ar, session, actor_user_id=row.actor_user_id)
         elif kind == 'trap_attack':
-            applicator._apply_trap_attack_delta(payload, char_map, ar, session)
+            damage_result = applicator._apply_trap_attack_delta(payload, char_map, ar, session)
         elif kind == 'trap_disarm':
-            applicator._apply_trap_disarm_delta(payload, char_map, ar, session, actor_user_id=row.actor_user_id)
+            damage_result = applicator._apply_trap_disarm_delta(payload, char_map, ar, session, actor_user_id=row.actor_user_id)
         elif kind == 'gold':
             await applicator._apply_gold_change(payload, char_map)
         elif kind == 'loot':
@@ -125,6 +146,20 @@ async def _run(applicator, session, row, characters, ar, *, completed_ai_turns=N
         if kind in {'trap_trigger', 'trap_attack', 'trap_disarm'}:
             for character in characters:
                 await end_incapacitated_concentration(applicator.db, session, character)
+        if damage_result:
+            from services.exploration_concentration_service import check_exploration_damage, concentration_dice
+            character = char_map.get(str(damage_result['target_id']))
+            # Use damage dealt before temporary/form HP absorption, not HP loss.
+            damage = (damage_result.get('damage_application') or damage_result).get('damage', damage_result.get('final_damage', 0))
+            prompt, log = await check_exploration_damage(applicator.db, session, character, damage,
+                actor_user_id=row.actor_user_id)
+            if log:
+                applicator.db.add(log)
+                ar.dice_display.append(concentration_dice(log))
+            if prompt:
+                ar.exploration_reaction_prompt = prompt
+                ar.player_choices = []
+                ar.needs_check = {'required': False}
         row.cursor = index + 1
         if ar.exploration_reaction_prompt:
             row.waiting_prompt_id = ar.exploration_reaction_prompt['id']
