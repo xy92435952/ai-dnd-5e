@@ -3,6 +3,19 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import AdventurePartyHud from '../AdventurePartyHud'
 
 describe('AdventurePartyHud', () => {
+  it('shows a server-reported location absence without disclosing the destination or hiding the sheet', () => {
+    const onOpenCharacter = vi.fn()
+    render(<AdventurePartyHud activeId="away" onOpenCharacter={onOpenCharacter} allMembers={[{
+      id: 'away', name: 'Far friend', hp_current: 5, hp_max: 20,
+      presence: { present: false, status: 'elsewhere', reason: null },
+    }]} />)
+    const sheet = screen.getByRole('button', { name: /Far friend.*不在当前场景/ })
+    expect(sheet).toBeEnabled()
+    expect(sheet).not.toHaveAttribute('aria-current')
+    fireEvent.click(sheet)
+    expect(onOpenCharacter).toHaveBeenCalledWith('away')
+  })
+
   it.each(['active', 'return_pending', 'departed'])('keeps an absent %s member inspectable without making them the current actor', status => {
     const onOpenCharacter = vi.fn()
     const label = status === 'active' ? '暂时放逐' : status === 'return_pending' ? '等待返场空格' : '已放逐离场'

@@ -3,15 +3,17 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import RestModal from '../RestModal'
 
 describe('RestModal', () => {
-  it.each(['active', 'return_pending', 'departed'])('excludes %s members from recovery and dice while keeping their absence visible', status => {
+  it.each(['active', 'return_pending', 'departed', 'elsewhere'])('excludes %s members from recovery and dice while keeping their absence visible', status => {
     const onRest = vi.fn()
     const present = { id: 'here', name: 'Here', level: 3, hp_current: 20, hp_max: 20 }
     const away = { id: 'away', name: 'Away', level: 3, hp_current: 2, hp_max: 20,
       spell_slots: { '1st': 0 }, derived: { spell_slots_max: { '1st': 2 } },
-      class_resources: { [status === 'departed' ? 'world_presence' : 'banishment']: { status } } }
+      ...(status === 'elsewhere' ? { presence: { present: false, status, reason: null } }
+        : { class_resources: { [status === 'departed' ? 'world_presence' : 'banishment']: { status } } }) }
     const props = { party: [present, away], onRest, onClose: vi.fn() }
     const { rerender } = render(<RestModal {...props} />)
     expect(screen.getByLabelText('未参与休息的队员')).toHaveTextContent('Away')
+    expect(screen.getByLabelText('未参与休息的队员')).toHaveTextContent('持续效果仍随时间经过')
     expect(screen.getByLabelText('休息前队伍状态预览')).not.toHaveTextContent('Away')
     expect(screen.getByLabelText('长休（8小时）预览摘要')).toHaveTextContent('0 人回血')
     expect(screen.getByLabelText('长休（8小时）预览摘要')).toHaveTextContent('0 人回法术位')
@@ -25,14 +27,16 @@ describe('RestModal', () => {
     expect(screen.getByRole('button', { name: '执行短休' })).toBeDisabled()
   })
 
-  it('drops a previously selected die allocation when its owner leaves the scene', () => {
+  it.each(['banishment', 'elsewhere'])('drops a previously selected die allocation when its owner leaves via %s', kind => {
     const onRest = vi.fn()
     const party = [{ id: 'here', name: 'Here', level: 3, hp_current: 4, hp_max: 20 },
       { id: 'away', name: 'Away', level: 3, hp_current: 2, hp_max: 20 }]
     const { rerender } = render(<RestModal party={party} onRest={onRest} onClose={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: '选择短休（1小时）' }))
     fireEvent.change(screen.getByLabelText('Away 消耗生命骰'), { target: { value: '2' } })
-    rerender(<RestModal party={[party[0], { ...party[1], class_resources: { world_presence: { status: 'departed' } } }]}
+    const absence = kind === 'banishment' ? { class_resources: { world_presence: { status: 'departed' } } }
+      : { presence: { present: false, status: 'elsewhere' } }
+    rerender(<RestModal party={[party[0], { ...party[1], ...absence }]}
       onRest={onRest} onClose={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: '执行短休' }))
     expect(onRest).toHaveBeenCalledWith('short', { hit_dice: {} })

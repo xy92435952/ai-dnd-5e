@@ -2944,6 +2944,7 @@ export interface components {
              *     }
              */
             portrait: components["schemas"]["CharacterPortrait"];
+            presence?: components["schemas"]["ScenePresence"] | null;
             /**
              * Proficient Saves
              * @default []
@@ -5789,6 +5790,21 @@ export interface components {
              * @constant
              */
             version: 1;
+        };
+        /**
+         * ScenePresence
+         * @description Public participation result; never exposes private location or plane IDs.
+         */
+        ScenePresence: {
+            /** Present */
+            present: boolean;
+            /** Reason */
+            reason?: "banishment" | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "present" | "elsewhere" | "active" | "return_pending" | "departed";
         };
         /** SecondWindCommand */
         SecondWindCommand: {

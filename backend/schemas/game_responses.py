@@ -15,7 +15,7 @@ player_action）定义 response_model，让这些端点的响应在 api.d.ts 里
 """
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Optional, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 from schemas.exploration_activity import ExplorationActivitySummary, PendingActivityCommand
@@ -23,6 +23,13 @@ from schemas.character_appearance import Gender, CharacterPortrait
 
 
 # ─── 通用嵌套结构 ────────────────────────────────────────────
+
+class ScenePresence(BaseModel):
+    """Public participation result; never exposes private location or plane IDs."""
+    present: bool
+    status: Literal['present', 'elsewhere', 'active', 'return_pending', 'departed']
+    reason: Literal['banishment'] | None = None
+
 
 class CharacterBrief(BaseModel):
     """对应 api.deps.char_brief(Character) 的返回。"""
@@ -32,6 +39,7 @@ class CharacterBrief(BaseModel):
     appearance_description: str = ''
     portrait: CharacterPortrait = CharacterPortrait()
     appearance_revision: int = 0
+    presence: ScenePresence | None = None
 
     id: str
     name: str

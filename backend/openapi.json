@@ -1298,6 +1298,16 @@
               "source": "auto"
             }
           },
+          "presence": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScenePresence"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "proficient_saves": {
             "default": [],
             "items": {
@@ -8940,6 +8950,44 @@
           }
         },
         "title": "RulesProfile",
+        "type": "object"
+      },
+      "ScenePresence": {
+        "description": "Public participation result; never exposes private location or plane IDs.",
+        "properties": {
+          "present": {
+            "title": "Present",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "const": "banishment",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "enum": [
+              "present",
+              "elsewhere",
+              "active",
+              "return_pending",
+              "departed"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "present",
+          "status"
+        ],
+        "title": "ScenePresence",
         "type": "object"
       },
       "SecondWindCommand": {

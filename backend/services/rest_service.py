@@ -11,7 +11,7 @@ from services.character_roster import CharacterRoster
 from services.gameplay_domain import controller_for, read_gameplay_state, write_gameplay_state
 from services.state_revision_service import commit_revisioned
 from services.world_state_service import advance_world_time, effective_rest_conditions
-from services.character_rest_service import advance_character_time_in_session, spend_hit_dice
+from services.character_rest_service import spend_hit_dice
 from services.combat_ai_control_service import ai_combat_driver_user_id
 from services.rest_receipt_service import (
     check_command, check_new_revision, command_identity, remember_command,
@@ -55,7 +55,7 @@ async def _advance_rest_clock(db, session, party, plan, *, interrupted):
     All resting party casts have already stopped. Rest benefits and both clock
     segments still share the outer rest transaction and original receipt.
     """
-    from services.condition_time_service import advance_encounter_condition_time
+    from services.condition_time_service import advance_world_condition_time
     from services.weapon_bond_service import PENDING_BOND, finish_weapon_bond, require_weapon_bond
     from services.pact_tome_lifecycle_service import PENDING, finish_rest_replacement, require_replacement, _place
     duration = 0 if interrupted else 480 if plan.rest_type == 'long' else 60
@@ -88,10 +88,9 @@ async def _advance_rest_clock(db, session, party, plan, *, interrupted):
                                     requires_sleep=plan.rest_type == 'long')
         elapsed += timing['elapsed_minutes']
         event_ids.extend(timing['event_ids'])
-        encounter_expired = await advance_encounter_condition_time(db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)
+        time_expired = await advance_world_condition_time(db, session, elapsed_rounds=timing['elapsed_minutes'] * 10)
         for character in party:
-            expired[character.id].extend(await advance_character_time_in_session(db, session, character, timing['elapsed_minutes']))
-            expired[character.id].extend(condition for change in encounter_expired if change['target_id'] == str(character.id)
+            expired[character.id].extend(condition for change in time_expired if change['target_id'] == str(character.id)
                                         for condition in change['removed_conditions'])
             bond = finish_weapon_bond(character, interrupted=interrupted or timing['interrupted'] or elapsed < 60)
             if bond:

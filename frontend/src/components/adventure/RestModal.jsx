@@ -11,7 +11,7 @@ import { RestIcon } from '../Icons'
 import { summarizeRestPreview } from '../../utils/restPreview'
 import { useState } from 'react'
 import { getRestAvailability } from '../../utils/restAvailability'
-import { banishmentLabel, isBanished } from '../../utils/banishment'
+import { sceneAbsenceLabel, isSceneAbsent } from '../../utils/scenePresence'
 
 function RestOption({ type, title, subtitle, summary, selected, onSelect }) {
   return (
@@ -77,8 +77,8 @@ function PartyRestPreview({ preview, availability }) {
 export default function RestModal({ party = [], worldState, myUserId, controlledIds, pendingRest, hitDiceWindow, onSpendHitDie, disabled, onRest, onClose }) {
   const [selectedRestType, setSelectedRestType] = useState(pendingRest?.rest_type || (hitDiceWindow ? 'short' : 'long'))
   const [hitDice, setHitDice] = useState({})
-  const presentParty = party.filter(member => !isBanished(member))
-  const absentParty = party.filter(isBanished)
+  const presentParty = party.filter(member => !isSceneAbsent(member))
+  const absentParty = party.filter(isSceneAbsent)
   const longSummary = summarizeRestPreview(presentParty, 'long')
   const shortSummary = summarizeRestPreview(presentParty, 'short')
   const selectedSummary = selectedRestType === 'long' ? longSummary : shortSummary
@@ -125,7 +125,7 @@ export default function RestModal({ party = [], worldState, myUserId, controlled
       </div>
       <PartyRestPreview preview={selectedSummary.previews} availability={availability} />
       {absentParty.length > 0 && <section aria-label="未参与休息的队员">
-        {absentParty.map(member => <p key={member.id}>{member.name}：{banishmentLabel(member)}，不参与本次休息，生命值与资源保持不变。</p>)}
+        {absentParty.map(member => <p key={member.id}>{member.name}：{sceneAbsenceLabel(member)}，不参与本次休息，不会获得生命值与资源恢复；持续效果仍随时间经过。</p>)}
       </section>}
       {noParticipants && <p role="status">没有在场队员可以参与休息。</p>}
       {(availability.blockedReason || availability.members.length > 0 || availability.warning) && (

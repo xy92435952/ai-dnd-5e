@@ -13,6 +13,27 @@ async def advance_encounter_condition_time(db, session, *, elapsed_rounds, perio
     return changes
 
 
+async def advance_world_condition_time(db, session, *, elapsed_rounds, period=None):
+    """Age the full party and non-party effects for actual elapsed world time.
+
+    Presence restricts scene actions and rest benefits, not passage of time. The
+    caller owns the time receipt and transaction; combat keeps its turn clocks.
+    """
+    from services.character_roster import CharacterRoster
+    from services.combat_condition_duration_service import tick_character_conditions
+    from services.stoneskin_service import advance_stoneskin_clock
+    changes = await advance_encounter_condition_time(db, session,
+        elapsed_rounds=elapsed_rounds, period=period)
+    for member in await CharacterRoster(db, session).party():
+        removed = tick_character_conditions(member, elapsed_rounds=elapsed_rounds,
+            turn_end=False, period=period)
+        if removed:
+            changes.append({'target_id': str(member.id), 'removed_conditions': removed})
+        changes.extend(await advance_stoneskin_clock(db, session, member,
+            elapsed_rounds=elapsed_rounds))
+    return changes
+
+
 def advance_ordinary_condition_time(target, *, elapsed_rounds, period=None, combat_boundary=False, legacy=False):
     if elapsed_rounds <= 0:
         return []

@@ -146,8 +146,10 @@ async def get_session(
     from services.gameplay_domain import controller_for
     party = await roster.party()
     from services.character_preparation_service import preparation_status
+    from services.banishment_world_service import public_presence
     def party_brief(character):
         return {**char_brief(character), "session_id": session.id,
+                "presence": public_presence(character, session),
                 "preparation": preparation_status(session, character)}
     companions = [party_brief(character) for character in party if not controlled_player or character.id != controlled_player.id]
     controlled_ids = [character.id for character in party if await character_operator(db, session, character) == user_id]

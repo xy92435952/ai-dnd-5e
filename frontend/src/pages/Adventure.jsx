@@ -32,7 +32,7 @@ import { useSkillCheck } from '../hooks/useSkillCheck'
 import { useDialogueFlow } from '../hooks/useDialogueFlow'
 import { useAdventureSession } from '../hooks/useAdventureSession'
 import { useAdventureActions } from '../hooks/useAdventureActions'
-import { banishmentActionReason } from '../utils/banishment'
+import { sceneActionBlockedReason } from '../utils/scenePresence'
 import { useAdventureMultiplayer } from '../hooks/useAdventureMultiplayer'
 import { useAdventureRoom } from '../hooks/useAdventureRoom'
 import { useAdventureDerivedState, useAdventureUiState } from '../hooks/useAdventureUiState'
@@ -242,7 +242,7 @@ export default function Adventure() {
     !room || !wsConnected || sessionRevisionBlocked
   )
   const gameplayBlocked = multiplayerSyncBlocked || Boolean(pendingAction)
-  const actorBlockedReason = banishmentActionReason(actingCharacter)
+  const actorBlockedReason = sceneActionBlockedReason(actingCharacter)
   const actionBlockedReason = pendingAction
     ? '请先确认上一行动的结果，再继续冒险。'
     : session?.pending_activity

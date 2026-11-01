@@ -1,6 +1,7 @@
 import EntityMedallion from '../EntityMedallion'
 import { characterHealth, characterIdentity } from '../../utils/adventurePresentation'
-import { banishmentLabel, isBanished } from '../../utils/banishment'
+import { isBanished } from '../../utils/banishment'
+import { sceneAbsenceLabel, isSceneAbsent } from '../../utils/scenePresence'
 
 export default function AdventurePartyHud({ allMembers, activeId, controllers = {}, onOpenCharacter }) {
   return (
@@ -8,8 +9,8 @@ export default function AdventurePartyHud({ allMembers, activeId, controllers = 
       {allMembers.map((p, idx) => {
         const { max: hpMax, percent: pct } = characterHealth(p)
         const tone = pct < 34 ? 'low' : pct < 67 ? 'mid' : ''
-        const away = isBanished(p)
-        const awayLabel = banishmentLabel(p)
+        const away = isSceneAbsent(p)
+        const awayLabel = sceneAbsenceLabel(p)
         const active = !away && (activeId ? p.id === activeId : p.isPlayer)
         const hpLabel = `${p.name} HP ${p.hp_current}/${hpMax}`
         const slotLabel = `${p.name}${active ? ' 当前角色' : ''}，${hpLabel}${away ? `，${awayLabel}` : ''}`
@@ -37,7 +38,7 @@ export default function AdventurePartyHud({ allMembers, activeId, controllers = 
             </div>
               <span className="party-card-copy" aria-hidden="true"><strong>{p.name}</strong><span>{characterIdentity(p)}</span>
                 <span className="party-card-meta">{controllers[p.id]?.kind === 'ai' ? 'AI 托管' : controllers[p.id]?.kind === 'human' ? '真人控制' : '队伍成员'}{active ? ' · 当前行动' : ''}</span>
-                {away && <span className="party-card-meta">{awayLabel} · 不在当前场景</span>}
+                {away && <span className="party-card-meta">{awayLabel}{isBanished(p) ? ' · 不在当前场景' : ''}</span>}
               </span>
               <span className="party-slot-hp-label">{hpLabel}</span>
             </button>

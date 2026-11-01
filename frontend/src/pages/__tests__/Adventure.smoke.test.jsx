@@ -266,6 +266,22 @@ describe('Adventure render smoke', () => {
     cleanup()
   })
 
+  it('blocks scene actions for a server-reported absent actor while keeping the character card available', async () => {
+    const hero = { id: 'away', name: 'Absent hero', char_class: 'Fighter', level: 1, hp_current: 5,
+      derived: { hp_max: 12 }, presence: { present: false, status: 'elsewhere' } }
+    getSessionMock.mockResolvedValue({ ...sessionFixture, player: hero })
+    render(<MemoryRouter initialEntries={['/adventure/sess-1']}><Routes>
+      <Route path="/adventure/:sessionId" element={<Adventure />} />
+    </Routes></MemoryRouter>)
+    expect(await screen.findByRole('button', { name: /Absent hero.*不在当前场景/ })).toBeEnabled()
+    const next = screen.getByRole('button', { name: '继续推进当前场景' })
+    expect(next).toBeDisabled()
+    expect(screen.getByRole('button', { name: /发送自由行动/ })).toBeDisabled()
+    fireEvent.click(next)
+    expect(actionMock).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Open character sheet' })).toBeEnabled()
+  })
+
   it('单人 Adventure 不探测多人 room 接口', async () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/adventure/sess-1']}>
