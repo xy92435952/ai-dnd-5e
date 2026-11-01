@@ -124,6 +124,23 @@ describe('useCombatPlayerActions', () => {
     expect(deps.setIsProcessing).toHaveBeenLastCalledWith(false)
   })
 
+  it.each([false, true])('reads a lost Rage result without sending again when recovery fails: %s', async (offline) => {
+    classFeatureMock.mockRejectedValueOnce({ response: { status: 503 } })
+    const loadCombatSnapshot = vi.fn()
+    if (offline) loadCombatSnapshot.mockRejectedValueOnce(new Error('offline'))
+    else loadCombatSnapshot.mockResolvedValueOnce({ pending_save: true })
+    const { result, deps, processingRef } = renderActions({ loadCombatSnapshot })
+    await act(() => result.current.handleClassFeature('rage'))
+    expect(classFeatureMock).toHaveBeenCalledTimes(1)
+    expect(loadCombatSnapshot).toHaveBeenCalledExactlyOnceWith({ throwOnError: true, scheduleAi: false })
+    expect(JSON.parse(sessionStorage.getItem('combat-feature:sess-1:char-1')).payload.request_id)
+      .toBe(classFeatureMock.mock.calls[0][2].request_id)
+    expect(deps.setError).toHaveBeenLastCalledWith(expect.stringContaining(offline ? '网络恢复后' : '待选结果'))
+    expect(processingRef.current).toBe(false)
+    expect(deps.setIsProcessing).toHaveBeenLastCalledWith(false)
+    expect(deps.showDice).not.toHaveBeenCalled()
+  })
+
   it.each([false, true])('retains a committed Arcane Charge save prompt when snapshot failure is %s', async (snapshotFails) => {
     const prompt = { character_id: 'char-1', pending_reaction_id: 'landing-save', trigger: 'failed_saving_throw' }
     const turnState = { arcane_charge_used: true, pending_indomitable: prompt, movement_used: 3 }

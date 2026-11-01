@@ -143,6 +143,25 @@ async def refresh_linked_effects(db, session, combat, response):
             update['banishment'] = deepcopy(public.get(identity))
 
 
+def refresh_class_feature_return_state(combat, response, actor):
+    """A return may spend reactions or injure the original feature user."""
+    from services.combat_temporary_hp_service import build_character_target_state
+    from services.combat_move_continuation_service import public_move_state
+    from services.combat_turn_state_service import get_turn_state
+    from services.concentration_identity_service import public_class_resources
+    state = {'temporary_hp': 0, 'wild_shape_hp': 0, 'condition_durations': {}, **build_character_target_state(actor)}
+    turn = public_move_state(get_turn_state(combat, actor.id))
+    for container in (response, response.get('dice_result'), response.get('special_action')):
+        if not isinstance(container, dict):
+            continue
+        container.update(class_resources=public_class_resources(actor), turn_state=deepcopy(turn))
+        for name in ('actor_state', 'caster_state', 'target_state'):
+            previous = container.get(name)
+            if previous and str(previous.get('target_id') or previous.get('entity_id')) == str(actor.id):
+                container[name] = {**previous, **deepcopy(state)}
+    response.update(hp_current=actor.hp_current, temporary_hp=state['temporary_hp'])
+
+
 async def finish_return_command(db, *, session, combat, after=None, waiting=None):
     from api.combat._shared import _build_combat_snapshot
     from services.state_revision_service import combat_revision_after_commit
@@ -208,6 +227,8 @@ async def finish_return_command(db, *, session, combat, after=None, waiting=None
     actor = await db.get(Character, frame['actor_id'])
     if actor:
         refresh_actor_fields(response, actor)
+        if frame['kind'] == 'class_feature':
+            refresh_class_feature_return_state(combat, response, actor)
     if frame['kind'] in {'spell', 'ray_spell', 'ai_spell'}:
         from services.combat_banishment_return_spell_service import refresh_spell_return_state
         response['action'] = 'reaction_prompt' if prompt else 'spell'
@@ -324,6 +345,8 @@ async def refresh_return_command_receipts(db, session, combat, command_id, respo
         actor = await db.get(Character, str(record.actor_character_id))
         if actor:
             refresh_actor_fields(previous, actor)
+            if previous.get('action') == 'class_feature':
+                refresh_class_feature_return_state(combat, previous, actor)
             if 'class_resources' in previous:
                 previous['class_resources'] = public_class_resources(actor)
             if 'turn_state' in previous:

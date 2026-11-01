@@ -67,6 +67,16 @@ async def use_class_feature(
     if not combat:
         raise HTTPException(404, "战斗状态不存在")
 
+    from services.combat_banishment_return_command_service import command_frame, start_return_command, finish_return_command
+    frame = command_frame(combat)
+    if frame:
+        # Legacy clients without a request ID can still recover their saved
+        # command while its consequences wait; no second Rage is executed.
+        if not receipt_key and frame['kind'] == 'class_feature' and frame['payload'] == req.model_dump():
+            replay = await replay_for_current_operator(db, session, user_id, frame['key'], frame['payload'])
+            return await _project_ai_control_prompts_for_user(db, session, user_id, replay)
+        raise HTTPException(409, '请先完成上一次返场结算。')
+
     player_id = session.player_character_id
     if combat.turn_order:
         try:
@@ -125,10 +135,22 @@ async def use_class_feature(
     except CombatClassFeatureError as exc:
         raise HTTPException(exc.status_code, exc.detail) from exc
 
-    if req.feature_name == 'rage':
+    concentration_exit = None
+    if req.feature_name == 'rage' and (player.class_resources or {}).get('raging'):
+        from services.combat_concentration_end_service import end_concentration_for_character
+        concentration_exit = await end_concentration_for_character(db, session, player, reason='raging')
         from services.mending_casting_state_service import interrupt_raging_long_casts
+        # Also close any orphaned legacy casting record, without restoring it.
         interrupt_raging_long_casts(session, player)
-        result.class_resources = dict(player.class_resources or {})
+        from services.concentration_identity_service import public_class_resources
+        result.class_resources = public_class_resources(player)
+        result.turn_state = _get_ts(combat, player_id)
+        if concentration_exit.ended:
+            result.narration += ' 狂暴使原专注结束。'
+            result.effects = {**(result.effects or {}),
+                'concentration_ended': True, 'concentration_spell_name': concentration_exit.spell_name,
+                'concentration_effect_updates': concentration_exit.concentration_effect_updates,
+                'ready_action_failed': concentration_exit.ready_action_failed}
 
     narration = result.narration
     vivid = None if req.feature_name in {'wild_shape','wild_shape_end','arcane_charge','weapon_recall'} else await narrate_action(
@@ -143,7 +165,7 @@ async def use_class_feature(
 
     target_character = result.target or player
     actor_state = _class_feature_entity_state(player)
-    if result.effects:
+    if result.effects and req.feature_name in {'arcane_charge', 'weapon_recall'}:
         actor_state['position'] = (combat.entity_positions or {}).get(str(player_id))
     if target_character.id == player.id:
         target_state = actor_state
@@ -187,7 +209,14 @@ async def use_class_feature(
         "dice_result": class_feature_payload,
         "special_action": class_feature_payload,
     }
-    if receipt_key:
+    if concentration_exit and concentration_exit.ended:
+        from uuid import uuid4
+        response.update(result.effects)
+        receipt_key = receipt_key or f'feature:auto:{uuid4()}'
+        start_return_command(combat, kind='class_feature', actor_id=player_id,
+            key=receipt_key, payload=req.model_dump(), response=response)
+        response = await finish_return_command(db, session=session, combat=combat)
+    elif receipt_key:
         remember_combat_response(session,key=receipt_key,combat_id=str(combat.id),actor_id=str(player_id),payload=req.model_dump(),response=response)
 
     db.add(GameLog(
@@ -197,25 +226,31 @@ async def use_class_feature(
         log_type="combat",
         dice_result=class_feature_payload,
     ))
-    # Recall changes both inventory and the campaign's physical-item locations.
-    # Invalidate sheet commands prepared before this transfer as well as combat.
-    await commit_revisioned(db, session, session_changed=req.feature_name == 'weapon_recall', combat_changed=True)
+    # Recall moves inventory; Rage ends campaign concentration and long casting.
+    # Invalidate sheet commands prepared before either change as well as combat.
+    await commit_revisioned(db, session, session_changed=req.feature_name in {'weapon_recall', 'rage'}, combat_changed=True)
     await _broadcast_combat(
         session,
         combat,
         CombatUpdate(
             action="class_feature",
-            reaction_prompt=result.reaction_prompt,
+            reaction_prompt=response.get('reaction_prompt'),
+            pending_save=response.get('pending_save', False),
             actor_id=str(player_id),
             actor_name=player.name,
             narration=narration,
             feature=req.feature_name,
             target_id=str(target_character.id),
             target_name=target_character.name,
-            target_state=target_state,
-            actor_state=actor_state,
-            dice_result=class_feature_payload,
-            special_action=class_feature_payload,
+            target_state=response['target_state'],
+            actor_state=response['actor_state'],
+            dice_result=response['dice_result'],
+            special_action=response['special_action'],
+            concentration_ended=response.get('concentration_ended', False),
+            concentration_spell_name=response.get('concentration_spell_name'),
+            concentration_effect_updates=response.get('concentration_effect_updates', []),
+            ready_action_failed=response.get('ready_action_failed'),
+            banishment_return=response.get('banishment_return'),
         ),
         db=db,
     )

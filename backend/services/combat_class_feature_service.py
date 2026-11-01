@@ -124,11 +124,14 @@ def resolve_combat_class_feature(
             _fail("Only barbarians can rage.")
         _require_bonus_action(turn_state)
 
-        if class_resources.get("raging", False):
+        from services.spell_casting_state_service import is_raging
+        if is_raging(player):
             class_resources["raging"] = False
             player.class_resources = class_resources
             conditions = list(player.conditions or [])
-            player.conditions = [condition for condition in conditions if condition != "raging"]
+            player.conditions = [condition for condition in conditions if normalize_condition(condition) not in {"raging", "rage"}]
+            turn_state["bonus_action_used"] = True
+            save_turn_state(combat, player_id, turn_state)
             narration = f"{player.name} ends Rage."
         else:
             rage_remaining = class_resources.get("rage_remaining", combat_service.get_rage_uses(player_level))

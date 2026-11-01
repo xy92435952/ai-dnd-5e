@@ -25,8 +25,8 @@ def reaction_component_error(character, reaction_type, *, others=()):
     if reaction_type != 'hellish_rebuke' and component_definition(spell) is None:
         return '该反应法术的成分定义暂不可用。'
     try:
-        from services.armor_proficiency_service import validate_armor_casting
-        validate_armor_casting(character)
+        from services.spell_casting_state_service import validate_spell_casting_state
+        validate_spell_casting_state(character)
         if reaction_type == 'hellish_rebuke':
             # Outside the Wizard identity manifest. Audited separately at:
             # https://www.dndbeyond.com/sources/dnd/basic-rules-2014/spells#HellishRebuke

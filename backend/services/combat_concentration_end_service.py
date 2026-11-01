@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from services.combat_concentration_effect_service import clear_concentration_effects_for_caster
+from services.combat_concentration_effect_service import set_concentration_with_cleanup
 from services.combat_ready_spell_concentration_service import (
     clear_ready_spell_for_lost_concentration,
     is_ready_spell_concentration,
@@ -43,21 +43,17 @@ class EndConcentrationResult:
         }
 
 
-async def end_concentration_for_character(db, session, character) -> EndConcentrationResult:
-    """Voluntarily end a character's concentration and clear tracked effects."""
+async def end_concentration_for_character(db, session, character, *, reason="concentration_ended") -> EndConcentrationResult:
+    """End one current concentration, its identity and linked effects together."""
     character_id = str(character.id)
     character_name = character.name or character_id
     spell_name = character.concentration
-    character.concentration = None
-
     concentration_effect_updates: list[dict[str, Any]] = []
     if spell_name:
-        concentration_effect_updates = await clear_concentration_effects_for_caster(
-            db,
-            session,
-            character_id,
-            spell_name=spell_name,
-        )
+        # Preserve the specific cause before shared cleanup closes the same hold.
+        from services.long_casting_service import interrupt_long_casting
+        interrupt_long_casting(session, character_id, concentration_name=spell_name, reason=reason)
+        concentration_effect_updates = await set_concentration_with_cleanup(db, session, character, None)
 
     actor_state = {
         "target_id": character_id,
@@ -75,7 +71,7 @@ async def end_concentration_for_character(db, session, character) -> EndConcentr
             session,
             character,
             concentration_spell_name=spell_name,
-            reason="concentration_ended",
+            reason=reason,
             add_log=False,
         )
         if cleared_ready_spell:

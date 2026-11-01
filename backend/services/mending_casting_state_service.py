@@ -5,7 +5,7 @@ grant spell learning or infer components for unreviewed spells/classes.
 """
 from fastapi import HTTPException
 from services.spell_component_service import field
-from services.dnd_rules import _normalize_class, normalize_conditions
+from services.dnd_rules import _normalize_class
 
 
 def ignores_mending_components(caster, *, learning_source=None):
@@ -19,12 +19,9 @@ def ignores_mending_components(caster, *, learning_source=None):
 
 
 def validate_mending_state(caster, *, learning_source=None):
-    from services.armor_proficiency_service import validate_armor_casting
-    validate_armor_casting(caster)
+    from services.spell_casting_state_service import validate_spell_casting_state
+    validate_spell_casting_state(caster)
     resources = field(caster, 'class_resources', {}) or {}
-    conditions = set(normalize_conditions(field(caster, 'conditions', []) or []))
-    if resources.get('raging') or conditions & {'raging', 'rage'}:
-        raise HTTPException(400, '狂暴中不能施法或维持施法专注，请先结束狂暴。')
     if resources.get('wild_shape_active') and not ignores_mending_components(caster, learning_source=learning_source):
         raise HTTPException(400, '当前野性变身不能提供修复术的施法成分；18级野兽施法仍不能提供材料，请先恢复原形。')
 

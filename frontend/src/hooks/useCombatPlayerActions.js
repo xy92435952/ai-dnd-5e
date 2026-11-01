@@ -123,6 +123,16 @@ export function useCombatPlayerActions({
       if (e.response?.status >= 400 && e.response?.status < 500 && ![408, 429].includes(e.response.status)) {
         uncertainFeature.current = null
         try { sessionStorage.removeItem(key) } catch { /* Rejected by server. */ }
+      } else if (uncertainFeature.current && loadCombatSnapshot) {
+        // A lost response may have committed a feature and opened a choice for
+        // another character. Recover its snapshot without resending the command.
+        try {
+          await loadCombatSnapshot({ throwOnError: true, scheduleAi: false })
+          setError('未收到职业能力回执，已重新读取战斗状态。请先处理页面上的待选结果；若状态仍未更新，可再次选择相同能力核对。')
+        } catch {
+          setError('暂时无法确认职业能力结果。网络恢复后请刷新页面，原操作已保留，不会在重连时自动再次执行。')
+        }
+        return
       }
       setError(formatCombatError(e))
     } finally {

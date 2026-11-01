@@ -81,8 +81,8 @@ def _occupied_hands(caster, others):
 
 
 def plan_spell_material(caster, spell, *, others=(), target_ids=(), omit_verbal_somatic=False, learning_source=None) -> MaterialPlan | None:
-    from services.armor_proficiency_service import validate_armor_casting
-    validate_armor_casting(caster)
+    from services.spell_casting_state_service import validate_spell_casting_state
+    validate_spell_casting_state(caster)
     from services.cantrip_source_service import bound_source
     learning_source = learning_source or bound_source(spell)
     from services.spell_component_service import validate_spell_components, component_definition
@@ -231,9 +231,9 @@ def material_status(caster, *, others=()):
 
 
 async def plan_session_spell_material(db, session, caster, spell, *, enemies=None, target_ids=(), omit_verbal_somatic=False, learning_source=None):
-    from services.armor_proficiency_service import validate_armor_casting
-    # Unknown component metadata and component waivers cannot waive armor.
-    validate_armor_casting(caster)
+    from services.spell_casting_state_service import validate_spell_casting_state
+    # Unknown components and component waivers cannot waive casting restrictions.
+    validate_spell_casting_state(caster)
     from services.spell_component_service import component_definition
     if material_requirement(spell) is None and component_definition(spell) is None:
         # New Tome grants still require verified components. The old unknown
