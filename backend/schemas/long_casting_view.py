@@ -2,6 +2,7 @@
 from typing import Literal
 from pydantic import BaseModel, Field
 from schemas.physical_damage import MendingTarget, MendingWorldTarget
+from schemas.mending_source import MendingSourceOption
 
 
 class CastingClockView(BaseModel):
@@ -28,6 +29,7 @@ class CastingProgressView(BaseModel):
     target_name: str | None = None
     metamagic: Literal['distant', 'subtle'] | None = None
     sorcery_points_paid: Literal[0, 1] = 0
+    learning_source_label: str | None = None
 
 
 class MendingMetamagicOption(BaseModel):
@@ -40,6 +42,8 @@ class LongCastingView(BaseModel):
     session_revision: int
     combat_revision: int
     known: bool
+    learning_source: str | None = None
+    learning_source_options: list[MendingSourceOption] = Field(default_factory=list)
     metamagic: Literal['distant', 'subtle'] | None = None
     metamagic_options: list[MendingMetamagicOption] = Field(default_factory=list)
     sorcery_points: int = 0

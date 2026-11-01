@@ -16,7 +16,7 @@ def knows_mending(caster):
         return False
 
 
-async def _blocked(db, session, caster, combat, user_id, row=None, metamagic=None):
+async def _blocked(db, session, caster, combat, user_id, row=None, metamagic=None, learning_source=None):
     from api.deps import assert_can_act
     from services.adjudication_service import assert_no_pending_adjudication
     from services.combat_boss_command_service import assert_no_pending_boss_window
@@ -57,16 +57,18 @@ async def _blocked(db, session, caster, combat, user_id, row=None, metamagic=Non
             if any(other.phase == 'ready' and (not row or other.id != row.id) for other in state.adjudication.long_castings.values()):
                 return '队伍有已完成计时的法术，请先由对应角色确认结果。'
         if not row:
+            from services.mending_source_service import resolve_source
+            source = resolve_source(caster, learning_source)
             from services.mending_metamagic_service import validate_metamagic
             validate_metamagic(caster, metamagic)
             from services.spell_material_service import plan_session_spell_material
-            await plan_session_spell_material(db, session, caster, SPELL, omit_verbal_somatic=metamagic == 'subtle')
+            await plan_session_spell_material(db, session, caster, SPELL, omit_verbal_somatic=metamagic == 'subtle', learning_source=source)
     except HTTPException as exc:
         return str(exc.detail)
     return None
 
 
-async def long_casting_view(db, session, caster, combat, *, user_id, offset=0, limit=50, metamagic=None):
+async def long_casting_view(db, session, caster, combat, *, user_id, offset=0, limit=50, metamagic=None, learning_source=None):
     from services.combat_death_save_service import turn_token
     from services.long_casting_clock_service import world_tick
     from services.mending_candidate_service import mending_candidates
@@ -75,7 +77,7 @@ async def long_casting_view(db, session, caster, combat, *, user_id, offset=0, l
     row = next((row for row in reversed(rows) if row.phase in ACTIVE or row.counter_window), rows[-1] if rows else None)
     current = row if row and (row.phase in ACTIVE or row.counter_window) else None
     known = knows_mending(caster)
-    reason = await _blocked(db, session, caster, combat, user_id, current, metamagic)
+    reason = await _blocked(db, session, caster, combat, user_id, current, metamagic, learning_source)
     start_reason = ('请先继续或停止当前施法。' if current else None) or reason or (None if known else '该角色尚未学习修复术。')
     from services.mending_metamagic_service import range_feet
     from services.metamagic_learning_service import known_options, OPTIONS
@@ -89,11 +91,24 @@ async def long_casting_view(db, session, caster, combat, *, user_id, offset=0, l
     targets, next_offset = await mending_candidates(db, session, caster, combat=combat, offset=offset, limit=limit,
         range_feet=range_feet(metamagic)) if known and not current and qualified else ([], None)
     progress = None
+    from services.mending_source_service import source_options, source_label
+    try:
+        sources = source_options(caster)
+    except (ValueError, TypeError):
+        sources = []
     if row:
         progress = {key: value for key, value in _snapshot(row).items() if key != 'result'}
         progress['spell_name'] = '修复术'
         progress['metamagic'] = row.execution.metamagic if row.execution else None
         progress['sorcery_points_paid'] = row.execution.sorcery_points_paid if row.execution else 0
+        progress['learning_source_label'] = source_label(row.execution.learning_source) if row.execution else None
+        if current and current.execution and current.execution.learning_source and not current.counter_window:
+            from services.mending_source_service import validate_source
+            try:
+                validate_source(caster, current.execution.learning_source)
+            except HTTPException:
+                progress['interruption_reason'] = 'learning_source_lost'
+                reason = None  # Explicit confirmation, no new interval or cost.
         if current and current.phase in ACTIVE and not current.counter_window:
             from services.armor_proficiency_service import armor_casting_block_reason
             if armor_casting_block_reason(caster):
@@ -111,6 +126,7 @@ async def long_casting_view(db, session, caster, combat, *, user_id, offset=0, l
     reaction = await exploration_counter_view(db, session, caster) if not combat else None
     pending = pending_window(session) if not combat else None
     return {'character_id': str(caster.id), 'known': known,
+        'learning_source': learning_source, 'learning_source_options': sources,
         'metamagic': metamagic, 'metamagic_options': choices, 'sorcery_points': points(caster) if learned else 0,
         'session_revision': int(session.session_revision or 0), 'combat_revision': int(session.combat_revision or 0),
         'clock': {'mode': 'combat' if combat else 'exploration', 'combat_id': str(combat.id) if combat else None,

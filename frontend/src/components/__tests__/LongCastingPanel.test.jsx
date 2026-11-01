@@ -31,7 +31,7 @@ it('waits for the selected range preview and sends exactly that learned option',
   fireEvent.click(await screen.findByText('修复术 · 修补物品'))
   fireEvent.change(screen.getByRole('combobox', { name: '修复术超魔' }), { target: { value: 'distant' } })
   expect(screen.getByRole('button', { name: '开始修复术' })).toBeDisabled()
-  await waitFor(() => expect(gameApi.longCastingView).toHaveBeenLastCalledWith('save', 'hero', 0, 'distant'))
+  await waitFor(() => expect(gameApi.longCastingView).toHaveBeenLastCalledWith('save', 'hero', 0, 'distant', ''))
   await act(async () => resolvePreview({ ...idle, metamagic: 'distant', metamagic_options: options, sorcery_points: 1 }))
   fireEvent.click(screen.getByRole('radio'))
   fireEvent.click(screen.getByRole('button', { name: '开始修复术' }))
@@ -58,6 +58,50 @@ it('explains subtle material requirements and preserves server rejection before 
 const reaction = { casting_id: 'peer-cast', pending_reaction_id: 'choice-1', expected_world_tick: 1,
   context: '有人正在施法，可选择反制。', options: [{ label: '反制法术（3环）', spell_slot_level: 3,
     cost: '反应 + 3环法术位', effect: '自动反制（仍可能被反制）' }] }
+
+it('waits for the selected source preview and sends the original grant with the target', async () => {
+  const options = [{ id: 'class:Cleric', label: '职业学习 · 牧师' }, { id: 'magic_initiate:Wizard', label: '魔法学徒 · 法师' }]
+  let resolvePreview
+  gameApi.longCastingView.mockImplementation((_s, _c, _o, _m, source) => source
+    ? new Promise(resolve => { resolvePreview = resolve }) : Promise.resolve({ ...idle, learning_source_options: options }))
+  gameApi.longCastingCommand.mockResolvedValue({ view: { ...progress,
+    casting: { ...progress.casting, learning_source_label: '魔法学徒 · 法师' } } })
+  render(<LongCastingPanel {...props} />)
+  fireEvent.click(await screen.findByText('修复术 · 修补物品'))
+  fireEvent.change(screen.getByRole('combobox', { name: '修复术学习来源' }), { target: { value: 'magic_initiate:Wizard' } })
+  fireEvent.click(screen.getByRole('radio'))
+  expect(screen.getByRole('button', { name: '开始修复术' })).toBeDisabled()
+  await waitFor(() => expect(gameApi.longCastingView).toHaveBeenLastCalledWith('save', 'hero', 0, '', 'magic_initiate:Wizard'))
+  await act(async () => resolvePreview({ ...idle, learning_source: 'magic_initiate:Wizard', learning_source_options: options }))
+  fireEvent.click(screen.getByRole('button', { name: '开始修复术' }))
+  await waitFor(() => expect(gameApi.longCastingCommand).toHaveBeenCalledWith('save', 'hero', 'user', 'start', {
+    spell_name: '5e_2014:spell:mending', target, learning_source: 'magic_initiate:Wizard',
+  }))
+  expect(await screen.findByText('本次施法来源：魔法学徒 · 法师')).toBeInTheDocument()
+  expect(screen.queryByRole('combobox', { name: '修复术学习来源' })).not.toBeInTheDocument()
+})
+
+it('shows source loss as explicit free confirmation without submitting on mount', async () => {
+  gameApi.longCastingView.mockResolvedValue({ ...progress, casting: {
+    ...progress.casting, learning_source_label: '魔法学徒 · 法师', interruption_reason: 'learning_source_lost',
+  } })
+  gameApi.longCastingCommand.mockResolvedValue({ view: { ...idle, casting: { ...progress.casting, phase: 'interrupted' } } })
+  render(<LongCastingPanel {...props} />)
+  expect(await screen.findByText(/原学习来源已失效/)).toHaveTextContent('不消耗新动作或时间')
+  expect(gameApi.longCastingCommand).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: '确认施法结束' }))
+  await waitFor(() => expect(gameApi.longCastingCommand).toHaveBeenCalledWith('save', 'hero', 'user', 'continue', { casting_id: 'cast-1' }))
+})
+
+it('keeps a server source-specific material rejection visible and prevents casting', async () => {
+  gameApi.longCastingView.mockResolvedValue({ ...idle, start_disabled_reason: '所选来源需要磁石或材料包' })
+  render(<LongCastingPanel {...props} />)
+  fireEvent.click(await screen.findByText('修复术 · 修补物品'))
+  fireEvent.click(screen.getByRole('radio'))
+  expect(screen.getByRole('button', { name: '开始修复术' })).toBeDisabled()
+  expect(screen.getByText('所选来源需要磁石或材料包')).toBeInTheDocument()
+  expect(gameApi.longCastingCommand).not.toHaveBeenCalled()
+})
 
 it('explains armor failure and explicitly confirms an old cast without offering another paid step', async () => {
   gameApi.longCastingView.mockResolvedValue({ ...progress, casting: {

@@ -21,6 +21,7 @@ def range_feet(option):
 def original_request(req):
     # A new optional field must not change the fingerprint of existing v1/v2 commands.
     result = req.model_dump()
-    if result.get('metamagic') is None:
-        result.pop('metamagic', None)
+    for key in ('metamagic', 'learning_source'):
+        if result.get(key) is None:
+            result.pop(key, None)
     return result

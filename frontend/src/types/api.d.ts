@@ -2709,6 +2709,8 @@ export interface components {
             credited_rounds: number;
             /** Interruption Reason */
             interruption_reason?: string | null;
+            /** Learning Source Label */
+            learning_source_label?: string | null;
             /** Metamagic */
             metamagic?: ("distant" | "subtle") | null;
             /**
@@ -4536,6 +4538,10 @@ export interface components {
             continue_disabled_reason?: string | null;
             /** Known */
             known: boolean;
+            /** Learning Source */
+            learning_source?: string | null;
+            /** Learning Source Options */
+            learning_source_options?: components["schemas"]["MendingSourceOption"][];
             /** Metamagic */
             metamagic?: ("distant" | "subtle") | null;
             /** Metamagic Options */
@@ -4665,6 +4671,20 @@ export interface components {
             /** Label */
             label: string;
         };
+        /** MendingSourceOption */
+        MendingSourceOption: {
+            /**
+             * Ability
+             * @enum {string}
+             */
+            ability: "int" | "wis" | "cha";
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Spellcasting Class */
+            spellcasting_class: string;
+        };
         /** MendingStart */
         MendingStart: {
             /** Character Id */
@@ -4675,6 +4695,8 @@ export interface components {
             expected_turn_token?: string | null;
             /** Expected World Tick */
             expected_world_tick?: number | null;
+            /** Learning Source */
+            learning_source?: string | null;
             /** Metamagic */
             metamagic?: ("distant" | "subtle") | null;
             /**
@@ -9687,6 +9709,7 @@ export interface operations {
                 offset?: number;
                 limit?: number;
                 metamagic?: ("distant" | "subtle") | null;
+                learning_source?: string | null;
             };
             header?: never;
             path: {

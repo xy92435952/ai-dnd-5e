@@ -169,6 +169,7 @@ async def test_transfer_tracks_same_item_and_old_requests_remain_compatible(db_s
     await begin(db, s, req)
     state = read_gameplay_state(s)
     state.adjudication.long_castings[req.request_id].execution.version = version
+    state.adjudication.long_castings[req.request_id].execution.learning_source = None
     write_gameplay_state(s, state)
     transfer(c, peer)
     await db.commit()

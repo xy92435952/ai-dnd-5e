@@ -12,6 +12,19 @@ function setup() {
 const intent = { spell_name: 'Mending', target: { item_id: 'key', break_id: 'split' } }
 
 describe('durable long casting intent', () => {
+  it('previews the selected source and preserves it across response loss and reload', async () => {
+    const { api, commands, storage } = setup()
+    api.post.mockRejectedValueOnce(new Error('lost'))
+    await expect(commands.run('save', 'hero', 'user', 'start', {
+      ...intent, learning_source: 'magic_initiate:Wizard', metamagic: 'subtle',
+    })).rejects.toThrow('lost')
+    expect(api.get).toHaveBeenCalledWith('/game/sessions/save/casting/hero?offset=0&metamagic=subtle&learning_source=magic_initiate%3AWizard')
+    const original = api.post.mock.calls[0][1]
+    api.get.mockResolvedValue({ ...current(1), learning_source: 'class:Cleric' })
+    await createLongCastingCommands(api, () => storage).recover('save', 'hero', 'user')
+    expect(api.post.mock.calls[1][1]).toEqual(original)
+    expect(original.learning_source).toBe('magic_initiate:Wizard')
+  })
   it('recovers the identical reaction after reload even after the next event has appeared', async () => {
     const { api, commands, storage } = setup()
     const reaction = { casting_id: 'peer', pending_reaction_id: 'event', expected_world_tick: 1 }

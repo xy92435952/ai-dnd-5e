@@ -28,7 +28,7 @@ def knows_mending(caster):
     return SPELL_ID in {index.identity_id(name) for name in names}
 
 
-async def validate_mending(db, session, caster, target, *, require_touch=True, metamagic=None, paid=False):
+async def validate_mending(db, session, caster, target, *, require_touch=True, metamagic=None, paid=False, learning_source=None):
     from services.banishment_world_service import present_in_scene
     from services.spell_material_service import plan_session_spell_material
     from services.combat_action_rules_service import action_blocking_reasons
@@ -42,10 +42,13 @@ async def validate_mending(db, session, caster, target, *, require_touch=True, m
         raise HTTPException(409, str(exc)) from exc
     if not known:
         raise HTTPException(400, '尚未学习修复术，请检查已知戏法。')
+    if learning_source is not None:
+        from services.mending_source_service import validate_source
+        validate_source(caster, learning_source)
     from services.mending_metamagic_service import validate_metamagic, range_feet
     validate_metamagic(caster, metamagic, paid=paid)
     await locate_mending_target(db, session, caster, target, require_touch=require_touch, range_feet=range_feet(metamagic))
-    return await plan_session_spell_material(db, session, caster, SPELL, omit_verbal_somatic=metamagic == 'subtle')
+    return await plan_session_spell_material(db, session, caster, SPELL, omit_verbal_somatic=metamagic == 'subtle', learning_source=learning_source)
 
 
 async def resolve_mending(db, session, caster, record):
@@ -53,7 +56,8 @@ async def resolve_mending(db, session, caster, record):
     from services.spell_material_service import pay_spell_material
     from services.mending_metamagic_service import range_feet
     option = record.execution.metamagic
-    plan = await validate_mending(db, session, caster, record.execution.target, metamagic=option, paid=True)
+    plan = await validate_mending(db, session, caster, record.execution.target, metamagic=option, paid=True,
+        learning_source=record.execution.learning_source)
     located = await locate_mending_target(db, session, caster, record.execution.target, range_feet=range_feet(option))
     # Mending has no slot cost and its two lodestones are not consumed.
     pay_spell_material(caster, plan)
@@ -115,7 +119,9 @@ async def start_mending(db, session, req, *, user_id):
         raise HTTPException(409, str(exc)) from exc
     if identity != SPELL_ID:
         raise HTTPException(400, '此执行器仅接受已核实的2014修复术。')
-    await validate_mending(db, session, caster, req.target, metamagic=req.metamagic)
+    from services.mending_source_service import resolve_source
+    source = resolve_source(caster, req.learning_source)
+    await validate_mending(db, session, caster, req.target, metamagic=req.metamagic, learning_source=source)
     async with transactional_savepoint(db):
         row = await begin_long_casting(db, session, caster, SPELL, request_id=req.request_id,
             spell_level=0, target_ids=[req.target.entity_id if isinstance(req.target, MendingWorldTarget) else req.target.item_id])
@@ -124,10 +130,10 @@ async def start_mending(db, session, req, *, user_id):
             caster.class_resources = {**(caster.class_resources or {}), 'sorcery_points': points(caster) - 1}
         state = read_gameplay_state(session)
         state.adjudication.long_castings[row.id].execution = LongCastingExecution(
-            kind='mending', version=3 if req.metamagic else 2, metamagic=req.metamagic, sorcery_points_paid=1 if req.metamagic else 0,
+            kind='mending', version=4, learning_source=source, metamagic=req.metamagic, sorcery_points_paid=1 if req.metamagic else 0,
             target=req.target, target_snapshot=(await locate_mending_target(db, session, caster, req.target, range_feet=range_feet(req.metamagic))).fracture.model_dump(),
             original_request=original_request(req))
         write_gameplay_state(session, state)
-        step = LongCastingStep(**req.model_dump(exclude={'spell_name', 'target', 'metamagic'}), casting_id=row.id)
+        step = LongCastingStep(**req.model_dump(exclude={'spell_name', 'target', 'metamagic', 'learning_source'}), casting_id=row.id)
         await resolve_long_casting_step(db, session, step, user_id=user_id)
         return _snapshot(reconcile_long_casting(session, caster, row.id))

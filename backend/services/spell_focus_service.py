@@ -9,11 +9,14 @@ from services.spell_material_definitions import FOCUS_ITEMS
 from services.spell_reference_service import character_spell_index
 
 
-def available_focus_names(caster, requirement):
+def available_focus_names(caster, requirement, *, learning_source=None):
     read = caster.get if isinstance(caster, dict) else lambda key, default=None: getattr(caster, key, default)
     cls = _normalize_class(read('char_class', '') or '')
     if cls not in requirement['focus_classes']:
         return []
+    if learning_source is not None:
+        # Only the trusted Mending adapter supplies a resolved, saved grant.
+        return list(FOCUS_ITEMS.get(cls, [])) if cls == learning_source.spellcasting_class else []
     choices = magic_initiate_learning(read('feats', []) or [])
     if choices:
         try:

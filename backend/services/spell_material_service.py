@@ -80,13 +80,13 @@ def _occupied_hands(caster, others):
     return occupied_casting_hands(caster, others)
 
 
-def plan_spell_material(caster, spell, *, others=(), target_ids=(), omit_verbal_somatic=False) -> MaterialPlan | None:
+def plan_spell_material(caster, spell, *, others=(), target_ids=(), omit_verbal_somatic=False, learning_source=None) -> MaterialPlan | None:
     from services.spell_component_service import validate_spell_components, component_definition
     definition = component_definition(spell)
     if definition and definition['spell_id'] == '5e_2014:spell:mending':
         from services.mending_casting_state_service import validate_mending_state, ignores_mending_components
-        validate_mending_state(caster)
-        if ignores_mending_components(caster):
+        validate_mending_state(caster, learning_source=learning_source)
+        if ignores_mending_components(caster, learning_source=learning_source):
             return None
     if omit_verbal_somatic:
         # Server-only option from a qualified paid/planned cast; material stays mandatory.
@@ -111,7 +111,7 @@ def plan_spell_material(caster, spell, *, others=(), target_ids=(), omit_verbal_
     from services.spell_material_provider_service import quantity, select_material_items, validate_material_inventory
     validate_material_inventory(gear)
     item_sets = requirement.get('item_sets') or [[{'names': requirement['items'], 'quantity': 1}]]
-    focuses = available_focus_names(caster, requirement)
+    focuses = available_focus_names(caster, requirement, learning_source=learning_source)
     hands = _occupied_hands(caster, others)
     from services.holy_symbol_service import special_holy_symbol
     holy_symbol = special_holy_symbol(caster, focuses, requirement['components'], hands=hands)
@@ -216,13 +216,14 @@ def material_status(caster, *, others=()):
     return status
 
 
-async def plan_session_spell_material(db, session, caster, spell, *, enemies=None, target_ids=(), omit_verbal_somatic=False):
+async def plan_session_spell_material(db, session, caster, spell, *, enemies=None, target_ids=(), omit_verbal_somatic=False, learning_source=None):
     from services.spell_component_service import component_definition
     if material_requirement(spell) is None and component_definition(spell) is None:
         return None
     from services.spell_component_service import session_component_others
     others = await session_component_others(db, session, enemies=enemies)
-    return plan_spell_material(caster, spell, others=others, target_ids=target_ids, omit_verbal_somatic=omit_verbal_somatic)
+    return plan_spell_material(caster, spell, others=others, target_ids=target_ids, omit_verbal_somatic=omit_verbal_somatic,
+        learning_source=learning_source)
 
 
 def pay_spell_material(caster, plan):

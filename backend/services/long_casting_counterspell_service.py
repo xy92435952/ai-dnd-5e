@@ -58,13 +58,13 @@ def _prepared(actor):
     return True
 
 
-def _reason(session, combat, actor, frame, actors, *, slots=True):
+def _reason(session, combat, actor, frame, actors, *, slots=True, learning_source=None):
     caster = actors.get(frame.caster_id)
     if caster is None or not present_in_scene(caster, session) or not present_in_scene(actor, session):
         return '施法者或反制者已不在当前场景。'
     if frame.spell_name == 'Mending':
         from services.mending_casting_state_service import ignores_mending_components
-        if ignores_mending_components(caster):
+        if ignores_mending_components(caster, learning_source=learning_source):
             return '这次修复术没有可感知的施法成分，不能触发反制。'
     actor_id = str(field(actor, 'id'))
     state = get_turn_state(combat, actor_id)
@@ -143,7 +143,8 @@ async def project_long_counterspell(db, session, combat, actor, pending):
     from services.long_spell_execution_service import execution_error
     if not root or not _concentrating(root, record) or await execution_error(db, session, root, record):
         return {**projected, 'cancellation_reason': 'casting_changed', 'context': '原施法已经失效，可结束旧反应；不会再次扣费。'}
-    reason = _reason(session, combat, actor, window.stack[-1], actors)
+    reason = _reason(session, combat, actor, window.stack[-1], actors,
+        learning_source=record.execution.learning_source if record.execution else None)
     if reason:
         return {**projected, 'context': reason + ' 可放弃反应继续结算。'}
     return _prompt(record, window.stack[-1], actor, window.reaction_id)
@@ -229,7 +230,8 @@ async def _advance(db, session, combat, caster, record):
             if identity not in frame.answered and identity != frame.caster_id
             and (_side(actors[identity]) != frame.side or window.mode == 'exploration'
                 and not isinstance(actors[identity], dict) and not is_ai_controlled(session, actors[identity]))
-            and not _reason(session, combat, actors[identity], frame, actors)
+            and not _reason(session, combat, actors[identity], frame, actors,
+                learning_source=record.execution.learning_source if record.execution else None)
             and (not (isinstance(actors[identity], dict) or is_ai_controlled(session, actors[identity]))
                  or (field(actors[identity], 'class_resources', {}) or {}).get('counterspell_policy') != 'never')), None)
         if candidate is not None:

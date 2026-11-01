@@ -13,14 +13,14 @@ class LongSpellRuleError(Exception):
 async def execution_error(db, session, caster, record, *, require_touch=False):
     if record.execution is None:
         return None
-    if (record.execution.kind, record.spell_id) != ('mending', '5e_2014:spell:mending') or record.execution.version not in (1, 2, 3):
+    if (record.execution.kind, record.spell_id) != ('mending', '5e_2014:spell:mending') or record.execution.version not in (1, 2, 3, 4):
         raise ValueError('Unknown long-spell executor')
     from services.mending_service import validate_mending
     from services.mending_target_service import locate_mending_target
     try:
         from services.mending_metamagic_service import range_feet
         await validate_mending(db, session, caster, record.execution.target, require_touch=require_touch,
-            metamagic=record.execution.metamagic, paid=True)
+            metamagic=record.execution.metamagic, paid=True, learning_source=record.execution.learning_source)
         fracture = (await locate_mending_target(db, session, caster, record.execution.target,
             require_touch=require_touch, range_feet=range_feet(record.execution.metamagic))).fracture
         from schemas.physical_damage import PhysicalBreak

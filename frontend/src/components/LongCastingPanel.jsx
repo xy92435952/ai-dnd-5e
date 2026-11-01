@@ -21,6 +21,8 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
   const [busy, setBusy] = useState(false)
   const [selected, setSelected] = useState('')
   const [metamagicChoice, setMetamagicChoice] = useState(null)
+  const [sourceChoice, setSourceChoice] = useState(null)
+  const learningSource = sourceChoice?.characterId === characterId ? sourceChoice.id : ''
   const metamagic = metamagicChoice?.characterId === characterId ? metamagicChoice.option : ''
   const panel = useRef(null)
   const sequence = useRef(0), alive = useRef(true), inFlight = useRef(false)
@@ -33,7 +35,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
   const refresh = useCallback(async (offset = 0) => {
     const token = ++sequence.current
     try {
-      const fresh = await gameApi.longCastingView(sessionId, characterId, offset, metamagic)
+      const fresh = await gameApi.longCastingView(sessionId, characterId, offset, metamagic, learningSource)
       if (alive.current && token === sequence.current) {
         acceptView(fresh)
         setError('')
@@ -44,7 +46,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
         setError(problem.message)
       }
     }
-  }, [sessionId, characterId, acceptView, metamagic])
+  }, [sessionId, characterId, acceptView, metamagic, learningSource])
   useEffect(() => {
     alive.current = true
     if (sessionId && characterId && userId) refresh()
@@ -76,6 +78,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
       acceptView(response.view)
       setSelected('')
       setMetamagicChoice({ characterId, option: response.view?.metamagic || '' })
+      setSourceChoice({ characterId, id: response.view?.learning_source || '' })
       await changed.current?.()
     } catch (problem) {
       if (alive.current) {
@@ -109,6 +112,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
     <div className="long-casting-content">
       {(view?.known || casting) && <p>修补可触及物件的一处破损，不恢复生命或魔力。施法需要 1 分钟及专注，开始会结束原有专注。</p>}
       {casting?.metamagic && <p>{active ? '' : '上次施法：'}{casting.metamagic === 'distant' ? '远程法术 · 30尺' : '精妙法术 · 无言语/姿势，仍需材料'}；已支付 {casting.sorcery_points_paid} 点术法点{active ? '，续行不重复支付。' : '。'}</p>}
+      {casting?.learning_source_label && <p>{active ? '本次' : '上次'}施法来源：{casting.learning_source_label}</p>}
       {error && <p role="alert">{error}</p>}
       {pending && <div role="status">
         上次施法操作尚未确认。取回原结果不会重复消耗动作或时间。
@@ -131,7 +135,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
       {active ? <>
         <progress aria-label="修复术施法进度" value={casting.credited_rounds} max={casting.required_rounds} />
         <p role="status">已完成 {casting.credited_rounds}/{casting.required_rounds} 轮。
-          {casting.awaiting_reaction ? '等待反制选择。' : casting.interruption_reason ? `${casting.interruption_reason === 'armor_proficiency_lost' ? '穿戴装备的施法资格' : '原专注'}已失效，确认后结束本次施法，不消耗新动作或时间。` : view.clock.mode === 'combat' ? '每个自己的回合需要一个完整动作。' : '继续施法会推进队伍的游戏时间。'}</p>
+          {casting.awaiting_reaction ? '等待反制选择。' : casting.interruption_reason ? `${casting.interruption_reason === 'armor_proficiency_lost' ? '穿戴装备的施法资格' : casting.interruption_reason === 'learning_source_lost' ? '原学习来源' : '原专注'}已失效，确认后结束本次施法，不消耗新动作或时间。` : view.clock.mode === 'combat' ? '每个自己的回合需要一个完整动作。' : '继续施法会推进队伍的游戏时间。'}</p>
         {view.continue_disabled_reason && <p>{view.continue_disabled_reason}</p>}
         <div className="long-casting-actions">
           <button type="button" className="btn-gold" disabled={blocked || Boolean(view.continue_disabled_reason) || casting.awaiting_reaction}
@@ -142,6 +146,14 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
             onClick={() => execute('cancel', { casting_id: casting.casting_id })}>停止施法</button>
         </div>
       </> : view?.known ? <>
+        {view?.learning_source_options?.length > 0 && <label>施法来源
+          <select aria-label="修复术学习来源" disabled={blocked} value={learningSource}
+            onChange={event => { setSourceChoice({ characterId, id: event.target.value }); setSelected('') }}>
+            <option value="">默认 · {view.learning_source_options[0].label}</option>
+            {view.learning_source_options.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+          </select>
+          <small>本次施法使用该来源的法器资格，开始后不能切换来源。</small>
+        </label>}
         {view?.metamagic_options?.length > 0 && <label>超魔 · 剩余 {view.sorcery_points} 点术法点
           <select aria-label="修复术超魔" disabled={blocked} value={metamagic}
             onChange={event => { setMetamagicChoice({ characterId, option: event.target.value }); setSelected('') }}>
@@ -161,9 +173,9 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
         {!view?.targets?.length && <p>当前没有可修补的目标。需要可触及、部件齐全且各方向不超过 1 尺的明确破损。</p>}
         {view?.next_offset != null && <button type="button" disabled={blocked} onClick={() => refresh(view.next_offset)}>下一页目标</button>}
         {view?.start_disabled_reason && <p>{view.start_disabled_reason}</p>}
-        <button type="button" className="btn-gold" disabled={blocked || !target || Boolean(view?.start_disabled_reason) || (view?.metamagic || '') !== metamagic}
+        <button type="button" className="btn-gold" disabled={blocked || !target || Boolean(view?.start_disabled_reason) || (view?.metamagic || '') !== metamagic || (view?.learning_source || '') !== learningSource}
           onClick={() => execute('start', { spell_name: '5e_2014:spell:mending', target: target.target,
-            ...(metamagic ? { metamagic } : {}) })}>开始修复术</button>
+            ...(metamagic ? { metamagic } : {}), ...(learningSource ? { learning_source: learningSource } : {}) })}>开始修复术</button>
       </> : null}
       <button type="button" className="btn-ghost" disabled={busy} onClick={() => refresh()}>刷新施法状态</button>
     </div>

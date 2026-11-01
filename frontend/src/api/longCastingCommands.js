@@ -23,7 +23,7 @@ export function createLongCastingCommands(api, storage = () => sessionStorage) {
     } catch { fallback.set(id, raw) }
     window.dispatchEvent(new Event('long-casting-change'))
   }
-  const view = (session, actor, offset = 0, metamagic = '') => api.get(`/game/sessions/${session}/casting/${actor}?offset=${offset}${metamagic ? `&metamagic=${encodeURIComponent(metamagic)}` : ''}`)
+  const view = (session, actor, offset = 0, metamagic = '', learningSource = '') => api.get(`/game/sessions/${session}/casting/${actor}?offset=${offset}${metamagic ? `&metamagic=${encodeURIComponent(metamagic)}` : ''}${learningSource ? `&learning_source=${encodeURIComponent(learningSource)}` : ''}`)
   const send = async (session, actor, id, command) => {
     let result
     try {
@@ -55,7 +55,7 @@ export function createLongCastingCommands(api, storage = () => sessionStorage) {
       const id = key(session, actor, user)
       return exclusively(id, async () => {
         if (read(id)) throw new Error('上次施法操作尚未确认，请先取回原结果。')
-        const fresh = await view(session, actor, 0, operation === 'start' ? intent.metamagic : '')
+        const fresh = await view(session, actor, 0, operation === 'start' ? intent.metamagic : '', operation === 'start' ? intent.learning_source : '')
         if (operation === 'reaction' && (fresh.reaction?.casting_id !== intent.casting_id ||
           fresh.reaction?.pending_reaction_id !== intent.pending_reaction_id)) {
           throw new Error('当前反制选择已经变化，请刷新后重新选择。')

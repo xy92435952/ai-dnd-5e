@@ -147,8 +147,10 @@ async def test_ai_continuation_rechecks_current_armor_and_human_recovers_same_ca
     await round_two(client, db_session, s, combat, h)
     await reload(db_session, c, combat)
     # Legacy/cross-entry changed equipment, not an illegal public combat equip.
-    add_armor(c)
-    if qualified: c.char_class, c.subclass = 'Cleric', 'Life'
+    add_armor(c, 'Hide')
+    # Keep the original Wizard learning source; changing class is now a
+    # separate loss of casting eligibility even when the new armor is legal.
+    if qualified: c.race = 'Mountain Dwarf'
     await db_session.commit()
     req, result = await ai(client, db_session, s, combat, h)
     assert result['spell_result']['phase'] == ('casting' if qualified else 'interrupted')

@@ -33,6 +33,7 @@ class MendingStart(LongCastingContext):
     spell_name: str = Field(min_length=1, max_length=200)
     target: MendingTarget | MendingWorldTarget
     metamagic: Literal['distant', 'subtle'] | None = None
+    learning_source: str | None = Field(default=None, min_length=1, max_length=80)
 
 
 class LongCastingCancel(BaseModel):

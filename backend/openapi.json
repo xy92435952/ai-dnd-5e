@@ -1035,6 +1035,17 @@
             ],
             "title": "Interruption Reason"
           },
+          "learning_source_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learning Source Label"
+          },
           "metamagic": {
             "anyOf": [
               {
@@ -5568,6 +5579,24 @@
             "title": "Known",
             "type": "boolean"
           },
+          "learning_source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learning Source"
+          },
+          "learning_source_options": {
+            "items": {
+              "$ref": "#/components/schemas/MendingSourceOption"
+            },
+            "title": "Learning Source Options",
+            "type": "array"
+          },
           "metamagic": {
             "anyOf": [
               {
@@ -6018,6 +6047,44 @@
         "title": "MendingMetamagicOption",
         "type": "object"
       },
+      "MendingSourceOption": {
+        "additionalProperties": false,
+        "properties": {
+          "ability": {
+            "enum": [
+              "int",
+              "wis",
+              "cha"
+            ],
+            "title": "Ability",
+            "type": "string"
+          },
+          "id": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "spellcasting_class": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Spellcasting Class",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "spellcasting_class",
+          "ability",
+          "label"
+        ],
+        "title": "MendingSourceOption",
+        "type": "object"
+      },
       "MendingStart": {
         "additionalProperties": false,
         "properties": {
@@ -6060,6 +6127,19 @@
               }
             ],
             "title": "Expected World Tick"
+          },
+          "learning_source": {
+            "anyOf": [
+              {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Learning Source"
           },
           "metamagic": {
             "anyOf": [
@@ -15365,6 +15445,24 @@
                 }
               ],
               "title": "Metamagic"
+            }
+          },
+          {
+            "in": "query",
+            "name": "learning_source",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Learning Source"
             }
           }
         ],
