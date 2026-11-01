@@ -32,7 +32,7 @@ it('inspects only after explicit selection even when spell materials are unavail
   expect(screen.getByRole('button', { name: '开始修复术' })).toBeDisabled()
   fireEvent.click(screen.getByRole('button', { name: '触摸确认破损（6 秒）' }))
   await waitFor(() => expect(gameApi.longCastingCommand).toHaveBeenCalledWith('save', 'hero', 'user', 'touch', { target }))
-  expect(await screen.findByText('已触摸确认，可在原位置盲触施法。')).toBeVisible()
+  expect(await screen.findByText('已触摸确认，保持接触时可盲触施法。')).toBeVisible()
   expect(screen.getByText('已触摸确认折断的钥匙的破损。')).toBeVisible()
   expect(screen.getByText('已触摸确认折断的钥匙的破损。').closest('details')).toHaveAttribute('open')
 })

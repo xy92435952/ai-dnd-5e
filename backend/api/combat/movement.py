@@ -400,7 +400,12 @@ async def _execute_combat_move_segment(
         positions = apply_grapple_drag_positions(positions, grapple_drag)
         positions[str(req.entity_id)] = destination
         from services.mending_contact_events_service import forget_displaced_contacts
-        forget_displaced_contacts(session, combat.entity_positions, positions)
+        if not req.jump_mode:
+            from services.mending_contact_walk_service import walk_contacts
+            walk_contacts(session, actor_id=str(req.entity_id), before=combat.entity_positions,
+                after=positions, grid=combat.grid_data or {}, path=[destination])
+        else:
+            forget_displaced_contacts(session, combat.entity_positions, positions)
         combat.entity_positions = positions
         flag_modified(combat, 'entity_positions')
         air_step = (route_context or {}).get('air_step')

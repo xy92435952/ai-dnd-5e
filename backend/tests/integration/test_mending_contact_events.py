@@ -44,7 +44,7 @@ async def test_closed_reaction_route_forgets_contact_before_outer_commit(client,
     original = deepcopy(s.game_state)
     stale = read_gameplay_state(s)
     result = await execute_reaction_movement(db_session, session=s, combat=combat, actor=c,
-        path=[{'x': 5, 'y': 6}, {'x': 5, 'y': 5}], protected_target_id=None)
+        path=[{'x': 4, 'y': 5}, {'x': 5, 'y': 5}], protected_target_id=None)
     assert result['distance_ft'] == 10 and combat.entity_positions[c.id] == {'x': 5, 'y': 5}
     assert not contacts()
     # The legacy parsed-action executor may still carry its pre-move snapshot.
@@ -201,7 +201,7 @@ async def test_move_http_replay_after_new_touch_does_not_invalidate_it_again(cli
     await db_session.commit()
     touch_req, _ = await touch(client, (s, c, h), target)
     command = {'request_id': str(uuid4()), 'combat_id': combat.id, 'entity_id': c.id,
-        'expected_turn_token': f'1:0:{c.id}', 'to_x': 5, 'to_y': 6}
+        'expected_turn_token': f'1:0:{c.id}', 'to_x': 5, 'to_y': 7}
     url = f'/game/combat/{s.id}/move'
     if fault:
         commit = AsyncSession.commit
@@ -216,7 +216,7 @@ async def test_move_http_replay_after_new_touch_does_not_invalidate_it_again(cli
         await db_session.refresh(s)
         await db_session.refresh(combat)
         assert bool(read_gameplay_state(s).adjudication.mending_contacts) == (fault == 'before_commit')
-        assert combat.entity_positions[c.id]['y'] == (5 if fault == 'before_commit' else 6)
+        assert combat.entity_positions[c.id]['y'] == (5 if fault == 'before_commit' else 7)
     first = await client.post(url, headers=h, json=command)
     assert first.status_code == 200, first.text
     back = await client.post(url, headers=h, json={**command, 'request_id': str(uuid4()), 'to_y': 5})

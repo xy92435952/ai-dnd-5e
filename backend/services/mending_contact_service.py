@@ -42,8 +42,12 @@ def preparation_context(session, caster, target):
     return ContactContext(known=row.contacts if row and row.target == target else [])
 
 
-def invalidate_geometry_contacts(previous, current, *, contact_grant_actor=None):
+def invalidate_geometry_contacts(previous, current, *, contact_grant_actor=None, contact_relocations=None):
     """Every trusted exploration write forgets a displaced contact permanently."""
+    relocations = contact_relocations or {}
+    def retained(actor, contact, old_contacts):
+        return contact in old_contacts or any(old in old_contacts and new == contact
+            for old, new in relocations.get(actor, []))
     # A continuation may still hold an older record while a world event writes
     # new state. It must not restore contact that a preceding write invalidated.
     for actor, row in list(current.adjudication.mending_contacts.items()):
@@ -52,13 +56,14 @@ def invalidate_geometry_contacts(previous, current, *, contact_grant_actor=None)
         old = previous.adjudication.mending_contacts.get(actor)
         row.contacts = [contact for contact in row.contacts
             if old and old.target == row.target and old.target_snapshot == row.target_snapshot
-            and contact in old.contacts]
+            and retained(actor, contact, old.contacts)]
         if not row.contacts:
             del current.adjudication.mending_contacts[actor]
     for identity, record in current.adjudication.long_castings.items():
         old = previous.adjudication.long_castings.get(identity)
         if record.execution and old and old.execution and old.execution.version >= 5:
-            record.execution.contacts = [row for row in record.execution.contacts if row in old.execution.contacts]
+            record.execution.contacts = [row for row in record.execution.contacts
+                if retained(record.caster_id, row, old.execution.contacts)]
     before, after = previous.world.physical_scene, current.world.physical_scene
     def access(entity):
         if entity is None:
@@ -77,7 +82,8 @@ def invalidate_geometry_contacts(previous, current, *, contact_grant_actor=None)
         if before.positions.get(key) != after.positions.get(key)}
     from services.combat_held_item_service import _reachable
     def keep(actor, contacts):
-        return [row for row in contacts if not scope_changed and actor not in moved
+        return [row for row in contacts if not scope_changed and (actor not in moved
+            or any(new == row for _, new in relocations.get(actor, [])))
             and row.holder_id not in moved | changed_entities
             and row.target_key not in {prefix + key for key in changed_entities for prefix in ('world:', 'part:')}
             and (not after or before == after or _reachable(after.grid_data,

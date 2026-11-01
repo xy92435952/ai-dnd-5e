@@ -22,12 +22,14 @@ def read_gameplay_state(session) -> GameplayState:
         raise HTTPException(409, "存档的游戏规则或状态版本不受支持，请先升级或修复存档") from exc
 
 
-def write_gameplay_state(session, state: GameplayState, *, contact_grant_actor: str | None = None) -> None:
+def write_gameplay_state(session, state: GameplayState, *, contact_grant_actor: str | None = None,
+                         contact_relocations=None) -> None:
     validated = GameplayState.model_validate(state.model_dump())
     if validated.adjudication.mending_contacts or any(row.execution and row.execution.contacts
             for row in validated.adjudication.long_castings.values() if row.phase in {'casting', 'ready'}):
         from services.mending_contact_service import invalidate_geometry_contacts
-        invalidate_geometry_contacts(read_gameplay_state(session), validated, contact_grant_actor=contact_grant_actor)
+        invalidate_geometry_contacts(read_gameplay_state(session), validated, contact_grant_actor=contact_grant_actor,
+                                     contact_relocations=contact_relocations)
     session.game_state = {**(session.game_state or {}), "gameplay": validated.model_dump(mode="json")}
     flag_modified(session, "game_state")
 

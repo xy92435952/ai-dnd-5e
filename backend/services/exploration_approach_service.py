@@ -23,7 +23,7 @@ from services.combat_movement_rules_service import (MovementRuleError, remove_co
 from services.combat_turn_limits_service import _character_base_speed
 from services.dnd_rules import normalize_conditions
 from services.dnd_character_rules import normalize_condition, get_exhaustion_level, has_speed_zero_condition
-from services.gameplay_domain import read_gameplay_state, write_gameplay_state
+from services.gameplay_domain import read_gameplay_state
 from services.long_casting_clock_service import world_tick
 from services.weapon_bond_service import plane_of
 from services.world_state_service import current_location_id
@@ -323,7 +323,10 @@ async def execute_approach(db, session, actor, request, *, user_id):
                 valid = False
         if valid:
             scene.positions[str(actor.id)] = TouchPosition.model_validate(plan['_end'])
-            write_gameplay_state(session, state)
+            from services.mending_contact_walk_service import walk_contacts
+            walk_contacts(session, actor_id=str(actor.id), before=before['positions'],
+                after={key: point.model_dump() for key, point in scene.positions.items()}, grid=scene.grid_data,
+                path=[{'x': x, 'y': y, 'z': context['start']['z']} for x, y in plan['_path']], state=state)
             if context['stands']:
                 actor.conditions = remove_condition_alias(actor.conditions, 'prone')
                 actor.condition_durations = {key: value for key, value in (actor.condition_durations or {}).items()

@@ -119,7 +119,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
       {(view?.known || casting) && <p>修补可触及物件的一处破损，不恢复生命或魔力。施法需要 1 分钟及专注，开始会结束原有专注。</p>}
       {casting?.metamagic && <p>{active ? '' : '上次施法：'}{casting.metamagic === 'distant' ? '远程法术 · 30尺' : '精妙法术 · 无言语/姿势，仍需材料'}；已支付 {casting.sorcery_points_paid} 点术法点{active ? '，续行不重复支付。' : '。'}</p>}
       {casting?.learning_source_label && <p>{active ? '本次' : '上次'}施法来源：{casting.learning_source_label}</p>}
-        {active && casting?.touch_confirmed && <p>已确认触及的原物件。看不见时仍可继续；你或目标的位置变化后，需要重新定位。</p>}
+        {active && casting?.touch_confirmed && <p>已确认触及的原物件，看不见时仍可继续。普通步行全程保持触及时会保留接触；远离、跳跃、被移动或目标移位后，需要重新定位。</p>}
       {error && <p role="alert">{error}</p>}
       {touchResult?.scope === touchScope && touchResult.message && <p role="status">{touchResult.message}</p>}
       {pending && <div role="status">
@@ -175,7 +175,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
           {(view?.targets || []).map(item => <label key={JSON.stringify(item.target)}>
             <input type="radio" name={`mending-${characterId}`} checked={selected === JSON.stringify(item.target)}
               onChange={() => setSelected(JSON.stringify(item.target))} />
-            <span><strong>{item.name}</strong><small>{item.description}</small>{item.touch_prepared && <small>已触摸确认，可在原位置盲触施法。</small>}</span>
+            <span><strong>{item.name}</strong><small>{item.description}</small>{item.touch_prepared && <small>已触摸确认，保持接触时可盲触施法。</small>}</span>
           </label>)}
         </fieldset>
         {!view?.targets?.length && <p>当前没有可修补的目标。需要能定位、可触及、部件齐全且各方向不超过 1 尺的明确破损。看不见时，可先请同伴把物品交给你，再从自己的物品中选择。</p>}
@@ -185,7 +185,7 @@ export default function LongCastingPanel({ sessionId, characterId, userId, revis
         <button type="button" className="btn-ghost" disabled={blocked || !target || Boolean(view?.touch_disabled_reason) || metamagic === 'distant'}
           onClick={() => execute('touch', { target: target.target })}>触摸确认破损（{view.clock.mode === 'combat' ? '动作' : '6 秒'}）</button>
         {metamagic === 'distant' && <small>触摸检查需要实际触及；切换普通或精妙施法，可查看近处的检查目标。</small>}
-        <small>可先检查已定位的物件，再施法。移动、转交或失去取用条件后需重新确认；不会搜索隐藏物件。</small>
+        <small>可先检查已定位的物件，再施法。步行全程保持触及时会保留接触；远离、跳跃、被移动、目标移位或转交后需重新确认。不会搜索隐藏物件。</small>
         <button type="button" className="btn-gold" disabled={blocked || !target || Boolean(view?.start_disabled_reason) || (view?.metamagic || '') !== metamagic || (view?.learning_source || '') !== learningSource}
           onClick={() => execute('start', { spell_name: '5e_2014:spell:mending', target: target.target,
             ...(metamagic ? { metamagic } : {}), ...(learningSource ? { learning_source: learningSource } : {}) })}>开始修复术</button>
