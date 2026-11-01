@@ -23,6 +23,17 @@ vi.mock('../../utils/diceRoller', () => ({
 import { useCombatTurnControls } from '../useCombatTurnControls'
 
 describe('useCombatTurnControls', () => {
+  it('appends the saved end-save record from an end-turn response', async () => {
+    sessionStorage.clear()
+    const entry = { id: 'saved-end-save', role: 'system', content: '原服务器豁免结果', log_type: 'combat' }
+    endTurnMock.mockResolvedValue({ end_save_logs: [entry] })
+    getCombatMock.mockResolvedValue({ current_turn_index: 0, turn_order: [{ is_player: true }] })
+    const { result, deps } = renderControls()
+    await act(async () => result.current.handleEndTurn())
+    expect(deps.addLog).toHaveBeenCalledWith(entry)
+    sessionStorage.clear()
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     vi.useFakeTimers()

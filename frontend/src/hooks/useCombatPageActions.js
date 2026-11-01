@@ -13,7 +13,7 @@ import { buildAiTurnDiceResult } from '../utils/combatAiTurnLogs'
 import { createCombatSkillClickHandler } from '../utils/combatSkillActions'
 import { formatCombatError } from '../utils/combatErrors'
 import { buildHazardDiceResult, formatHazardLog } from '../utils/combatHazards'
-import { buildCombatResultImpactSummary, buildCombatStateChangeSummary } from '../utils/combatLog'
+import { appendEndSaveLogs, buildCombatResultImpactSummary, buildCombatStateChangeSummary } from '../utils/combatLog'
 import { resolveCombatReactionPrompt } from '../utils/combatSession'
 import {
   buildConditionFrightenedMoveBlockedReason,
@@ -199,6 +199,7 @@ function appendReadyActionResultLogs(addLog, readyActionResults = []) {
 }
 
 function appendCombatUpdateTurnAdvanceLogs(addLog, event = {}) {
+  const savedEndLogs = appendEndSaveLogs(addLog, event)
   if (event.turn_start_recovery?.log) {
     addLog?.({ role: 'system', content: event.turn_start_recovery.log, log_type: 'combat',
       dice_result: { turn_start_recovery: event.turn_start_recovery } })
@@ -220,7 +221,7 @@ function appendCombatUpdateTurnAdvanceLogs(addLog, event = {}) {
       },
     })
   })
-  if (event.confusion_end_save) {
+  if (!savedEndLogs && event.confusion_end_save) {
     addLog?.({
       role: 'system',
       content: formatConditionEndSaveLog(event.confusion_end_save),
@@ -228,7 +229,7 @@ function appendCombatUpdateTurnAdvanceLogs(addLog, event = {}) {
       dice_result: event.confusion_end_save,
     })
   }
-  ;(event.condition_end_saves || []).forEach(save => {
+  ;(savedEndLogs ? [] : event.condition_end_saves || []).forEach(save => {
     addLog?.({
       role: 'system',
       content: formatConditionEndSaveLog(save),

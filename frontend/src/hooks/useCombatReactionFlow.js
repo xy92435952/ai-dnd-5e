@@ -3,7 +3,7 @@ import { gameApi } from '../api/client'
 import { applyActionResultEntityStates } from '../utils/combat'
 import { resolveReactionPromptTargetId } from '../utils/combatReactionPrompt'
 import { formatCombatError } from '../utils/combatErrors'
-import { buildCombatStateChangeSummary } from '../utils/combatLog'
+import { appendEndSaveLogs, buildCombatStateChangeSummary } from '../utils/combatLog'
 import { useAutomaticCombatReaction } from './useAutomaticCombatReaction'
 
 function readChoice(key) {
@@ -82,7 +82,7 @@ export function useCombatReactionFlow({ sessionId, playerId, combat, reactionPro
       const bardic = result.target_state?.save?.bardic_inspiration || result.reaction_effect?.bardic_inspiration
       if (bardic?.roll != null) showDice({ source: 'server', faces: Number(bardic.die.slice(1)),
         result: bardic.roll, rolls: [bardic.roll], count: 1, label: 'Bardic Inspiration' })
-      if (result.narration) addLog({ role: 'player', content: result.narration, log_type: 'combat',
+      if (!appendEndSaveLogs(addLog, result) && result.narration) addLog({ role: 'player', content: result.narration, log_type: 'combat',
         reaction_effect: result.reaction_effect,
         dice_result: result.dice_result || result.log_dice_result || (result.reaction_effect ? {
           type: 'reaction', reaction_type: result.reaction_type || current.type, ...result.reaction_effect,

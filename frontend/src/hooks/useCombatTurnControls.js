@@ -4,6 +4,7 @@ import { getBardicInspiration } from '../utils/bardicInspiration'
 import { getCombatTurnToken, getPlayerTurnState } from '../utils/combat'
 import { formatCombatError } from '../utils/combatErrors'
 import { formatDelayedTurnLog } from '../utils/turnLogs'
+import { appendEndSaveLogs } from '../utils/combatLog'
 
 function hasSpentDelayResources(combat, currentEntry) {
   const actorId = currentEntry?.character_id || currentEntry?.id
@@ -93,6 +94,7 @@ export function useCombatTurnControls({
         : await gameApi.endTurn(sessionId, command.turnToken, command.context)
       if (activeKey.current !== key) return
       if (!command.logged) {
+        appendEndSaveLogs(addLog, result)
         const bardicEndSave = findBardicConditionEndSave(result.condition_end_saves)
         if (bardicEndSave?.spent) {
           const faces = Number(String(bardicEndSave.die || '').replace(/^d/, ''))

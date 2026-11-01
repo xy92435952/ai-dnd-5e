@@ -119,13 +119,16 @@ export function mergeCombatSessionLogs(snapshotLogs = [], localLogs = []) {
 function isLocalCombatLog(log = {}) {
   if (!log || typeof log !== 'object') return false
   if (log.log_type !== 'combat' && log.log_type !== 'system') return false
-  return typeof log.id === 'string' && log.id.startsWith('log-')
+  return Boolean(log._awaitingSnapshot) || (typeof log.id === 'string' && log.id.startsWith('log-'))
 }
 
 function getCombatLogKeys(log = {}) {
   if (!log || typeof log !== 'object') return []
   const keys = []
   if (log.id || log.log_id) keys.push(`id:${log.id || log.log_id}`)
+  // An identified command/WS record must not erase another action which
+  // happened to produce identical text. Legacy anonymous logs keep their fallback.
+  if (log._awaitingSnapshot && keys.length) return keys
   const role = log.role || ''
   const logType = log.log_type || ''
   const content = log.content || ''

@@ -196,7 +196,7 @@ async def _resume_end_turn(db, session, combat, character, req, continuation, sa
     else:
         event = TurnChanged(**{key: result[key] for key in (
             'round_number', 'next_turn_index', 'lair_action_prompt', 'legendary_action_prompt',
-            'turn_start_recovery', 'turn_order_delayed', 'delayed_turn', 'confusion_end_save', 'condition_end_saves') if key in result})
+            'turn_start_recovery', 'turn_order_delayed', 'delayed_turn', 'confusion_end_save', 'condition_end_saves', 'end_save_logs') if key in result})
     await commit_revisioned(db, session, session_changed=bool(result.get('combat_over')), combat_changed=True)
     await _broadcast_combat(session, combat, event, db=db)
     return await _project_ai_control_prompts_for_user(db, session, user_id, result)

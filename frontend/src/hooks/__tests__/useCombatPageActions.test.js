@@ -32,6 +32,15 @@ import { useRevisionedSync } from '../useRevisionedSync'
 vi.mock('../../audio/gameAudio', () => ({ gameAudio: { play: playAudio } }))
 
 describe('useCombatPageActions websocket sync', () => {
+  it('uses saved end-save logs without reformatting duplicate legacy event fields', () => {
+    const { result, deps } = renderActions()
+    const entry = { id: 'saved-end-save', role: 'system', content: '原服务器豁免结果', log_type: 'combat' }
+    act(() => result.current.onWsEvent({ type: 'turn_changed', end_save_logs: [entry],
+      confusion_end_save: { success: true }, condition_end_saves: [{ success: true }] }))
+    expect(deps.addLog).toHaveBeenCalledTimes(1)
+    expect(deps.addLog).toHaveBeenCalledWith(entry)
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     rollDice3DMock.mockReset()

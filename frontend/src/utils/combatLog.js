@@ -2,6 +2,12 @@ import { buildHazardDiceResult, localizedDamageType, localizedSaveAbility } from
 import { buildCombatRuleTags } from './combatRuleTags'
 import { damageOriginWarnings } from './damageOrigin'
 
+export function appendEndSaveLogs(addLog, result) {
+  if (!Array.isArray(result?.end_save_logs)) return false
+  result.end_save_logs.forEach(log => addLog?.(log))
+  return true
+}
+
 const ROLE_LABELS = {
   player: '玩家',
   enemy: '敌人',

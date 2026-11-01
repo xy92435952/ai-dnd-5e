@@ -199,6 +199,7 @@ async def _end_player_turn_locked(
     from services.long_casting_action_service import finish_long_casting_turn
     await finish_long_casting_turn(db, session, combat, current_cid)
     tick_logs = []
+    end_save_logs = []
     confusion_end_save = None
     condition_end_saves = []
     if current.get("is_player"):
@@ -228,8 +229,11 @@ async def _end_player_turn_locked(
             condition_end_saves = [r for r in phase['results'] if r['type'] == 'condition_end_save']
             for result in phase['results']:
                 formatter = build_confusion_end_save_log if result['type'] == 'confusion_end_save' else build_condition_end_save_log
-                tick_logs.append(GameLog(session_id=session_id, role='system', log_type='combat',
-                    content=formatter(player.name, result), dice_result=result))
+                log = GameLog(id=str(uuid.uuid4()), session_id=session_id, role='system', log_type='combat',
+                    content=formatter(player.name, result), dice_result=result)
+                tick_logs.append(log)
+                end_save_logs.append({'id': log.id, 'role': log.role, 'content': log.content,
+                    'log_type': log.log_type, 'dice_result': result})
             from services.combat_absorb_elements_service import advance_absorb_elements
             advance_absorb_elements(player, combat, phase='end')
             removed = _tick_conditions_char(player)
@@ -404,6 +408,7 @@ async def _end_player_turn_locked(
         "ready_action_expired_log": ready_action_expired_log,
         "confusion_end_save": confusion_end_save,
         "condition_end_saves": condition_end_saves,
+        "end_save_logs":      end_save_logs,
         "confusion_turn":      confusion_turn_result,
         "lair_action_prompt": (session.game_state or {}).get("active_lair_action_prompt"),
         "legendary_action_prompt": (session.game_state or {}).get("active_legendary_action_prompt"),
@@ -425,6 +430,7 @@ async def _end_player_turn_locked(
     # 多人联机：广播回合切换 + 最新战斗状态
     from schemas.ws_events import CombatUpdate, TurnChanged
     turn_changed_payload = {
+        'end_save_logs': end_save_logs,
         'reaction_prompt': hazard_prompt, 'player_can_react': bool(hazard_prompt),
         "turn_start_recovery": turn_start_recovery,
         "round_number": combat.round_number,

@@ -3,6 +3,39 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const { useReaction } = vi.hoisted(() => ({ useReaction: vi.fn() }))
 vi.mock('../../api/client', () => ({ gameApi: { useReaction } }))
 import { useCombatReactionFlow } from '../useCombatReactionFlow'
+import { useCombatLog } from '../useCombatLog'
+import { mergeCombatSessionLogs } from '../../utils/combatSession'
+
+it.each(['snapshot-first', 'response-first'])('keeps one durable end-save log after a lost response (%s)', async order => {
+  sessionStorage.clear()
+  useReaction.mockReset().mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  const prompt = { trigger: 'failed_saving_throw', pending_reaction_id: 'end-save',
+    reactor_character_id: 'hero', combat_id: 'battle' }
+  const first = renderHook(() => useCombatReactionFlow(props({ reactionPrompt: prompt })))
+  await act(async () => first.result.current.handleReaction('indomitable', 'hero', 'hero'))
+  const original = useReaction.mock.calls[0]
+  first.unmount()
+  const entry = { id: 'persisted-end-save', role: 'system', content: '豁免成功，另一来源仍存在。',
+    log_type: 'combat', dice_result: { type: 'condition_end_save', ended: true } }
+  const older = { ...entry, id: 'older-equal-text-save' }
+  useReaction.mockResolvedValue({ end_save_logs: [entry], narration: entry.content })
+  const deps = props({ reactionPrompt: null })
+  const { result } = renderHook(() => {
+    const log = useCombatLog(order === 'snapshot-first' ? [older, entry] : [older])
+    const reaction = useCombatReactionFlow({ ...deps, addLog: log.addLog })
+    return { ...log, ...reaction }
+  })
+  expect(result.current.reactionRetryPending).toBe(true)
+  await act(async () => result.current.handleReaction('decline'))
+  expect(useReaction.mock.calls[1]).toEqual(original)
+  // An older equal-text action survives; a late snapshot must not erase the new one.
+  if (order === 'response-first') act(() => result.current.setLogs(logs => mergeCombatSessionLogs([older], logs)))
+  expect(result.current.logs.map(log => log.id)).toEqual([older.id, entry.id])
+  act(() => result.current.setLogs(logs => mergeCombatSessionLogs([older, entry], logs)))
+  act(() => result.current.addLog(entry)) // The same WS notification can arrive later.
+  expect(result.current.logs).toEqual([older, entry])
+  expect(result.current.reactionRetryPending).toBe(false)
+})
 
 it.each(['contact', 'target', 'arrival', 'private-target', 'complete'])('restores a Ready caster contact save without replaying either injury (%s)', async phase => {
   sessionStorage.clear()

@@ -262,6 +262,7 @@ export interface TurnChanged extends WSEventEnvelope {
   legendary_action_prompt?: Record<string, unknown> | null
   turn_order_delayed?: boolean
   delayed_turn?: Record<string, unknown> | null
+  end_save_logs?: Array<{ id: string; role: string; content: string; log_type: string; dice_result?: unknown }> | null
 }
 
 export interface EntityMoved extends WSEventEnvelope {

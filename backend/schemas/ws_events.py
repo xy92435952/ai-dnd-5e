@@ -290,6 +290,7 @@ class TurnChanged(_BaseEvent):
     turn_order_delayed: bool = False
     delayed_turn: Optional[dict[str, Any]] = None
     turn_start_recovery: Optional[dict[str, Any]] = None
+    end_save_logs: Optional[list[dict[str, Any]]] = None
 
 
 class EntityMoved(_BaseEvent):

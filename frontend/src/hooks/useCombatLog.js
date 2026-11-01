@@ -11,7 +11,12 @@ export function useCombatLog(initialLogs = []) {
   }, [logs])
 
   const addLog = useCallback((entry) => {
-    setLogs(prev => [...prev, { id: `log-${Date.now()}-${Math.random()}`, ...entry }])
+    setLogs(prev => {
+      const savedId = entry.id || entry.log_id
+      if (savedId && prev.some(log => (log.id || log.log_id) === savedId)) return prev
+      return [...prev, { ...entry, id: savedId || `log-${Date.now()}-${Math.random()}`,
+        ...(savedId ? { _awaitingSnapshot: true } : {}) }]
+    })
   }, [])
 
   return {
