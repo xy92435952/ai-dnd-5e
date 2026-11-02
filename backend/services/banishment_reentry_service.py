@@ -9,7 +9,7 @@ from hashlib import sha256
 from fastapi import HTTPException
 
 from services.banishment_continuation_service import (
-    LIVE, records, scope, _world_actors, _save, _source,
+    LIVE, records, scope, same_scope, _world_actors, _save, _source,
 )
 from services.combat_banishment_service import (
     _ledger, _save_ledger, _owns_marker, _write, _participants,
@@ -19,7 +19,7 @@ from services.combat_banishment_service import (
 def pending_here(session):
     current = scope(session)
     return {key: row for key, row in records(session)['casts'].items()
-        if row['phase'] in LIVE and row['scope'] == current}
+        if row['phase'] in LIVE and same_scope(row['scope'], current)}
 
 
 async def reentry_participants(db, session, characters, enemies):
@@ -58,7 +58,7 @@ async def resume_world_banishments(db, session, combat):
     ledger = records(session)
     current = scope(session)
     selected = {key: row for key, row in ledger['casts'].items()
-        if row['phase'] in LIVE and row['scope'] == current}
+        if row['phase'] in LIVE and same_scope(row['scope'], current)}
     if not selected:
         return []
     combat_ledger = _ledger(combat)

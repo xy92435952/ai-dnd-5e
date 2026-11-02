@@ -8,7 +8,7 @@ from hashlib import sha256
 import json
 from fastapi import HTTPException
 
-from services.banishment_continuation_service import records, _world_actors, _geometry, scope
+from services.banishment_continuation_service import records, _world_actors, _geometry, scope, same_scope
 from services.banishment_world_service import present_in_scene
 from services.combat_core_spell_service import field
 from services.banishment_return_geometry_service import blocked_cell, merge_return_terrain
@@ -26,7 +26,7 @@ def host_allowed(session, user_id):
 
 
 def reviewable(session, row, target, user_id):
-    return bool(host_allowed(session, user_id) and not session.combat_active and row['scope'] == scope(session)
+    return bool(host_allowed(session, user_id) and not session.combat_active and same_scope(row['scope'], scope(session))
         and row['phase'] == 'return_pending' and target.get('world_return_reason') in {'unknown_geometry', 'no_space'})
 
 

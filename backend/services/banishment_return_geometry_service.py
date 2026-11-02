@@ -90,6 +90,7 @@ def reviewed_outside(session, row, geometry, aliases, required):
     if 'outside' in geometry:
         return {aliases.get(key, key) for key in geometry['outside']}
     from services.world_banishment_return_service import journal
+    from services.banishment_continuation_service import same_scope
     returned = {aliases.get(key, key) for key, target in row['cast']['targets'].items() if target['status'] == 'returned'}
     def frame(value):
         value = deepcopy(value)
@@ -99,7 +100,7 @@ def reviewed_outside(session, row, geometry, aliases, required):
     expected = frame(geometry)
     outside = set()
     for review in journal(session).get('site_reviews', {}).values():
-        if review.get('scope') != row['scope'] or frame(review.get('after_geometry', {})) != expected:
+        if not same_scope(review.get('scope'), row['scope']) or frame(review.get('after_geometry', {})) != expected:
             continue
         confirmed = {item['id'] for item in review['body']['occupants']
             if item.get('position') is None and item.get('confirmed') is True}

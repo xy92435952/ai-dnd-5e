@@ -7,7 +7,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm.attributes import flag_modified
 
 from services.banishment_continuation_service import (
-    LIVE, records, scope, _world_actors, _save, _source, _geometry, _finish_world_target,
+    LIVE, records, scope, same_scope, _world_actors, _save, _source, _geometry, _finish_world_target,
 )
 from services.combat_core_spell_service import field
 
@@ -59,12 +59,12 @@ async def _can_resolve(db, session, actor, row, target_id, user_id):
     if not isinstance(actor, dict):
         return await character_operator(db, session, actor) == user_id
     from services.combat_ai_control_service import ai_combat_driver_user_id
-    return row['scope'] == scope(session) and await ai_combat_driver_user_id(db, session) == user_id
+    return same_scope(row['scope'], scope(session)) and await ai_combat_driver_user_id(db, session) == user_id
 
 
 def _visible_npc(session, ledger, target_id, user_id, row):
     from services.gameplay_domain import read_gameplay_state
-    if row['scope'] != scope(session):
+    if not same_scope(row['scope'], scope(session)):
         return False
     world_id = (ledger['actors'].get(target_id) or {}).get('world_entity_id')
     npc = read_gameplay_state(session).world.entities.get(world_id)

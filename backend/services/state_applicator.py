@@ -309,6 +309,12 @@ class StateApplicator:
                 location_id=scene_vibe.get("location_id"),
                 route=scene_vibe.get("route") if isinstance(scene_vibe.get("route"), dict) else None,
             )
+            if previous_location_id != (gs.get('location_graph') or {}).get('current_location_id'):
+                # Invalidate while the session still identifies the old site.
+                # The DM action label does not establish spatial continuity.
+                from services.gameplay_domain import invalidate_physical_scene
+                invalidate_physical_scene(session)
+                gs = {**session.game_state, 'scene_vibe': scene_vibe, 'location_graph': gs['location_graph']}
             session.game_state = gs
             flag_modified(session, "game_state")
             graph = gs.get("location_graph") or {}

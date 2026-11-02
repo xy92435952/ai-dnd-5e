@@ -2,7 +2,7 @@
 from copy import deepcopy
 from fastapi import HTTPException
 
-from services.banishment_continuation_service import records, _save
+from services.banishment_continuation_service import records, _save, same_scope
 from services.banishment_site_roster_service import host_allowed, site_snapshot, opaque
 from services.world_banishment_return_service import journal, save_journal
 
@@ -45,7 +45,7 @@ async def review_site(db, session, request, *, user_id):
     from services.combat_banishment_service import nearest_return_position
     from services.combat_hazard_service import describe_movement_hazard
     for key, row in ledger['casts'].items():
-        if row['scope'] != internal['row']['scope'] or row['phase'] not in {'active', 'return_pending'}:
+        if not same_scope(row['scope'], internal['row']['scope']) or row['phase'] not in {'active', 'return_pending'}:
             continue
         # Different original grids are not silently replaced by this review.
         old = row['arena']

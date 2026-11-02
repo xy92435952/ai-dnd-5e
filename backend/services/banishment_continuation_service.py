@@ -59,6 +59,15 @@ def scope(session):
         'location_id': current_location_id(session), 'plane': plane_of(None, session)}
 
 
+def same_scope(left, right):
+    """Stable location IDs survive display corrections; legacy scopes stay exact."""
+    if not isinstance(left, dict) or not isinstance(right, dict) or left.get('plane') != right.get('plane'):
+        return False
+    if all(isinstance(value.get('location_id'), str) and value['location_id'].strip() for value in (left, right)):
+        return left['location_id'] == right['location_id']
+    return left == right
+
+
 def _source(row):
     return SimpleNamespace(id=row['combat_id']), row['cast_id']
 
@@ -180,7 +189,7 @@ def invalidate_banishment_geometry(session):
     changed = False
     current = scope(session)
     for row in ledger['casts'].values():
-        if row['phase'] != 'finished' and row['scope'] == current:
+        if row['phase'] != 'finished' and same_scope(row['scope'], current):
             if row['arena'].get('valid'):
                 row['arena']['valid'] = False
                 changed = True
@@ -199,10 +208,10 @@ def _geometry(session, row, *, ledger=None, actors=None):
         merge_return_terrain, planar_frame, complete_scene_occupancy,
     )
     physical = read_gameplay_state(session).world.physical_scene
-    if session.combat_active and scope(session) == row['scope']:
+    if session.combat_active and same_scope(scope(session), row['scope']):
         # A new battlefield must explicitly take ownership before placement.
         return {**row['arena'], 'valid': False}, None
-    if physical and {'scene': physical.scene, 'location_id': physical.location_id, 'plane': physical.plane} == row['scope']:
+    if physical and same_scope({'scene': physical.scene, 'location_id': physical.location_id, 'plane': physical.plane}, row['scope']):
         geometry = {'valid': bool(physical.width and physical.height), 'width': physical.width,
             'height': physical.height, 'positions': {key: point.model_dump() for key, point in physical.positions.items()},
             'grid_data': merge_return_terrain(row['arena']['grid_data'], physical.grid_data)}
@@ -245,7 +254,7 @@ def _finish_world_target(session, ledger, row, actors, target_id, target, *, mat
         if point is not None:
             from services.combat_hazard_service import describe_movement_hazard
             from services.banishment_return_geometry_service import complete_scene_occupancy
-            if row['scope'] == scope(session) and not complete_scene_occupancy(session, row, geometry, ledger, actors):
+            if same_scope(row['scope'], scope(session)) and not complete_scene_occupancy(session, row, geometry, ledger, actors):
                 reason, point = 'unknown_geometry', None
             elif not allow_hazard and describe_movement_hazard(geometry['grid_data'], point):
                 # The next integration layer must drain the original hazard via
@@ -269,7 +278,7 @@ def _finish_world_target(session, ledger, row, actors, target_id, target, *, mat
         geometry['positions'][target_id] = point
         row['arena'] = deepcopy(geometry)
         for other in ledger['casts'].values():
-            if other is not row and other['scope'] == row['scope'] and other['arena'].get('valid'):
+            if other is not row and same_scope(other['scope'], row['scope']) and other['arena'].get('valid'):
                 other['arena']['positions'][target_id] = deepcopy(point)
         if physical:
             from schemas.physical_damage import TouchPosition
