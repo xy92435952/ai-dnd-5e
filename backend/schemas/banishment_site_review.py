@@ -46,6 +46,7 @@ class SiteReviewCommand(BaseModel):
     request_id: str = Field(min_length=1, max_length=128)
     token: str = Field(min_length=64, max_length=64)
     occupants: list[SitePlacement] = Field(max_length=300)
+    allow_private_ruling: bool = False
 
 
 class SiteReviewResult(BaseModel):

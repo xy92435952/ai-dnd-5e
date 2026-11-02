@@ -9,6 +9,16 @@ function setup() {
   const api = { get: vi.fn().mockResolvedValue(view), post: vi.fn().mockResolvedValue({ status: 'reviewed' }) }
   return { api, storage, commands: createWorldBanishmentSiteCommands(api, () => storage) }
 }
+it('keeps explicit private ruling consent in the original request after reload', async () => {
+  const { api, commands, storage } = setup()
+  api.post.mockRejectedValueOnce(new Error('offline'))
+  await expect(commands.run('save', 'host', view, occupants, undefined, true)).rejects.toThrow('offline')
+  const original = api.post.mock.calls[0][1]
+  expect(original.allow_private_ruling).toBe(true)
+  const reloaded = createWorldBanishmentSiteCommands(api, () => storage)
+  await reloaded.recover('save', 'host')
+  expect(api.post.mock.calls[1][1]).toEqual(original)
+})
 it.each(['post', 'refresh', 'refresh-forbidden'])('recovers the exact original attestation after %s fails', async fault => {
   const { api, commands, storage } = setup()
   const refresh = vi.fn().mockResolvedValue(undefined)

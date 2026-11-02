@@ -9567,6 +9567,11 @@
       "SiteReviewCommand": {
         "additionalProperties": false,
         "properties": {
+          "allow_private_ruling": {
+            "default": false,
+            "title": "Allow Private Ruling",
+            "type": "boolean"
+          },
           "occupants": {
             "items": {
               "$ref": "#/components/schemas/SitePlacement"

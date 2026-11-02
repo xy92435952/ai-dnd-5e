@@ -1,7 +1,7 @@
 """Resolve all known occupants without publishing private NPCs or raw IDs.
 
-The host confirms public occupants only. Existing trusted private positions
-are retained by the server; unknown private geometry still prevents review.
+The host confirms public occupants only. Private positions stay server-side;
+never-recorded NPC positions can use an explicitly confirmed house rule.
 """
 from copy import deepcopy
 from hashlib import sha256
@@ -74,9 +74,15 @@ async def site_snapshot(db, session, identity, *, user_id):
         if canonical in trusted and trusted[canonical] != point:
             raise HTTPException(409, UNKNOWN)
         trusted[canonical] = point
-    private = {}
+    from services.banishment_private_ruling_service import known_position_ids
+    known = await known_position_ids(db, session, ledger, aliases)
+    private, unplaced_private = {}, set()
     def retain_private(identity):
         point = trusted.get(identity)
+        entity = world.entities.get(identity)
+        if point is None and identity not in known and entity and entity.kind == 'npc':
+            unplaced_private.add(identity)
+            return
         if not planar_origin(point) or not (0 <= point['x'] < width and 0 <= point['y'] < height):
             raise HTTPException(409, UNKNOWN)
         private[identity] = {'x': point['x'], 'y': point['y']}
@@ -140,10 +146,10 @@ async def site_snapshot(db, session, identity, *, user_id):
     origin = target.get('origin')
     if not planar_origin(origin):
         raise HTTPException(409, '原返场起点缺失、格式无效或含有未知高度，不能猜测或改写。')
-    token = sha256(json.dumps([key, target, row, geometry, current, occupants, fixed, private,
+    token = sha256(json.dumps([key, target, row, geometry, current, occupants, fixed, private, sorted(unplaced_private),
         int(session.session_revision or 0), scope(session), user_id], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     public = {'return_id': identity, 'token': token, 'width': width, 'height': height,
         'origin': {'x': origin['x'], 'y': origin['y']}, 'blocked': blocked,
         'occupants': occupants, 'session_revision': int(session.session_revision or 0)}
     return public, {'key': key, 'row': row, 'geometry': geometry, 'physical': physical,
-        'names': names, 'fixed': fixed, 'private': private, 'aliases': aliases}
+        'names': names, 'fixed': fixed, 'private': private, 'unplaced_private': unplaced_private, 'aliases': aliases}

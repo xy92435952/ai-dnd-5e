@@ -5,6 +5,7 @@ import './WorldBanishmentSiteReview.css'
 export default function WorldBanishmentSiteReview({ sessionId, userId, returnId, pending, disabled, onClose, onChanged, onCompleted, onFailed }) {
   const [view, setView] = useState(null), [placements, setPlacements] = useState({}), [selected, setSelected] = useState('')
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('')
+  const [allowPrivateRuling, setAllowPrivateRuling] = useState(false)
   const alive = useRef(true), inFlight = useRef(false)
   const [recoveryOnly] = useState(Boolean(pending))
   useEffect(() => {
@@ -27,7 +28,7 @@ export default function WorldBanishmentSiteReview({ sessionId, userId, returnId,
     try {
       const result = recover ? await gameApi.recoverWorldReturnSite(sessionId, userId, onChanged)
         : await gameApi.reviewWorldReturnSite(sessionId, userId, view,
-          view.occupants.map(item => ({ id: item.id, ...placements[item.id] })), onChanged)
+          view.occupants.map(item => ({ id: item.id, ...placements[item.id] })), onChanged, allowPrivateRuling)
       if (alive.current) { setMessage(result?.message || '原复核结果已确认。'); setView(null) }
       onCompleted?.(result)
     } catch (problem) {
@@ -87,6 +88,10 @@ export default function WorldBanishmentSiteReview({ sessionId, userId, returnId,
           </li>
         })}
       </ul>
+      <label><input type="checkbox" checked={allowPrivateRuling} disabled={blocked}
+        onChange={event => setAllowPrivateRuling(event.target.checked)} />允许一次私有站位裁定（自订规则）</label>
+      <p>若存在从未记录位置的隐藏人物，由服务器在原场地可用格内确定站位并永久保存，重试不重抽。
+        这不会展示隐藏人物，也不会改写已有位置、原返场起点、障碍或危险。</p>
       <button type="button" className="btn-gold" disabled={blocked || !complete} onClick={() => submit()}>保存现场复核</button>
     </>}
     {!pending && <button type="button" className="btn-ghost" disabled={busy} onClick={onClose}>关闭现场复核</button>}

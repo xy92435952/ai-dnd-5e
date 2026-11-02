@@ -185,7 +185,9 @@ async def test_private_or_unidentified_occupant_never_exposes_position_or_gets_r
     await db_session.commit()
     before = deepcopy(session.game_state)
     response = await view(client, fighter_battle, identity)
-    assert response.status_code == 409 and 'Hidden Assassin' not in response.text and 'secret' not in response.text
+    assert response.status_code == (409 if unknown else 200) and 'Hidden Assassin' not in response.text and 'secret' not in response.text
+    if not unknown:
+        assert (await review(client, fighter_battle, body(response.json()))).status_code == 422
     await db_session.refresh(session)
     assert session.game_state == before
 

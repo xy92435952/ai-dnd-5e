@@ -6081,6 +6081,11 @@ export interface components {
         };
         /** SiteReviewCommand */
         SiteReviewCommand: {
+            /**
+             * Allow Private Ruling
+             * @default false
+             */
+            allow_private_ruling: boolean;
             /** Occupants */
             occupants: components["schemas"]["SitePlacement"][];
             /** Request Id */

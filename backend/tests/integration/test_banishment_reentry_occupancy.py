@@ -103,7 +103,7 @@ async def test_actual_unique_world_npc_participation_recovers_its_missing_or_non
     write_gameplay_state(session, state)
     sample_module.parsed_content = {'monsters': [{'id': 'secret', 'name': 'Revealed sentinel', 'hp': 100}]}
     await db_session.commit()
-    assert (await view(client, fighter_battle, identity)).status_code == 409
+    assert (await view(client, fighter_battle, identity)).status_code == (409 if old_height else 200)
     response, _, _ = await start(client, fighter_battle, monkeypatch, combat_server_dice, ['Revealed sentinel'])
     assert response.status_code == 200, response.text
     url = f'/game/combat/{session.id}'

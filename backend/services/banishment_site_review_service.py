@@ -12,6 +12,8 @@ async def review_site(db, session, request, *, user_id):
         raise HTTPException(403, '只有当前主持者可以复核返场现场。')
     saved = journal(session)
     body = request.model_dump()
+    if not body['allow_private_ruling']:
+        body.pop('allow_private_ruling')  # Preserve fingerprints of old receipts.
     previous = saved.get('site_reviews', {}).get(request.request_id)
     if previous:
         if previous['body'] != body:
@@ -20,6 +22,8 @@ async def review_site(db, session, request, *, user_id):
     view, internal = await site_snapshot(db, session, request.return_id, user_id=user_id)
     if view['token'] != request.token:
         raise HTTPException(409, '场景或站位已更新，请重新打开现场复核；原返场记录已保留。')
+    if internal['unplaced_private'] and not request.allow_private_ruling:
+        raise HTTPException(422, '现场信息不足。可明确勾选一次私有站位裁定，或等待可靠的场景位置；原记录已保留。')
     names = internal['names']
     identities = {opaque(actor_id): actor_id for actor_id in names}
     if len(request.occupants) != len(identities) or {item.id for item in request.occupants} != set(identities):
@@ -39,6 +43,9 @@ async def review_site(db, session, request, *, user_id):
             raise HTTPException(422, '站位必须在原场地可用格内，生物之间不能重叠。')
         occupied.add(xy)
         positions[identities[item.id]] = point.model_dump()
+    from services.banishment_private_ruling_service import assign_private_positions
+    assigned = assign_private_positions(session, internal, positions, blocked)
+    positions.update(assigned)
     geometry = {**deepcopy(internal['geometry']), 'valid': True, 'positions': positions, 'outside': outside}
     # This is limited return-site evidence, not a movement or general touch grant.
     # Discard superseded global touch proofs, then install the reviewed geometry.
@@ -69,6 +76,11 @@ async def review_site(db, session, request, *, user_id):
         'message': '这次现场复核时仍没有空格。请查看最新返场状态；在现场腾出位置后可再次复核。' if no_space else
             '现场占位已复核。请由返场角色的当前控制者确认返场；危险和豁免仍会结算。'}
     saved = journal(session)
+    for identity, point in assigned.items():
+        saved.setdefault('private_site_rulings', {})[identity] = {
+            'rule': 'private-site-once-v1', 'position': point, 'source_key': internal['key'],
+            'scope': internal['row']['scope'], 'width': view['width'], 'height': view['height'],
+            'host_user_id': user_id, 'request_id': request.request_id}
     saved.setdefault('site_reviews', {})[request.request_id] = {
         'body': body, 'result': result, 'host_user_id': user_id,
         'source_key': internal['key'], 'scope': internal['row']['scope'],

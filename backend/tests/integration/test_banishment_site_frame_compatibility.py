@@ -130,7 +130,8 @@ async def test_different_map_does_not_grant_the_host_unknown_private_occupancy(
         change=lambda scene: scene.update(width=10, height=8))
     before = deepcopy(session.game_state)
     snapshot = await view(client, fighter_battle, identity)
-    assert snapshot.status_code == 409 and 'Hidden Assassin' not in snapshot.text
+    assert snapshot.status_code == 200 and 'Hidden Assassin' not in snapshot.text
+    assert (await review(client, fighter_battle, body(snapshot.json()))).status_code == 422
     await db_session.refresh(session)
     assert session.game_state == before
     assert (await return_target(client, fighter_battle, identity)).json()['status'] == 'waiting'
