@@ -126,9 +126,14 @@ class Peer:
         return await asyncio.wait_for(find(), 10)
 
     async def close(self):
-        if self.ws: await self.ws.close()
-        if self.reader: await self.reader
-        self.ws = self.reader = None
+        from websockets.exceptions import ConnectionClosed
+        try:
+            if self.ws: await self.ws.close()
+            if self.reader: await self.reader
+        except ConnectionClosed:
+            pass  # A replaced/disconnected peer must not hide the original failure.
+        finally:
+            self.ws = self.reader = None
 
     async def drop(self):
         """Abrupt transport loss, without a WebSocket close handshake."""
@@ -194,6 +199,9 @@ async def drive():
             """Declare through the real endpoint, then recover the saved arrival reaction."""
             watcher = case['watcher_id']
             async def ui_command(stage, expected):
+                # Only one socket per user is supported. Explicitly yield the
+                # fixture peers; the browser leaves before writing its marker.
+                for peer in peers.values(): await peer.close()
                 save(stage + '-context.json', {'command': expected, 'session_id': sid})
                 path = OUT / (stage + '-command.json')
                 for _ in range(1200):
@@ -202,6 +210,7 @@ async def drive():
                         assert all(command.get(key) == expected[key] for key in (
                             ('entity_id', 'target_id', 'combat_id', 'is_ranged') if stage == 'ui-declare'
                             else ('character_id', 'target_id', 'combat_id', 'reaction_type', 'pending_reaction_id')))
+                        for peer in peers.values(): await peer.connect()
                         return command
                     await asyncio.sleep(.25)
                 raise AssertionError('Browser handoff did not finish within five minutes')
