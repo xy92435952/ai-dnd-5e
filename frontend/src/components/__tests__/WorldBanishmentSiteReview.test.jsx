@@ -12,6 +12,7 @@ it('requires an explicit opt-in for the private house rule without revealing any
   render(<WorldBanishmentSiteReview {...props} />)
   const choice = await screen.findByRole('checkbox', { name: '允许一次私有站位裁定（自订规则）' })
   expect(choice).not.toBeChecked()
+  expect(screen.getByText(/旧站位已因旅行、世界事件等失效/)).toHaveTextContent('旧记录保留，本次结果永久保存，重试不重抽')
   expect(gameApi.reviewWorldReturnSite).not.toHaveBeenCalled()
   fireEvent.click(choice)
   fireEvent.click(screen.getByRole('checkbox', { name: '已核实莱雅的位置' }))

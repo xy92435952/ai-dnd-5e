@@ -80,11 +80,8 @@ async def review_site(db, session, request, *, user_id):
             '这次现场复核时仍没有空格。请查看最新返场状态；在现场腾出位置后可再次复核。' if no_space else
             '现场占位已复核。请由返场角色的当前控制者确认返场；危险和豁免仍会结算。'}
     saved = journal(session)
-    for identity, point in assigned.items():
-        saved.setdefault('private_site_rulings', {})[identity] = {
-            'rule': 'private-site-once-v1', 'position': point, 'source_key': internal['key'],
-            'scope': internal['row']['scope'], 'width': view['width'], 'height': view['height'],
-            'host_user_id': user_id, 'request_id': request.request_id}
+    from services.banishment_private_ruling_service import append_private_rulings
+    append_private_rulings(saved, internal, assigned, user_id=user_id, request_id=request.request_id)
     saved.setdefault('site_reviews', {})[request.request_id] = {
         'body': body, 'result': result, 'host_user_id': user_id,
         'source_key': internal['key'], 'scope': internal['row']['scope'],

@@ -180,8 +180,8 @@ async def test_private_position_without_current_trust_keeps_original_waiting_rec
     await db_session.commit()
     before = deepcopy(session.game_state)
     snapshot = await view(client, fighter_battle, identity)
-    assert snapshot.status_code == (200 if kind == 'missing' else 409) and 'Secret Sentinel' not in snapshot.text
-    if kind == 'missing':
+    assert snapshot.status_code == (200 if kind in {'missing', 'untrusted_cache'} else 409) and 'Secret Sentinel' not in snapshot.text
+    if kind in {'missing', 'untrusted_cache'}:
         # The explicit house rule now offers a view, but never silently assigns.
         assert (await review(client, fighter_battle, body(snapshot.json()))).status_code == 422
     await db_session.refresh(session)

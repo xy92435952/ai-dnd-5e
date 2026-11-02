@@ -112,17 +112,13 @@ async def test_ruling_and_receipt_commit_together_and_recovery_does_not_regenera
     assert session.game_state == saved
 
 
-@pytest.mark.parametrize('kind', ['height', 'stale', 'other_frame', 'authored'])
+@pytest.mark.parametrize('kind', ['height', 'other_frame', 'authored'])
 async def test_opt_in_cannot_replace_an_existing_position(client, db_session, fighter_battle, sample_module, kind):
     session, _, _, _ = fighter_battle
     key, _, identity = await prepare(db_session, fighter_battle)
     state = read_gameplay_state(session)
     if kind == 'height': state.world.physical_scene.positions['secret'].z = 10
     if kind == 'other_frame': state.world.physical_scene.width = 10
-    if kind == 'stale':
-        state.world.physical_scene = None
-        ledger = deepcopy(session.game_state[LEDGER]); ledger['casts'][key]['arena']['positions']['secret'] = {'x': 6, 'y': 5}
-        session.game_state = {**session.game_state, LEDGER: ledger}
     if kind == 'authored':
         state.world.physical_scene.positions.pop('secret')
         sample_module.parsed_content = {**(sample_module.parsed_content or {}),
@@ -164,7 +160,9 @@ async def test_once_record_survives_geometry_loss_and_old_request_cannot_restore
     ledger = deepcopy(session.game_state[LEDGER]); ledger['casts'][key]['arena']['positions'].pop('secret')
     session.game_state = {**session.game_state, LEDGER: ledger}; await db_session.commit()
     before = deepcopy(session.game_state)
-    assert (await view(client, fighter_battle, identity)).status_code == 409
+    snapshot = await view(client, fighter_battle, identity)
+    assert snapshot.status_code == 200
+    assert (await review(client, fighter_battle, body(snapshot.json()))).status_code == 422
     assert (await review(client, fighter_battle, request)).status_code == 200
     await db_session.refresh(session)
     assert session.game_state == before and journal(session)['private_site_rulings'] == ruling

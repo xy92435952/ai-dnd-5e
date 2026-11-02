@@ -90,8 +90,8 @@ export default function WorldBanishmentSiteReview({ sessionId, userId, returnId,
       </ul>
       <label><input type="checkbox" checked={allowPrivateRuling} disabled={blocked}
         onChange={event => setAllowPrivateRuling(event.target.checked)} />允许一次私有站位裁定（自订规则）</label>
-      <p>若存在从未记录位置的隐藏人物，由服务器在原场地可用格内确定站位并永久保存，重试不重抽。
-        这不会展示隐藏人物，也不会改写已有位置、原返场起点、障碍或危险。</p>
+      <p>若隐藏人物从未记录位置，或旧站位已因旅行、世界事件等失效，允许服务器在原场地可用格内裁定本次站位。
+        旧记录保留，本次结果永久保存，重试不重抽；仍有效的站位、原返场起点、障碍和危险保持不变。隐藏人物不会在此展示。</p>
       <button type="button" className="btn-gold" disabled={blocked || !complete} onClick={() => submit()}>保存现场复核</button>
     </>}
     {!pending && <button type="button" className="btn-ghost" disabled={busy} onClick={onClose}>关闭现场复核</button>}

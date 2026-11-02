@@ -132,7 +132,8 @@ async def test_private_bystander_does_not_become_public_after_roster_disappears(
     key, identity = await revisit(client, db_session, fighter_battle, monkeypatch, combat_server_dice, private=True)
     before = deepcopy(session.game_state)
     snapshot = await view(client, fighter_battle, identity)
-    assert snapshot.status_code == 409 and 'Known Visitor' not in snapshot.text and 'world-visitor' not in snapshot.text
+    assert snapshot.status_code == 200 and 'Known Visitor' not in snapshot.text and 'world-visitor' not in snapshot.text
+    assert (await review(client, fighter_battle, body(snapshot.json()))).status_code == 422
     await db_session.refresh(session)
     assert session.game_state == before and 'world-visitor' in records(session)['casts'][key]['arena']['positions']
 
