@@ -51,6 +51,20 @@ def handoff_arena(combat, previous, *, session, actors, key):
         recovered = return_positions(session, combat, {'world_origin_record_id': key}, actors, positions)
         valid = recovered is not None
         positions = recovered if valid else {**deepcopy(arena.get('positions', {})), **positions}
+    else:
+        # A bystander need not own a timed effect to retain its world identity.
+        # Store the actual coordinates verbatim, including unsupported legacy
+        # heights; identity preservation is not permission to repair geometry.
+        from services.banishment_reentry_occupancy_service import aliases, UNKNOWN
+        from services.banishment_continuation_service import records
+        identities = aliases(session, records(session), [actor for actor in actors.values() if isinstance(actor, dict)])
+        canonical = {}
+        for identity, point in positions.items():
+            identity = identities.get(identity, identity)
+            if identity in canonical and canonical[identity] != point:
+                raise HTTPException(409, UNKNOWN)
+            canonical[identity] = point
+        positions = canonical
     return {'valid': valid, 'width': arena['width'], 'height': arena['height'],
         'positions': positions,
         'grid_data': merge_return_terrain(arena['grid_data'], grid)}

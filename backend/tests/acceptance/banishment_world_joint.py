@@ -306,6 +306,36 @@ async def drive():
                 assert ally not in elsewhere['combat']['positions'] and 'guard' not in elsewhere['combat']['positions']
                 await api('POST', combat_url + '/end', body={'combat_id': elsewhere['combat']['id'], 'request_id': str(uuid4())})
                 await narrative({'scene_vibe': {'location': 'Training ground', 'location_id': 'training-ground'}}, kind='movement')
+                # The old nonparticipant's position was invalidated by travel.
+                # Review the actual original site while the spell stays active;
+                # never delete the occupant or end concentration to get past it.
+                before_site = await mechanics()
+                view = await api('GET', session_url + '/banishment-returns/' + hero)
+                entry = next(item for item in view['entries'] if item['kind'] == 'character')
+                assert entry['status'] == 'active' and entry['can_review_site'] and not entry['can_resolve']
+                site_url = session_url + '/banishment-return-site/' + entry['id']
+                current = await api('GET', site_url)
+                assert any(item['previous_position'] == {'x': 11, 'y': 5} for item in current['occupants'])
+                await api('GET', site_url, role='guest', status=403)
+                review = {'return_id': entry['id'], 'token': current['token'], 'request_id': str(uuid4()),
+                    'occupants': [{'id': item['id'], 'position': item['previous_position'], 'confirmed': True}
+                        for item in current['occupants']]}
+                await api('POST', session_url + '/banishment-return-site', role='guest', body=review, status=403)
+                plan('fault-plan.json', {'path': session_url + '/banishment-return-site', 'phase': 'after_handler'})
+                starts = {key: len(peer.events) for key, peer in peers.items()}
+                await api('POST', session_url + '/banishment-return-site', body=review, status=503)
+                for key, peer in peers.items():
+                    await peer.wait('gameplay_updated', start=starts[key],
+                        predicate=lambda e: e.get('reason') == 'banishment_site_review')
+                reviewed = await checkpoint('03b-active-site-reviewed')
+                old_row, = before_site['casts']['casts'].values()
+                new_row, = reviewed['casts']['casts'].values()
+                assert new_row['phase'] == 'active' and new_row['cast'] == old_row['cast'] and new_row['clock'] == old_row['clock']
+                assert reviewed['characters'] == before_site['characters'] and reviewed['tick'] == before_site['tick']
+                for peer in peers.values(): await peer.drop()
+                for peer in peers.values(): await peer.connect()
+                assert (await api('POST', session_url + '/banishment-return-site', body=review))['status'] == 'reviewed'
+                assert await mechanics() == reviewed
                 await narrative({'combat_trigger': True, 'initial_enemies': [{'name': 'New patrol', 'hp': 50}]})
                 reentered = await checkpoint('04-original-location-battle')
                 row, = reentered['casts']['casts'].values()

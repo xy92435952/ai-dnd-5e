@@ -29,6 +29,21 @@ it('connects explicit host review to fresh return state and closes the editing f
   expect(screen.queryByRole('region', { name: '主持者现场复核' })).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: '确认莱雅返场' })).toBeEnabled()
 })
+it('offers active-site review without exposing an early return or ending concentration', async () => {
+  gameApi.worldReturnsView.mockResolvedValue({ ...view, entries: [{ ...view.entries[0], status: 'active',
+    can_resolve: false, can_review_site: true }] })
+  gameApi.worldReturnSiteView.mockResolvedValue({ return_id: 'return', token: 'token', width: 2, height: 1,
+    origin: { x: 1, y: 0 }, blocked: [], occupants: [{ id: 'hero', name: '莱雅', previous_position: { x: 0, y: 0 } }] })
+  gameApi.reviewWorldReturnSite.mockResolvedValue({ status: 'reviewed', message: '原专注和剩余时间不变' })
+  render(<WorldBanishmentReturnsPanel {...props} />)
+  fireEvent.click(await screen.findByRole('button', { name: '复核莱雅返场现场' }))
+  expect(screen.queryByRole('button', { name: '确认莱雅返场' })).not.toBeInTheDocument()
+  fireEvent.click(await screen.findByRole('checkbox', { name: '已核实莱雅的位置' }))
+  fireEvent.click(screen.getByRole('button', { name: '保存现场复核' }))
+  expect(await screen.findByText('原专注和剩余时间不变')).toBeVisible()
+  expect(gameApi.resolveWorldReturn).not.toHaveBeenCalled()
+  expect(gameApi.endWorldBanishmentConcentration).not.toHaveBeenCalled()
+})
 it('keeps manual site recovery visible after reload and blocks return until the original result is read', async () => {
   gameApi.pendingWorldReturnSite.mockReturnValue('original')
   gameApi.recoverWorldReturnSite.mockImplementation(async (_session, _user, refresh) => {

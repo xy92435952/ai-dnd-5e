@@ -92,6 +92,8 @@ async def return_view(db, session, user_id, *, character_id=None):
             user_id=user_id, character_id=character_id, blocked_reason=blocked_reason)
         if concentration:
             concentrations.append(concentration)
+        from services.banishment_site_roster_service import review_geometry
+        geometry, _ = review_geometry(session, row, ledger, actors)
         for target_id, target in row['cast']['targets'].items():
             identity = return_id(key, target_id)
             event = saved['events'].get(identity)
@@ -110,7 +112,7 @@ async def return_view(db, session, user_id, *, character_id=None):
                     '原返场后果已保存，请完成当前探索选择。' if pending else
                     REASONS.get(target.get('world_return_reason'), '法术已结束，可以重新检查返场条件。')),
                 'can_resolve': allowed and status == 'waiting' and not session.combat_active and not blocked_reason,
-                'can_review_site': not blocked_reason and reviewable(session, row, target, user_id),
+                'can_review_site': not blocked_reason and reviewable(session, row, target, user_id, geometry=geometry),
                 'disabled_reason': ('战斗中请先处理战场返场。' if session.combat_active else
                     blocked_reason if allowed else '由该角色当前控制者处理；NPC由当前队伍主持者处理。')})
     return {'entries': entries, 'concentrations': concentrations, 'session_revision': int(session.session_revision or 0)}

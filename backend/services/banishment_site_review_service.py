@@ -71,9 +71,13 @@ async def review_site(db, session, request, *, user_id):
     _save(session, ledger)
     from services.world_banishment_return_service import locate
     _, _, _, target = locate(session, request.return_id)
-    no_space = target['world_return_reason'] == 'no_space'
+    active = target['status'] == 'active'
+    no_space = (nearest_return_position(target['origin'], positions, geometry['grid_data'],
+        width=view['width'], height=view['height']) is None) if active else target['world_return_reason'] == 'no_space'
     result = {'return_id': request.return_id, 'status': 'no_space' if no_space else 'reviewed',
-        'message': '这次现场复核时仍没有空格。请查看最新返场状态；在现场腾出位置后可再次复核。' if no_space else
+        'message': ('现场已复核，但当前仍没有空格。原专注继续，法术结束时再检查返场。' if no_space else
+            '现场占位已复核。原专注和剩余时间不变，法术结束时再结算返场与危险。') if active else
+            '这次现场复核时仍没有空格。请查看最新返场状态；在现场腾出位置后可再次复核。' if no_space else
             '现场占位已复核。请由返场角色的当前控制者确认返场；危险和豁免仍会结算。'}
     saved = journal(session)
     for identity, point in assigned.items():

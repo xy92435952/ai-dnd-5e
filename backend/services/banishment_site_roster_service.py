@@ -25,9 +25,21 @@ def host_allowed(session, user_id):
     return user_id == (session.host_user_id if session.is_multiplayer else session.user_id)
 
 
-def reviewable(session, row, target, user_id):
+def review_geometry(session, row, ledger, actors):
+    from services.banishment_return_geometry_service import complete_scene_occupancy
+    geometry, physical = _geometry(session, row, ledger=ledger, actors=actors)
+    if geometry.get('valid') and same_scope(row['scope'], scope(session)):
+        geometry['valid'] = complete_scene_occupancy(session, row, geometry, ledger, actors)
+    return geometry, physical
+
+
+def reviewable(session, row, target, user_id, *, geometry=None):
+    waiting = (row['phase'] in {'active', 'return_pending'} and target.get('status') == 'return_pending'
+        and target.get('world_return_reason') in {'unknown_geometry', 'no_space'})
+    active_unknown = (row['phase'] == 'active' and target.get('status') == 'active'
+        and not (geometry if geometry is not None else row['arena']).get('valid'))
     return bool(host_allowed(session, user_id) and not session.combat_active and same_scope(row['scope'], scope(session))
-        and row['phase'] == 'return_pending' and target.get('world_return_reason') in {'unknown_geometry', 'no_space'})
+        and (waiting or active_unknown))
 
 
 async def site_snapshot(db, session, identity, *, user_id):
@@ -36,14 +48,14 @@ async def site_snapshot(db, session, identity, *, user_id):
     if not host_allowed(session, user_id):
         raise HTTPException(403, '只有当前主持者可以复核返场现场。')
     key, row, target_id, target = locate(session, identity)
-    if not reviewable(session, row, target, user_id):
-        raise HTTPException(409, '请在原地点处理仍待复核的返场；当前记录已改变。')
     assert_no_pending_adjudication(session)
     ledger = records(session)
     actors, _ = await _world_actors(db, session, ledger, readonly=True)
     if target_id not in actors or isinstance(actors[target_id], dict) and not _visible_npc(session, ledger, target_id, user_id, row):
         raise HTTPException(403, '当前没有可复核的返场信息。')
-    current, physical = _geometry(session, row, ledger=ledger, actors=actors)
+    current, physical = review_geometry(session, row, ledger, actors)
+    if not reviewable(session, row, target, user_id, geometry=current):
+        raise HTTPException(409, '请在原地点处理仍待复核的返场；当前记录已改变。')
     # The original frame and obstacles/hazards cannot be erased by attestation.
     geometry = deepcopy(row['arena'])
     if physical and all(type(current.get(name)) is int and current[name] == geometry.get(name)
