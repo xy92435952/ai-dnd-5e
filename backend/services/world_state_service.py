@@ -87,11 +87,28 @@ def _apply_patch(state, patch: WorldPatch, *, source_action_id: str, minute: int
         state.world.facts[fact.id] = saved
 
 
+def _occupant_scopes(state):
+    return {identity: (entity.location_id, entity.state.get('current_plane'),
+        entity.state.get('present', True), entity.state.get('departed', False))
+        for identity, entity in state.world.entities.items() if entity.kind in {'npc', 'object'}}
+
+
+def _invalidate_moved_occupants(session, before, state):
+    after = _occupant_scopes(state)
+    changed = {identity for identity in before.keys() & after.keys() if before[identity] != after[identity]}
+    if changed:
+        from services.banishment_continuation_service import invalidate_banishment_geometry
+        invalidate_banishment_geometry(session, changed_locations={location for identity in changed
+            for location in (before[identity][0], after[identity][0])})
+
+
 def apply_world_patch(session, patch: WorldPatch, *, source_action_id: str):
     state = read_gameplay_state(session)
+    before = _occupant_scopes(state)
     _apply_patch(state, patch, source_action_id=source_action_id, minute=state.world.clock.elapsed_minutes)
     from services.banishment_world_service import reconcile_world_presence
     reconcile_world_presence(session, state)
+    _invalidate_moved_occupants(session, before, state)
     write_gameplay_state(session, state)
 
 
@@ -117,10 +134,12 @@ def advance_world_time(session, minutes: int, *, source_action_id: str, resting:
             break
         event.fired = True
         at = max(start, event.due_minute)
+        before = _occupant_scopes(state)
         _apply_patch(state, event.effects, source_action_id=event.id, minute=at,
                      rest_location_ids=event.rest_location_ids)
         from services.banishment_world_service import reconcile_world_presence
         reconcile_world_presence(session, state)
+        _invalidate_moved_occupants(session, before, state)
         state.world.facts[f"event:{event.id}"] = WorldFact(
             id=f"event:{event.id}"[:100], subject_id=event.id, text=event.description,
             visibility=event.visibility, source_action_id=event.id, updated_at_minute=at,

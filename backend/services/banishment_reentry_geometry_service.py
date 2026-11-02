@@ -18,10 +18,11 @@ def original_frame(row):
     return arena
 
 
-def reentry_grid(session, grid):
+def reentry_grid(session, grid, *, sites=None):
     from services.banishment_reentry_service import pending_here
-    for row in pending_here(session).values():
-        grid = merge_return_terrain(original_frame(row)['grid_data'], grid)
+    for key, row in pending_here(session).items():
+        original = original_frame(row)['grid_data']
+        grid = merge_return_terrain(sites[key]['grid_data'] if sites is not None else original, grid)
     return grid
 
 
@@ -39,10 +40,17 @@ def combat_return_frame(session, combat, cast):
         'grid_data': merge_return_terrain(arena['grid_data'], combat.grid_data or {})}
 
 
-def handoff_arena(combat, previous):
+def handoff_arena(combat, previous, *, session, actors, key):
     arena = previous['arena'] if previous else {'width': 20, 'height': 12, 'grid_data': {}}
     grid = {tile: deepcopy(value) for tile, value in (combat.grid_data or {}).items()
         if re.fullmatch(r'\d+_\d+', tile)}
-    return {'valid': True, 'width': arena['width'], 'height': arena['height'],
-        'positions': deepcopy(combat.entity_positions or {}),
+    positions = deepcopy(combat.entity_positions or {})
+    valid = True
+    if previous:
+        from services.banishment_reentry_occupancy_service import return_positions
+        recovered = return_positions(session, combat, {'world_origin_record_id': key}, actors, positions)
+        valid = recovered is not None
+        positions = recovered if valid else {**deepcopy(arena.get('positions', {})), **positions}
+    return {'valid': valid, 'width': arena['width'], 'height': arena['height'],
+        'positions': positions,
         'grid_data': merge_return_terrain(arena['grid_data'], grid)}

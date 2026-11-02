@@ -131,7 +131,7 @@ async def handoff_banishments(db, session, combat, *, final_round_elapsed):
             'scope': {'scene': origin['origin_scene'], 'location_id': origin['origin_location_id'],
                 'plane': origin['origin_plane']},
             'clock': {'last_world_tick': world_tick(session), 'remaining_rounds': remaining},
-            'arena': handoff_arena(combat, previous)}
+            'arena': handoff_arena(combat, previous, session=session, actors=actors, key=key)}
         for actor_id in {cast['caster_id'], *cast['targets']}:
             actor = actors.get(actor_id)
             if isinstance(actor, dict):
@@ -180,13 +180,14 @@ def _save_actors(session, ledger, actors, enemies):
     _save(session, ledger)
 
 
-def invalidate_banishment_geometry(session):
+def invalidate_banishment_geometry(session, *, changed_locations=None):
     """Call alongside unknown scene movement; the immutable origin is retained."""
     ledger = records(session)
     changed = False
     current = scope(session)
     for row in ledger['casts'].values():
-        if row['phase'] != 'finished' and same_scope(row['scope'], current):
+        affected = same_scope(row['scope'], current) if changed_locations is None else row['scope']['location_id'] in changed_locations
+        if row['phase'] != 'finished' and affected:
             if row['arena'].get('valid'):
                 row['arena']['valid'] = False
                 changed = True

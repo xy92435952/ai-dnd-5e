@@ -206,6 +206,13 @@ async def init_combat(
         from fastapi import HTTPException
         raise HTTPException(409, '这些敌人已被放逐离场，不能重新加入当前战斗。')
     enemies = present_enemies
+    from services.world_state_service import current_location_id
+    spawn_location = current_location_id(session)
+    if spawn_location is not None:
+        for enemy in enemies:
+            # A newly instantiated actor belongs to this actual encounter,
+            # rather than following the party implicitly after later travel.
+            enemy['class_resources'] = {'current_location_id': spawn_location, **(enemy.get('class_resources') or {})}
     from services.stoneskin_presence_service import (
         explicit_world_npc_id, sync_explicit_npc_health,
         reconcile_retained_stoneskin, retain_encounter_stoneskin,
@@ -255,15 +262,20 @@ async def init_combat(
 
     present_characters = [c for c in characters if present_in_scene(c, session)]
     present_enemies = [e for e in enemies if present_in_scene(e, session)]
+    from services.banishment_reentry_occupancy_service import prepare_reentry_sites
+    return_sites = await prepare_reentry_sites(db, session, characters, enemies)
+    reserved_cells = {(point['x'], point['y']) for site in return_sites.values() for point in site['positions'].values()}
     grid_data = _grid_data_from_encounter_template(encounter_template)
     grid_data.update(_authored_battlefield(module, session.game_state or {}))
     from services.banishment_reentry_geometry_service import reentry_grid
-    grid_data = reentry_grid(session, grid_data)
+    grid_data = reentry_grid(session, grid_data, sites=return_sites)
     positions = (_authored_start_positions(session.game_state, module, present_characters, present_enemies)
-        or _initial_combat_positions(present_characters, present_enemies, encounter_template, grid_data=grid_data))
+        or _initial_combat_positions(present_characters, present_enemies, encounter_template,
+            grid_data=grid_data, reserved_cells=reserved_cells))
     if pending_here(session):
         from services.banishment_return_geometry_service import blocked_cell
-        if any(blocked_cell(grid_data.get(f"{point['x']}_{point['y']}")) for point in positions.values()):
+        if any(blocked_cell(grid_data.get(f"{point['x']}_{point['y']}")) or (point['x'], point['y']) in reserved_cells
+                for point in positions.values()):
             from fastapi import HTTPException
             raise HTTPException(409, '作者布阵与原返场场地障碍冲突，请先处理原现场；原记录已保留。')
     for enemy in enemies:
@@ -323,7 +335,7 @@ async def init_combat(
     await advance_encounter_stoneskin_time(db, session, elapsed_rounds=0)
     await db.flush()
 
-    await resume_world_banishments(db, session, combat)
+    await resume_world_banishments(db, session, combat, sites=return_sites)
 
     from services.long_casting_clock_service import enter_combat_clock
     enter_combat_clock(session, combat)
@@ -572,10 +584,10 @@ def _initial_combat_positions(
     characters: list,
     enemies: list[dict],
     encounter_template: dict | None,
-    *, grid_data: dict | None = None,
+    *, grid_data: dict | None = None, reserved_cells=(),
 ) -> dict:
     positions = {}
-    occupied: set[tuple[int, int]] = set()
+    occupied: set[tuple[int, int]] = set(reserved_cells)
     for index, character in enumerate(characters):
         pos = _available_combat_start({"x": 2, "y": 3 + index}, occupied, grid_data)
         positions[str(character.id)] = pos

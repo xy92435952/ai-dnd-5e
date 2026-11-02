@@ -291,7 +291,7 @@ async def begin_banishment(db, *, session, combat, caster_id, target_ids, spell_
     return _summary(cast_id, _ledger(combat)['casts'][cast_id])
 
 
-def _finish_target(target, record, *, session, combat, cast_id, cast, caster_id, positions, mature):
+def _finish_target(target, record, *, session, combat, cast_id, cast, caster_id, positions, mature, actors):
     from services.combat_concentration_effect_service import clear_concentration_sources_from_target
     source, source_cast_id = _source_for_cast(combat, cast_id, cast)
     if not _owns_marker(target, source, source_cast_id):
@@ -310,8 +310,10 @@ def _finish_target(target, record, *, session, combat, cast_id, cast, caster_id,
         return
     from services.banishment_reentry_geometry_service import combat_return_frame
     frame = combat_return_frame(session, combat, cast)
-    point = nearest_return_position(record['origin'], positions, frame['grid_data'],
-        width=frame['width'], height=frame['height'])
+    from services.banishment_reentry_occupancy_service import return_positions
+    occupied = return_positions(session, combat, cast, actors, positions)
+    point = nearest_return_position(record['origin'], occupied, frame['grid_data'],
+        width=frame['width'], height=frame['height']) if occupied is not None else None
     if point is None:
         record['status'] = 'return_pending'
         resources[RESOURCE_KEY] = {'combat_id': str(source.id), 'cast_id': source_cast_id, 'status': 'return_pending'}
@@ -362,7 +364,7 @@ async def end_banishments_for_caster(db, *, session, combat, caster_id, reason='
                 continue
             record.update(ended_reason=reason, full_duration=mature)
             if _finish_target(actors[target_id], record, session=session, combat=combat, cast_id=cast_id, cast=cast,
-                    caster_id=str(caster_id), positions=positions, mature=mature):
+                    caster_id=str(caster_id), positions=positions, mature=mature, actors=actors):
                 returned.append((cast_id, target_id))
         results.append(_summary(cast_id, cast))
     if end_current_concentration:
@@ -429,7 +431,7 @@ async def retry_banishment_returns(db, *, session, combat, at_turn_start=False):
             if target_id not in actors:
                 raise HTTPException(409, '待返场目标已缺失，必须保留返场账本。')
             if _finish_target(actors[target_id], record, session=session, combat=combat, cast_id=cast_id, cast=cast,
-                    caster_id=cast['caster_id'], positions=positions, mature=False):
+                    caster_id=cast['caster_id'], positions=positions, mature=False, actors=actors):
                 returned.append((cast_id, target_id))
                 changed = True
         if changed:

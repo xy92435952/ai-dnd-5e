@@ -53,7 +53,7 @@ async def reentry_participants(db, session, characters, enemies):
     return characters, enemies
 
 
-async def resume_world_banishments(db, session, combat):
+async def resume_world_banishments(db, session, combat, *, sites=None):
     """The newly saved battlefield takes sole timing/return ownership once."""
     ledger = records(session)
     current = scope(session)
@@ -63,6 +63,10 @@ async def resume_world_banishments(db, session, combat):
         return []
     combat_ledger = _ledger(combat)
     actors, enemies = await _participants(db, session, combat)
+    from services.banishment_reentry_occupancy_service import prepare_reentry_sites, canonical_positions, aliases, UNKNOWN
+    if sites is None:
+        sites = await prepare_reentry_sites(db, session,
+            [actor for identity, actor in actors.items() if not isinstance(actor, dict) and identity in (combat.entity_positions or {})], enemies)
     from services.long_casting_clock_service import world_tick
     current_tick = world_tick(session)
     order = combat.turn_order or []
@@ -91,6 +95,13 @@ async def resume_world_banishments(db, session, combat):
                 raise HTTPException(409, '新遭遇缺少原放逐目标，不能丢弃待返场者。')
             positions.pop(target_id, None)
         combat_ledger['casts'][cast_id] = cast
+        site = sites[key]
+        if {(point['x'], point['y']) for point in positions.values()}.intersection(
+                (point['x'], point['y']) for point in site['positions'].values()):
+            raise HTTPException(409, UNKNOWN)
+        row['arena'] = {**row['arena'], 'valid': True, 'grid_data': site['grid_data'],
+            'positions': {**site['positions'], **canonical_positions(positions, aliases(session, ledger, enemies))},
+            'outside': site['outside']}
         row.update(phase='combat_owned', combat_owner=str(combat.id), combat_cast_id=cast_id)
         moved.append(key)
     _write(combat, 'entity_positions', positions)
