@@ -243,7 +243,10 @@ async def test_renewal_does_not_guess_identity_height_or_replace_current_evidenc
     write_gameplay_state(session, state)
     await db_session.commit()
     before = deepcopy(session.game_state)
-    assert (await view(client, fighter_battle, identity)).status_code == 409
+    snapshot = await view(client, fighter_battle, identity)
+    assert snapshot.status_code == (200 if kind == 'anonymous' else 409)
+    if kind == 'anonymous':
+        assert (await review(client, fighter_battle, body(snapshot.json(), allow_private_ruling=True))).status_code == 422
     await db_session.refresh(session)
     assert session.game_state == before
 

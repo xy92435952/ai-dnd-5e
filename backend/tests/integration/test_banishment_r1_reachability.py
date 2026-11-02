@@ -23,13 +23,13 @@ from tests.integration.test_fighter_advanced_endpoints import fighter_battle  # 
 pytestmark = pytest.mark.integration
 
 
-async def test_historical_writer_and_roster_replacement_can_lose_a_valid_bystander_identity(
-        client, db_session, fighter_battle, monkeypatch, combat_server_dice):
+async def lost_identity(
+        client, db_session, fighter_battle, monkeypatch, combat_server_dice, *, private=False):
     session, hero, _, headers = fighter_battle
     # Run the exact historical writer, without editing the resulting ledger.
     with monkeypatch.context() as old:
         old.setattr('services.banishment_reentry_geometry_service.handoff_arena', old_handoff)
-        key, identity = await begin(client, db_session, fighter_battle, old, combat_server_dice)
+        key, identity = await begin(client, db_session, fighter_battle, old, combat_server_dice, private=private)
     row = records(session)['casts'][key]
     assert row['arena']['positions']['old-visitor'] == {'x': 7, 'y': 5}
     assert 'old-visitor' not in records(session)['actors']
@@ -49,8 +49,15 @@ async def test_historical_writer_and_roster_replacement_can_lose_a_valid_bystand
     assert not any(actor['id'] == 'old-visitor' for actor in session.game_state['enemies'])
     assert records(session)['casts'][key]['arena']['positions']['old-visitor'] == {'x': 7, 'y': 5}
     assert 'world-visitor' in read_gameplay_state(session).world.entities
+    return key, identity, before
+
+
+async def test_historical_writer_and_roster_replacement_can_lose_a_valid_bystander_identity(
+        client, db_session, fighter_battle, monkeypatch, combat_server_dice):
+    session, hero, _, _ = fighter_battle
+    key, identity, before = await lost_identity(client, db_session, fighter_battle, monkeypatch, combat_server_dice)
     snapshot = await view(client, fighter_battle, identity)
-    assert snapshot.status_code == 409  # Current unresolved R1 boundary.
+    assert snapshot.status_code == 200
     await db_session.refresh(session); await db_session.refresh(hero)
     assert session.game_state == before
     assert hero.spell_slots['4th'] == 1 and hero.concentration == '驱逐术' and world_tick(session) == 1

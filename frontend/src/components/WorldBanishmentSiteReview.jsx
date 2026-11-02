@@ -6,6 +6,7 @@ export default function WorldBanishmentSiteReview({ sessionId, userId, returnId,
   const [view, setView] = useState(null), [placements, setPlacements] = useState({}), [selected, setSelected] = useState('')
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('')
   const [allowPrivateRuling, setAllowPrivateRuling] = useState(false)
+  const [allowLegacyRepair, setAllowLegacyRepair] = useState(false)
   const alive = useRef(true), inFlight = useRef(false)
   const [recoveryOnly] = useState(Boolean(pending))
   useEffect(() => {
@@ -28,7 +29,7 @@ export default function WorldBanishmentSiteReview({ sessionId, userId, returnId,
     try {
       const result = recover ? await gameApi.recoverWorldReturnSite(sessionId, userId, onChanged)
         : await gameApi.reviewWorldReturnSite(sessionId, userId, view,
-          view.occupants.map(item => ({ id: item.id, ...placements[item.id] })), onChanged, allowPrivateRuling)
+          view.occupants.map(item => ({ id: item.id, ...placements[item.id] })), onChanged, allowPrivateRuling, allowLegacyRepair)
       if (alive.current) { setMessage(result?.message || '原复核结果已确认。'); setView(null) }
       onCompleted?.(result)
     } catch (problem) {
@@ -92,6 +93,11 @@ export default function WorldBanishmentSiteReview({ sessionId, userId, returnId,
         onChange={event => setAllowPrivateRuling(event.target.checked)} />允许一次私有站位裁定（自订规则）</label>
       <p>若隐藏人物从未记录位置，或旧站位已因旅行、世界事件等失效，允许服务器在原场地可用格内裁定本次站位。
         旧记录保留，本次结果永久保存，重试不重抽；仍有效的站位、原返场起点、障碍和危险保持不变。隐藏人物不会在此展示。</p>
+      <p>仍可信的高度坐标会保留，并按平面投影保守占格；不会重新摆放有效的隐藏站位。</p>
+      <label><input type="checkbox" checked={allowLegacyRepair} disabled={blocked}
+        onChange={event => setAllowLegacyRepair(event.target.checked)} />允许一次旧档占位修复（兼容规则）</label>
+      <p>仅在旧占位已失去人物身份关联时，将其保留为只读历史，并按当前能识别的人物重新复核。
+        无法恢复已丢失的身份；如需为隐藏人物建立站位，还须勾选上方私有站位裁定。原返场起点和危险保留，重试不重复修复。</p>
       <button type="button" className="btn-gold" disabled={blocked || !complete} onClick={() => submit()}>保存现场复核</button>
     </>}
     {!pending && <button type="button" className="btn-ghost" disabled={busy} onClick={onClose}>关闭现场复核</button>}

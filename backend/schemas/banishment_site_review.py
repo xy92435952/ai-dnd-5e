@@ -47,6 +47,7 @@ class SiteReviewCommand(BaseModel):
     token: str = Field(min_length=64, max_length=64)
     occupants: list[SitePlacement] = Field(max_length=300)
     allow_private_ruling: bool = False
+    allow_legacy_repair: bool = False
 
 
 class SiteReviewResult(BaseModel):

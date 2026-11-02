@@ -6082,6 +6082,11 @@ export interface components {
         /** SiteReviewCommand */
         SiteReviewCommand: {
             /**
+             * Allow Legacy Repair
+             * @default false
+             */
+            allow_legacy_repair: boolean;
+            /**
              * Allow Private Ruling
              * @default false
              */

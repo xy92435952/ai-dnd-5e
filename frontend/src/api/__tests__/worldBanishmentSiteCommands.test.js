@@ -61,3 +61,18 @@ it('keeps same-page recovery when storage is unavailable', async () => {
   await commands.recover('save', 'host')
   expect(api.post.mock.calls[1][1]).toEqual(api.post.mock.calls[0][1])
 })
+
+it('keeps both explicit consents on a lost response and does not add them to legacy requests', async () => {
+  const { api, commands, storage } = setup()
+  await commands.run('save', 'host', view, occupants)
+  expect(api.post.mock.calls[0][1]).not.toHaveProperty('allow_legacy_repair')
+  expect(api.post.mock.calls[0][1]).not.toHaveProperty('allow_private_ruling')
+  api.post.mockRejectedValueOnce(new Error('offline'))
+  await expect(commands.run('save', 'host', view, occupants, undefined, true, true)).rejects.toThrow('offline')
+  const original = api.post.mock.calls[1][1]
+  expect(original).toMatchObject({ allow_legacy_repair: true, allow_private_ruling: true })
+  const reloaded = createWorldBanishmentSiteCommands(api, () => storage)
+  expect(api.post).toHaveBeenCalledTimes(2)
+  await reloaded.recover('save', 'host')
+  expect(api.post.mock.calls[2][1]).toEqual(original)
+})

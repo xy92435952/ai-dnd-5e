@@ -14,6 +14,8 @@ async def review_site(db, session, request, *, user_id):
     body = request.model_dump()
     if not body['allow_private_ruling']:
         body.pop('allow_private_ruling')  # Preserve fingerprints of old receipts.
+    if not body['allow_legacy_repair']:
+        body.pop('allow_legacy_repair')  # Existing request fingerprints remain valid.
     previous = saved.get('site_reviews', {}).get(request.request_id)
     if previous:
         if previous['body'] != body:
@@ -22,6 +24,8 @@ async def review_site(db, session, request, *, user_id):
     view, internal = await site_snapshot(db, session, request.return_id, user_id=user_id)
     if view['token'] != request.token:
         raise HTTPException(409, '场景或站位已更新，请重新打开现场复核；原返场记录已保留。')
+    if internal['legacy_unknown'] and not request.allow_legacy_repair:
+        raise HTTPException(422, '旧占位身份无法核实。请明确确认一次旧档修复，或等待可靠的身份记录；原记录已保留。')
     if internal['unplaced_private'] and not request.allow_private_ruling:
         raise HTTPException(422, '现场信息不足。可明确勾选一次私有站位裁定，或等待可靠的场景位置；原记录已保留。')
     names = internal['names']
@@ -63,6 +67,9 @@ async def review_site(db, session, request, *, user_id):
         old = row['arena']
         if key != internal['key'] and any(old.get(name) != geometry.get(name) for name in ('width', 'height', 'grid_data')):
             continue
+        from services.banishment_legacy_site_repair_service import unidentified_positions
+        if key != internal['key'] and unidentified_positions(row, internal['known_identities']):
+            continue  # Each anonymous original cast requires its own explicit repair.
         row['arena'] = deepcopy(geometry)
         for target in row['cast']['targets'].values():
             if target['status'] != 'return_pending':
@@ -84,6 +91,8 @@ async def review_site(db, session, request, *, user_id):
     saved = journal(session)
     from services.banishment_private_ruling_service import append_private_rulings
     append_private_rulings(saved, internal, assigned, user_id=user_id, request_id=request.request_id)
+    from services.banishment_legacy_site_repair_service import append_repair
+    append_repair(saved, internal, user_id=user_id, request_id=request.request_id)
     saved.setdefault('site_reviews', {})[request.request_id] = {
         'body': body, 'result': result, 'host_user_id': user_id,
         'source_key': internal['key'], 'scope': internal['row']['scope'],

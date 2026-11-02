@@ -77,6 +77,11 @@ async def site_snapshot(db, session, identity, *, user_id):
     for actor_id, actor in actors.items():
         if isinstance(actor, dict):
             aliases[actor_id] = explicit_world_npc_id(state, actor, enemies) or aliases.get(actor_id, actor_id)
+    from services.banishment_legacy_site_repair_service import repairable_positions
+    known_identities = {*world.entities, *actors, *ledger['actors'], *aliases, *aliases.values()}
+    for source in ledger['casts'].values():
+        known_identities.update(source['cast']['targets'])
+    legacy_unknown = repairable_positions(session, key, row, known_identities)
     trusted = {}
     source_positions = (current['positions'] if physical and all(current.get(name) == geometry.get(name)
         for name in ('width', 'height')) else row['arena'].get('positions', {})
@@ -132,6 +137,8 @@ async def site_snapshot(db, session, identity, *, user_id):
     old, fixed, heights = {}, {}, {}
     for identity_key, point in geometry.get('positions', {}).items():
         canonical = aliases.get(identity_key, identity_key)
+        if identity_key in legacy_unknown:
+            continue  # Candidate only: GET never archives or removes it.
         if canonical in absent:
             continue
         if canonical in private or canonical in unplaced_private:
@@ -173,4 +180,5 @@ async def site_snapshot(db, session, identity, *, user_id):
         'occupants': occupants, 'session_revision': int(session.session_revision or 0)}
     return public, {'key': key, 'row': row, 'geometry': geometry, 'physical': physical,
         'names': names, 'fixed': fixed, 'private': private, 'unplaced_private': unplaced_private,
-        'stale_private': stale_private, 'aliases': aliases, 'heights': heights}
+        'stale_private': stale_private, 'aliases': aliases, 'heights': heights,
+        'legacy_unknown': legacy_unknown, 'known_identities': known_identities}

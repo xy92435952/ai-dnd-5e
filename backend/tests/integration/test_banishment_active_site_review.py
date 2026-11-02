@@ -171,7 +171,9 @@ async def test_legacy_unidentified_occupancy_is_preserved_instead_of_matching_a_
     positions['obsolete-id'] = positions.pop('world-visitor')
     session.game_state = {**session.game_state, LEDGER: ledger}; await db_session.commit()
     before = deepcopy(session.game_state)
-    assert (await view(client, fighter_battle, identity)).status_code == 409
+    snapshot = await view(client, fighter_battle, identity)
+    assert snapshot.status_code == 200
+    assert (await review(client, fighter_battle, body(snapshot.json()))).status_code == 422
     await db_session.refresh(session)
     assert session.game_state == before
 

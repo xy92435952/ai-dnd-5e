@@ -9567,6 +9567,11 @@
       "SiteReviewCommand": {
         "additionalProperties": false,
         "properties": {
+          "allow_legacy_repair": {
+            "default": false,
+            "title": "Allow Legacy Repair",
+            "type": "boolean"
+          },
           "allow_private_ruling": {
             "default": false,
             "title": "Allow Private Ruling",

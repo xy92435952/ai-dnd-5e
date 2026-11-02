@@ -18,7 +18,7 @@ it('requires an explicit opt-in for the private house rule without revealing any
   fireEvent.click(screen.getByRole('checkbox', { name: '已核实莱雅的位置' }))
   fireEvent.click(screen.getByRole('button', { name: '保存现场复核' }))
   await waitFor(() => expect(gameApi.reviewWorldReturnSite).toHaveBeenCalledWith('save', 'host', view,
-    [{ id: 'hero', position: { x: 1, y: 0 }, confirmed: true }], undefined, true))
+    [{ id: 'hero', position: { x: 1, y: 0 }, confirmed: true }], undefined, true, false))
 })
 it('reads without submitting and requires explicit verification of stale positions', async () => {
   const completed = vi.fn()
@@ -32,7 +32,7 @@ it('reads without submitting and requires explicit verification of stale positio
   fireEvent.click(save)
   await waitFor(() => expect(completed).toHaveBeenCalledWith({ message: '现场已复核' }))
   expect(gameApi.reviewWorldReturnSite).toHaveBeenCalledWith('save', 'host', view,
-    [{ id: 'hero', position: { x: 1, y: 0 }, confirmed: true }], undefined, false)
+    [{ id: 'hero', position: { x: 1, y: 0 }, confirmed: true }], undefined, false, false)
 })
 it('lets host explicitly confirm outside and requires recheck after coordinate changes', async () => {
   render(<WorldBanishmentSiteReview {...props} />)
@@ -46,7 +46,7 @@ it('lets host explicitly confirm outside and requires recheck after coordinate c
   fireEvent.click(screen.getByRole('checkbox', { name: '已核实莱雅的位置' }))
   fireEvent.click(save)
   await waitFor(() => expect(gameApi.reviewWorldReturnSite).toHaveBeenCalledWith('save', 'host', view,
-    [{ id: 'hero', position: null, confirmed: true }], undefined, false))
+    [{ id: 'hero', position: null, confirmed: true }], undefined, false, false))
 })
 it('only manually recovers pending original operation without a new GET or POST', async () => {
   gameApi.recoverWorldReturnSite.mockResolvedValue({ message: '原现场已确认' })
@@ -84,5 +84,19 @@ it('explains an offboard legacy origin without clamping it or changing the board
   fireEvent.click(screen.getByRole('checkbox', { name: '已核实莱雅的位置' }))
   fireEvent.click(screen.getByRole('button', { name: '保存现场复核' }))
   await waitFor(() => expect(gameApi.reviewWorldReturnSite).toHaveBeenCalledWith('save', 'host', legacy,
-    [{ id: 'hero', position: { x: 1, y: 0 }, confirmed: true }], undefined, false))
+    [{ id: 'hero', position: { x: 1, y: 0 }, confirmed: true }], undefined, false, false))
+})
+
+it('requires separate explicit consent to archive unidentified legacy occupancy', async () => {
+  render(<WorldBanishmentSiteReview {...props} />)
+  const repair = await screen.findByRole('checkbox', { name: '允许一次旧档占位修复（兼容规则）' })
+  expect(repair).not.toBeChecked()
+  expect(screen.getByRole('checkbox', { name: '允许一次私有站位裁定（自订规则）' })).not.toBeChecked()
+  expect(screen.getByText(/无法恢复已丢失的身份/)).toBeVisible()
+  expect(gameApi.reviewWorldReturnSite).not.toHaveBeenCalled()
+  fireEvent.click(repair)
+  fireEvent.click(screen.getByRole('checkbox', { name: '已核实莱雅的位置' }))
+  fireEvent.click(screen.getByRole('button', { name: '保存现场复核' }))
+  await waitFor(() => expect(gameApi.reviewWorldReturnSite).toHaveBeenCalledWith('save', 'host', view,
+    [{ id: 'hero', position: { x: 1, y: 0 }, confirmed: true }], undefined, false, true))
 })
